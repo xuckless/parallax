@@ -9,6 +9,16 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `parallax-widgets`: `ButtonGroup` (Material 3 Expressive, ported from Compose's `ButtonGroup`): `Standard` (a
+  pressed item grows 15 % into its neighbours) or `Connected` (joined, corners by position, the chosen item fully
+  round); `ButtonGroupSelection` `None`, `Single` or `Multiple`; React Aria's toolbar and radio group keys and roles;
+  `theme.styles.button_group`.
+- `parallax-widgets`: `FloatingToolbar` (Compose's `HorizontalFloatingToolbar` and `VerticalFloatingToolbar` with a
+  FAB): a pill of buttons that collapses into the FAB beside it (`Expansion`), toolbar keys;
+  `theme.styles.floating_toolbar`.
+- `parallax-widgets`: `TabBarLayout` and `TabBar::layout`: `WideRail(Expansion)` is Compose's `WideNavigationRail`
+  (96 collapsed, 220 expanded with labels beside icons, the width animating on `TabBarMotion::rail`);
+  `TabBar::header`, `TabBarPart::Header`, `NavMetrics::wide_rail_width` and `wide_rail_expanded_width`.
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
 - `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and

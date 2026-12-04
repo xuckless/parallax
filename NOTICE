@@ -270,6 +270,12 @@ range slider's thumb names, packages/react/slider/src/slider.tsx; the submenu po
 packages/react/menu/src/menu.tsx), licensed under the MIT License (LICENSE-RADIX in
 parallax-widgets, third_party/radix/LICENSE, third_party/radix/PORTED.md). Copyright (c) 2022 WorkOS.
 
+parallax-widgets ports Material 3 Expressive's button group (its pressed-item growth, release and connected shapes),
+floating toolbar with a FAB, and wide navigation rail widths from AndroidX Compose material3 (https://github.com/androidx/androidx,
+compose/material3/material3 ButtonGroup.kt, FloatingToolbar.kt, WideNavigationRail.kt and their tokens @ 5086ec6),
+licensed under the Apache License 2.0 (LICENSE-ANDROIDX in parallax-widgets, third_party/androidx/LICENSE,
+third_party/androidx/PORTED.md). Copyright The Android Open Source Project.
+
 parallax-widgets ports Flutter's switch drag (packages/flutter/lib/src/material/switch.dart), range slider thumb
 selector (range_slider.dart) and slider change-start rule (slider.dart), the time picker dial (time_picker.dart, with
 time_picker_test.dart's cases), and the carousel's page snap

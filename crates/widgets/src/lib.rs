@@ -32,6 +32,7 @@ mod type_ahead;
 
 // Foundation widgets.
 pub mod button;
+pub mod button_group;
 pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
@@ -87,6 +88,7 @@ pub mod avatar;
 pub mod card;
 pub mod carousel;
 pub mod expander;
+pub mod floating_toolbar;
 pub mod list;
 pub mod refresh;
 mod reorder;
@@ -118,6 +120,10 @@ pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
 pub use banner::{Banner, BannerMotion, BannerPart};
 pub use bottom_app_bar::{BottomAppBar, BottomAppBarPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
+pub use button_group::{
+    ButtonGroup, ButtonGroupItem, ButtonGroupKind, ButtonGroupMotion, ButtonGroupPart,
+    ButtonGroupSelection,
+};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
     CalendarView, Date, DateBounds, DateTime, DayCell, Matcher, Picked,
@@ -144,6 +150,9 @@ pub use dialog::{
     KeyboardBehavior, Modals, Presentation,
 };
 pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
+pub use floating_toolbar::{
+    Expansion, FloatingToolbar, FloatingToolbarMotion, FloatingToolbarPart,
+};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};
@@ -196,7 +205,7 @@ pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;
-pub use tab_bar::{TabBar, TabBarItem, TabBarMotion, TabBarPart, TabStacks};
+pub use tab_bar::{TabBar, TabBarItem, TabBarLayout, TabBarMotion, TabBarPart, TabStacks};
 pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};
 pub use theme_feedback::{

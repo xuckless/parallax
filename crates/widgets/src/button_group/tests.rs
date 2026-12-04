@@ -1,0 +1,383 @@
+//! Button group: Compose's pressed-item growth and release, the connected positions, React Aria's toolbar and radio
+//! group keyboard and tree, selection through the app, and the styling contract.
+
+use std::{cell::RefCell, rc::Rc};
+
+use a11y_table::Tree;
+use gpui::{
+    Context, Modifiers, MouseButton, Render, TestAppContext, Toggled, VisualTestContext,
+    accesskit::Role as AxRole,
+};
+
+use super::*;
+use crate::{
+    button::tests::press,
+    tabs::tests::settle,
+    test_support::{init_with_theme, redraw_with_sheet},
+};
+
+/// Day, Week, Month (Month disabled), the app keeping the selection `selection` builds.
+struct Harness {
+    selection: ButtonGroupSelection,
+    kind: ButtonGroupKind,
+    picks: Rc<RefCell<Vec<usize>>>,
+    sheet: StyleSheet<ButtonGroupPart>,
+}
+
+impl Render for Harness {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let picks = self.picks.clone();
+        let mut group = ButtonGroup::new("g")
+            .accessibility_label("Range")
+            .kind(self.kind)
+            .selection(self.selection.clone())
+            .items(
+                ["Day", "Week", "Month"]
+                    .map(|label| ButtonGroupItem::new(label).disabled(label == "Month")),
+            )
+            .on_select(move |ix, _, _| picks.borrow_mut().push(ix));
+        group.parts = group.parts.then(&self.sheet);
+        div().w(px(400.)).flex().child(group)
+    }
+}
+
+fn open(
+    cx: &mut TestAppContext,
+    selection: ButtonGroupSelection,
+    kind: ButtonGroupKind,
+    sheet: StyleSheet<ButtonGroupPart>,
+) -> (&mut VisualTestContext, Rc<RefCell<Vec<usize>>>) {
+    cx.update(|cx| {
+        init_with_theme(cx);
+        cx.set_reduce_motion(true);
+    });
+    let picks: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let (_, cx) = cx.add_window_view({
+        let picks = picks.clone();
+        move |_, _| Harness {
+            selection,
+            kind,
+            picks,
+            sheet,
+        }
+    });
+    cx.simulate_a11y_activation();
+    settle(cx);
+    (cx, picks)
+}
+
+/// `ButtonGroupMeasurePolicy`'s widths, the growth rounded to whole pixels as Compose's: (name, widths, pressed,
+/// progress, expected). Limit 16.
+#[test]
+fn a_pressed_item_grows_into_its_neighbours() {
+    type Row = (&'static str, &'static [f32], usize, f32, &'static [f32]);
+    let rows: [Row; 6] = [
+        ("at rest", &[100., 100., 100.], 0, 0., &[100., 100., 100.]),
+        (
+            "the first takes 15 % from the next",
+            &[100., 100., 100.],
+            0,
+            1.,
+            &[115., 85., 100.],
+        ),
+        (
+            "the last takes from the previous",
+            &[100., 100., 100.],
+            2,
+            1.,
+            &[100., 85., 115.],
+        ),
+        (
+            "a middle one takes half from each side",
+            &[100., 100., 100.],
+            1,
+            1.,
+            &[92., 116., 92.],
+        ),
+        (
+            "never more than the neighbour's padding",
+            &[200., 200.],
+            0,
+            1.,
+            &[216., 184.],
+        ),
+        (
+            "halfway through the growth",
+            &[100., 100.],
+            1,
+            0.5,
+            &[92., 108.],
+        ),
+    ];
+    for (name, widths, pressed, progress, expected) in rows {
+        assert_eq!(grown(widths, pressed, progress, 16.), expected, "{name}");
+    }
+}
+
+/// `EnlargeOnPressNode`: (name, state, input, next, growth target).
+#[test]
+fn a_press_grows_and_a_release_waits_for_three_quarters() {
+    use PressInput::{Down, Frame, Up};
+    let rows = [
+        ("a press grows", Press::Idle, Down(1), Press::Held(1), 1.),
+        (
+            "a release keeps growing",
+            Press::Held(1),
+            Up,
+            Press::Releasing(1),
+            1.,
+        ),
+        (
+            "until past three quarters",
+            Press::Releasing(1),
+            Frame(0.5),
+            Press::Releasing(1),
+            1.,
+        ),
+        (
+            "then settles",
+            Press::Releasing(1),
+            Frame(0.8),
+            Press::Settling(1),
+            0.,
+        ),
+        (
+            "settled at rest",
+            Press::Settling(1),
+            Frame(0.),
+            Press::Idle,
+            0.,
+        ),
+        (
+            "still settling",
+            Press::Settling(1),
+            Frame(0.3),
+            Press::Settling(1),
+            0.,
+        ),
+        (
+            "another press takes over",
+            Press::Settling(1),
+            Down(0),
+            Press::Held(0),
+            1.,
+        ),
+        ("a stray release", Press::Idle, Up, Press::Idle, 0.),
+        (
+            "held ignores frames",
+            Press::Held(2),
+            Frame(1.),
+            Press::Held(2),
+            1.,
+        ),
+    ];
+    for (name, press, input, next, target) in rows {
+        let got = press.step(input);
+        assert_eq!(got, next, "{name}");
+        assert_eq!(got.target(), target, "{name}");
+    }
+}
+
+/// (count, index, position).
+#[test]
+fn positions_by_index() {
+    let rows = [
+        (1, 0, Position::Only),
+        (3, 0, Position::Leading),
+        (3, 1, Position::Middle),
+        (3, 2, Position::Trailing),
+    ];
+    for (count, ix, at) in rows {
+        assert_eq!(position(ix, count), at, "{ix} of {count}");
+    }
+}
+
+/// React Aria's `ToggleButtonGroup`: (name, selection, group role, (item, role, toggled)).
+#[gpui::test]
+fn the_tree_is_a_toolbar_or_a_radio_group(cx: &mut TestAppContext) {
+    type Row = (
+        &'static str,
+        ButtonGroupSelection,
+        AxRole,
+        [(&'static str, AxRole, Option<Toggled>); 2],
+    );
+    let rows: [Row; 3] = [
+        (
+            "actions",
+            ButtonGroupSelection::None,
+            AxRole::Toolbar,
+            [("g-0", AxRole::Button, None), ("g-1", AxRole::Button, None)],
+        ),
+        (
+            "single",
+            ButtonGroupSelection::Single(Some(0)),
+            AxRole::RadioGroup,
+            [
+                ("g-0", AxRole::RadioButton, Some(Toggled::True)),
+                ("g-1", AxRole::RadioButton, Some(Toggled::False)),
+            ],
+        ),
+        (
+            "multiple",
+            ButtonGroupSelection::Multiple(vec![1]),
+            AxRole::Toolbar,
+            [
+                ("g-0", AxRole::Button, Some(Toggled::False)),
+                ("g-1", AxRole::Button, Some(Toggled::True)),
+            ],
+        ),
+    ];
+    for (name, selection, group, items) in rows {
+        let (cx, _) = open(
+            cx,
+            selection,
+            ButtonGroupKind::Standard,
+            StyleSheet::default(),
+        );
+        let tree = Tree::last(cx);
+        assert_eq!(tree.node("g").role(), group, "{name}");
+        assert_eq!(tree.node("g").label(), Some("Range"), "{name}");
+        for (id, role, toggled) in items {
+            assert_eq!(tree.node(id).role(), role, "{name} {id}");
+            assert_eq!(tree.node(id).toggled(), toggled, "{name} {id}");
+        }
+    }
+}
+
+/// Clicks: (name, selection, item, picks).
+#[gpui::test]
+fn a_click_asks_the_app(cx: &mut TestAppContext) {
+    let rows: [(&str, ButtonGroupSelection, &str, &[usize]); 5] = [
+        ("an action", ButtonGroupSelection::None, "g-1", &[1]),
+        (
+            "single: another item",
+            ButtonGroupSelection::Single(Some(0)),
+            "g-1",
+            &[1],
+        ),
+        (
+            "single: the chosen item asks nothing",
+            ButtonGroupSelection::Single(Some(0)),
+            "g-0",
+            &[],
+        ),
+        (
+            "multiple: the chosen item flips",
+            ButtonGroupSelection::Multiple(vec![0]),
+            "g-0",
+            &[0],
+        ),
+        (
+            "a disabled item ignores it",
+            ButtonGroupSelection::None,
+            "g-2",
+            &[],
+        ),
+    ];
+    for (name, selection, item, expected) in rows {
+        let (cx, picks) = open(
+            cx,
+            selection,
+            ButtonGroupKind::Standard,
+            StyleSheet::default(),
+        );
+        let at = Tree::last(cx).bounds(item).center();
+        cx.simulate_click(at, Modifiers::none());
+        settle(cx);
+        assert_eq!(picks.borrow().as_slice(), expected, "{name}");
+    }
+}
+
+/// The toolbar keyboard: arrows move focus, never the selection; the disabled item is skipped. (name, keys, focused)
+#[gpui::test]
+fn arrows_move_focus_only(cx: &mut TestAppContext) {
+    let rows: [(&str, &[&str], &str); 4] = [
+        ("tab enters on the chosen item", &[], "g-1"),
+        ("right moves on, past the disabled item", &["right"], "g-0"),
+        ("left moves back", &["left"], "g-0"),
+        ("home", &["home"], "g-0"),
+    ];
+    for (name, keys, focused) in rows {
+        let (cx, picks) = open(
+            cx,
+            ButtonGroupSelection::Single(Some(1)),
+            ButtonGroupKind::Standard,
+            StyleSheet::default(),
+        );
+        cx.update(|window, cx| window.focus_next(cx));
+        settle(cx);
+        for key in keys {
+            press(cx, key);
+        }
+        settle(cx);
+        assert_eq!(Tree::last(cx).focused(), Some(focused), "{name}");
+        assert!(picks.borrow().is_empty(), "{name}");
+    }
+}
+
+/// While held, a standard group's pressed item is wider and its neighbour narrower; a connected one keeps its widths.
+/// (name, kind, first grows)
+#[gpui::test]
+fn a_held_item_grows_in_a_standard_group(cx: &mut TestAppContext) {
+    let rows = [
+        ("standard", ButtonGroupKind::Standard, true),
+        ("connected", ButtonGroupKind::Connected, false),
+    ];
+    for (name, kind, grows) in rows {
+        let (cx, _) = open(cx, ButtonGroupSelection::None, kind, StyleSheet::default());
+        let before = Tree::last(cx);
+        let (first, second) = (before.bounds("g-0"), before.bounds("g-1"));
+        cx.simulate_mouse_down(first.center(), MouseButton::Left, Modifiers::none());
+        settle(cx);
+        let held = Tree::last(cx);
+        assert_eq!(
+            held.bounds("g-0").size.width > first.size.width,
+            grows,
+            "{name}: pressed"
+        );
+        assert_eq!(
+            held.bounds("g-1").size.width < second.size.width,
+            grows,
+            "{name}: neighbour"
+        );
+        cx.simulate_mouse_up(first.center(), MouseButton::Left, Modifiers::none());
+        settle(cx);
+        settle(cx);
+        let after = Tree::last(cx);
+        assert_eq!(
+            after.bounds("g-0").size.width,
+            first.size.width,
+            "{name}: back"
+        );
+    }
+}
+
+/// The styling contract: an `Item` row reaches each button, a theme sheet row too, and the app's row beats it.
+/// (name, the app's row, item height: the surface's and the neutral focus ring's 2 px each side)
+#[gpui::test]
+fn item_rows_and_sheet_rows_take_effect(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", false, px(64.)),
+        ("the app's row beats it", true, px(74.)),
+    ];
+    for (name, own, height) in rows {
+        let sheet = match own {
+            true => StyleSheet::default().part(ButtonGroupPart::Item, |s| s.min_h(px(70.))),
+            false => StyleSheet::default(),
+        };
+        let (cx, _) = open(
+            cx,
+            ButtonGroupSelection::None,
+            ButtonGroupKind::Connected,
+            sheet,
+        );
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            button_group: s
+                .button_group
+                .part(ButtonGroupPart::Item, |s| s.min_h(px(60.))),
+            ..s
+        });
+        settle(cx);
+        assert_eq!(Tree::last(cx).bounds("g-0").size.height, height, "{name}");
+    }
+}

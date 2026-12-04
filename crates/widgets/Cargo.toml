@@ -5,6 +5,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA),
+# AndroidX Compose material3's button group, floating toolbar and wide rail (Apache-2.0, LICENSE-ANDROIDX),
 # Radix's slider thumb names and menu pointer grace area (MIT, LICENSE-RADIX), React Native Gesture Handler's swipe
 # release (MIT, LICENSE-RN-GESTURE-HANDLER), Sonner's toast rules (MIT, LICENSE-SONNER), flutter_animate's shimmer
 # (BSD-3-Clause, LICENSE-FLUTTER-ANIMATE) and Flutter's bottom sheet, switch, slider, dropdown menu open-on-tap rules,

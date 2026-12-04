@@ -8,11 +8,12 @@ use parallax::gpui::{
     AnyElement, App, Context, Entity, Role, SharedString, Window, div, prelude::*, px,
 };
 use parallax::widgets::{
-    ActiveTheme, AppBar, Badge, BadgeContent, BottomAppBar, Button, ButtonVariant, Calendar,
-    CalendarState, Card, ControlSize, Dialog, DropdownMenu, HourCycle, List, ListRow, ListSection,
-    MenuBuilder, MenuItem, Modals, Placement, SegmentItem, SegmentedControl, Slider, SliderState,
-    SliderValue, Spinner, SpinnerLook, TabBar, TabBarItem, TabItem, Tabs, TimeDial, TimeDialState,
-    Toast, ToastIcon, ToastTimeout, Toasts,
+    ActiveTheme, AppBar, Badge, BadgeContent, BottomAppBar, Button, ButtonGroup, ButtonGroupItem,
+    ButtonGroupKind, ButtonGroupSelection, ButtonVariant, Calendar, CalendarState, Card,
+    ControlSize, Dialog, DropdownMenu, Expansion, FloatingToolbar, HourCycle, List, ListRow,
+    ListSection, MenuBuilder, MenuItem, Modals, Placement, SegmentItem, SegmentedControl, Slider,
+    SliderState, SliderValue, Spinner, SpinnerLook, TabBar, TabBarItem, TabBarLayout, TabItem,
+    Tabs, TimeDial, TimeDialState, Toast, ToastIcon, ToastTimeout, Toasts,
     jiff::civil::{date, time},
     text_field,
 };
@@ -27,7 +28,7 @@ struct Page {
 }
 
 /// The pages, in the reference app's order. To add one: a row, and its page in Catalogue.kt and gallery.json.
-const PAGES: [Page; 10] = [
+const PAGES: [Page; 12] = [
     Page {
         name: "actions",
         draw: actions,
@@ -76,6 +77,16 @@ const PAGES: [Page; 10] = [
     Page {
         name: "time",
         draw: time_page,
+        open: None,
+    },
+    Page {
+        name: "expressive",
+        draw: expressive,
+        open: None,
+    },
+    Page {
+        name: "rail",
+        draw: rail,
         open: None,
     },
 ];
@@ -609,4 +620,62 @@ fn snackbar(window: &mut Window, cx: &mut App) {
     if let Err(error) = Toasts::show(window, cx, toast) {
         log::error!("widgets: cannot show the snackbar: {error}");
     }
+}
+
+/// Material 3 Expressive: a standard and a connected button group (Day, Week, Month, the first chosen) and a floating
+/// toolbar of three icon buttons.
+fn expressive(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    let group = |id: &'static str, kind| {
+        ButtonGroup::new(id)
+            .accessibility_label("Range")
+            .kind(kind)
+            .selection(ButtonGroupSelection::Single(Some(0)))
+            .items(["Day", "Week", "Month"].map(ButtonGroupItem::new))
+    };
+    let action = |id: &'static str, label: &'static str, icon| {
+        Button::new(id)
+            .accessibility_id(id)
+            .accessibility_label(label)
+            .variant(ButtonVariant::Ghost)
+            .icon(glyph(icon))
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .child(group("m3-button-group", ButtonGroupKind::Standard))
+        .child(group(
+            "m3-button-group-connected",
+            ButtonGroupKind::Connected,
+        ))
+        .child(
+            FloatingToolbar::new("m3-floating-toolbar")
+                .accessibility_label("Actions")
+                .expansion(Expansion::Expanded)
+                .buttons([
+                    action("m3-floating-toolbar-0", "Edit", "✎"),
+                    action("m3-floating-toolbar-1", "Share", "⇪"),
+                    action("m3-floating-toolbar-2", "Delete", "✕"),
+                ]),
+        )
+        .into_any_element()
+}
+
+/// The wide navigation rail, expanded, on Inbox.
+fn rail(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    div()
+        .h(px(320.))
+        .flex()
+        .child(
+            TabBar::new("m3-wide-rail")
+                .accessibility_label("Mail")
+                .layout(TabBarLayout::WideRail(Expansion::Expanded))
+                .safe_area(false)
+                .selected(0)
+                .items(
+                    [("Inbox", "✉"), ("Outbox", "➤"), ("Favorites", "★")]
+                        .map(|(label, icon)| TabBarItem::new(label).icon(glyph(icon))),
+                ),
+        )
+        .into_any_element()
 }
