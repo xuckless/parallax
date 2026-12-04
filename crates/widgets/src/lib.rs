@@ -204,6 +204,8 @@ pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, Skelet
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
+// The generic (neutral) switch, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Switch`.
+pub use switch::elastic::{ElasticSwitch, ElasticSwitchState};
 pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
 pub use split_button::{SplitButton, SplitButtonPart};
