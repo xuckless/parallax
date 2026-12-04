@@ -2205,6 +2205,7 @@ dependencies = [
  "parallax",
  "parallax-3d",
  "parallax-presets",
+ "serde_json",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -4471,19 +4472,6 @@ version = "0.6.1"
 dependencies = [
  "material-colors",
  "parallax",
-]
-
-[[package]]
-name = "parallax-site"
-version = "0.6.1"
-dependencies = [
- "env_logger",
- "log",
- "parallax",
- "parallax-presets",
- "wasm-bindgen",
- "web-sys",
- "web-time",
 ]
 
 [[package]]
