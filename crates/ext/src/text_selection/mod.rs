@@ -703,6 +703,7 @@ impl<L: TextLayout> Step<'_, L> {
         let moved = position - press.origin;
         match self.engine.rules.drag_recognizer {
             TouchDragKind::Horizontal => moved.x.abs() > slop.hit,
+            TouchDragKind::Vertical => moved.y.abs() > slop.hit,
             TouchDragKind::Pan => moved.x.as_f32().hypot(moved.y.as_f32()) > slop.pan.as_f32(),
         }
     }

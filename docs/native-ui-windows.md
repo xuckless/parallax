@@ -58,7 +58,7 @@ it writes, Save As: `saved.txt`), presses a TaskDialog's last button (WebDriverA
 `#rrggbb` types ChooseColor's red, green and blue and presses OK. A label clicks that menu row (after moving onto it:
 a menu ignores a click on the row it opened under), opens that menu bar item from the keyboard (`SC_KEYMENU`, as Alt,
 then the arrows) or presses that button; `click:<label>` clicks that menu bar item by mouse at its rectangle's
-centre (NovaWindows' element `click`), so the bar's own non-client press is checked too. `right-click` is touch-inject's right button. A locator that never comes up
-fails with the windows it saw; the row's dump has them with their elements and the app's log.
+centre (NovaWindows' element `click`), so the bar's own non-client press is checked too. `right-click` is touch-inject's
+right button, `hold` its touch held 1 s (the context menu's long press). A locator that never comes up
 
 Owner checks (by hand): the share window by eye with a real target, menus with Narrator, the menu bar's Alt key.

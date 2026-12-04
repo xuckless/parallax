@@ -1391,6 +1391,8 @@ impl RenderOnce for Calendar {
             ))
             .refine_style(&parts.resolve(CalendarPart::Header, &[]));
 
+        // The cursor claims the active descendant only while the calendar itself has focus: GPUI honours a claim
+        // under any focused ancestor, so a group around this calendar and a time field would get two in one frame.
         let focused = self.state.read(cx).focus_handle.is_focused(window);
         let body = match picker_grid_layout(view) {
             None => {
@@ -1530,7 +1532,9 @@ impl RenderOnce for Calendar {
                                     .when(item.today, |this| {
                                         this.aria_description(label(CalendarItemKind::Today, 0))
                                     })
-                                    .when(is_cursor, |this| this.aria_active_descendant())
+                                    .when(is_cursor && focused, |this| {
+                                        this.aria_active_descendant()
+                                    })
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -1600,10 +1604,11 @@ impl RenderOnce for Calendar {
                             // The calendar is one tab stop: the arrow keys move its cursor, the active descendant.
                             .tab_stop(false)
                             .when(value == cursor, |this| {
-                                this.aria_active_descendant().when(focused, |this| {
-                                    this.part(ButtonPart::Root, move |s| {
-                                        s.border_color(colors.ring)
-                                    })
+                                this.when(focused, |this| {
+                                    this.aria_active_descendant()
+                                        .part(ButtonPart::Root, move |s| {
+                                            s.border_color(colors.ring)
+                                        })
                                 })
                             })
                             .selected(current)
