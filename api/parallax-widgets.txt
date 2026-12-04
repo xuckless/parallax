@@ -472,7 +472,10 @@ pub fn parallax_widgets::button::ButtonPart::fmt(&self, &mut core::fmt::Formatte
 impl core::marker::Copy for parallax_widgets::button::ButtonPart
 impl core::marker::StructuralPartialEq for parallax_widgets::button::ButtonPart
 #[non_exhaustive] pub enum parallax_widgets::button::ButtonVariant
+pub parallax_widgets::button::ButtonVariant::Chip
 pub parallax_widgets::button::ButtonVariant::Danger
+pub parallax_widgets::button::ButtonVariant::Elevated
+pub parallax_widgets::button::ButtonVariant::Fab
 pub parallax_widgets::button::ButtonVariant::Ghost
 pub parallax_widgets::button::ButtonVariant::Outline
 pub parallax_widgets::button::ButtonVariant::Primary
@@ -4909,7 +4912,10 @@ pub fn parallax_widgets::button::ButtonPart::fmt(&self, &mut core::fmt::Formatte
 impl core::marker::Copy for parallax_widgets::button::ButtonPart
 impl core::marker::StructuralPartialEq for parallax_widgets::button::ButtonPart
 #[non_exhaustive] pub enum parallax_widgets::ButtonVariant
+pub parallax_widgets::ButtonVariant::Chip
 pub parallax_widgets::ButtonVariant::Danger
+pub parallax_widgets::ButtonVariant::Elevated
+pub parallax_widgets::ButtonVariant::Fab
 pub parallax_widgets::ButtonVariant::Ghost
 pub parallax_widgets::ButtonVariant::Outline
 pub parallax_widgets::ButtonVariant::Primary
