@@ -1,7 +1,7 @@
 // Behaviour from libadwaita's public `AdwSplitButton` documentation (read 2026-12-04, see
 // third_party/libadwaita/PORTED.md): a button joined to a dropdown arrow that pops up a menu (`menu-model`), the
 // `clicked` signal for the main part, a tooltip for the dropdown part (`dropdown-tooltip`), the group role, the nodes
-// `button`, `separator` and the arrow's `menubutton`. libadwaita is LGPL: no source was read. The arrow's
+// `button`, `separator` and the arrow's `menubutton`. libadwaita (LGPL): docs only. The arrow's
 // `aria-haspopup="menu"` and name follow WAI-ARIA's menu button pattern. Written for Parallax on `Button` and
 // `DropdownMenu`.
 

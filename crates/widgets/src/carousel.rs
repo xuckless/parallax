@@ -5,7 +5,7 @@
 // Behaviour from libadwaita's public `AdwCarousel` and `AdwCarouselIndicatorDots` documentation (read 2026-12-04, see
 // third_party/libadwaita/PORTED.md): pages swiped one at a time (`allow-long-swipes` off), dragged with the mouse
 // (`allow-mouse-drag`), `spacing`, a spring scroll (`scroll-params`), `page-changed`, and dots whose active one is
-// larger and more opaque, the change gradual with the position. libadwaita is LGPL: no source was read. Written for
+// larger and more opaque, the change gradual with the position. libadwaita (LGPL): docs only. Written for
 // Parallax on parallax-motion's `Motion` (its least-squares release velocity) and the touch arena as the list row's
 // swipe uses it (list.rs).
 //

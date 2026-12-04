@@ -1,7 +1,7 @@
 // Behaviour from GTK's public `GtkLevelBar` documentation (docs.gtk.org/gtk4, read 2026-12-04, see
 // third_party/libadwaita/PORTED.md): the default offsets low 0.25, high 0.75 and full 1.0, the offset whose interval
 // tops the value names the fill (the last one past it), continuous and discrete modes (one block per unit of the
-// range), the meter role. GTK is LGPL: no source was read. Written for Parallax on the progress bar's shape
+// range), the meter role. GTK (LGPL): docs only. Written for Parallax on the progress bar's shape
 // (progress.rs).
 //
 // Changed: offsets are fractions of the range (GTK's are values, left to the app to move with the range), and each

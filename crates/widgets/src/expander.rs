@@ -1,7 +1,7 @@
 // Behaviour from libadwaita's public `AdwExpanderRow` documentation (read 2026-12-04, see
 // third_party/libadwaita/PORTED.md): a row with a title and subtitle whose nested rows show while `expanded`, an arrow
 // image, and an optional switch (`show-enable-switch`) setting `enable-expansion`, which disables all the row contains.
-// libadwaita is LGPL: no source was read. Keys and the expanded state follow the WAI-ARIA disclosure pattern (Enter
+// libadwaita (LGPL): docs only. Keys and the expanded state follow the WAI-ARIA disclosure pattern (Enter
 // and Space on the button, `aria-expanded`). Written for Parallax on `Button`, `Switch` and the shared slide-down
 // reveal (reveal.rs).
 //
