@@ -10,8 +10,12 @@ use parallax::prelude::*;
 /// The docs site's live-demo host: the id → demo table and the web bundle's `mount` (docs/docs-site.md).
 pub mod host;
 
-/// The local widget gallery's demos (docs/site.md, `scripts/gallery-preview.sh`): never deployed.
-#[cfg(feature = "gallery")]
+/// The homepage's islands (docs/site.md).
+pub mod site;
+
+/// The widget gallery's demos: the presets page's widget sections (docs/site.md, `scripts/gallery-preview.sh`) and
+/// the homepage's Widgets tab. The 3D viewport only with the `gallery` feature, so the deployed bundle has no wgpu
+/// renderer of its own.
 pub mod gallery;
 
 #[rustfmt::skip]

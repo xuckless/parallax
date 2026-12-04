@@ -96,35 +96,8 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("looks", |w, cx| crate::demo_looks(w, cx).into_any_element()),
 ];
 
-/// Demos the site shows that no guide page has (the homepage's island; docs/site.md). Add a row per site demo.
-pub const SITE_DEMOS: &[(&str, Demo)] = &[("showcase", |w, cx| {
-    div()
-        .flex()
-        .flex_col()
-        .gap_4()
-        .child(crate::demo_button_variants(w, cx))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_4()
-                .items_center()
-                .child(crate::demo_switch(w, cx))
-                .child(crate::demo_checkbox(w, cx)),
-        )
-        .child(crate::demo_segmented(w, cx))
-        .child(crate::demo_slider(w, cx))
-        .into_any_element()
-})];
-
-/// Every table `mount` looks in, in order: the guide's, the site's, and with the `gallery` feature the local
-/// widget gallery's (docs/site.md). Add a table here.
-const TABLES: &[&[(&str, Demo)]] = &[
-    DEMOS,
-    SITE_DEMOS,
-    #[cfg(feature = "gallery")]
-    crate::gallery::GALLERY,
-];
+/// Every table `mount` looks in, in order: the guide's, the site's and the widget gallery's (docs/site.md). Add a table here.
+const TABLES: &[&[(&str, Demo)]] = &[DEMOS, crate::site::SITE_DEMOS, crate::gallery::GALLERY];
 
 /// The demo with `id`, from any of [`TABLES`].
 pub fn find(id: &str) -> Option<Demo> {
@@ -135,7 +108,7 @@ pub fn find(id: &str) -> Option<Demo> {
         .map(|(_, demo)| *demo)
 }
 
-/// The brand's black ground behind every demo (site/src/tokens.rs `BLACK`).
+/// The brand's black ground behind every demo (docs.css `--black`).
 const GROUND: u32 = 0x000000;
 
 /// `data-appearance` values → appearance. Anything else is dark, the site's ground.
@@ -385,7 +358,7 @@ mod tests {
     #[test]
     fn island_themes() {
         let row = parallax::platform::behaviour::web_behaviour(parallax::platform::Target::Linux)
-            .unwrap();
+            .expect("Linux has a behaviour row");
         for (name, _) in parallax_presets::LOOKS {
             for appearance in [Some("light"), Some("dark"), None] {
                 let theme = island_theme(name, appearance, &row).expect(name);
