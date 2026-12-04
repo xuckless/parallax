@@ -26,7 +26,7 @@ edges are joined): outer edges fully round, joined edges 8 at rest and 4 while p
 The press is one value, `Press` (`Idle`, `Held`, `Releasing`, `Settling`), stepped by one table
 (`Press::step`): a release before the growth reaches 0.75 keeps growing so a quick tap still shows, then settles back
 (`EnlargeOnPressNode`). The widths at rest are measured each frame the group is idle (`measure.rs`) and the growth
-applies to them. Motion: `ButtonGroupMotion::press` (`theme.motion.toggle`).
+applies to them. Motion: `ButtonGroupMotion::press` (`theme.motion.fast_spatial`).
 
 Selection is the app's, one value: `ButtonGroupSelection::None` (actions), `Single(Option<usize>)` or
 `Multiple(Vec<usize>)`. `on_select(ix)` asks: run the action, choose it, or flip it; a single choice's chosen item

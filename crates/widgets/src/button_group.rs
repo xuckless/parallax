@@ -258,7 +258,7 @@ fn feeder<E>(
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ButtonGroupMotion {
-    /// A pressed item growing and settling back (`theme.motion.toggle`; Compose's fast spatial spring).
+    /// A pressed item growing and settling back (`theme.motion.fast_spatial`, Compose's `FastSpatial`).
     pub press: Transition,
 }
 
@@ -266,7 +266,7 @@ impl ButtonGroupMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            press: motion.toggle.clone(),
+            press: motion.fast_spatial.clone(),
         }
     }
 

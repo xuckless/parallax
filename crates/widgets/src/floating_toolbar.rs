@@ -74,7 +74,7 @@ pub enum FloatingToolbarPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct FloatingToolbarMotion {
-    /// Collapsing into the FAB and expanding out of it (`theme.motion.toggle`; Compose's fast spatial spring).
+    /// Collapsing into the FAB and expanding out of it (`theme.motion.fast_spatial`, Compose's `FastSpatial`).
     pub expand: Transition,
 }
 
@@ -82,7 +82,7 @@ impl FloatingToolbarMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            expand: motion.toggle.clone(),
+            expand: motion.fast_spatial.clone(),
         }
     }
 
