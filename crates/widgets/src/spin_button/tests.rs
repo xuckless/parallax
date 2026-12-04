@@ -3,7 +3,9 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{Modifiers, TestAppContext, VisualTestContext, accesskit::Role as A11yRole, px};
+use gpui::{
+    Focusable as _, Modifiers, TestAppContext, VisualTestContext, accesskit::Role as A11yRole, px,
+};
 
 use super::*;
 use crate::test_support::{a11y_node, init_with_theme, redraw_with_sheet};
@@ -31,6 +33,21 @@ fn spinning_snaps_steps_and_wraps() {
     let offset = Range {
         min: 0.5,
         step: 2.,
+        ..RANGE
+    };
+    let threes = Range {
+        step: 3.,
+        wrap: true,
+        ..RANGE
+    };
+    let still = Range {
+        step: 0.,
+        page: 0.,
+        ..RANGE
+    };
+    let upside_down = Range {
+        min: 10.,
+        max: 0.,
         ..RANGE
     };
     let rows = [
@@ -100,6 +117,29 @@ fn spinning_snaps_steps_and_wraps() {
             Spin::Step(1),
             8.5,
         ),
+        (
+            "wrap: an off-grid maximum's last step is the top",
+            threes,
+            9.,
+            Spin::Step(1),
+            0.,
+        ),
+        (
+            "wrap: down from the minimum lands on the last step",
+            threes,
+            0.,
+            Spin::Step(-1),
+            9.,
+        ),
+        ("a zero step does not move", still, 3.5, Spin::Step(1), 3.5),
+        ("a zero page does not move", still, 3.5, Spin::Page(-1), 3.5),
+        (
+            "a maximum under the minimum counts as the minimum",
+            upside_down,
+            4.,
+            Spin::Step(1),
+            10.,
+        ),
     ];
     for (name, range, value, spin, expected) in rows {
         let got = range.spin(value, spin);
@@ -107,6 +147,22 @@ fn spinning_snaps_steps_and_wraps() {
             (got - expected).abs() < 1e-9,
             "{name}: {got}, expected {expected}"
         );
+    }
+}
+
+/// `at_limit` against the snapped limits, read by wrap and the steppers: (name, range, value, step, at the limit).
+#[test]
+fn limits_are_the_snapped_ones() {
+    let threes = Range { step: 3., ..RANGE };
+    let rows = [
+        ("on the maximum", RANGE, 10., 1., true),
+        ("under the maximum", RANGE, 9., 1., false),
+        ("an off-grid maximum's last step", threes, 9., 1., true),
+        ("on the minimum, going down", threes, 0., -1., true),
+        ("on the minimum, going up", threes, 0., 1., false),
+    ];
+    for (name, range, value, by, expected) in rows {
+        assert_eq!(range.at_limit(value, by), expected, "{name}");
     }
 }
 
@@ -232,16 +288,71 @@ fn steppers_keys_and_typing_change_the_value(cx: &mut TestAppContext) {
     );
 }
 
-/// A spin button node with the value and range, which takes Increment; the steppers are out of the tab order but
-/// named.
+/// React Aria's `increment` steps from the entry's text, committed or not: type 7, press Up, get 8.
+#[gpui::test]
+fn a_step_starts_from_typed_text(cx: &mut TestAppContext) {
+    let (cx, state, seen) = harness(cx);
+    let entry = cx.debug_bounds("spin-button-entry").expect("entry");
+    cx.simulate_click(entry.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.simulate_keystrokes("backspace 7");
+    crate::button::tests::press(cx, "up");
+    assert_eq!(state.read_with(cx, |s, _| s.value()), 8.);
+    assert_eq!(seen.borrow().as_slice(), &[8.]);
+}
+
+/// Leaving the entry with the text the value put there commits nothing: a value finer than `digits` keeps its
+/// precision and no change is reported.
+#[gpui::test]
+fn leaving_untouched_text_commits_nothing(cx: &mut TestAppContext) {
+    let (cx, state, seen) = harness(cx);
+    // Focus and blur reach listeners only in an active window.
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        state.update(cx, |s, cx| {
+            s.range.step = 0.1;
+            s.set_value(4.4, window, cx);
+        })
+    });
+    let field = state.read_with(cx, |s, cx| s.field.read(cx).focus_handle(cx));
+    cx.update(|window, cx| {
+        window.focus(&field, cx);
+        window.draw(cx).clear(cx)
+    });
+    cx.update(|window, cx| {
+        let elsewhere = cx.focus_handle();
+        window.focus(&elsewhere, cx);
+        window.draw(cx).clear(cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(state.read_with(cx, |s, _| s.value()), 4.4);
+    assert!(seen.borrow().is_empty(), "no change");
+}
+
+/// The focused entry is the spin button (useNumberField, APG): value, range, the shown text as valuetext, and
+/// Increment; the steppers are out of the tab order but named.
 #[gpui::test]
 fn it_is_a_spin_button(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (cx, state, _) = harness(cx);
     let node = a11y_node(cx, A11yRole::SpinButton, "Copies");
     assert_eq!(node.numeric_value(), Some(4.));
     assert_eq!(node.min_numeric_value(), Some(0.));
     assert_eq!(node.max_numeric_value(), Some(10.));
+    assert_eq!(node.value(), Some("4"));
     assert!(node.supports_action(AccessibleAction::Increment));
+    let focused = state.read_with(cx, |s, cx| s.field.read(cx).focus_handle(cx));
+    cx.update(|window, cx| {
+        window.focus(&focused, cx);
+        window.draw(cx).clear(cx)
+    });
+    let update = cx.a11y_tree_updates().pop().expect("a tree update");
+    let focus = update.nodes.iter().find(|(id, _)| *id == update.focus);
+    assert_eq!(
+        focus.map(|(_, node)| node.role()),
+        Some(A11yRole::SpinButton),
+        "the spin button node is the one that holds focus"
+    );
 }
 
 /// The styling contract: (e) a theme sheet row on the entry box takes effect.

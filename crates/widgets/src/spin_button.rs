@@ -16,12 +16,13 @@
 //! A spin button: a number typed or stepped with − and + (GtkSpinButton, AdwSpinRow). See
 //! docs/widgets-spin-split.md.
 
+use std::rc::Rc;
+
 use gpui::{
     AccessibleAction, App, AppContext as _, Context, ElementId, Entity, EventEmitter,
-    Focusable as _, InteractiveElement as _, IntoElement, KeyBinding, KeyboardType,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Subscription, TextInputConfiguration, Window, div,
-    prelude::FluentBuilder as _, px,
+    InteractiveElement as _, IntoElement, KeyBinding, KeyboardType, ParentElement as _, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription,
+    TextInputConfiguration, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::{
@@ -29,7 +30,7 @@ use crate::{
     StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     part_draw::triangle,
-    slider::round_to_step_precision,
+    slider::snap_value_to_step,
     text_field::{Editing, TextField, TextFieldEvent},
 };
 
@@ -96,6 +97,12 @@ fn on_spin<A: gpui::Action>(
     })
 }
 
+/// The steppers as (direction, accessible name, label, arrow), in row order: − before +.
+const STEPPERS: [(i8, &str, &str, Placement); 2] = [
+    (-1, "Decrease", "−", Placement::Bottom),
+    (1, "Increase", "+", Placement::Top),
+];
+
 /// A spin button's range, steps and display: plain values the stepping rules read.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Range {
@@ -107,45 +114,35 @@ pub(crate) struct Range {
 }
 
 impl Range {
-    fn round(&self, value: f64) -> f64 {
-        round_to_step_precision(value, self.step as f32)
+    /// React Aria's `snapValueToStep` over this range.
+    pub(crate) fn snap(&self, value: f64) -> f64 {
+        snap_value_to_step(value, self.min, self.max, self.step)
     }
 
-    /// React Aria's `snapValueToStep`: `value` on the nearest step counted from `min`, inside the range (a value past
-    /// `max` takes the last whole step under it).
-    pub(crate) fn snap(&self, value: f64) -> f64 {
-        let (min, max, step) = (self.min, self.max, self.step);
-        if step <= 0. || !step.is_finite() {
-            return value.clamp(min, max.max(min));
+    /// Whether `value` sits on the limit a move by `by` heads for. The limits are the snapped ones: with an off-grid
+    /// `max`, the last whole step under it is the top (React Aria: `value + step > max`).
+    pub(crate) fn at_limit(&self, value: f64, by: f64) -> bool {
+        match by > 0. {
+            true => value >= self.snap(self.max),
+            false => value <= self.snap(self.min),
         }
-        let remainder = (value - min) % step;
-        let snapped = self.round(match remainder.abs() * 2. >= step {
-            true => value + remainder.signum() * (step - remainder.abs()),
-            false => value - remainder,
-        });
-        let snapped = match (snapped < min, snapped > max) {
-            (true, _) => min,
-            (false, true) => min + (self.round((max - min) / step)).floor() * step,
-            (false, false) => snapped,
-        };
-        self.round(snapped)
     }
 
     /// `safeNextStep` by `by` (a step or a page, signed): snap first; a snap that already moved that way is the
-    /// move, else add `by` and snap. With `wrap`, a move past a limit the value sits on goes to the other limit.
+    /// move, else add `by` and snap. With `wrap`, a move past a limit the value sits on goes to the other limit. A
+    /// zero step or page does not move.
     fn next(&self, value: f64, by: f64) -> f64 {
-        let at_limit = match by > 0. {
-            true => value >= self.max,
-            false => value <= self.min,
-        };
-        if self.wrap && at_limit {
+        if by == 0. {
+            return value;
+        }
+        if self.wrap && self.at_limit(value, by) {
             return self.snap(if by > 0. { self.min } else { self.max });
         }
         let snapped = self.snap(value);
         if (by > 0. && snapped > value) || (by < 0. && snapped < value) {
             return snapped;
         }
-        self.snap(self.round(value + by))
+        self.snap(value + by)
     }
 
     /// Where `spin` takes `value`.
@@ -199,10 +196,10 @@ pub struct SpinButtonState {
     field: Entity<TextField>,
     /// The last text the entry showed that could still become a number: invalid typing reverts to it.
     accepted: String,
-    /// The (value, digits) the entry's text was last set from; render shows the value again when they differ.
-    shown: Option<(f64, usize)>,
-    field_disabled: bool,
-    _subscriptions: [Subscription; 2],
+    /// The text `show` last wrote: render shows the value again when its text differs, and leaving the entry with
+    /// this text commits nothing (a value finer than `digits` keeps its precision).
+    shown: String,
+    _subscription: Subscription,
 }
 
 impl EventEmitter<SpinButtonEvent> for SpinButtonState {}
@@ -230,11 +227,8 @@ impl SpinButtonState {
         });
         let events = cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
             TextFieldEvent::Change => this.typed(window, cx),
-            TextFieldEvent::Submit => this.commit_text(window, cx),
-            TextFieldEvent::Select(_) | TextFieldEvent::Focus | TextFieldEvent::Blur => {}
-        });
-        let blur = cx.on_blur(&field.focus_handle(cx), window, |this, window, cx| {
-            this.commit_text(window, cx)
+            TextFieldEvent::Submit | TextFieldEvent::Blur => this.commit_text(window, cx),
+            TextFieldEvent::Select(_) | TextFieldEvent::Focus => {}
         });
         let mut this = Self {
             value,
@@ -248,9 +242,8 @@ impl SpinButtonState {
             digits: 0,
             field,
             accepted: String::new(),
-            shown: None,
-            field_disabled: false,
-            _subscriptions: [events, blur],
+            shown: String::new(),
+            _subscription: events,
         };
         this.value = this.range.snap(value);
         this
@@ -296,9 +289,12 @@ impl SpinButtonState {
         cx.notify();
     }
 
-    /// Moves by `spin` and tells subscribers when the value changed.
+    /// Moves by `spin` and tells subscribers when the value changed. The move starts from the entry's text when it
+    /// parses, committed or not (React Aria's `increment`: type 7, press Up, get 8).
     pub(crate) fn spin(&mut self, spin: Spin, window: &mut Window, cx: &mut Context<Self>) {
-        let next = self.range.spin(self.value, spin);
+        let typed = self.field.read(cx).text().trim().parse::<f64>().ok();
+        let from = typed.filter(|v| v.is_finite()).unwrap_or(self.value);
+        let next = self.range.spin(from, spin);
         self.settle(next, window, cx);
     }
 
@@ -314,8 +310,8 @@ impl SpinButtonState {
 
     /// Puts the value's text in the entry.
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.shown = Some((self.value, self.digits));
         let text = format(self.value, self.digits);
+        self.shown = text.clone();
         self.accepted = text.clone();
         self.field
             .update(cx, |field, cx| field.set_text(&text, window, cx));
@@ -336,26 +332,67 @@ impl SpinButtonState {
 
     fn commit_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.field.read(cx).text().to_owned();
+        if text == self.shown {
+            return;
+        }
         match self.range.commit(&text) {
             Some(next) => self.settle(next, window, cx),
             None => self.show(window, cx),
         }
     }
 
-    /// Before a render: the entry shows the value (after a builder changed it) and takes edits unless `disabled`.
-    fn prepare(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shown != Some((self.value, self.digits)) {
+    /// Before a render: the entry shows the value (after a builder changed it), takes edits unless `disabled`, and
+    /// carries the spin button's semantics. The entry holds focus, so it is the spin button (React Aria's
+    /// `useNumberField`, the APG spinbutton pattern): role, value, range, the shown text as `aria-valuetext`, and
+    /// Increment and Decrement live on its node.
+    fn prepare(
+        &mut self,
+        disabled: bool,
+        label: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shown != format(self.value, self.digits) {
             self.show(window, cx);
         }
-        if self.field_disabled != disabled {
-            self.field_disabled = disabled;
-            let editing = match disabled {
-                true => Editing::Disabled,
-                false => Editing::Editable,
-            };
+        let editing = match disabled {
+            true => Editing::Disabled,
+            false => Editing::Editable,
+        };
+        if self.field.read(cx).editing_mode() != editing {
             self.field
                 .update(cx, |field, cx| field.set_editing(editing, window, cx));
         }
+        let (value, range, text) = (self.value, self.range, self.shown.clone());
+        let state = cx.weak_entity();
+        self.field.update(cx, |field, _| {
+            field.set_a11y_override(Some(Rc::new(move |node| {
+                let node = node
+                    .role(Role::SpinButton)
+                    .when_some(label.clone(), |node, label| node.aria_label(label))
+                    .aria_numeric_value(value)
+                    .aria_min_numeric_value(range.min)
+                    .aria_max_numeric_value(range.max)
+                    .aria_numeric_value_step(range.step)
+                    .aria_value(text.clone());
+                let actions = [
+                    (AccessibleAction::Increment, Spin::Step(1)),
+                    (AccessibleAction::Decrement, Spin::Step(-1)),
+                ];
+                actions
+                    .into_iter()
+                    .filter(|_| !disabled)
+                    .fold(node, |node, (action, spin)| {
+                        let state = state.clone();
+                        node.on_a11y_action(action, move |_, window, cx| {
+                            // The state outlives its rendered field; a dropped state has nothing to move.
+                            state
+                                .update(cx, |state, cx| state.spin(spin, window, cx))
+                                .ok();
+                        })
+                    })
+            })))
+        });
     }
 }
 
@@ -419,31 +456,20 @@ impl RenderOnce for SpinButton {
         let metrics = theme.size.control(ControlSize::Medium);
         let disabled = self.disabled;
         let state = self.state.clone();
-        state.update(cx, |state, cx| state.prepare(disabled, window, cx));
+        state.update(cx, |state, cx| {
+            state.prepare(disabled, self.label, window, cx)
+        });
         let s = state.read(cx);
         let (value, range, field) = (s.value, s.range, s.field.clone());
         let states: Vec<State> = disabled.then_some(State::Disabled).into_iter().collect();
         let resolve = |part| parts.resolve(part, &states);
         let stepper_parts = parts.forward(SpinButtonPart::Stepper, ButtonPart::Surface);
-        // (direction, accessible name, label or arrow): − before +, or the up arrow over the down one.
-        let steppers: [(i8, &'static str, &'static str, Placement); 2] = match stacked {
-            false => [
-                (-1, "Decrease", "−", Placement::Bottom),
-                (1, "Increase", "+", Placement::Top),
-            ],
-            true => [
-                (1, "Increase", "+", Placement::Top),
-                (-1, "Decrease", "−", Placement::Bottom),
-            ],
-        };
-        let at_limit = |dir: i8| {
-            !range.wrap
-                && if dir > 0 {
-                    value >= range.max
-                } else {
-                    value <= range.min
-                }
-        };
+        let at_limit = |dir: i8| !range.wrap && range.at_limit(value, f64::from(dir));
+        // − before + in a row; the up arrow over the down one when stacked.
+        let mut steppers = STEPPERS;
+        if stacked {
+            steppers.reverse();
+        }
         let buttons = steppers.map(|(dir, name, glyph, toward)| {
             let state = state.clone();
             Button::new((self.id.clone(), name))
@@ -466,31 +492,15 @@ impl RenderOnce for SpinButton {
                 })
         });
         let [first, second] = buttons;
-        let actions = [
-            (AccessibleAction::Increment, Spin::Step(1)),
-            (AccessibleAction::Decrement, Spin::Step(-1)),
-        ];
         div()
             .id(self.id.clone())
             .debug_selector(|| "spin-button".into())
             .key_context(CONTEXT)
-            .role(Role::SpinButton)
-            .when_some(self.label, |this, label| this.aria_label(label))
-            .aria_numeric_value(value)
-            .aria_min_numeric_value(range.min)
-            .aria_max_numeric_value(range.max)
-            .aria_numeric_value_step(range.step)
             .flex()
             .items_center()
             .gap(metrics.gap / 2.)
             .refine_style(&resolve(SpinButtonPart::Root))
             .when(!disabled, |this| {
-                let this = actions.into_iter().fold(this, |this, (action, spin)| {
-                    let state = state.clone();
-                    this.on_a11y_action(action, move |_, window, cx| {
-                        state.update(cx, |state, cx| state.spin(spin, window, cx))
-                    })
-                });
                 // One row per bound action (`init`).
                 let this = on_spin::<SelectUp>(this, &state, Spin::Step(1));
                 let this = on_spin::<SelectDown>(this, &state, Spin::Step(-1));
