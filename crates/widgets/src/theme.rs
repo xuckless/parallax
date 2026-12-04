@@ -16,6 +16,7 @@ use parallax_platform::behaviour::Behaviour;
 use crate::{
     Error,
     color_picker::ColorPickerTokens,
+    part_tokens::PartTokens,
     theme_feedback::FeedbackTokens,
     theme_lists::ListTokens,
     theme_styles::ThemeStyles,
@@ -71,6 +72,8 @@ pub struct Theme {
     pub feedback: FeedbackTokens,
     /// The colour picker's sizes (docs/widgets-color-picker.md).
     pub color_picker: ColorPickerTokens,
+    /// Parts a look adds to the everyday widgets; every default is today's look.
+    pub parts: PartTokens,
     /// The theme sheet: part × state styles per widget, over each widget's look and under the app's own
     /// (docs/widgets-styling.md).
     pub styles: ThemeStyles,
@@ -99,6 +102,7 @@ impl Theme {
             lists: ListTokens::neutral(behaviour.target),
             feedback: FeedbackTokens::neutral(appearance, &colors),
             color_picker: ColorPickerTokens::NEUTRAL,
+            parts: PartTokens::default(),
             styles: ThemeStyles::default(),
         }
     }

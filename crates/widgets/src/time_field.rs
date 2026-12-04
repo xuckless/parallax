@@ -1144,6 +1144,8 @@ pub enum FieldPart {
     Placeholder,
     /// The text between segments.
     Separator,
+    /// G22: the up and down stepper buttons of a field.
+    Stepper,
 }
 
 /// What a segment shows, for the `render_segment` slot.
