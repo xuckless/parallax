@@ -138,10 +138,11 @@ impl Subject for ListSubject {
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let m = cx.theme().parts.elastic_select.metrics;
         let d = ListMetrics::derive(m.base);
-        (
-            el::list_geometry(&m, &self.tuning.get()),
-            el::list_geometry(&d, &ListTuning::derive(&d.base)),
-        )
+        let live = cx.theme().colors;
+        let (mut set, mut derived) = (el::list_geometry(&m, &self.tuning.get()), el::list_geometry(&d, &ListTuning::derive(&d.base)));
+        set.extend(el::list_contrast_rows(&live, &m.field.base));
+        derived.extend(el::list_contrast_rows(&live, &d.field.base));
+        (set, derived)
     }
     fn script(&self, name: &str, _live: &ListModel) -> (ListModel, Path<ListIn>) {
         let (start, path) = path(name);
