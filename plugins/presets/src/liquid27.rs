@@ -306,7 +306,7 @@ fn motion(mut m: parallax::widgets::MotionTokens) -> parallax::widgets::MotionTo
     .into();
     m.toggle = Timing::new(Duration::from_millis(200), Curves::EASE_IN_OUT).into();
     m.indicator = Spring::from_ratio_stiffness(1., 503.551).into();
-    // S9: the "arrive" preset (the glass materialises) replaces `open` for menus, popovers and toasts.
+    // Glass toasts and alerts arrive by the owner's `arrive` (G19, in the widgets); menus and popovers morph (G15).
     m
 }
 

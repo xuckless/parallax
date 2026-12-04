@@ -58,7 +58,7 @@ use crate::{
     LayoutDirection, Material, MotionTokens, Placement, Root, RootPlugin, State, StyleSheet,
     StyledExt as _,
     actions::{Cancel, Confirm},
-    glass::detent_material,
+    glass::{arrive_material, detent_material},
     measure::measure,
     pointer::press_by_touch,
     theme_text::Typeset as _,
@@ -1659,6 +1659,11 @@ impl LayerView {
             }
             (true, _) | (false, _) => surface,
         };
+        // G19: a centred glass dialog arrives, unfaded; a solid one fades. A sheet slides in instead.
+        let (surface, opacity) = match edge {
+            None => arrive_material(surface, reveal),
+            Some(_) => (surface, 1.),
+        };
         let dimmed = if bottom {
             dim(height, &snaps, dialog.largest_undimmed_detent)
         } else {
@@ -1934,7 +1939,7 @@ impl LayerView {
             .relative()
             .left(slide.x)
             .top(slide.y)
-            .when(edge.is_none(), |this| this.opacity(reveal))
+            .opacity(opacity)
             .flex()
             .flex_col()
             .gap(body_metrics.gap)

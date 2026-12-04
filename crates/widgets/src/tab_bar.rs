@@ -20,6 +20,7 @@ use parallax_motion::{
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    glass::scroll_edge_material,
     ink::pressable,
     part_draw::{ring_overlay, ring_style},
     part_style::{apply_part, ring_and_press},
@@ -120,11 +121,14 @@ impl TabBarItem {
     }
 }
 
-/// Per-bar state kept across frames: the pill's growth, the selection it grew for, the hide-on-scroll link.
+/// Per-bar state kept across frames: the pill's growth, the selection it grew for, the hide-on-scroll link, and how
+/// far content is under a bottom bar (0 to 1, what G17's blur fade follows).
 struct TabBarState {
     indicator: Motion<f32>,
     shown: Option<usize>,
     link: ScrollLink,
+    under: Motion<f32>,
+    under_target: f32,
 }
 
 /// A bottom tab bar, or with [`TabBar::rail`] a navigation rail at the start edge for wide windows.
@@ -150,6 +154,7 @@ pub struct TabBar {
     activation: Activation,
     rail: bool,
     hide: ScrollSource,
+    under: ScrollSource,
     accessibility_label: Option<SharedString>,
     on_select: Option<SelectHandler>,
     safe_area: bool,
@@ -170,6 +175,7 @@ impl TabBar {
             activation: Activation::Automatic,
             rail: false,
             hide: ScrollSource::None,
+            under: ScrollSource::None,
             accessibility_label: None,
             on_select: None,
             safe_area: true,
@@ -209,6 +215,14 @@ impl TabBar {
     /// Hides the bottom bar as `handle`'s content scrolls forward; any scroll back shows it again.
     pub fn hide_on_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.hide = ScrollSource::Handle(handle.clone());
+        self.under = ScrollSource::Handle(handle.clone());
+        self
+    }
+
+    /// The content scrolling under the bottom bar, without hiding the bar: while more of it is below, a glass bar's
+    /// blur fades toward its top edge by `theme.material.glass.edge_fade` (G17, as [`crate::AppBar`]'s).
+    pub fn scrolls_under(mut self, handle: &ScrollHandle) -> Self {
+        self.under = ScrollSource::Handle(handle.clone());
         self
     }
 
@@ -260,11 +274,13 @@ impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
-        let (caption, badge_role, bar) = (
+        let (caption, badge_role, bar, edge_fade) = (
             theme.text.caption,
             theme.text.caption_small,
             theme.material.bar,
+            theme.material.glass.edge_fade,
         );
+        let under_transition = theme.motion.bar.clone();
         let parts = &theme
             .styles
             .tab_bar
@@ -308,6 +324,10 @@ impl RenderOnce for TabBar {
             false => nav.tab_bar_height + safe.bottom,
         };
         let offset = self.hide.offset();
+        let under_target = match self.under.remaining() > px(0.) {
+            true => 1.,
+            false => 0.,
+        };
         let state = window.use_keyed_state(
             SharedString::from(format!("{}-state", self.id)),
             cx,
@@ -318,6 +338,8 @@ impl RenderOnce for TabBar {
                     last: offset,
                     collapsed: px(0.),
                 },
+                under: Motion::new(under_target).with_reduce_motion(reduce_motion),
+                under_target,
             },
         );
         let behavior = match (self.rail, &self.hide) {
@@ -326,14 +348,22 @@ impl RenderOnce for TabBar {
             }
             _ => ScrollBehavior::Pinned,
         };
-        let (grown, hidden) = state.update(cx, |state, cx| {
+        let (grown, hidden, under) = state.update(cx, |state, cx| {
             if state.shown != self.selected {
                 state.shown = self.selected;
                 state.indicator.set(0.);
                 state.indicator.to(1., motion.indicator.clone());
             }
             state.link = state.link.step(behavior, offset, extent);
-            (state.indicator.sample(window, cx), state.link.collapsed)
+            if state.under_target != under_target {
+                state.under_target = under_target;
+                state.under.to(under_target, under_transition.clone());
+            }
+            (
+                state.indicator.sample(window, cx),
+                state.link.collapsed,
+                state.under.sample(window, cx),
+            )
         });
 
         let on_select = self.on_select;
@@ -546,7 +576,10 @@ impl RenderOnce for TabBar {
             .flex()
             .flex_none()
             .overflow_hidden()
-            .material(bar)
+            .material(match rail {
+                true => bar,
+                false => scroll_edge_material(bar, extent - hidden, false, edge_fade, under),
+            })
             .on_key_down(key_handler)
             .map(|this| match rail {
                 true => this.w(extent).h_full(),

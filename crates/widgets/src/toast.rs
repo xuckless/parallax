@@ -42,6 +42,7 @@ use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection, Root,
     RootPlugin, State, Status, StyleSheet, StyledExt as _,
     animate::Tracked,
+    glass::arrive_material,
     logical_anchor,
     measure::measure,
     part_draw::ring_style,
@@ -1338,6 +1339,8 @@ fn render_toast(
             Material::Solid(color.fill)
         }
     };
+    // G19: a glass toast arrives as it slides in, unfaded; a solid one fades.
+    let (surface, presence) = arrive_material(surface, layout.presence);
     // The theme's sheet, the app's styles for every toast, then this toast's own.
     let parts = theme.styles.toast.then(&config.parts).then(&toast.parts);
     let resolve = |part: ToastPart| parts.resolve(part, &layout.states);
@@ -1503,7 +1506,7 @@ fn render_toast(
         .top(layout.y)
         .left(layout.left)
         .right(layout.right)
-        .opacity(layout.presence)
+        .opacity(presence)
         .child(surface)
         .child(measure(move |b, _, _| bounds.replace(b).size != b.size))
         .into_any_element()

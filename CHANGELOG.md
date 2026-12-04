@@ -59,9 +59,12 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   styles give it a backdrop lights from within at the press point with the owner's tap and held curves; popovers and
   menus morph out of their trigger, a bottom sheet blends its material between detents, an app bar's blur fades toward
   its scroll edge, and the tabs' and segmented control's indicator stretches by its velocity, each when the look sets
-  its token. Frames are asked for only while light or motion shows.
+  its token. Frames are asked for only while light or motion shows. A bottom `TabBar` fades its blur too, with
+  `TabBar::scrolls_under(&ScrollHandle)` (or `hide_on_scroll`) naming the content under it.
 - parallax-motion `arrive` (docs/motion-arrive.md): `Arrive::frame(k, origin)` and `settle(k)`, glass swelling in by its
-  optics instead of fading, from the owner's glass shader.
+  optics instead of fading, from the owner's glass shader. A glass `Toast` and a centred glass `Dialog` arrive by it.
+- liquid27 and laptop-liquid27 set their glass behaviours: merge 9, glow and morph on both; the indicator stretch, the
+  bars' edge fade and a denser sheet at the large detent on liquid27.
 - parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
   and part names for ink, press morph, switch thumb, check draw-in, track gap and stops, floating label, menu origin,
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's

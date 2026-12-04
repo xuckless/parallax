@@ -24,5 +24,6 @@ let text = settle(k);                                         // opacity, blur a
   input from 0.8) and leaves a beat before it.
 - It is a pure function of `k`, so a [`Motion<f32>`](motion-values.md) drives it through a spring or a timing and asks
   for frames only while it moves. Popovers and menus anchored to a trigger use the morph of
-  [widgets-glass.md](widgets-glass.md) instead; arrive suits what has no anchor (a toast, an alert).
+  [widgets-glass.md](widgets-glass.md) instead; arrive suits what has no anchor: a glass `Toast` and a centred glass `Dialog` arrive by it
+  ([widgets-glass.md](widgets-glass.md)), with frames only while their presence moves.
 - Dropped from the source: the pane's own centre and size (the element's bounds take them).

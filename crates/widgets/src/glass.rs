@@ -6,14 +6,14 @@
 
 //! Glass behaviours of the widgets: what a look sets on its glass surfaces beyond a material, as data
 //! ([`GlassTokens`]), and the pure rules the widgets apply — [`GlassGroup`] (G15's merge), a morph out of its trigger
-//! (G15), a sheet's material by detent (G16), the scroll edge's blur mask (G17) and the indicator's stretch by
-//! velocity (G18). Glow (G13) is [`crate::glow`]. See docs/widgets-glass.md.
+//! (G15), a sheet's material by detent (G16), the scroll edge's blur mask (G17), the indicator's stretch by
+//! velocity (G18) and an unanchored surface's arrival (G19). Glow (G13) is [`crate::glow`]. See docs/widgets-glass.md.
 
 use gpui::{
     App, Bounds, Div, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, div, point,
     px,
 };
-use parallax_motion::Lerp;
+use parallax_motion::{Arrive, Lerp};
 
 use crate::{ActiveTheme as _, Material};
 
@@ -164,6 +164,19 @@ pub(crate) fn morph_material(
     }
 }
 
+/// G19: an unanchored surface's material and opacity at `presence` (0 gone, 1 settled): a toast, a centred dialog.
+/// Glass arrives (parallax-motion's `Arrive`: a clear bead frosting over as it lands) and is never faded; a solid
+/// fades as before. Its frames are the presence motion's, so it asks for none once arrived.
+pub(crate) fn arrive_material(material: Material, presence: f32) -> (Material, f32) {
+    match material {
+        Material::Backdrop(glass) => {
+            let frame = Arrive::new(glass, 1.).frame(presence, gpui::Point::default());
+            (Material::Backdrop(frame.material), 1.)
+        }
+        Material::Solid(_) => (material, presence),
+    }
+}
+
 /// G17: a bar's glass with its blur fading from the bar's outer edge (full) toward its inner edge as content scrolls
 /// under it: `under` is 0 (content at rest) to 1 (scrolled under), `edge_fade` the token. A bar below its content
 /// (`inner_at_bottom` false) fades toward its top. Only glass is masked, and only when there is something to fade.
@@ -270,6 +283,33 @@ mod tests {
         for (name, height, expected) in cases {
             let got = frost(detent_material(&rows, &detents, px(height)));
             assert!((got - expected).abs() < 1e-3, "{name}: {got}");
+        }
+    }
+
+    /// G19: glass arrives unfaded, clear at first and settled at 1; a solid fades. (name, material, presence, frost
+    /// shown, opacity)
+    #[test]
+    fn an_unanchored_surface_arrives() {
+        let solid = Material::Solid(gpui::red());
+        let rows = [
+            ("glass, gone: a clear bead", glass(20.), 0., 0., 1.),
+            (
+                "glass, half: a quarter of its frost",
+                glass(20.),
+                0.5,
+                5.,
+                1.,
+            ),
+            ("glass, settled", glass(20.), 1., 20., 1.),
+            ("a solid fades", solid, 0.5, f32::NAN, 0.5),
+        ];
+        for (name, material, presence, want_frost, want_opacity) in rows {
+            let (shown, opacity) = arrive_material(material, presence);
+            let frost_ok = match want_frost.is_nan() {
+                true => shown == material,
+                false => (frost(shown) - want_frost).abs() < 1e-3,
+            };
+            assert!(frost_ok && opacity == want_opacity, "{name}");
         }
     }
 
