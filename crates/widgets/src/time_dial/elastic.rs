@@ -564,7 +564,7 @@ impl Subject for DialModel {
     }
 
     fn rules(m: &DialMetrics, t: &DialTuning) -> Vec<Rule> {
-        geometry(m, t)
+        geometry(m, t).into_iter().map(|r| r.tol(0.5)).collect()
     }
 
     fn applies(&self, rule: &Rule) -> bool {

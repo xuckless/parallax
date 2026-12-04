@@ -130,15 +130,6 @@ impl Colour {
     }
 }
 
-/// An icon, drawn in code as a stroked polyline in a unit box (icons/pickers.rs).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Icon {
-    /// Chevron pointing left (previous month).
-    ChevronLeft,
-    /// Chevron pointing right (next month).
-    ChevronRight,
-}
-
 /// How a drawn part is painted. Add a variant and a row in [`Draw`]'s painter to draw something new.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Look {
@@ -159,8 +150,8 @@ pub enum Look {
         /// Centred in the box (else at its start edge).
         centred: bool,
     },
-    /// An icon filling the box, stroked this wide (device px).
-    Icon(Icon, Colour, f32),
+    /// A `parallax-icons` icon by name, on its 24 keyline box centred in the part's box.
+    Icon(&'static str, Colour),
     /// A stroke from one point to another, device px, this wide.
     Line(Colour, f32, (f32, f32), (f32, f32)),
     /// A two-stop linear gradient (GPUI angle in degrees) over a rounded rectangle.
@@ -174,6 +165,17 @@ pub enum Look {
     },
 }
 
+/// Which corners a part rounds: a bar of segments rounds only its outer ends, so the caps are exact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    /// All four.
+    All,
+    /// The left two.
+    Left,
+    /// The right two.
+    Right,
+}
+
 /// One drawn part: its box (device px, whole), its corner radius (device px), how it is painted, and what clips it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Draw {
@@ -185,6 +187,8 @@ pub struct Draw {
     pub look: Look,
     /// The box it is clipped to, device px.
     pub clip: Option<Bounds<f32>>,
+    /// Which corners the radius rounds.
+    pub round: Round,
 }
 
 impl Draw {
@@ -199,12 +203,19 @@ impl Draw {
             radius,
             look,
             clip: None,
+            round: Round::All,
         }
     }
 
     /// The same, clipped to `clip`.
     pub fn clipped(mut self, clip: Bounds<f32>) -> Self {
         self.clip = Some(clip);
+        self
+    }
+
+    /// The same, rounding only these corners.
+    pub fn rounded(mut self, round: Round) -> Self {
+        self.round = round;
         self
     }
 
@@ -286,6 +297,25 @@ pub trait Subject: Clone + std::fmt::Debug + PartialEq + 'static {
     fn applies(&self, rule: &Rule) -> bool;
     /// The value as text (the accessible value).
     fn value_text(&self) -> String;
+    /// The accessible nodes laid over the canvas, in logical px from the widget's top-left (cells, headings).
+    fn a11y(&self, _m: &Self::Metrics, _width: f32) -> Vec<Node> {
+        Vec::new()
+    }
+}
+
+/// One accessible node over a canvas-drawn part.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    /// Its spoken name.
+    pub label: String,
+    /// Its role.
+    pub role: gpui::Role,
+    /// Its box, logical px: left, top, width, height.
+    pub at: (f32, f32, f32, f32),
+    /// Whether it is the selected one.
+    pub selected: bool,
+    /// Whether it cannot be picked.
+    pub disabled: bool,
 }
 
 /// The picker family's defaults in the theme (`theme.parts.pickers`): a brand sets them app-wide; an instance's
@@ -462,6 +492,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
         let font = elastic_font(window, cx);
         let width = self.width;
         let (w, h) = S::size(&metrics, width);
+        let nodes = state.read(cx).model.a11y(&metrics, width);
         let on_parts = self.on_parts;
         let paint_state = state.clone();
         let key_state = state.clone();
@@ -473,8 +504,26 @@ impl<S: Subject> RenderOnce for Picker<S> {
             .role(S::ROLE)
             .aria_label(label)
             .aria_disabled(disabled)
+            .relative()
             .w(px(w))
             .h(px(h))
+            .children(
+                // Behind the canvas, so the pointer still reaches it: one accessible node per cell or heading.
+                nodes.into_iter().enumerate().map(|(i, n)| {
+                    let (x, y, nw, nh) = n.at;
+                    div()
+                        .id(("picker-node", i))
+                        .absolute()
+                        .left(px(x))
+                        .top(px(y))
+                        .w(px(nw))
+                        .h(px(nh))
+                        .role(n.role)
+                        .aria_label(SharedString::from(n.label))
+                        .aria_selected(n.selected)
+                        .aria_disabled(n.disabled)
+                }),
+            )
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 let shift = event.keystroke.modifiers.shift;
                 let input = key_state
@@ -647,10 +696,16 @@ fn paint_draw(
     cx: &mut App,
 ) {
     let radius = px(draw.radius / s);
+    let none = px(0.);
+    let corners = match draw.round {
+        Round::All => gpui::Corners::all(radius),
+        Round::Left => gpui::Corners { top_left: radius, bottom_left: radius, top_right: none, bottom_right: none },
+        Round::Right => gpui::Corners { top_left: none, bottom_left: none, top_right: radius, bottom_right: radius },
+    };
     match &draw.look {
         Look::Bare => {}
         Look::Fill(c) => window.paint_quad(
-            gpui::fill(*b, c.of(cx, disabled)).corner_radii(gpui::Corners::all(radius)),
+            gpui::fill(*b, c.of(cx, disabled)).corner_radii(corners),
         ),
         Look::Ring(c, width) => window.paint_quad(gpui::quad(
             *b,
@@ -669,7 +724,7 @@ fn paint_draw(
                     gpui::linear_color_stop(*to, 1.),
                 ),
             )
-            .corner_radii(gpui::Corners::all(radius)),
+            .corner_radii(corners),
         ),
         Look::Text {
             text,
@@ -705,21 +760,22 @@ fn paint_draw(
                 log::warn!("picker: {error}");
             }
         }
-        Look::Icon(icon, c, width) => {
-            let mut path = gpui::PathBuilder::stroke(px(width / s));
-            for (i, (x, y)) in crate::icons::pickers::points(*icon).iter().enumerate() {
-                let p = point(
-                    b.origin.x + b.size.width * *x,
-                    b.origin.y + b.size.height * *y,
-                );
-                match i {
-                    0 => path.move_to(p),
-                    _ => path.line_to(p),
-                }
-            }
-            if let Ok(path) = path.build() {
-                window.paint_path(path, c.of(cx, disabled));
-            }
+        Look::Icon(name, c) => {
+            let Some(data) = parallax_icons::lookup(name) else {
+                return;
+            };
+            let paths: Vec<_> = data
+                .paths
+                .iter()
+                .filter_map(|d| parallax_icons::parse_path(d).ok())
+                .collect();
+            let mut style = cx
+                .try_global::<parallax_icons::IconTheme>()
+                .map(|t| t.style.clone())
+                .unwrap_or_default();
+            // The 24 keyline box, centred in the part's box: the icon never moves with the part's phase.
+            style.size = px(parallax_icons::GRID);
+            parallax_icons::paint_paths(&paths, *b, &style, c.of(cx, disabled), window);
         }
         Look::Line(c, width, from, to) => {
             let mut path = gpui::PathBuilder::stroke(px(width / s));
