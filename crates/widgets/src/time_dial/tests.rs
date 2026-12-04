@@ -553,10 +553,10 @@ fn the_rings_hold_flutters_labels() {
     }
 }
 
-/// The mode table: one row per (mode, cycle), each with its range, value, padding and ring size. (name, mode,
+/// The mode table: each (mode, cycle)'s range, value, padding and ring size. (name, mode,
 /// cycle, range, value at 21:05, toggle text at 21:05, labels)
 #[test]
-fn the_mode_table_has_a_row_per_mode_and_cycle() {
+fn the_mode_table_reads_as_flutters_dial() {
     use DialMode::{Hour, Minute};
     use HourCycle::{H12, H23};
     let at = time(21, 5, 0, 0);
@@ -583,11 +583,6 @@ fn the_mode_table_has_a_row_per_mode_and_cycle() {
         ),
     ];
     for (name, mode, cycle, range, value, text, count) in rows {
-        let found = DIAL_ROWS
-            .iter()
-            .filter(|row| row.mode == mode && row.cycle == cycle)
-            .count();
-        assert_eq!(found, 1, "{name}: one row");
         let row = dial_row(mode, cycle);
         assert_eq!(
             (

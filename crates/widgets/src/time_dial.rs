@@ -378,8 +378,6 @@ const MINUTE_MARKERS: [Label; 12] = [
 
 /// What the face picks in one (mode, hour cycle).
 struct DialRow {
-    mode: DialMode,
-    cycle: HourCycle,
     /// The value the face shows: the hour as its clock counts it, or the minute.
     value: fn(Time) -> i32,
     /// The value's (min, max): the slider's range, Home and End.
@@ -394,56 +392,43 @@ struct DialRow {
     next: Option<DialMode>,
 }
 
-/// One row per (mode, hour cycle). Add a mode or a cycle with its rows.
-const DIAL_ROWS: [DialRow; 4] = [
-    DialRow {
-        mode: DialMode::Hour,
-        cycle: HourCycle::H12,
-        value: hour_of_period,
-        range: (1, 12),
-        pad: 0,
-        segment: Segment::Hour,
-        ring: &AM_HOURS,
-        next: Some(DialMode::Minute),
-    },
-    DialRow {
-        mode: DialMode::Hour,
-        cycle: HourCycle::H23,
-        value: |time| time.hour() as i32,
-        range: (0, 23),
-        pad: 2,
-        segment: Segment::Hour,
-        ring: &TWENTY_FOUR_HOURS,
-        next: Some(DialMode::Minute),
-    },
-    DialRow {
-        mode: DialMode::Minute,
-        cycle: HourCycle::H12,
-        value: |time| time.minute() as i32,
-        range: (0, 59),
-        pad: 2,
-        segment: Segment::Minute,
-        ring: &MINUTE_MARKERS,
-        next: None,
-    },
-    DialRow {
-        mode: DialMode::Minute,
-        cycle: HourCycle::H23,
-        value: |time| time.minute() as i32,
-        range: (0, 59),
-        pad: 2,
-        segment: Segment::Minute,
-        ring: &MINUTE_MARKERS,
-        next: None,
-    },
-];
+/// The hours on a 12-hour clock.
+const HOURS_12: DialRow = DialRow {
+    value: hour_of_period,
+    range: (1, 12),
+    pad: 0,
+    segment: Segment::Hour,
+    ring: &AM_HOURS,
+    next: Some(DialMode::Minute),
+};
 
-/// The row for `mode` on a `cycle` clock.
+/// The hours on a 24-hour clock.
+const HOURS_23: DialRow = DialRow {
+    value: |time| time.hour() as i32,
+    range: (0, 23),
+    pad: 2,
+    segment: Segment::Hour,
+    ring: &TWENTY_FOUR_HOURS,
+    next: Some(DialMode::Minute),
+};
+
+/// The minutes on either clock.
+const MINUTES: DialRow = DialRow {
+    value: |time| time.minute() as i32,
+    range: (0, 59),
+    pad: 2,
+    segment: Segment::Minute,
+    ring: &MINUTE_MARKERS,
+    next: None,
+};
+
+/// The row for `mode` on a `cycle` clock: one per (mode, cycle). Add a mode or a cycle with its row and arm.
 fn dial_row(mode: DialMode, cycle: HourCycle) -> &'static DialRow {
-    DIAL_ROWS
-        .iter()
-        .find(|row| row.mode == mode && row.cycle == cycle)
-        .expect("DIAL_ROWS holds a row for every (mode, cycle)")
+    match (mode, cycle) {
+        (DialMode::Hour, HourCycle::H12) => &HOURS_12,
+        (DialMode::Hour, HourCycle::H23) => &HOURS_23,
+        (DialMode::Minute, HourCycle::H12 | HourCycle::H23) => &MINUTES,
+    }
 }
 
 /// The value the dial shows in `mode`.
@@ -1002,7 +987,7 @@ impl RenderOnce for TimeDial {
             let value = *value;
             label_box(
                 (center + x, center + y),
-                *text,
+                text,
                 TimeDialPart::Number,
                 colors.foreground,
             )
@@ -1024,7 +1009,7 @@ impl RenderOnce for TimeDial {
                 );
                 label_box(
                     at,
-                    *text,
+                    text,
                     TimeDialPart::SelectedNumber,
                     colors.primary_foreground,
                 )
