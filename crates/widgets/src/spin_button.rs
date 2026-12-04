@@ -2,12 +2,13 @@
 // `packages/react-stately/src/utils/number.ts` (`snapValueToStep`), `packages/react-stately/src/numberfield/
 // useNumberFieldState.ts` (`safeNextStep`: snap first, step only if the snap did not already move that way;
 // `incrementToMax`, `decrementToMin`; `commit`: clamp and snap typed text, revert what does not parse),
-// `packages/react-aria/src/spinbutton/useSpinButton.ts` (the keys: arrows step, Page Up/Down page, Home/End to the
+// `packages/react-aria/src/numberfield/useNumberField.ts` (the spin button's role, values and actions on the focused
+// entry), `packages/react-aria/src/spinbutton/useSpinButton.ts` (the keys: arrows step, Page Up/Down page, Home/End to the
 // ends; the steppers out of the tab order, named "Increase"/"Decrease") and `NumberParser.isValidPartialNumber` (typed
 // text is kept only while it can still become a number: a minus only when the range allows negatives, a point only
 // with decimal digits). Behaviour from GTK's public `GtkSpinButton` documentation (read 2026-12-04, see
 // third_party/libadwaita/PORTED.md): `wrap` goes around to the opposite limit when a limit is exceeded, `digits`
-// decimal places, the page increment, the spin button role. GTK is LGPL: no source was read.
+// decimal places, the page increment, the spin button role. GTK (LGPL): docs only.
 //
 // Dropped from React Aria: locales and `Intl.NumberFormat` (a plain decimal with `digits` places), percent and
 // currency, the empty value (GTK always has one: empty text reverts), press-and-hold repeat (GTK's climb rate),
