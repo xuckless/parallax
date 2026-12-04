@@ -56,6 +56,12 @@ subjects! {
     banner,
     toast,
     tooltip,
+    checkbox,
+    radio,
+    segmented,
+    button_group,
+    split_button,
+    spin_button,
 }
 
 /// The adapter every container widget's subject shares.

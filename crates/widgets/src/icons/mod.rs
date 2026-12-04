@@ -4,3 +4,4 @@ pub mod containers;
 pub(crate) mod pickers;
 pub mod text;
 pub mod feedback;
+pub mod choice;
