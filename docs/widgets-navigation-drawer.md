@@ -21,7 +21,8 @@ destination calls `on_select` with its index, the selected one's too; a disabled
 ## A modal drawer
 
 There is no drawer overlay of its own: a modal drawer is a [`Dialog`](widgets-dialog.md) presented as a start-edge
-sheet, which brings the scrim, focus trap, Escape, back and the slide:
+sheet, which brings the scrim, focus trap, Escape, back and the slide. A sheet's `Placement::Left` is the start edge:
+the dialog mirrors it to the right in right-to-left layout, so the drawer opens from the start either way:
 
 ```rust
 Modals::open(window, cx, |dialog, _, _| {
@@ -39,9 +40,12 @@ A standing drawer (a wide window) is the same element placed beside the content.
 
 One Tab stop (the focused, else the selected, else the first destination). Up and Down move focus (wrapping), Home
 and End to the ends; moving does not select (WAI-ARIA APG tabs with manual activation). Screen readers hear a
-navigation landmark (`Role::Navigation`, named by `accessibility_label`) holding a vertical tab list; each destination
-is a tab (`<id>-<index>`) named by its label, selected or not, "n of m", its badge as the description; headlines are
-level 2 headings. Compose and Flutter give destinations tab semantics too.
+navigation landmark (`Role::Navigation`, named by `accessibility_label`). A tab list holds only tabs, so each
+headline opens a section: a group named by the headline holding its level 2 heading and the section's vertical tab
+list; dividers sit between sections, and destinations before any headline form a list of their own. Each destination
+is a tab (`<id>-<index>`) named by its label, selected or not, "n of m" over all destinations, its badge as the
+description. The arrow keys move across every section's list as one. Each destination row is built by the same
+function as a [`TabBar`](widgets-navigation.md) item, so the two share their semantics and states. Compose and Flutter give destinations tab semantics too.
 
 | Parts (`NavigationDrawerPart`) | States it sets | Motion |
 |---|---|---|

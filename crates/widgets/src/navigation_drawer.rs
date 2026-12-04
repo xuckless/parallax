@@ -12,7 +12,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement, Interactivity, IntoElement, KeyDownEvent,
+    AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, KeyDownEvent,
     ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
     StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px,
 };
@@ -92,17 +92,58 @@ enum Entry {
     Divider,
 }
 
+/// A block of the drawer's tree: the tab lists hold only tabs, so a headline opens a section (a group named by it,
+/// holding its heading and its own tab list) and a divider stands between blocks.
+enum Block {
+    Section {
+        headline: Option<SharedString>,
+        /// Each destination with its index among all destinations.
+        items: Vec<(usize, NavigationDrawerItem)>,
+    },
+    Divider,
+}
+
+/// The entries as blocks: a headline starts a section, a divider ends one, a destination joins the open section or
+/// starts one without a headline.
+fn blocks(entries: Vec<Entry>) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    let mut ix = 0;
+    for entry in entries {
+        match (entry, blocks.last_mut()) {
+            (Entry::Headline(text), _) => blocks.push(Block::Section {
+                headline: Some(text),
+                items: Vec::new(),
+            }),
+            (Entry::Divider, _) => blocks.push(Block::Divider),
+            (Entry::Item(item), Some(Block::Section { items, .. })) => {
+                items.push((ix, item));
+                ix += 1;
+            }
+            (Entry::Item(item), Some(Block::Divider) | None) => {
+                blocks.push(Block::Section {
+                    headline: None,
+                    items: vec![(ix, item)],
+                });
+                ix += 1;
+            }
+        }
+    }
+    blocks
+}
+
 /// A navigation drawer's content: a column of destinations, section headlines and dividers.
 ///
 /// - The selected destination is tinted and filled with a pill ([`NavigationDrawerPart::ItemIndicator`]).
 /// - A click, tap, Enter or Space on a destination calls [`NavigationDrawer::on_select`] with its index among the
 ///   destinations (headlines and dividers do not count), the selected one's too.
 /// - Keyboard: one Tab stop; Up and Down (wrapping), Home and End move focus without selecting.
-/// - Screen readers hear a navigation landmark holding a vertical tab list: each destination a tab, selected or not,
-///   "n of m", its badge as its description; headlines are headings.
+/// - Screen readers hear a navigation landmark; each headline opens a group named by it holding a heading and the
+///   section's vertical tab list, which holds only tabs (dividers sit between). Each destination is a tab, selected
+///   or not, "n of m" over all destinations, its badge as its description. The arrow keys move across every list.
 ///
 /// Each destination's node id is `<id>-<index>`; the landmark's is `<id>`. For a modal drawer, put it in a
-/// [`crate::Dialog`] opened with `.sheet(Placement::Left)` (docs/widgets-navigation-drawer.md).
+/// [`crate::Dialog`] opened with `.sheet(Placement::Left)`: a sheet's `Left` is the start edge, mirrored to the right
+/// in right-to-left layout (docs/widgets-navigation-drawer.md).
 #[derive(IntoElement)]
 pub struct NavigationDrawer {
     id: SharedString,
@@ -310,26 +351,10 @@ impl RenderOnce for NavigationDrawer {
             })
         };
 
-        let mut ix = 0;
-        let mut children: Vec<AnyElement> = Vec::with_capacity(self.entries.len());
-        for entry in self.entries {
-            let child = match entry {
-                Entry::Headline(text) => div()
-                    .id(children.len())
-                    .debug_selector(|| "navigation-drawer-headline".into())
-                    .role(Role::Heading)
-                    .aria_level(2)
-                    .aria_label(text.clone())
-                    .px(metrics.padding_x)
-                    .min_h(size.min_touch_target)
-                    .flex()
-                    .items_center()
-                    .typeset(headline_role, scale)
-                    .text_color(colors.muted_foreground)
-                    .child(text)
-                    .refine_style(&parts.resolve(NavigationDrawerPart::Headline, &[]))
-                    .into_any_element(),
-                Entry::Divider => div()
+        let mut children: Vec<AnyElement> = Vec::new();
+        for (block_ix, block) in blocks(self.entries).into_iter().enumerate() {
+            let child = match block {
+                Block::Divider => div()
                     .debug_selector(|| "navigation-drawer-divider".into())
                     .mx(metrics.padding_x)
                     .my(metrics.gap)
@@ -337,9 +362,48 @@ impl RenderOnce for NavigationDrawer {
                     .bg(colors.border)
                     .refine_style(&parts.resolve(NavigationDrawerPart::Divider, &[]))
                     .into_any_element(),
-                Entry::Item(item) => {
-                    ix += 1;
-                    row(ix - 1, item, window, cx)
+                Block::Section { headline, items } => {
+                    let rows: Vec<AnyElement> = items
+                        .into_iter()
+                        .map(|(at, item)| row(at, item, window, cx))
+                        .collect();
+                    let list = (!rows.is_empty()).then(|| {
+                        div()
+                            .id(ElementId::NamedInteger("list".into(), block_ix as u64))
+                            .role(Role::TabList)
+                            .aria_orientation(accesskit::Orientation::Vertical)
+                            .flex()
+                            .flex_col()
+                            .w_full()
+                            .children(rows)
+                    });
+                    let heading = headline.clone().map(|text| {
+                        div()
+                            .debug_selector(|| "navigation-drawer-headline".into())
+                            .id(ElementId::NamedInteger("headline".into(), block_ix as u64))
+                            .role(Role::Heading)
+                            .aria_level(2)
+                            .aria_label(text.clone())
+                            .px(metrics.padding_x)
+                            .min_h(size.min_touch_target)
+                            .flex()
+                            .items_center()
+                            .typeset(headline_role, scale)
+                            .text_color(colors.muted_foreground)
+                            .child(text)
+                            .refine_style(&parts.resolve(NavigationDrawerPart::Headline, &[]))
+                    });
+                    div()
+                        .id(ElementId::NamedInteger("section".into(), block_ix as u64))
+                        .when_some(headline, |this, text| {
+                            this.role(Role::Group).aria_label(text)
+                        })
+                        .flex()
+                        .flex_col()
+                        .w_full()
+                        .children(heading)
+                        .children(list)
+                        .into_any_element()
                 }
             };
             children.push(child);
@@ -360,16 +424,7 @@ impl RenderOnce for NavigationDrawer {
             .flex()
             .flex_col()
             .p(size.overlay_padding)
-            .child(
-                div()
-                    .id("list")
-                    .role(Role::TabList)
-                    .aria_orientation(accesskit::Orientation::Vertical)
-                    .flex()
-                    .flex_col()
-                    .w_full()
-                    .children(children),
-            )
+            .children(children)
             .refine_style(&parts.resolve(NavigationDrawerPart::Root, &[]))
     }
 }
