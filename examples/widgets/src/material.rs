@@ -637,10 +637,12 @@ fn search(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
         .into_any_element()
 }
 
-/// A carousel of five cards 205 high and 8 apart, as the reference's multi-browse carousel.
+/// A carousel of five cards 205 high and 8 apart in a full-width 220 box, as the reference's multi-browse carousel.
 fn carousel(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
     node("m3-carousel")
         .role(Role::Group)
+        .w_full()
+        .h(px(220.))
         .child(
             Carousel::new("m3-carousel-pages", &c.carousel)
                 .accessibility_label("Items")
