@@ -189,7 +189,7 @@ impl ElasticAvatar {
 }
 
 impl RenderOnce for ElasticAvatar {
-    fn render(self, window: &mut Window, cx: &mut App) -> IntoElementOf {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.containers.avatar;
         let m = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
@@ -230,5 +230,3 @@ impl RenderOnce for ElasticAvatar {
             .children(picture)
     }
 }
-
-type IntoElementOf = gpui::Stateful<gpui::Div>;

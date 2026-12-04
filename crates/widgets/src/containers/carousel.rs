@@ -1,0 +1,299 @@
+// Ported from the owner's design: the touch pager (touch-*.ts: the page follows the finger, a release carries the
+// finger's speed and snaps to the page it would stop nearest to), with Flutter's PageView snap on the same rule.
+// Changed ("calmer"): a critically damped snap, no bounce; one shared marker travels along the dots (Encouraged #20).
+
+//! The generic carousel: pages that follow the finger and snap with the finger's speed carried, with a travelling
+//! page marker.
+
+use gpui::{
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
+
+use super::kit::*;
+use crate::ActiveTheme as _;
+
+/// The carousel's sizes: every field derives from [`Base`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CarouselMetrics {
+    /// The base numbers.
+    pub base: Base,
+    /// The viewport's width, px (the app's).
+    pub view_w: f32,
+    /// The viewport's height, px (the app's).
+    pub view_h: f32,
+    /// The space between pages: 4u = 8.
+    pub gap: f32,
+    /// The marker's diameter: 4u = 8.
+    pub dot: f32,
+    /// The distance between dot centres: dot + 4u = 16 (one dot of space between dots).
+    pub dot_pitch: f32,
+    /// The indicator row's height: 12u = 24 (WCAG 2.5.8's minimum target).
+    pub dots_h: f32,
+}
+
+impl CarouselMetrics {
+    /// Every size from `b`, for a viewport.
+    pub const fn derive(b: Base, view_w: f32, view_h: f32) -> Self {
+        Self { base: b, view_w, view_h, gap: 4. * b.u, dot: 4. * b.u, dot_pitch: 4. * b.u + 4. * b.u, dots_h: 12. * b.u }
+    }
+    /// The owner's design: a 320 × 160 viewport.
+    pub const DESIGN: Self = Self::derive(Base::DEFAULT, 320., 160.);
+    /// One page's pitch.
+    pub fn pitch(&self) -> f32 {
+        self.view_w + self.gap
+    }
+}
+
+impl Default for CarouselMetrics {
+    fn default() -> Self {
+        Self::DESIGN
+    }
+}
+
+/// The carousel's feel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CarouselTuning {
+    /// The axis: settle, fling drag, band.
+    pub axis: AxisTune,
+}
+
+impl CarouselTuning {
+    /// The feel from `m`.
+    pub fn derive(m: &CarouselMetrics) -> Self {
+        Self { axis: AxisTune::of(&m.base) }
+    }
+}
+
+impl Default for CarouselTuning {
+    fn default() -> Self {
+        Self::derive(&CarouselMetrics::DESIGN)
+    }
+}
+
+/// The carousel's defaults in the theme (`theme.parts.containers.carousel`).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct CarouselTokens {
+    /// Sizes.
+    pub metrics: CarouselMetrics,
+    /// The feel.
+    pub tuning: CarouselTuning,
+}
+
+/// The carousel's geometry table.
+pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
+    vec![
+        rule("base", "u (grid unit)", m.base.u, "u = 2", "Pixel grid: an even unit.", When::Spec, Measure::None),
+        rule("page", "page gap", m.gap, "4u = 8", "Pages are told apart by space, not borders (Avoid #8).", When::RestAtMin, Measure::Distance(("page-a", Side::Right), ("page-b", Side::Left))),
+        rule("page", "page width", m.view_w, "page = viewport", "One page fills the viewport at rest.", When::RestAtMin, Measure::Width("page-a")),
+        rule("dots", "marker diameter", m.dot, "4u = 8", "A circle (a real one): the dot and the marker share one size so the marker covers its dot exactly.", When::Always, Measure::Width("marker")),
+        rule("dots", "dot pitch", m.dot_pitch, "dot + 4u = 16", "One dot of space between dots (proximity).", When::Spec, Measure::None),
+        rule("dots", "marker on its dot", 0., "marker_cx − dot_cx = 0 at rest on page 0", "The shared marker lands exactly on its dot.", When::RestAtMin, Measure::Distance(("dot-0", Side::CentreX), ("marker", Side::CentreX))),
+        rule("dots", "dots centred", 0., "dots_cx − viewport_cx = 0", "The dot row is centred under the pages.", When::Always, Measure::Distance(("viewport", Side::CentreX), ("dots", Side::CentreX))),
+        rule("dots", "dots row height", m.dots_h, "12u = 24", "WCAG 2.5.8's 24 px minimum target for the indicator row (the dots are not the pager's only control: swipe and keys).", When::Always, Measure::Height("dots")),
+        rule("motion", "snap ω², 2ζω", t.axis.settle.0, "ζ = 1, t = 0.3 s", "Snaps to the page the finger would stop nearest to (position + v/drag), carrying its speed; no bounce (Encouraged #13).", When::Spec, Measure::None),
+        rule("motion", "rubber band", t.axis.band, "k = 2T = 88", "Encouraged #19: past the first and last page the pages follow the finger with a band.", When::Spec, Measure::None),
+    ]
+}
+
+/// The carousel's own inputs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CarouselIn {
+    /// Go by this many pages.
+    Go(i32),
+    /// Go to page `i`.
+    To(usize),
+}
+
+/// The carousel's motion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CarouselModel {
+    /// The feel.
+    pub tuning: CarouselTuning,
+    /// The sizes.
+    pub metrics: CarouselMetrics,
+    /// The clock time reached.
+    pub time: f64,
+    /// Pages.
+    pub n: usize,
+    /// The pages' position: −(page · pitch).
+    pub axis: Axis,
+}
+
+impl CarouselModel {
+    /// `n` pages at page 0, at time `t`.
+    pub fn new(m: CarouselMetrics, n: usize, t: f64) -> Self {
+        let mut axis = Axis::new(0., -(n.saturating_sub(1) as f32) * m.pitch(), 0.);
+        axis.page = m.pitch();
+        Self { tuning: CarouselTuning::derive(&m), metrics: m, time: t, n, axis }
+    }
+
+    /// The page the carousel is on (or heads to), as a fraction.
+    pub fn at(&self) -> f32 {
+        -self.axis.pos.x / self.metrics.pitch()
+    }
+
+    fn go_to(&mut self, page: usize) {
+        let target = -(page.min(self.n.saturating_sub(1)) as f32) * self.metrics.pitch();
+        self.axis.rest = Some(target);
+    }
+}
+
+impl Motion for CarouselModel {
+    type Own = CarouselIn;
+    fn time(&self) -> f64 {
+        self.time
+    }
+    fn set_time(&mut self, t: f64) {
+        self.time = t;
+    }
+    fn step(&mut self, dt: f32) {
+        self.axis.page = self.metrics.pitch();
+        self.axis.lo = -(self.n.saturating_sub(1) as f32) * self.metrics.pitch();
+        let tune = self.tuning.axis;
+        self.axis.step(&tune, dt);
+    }
+    fn input(&mut self, input: Act<CarouselIn>) {
+        let tune = self.tuning.axis;
+        let here = self.axis.rest.map_or(self.at(), |r| -r / self.metrics.pitch()).round() as i64;
+        match input {
+            Act::Own(CarouselIn::Go(d)) => self.go_to((here + i64::from(d)).max(0) as usize),
+            Act::Own(CarouselIn::To(i)) => self.go_to(i),
+            Act::Ptr(Ptr::Down(x, _)) => self.axis.down(x),
+            Act::Ptr(Ptr::Move(x, _)) => self.axis.moved(x),
+            Act::Ptr(Ptr::Up) => self.axis.up(&tune),
+            Act::Ptr(Ptr::Wheel(dx, dy)) => self.axis.wheel(if dx == 0. { dy } else { dx }, &tune),
+            Act::Ptr(Ptr::Leave) => {}
+        }
+    }
+    fn moving(&self) -> bool {
+        self.axis.moving()
+    }
+    fn held(&self) -> bool {
+        matches!(self.axis.grip, Grip::Held { .. })
+    }
+    fn key(&self, key: &str) -> Option<CarouselIn> {
+        match key {
+            "right" => Some(CarouselIn::Go(1)),
+            "left" => Some(CarouselIn::Go(-1)),
+            "home" => Some(CarouselIn::To(0)),
+            "end" => Some(CarouselIn::To(self.n.saturating_sub(1))),
+            _ => None,
+        }
+    }
+}
+
+/// The carousel's parts, whole device pixels.
+pub fn carousel_parts(model: &CarouselModel, origin: (f32, f32), scale: f32) -> Vec<Part> {
+    let m = model.metrics;
+    let (x, y) = (dev(origin.0 * scale), dev(origin.1 * scale));
+    let (w, h) = (dev(m.view_w * scale), dev(m.view_h * scale));
+    let (pitch, dot, dp) = (dev(m.pitch() * scale), even(m.dot * scale), dev(m.dot_pitch * scale));
+    let page_x = |i: f32| x + dev(i * pitch + model.axis.pos.x * scale);
+    let row_h = even(m.dots_h * scale);
+    let dots_w = (model.n.saturating_sub(1)) as f32 * dp + dot;
+    let dots_w = even(dots_w);
+    let dots_x = x + (w - dots_w) / 2.;
+    let cy = y + h + row_h / 2.;
+    let dot_x = |i: f32| dots_x + dev(i * dp);
+    let marker_x = dot_x(model.at().clamp(0., model.n.saturating_sub(1) as f32));
+    vec![
+        Part { name: "viewport", bounds: rect(x, y, w, h), opacity: 1. },
+        Part { name: "page-a", bounds: rect(page_x(0.), y, w, h), opacity: 1. },
+        Part { name: "page-b", bounds: rect(page_x(1.), y, w, h), opacity: f32::from(u8::from(model.n > 1)) },
+        Part { name: "dots", bounds: rect(dots_x, y + h, dots_w, row_h), opacity: 1. },
+        Part { name: "dot-0", bounds: rect(dots_x, cy - dot / 2., dot, dot), opacity: 1. },
+        Part { name: "marker", bounds: rect(marker_x, cy - dot / 2., dot, dot), opacity: 1. },
+    ]
+}
+
+/// The generic carousel element: one child per page.
+#[derive(IntoElement)]
+pub struct ElasticCarousel {
+    state: Entity<ContainerState<CarouselModel>>,
+    label: SharedString,
+    tuning: Option<CarouselTuning>,
+    on_parts: Option<PartsHook>,
+    children: Vec<AnyElement>,
+}
+
+impl ElasticCarousel {
+    /// A carousel over `state`.
+    pub fn new(state: &Entity<ContainerState<CarouselModel>>) -> Self {
+        Self { state: state.clone(), label: "Carousel".into(), tuning: None, on_parts: None, children: Vec::new() }
+    }
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, t: CarouselTuning) -> Self {
+        self.tuning = Some(t);
+        self
+    }
+    /// Debug hook: every drawn part each paint, device px.
+    pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
+        self.on_parts = Some(Box::new(hook));
+        self
+    }
+}
+
+impl ParentElement for ElasticCarousel {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ElasticCarousel {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = cx.theme().parts.containers.carousel;
+        let tuning = self.tuning.unwrap_or(tokens.tuning);
+        let state = self.state.clone();
+        let n = self.children.len();
+        state.update(cx, |s, _| {
+            let now = s.clock.now();
+            s.model.advance_to(now);
+            s.model.tuning = tuning;
+            s.model.n = n;
+        });
+        let model = state.read(cx).model.clone();
+        let m = model.metrics;
+        let c = cx.theme().colors;
+        let focus = state.read(cx).focus.clone();
+        let key_state = state.clone();
+        let pages: Vec<AnyElement> = self
+            .children
+            .into_iter()
+            .enumerate()
+            .map(|(i, child)| {
+                let left = (i as f32 * m.pitch() + model.axis.pos.x).round();
+                div().absolute().top_0().left(px(left)).w(px(m.view_w)).h(px(m.view_h)).child(child).into_any_element()
+            })
+            .collect();
+        let hook = self.on_parts;
+        div()
+            .id(("elastic-carousel", state.entity_id()))
+            .track_focus(&focus)
+            .role(Role::Group)
+            .aria_label(self.label)
+            .relative()
+            .w(px(m.view_w))
+            .h(px(m.view_h + m.dots_h))
+            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                let own = key_state.read(cx).model.key(event.keystroke.key.as_str());
+                if let Some(own) = own {
+                    key_state.update(cx, |s, cx| s.send(Act::Own(own), cx));
+                    cx.stop_propagation();
+                }
+            })
+            .child(div().relative().overflow_hidden().w(px(m.view_w)).h(px(m.view_h)).children(pages))
+            .child(div().absolute().top_0().left_0().size_full().child(canvas_surface(&state, hook, move |model, bounds, s, window, _| {
+                let parts = carousel_parts(model, (f32::from(bounds.origin.x), f32::from(bounds.origin.y)), s);
+                let dot = parts[4].bounds.size.width;
+                let d0 = parts[4].bounds;
+                let dp = dev(m.dot_pitch * s);
+                for i in 0..model.n {
+                    let b = rect(d0.origin.x + dev(i as f32 * dp), d0.origin.y, dot, dot);
+                    fill_part(window, &b, dot / 2., s, c.secondary);
+                }
+                fill_part(window, &parts[5].bounds, dot / 2., s, c.primary);
+                parts
+            })))
+    }
+}

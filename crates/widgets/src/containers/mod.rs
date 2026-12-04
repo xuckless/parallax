@@ -6,7 +6,13 @@ pub mod kit;
 
 pub mod avatar;
 pub mod card;
+pub mod carousel;
+pub mod expander;
 pub mod list;
+pub mod refresh;
+pub mod scroll;
+pub mod swipe;
+pub mod virtual_list;
 
 /// The containers' sizes and feel in the theme (`theme.parts.containers`): a brand sets them app-wide; an instance's
 /// `.metrics(..)` / `.tuning(..)` win over them.
@@ -16,6 +22,16 @@ pub struct ContainersTokens {
     pub avatar: avatar::AvatarTokens,
     /// The card.
     pub card: card::CardTokens,
+    /// The carousel.
+    pub carousel: carousel::CarouselTokens,
+    /// The expander.
+    pub expander: expander::ExpanderTokens,
     /// The list.
     pub list: list::ListTokens,
+    /// Pull-to-refresh.
+    pub refresh: refresh::RefreshTokens,
+    /// The scroll view and its scrollbar.
+    pub scroll: scroll::ScrollTokens,
+    /// Swipe actions.
+    pub swipe: swipe::SwipeTokens,
 }
