@@ -350,6 +350,28 @@ impl PlatformWindow for AndroidWindow {
             .flatten()
     }
 
+    /// `Display.getHdrSdrRatio` while the window draws to a float surface (API 34+), read on every call so it
+    /// follows the display; 1 otherwise or when the call fails (docs/hdr.md).
+    fn hdr_headroom(&self) -> f32 {
+        let float_surface = self
+            .window
+            .with_renderer(|renderer| renderer.is_high_dynamic_range())
+            .unwrap_or(false);
+        crate::hdr::headroom(float_surface, crate::renderer::api_level(), || {
+            let mut env = self.shell.vm.get_env().ok()?;
+            let ratio = env.with_local_frame(4, |env| {
+                crate::hdr::hdr_sdr_ratio(env, self.window.platform_plugin.as_obj())
+            });
+            if ratio.is_err() && env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            ratio
+                .inspect_err(|error| log::warn!("parallax: reading the HDR/SDR ratio: {error}"))
+                .ok()
+                .flatten()
+        })
+    }
+
     fn update_ime_position(&self, _bounds: Bounds<Pixels>) {
         // Android pulls the caret instead: CursorAnchorInfo asks `bounds_for_range` (docs/android-text-input.md).
     }

@@ -60,6 +60,7 @@ How the code works:
 | [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks, the widgets' accessibility setters |
 | [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
 | [os-dialogs.md](os-dialogs.md) | Patches 0128–0131: file-type filters on path prompts, the iOS alert, document picker and iPad menu bar; what each platform does with them |
+| [hdr.md](hdr.md) | Patch 0160: HDR windows and colours brighter than white: `WindowOptions::dynamic_range`, `Background::brightness`, `Window::hdr_headroom`, the Metal float surface, checks |
 | [material.md](material.md) | Patch 0150: backdrop materials (`Styled::backdrop`, `BackdropMaterial`), the tier table, how the scene orders a backdrop, the layout renderer patches read |
 | [material-groups.md](material-groups.md) | Patch 0158: backdrop groups (smooth-union merge, one batch per group), glow from a press point, morph between two rects, the blur mask; the source's light curves |
 | [material-wgpu.md](material-wgpu.md) | Patch 0151: backdrop materials on wgpu (Vulkan, GL, WebGPU, WebGL2): capture, blur pyramid, reuse by hash, the opaque-prepass cut, the off-screen frame, GPU tiers |
