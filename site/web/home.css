@@ -8,7 +8,7 @@ html { scroll-behavior: smooth; }
 /* overflow-x: clip: the 3D planes may reach past the edge; nothing may widen a phone's layout viewport (a wider page
    makes the browser wait to pick a swipe's axis, which reads as janky scrolling). */
 .home { max-width: none; padding: 0; overflow-x: clip; }
-body.home-page { background: var(--black); color: var(--white); font-size: 17px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+body.home-page { overflow-x: clip; background: var(--black); color: var(--white); font-size: 17px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
 /* The ruled ground, the farthest plane: a fixed layer that drifts at 0.15 of the scroll by transform (mod 24 px, the
    rule pitch), so scrolling never repaints the page. */
 body.home-page::before { content: ""; position: fixed; inset: -24px 0 0; z-index: -1; pointer-events: none;
@@ -135,7 +135,7 @@ section[id] { scroll-margin-top: 72px; }
 .install { margin: 36px 0 0; font: 15px/26px var(--mono); color: var(--ash); }
 
 /* Footer: the wordmark with its echoes, which trail the pointer and the scroll. */
-.foot { padding-bottom: 40px; }
+.foot { padding-bottom: 40px; overflow-x: clip; } /* the wordmark's echoes reach past the edge */
 .foot-word { position: relative; }
 .foot-word svg { display: block; width: 100%; height: auto; overflow: visible; }
 .foot-word svg:last-child { position: relative; color: var(--white); }
