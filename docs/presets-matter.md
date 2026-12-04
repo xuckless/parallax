@@ -36,8 +36,7 @@ labels and no check column; bottom sheet corner 28 on top, SurfaceContainerLow; 
 | Focus | a 3 ring 2 outside the control, drawn as a shadow: the button's box is the visible button, at least 48 | `parts.ring` |
 | Motion | Springs fitted to the recordings (table below) | measured, `Menu.kt` |
 
-Expressive and navigation pieces: [presets-matter-expressive.md](presets-matter-expressive.md). Ledger rows:
-[third_party/androidx/PORTED.md](../third_party/androidx/PORTED.md).
+More: [presets-matter-expressive.md](presets-matter-expressive.md); ledger [PORTED.md](../third_party/androidx/PORTED.md).
 
 ## Motion
 
@@ -55,20 +54,23 @@ stiffness) fitted by least squares. To retune: `motion()` in [matter.rs](../plug
 
 ## Parity
 
-`scripts/presets-checks.sh android --ref compose --look matter` (API 35 emulator, 54 crops, Compose shown at the
-emulator's 565 depth, [presets-checks.md](presets-checks.md)): 10 pass in light and dark (FAB, range slider, circular
-progress, card, one- and two-line list rows, top app bar, navigation bar, menu items); before this pass 4 and 0.
+`scripts/presets-checks.sh android --ref compose --look matter` (API 35 emulator, 65 crops, Compose shown at the
+emulator's 565 depth, [presets-checks.md](presets-checks.md)): 12 pass in light and dark (FAB, range slider, circular
+progress, card, one- and two-line list rows, top and bottom app bars, navigation bar, search bar, menu items).
 
 ## Not matched yet
 
-- Sizes 2 to 7 pt: button and chip widths (our label shaping), switch, check box and slider rows; text fields
-  (Compose's node keeps 8 above the outline for the label); the three-line list row (12.6).
-- By design: radio rows span the row; the segmented control spans the page; our dialog is 9.9 shorter.
-- No widget or no glyph: icon buttons (no Material Symbols), large FAB, filled text field, elevated and outlined
-  cards, medium and centre app bars, bottom app bar, drawer, search bar, carousel, tooltip, snackbar and
-  badges (no node), the date picker (another layout), the sheet (Compose's tag lands on the scrim); the time dial
-  (`time` page) has neutral defaults only, not yet measured.
-- Elevation shadows; the navigation rail's colours; motion of `open`, `indicator` and `bar` (not recorded).
+- Sizes 2 to 7 pt: button and chip widths (our label shaping; the standard button group 7.2), switch, check box and
+  slider rows; text fields (Compose keeps 8 above the outline for the label); the three-line list row (12.6).
+- By design: radio rows span the row; the segmented control spans the page; our dialog is 9.9 shorter; the wide
+  rail and drawer stop at their content, where Compose's fill the page (our demo's header takes the top).
+- Layout not ported: the connected group's equal weights; the time picker's header row around the dial (107 wider);
+  the snackbar's 16 inset (ours 24 narrower); the multi-browse carousel's item sizing (colour ΔE 3.4).
+- No widget or no glyph: icon buttons and toolbar icons (no Material Symbols), large FAB, filled text field,
+  elevated and outlined cards, medium and centre app bars, tooltip and badges (no node), the date picker (another
+  layout), the sheet (Compose's tag lands on the scrim).
+- Elevation shadows (the floating toolbar's edge); the rail's colours (shared with the navigation bar); motion of
+  `open`, `indicator` and `bar` (not recorded).
 
 ## Tests
 

@@ -67,7 +67,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   OS accent it draws Compose's baseline scheme (`ColorLightTokens`/`ColorDarkTokens`) instead of one generated from
   the baseline seed; buttons, chips, FABs, switches, sliders, cards, menus, dialogs, sheets, the navigation bar and
   list rows take the measured sizes and colours, and the switch and sheet the springs fitted to Compose's recorded
-  motion; a held button no longer morphs its corner ([presets-matter.md](docs/presets-matter.md)).
+  motion; a held button no longer morphs its corner ([presets-matter.md](docs/presets-matter.md)). It also styles
+  the button group, split button, floating toolbar, contained loading indicator, carousel, search bar, navigation
+  drawer, bottom app bar, snackbar and time dial as measured ([presets-matter-expressive.md](docs/presets-matter-expressive.md)).
+- `parallax-widgets`: a contained `Spinner`'s shape defaults to the `Container` part's text colour.
+- `parallax-widgets`: `FloatingToolbar` puts no gap between its buttons, as Compose's centred row (measured 160 wide
+  for three).
 - `parallax-widgets`: a `Button` with only an icon is a square of its control height (an icon button).
 - `parallax-presets`: the Donux (GNOME) look is measured from GNOME 51's own widgets (GTK 4.24.2, libadwaita
   1.10.0): buttons radius 9 with bold labels and GNOME's hover and press fills, the 46 × 26 switch, 20 check boxes
@@ -80,6 +85,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- `scripts/presets-checks.sh`: a crop one app draws empty fails as a row instead of crashing shot-diff.
 - `parallax-widgets`: a `Slider` whose look cuts the track with a gap (`parts.track.gap`) now paints the track pieces
   with the `SliderPart::Track` style's fill, as an uncut track does.
 - `parallax-widgets`: a `Switch` thumb wider than the track's inside height stays inside the track.
