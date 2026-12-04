@@ -896,3 +896,98 @@ fn touch_selects_by_the_android_row(cx: &mut TestAppContext) {
         assert_eq!(untouched, Selection::default(), "{name}: the other field");
     }
 }
+
+/// G8: the label's frame by progress. (name, t, size, top) for a 16 px label in a 56 px field with a 1 px border.
+#[test]
+fn the_label_moves_from_inside_to_the_border() {
+    use super::label::label_frame;
+    let rows = [
+        ("at rest: centred in the field", 0., 16., 17.),
+        ("floated: 12 px, centred on the border", 1., 12., -8.),
+        ("half way", 0.5, 14., 4.5),
+        ("overshoot clamps", 2., 12., -8.),
+    ];
+    for (name, t, size, top) in rows {
+        let frame = label_frame(t, px(16.), px(56.), px(1.));
+        assert_eq!(
+            (f32::from(frame.size), f32::from(frame.top)),
+            (size, top),
+            "{name}"
+        );
+    }
+}
+
+/// G8: the floating label and the notch. The default look draws no label of its own (the field's name stays its
+/// accessibility label); with `parts.field` the label rests inside an empty, unfocused field and floats to the border
+/// once it is focused or filled, moving only while it moves; the notch widens its box by the padding on both sides and
+/// takes its part style. (name, floating, notch, focused, text) → (the label's top, its width)
+#[gpui::test]
+fn the_label_floats_on_focus_or_text_and_the_notch_widens_it(cx: &mut TestAppContext) {
+    use crate::{ActiveTheme as _, part_tokens::{FieldTokens, LabelPlacement}};
+    // Width of "Name" is measured from the plain floating row.
+    let rows: [(&str, bool, bool, bool, &str, Option<bool>); 6] = [
+        ("default: none", false, false, true, "", None),
+        ("resting: empty and not focused", true, false, false, "", Some(false)),
+        ("focused floats", true, false, true, "", Some(true)),
+        ("filled floats", true, false, false, "Ada", Some(true)),
+        ("notch, floated", true, true, true, "", Some(true)),
+        ("notch without a label placement does nothing", false, true, true, "", None),
+    ];
+    let mut plain_width = None;
+    for (name, floating, notch, focused, text, floated) in rows {
+        let (form, cx) = open(cx, |f| f.label("Name"));
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.field = FieldTokens {
+                label: if floating { LabelPlacement::Floating } else { LabelPlacement::None },
+                notch,
+            };
+            theme.set(cx);
+            if !focused {
+                window.blur(cx);
+            }
+            window.draw(cx).clear(cx);
+        });
+        let field = field(&form, cx);
+        if !text.is_empty() {
+            cx.update(|window, cx| field.update(cx, |f, cx| f.set_text(text, window, cx)));
+        }
+        cx.executor().advance_clock(std::time::Duration::from_millis(600));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let label = cx.debug_bounds("floating-label");
+        assert_eq!(label.is_some(), floated.is_some(), "{name}");
+        let Some(label) = label else { continue };
+        assert_eq!(label.top() < px(0.), floated == Some(true), "{name}: top {:?}", label.top());
+        assert!(
+            !field.read_with(cx, |f, _| f.floated.is_animating()),
+            "{name}: it asks for no frames once it rests"
+        );
+        match notch {
+            false => plain_width = Some(label.size.width),
+            true => assert_eq!(label.size.width, plain_width.expect("the plain row ran") + px(8.), "{name}"),
+        }
+    }
+}
+
+/// G8: focusing starts the label moving (frames while it moves).
+#[gpui::test]
+fn the_label_asks_for_frames_while_it_floats(cx: &mut TestAppContext) {
+    use crate::{ActiveTheme as _, part_tokens::{FieldTokens, LabelPlacement}};
+    let (form, cx) = open(cx, |f| f.label("Name"));
+    cx.update(|window, cx| {
+        let mut theme = cx.theme().clone();
+        theme.parts.field = FieldTokens { label: LabelPlacement::Floating, notch: false };
+        theme.set(cx);
+        window.blur(cx);
+        window.draw(cx).clear(cx);
+    });
+    let field = field(&form, cx);
+    cx.update(|window, cx| {
+        let focus = field.read(cx).focus_handle.clone();
+        window.focus(&focus, cx);
+        window.draw(cx).clear(cx);
+    });
+    assert!(field.read_with(cx, |f, _| f.floated.is_animating()), "focus starts the float");
+}
