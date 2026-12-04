@@ -1,6 +1,7 @@
 # The GTK reference app's build and measuring environment (docs/refapps.md): Fedora 45, which ships GNOME 51's
 # toolkit (GTK 4.24.2, libadwaita 1.10.0, GNOME Shell 51.1), so the reference is the current stable release whatever
-# the host runs. Headless only: gnome-shell --headless inside, run with --pid=host --network=host and no host display
+# the host runs. Headless only: mutter --headless inside (GNOME Shell needs logind, which a container lacks; its package
+# brings the session's settings schemas), run with --pid=host --network=host and no host display
 # mounted (scripts/gtk-ref.sh).
 FROM registry.fedoraproject.org/fedora:45
 RUN dnf -y -q install --setopt=install_weak_deps=False \

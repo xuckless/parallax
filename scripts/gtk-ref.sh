@@ -20,7 +20,7 @@ pages=("$@")
 if [[ ${GTK_REF_INSIDE:-} != 1 ]]; then
   podman image exists "$image" || podman build -q -t "$image" -f "$repo/refapps/gtk/Containerfile" "$repo/refapps/gtk"
   mkdir -p "$repo/target/refapps/gtk-cargo" "$repo/target/gtk-ref"
-  exec podman run --rm --pid=host --network=host -v "$repo":/src:Z -e CARGO_HOME=/src/target/refapps/gtk-cargo \
+  exec podman run --rm --pid=host --network=host -v "$repo":/src:z -e CARGO_HOME=/src/target/refapps/gtk-cargo \
     -e CARGO_BUILD_JOBS=4 -e GTK_REF_INSIDE=1 -w /src "$image" scripts/gtk-ref.sh "$mode" "${pages[@]}"
 fi
 
@@ -39,14 +39,16 @@ dbus-run-session -- bash -c '
   mutter --headless --wayland --no-x11 --virtual-monitor 1280x900 >"$XDG_RUNTIME_DIR/shell.log" 2>&1 &
   for _ in $(seq 200); do [[ -S $XDG_RUNTIME_DIR/wayland-0 ]] && break; sleep 0.1; done
   [[ -S $XDG_RUNTIME_DIR/wayland-0 ]] || { cat "$XDG_RUNTIME_DIR/shell.log"; echo "mutter did not start" >&2; exit 1; }
-  # The socket is there before the Shell takes clients: wait until it has drawn its first frame.
+  # The socket is there before mutter takes clients: wait until it has drawn its first frame.
   sleep 3
   export WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland
+  failed=0
   for page in '"${pages[*]}"'; do
     for appearance in light dark; do
       timeout 30 "'"$app"'" --page "$page" --appearance "$appearance" --'"$mode"' "'"$out"'" ||
-        echo "gtk-ref: $page $appearance failed" >&2
+        { echo "gtk-ref: $page $appearance failed" >&2; failed=$((failed + 1)); }
     done
   done
-'
+  exit $((failed > 0))
+' || { echo "gtk-ref: a page failed (above)" >&2; exit 1; }
 echo "gtk-ref: $(ls "$out" | wc -l) files in target/gtk-ref/$mode"
