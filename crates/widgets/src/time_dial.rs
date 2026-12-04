@@ -33,10 +33,10 @@ use parallax_motion::{Motion, Transition};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, MotionTokens, Segment, State,
     StyleSheet, StyledExt as _,
-    carousel::MOUSE_SLOP,
     measure::measure,
     part_draw::{ring_style, solid_background, stroke_polyline},
     part_style::{apply_part, ring_and_press},
+    pointer::MOUSE_SLOP,
     theme_text::Typeset as _,
 };
 

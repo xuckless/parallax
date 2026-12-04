@@ -30,6 +30,7 @@ use crate::{
     measure::measure,
     part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
+    pointer::MOUSE_SLOP,
 };
 
 /// A carousel's pieces, for [`Carousel::part`] and [`CarouselDots::part`]; one theme sheet (`theme.styles.carousel`)
@@ -90,10 +91,6 @@ pub(crate) enum Drag {
     /// A pointer or finger drags the pages: `from` is the position (in pages) and `x` the pointer where it began.
     Held { from: f32, x: Pixels },
 }
-
-/// How far a held mouse travels before it drags the pages: GPUI's own drag start (`DRAG_THRESHOLD`, div.rs), which is
-/// also Flutter's `kPrecisePointerPanSlop` (constants.dart).
-pub(crate) const MOUSE_SLOP: Pixels = px(2.);
 
 /// `PageScrollPhysics._getTargetPixels` in pages: a release faster than `tolerance` (pages per second) moves half a
 /// page its way, then rounds to a page; kept within one page of `from` (no long swipes) and among `count` pages.
