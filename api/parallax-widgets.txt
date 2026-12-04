@@ -458,6 +458,7 @@ pub fn parallax_widgets::badge::BadgeMotion::clone(&self) -> Self
 pub mod parallax_widgets::button
 #[non_exhaustive] pub enum parallax_widgets::button::ButtonPart
 pub parallax_widgets::button::ButtonPart::Icon
+pub parallax_widgets::button::ButtonPart::Ink
 pub parallax_widgets::button::ButtonPart::Label
 pub parallax_widgets::button::ButtonPart::Root
 pub parallax_widgets::button::ButtonPart::Surface
@@ -1571,6 +1572,7 @@ pub parallax_widgets::list::ListPart::Leading
 pub parallax_widgets::list::ListPart::List
 pub parallax_widgets::list::ListPart::Row
 pub parallax_widgets::list::ListPart::Section
+pub parallax_widgets::list::ListPart::SelectionPill
 pub parallax_widgets::list::ListPart::Separator
 pub parallax_widgets::list::ListPart::Subtitle
 pub parallax_widgets::list::ListPart::Title
@@ -1710,6 +1712,7 @@ pub parallax_widgets::menu::MenuPart::Item
 pub parallax_widgets::menu::MenuPart::ItemIcon
 pub parallax_widgets::menu::MenuPart::ItemLabel
 pub parallax_widgets::menu::MenuPart::ItemShortcut
+pub parallax_widgets::menu::MenuPart::SelectionPill
 pub parallax_widgets::menu::MenuPart::Separator
 pub parallax_widgets::menu::MenuPart::SubmenuIndicator
 pub parallax_widgets::menu::MenuPart::Surface
@@ -1864,8 +1867,253 @@ pub fn parallax_widgets::menu::DropdownMenu::on_open_change(self, impl core::ops
 pub fn parallax_widgets::menu::DropdownMenu::open(self, bool) -> Self
 pub fn parallax_widgets::menu::DropdownMenu::part(self, parallax_widgets::menu::MenuPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
 pub fn parallax_widgets::menu::DropdownMenu::part_state(self, parallax_widgets::menu::MenuPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub mod parallax_widgets::part_tokens
+#[non_exhaustive] pub enum parallax_widgets::part_tokens::InkKind
+pub parallax_widgets::part_tokens::InkKind::None
+pub parallax_widgets::part_tokens::InkKind::Ripple
+impl core::clone::Clone for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::InkKind
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::InkKind
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkKind
+#[non_exhaustive] pub enum parallax_widgets::part_tokens::LabelPlacement
+pub parallax_widgets::part_tokens::LabelPlacement::Floating
+pub parallax_widgets::part_tokens::LabelPlacement::None
+impl core::clone::Clone for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::LabelPlacement
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::LabelPlacement
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::LabelPlacement
+#[non_exhaustive] pub enum parallax_widgets::part_tokens::MenuOrigin
+pub parallax_widgets::part_tokens::MenuOrigin::Anchor
+pub parallax_widgets::part_tokens::MenuOrigin::None
+impl core::clone::Clone for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::MenuOrigin
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::MenuOrigin
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOrigin
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::ArrowTokens
+pub parallax_widgets::part_tokens::ArrowTokens::size: gpui::geometry::Pixels
+impl core::clone::Clone for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::ArrowTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::ArrowTokens
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::CheckDraw
+pub parallax_widgets::part_tokens::CheckDraw::draw_in: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::CheckDraw
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::CheckDraw
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::CheckDraw
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::FieldTokens
+pub parallax_widgets::part_tokens::FieldTokens::label: parallax_widgets::part_tokens::LabelPlacement
+pub parallax_widgets::part_tokens::FieldTokens::notch: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::FieldTokens
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::FieldTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::FieldTokens
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::InkRipple
+pub parallax_widgets::part_tokens::InkRipple::end_extra: gpui::geometry::Pixels
+pub parallax_widgets::part_tokens::InkRipple::fade_in: core::time::Duration
+pub parallax_widgets::part_tokens::InkRipple::fade_out: core::time::Duration
+pub parallax_widgets::part_tokens::InkRipple::opacity: f32
+pub parallax_widgets::part_tokens::InkRipple::radius: core::time::Duration
+pub parallax_widgets::part_tokens::InkRipple::start_fraction: f32
+impl parallax_widgets::part_tokens::InkRipple
+pub const parallax_widgets::part_tokens::InkRipple::FLUTTER: parallax_widgets::part_tokens::InkRipple
+impl core::clone::Clone for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::InkRipple
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkRipple
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::InkTokens
+pub parallax_widgets::part_tokens::InkTokens::color: core::option::Option<gpui::color::Hsla>
+pub parallax_widgets::part_tokens::InkTokens::kind: parallax_widgets::part_tokens::InkKind
+pub parallax_widgets::part_tokens::InkTokens::ripple: parallax_widgets::part_tokens::InkRipple
+pub parallax_widgets::part_tokens::InkTokens::state_layer: parallax_widgets::part_tokens::StateLayer
+impl core::clone::Clone for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::InkTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkTokens
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::MenuOpen
+pub parallax_widgets::part_tokens::MenuOpen::origin: parallax_widgets::part_tokens::MenuOrigin
+pub parallax_widgets::part_tokens::MenuOpen::start_scale: f32
+impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::MenuOpen
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOpen
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::PartTokens
+pub parallax_widgets::part_tokens::PartTokens::arrow: parallax_widgets::part_tokens::ArrowTokens
+pub parallax_widgets::part_tokens::PartTokens::check: parallax_widgets::part_tokens::CheckDraw
+pub parallax_widgets::part_tokens::PartTokens::field: parallax_widgets::part_tokens::FieldTokens
+pub parallax_widgets::part_tokens::PartTokens::ink: parallax_widgets::part_tokens::InkTokens
+pub parallax_widgets::part_tokens::PartTokens::menu_open: parallax_widgets::part_tokens::MenuOpen
+pub parallax_widgets::part_tokens::PartTokens::pill: parallax_widgets::part_tokens::PillTokens
+pub parallax_widgets::part_tokens::PartTokens::press_morph: parallax_widgets::part_tokens::PressMorph
+pub parallax_widgets::part_tokens::PartTokens::ring: parallax_widgets::part_tokens::RingTokens
+pub parallax_widgets::part_tokens::PartTokens::scrollbar_arrows: parallax_widgets::part_tokens::ScrollbarArrows
+pub parallax_widgets::part_tokens::PartTokens::switch_thumb: parallax_widgets::part_tokens::SwitchThumb
+pub parallax_widgets::part_tokens::PartTokens::track: parallax_widgets::part_tokens::TrackTokens
+impl core::clone::Clone for parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::clone(&self) -> Self
+impl core::default::Default for parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::PillTokens
+pub parallax_widgets::part_tokens::PillTokens::enabled: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::PillTokens
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::PillTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::PillTokens
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::PressMorph
+pub parallax_widgets::part_tokens::PressMorph::radius: core::option::Option<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::PressMorph
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::PressMorph
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::RingTokens
+pub parallax_widgets::part_tokens::RingTokens::animate: bool
+pub parallax_widgets::part_tokens::RingTokens::offset: gpui::geometry::Pixels
+pub parallax_widgets::part_tokens::RingTokens::width: core::option::Option<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::RingTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::RingTokens
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::ScrollbarArrows
+pub parallax_widgets::part_tokens::ScrollbarArrows::size: gpui::geometry::Pixels
+impl core::clone::Clone for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::ScrollbarArrows
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::ScrollbarArrows
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::StateLayer
+pub parallax_widgets::part_tokens::StateLayer::focus: f32
+pub parallax_widgets::part_tokens::StateLayer::hover: f32
+pub parallax_widgets::part_tokens::StateLayer::press: f32
+impl core::clone::Clone for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::StateLayer
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::StateLayer
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::SwitchThumb
+pub parallax_widgets::part_tokens::SwitchThumb::hover: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::SwitchThumb::icon: bool
+pub parallax_widgets::part_tokens::SwitchThumb::off: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::SwitchThumb::on: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::SwitchThumb::pressed: core::option::Option<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::SwitchThumb
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::SwitchThumb
+#[non_exhaustive] pub struct parallax_widgets::part_tokens::TrackTokens
+pub parallax_widgets::part_tokens::TrackTokens::gap: gpui::geometry::Pixels
+pub parallax_widgets::part_tokens::TrackTokens::indicator_thickness: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::TrackTokens::inner_thumb: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::TrackTokens::stop_size: gpui::geometry::Pixels
+pub parallax_widgets::part_tokens::TrackTokens::value_label: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::TrackTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::TrackTokens
 pub mod parallax_widgets::popover
 #[non_exhaustive] pub enum parallax_widgets::popover::PopoverPart
+pub parallax_widgets::popover::PopoverPart::Arrow
 pub parallax_widgets::popover::PopoverPart::Surface
 impl core::clone::Clone for parallax_widgets::popover::PopoverPart
 pub fn parallax_widgets::popover::PopoverPart::clone(&self) -> Self
@@ -2010,6 +2258,7 @@ pub mod parallax_widgets::progress
 #[non_exhaustive] pub enum parallax_widgets::progress::ProgressPart
 pub parallax_widgets::progress::ProgressPart::Buffer
 pub parallax_widgets::progress::ProgressPart::Indicator
+pub parallax_widgets::progress::ProgressPart::Stop
 pub parallax_widgets::progress::ProgressPart::Track
 impl core::clone::Clone for parallax_widgets::progress::ProgressPart
 pub fn parallax_widgets::progress::ProgressPart::clone(&self) -> Self
@@ -2312,6 +2561,8 @@ pub fn parallax_widgets::scrollbar::ScrollbarMode::fmt(&self, &mut core::fmt::Fo
 impl core::marker::Copy for parallax_widgets::scrollbar::ScrollbarMode
 impl core::marker::StructuralPartialEq for parallax_widgets::scrollbar::ScrollbarMode
 #[non_exhaustive] pub enum parallax_widgets::scrollbar::ScrollbarPart
+pub parallax_widgets::scrollbar::ScrollbarPart::ArrowEnd
+pub parallax_widgets::scrollbar::ScrollbarPart::ArrowStart
 pub parallax_widgets::scrollbar::ScrollbarPart::Thumb
 pub parallax_widgets::scrollbar::ScrollbarPart::Track
 impl core::clone::Clone for parallax_widgets::scrollbar::ScrollbarPart
@@ -2524,6 +2775,7 @@ pub parallax_widgets::select_list::SelectPart::Loading
 pub parallax_widgets::select_list::SelectPart::Option
 pub parallax_widgets::select_list::SelectPart::OptionDescription
 pub parallax_widgets::select_list::SelectPart::OptionIcon
+pub parallax_widgets::select_list::SelectPart::SelectionPill
 pub parallax_widgets::select_list::SelectPart::Surface
 pub parallax_widgets::select_list::SelectPart::Trigger
 pub parallax_widgets::select_list::SelectPart::Value
@@ -2717,9 +2969,12 @@ impl core::marker::Copy for parallax_widgets::slider::SliderEvent
 impl core::marker::StructuralPartialEq for parallax_widgets::slider::SliderEvent
 impl gpui::EventEmitter<parallax_widgets::slider::SliderEvent> for parallax_widgets::slider::SliderState
 #[non_exhaustive] pub enum parallax_widgets::slider::SliderPart
+pub parallax_widgets::slider::SliderPart::InnerThumb
 pub parallax_widgets::slider::SliderPart::Range
+pub parallax_widgets::slider::SliderPart::Stop
 pub parallax_widgets::slider::SliderPart::Thumb
 pub parallax_widgets::slider::SliderPart::Track
+pub parallax_widgets::slider::SliderPart::ValueLabel
 impl core::clone::Clone for parallax_widgets::slider::SliderPart
 pub fn parallax_widgets::slider::SliderPart::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::slider::SliderPart
@@ -2921,6 +3176,64 @@ impl<P: core::fmt::Debug> core::fmt::Debug for parallax_widgets::state_style::St
 pub fn parallax_widgets::state_style::StyleSheet<P>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<P> core::default::Default for parallax_widgets::state_style::StyleSheet<P>
 pub fn parallax_widgets::state_style::StyleSheet<P>::default() -> Self
+pub mod parallax_widgets::stroke
+#[non_exhaustive] pub struct parallax_widgets::stroke::BorderSide
+pub parallax_widgets::stroke::BorderSide::color: gpui::color::Hsla
+pub parallax_widgets::stroke::BorderSide::hover: core::option::Option<gpui::color::Hsla>
+pub parallax_widgets::stroke::BorderSide::width: gpui::geometry::Pixels
+impl parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::hover(self, gpui::color::Hsla) -> Self
+pub fn parallax_widgets::stroke::BorderSide::new(gpui::geometry::Pixels, gpui::color::Hsla) -> Self
+impl core::clone::Clone for parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::stroke::BorderSide
+impl core::marker::StructuralPartialEq for parallax_widgets::stroke::BorderSide
+pub struct parallax_widgets::stroke::SideBorders
+impl parallax_widgets::stroke::SideBorders
+pub fn parallax_widgets::stroke::SideBorders::bottom(self, parallax_widgets::stroke::BorderSide) -> Self
+pub fn parallax_widgets::stroke::SideBorders::left(self, parallax_widgets::stroke::BorderSide) -> Self
+pub fn parallax_widgets::stroke::SideBorders::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::stroke::SideBorders::right(self, parallax_widgets::stroke::BorderSide) -> Self
+pub fn parallax_widgets::stroke::SideBorders::sides(self, parallax_widgets::stroke::Sides) -> Self
+pub fn parallax_widgets::stroke::SideBorders::top(self, parallax_widgets::stroke::BorderSide) -> Self
+impl gpui::element::IntoElement for parallax_widgets::stroke::SideBorders
+pub type parallax_widgets::stroke::SideBorders::Element = gpui::view::ViewElement<parallax_widgets::stroke::SideBorders>
+pub fn parallax_widgets::stroke::SideBorders::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::stroke::SideBorders::into_element(self) -> Self::Element
+impl gpui::element::ParentElement for parallax_widgets::stroke::SideBorders
+pub fn parallax_widgets::stroke::SideBorders::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl gpui::element::RenderOnce for parallax_widgets::stroke::SideBorders
+pub fn parallax_widgets::stroke::SideBorders::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+#[non_exhaustive] pub struct parallax_widgets::stroke::Sides
+pub parallax_widgets::stroke::Sides::bottom: core::option::Option<parallax_widgets::stroke::BorderSide>
+pub parallax_widgets::stroke::Sides::left: core::option::Option<parallax_widgets::stroke::BorderSide>
+pub parallax_widgets::stroke::Sides::right: core::option::Option<parallax_widgets::stroke::BorderSide>
+pub parallax_widgets::stroke::Sides::top: core::option::Option<parallax_widgets::stroke::BorderSide>
+impl core::clone::Clone for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::default() -> Self
+impl core::fmt::Debug for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::stroke::Sides
+impl core::marker::StructuralPartialEq for parallax_widgets::stroke::Sides
+pub struct parallax_widgets::stroke::Stroke
+impl parallax_widgets::stroke::Stroke
+pub fn parallax_widgets::stroke::Stroke::new(gpui::geometry::Pixels, gpui::geometry::Pixels, impl core::convert::Into<gpui::color::Background>) -> Self
+impl gpui::element::IntoElement for parallax_widgets::stroke::Stroke
+pub type parallax_widgets::stroke::Stroke::Element = gpui::view::ViewElement<parallax_widgets::stroke::Stroke>
+pub fn parallax_widgets::stroke::Stroke::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::stroke::Stroke::into_element(self) -> Self::Element
+impl gpui::element::ParentElement for parallax_widgets::stroke::Stroke
+pub fn parallax_widgets::stroke::Stroke::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl gpui::element::RenderOnce for parallax_widgets::stroke::Stroke
+pub fn parallax_widgets::stroke::Stroke::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 pub mod parallax_widgets::styled
 pub enum parallax_widgets::styled::RoleOverride
 pub parallax_widgets::styled::RoleOverride::Implicit
@@ -3251,9 +3564,11 @@ impl gpui::EventEmitter<parallax_widgets::text_field::TextFieldEvent> for parall
 pub parallax_widgets::text_field::TextFieldPart::Caret
 pub parallax_widgets::text_field::TextFieldPart::ErrorText
 pub parallax_widgets::text_field::TextFieldPart::Field
+pub parallax_widgets::text_field::TextFieldPart::FloatingLabel
 pub parallax_widgets::text_field::TextFieldPart::HelperText
 pub parallax_widgets::text_field::TextFieldPart::Input
 pub parallax_widgets::text_field::TextFieldPart::Leading
+pub parallax_widgets::text_field::TextFieldPart::Notch
 pub parallax_widgets::text_field::TextFieldPart::Placeholder
 pub parallax_widgets::text_field::TextFieldPart::Selection
 pub parallax_widgets::text_field::TextFieldPart::Trailing
@@ -3354,6 +3669,7 @@ pub parallax_widgets::theme::Theme::feedback: parallax_widgets::theme_feedback::
 pub parallax_widgets::theme::Theme::lists: parallax_widgets::theme_lists::ListTokens
 pub parallax_widgets::theme::Theme::material: parallax_widgets::theme_tokens::MaterialTokens
 pub parallax_widgets::theme::Theme::motion: parallax_widgets::theme_tokens::MotionTokens
+pub parallax_widgets::theme::Theme::parts: parallax_widgets::part_tokens::PartTokens
 pub parallax_widgets::theme::Theme::radius: parallax_widgets::theme_tokens::RadiusTokens
 pub parallax_widgets::theme::Theme::shadow: parallax_widgets::theme_tokens::ShadowTokens
 pub parallax_widgets::theme::Theme::size: parallax_widgets::theme_tokens::SizeTokens
@@ -3862,6 +4178,7 @@ pub parallax_widgets::time_field::FieldPart::Field
 pub parallax_widgets::time_field::FieldPart::Placeholder
 pub parallax_widgets::time_field::FieldPart::Segment
 pub parallax_widgets::time_field::FieldPart::Separator
+pub parallax_widgets::time_field::FieldPart::Stepper
 impl core::clone::Clone for parallax_widgets::time_field::FieldPart
 pub fn parallax_widgets::time_field::FieldPart::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::time_field::FieldPart
@@ -4518,6 +4835,7 @@ impl core::marker::Copy for parallax_widgets::badge::BadgePart
 impl core::marker::StructuralPartialEq for parallax_widgets::badge::BadgePart
 #[non_exhaustive] pub enum parallax_widgets::ButtonPart
 pub parallax_widgets::ButtonPart::Icon
+pub parallax_widgets::ButtonPart::Ink
 pub parallax_widgets::ButtonPart::Label
 pub parallax_widgets::ButtonPart::Root
 pub parallax_widgets::ButtonPart::Surface
@@ -4858,6 +5176,7 @@ pub parallax_widgets::FieldPart::Field
 pub parallax_widgets::FieldPart::Placeholder
 pub parallax_widgets::FieldPart::Segment
 pub parallax_widgets::FieldPart::Separator
+pub parallax_widgets::FieldPart::Stepper
 impl core::clone::Clone for parallax_widgets::time_field::FieldPart
 pub fn parallax_widgets::time_field::FieldPart::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::time_field::FieldPart
@@ -4899,6 +5218,20 @@ impl core::hash::Hash for parallax_widgets::time_field::HourCycle
 pub fn parallax_widgets::time_field::HourCycle::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for parallax_widgets::time_field::HourCycle
 impl core::marker::StructuralPartialEq for parallax_widgets::time_field::HourCycle
+#[non_exhaustive] pub enum parallax_widgets::InkKind
+pub parallax_widgets::InkKind::None
+pub parallax_widgets::InkKind::Ripple
+impl core::clone::Clone for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::InkKind
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::InkKind
+pub fn parallax_widgets::part_tokens::InkKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::InkKind
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkKind
 pub enum parallax_widgets::KeyboardBehavior
 pub parallax_widgets::KeyboardBehavior::Extend
 pub parallax_widgets::KeyboardBehavior::FillParent
@@ -4914,6 +5247,20 @@ impl core::fmt::Debug for parallax_widgets::dialog::KeyboardBehavior
 pub fn parallax_widgets::dialog::KeyboardBehavior::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::dialog::KeyboardBehavior
 impl core::marker::StructuralPartialEq for parallax_widgets::dialog::KeyboardBehavior
+#[non_exhaustive] pub enum parallax_widgets::LabelPlacement
+pub parallax_widgets::LabelPlacement::Floating
+pub parallax_widgets::LabelPlacement::None
+impl core::clone::Clone for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::LabelPlacement
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::LabelPlacement
+pub fn parallax_widgets::part_tokens::LabelPlacement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::LabelPlacement
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::LabelPlacement
 pub enum parallax_widgets::LabelSide
 pub parallax_widgets::LabelSide::End
 pub parallax_widgets::LabelSide::Start
@@ -4959,6 +5306,7 @@ pub parallax_widgets::ListPart::Leading
 pub parallax_widgets::ListPart::List
 pub parallax_widgets::ListPart::Row
 pub parallax_widgets::ListPart::Section
+pub parallax_widgets::ListPart::SelectionPill
 pub parallax_widgets::ListPart::Separator
 pub parallax_widgets::ListPart::Subtitle
 pub parallax_widgets::ListPart::Title
@@ -5015,6 +5363,20 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::Material
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Material
+#[non_exhaustive] pub enum parallax_widgets::MenuOrigin
+pub parallax_widgets::MenuOrigin::Anchor
+pub parallax_widgets::MenuOrigin::None
+impl core::clone::Clone for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::MenuOrigin
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOrigin
+pub fn parallax_widgets::part_tokens::MenuOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::MenuOrigin
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOrigin
 #[non_exhaustive] pub enum parallax_widgets::MenuPart
 pub parallax_widgets::MenuPart::Check
 pub parallax_widgets::MenuPart::GroupLabel
@@ -5022,6 +5384,7 @@ pub parallax_widgets::MenuPart::Item
 pub parallax_widgets::MenuPart::ItemIcon
 pub parallax_widgets::MenuPart::ItemLabel
 pub parallax_widgets::MenuPart::ItemShortcut
+pub parallax_widgets::MenuPart::SelectionPill
 pub parallax_widgets::MenuPart::Separator
 pub parallax_widgets::MenuPart::SubmenuIndicator
 pub parallax_widgets::MenuPart::Surface
@@ -5108,6 +5471,7 @@ pub fn parallax_widgets::geometry::Placement::fmt(&self, &mut core::fmt::Formatt
 impl core::marker::Copy for parallax_widgets::geometry::Placement
 impl core::marker::StructuralPartialEq for parallax_widgets::geometry::Placement
 #[non_exhaustive] pub enum parallax_widgets::PopoverPart
+pub parallax_widgets::PopoverPart::Arrow
 pub parallax_widgets::PopoverPart::Surface
 impl core::clone::Clone for parallax_widgets::popover::PopoverPart
 pub fn parallax_widgets::popover::PopoverPart::clone(&self) -> Self
@@ -5135,6 +5499,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::dialog::Presentatio
 #[non_exhaustive] pub enum parallax_widgets::ProgressPart
 pub parallax_widgets::ProgressPart::Buffer
 pub parallax_widgets::ProgressPart::Indicator
+pub parallax_widgets::ProgressPart::Stop
 pub parallax_widgets::ProgressPart::Track
 impl core::clone::Clone for parallax_widgets::progress::ProgressPart
 pub fn parallax_widgets::progress::ProgressPart::clone(&self) -> Self
@@ -5258,6 +5623,8 @@ pub fn parallax_widgets::scrollbar::ScrollbarMode::fmt(&self, &mut core::fmt::Fo
 impl core::marker::Copy for parallax_widgets::scrollbar::ScrollbarMode
 impl core::marker::StructuralPartialEq for parallax_widgets::scrollbar::ScrollbarMode
 #[non_exhaustive] pub enum parallax_widgets::ScrollbarPart
+pub parallax_widgets::ScrollbarPart::ArrowEnd
+pub parallax_widgets::ScrollbarPart::ArrowStart
 pub parallax_widgets::ScrollbarPart::Thumb
 pub parallax_widgets::ScrollbarPart::Track
 impl core::clone::Clone for parallax_widgets::scrollbar::ScrollbarPart
@@ -5357,6 +5724,7 @@ pub parallax_widgets::SelectPart::Loading
 pub parallax_widgets::SelectPart::Option
 pub parallax_widgets::SelectPart::OptionDescription
 pub parallax_widgets::SelectPart::OptionIcon
+pub parallax_widgets::SelectPart::SelectionPill
 pub parallax_widgets::SelectPart::Surface
 pub parallax_widgets::SelectPart::Trigger
 pub parallax_widgets::SelectPart::Value
@@ -5447,9 +5815,12 @@ impl core::marker::Copy for parallax_widgets::slider::SliderEvent
 impl core::marker::StructuralPartialEq for parallax_widgets::slider::SliderEvent
 impl gpui::EventEmitter<parallax_widgets::slider::SliderEvent> for parallax_widgets::slider::SliderState
 #[non_exhaustive] pub enum parallax_widgets::SliderPart
+pub parallax_widgets::SliderPart::InnerThumb
 pub parallax_widgets::SliderPart::Range
+pub parallax_widgets::SliderPart::Stop
 pub parallax_widgets::SliderPart::Thumb
 pub parallax_widgets::SliderPart::Track
+pub parallax_widgets::SliderPart::ValueLabel
 impl core::clone::Clone for parallax_widgets::slider::SliderPart
 pub fn parallax_widgets::slider::SliderPart::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::slider::SliderPart
@@ -5726,6 +6097,7 @@ pub parallax_widgets::TogglePart::Indicator
 pub parallax_widgets::TogglePart::Label
 pub parallax_widgets::TogglePart::Mark
 pub parallax_widgets::TogglePart::Thumb
+pub parallax_widgets::TogglePart::ThumbIcon
 impl core::clone::Clone for parallax_widgets::TogglePart
 pub fn parallax_widgets::TogglePart::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::TogglePart
@@ -5828,6 +6200,18 @@ pub fn parallax_widgets::app_bar::AppBarMotion::tint(self, impl core::convert::I
 pub fn parallax_widgets::app_bar::AppBarMotion::title(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::app_bar::AppBarMotion
 pub fn parallax_widgets::app_bar::AppBarMotion::clone(&self) -> Self
+#[non_exhaustive] pub struct parallax_widgets::ArrowTokens
+pub parallax_widgets::ArrowTokens::size: gpui::geometry::Pixels
+impl core::clone::Clone for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::ArrowTokens
+pub fn parallax_widgets::part_tokens::ArrowTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::ArrowTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::ArrowTokens
 pub struct parallax_widgets::Avatar
 impl parallax_widgets::avatar::Avatar
 pub fn parallax_widgets::avatar::Avatar::accessibility_id(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -5910,6 +6294,21 @@ impl core::fmt::Debug for parallax_widgets::theme_feedback::BadgeTokens
 pub fn parallax_widgets::theme_feedback::BadgeTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_feedback::BadgeTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_feedback::BadgeTokens
+#[non_exhaustive] pub struct parallax_widgets::BorderSide
+pub parallax_widgets::BorderSide::color: gpui::color::Hsla
+pub parallax_widgets::BorderSide::hover: core::option::Option<gpui::color::Hsla>
+pub parallax_widgets::BorderSide::width: gpui::geometry::Pixels
+impl parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::hover(self, gpui::color::Hsla) -> Self
+pub fn parallax_widgets::stroke::BorderSide::new(gpui::geometry::Pixels, gpui::color::Hsla) -> Self
+impl core::clone::Clone for parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::stroke::BorderSide
+pub fn parallax_widgets::stroke::BorderSide::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::stroke::BorderSide
+impl core::marker::StructuralPartialEq for parallax_widgets::stroke::BorderSide
 pub struct parallax_widgets::Button
 impl parallax_widgets::button::Button
 pub fn parallax_widgets::button::Button::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -6069,6 +6468,19 @@ pub fn parallax_widgets::card::CardMotion::from_theme(&parallax_widgets::theme_t
 pub fn parallax_widgets::card::CardMotion::highlight(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::card::CardMotion
 pub fn parallax_widgets::card::CardMotion::clone(&self) -> Self
+#[non_exhaustive] pub struct parallax_widgets::CheckDraw
+pub parallax_widgets::CheckDraw::draw_in: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::CheckDraw
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::CheckDraw
+pub fn parallax_widgets::part_tokens::CheckDraw::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::CheckDraw
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::CheckDraw
 pub struct parallax_widgets::Checkbox
 impl parallax_widgets::checkbox::Checkbox
 pub fn parallax_widgets::checkbox::Checkbox::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -6543,6 +6955,54 @@ impl parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::neutral(parallax_widgets::theme::Appearance, &parallax_widgets::theme_tokens::ColorTokens) -> Self
 impl core::clone::Clone for parallax_widgets::theme_feedback::FeedbackTokens
 pub fn parallax_widgets::theme_feedback::FeedbackTokens::clone(&self) -> Self
+#[non_exhaustive] pub struct parallax_widgets::FieldTokens
+pub parallax_widgets::FieldTokens::label: parallax_widgets::part_tokens::LabelPlacement
+pub parallax_widgets::FieldTokens::notch: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::FieldTokens
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::FieldTokens
+pub fn parallax_widgets::part_tokens::FieldTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::FieldTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::FieldTokens
+#[non_exhaustive] pub struct parallax_widgets::InkRipple
+pub parallax_widgets::InkRipple::end_extra: gpui::geometry::Pixels
+pub parallax_widgets::InkRipple::fade_in: core::time::Duration
+pub parallax_widgets::InkRipple::fade_out: core::time::Duration
+pub parallax_widgets::InkRipple::opacity: f32
+pub parallax_widgets::InkRipple::radius: core::time::Duration
+pub parallax_widgets::InkRipple::start_fraction: f32
+impl parallax_widgets::part_tokens::InkRipple
+pub const parallax_widgets::part_tokens::InkRipple::FLUTTER: parallax_widgets::part_tokens::InkRipple
+impl core::clone::Clone for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::InkRipple
+pub fn parallax_widgets::part_tokens::InkRipple::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::InkRipple
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkRipple
+#[non_exhaustive] pub struct parallax_widgets::InkTokens
+pub parallax_widgets::InkTokens::color: core::option::Option<gpui::color::Hsla>
+pub parallax_widgets::InkTokens::kind: parallax_widgets::part_tokens::InkKind
+pub parallax_widgets::InkTokens::ripple: parallax_widgets::part_tokens::InkRipple
+pub parallax_widgets::InkTokens::state_layer: parallax_widgets::part_tokens::StateLayer
+impl core::clone::Clone for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::InkTokens
+pub fn parallax_widgets::part_tokens::InkTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::InkTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::InkTokens
 pub struct parallax_widgets::List
 impl parallax_widgets::list::List
 pub fn parallax_widgets::list::List::accessibility_id(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -6713,6 +7173,19 @@ pub fn parallax_widgets::menu::MenuMotion::open(self, impl core::convert::Into<p
 pub fn parallax_widgets::menu::MenuMotion::submenu(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::menu::MenuMotion
 pub fn parallax_widgets::menu::MenuMotion::clone(&self) -> Self
+#[non_exhaustive] pub struct parallax_widgets::MenuOpen
+pub parallax_widgets::MenuOpen::origin: parallax_widgets::part_tokens::MenuOrigin
+pub parallax_widgets::MenuOpen::start_scale: f32
+impl core::clone::Clone for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::MenuOpen
+pub fn parallax_widgets::part_tokens::MenuOpen::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::MenuOpen
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::MenuOpen
 pub struct parallax_widgets::MenuOptions
 impl core::default::Default for parallax_widgets::menu::MenuOptions
 pub fn parallax_widgets::menu::MenuOptions::default() -> Self
@@ -6783,6 +7256,37 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::NavMetrics
 pub fn parallax_widgets::theme_tokens::NavMetrics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::NavMetrics
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::NavMetrics
+#[non_exhaustive] pub struct parallax_widgets::PartTokens
+pub parallax_widgets::PartTokens::arrow: parallax_widgets::part_tokens::ArrowTokens
+pub parallax_widgets::PartTokens::check: parallax_widgets::part_tokens::CheckDraw
+pub parallax_widgets::PartTokens::field: parallax_widgets::part_tokens::FieldTokens
+pub parallax_widgets::PartTokens::ink: parallax_widgets::part_tokens::InkTokens
+pub parallax_widgets::PartTokens::menu_open: parallax_widgets::part_tokens::MenuOpen
+pub parallax_widgets::PartTokens::pill: parallax_widgets::part_tokens::PillTokens
+pub parallax_widgets::PartTokens::press_morph: parallax_widgets::part_tokens::PressMorph
+pub parallax_widgets::PartTokens::ring: parallax_widgets::part_tokens::RingTokens
+pub parallax_widgets::PartTokens::scrollbar_arrows: parallax_widgets::part_tokens::ScrollbarArrows
+pub parallax_widgets::PartTokens::switch_thumb: parallax_widgets::part_tokens::SwitchThumb
+pub parallax_widgets::PartTokens::track: parallax_widgets::part_tokens::TrackTokens
+impl core::clone::Clone for parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::clone(&self) -> Self
+impl core::default::Default for parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::PartTokens
+pub fn parallax_widgets::part_tokens::PartTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct parallax_widgets::PillTokens
+pub parallax_widgets::PillTokens::enabled: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::part_tokens::PillTokens
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::PillTokens
+pub fn parallax_widgets::part_tokens::PillTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::PillTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::PillTokens
 pub struct parallax_widgets::Popover
 impl parallax_widgets::popover::Popover
 pub fn parallax_widgets::popover::Popover::accessibility_id(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -6878,6 +7382,18 @@ pub fn parallax_widgets::positioner::Positioner::request_layout(&mut self, core:
 pub fn parallax_widgets::positioner::Positioner::source_location(&self) -> core::option::Option<&'static core::panic::location::Location<'static>>
 impl gpui::element::ParentElement for parallax_widgets::positioner::Positioner
 pub fn parallax_widgets::positioner::Positioner::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+#[non_exhaustive] pub struct parallax_widgets::PressMorph
+pub parallax_widgets::PressMorph::radius: core::option::Option<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::PressMorph
+pub fn parallax_widgets::part_tokens::PressMorph::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::PressMorph
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::PressMorph
 pub struct parallax_widgets::ProgressBar
 impl parallax_widgets::progress::ProgressBar
 pub fn parallax_widgets::progress::ProgressBar::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -7022,6 +7538,20 @@ impl core::fmt::Debug for parallax_widgets::positioner::ResolvedPosition
 pub fn parallax_widgets::positioner::ResolvedPosition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::positioner::ResolvedPosition
 impl core::marker::StructuralPartialEq for parallax_widgets::positioner::ResolvedPosition
+#[non_exhaustive] pub struct parallax_widgets::RingTokens
+pub parallax_widgets::RingTokens::animate: bool
+pub parallax_widgets::RingTokens::offset: gpui::geometry::Pixels
+pub parallax_widgets::RingTokens::width: core::option::Option<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::RingTokens
+pub fn parallax_widgets::part_tokens::RingTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::RingTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::RingTokens
 pub struct parallax_widgets::Root
 impl parallax_widgets::root::Root
 pub fn parallax_widgets::root::Root::new(impl core::convert::Into<gpui::view::AnyView>, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>) -> Self
@@ -7108,6 +7638,18 @@ impl gpui::element::RenderOnce for parallax_widgets::scrollbar::Scrollbar
 pub fn parallax_widgets::scrollbar::Scrollbar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 impl gpui::styled::Styled for parallax_widgets::scrollbar::Scrollbar
 pub fn parallax_widgets::scrollbar::Scrollbar::style(&mut self) -> &mut gpui::style::StyleRefinement
+#[non_exhaustive] pub struct parallax_widgets::ScrollbarArrows
+pub parallax_widgets::ScrollbarArrows::size: gpui::geometry::Pixels
+impl core::clone::Clone for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::ScrollbarArrows
+pub fn parallax_widgets::part_tokens::ScrollbarArrows::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::ScrollbarArrows
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::ScrollbarArrows
 #[non_exhaustive] pub struct parallax_widgets::ScrollbarMotion
 pub parallax_widgets::ScrollbarMotion::expand: parallax_motion::motion::driver::Transition
 pub parallax_widgets::ScrollbarMotion::hide: parallax_motion::motion::driver::Transition
@@ -7265,6 +7807,37 @@ pub fn parallax_widgets::theme_tokens::ShadowTokens::eq(&self, &Self) -> bool
 impl core::fmt::Debug for parallax_widgets::theme_tokens::ShadowTokens
 pub fn parallax_widgets::theme_tokens::ShadowTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ShadowTokens
+pub struct parallax_widgets::SideBorders
+impl parallax_widgets::stroke::SideBorders
+pub fn parallax_widgets::stroke::SideBorders::bottom(self, parallax_widgets::stroke::BorderSide) -> Self
+pub fn parallax_widgets::stroke::SideBorders::left(self, parallax_widgets::stroke::BorderSide) -> Self
+pub fn parallax_widgets::stroke::SideBorders::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::stroke::SideBorders::right(self, parallax_widgets::stroke::BorderSide) -> Self
+pub fn parallax_widgets::stroke::SideBorders::sides(self, parallax_widgets::stroke::Sides) -> Self
+pub fn parallax_widgets::stroke::SideBorders::top(self, parallax_widgets::stroke::BorderSide) -> Self
+impl gpui::element::IntoElement for parallax_widgets::stroke::SideBorders
+pub type parallax_widgets::stroke::SideBorders::Element = gpui::view::ViewElement<parallax_widgets::stroke::SideBorders>
+pub fn parallax_widgets::stroke::SideBorders::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::stroke::SideBorders::into_element(self) -> Self::Element
+impl gpui::element::ParentElement for parallax_widgets::stroke::SideBorders
+pub fn parallax_widgets::stroke::SideBorders::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl gpui::element::RenderOnce for parallax_widgets::stroke::SideBorders
+pub fn parallax_widgets::stroke::SideBorders::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+#[non_exhaustive] pub struct parallax_widgets::Sides
+pub parallax_widgets::Sides::bottom: core::option::Option<parallax_widgets::stroke::BorderSide>
+pub parallax_widgets::Sides::left: core::option::Option<parallax_widgets::stroke::BorderSide>
+pub parallax_widgets::Sides::right: core::option::Option<parallax_widgets::stroke::BorderSide>
+pub parallax_widgets::Sides::top: core::option::Option<parallax_widgets::stroke::BorderSide>
+impl core::clone::Clone for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::default() -> Self
+impl core::fmt::Debug for parallax_widgets::stroke::Sides
+pub fn parallax_widgets::stroke::Sides::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::stroke::Sides
+impl core::marker::StructuralPartialEq for parallax_widgets::stroke::Sides
 #[non_exhaustive] pub struct parallax_widgets::SizeTokens
 pub parallax_widgets::SizeTokens::border_width: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::controls: [parallax_widgets::theme_tokens::ControlMetrics; 3]
@@ -7456,6 +8029,20 @@ impl core::fmt::Debug for parallax_widgets::theme_feedback::SpinnerTokens
 pub fn parallax_widgets::theme_feedback::SpinnerTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_feedback::SpinnerTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_feedback::SpinnerTokens
+#[non_exhaustive] pub struct parallax_widgets::StateLayer
+pub parallax_widgets::StateLayer::focus: f32
+pub parallax_widgets::StateLayer::hover: f32
+pub parallax_widgets::StateLayer::press: f32
+impl core::clone::Clone for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::StateLayer
+pub fn parallax_widgets::part_tokens::StateLayer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::StateLayer
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::StateLayer
 pub struct parallax_widgets::StateStyle
 impl core::default::Default for parallax_widgets::state_style::StateStyle
 pub fn parallax_widgets::state_style::StateStyle::default() -> Self
@@ -7490,6 +8077,17 @@ impl core::fmt::Debug for parallax_widgets::theme_feedback::StatusColors
 pub fn parallax_widgets::theme_feedback::StatusColors::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_feedback::StatusColors
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_feedback::StatusColors
+pub struct parallax_widgets::Stroke
+impl parallax_widgets::stroke::Stroke
+pub fn parallax_widgets::stroke::Stroke::new(gpui::geometry::Pixels, gpui::geometry::Pixels, impl core::convert::Into<gpui::color::Background>) -> Self
+impl gpui::element::IntoElement for parallax_widgets::stroke::Stroke
+pub type parallax_widgets::stroke::Stroke::Element = gpui::view::ViewElement<parallax_widgets::stroke::Stroke>
+pub fn parallax_widgets::stroke::Stroke::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::stroke::Stroke::into_element(self) -> Self::Element
+impl gpui::element::ParentElement for parallax_widgets::stroke::Stroke
+pub fn parallax_widgets::stroke::Stroke::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl gpui::element::RenderOnce for parallax_widgets::stroke::Stroke
+pub fn parallax_widgets::stroke::Stroke::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 pub struct parallax_widgets::StyleSheet<P>
 impl<P: core::marker::Copy + core::cmp::Eq> parallax_widgets::state_style::StyleSheet<P>
 pub fn parallax_widgets::state_style::StyleSheet<P>::part(self, P, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
@@ -7546,6 +8144,22 @@ impl gpui::styled::Styled for parallax_widgets::switch::Switch
 pub fn parallax_widgets::switch::Switch::style(&mut self) -> &mut gpui::style::StyleRefinement
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::switch::Switch
 pub fn parallax_widgets::switch::Switch::disabled(self, bool) -> Self
+#[non_exhaustive] pub struct parallax_widgets::SwitchThumb
+pub parallax_widgets::SwitchThumb::hover: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::SwitchThumb::icon: bool
+pub parallax_widgets::SwitchThumb::off: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::SwitchThumb::on: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::SwitchThumb::pressed: core::option::Option<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::SwitchThumb
+pub fn parallax_widgets::part_tokens::SwitchThumb::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::SwitchThumb
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::SwitchThumb
 pub struct parallax_widgets::TabBar
 impl parallax_widgets::tab_bar::TabBar
 pub fn parallax_widgets::tab_bar::TabBar::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -7665,6 +8279,7 @@ pub parallax_widgets::Theme::feedback: parallax_widgets::theme_feedback::Feedbac
 pub parallax_widgets::Theme::lists: parallax_widgets::theme_lists::ListTokens
 pub parallax_widgets::Theme::material: parallax_widgets::theme_tokens::MaterialTokens
 pub parallax_widgets::Theme::motion: parallax_widgets::theme_tokens::MotionTokens
+pub parallax_widgets::Theme::parts: parallax_widgets::part_tokens::PartTokens
 pub parallax_widgets::Theme::radius: parallax_widgets::theme_tokens::RadiusTokens
 pub parallax_widgets::Theme::shadow: parallax_widgets::theme_tokens::ShadowTokens
 pub parallax_widgets::Theme::size: parallax_widgets::theme_tokens::SizeTokens
@@ -7902,6 +8517,22 @@ pub fn parallax_widgets::tooltip::TooltipMotion::from_theme(&parallax_widgets::t
 pub fn parallax_widgets::tooltip::TooltipMotion::open(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::tooltip::TooltipMotion
 pub fn parallax_widgets::tooltip::TooltipMotion::clone(&self) -> Self
+#[non_exhaustive] pub struct parallax_widgets::TrackTokens
+pub parallax_widgets::TrackTokens::gap: gpui::geometry::Pixels
+pub parallax_widgets::TrackTokens::indicator_thickness: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::TrackTokens::inner_thumb: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::TrackTokens::stop_size: gpui::geometry::Pixels
+pub parallax_widgets::TrackTokens::value_label: bool
+impl core::clone::Clone for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::default() -> Self
+impl core::fmt::Debug for parallax_widgets::part_tokens::TrackTokens
+pub fn parallax_widgets::part_tokens::TrackTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::part_tokens::TrackTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::TrackTokens
 #[non_exhaustive] pub struct parallax_widgets::TypeStyle
 pub parallax_widgets::TypeStyle::line_height: f32
 pub parallax_widgets::TypeStyle::size: gpui::geometry::Pixels

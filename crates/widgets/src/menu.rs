@@ -745,6 +745,8 @@ pub enum MenuPart {
     Separator,
     /// A [`label`](MenuItem::label) row.
     GroupLabel,
+    /// G27: the pill behind the selected item.
+    SelectionPill,
 }
 
 /// Every transition a menu runs (docs/widgets-styling.md), from the theme's motion tokens unless the app sets one

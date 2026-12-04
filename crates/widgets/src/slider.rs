@@ -710,6 +710,12 @@ pub enum SliderPart {
     Range,
     /// Each thumb.
     Thumb,
+    /// G7: a stop indicator at a track end.
+    Stop,
+    /// G7: the value label above the thumb.
+    ValueLabel,
+    /// G25: the inner dot of a nested thumb.
+    InnerThumb,
 }
 
 /// The group name a slider's track and range follow the pointer by.
