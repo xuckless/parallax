@@ -21,7 +21,7 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Button, Customize, LayoutDirection, MotionTokens, Selectable as _,
+    ActiveTheme as _, Button, Customize, Expansion, LayoutDirection, MotionTokens, Selectable as _,
     StyleSheet, StyledExt as _,
     measure::measure,
     roving::{self, Arrows, Slot},
@@ -36,26 +36,6 @@ const PADDING: Pixels = px(8.);
 const FAB_GAP: Pixels = px(8.);
 /// The FAB's side expanded and collapsed (`FabSizeRange`: the baseline FAB to the medium one).
 const FAB_SIZE: (f32, f32) = (56., 80.);
-
-/// Whether a collapsible piece shows all of itself: a floating toolbar's buttons, a wide navigation rail's labels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Expansion {
-    /// Showing everything.
-    #[default]
-    Expanded,
-    /// Folded away.
-    Collapsed,
-}
-
-impl Expansion {
-    /// Expanded → 1, collapsed → 0: the progress its motion runs to.
-    pub(crate) fn progress(self) -> f32 {
-        match self {
-            Expansion::Expanded => 1.,
-            Expansion::Collapsed => 0.,
-        }
-    }
-}
 
 /// A floating toolbar's pieces, for [`FloatingToolbar::part`] and [`FloatingToolbar::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

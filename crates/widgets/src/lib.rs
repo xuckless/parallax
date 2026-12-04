@@ -90,6 +90,7 @@ pub mod avatar;
 pub mod card;
 pub mod carousel;
 pub mod expander;
+pub mod expansion;
 pub mod floating_toolbar;
 pub mod list;
 pub mod refresh;
@@ -155,9 +156,8 @@ pub use dialog::{
     KeyboardBehavior, Modals, Presentation,
 };
 pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
-pub use floating_toolbar::{
-    Expansion, FloatingToolbar, FloatingToolbarMotion, FloatingToolbarPart,
-};
+pub use expansion::Expansion;
+pub use floating_toolbar::{FloatingToolbar, FloatingToolbarMotion, FloatingToolbarPart};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};
