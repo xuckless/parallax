@@ -452,12 +452,12 @@ impl Subject for FieldModel {
                 // The digits change in place: the old text fades into the slot's background, the new one out of it
                 // (the highlight under a selected segment, else the field), never shifting the slot.
                 let old = self.old.get(n).cloned().unwrap_or_default();
-                let slot = |shown| Colour::Slot { near, shown, placeholder };
+                let slot = |shown| Colour::Slot { rest: Role::Foreground, ground: Role::Field, near, shown, placeholder };
                 out.push(Draw::new("seg-old", slot_box, 0., text(old, slot(1. - fade))));
                 out.push(Draw::new("seg", slot_box, 0., text(self.last.get(n).cloned().unwrap_or_default(), slot(fade))));
             } else {
                 let now = self.last.get(n).cloned().unwrap_or_default();
-                out.push(Draw::new("seg", slot_box, 0., text(now, Colour::Slot { near, shown: 1., placeholder })));
+                out.push(Draw::new("seg", slot_box, 0., text(now, Colour::Slot { rest: Role::Foreground, ground: Role::Field, near, shown: 1., placeholder })));
             }
             let sep = self.separator(n);
             if !sep.is_empty() && n + 1 < slots.len() {

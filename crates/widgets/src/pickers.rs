@@ -123,6 +123,10 @@ pub enum Colour {
     /// colour as the highlight arrives (`near`); `shown` fades it to the slot's actual background, which is the field
     /// fill turning to the selection colour with `near`, so a fade never passes through a colour the slot lacks.
     Slot {
+        /// The role the text has at rest (foreground, primary for today, quiet when inactive).
+        rest: Role,
+        /// The surface the slot sits on.
+        ground: Role,
         /// How much the highlight covers the slot, 0 to 1.
         near: f32,
         /// How visible the text is, 0 to 1.
@@ -138,18 +142,18 @@ impl Colour {
             Colour::Role(r) => r.of(cx, disabled),
             Colour::Mix(a, b, t) => mix(a.of(cx, disabled), b.of(cx, disabled), t),
             Colour::Raw(c) => c,
-            Colour::Slot { near, shown, placeholder } => {
+            Colour::Slot { rest: role, ground, near, shown, placeholder } => {
                 let (fill, quiet, fg) = (
-                    Role::Field.of(cx, disabled),
+                    ground.of(cx, disabled),
                     Role::Quiet.of(cx, disabled),
-                    Role::Foreground.of(cx, disabled),
+                    role.of(cx, disabled),
                 );
                 // The placeholder: muted mixed toward the foreground until it reads (per theme).
                 let rest = match placeholder {
                     Some(min) if !disabled => (0..=50)
-                        .map(|i| mix(quiet, fg, i as f32 / 50.))
+                        .map(|i| mix(quiet, Role::Foreground.of(cx, false), i as f32 / 50.))
                         .find(|c| contrast(*c, fill) >= min)
-                        .unwrap_or(fg),
+                        .unwrap_or(Role::Foreground.of(cx, false)),
                     Some(_) => quiet,
                     None => fg,
                 };

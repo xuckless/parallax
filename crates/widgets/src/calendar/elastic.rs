@@ -153,6 +153,9 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
         rule("frame", "size constant across phases (width)", 7. * m.cell, "7 · cell", "Owner rule (the Button): a widget never changes size when its state or phase changes; the box is sized once, six rows for any month.", When::Always, Measure::Width("frame")),
         rule("frame", "size constant across phases (height)", m.header_h + m.weekday_h + 6. * m.cell, "header + weekday + 6 · cell", "As the width: months of four, five or six weeks all sit in the same six rows.", When::Always, Measure::Height("frame")),
+        rule("grids", "month and year cells", 0., "4 columns of floor_even(7·cell / 4) = 76, centred (2 px margin each side); month rows 2·cell = 88, year rows cell = 44", "Tapping the title zooms out, as Material, iOS and React Aria do: days to months to a page of 24 years. Every cell is a full 44 px target in height and ≥ 76 in width; the grids fill the same 264 px body, so the box never changes size (owner rule, the Button).", When::Spec, Measure::None),
+        rule("grids", "zoom morph", 0., "lvl is a spring (0 days, 1 months, 2 years); each grid fades by its weight max(0, 1 − |lvl − l|); the indicator's centre and size are the weighted mean of its place in each grid", "Encouraged #20 and morph over teleport: the day disc travels and grows into the month capsule (cell width − 2·inset by 36) and then the year capsule; the grids share no geometry, so they crossfade (#18) while it travels. The capsule is the disc stretched: the real shape of a wide cell's selection.", When::Spec, Measure::None),
+        rule("grids", "keys", 0., "Page Up/Down: month / year / 24 years; with Shift: year / ten years / 24 years; arrows move the cursor; M and Y zoom out, Enter or Escape zoom in", "React Aria's calendar (Page = month, Shift+Page = year); keyboard works on every grid.", When::Spec, Measure::None),
         rule("icon", "icon slot centre constant, x (previous)", m.header_h / 2., "prev_cx − frame_left = T/2", "Owner rule (the Button): the chevron lives in one fixed T × T slot, drawn on the 24 keyline box centred in it (parallax-icons chevron-left); the slot never moves with the month.", When::Always, Measure::Distance(("frame", Side::Left), ("prev", Side::CentreX))),
         rule("icon", "icon slot centre constant, y (previous)", m.header_h / 2., "prev_cy − frame_top = T/2", "As x.", When::Always, Measure::Distance(("frame", Side::Top), ("prev", Side::CentreY))),
         rule("icon", "icon slot centre constant, x (next)", m.header_h / 2., "frame_right − next_cx = T/2", "As the previous button, mirrored.", When::Always, Measure::Distance(("next", Side::CentreX), ("frame", Side::Right))),
@@ -184,15 +187,84 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
     ]
 }
 
+/// Which grid the body shows: days of a month, months of a year, or a page of years (Material, iOS and React Aria all
+/// zoom out from the title this way).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    /// The days of the shown month.
+    Days,
+    /// The twelve months of the shown year.
+    Months,
+    /// A page of 24 years.
+    Years,
+}
+
+impl Level {
+    fn index(self) -> usize {
+        match self {
+            Level::Days => 0,
+            Level::Months => 1,
+            Level::Years => 2,
+        }
+    }
+
+    /// The level above (zoomed out), if any.
+    fn out(self) -> Option<Level> {
+        match self {
+            Level::Days => Some(Level::Months),
+            Level::Months => Some(Level::Years),
+            Level::Years => None,
+        }
+    }
+
+    /// The level below (zoomed in), if any.
+    fn into(self) -> Option<Level> {
+        match self {
+            Level::Years => Some(Level::Months),
+            Level::Months => Some(Level::Days),
+            Level::Days => None,
+        }
+    }
+
+    /// Level → (columns, rows, months a chevron or Page key moves): days 7 × 6 and a month; months 4 × 3 and a year;
+    /// years 4 × 6 and a page of 24 years. Add a level with a row.
+    fn grid(self) -> (i32, i32, i32) {
+        match self {
+            Level::Days => (7, 6, 1),
+            Level::Months => (4, 3, 12),
+            Level::Years => (4, 6, 288),
+        }
+    }
+}
+
+/// Month names, short, for the month grid.
+const SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// The first year of year page 0, and how many years a page holds (4 columns × 6 rows).
+const YEAR_ZERO: i32 = 2000;
+const PAGE_YEARS: i32 = 24;
+
+impl CalendarMetrics {
+    /// The month and year cells' width: a quarter of the grid, rounded down to even (76 for 308), centred with the
+    /// remainder as margin (2 + 2).
+    pub fn cell_w(&self, width: f32) -> f32 {
+        ((7. * self.cell_for(width) / 4.) / 2.).floor() * 2.
+    }
+}
+
 /// One input to the calendar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CalendarInput {
     /// Pick a day (ignored when outside the bounds).
     Select(civil::Date),
-    /// Show another month, by this many (the selection stays).
+    /// Show another month, by this many months (the selection stays); a chevron moves a month, a year or 24 years.
     Month(i32),
     /// Move the selection by this many days (keys).
     Step(i32),
+    /// Show a grid.
+    Show(Level),
+    /// Show this month (year·12 + month − 1) and go to a grid.
+    Jump(i32, Level),
 }
 
 /// The calendar's motion: springs advanced in fixed steps up to a clock time. Clone it to replay from a point.
@@ -210,8 +282,18 @@ pub struct CalendarModel {
     pub selected: Option<civil::Date>,
     /// The shown month: year·12 + month − 1.
     pub shown: i32,
-    /// The view along the months, in pages from [`ZERO`].
+    /// The grid shown (its target).
+    pub level: Level,
+    /// The surface the calendar sits on (the date picker's card is a field).
+    pub ground: Role,
+    /// How zoomed out the body is: 0 days, 1 months, 2 years.
+    pub lvl: SpringState,
+    /// The view along the months, in pages from [`ZERO`] (days).
     pub view: SpringState,
+    /// The view along the years, in years from 2026 (months).
+    pub vm: SpringState,
+    /// The view along the year pages (years).
+    pub vy: SpringState,
     /// The title's view, a beat behind.
     pub title: SpringState,
     /// The indicator's column, in cells along the months laid end to end (7 per month).
@@ -222,6 +304,14 @@ pub struct CalendarModel {
     pub fx: SpringState,
     /// The day colours' follower of the indicator, row.
     pub fy: SpringState,
+    /// The month cursor's column and row (the shown month), along the years laid end to end (4 per year).
+    pub mx: SpringState,
+    /// See `mx`.
+    pub my: SpringState,
+    /// The year cursor's column and row, along the year pages (4 per page).
+    pub yx: SpringState,
+    /// See `yx`.
+    pub yy: SpringState,
     /// The indicator's size, 0 to 1.
     pub pop: SpringState,
 }
@@ -242,8 +332,17 @@ fn date_at(month: i32, day: i32) -> Option<civil::Date> {
     civil::Date::new(i16::try_from(y).ok()?, i8::try_from(m).ok()?, i8::try_from(day).ok()?).ok()
 }
 
+/// The year page a year is on, and its index in the page.
+fn page_of(year: i32) -> (i32, i32) {
+    ((year - YEAR_ZERO).div_euclid(PAGE_YEARS), (year - YEAR_ZERO).rem_euclid(PAGE_YEARS))
+}
+
+fn rest(s: f32) -> SpringState {
+    SpringState { x: s, v: 0. }
+}
+
 impl CalendarModel {
-    /// At rest on December 2026 with 4 December selected, at time `t` (the harness's fixed "today").
+    /// At rest on December 2026 with 4 December selected, days shown, at time `t` (the harness's fixed "today").
     pub fn new(tuning: CalendarTuning, t: f64) -> Self {
         let today = civil::date(2026, 12, 4);
         let mut m = Self {
@@ -253,20 +352,31 @@ impl CalendarModel {
             bounds: DateBounds::default(),
             selected: Some(today),
             shown: month_of(today),
-            view: SpringState { x: 0., v: 0. },
-            title: SpringState { x: 0., v: 0. },
-            ix: SpringState { x: 0., v: 0. },
-            iy: SpringState { x: 0., v: 0. },
-            fx: SpringState { x: 0., v: 0. },
-            fy: SpringState { x: 0., v: 0. },
-            pop: SpringState { x: 1., v: 0. },
+            level: Level::Days,
+            ground: Role::Background,
+            lvl: rest(0.),
+            view: rest(0.),
+            vm: rest(0.),
+            vy: rest(0.),
+            title: rest(0.),
+            ix: rest(0.),
+            iy: rest(0.),
+            fx: rest(0.),
+            fy: rest(0.),
+            mx: rest(0.),
+            my: rest(0.),
+            yx: rest(0.),
+            yy: rest(0.),
+            pop: rest(1.),
         };
         let (x, y) = m.target();
         (m.ix.x, m.iy.x, m.fx.x, m.fy.x) = (x, y, x, y);
+        let c = m.cursors();
+        (m.vm.x, m.vy.x, m.mx.x, m.my.x, m.yx.x, m.yy.x) = (c[0], c[1], c[2], c[3], c[4], c[5]);
         m
     }
 
-    /// The indicator's resting place (world column, row).
+    /// The indicator's resting place on the days (world column, row).
     fn target(&self) -> (f32, f32) {
         match self.selected {
             Some(d) => {
@@ -277,12 +387,26 @@ impl CalendarModel {
         }
     }
 
+    /// The upper grids' targets: [months view, years view, month cursor x, y, year cursor x, y].
+    fn cursors(&self) -> [f32; 6] {
+        let (year, month) = (self.shown.div_euclid(12), self.shown.rem_euclid(12));
+        let (page, i) = page_of(year);
+        [
+            (year - 2026) as f32,
+            page as f32,
+            ((year - 2026) * 4 + month % 4) as f32,
+            (month / 4) as f32,
+            (page * 4 + i % 4) as f32,
+            (i / 4) as f32,
+        ]
+    }
+
     fn view_target(&self) -> f32 {
         (self.shown - ZERO) as f32
     }
 
     fn pop_target(&self) -> f32 {
-        f32::from(u8::from(self.selected.is_some()))
+        f32::from(u8::from(self.selected.is_some() || self.level != Level::Days))
     }
 
     /// Whether `d` may be picked.
@@ -296,13 +420,11 @@ impl CalendarModel {
         }
         if self.selected.is_none() {
             // Nothing to travel from: the indicator appears on the day by growing (pop), not by cutting in.
-            let (x, y) = {
-                let (c, r) = cell_of(d);
-                (((month_of(d) - ZERO) * 7 + c) as f32, r as f32)
-            };
-            (self.ix, self.iy) = (SpringState { x, v: 0. }, SpringState { x: y, v: 0. });
+            let (c, r) = cell_of(d);
+            let x = ((month_of(d) - ZERO) * 7 + c) as f32;
+            (self.ix, self.iy) = (rest(x), rest(r as f32));
             (self.fx, self.fy) = (self.ix, self.iy);
-            self.pop = SpringState { x: 0., v: 0. };
+            self.pop = rest(0.);
         }
         self.selected = Some(d);
         self.shown = month_of(d);
@@ -319,23 +441,45 @@ impl CalendarModel {
     fn step(&mut self, dt: f32) {
         let tu = self.tuning;
         let (tx, ty) = self.target();
-        let to = self.view_target();
-        go(&mut self.view, to, tu.settle, dt);
+        let c = self.cursors();
+        let lvl = self.level.index() as f32;
+        let view = self.view_target();
+        go(&mut self.view, view, tu.settle, dt);
         go(&mut self.ix, tx, tu.settle, dt);
         go(&mut self.iy, ty, tu.settle, dt);
-        go(&mut self.title, self.view.x, tu.detail, dt);
-        go(&mut self.fx, self.ix.x, tu.detail, dt);
-        go(&mut self.fy, self.iy.x, tu.detail, dt);
-        let to = self.pop_target();
-        go(&mut self.pop, to, tu.pop, dt);
+        go(&mut self.lvl, lvl, tu.settle, dt);
+        for (lane, to) in [
+            (&mut self.vm, c[0]),
+            (&mut self.vy, c[1]),
+            (&mut self.mx, c[2]),
+            (&mut self.my, c[3]),
+            (&mut self.yx, c[4]),
+            (&mut self.yy, c[5]),
+        ] {
+            go(lane, to, tu.settle, dt);
+        }
+        let (view_x, ix, iy) = (self.view.x, self.ix.x, self.iy.x);
+        go(&mut self.title, view_x, tu.detail, dt);
+        go(&mut self.fx, ix, tu.detail, dt);
+        go(&mut self.fy, iy, tu.detail, dt);
+        let pop = self.pop_target();
+        go(&mut self.pop, pop, tu.pop, dt);
     }
 
     /// Whether anything still moves.
     pub fn moving(&self) -> bool {
         let (tx, ty) = self.target();
+        let c = self.cursors();
         !(rests(&self.view, self.view_target())
             && rests(&self.ix, tx)
             && rests(&self.iy, ty)
+            && rests(&self.lvl, self.level.index() as f32)
+            && rests(&self.vm, c[0])
+            && rests(&self.vy, c[1])
+            && rests(&self.mx, c[2])
+            && rests(&self.my, c[3])
+            && rests(&self.yx, c[4])
+            && rests(&self.yy, c[5])
             && rests(&self.title, self.view.x)
             && rests(&self.fx, self.ix.x)
             && rests(&self.fy, self.iy.x)
@@ -353,6 +497,11 @@ impl CalendarModel {
                 if let Ok(d) = from.checked_add(jiff::Span::new().days(i64::from(n))) {
                     self.select(d);
                 }
+            }
+            CalendarInput::Show(level) => self.level = level,
+            CalendarInput::Jump(month, level) => {
+                self.shown = month;
+                self.level = level;
             }
         }
     }
@@ -375,6 +524,12 @@ fn page_days(page: i32) -> Vec<(civil::Date, i32, i32)> {
 /// Smooth 0 to 1 as `dist` (cells) falls from `far` to `near`.
 fn near(dist: f32, near: f32, far: f32) -> f32 {
     ((far - dist) / (far - near)).clamp(0., 1.)
+}
+
+/// The two pages of a view lane that are on screen.
+fn pages(at: f32) -> [i32; 2] {
+    let lo = at.floor() as i32;
+    [lo, lo + 1]
 }
 
 impl Subject for CalendarModel {
@@ -429,56 +584,56 @@ impl Subject for CalendarModel {
         let grid_top = oy + head + wd_h;
         let grid = rect(ox, grid_top, grid_w, 6. * cell);
         let title_rect = rect(ox + head, oy, grid_w - 2. * head, head);
-        // The box is sized once, for every phase (owner rule, the Button, 2026-12-04): it never changes with the month.
+        // The box is sized once, for every phase (owner rule, the Button, 2026-12-04): it never changes with the month
+        // or the grid shown.
         let mut out = vec![Draw::new("frame", rect(ox, oy, grid_w, head + wd_h + 6. * cell), 0., Look::Bare)];
         let ink = Colour::Role(Role::Foreground);
-        // Header: the month buttons and the title pages (the title slides a beat behind the grid).
+        let ground = self.ground;
+        // Text on the calendar's surface, fading with `shown` toward it.
+        let slot = |rest: Role, near: f32, shown: f32| Colour::Slot { rest, ground, near, shown, placeholder: None };
+        let lv = self.lvl.x.clamp(0., 2.);
+        let weight = |l: usize| (1. - (lv - l as f32).abs()).max(0.);
         for (name, icon, x) in [
             ("prev", "chevron-left", ox),
             ("next", "chevron-right", ox + grid_w - head),
         ] {
-            out.push(Draw::new(
-                name,
-                rect(x, oy, head, head),
-                0.,
-                Look::Icon(icon, ink),
-            ));
+            out.push(Draw::new(name, rect(x, oy, head, head), 0., Look::Icon(icon, ink)));
         }
-        let (view, title) = (self.view.x, self.title.x);
-        let pages = |at: f32| {
-            let lo = at.floor() as i32;
-            [lo, lo + 1]
-        };
-        for page in pages(title) {
-            let offset = dev((page as f32 - title) * title_rect.size.width);
-            let month = page + ZERO;
-            if (page as f32 - title).abs() >= 1. {
+        // The title of each grid, sliding with that grid's view (the days' a beat behind), faded by its weight.
+        let views = [self.view.x, self.vm.x, self.vy.x];
+        let title_views = [self.title.x, self.vm.x, self.vy.x];
+        for l in 0..3 {
+            if weight(l) <= 0. {
                 continue;
             }
-            let text = format!(
-                "{} {}",
-                MONTHS[month.rem_euclid(12) as usize],
-                month.div_euclid(12)
-            );
-            out.push(
-                Draw::new(
-                    "title",
-                    rect(
-                        title_rect.origin.x + offset,
-                        oy + (head - row) / 2.,
-                        title_rect.size.width,
-                        row,
-                    ),
-                    0.,
-                    Look::Text {
-                        text,
-                        size: m.title_font,
-                        colour: ink,
-                        centred: true,
-                    },
-                )
-                .clipped(title_rect),
-            );
+            for page in pages(title_views[l]) {
+                if (page as f32 - title_views[l]).abs() >= 1. {
+                    continue;
+                }
+                let offset = dev((page as f32 - title_views[l]) * title_rect.size.width);
+                let text = match l {
+                    0 => {
+                        let month = page + ZERO;
+                        format!("{} {}", MONTHS[month.rem_euclid(12) as usize], month.div_euclid(12))
+                    }
+                    1 => format!("{}", 2026 + page),
+                    _ => format!("{} – {}", YEAR_ZERO + page * PAGE_YEARS, YEAR_ZERO + page * PAGE_YEARS + PAGE_YEARS - 1),
+                };
+                out.push(
+                    Draw::new(
+                        "title",
+                        rect(title_rect.origin.x + offset, oy + (head - row) / 2., title_rect.size.width, row),
+                        0.,
+                        Look::Text {
+                            text,
+                            size: m.title_font,
+                            colour: slot(Role::Foreground, 0., weight(l)),
+                            centred: true,
+                        },
+                    )
+                    .clipped(title_rect),
+                );
+            }
         }
         for (i, label) in WEEKDAYS.iter().enumerate() {
             out.push(Draw::new(
@@ -488,82 +643,144 @@ impl Subject for CalendarModel {
                 Look::Text {
                     text: (*label).into(),
                     size: m.font,
-                    colour: ink,
+                    colour: slot(Role::Foreground, 0., weight(0)),
                     centred: true,
                 },
             ));
         }
-        // The days of each visible page: the colour of a number follows the indicator's follower (Overlap).
+        // The grids' cells. Level → (columns, cell width, cell height, left margin), in device px.
+        let cw = ((grid_w / 4.) / 2.).floor() * 2.;
+        let margin = (grid_w - 4. * cw) / 2.;
+        let geom = [(7., cell, cell, 0.), (4., cw, 2. * cell, margin), (4., cw, cell, margin)];
         let (fx, fy) = (self.fx.x, self.fy.x);
-        for page in pages(view) {
-            if (page as f32 - view).abs() >= 1. {
+        let cursor = [(0., 0.), (self.mx.x, self.my.x), (self.yx.x, self.yy.x)];
+        let (year, month0) = (self.shown.div_euclid(12), self.shown.rem_euclid(12));
+        let mut first_cell = None;
+        for l in 0..3 {
+            let w = weight(l);
+            if w <= 0. {
                 continue;
             }
-            let offset = dev((page as f32 - view) * grid_w);
-            for (d, c, r) in page_days(page + ZERO) {
-                let world = (page as f32) * 7. + c as f32;
-                let dist = ((world - fx).powi(2) + (r as f32 - fy).powi(2)).sqrt();
-                let k = if self.selected.is_some() { near(dist, 0.2, 0.6) } else { 0. };
-                let colour = if !self.selectable(d) {
-                    Colour::Role(Role::Quiet)
-                } else if d == self.today {
-                    Colour::Mix(Role::Primary, Role::OnPrimary, k)
-                } else {
-                    Colour::Mix(Role::Foreground, Role::OnPrimary, k)
+            let (cols, cwl, chl, left) = geom[l];
+            for page in pages(views[l]) {
+                if (page as f32 - views[l]).abs() >= 1. {
+                    continue;
+                }
+                let offset = dev((page as f32 - views[l]) * grid_w);
+                // (name, text, column, row, rest role, near)
+                let cells: Vec<(&'static str, String, i32, i32, Role, f32)> = match l {
+                    0 => page_days(page + ZERO)
+                        .into_iter()
+                        .map(|(d, c, r)| {
+                            let dist = (((page * 7 + c) as f32 - fx).powi(2) + (r as f32 - fy).powi(2)).sqrt();
+                            let k = if self.selected.is_some() { near(dist, 0.2, 0.6) } else { 0. };
+                            let role = if !self.selectable(d) {
+                                Role::Quiet
+                            } else if d == self.today {
+                                Role::Primary
+                            } else {
+                                Role::Foreground
+                            };
+                            let name = if Some(d) == self.selected && self.pop.x > 0. { "day-selected" } else { "day" };
+                            (name, d.day().to_string(), c, r, role, k)
+                        })
+                        .collect(),
+                    1 => (0..12)
+                        .map(|i| {
+                            let (c, r) = (i % 4, i / 4);
+                            let dist = (((2026 + page) * 4 + c - 2026 * 4) as f32 - cursor[1].0).powi(2);
+                            let k = near((dist + (r as f32 - cursor[1].1).powi(2)).sqrt(), 0.2, 0.6);
+                            let today = 2026 + page == i32::from(self.today.year()) && i == i32::from(self.today.month()) - 1;
+                            ("month", SHORT[i as usize].to_string(), c, r, if today { Role::Primary } else { Role::Foreground }, k)
+                        })
+                        .collect(),
+                    _ => (0..PAGE_YEARS)
+                        .map(|i| {
+                            let (c, r) = (i % 4, i / 4);
+                            let dist = ((page * 4 + c) as f32 - cursor[2].0).powi(2) + (r as f32 - cursor[2].1).powi(2);
+                            let k = near(dist.sqrt(), 0.2, 0.6);
+                            let y = YEAR_ZERO + page * PAGE_YEARS + i;
+                            let role = if y == i32::from(self.today.year()) { Role::Primary } else { Role::Foreground };
+                            ("year", y.to_string(), c, r, role, k)
+                        })
+                        .collect(),
                 };
-                let name = if Some(d) == self.selected && self.pop.x > 0. {
-                    "day-selected"
-                } else {
-                    "day"
-                };
-                out.push(
-                    Draw::new(
+                for (name, text, c, r, role, k) in cells {
+                    let cell_rect = rect(
+                        ox + offset + left + c as f32 * cwl,
+                        grid_top + r as f32 * chl,
+                        cwl,
+                        chl,
+                    );
+                    let _ = cols;
+                    // The text box is one line tall, centred in its cell.
+                    let draw = Draw::new(
                         name,
-                        rect(
-                            ox + offset + c as f32 * cell,
-                            grid_top + r as f32 * cell,
-                            cell,
-                            cell,
-                        ),
+                        cell_rect,
                         0.,
-                        Look::Text {
-                            text: d.day().to_string(),
-                            size: m.font,
-                            colour,
-                            centred: true,
-                        },
+                        Look::Text { text, size: m.font, colour: slot(role, k, w), centred: true },
                     )
-                    .clipped(grid),
-                );
+                    .clipped(grid);
+                    first_cell.get_or_insert(out.len());
+                    out.push(draw);
+                }
             }
         }
-        if self.selected.is_some() && self.pop.x > 0. {
-            let d = even(m.indicator_d() * s * self.pop.x.min(1.));
-            let cx = ox + dev((self.ix.x - view * 7.) * cell) + cell / 2.;
-            let cy = grid_top + dev(self.iy.x * cell) + cell / 2.;
-            // Drawn under the day numbers' text but over the page: pushed first by reordering below.
-            let disc = Draw::new(
-                "indicator",
-                rect(cx - d / 2., cy - d / 2., d, d),
-                d / 2.,
-                Look::Fill(Colour::Role(Role::Primary)),
-            )
-            .clipped(grid);
-            let ring = dev((m.ring_gap + m.ring_w) * s);
-            let outer = d + 2. * ring;
-            let focus = Draw::new(
-                "ring",
-                rect(cx - outer / 2., cy - outer / 2., outer, outer),
-                outer / 2.,
-                Look::Ring(Colour::Role(Role::Ring), dev(m.ring_w * s)),
-            )
-            .clipped(grid)
-            .when(f.ring);
-            // The disc goes under the numbers: the first day part's index.
-            let at = out.iter().position(|p| p.part.name.starts_with("day")).unwrap_or(0);
-            out.insert(at, disc);
-            out.push(focus);
+        // The indicator: one shared element. Its centre and size are the weighted mean of where it sits in each
+        // grid (the day's disc, the month's and year's capsule), so zooming makes it travel and morph, not cut.
+        let show = self.pop.x > 0. && (self.selected.is_some() || lv > 0.001);
+        if show {
+            let d = even(m.indicator_d() * s);
+            let inset = dev(m.inset * s);
+            let v = |l: usize| (views[l], geom[l]);
+            let mut sum = (0., 0., 0., 0., 0.);
+            let places = [
+                self.selected.map(|_| {
+                    let (view, (_, cwl, chl, _)) = v(0);
+                    (dev((self.ix.x - view * 7.) * cwl) + cwl / 2., dev(self.iy.x * chl) + chl / 2., d, d)
+                }),
+                Some({
+                    let (view, (_, cwl, chl, left)) = v(1);
+                    (left + dev((cursor[1].0 - view * 4.) * cwl) + cwl / 2., dev(cursor[1].1 * chl) + chl / 2., cwl - 2. * inset, d)
+                }),
+                Some({
+                    let (view, (_, cwl, chl, left)) = v(2);
+                    (left + dev((cursor[2].0 - view * 4.) * cwl) + cwl / 2., dev(cursor[2].1 * chl) + chl / 2., cwl - 2. * inset, d)
+                }),
+            ];
+            for (l, place) in places.iter().enumerate() {
+                if let Some((x, y, w, h)) = place {
+                    let k = weight(l);
+                    sum = (sum.0 + k, sum.1 + k * x, sum.2 + k * y, sum.3 + k * w, sum.4 + k * h);
+                }
+            }
+            if sum.0 > 0. {
+                let (cx, cy) = (ox + dev(sum.1 / sum.0), grid_top + dev(sum.2 / sum.0));
+                let pop = self.pop.x.min(1.);
+                let (iw, ih) = (even(sum.3 / sum.0 * pop), even(sum.4 / sum.0 * pop));
+                let disc = Draw::new(
+                    "indicator",
+                    rect(cx - iw / 2., cy - ih / 2., iw, ih),
+                    iw.min(ih) / 2.,
+                    Look::Fill(Colour::Role(Role::Primary)),
+                )
+                .clipped(grid);
+                let ring = dev((m.ring_gap + m.ring_w) * s);
+                let (ow, oh) = (iw + 2. * ring, ih + 2. * ring);
+                let focus = Draw::new(
+                    "ring",
+                    rect(cx - ow / 2., cy - oh / 2., ow, oh),
+                    ow.min(oh) / 2.,
+                    Look::Ring(Colour::Role(Role::Ring), dev(m.ring_w * s)),
+                )
+                .clipped(grid)
+                .when(f.ring);
+                // The disc goes under the cell text: before the first cell.
+                out.insert(first_cell.unwrap_or(out.len()), disc);
+                out.push(focus);
+            }
         }
+        let _ = (year, month0);
         out
     }
 
@@ -573,39 +790,84 @@ impl Subject for CalendarModel {
         };
         let cell = m.cell_for(f.width);
         let w = 7. * cell;
+        let (_, _, step) = self.level.grid();
         if y < m.header_h {
             return match (x < m.header_h, x >= w - m.header_h) {
-                (true, _) => vec![CalendarInput::Month(-1)],
-                (_, true) => vec![CalendarInput::Month(1)],
-                (false, false) => Vec::new(),
+                (true, _) => vec![CalendarInput::Month(-step)],
+                (_, true) => vec![CalendarInput::Month(step)],
+                // The title zooms out: days to months to years.
+                (false, false) => self.level.out().map(CalendarInput::Show).into_iter().collect(),
             };
         }
         let top = m.header_h + m.weekday_h;
         if y < top || x < 0. || x >= w {
             return Vec::new();
         }
-        let k = ((y - top) / cell).floor() as i32 * 7 + (x / cell).floor() as i32;
-        let Some(first) = date_at(self.shown, 1) else {
-            return Vec::new();
-        };
-        let day = k - i32::from(first.weekday().to_monday_zero_offset()) + 1;
-        match date_at(self.shown, day) {
-            Some(d) if day >= 1 && d.month() == first.month() => vec![CalendarInput::Select(d)],
+        let (year, month0) = (self.shown.div_euclid(12), self.shown.rem_euclid(12));
+        match self.level {
+            Level::Days => {
+                let k = ((y - top) / cell).floor() as i32 * 7 + (x / cell).floor() as i32;
+                let Some(first) = date_at(self.shown, 1) else {
+                    return Vec::new();
+                };
+                let day = k - i32::from(first.weekday().to_monday_zero_offset()) + 1;
+                match date_at(self.shown, day) {
+                    Some(d) if day >= 1 && d.month() == first.month() => vec![CalendarInput::Select(d)],
+                    _ => Vec::new(),
+                }
+            }
+            level @ (Level::Months | Level::Years) => {
+                let cw = m.cell_w(f.width);
+                let margin = (w - 4. * cw) / 2.;
+                let ch = if level == Level::Months { 2. * cell } else { cell };
+                let (col, rowi) = (((x - margin) / cw).floor() as i32, ((y - top) / ch).floor() as i32);
+                if !(0..4).contains(&col) {
+                    return Vec::new();
+                }
+                let i = rowi * 4 + col;
+                match level {
+                    Level::Months if (0..12).contains(&i) => vec![CalendarInput::Jump(year * 12 + i, Level::Days)],
+                    Level::Years if (0..PAGE_YEARS).contains(&i) => {
+                        let (page, _) = page_of(year);
+                        vec![CalendarInput::Jump((YEAR_ZERO + page * PAGE_YEARS + i) * 12 + month0, Level::Months)]
+                    }
+                    _ => Vec::new(),
+                }
+            }
             _ => Vec::new(),
         }
     }
 
     fn key(&self, key: &str, shift: bool) -> Option<CalendarInput> {
-        // Key → what it does. Add a key with a row.
-        Some(match (key, shift) {
-            ("left", _) => CalendarInput::Step(-1),
-            ("right", _) => CalendarInput::Step(1),
-            ("up", _) => CalendarInput::Step(-7),
-            ("down", _) => CalendarInput::Step(7),
-            ("pageup", false) => CalendarInput::Month(-1),
-            ("pagedown", false) => CalendarInput::Month(1),
-            ("pageup", true) => CalendarInput::Month(-12),
-            ("pagedown", true) => CalendarInput::Month(12),
+        // Key → what it does, by grid. Page Up/Down moves a month (days), a year (months), 24 years (years); with
+        // Shift a year (days), ten years (months), 24 years (years): React Aria's. Add a key with a row.
+        let (_, _, step) = self.level.grid();
+        let big = match self.level {
+            Level::Days => 12,
+            Level::Months => 120,
+            Level::Years => 288,
+        };
+        Some(match (self.level, key, shift) {
+            (Level::Days, "left", _) => CalendarInput::Step(-1),
+            (Level::Days, "right", _) => CalendarInput::Step(1),
+            (Level::Days, "up", _) => CalendarInput::Step(-7),
+            (Level::Days, "down", _) => CalendarInput::Step(7),
+            (Level::Months, "left", _) => CalendarInput::Month(-1),
+            (Level::Months, "right", _) => CalendarInput::Month(1),
+            (Level::Months, "up", _) => CalendarInput::Month(-4),
+            (Level::Months, "down", _) => CalendarInput::Month(4),
+            (Level::Years, "left", _) => CalendarInput::Month(-12),
+            (Level::Years, "right", _) => CalendarInput::Month(12),
+            (Level::Years, "up", _) => CalendarInput::Month(-48),
+            (Level::Years, "down", _) => CalendarInput::Month(48),
+            (_, "pageup", false) => CalendarInput::Month(-step),
+            (_, "pagedown", false) => CalendarInput::Month(step),
+            (_, "pageup", true) => CalendarInput::Month(-big),
+            (_, "pagedown", true) => CalendarInput::Month(big),
+            // Zoom out to the months or years; Enter zooms in on the cursor (Escape too).
+            (_, "m", _) => CalendarInput::Show(Level::Months),
+            (_, "y", _) => CalendarInput::Show(Level::Years),
+            (level, "enter" | "escape", _) => CalendarInput::Show(level.into()?),
             _ => return None,
         })
     }
@@ -622,31 +884,71 @@ impl Subject for CalendarModel {
         // Weekday letters stay visible; their spoken names are the full day names, a day's the full date.
         let cell = m.cell_for(width);
         let top = m.header_h + m.weekday_h;
-        let mut nodes: Vec<Node> = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-            .iter()
-            .enumerate()
-            .map(|(i, name)| Node {
-                label: (*name).into(),
-                role: AccessRole::ColumnHeader,
-                at: (i as f32 * cell, m.header_h, cell, m.weekday_h),
-                selected: false,
-                disabled: false,
-            })
-            .collect();
-        nodes.extend(page_days(self.shown).into_iter().map(|(d, c, r)| Node {
-            label: d.strftime("%A, %-d %B %Y").to_string(),
-            role: AccessRole::GridCell,
-            at: (c as f32 * cell, top + r as f32 * cell, cell, cell),
-            selected: Some(d) == self.selected,
-            disabled: !self.selectable(d),
-        }));
+        let node = |label: String, role, at, selected, disabled| Node { label, role, at, selected, disabled };
+        let mut nodes = vec![node(
+            "Choose month and year".into(),
+            AccessRole::Button,
+            (m.header_h, 0., 7. * cell - 2. * m.header_h, m.header_h),
+            false,
+            false,
+        )];
+        let (year, month0) = (self.shown.div_euclid(12), self.shown.rem_euclid(12));
+        match self.level {
+            Level::Days => {
+                nodes.extend(
+                    ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, name)| node((*name).into(), AccessRole::ColumnHeader, (i as f32 * cell, m.header_h, cell, m.weekday_h), false, false)),
+                );
+                nodes.extend(page_days(self.shown).into_iter().map(|(d, c, r)| {
+                    node(
+                        d.strftime("%A, %-d %B %Y").to_string(),
+                        AccessRole::GridCell,
+                        (c as f32 * cell, top + r as f32 * cell, cell, cell),
+                        Some(d) == self.selected,
+                        !self.selectable(d),
+                    )
+                }));
+            }
+            Level::Months => {
+                let (cw, margin) = (m.cell_w(width), (7. * cell - 4. * m.cell_w(width)) / 2.);
+                nodes.extend((0..12).map(|i| {
+                    node(
+                        format!("{} {year}", MONTHS[i as usize]),
+                        AccessRole::GridCell,
+                        (margin + (i % 4) as f32 * cw, top + (i / 4) as f32 * 2. * cell, cw, 2. * cell),
+                        i == month0,
+                        false,
+                    )
+                }));
+            }
+            Level::Years => {
+                let (cw, margin) = (m.cell_w(width), (7. * cell - 4. * m.cell_w(width)) / 2.);
+                let (page, _) = page_of(year);
+                nodes.extend((0..PAGE_YEARS).map(|i| {
+                    let y = YEAR_ZERO + page * PAGE_YEARS + i;
+                    node(
+                        y.to_string(),
+                        AccessRole::GridCell,
+                        (margin + (i % 4) as f32 * cw, top + (i / 4) as f32 * cell, cw, cell),
+                        y == year,
+                        false,
+                    )
+                }));
+            }
+        }
         nodes
     }
 
     fn applies(&self, rule: &Rule) -> bool {
+        // The indicator rows describe the day disc: they hold with the days shown and at rest.
+        let on_days = self.level == Level::Days && self.lvl.x == 0.;
         match rule.when {
             When::Always => true,
-            When::Rest | When::RestAtMin | When::RestAtMax => !self.moving(),
+            When::Rest | When::RestAtMin | When::RestAtMax => {
+                !self.moving() && (on_days || !matches!(rule.part, "indicator" | "ring"))
+            }
             When::Shown | When::Spec => false,
         }
     }

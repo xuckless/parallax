@@ -191,7 +191,12 @@ impl DatePickerModel {
             grow: SpringState { x: 0., v: 0. },
             detail: SpringState { x: 0., v: 0. },
             field: FieldModel::date(tuning.field, t),
-            calendar: CalendarModel::new(tuning.calendar, t),
+            calendar: {
+                let mut c = CalendarModel::new(tuning.calendar, t);
+                // The calendar sits on the card.
+                c.ground = Role::Field;
+                c
+            },
         }
     }
 
@@ -395,8 +400,10 @@ impl Subject for DatePickerModel {
 
     fn key(&self, key: &str, shift: bool) -> Option<DatePickerInput> {
         match (self.open, key) {
+            (true, "escape") if self.calendar.level != crate::calendar::elastic::Level::Days => self.calendar.key(key, shift).map(DatePickerInput::Calendar),
             (_, "escape") => Some(DatePickerInput::Open(false)),
-            (true, "enter") => Some(DatePickerInput::Open(false)),
+            // Enter on a year or month grid zooms in; on the days it closes.
+            (true, "enter") if self.calendar.level == crate::calendar::elastic::Level::Days => Some(DatePickerInput::Open(false)),
             (false, "enter") => Some(DatePickerInput::Open(true)),
             (true, _) => self.calendar.key(key, shift).map(DatePickerInput::Calendar),
             (false, _) => self.field.key(key, shift).map(DatePickerInput::Field),
