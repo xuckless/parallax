@@ -8,6 +8,10 @@
 #[doc(hidden)]
 pub mod semantics;
 
+/// The canvas a GPUI window draws into, appended to `<body>` when the window opens: move it into the element the
+/// window belongs in, for many windows on one page (docs/web-islands.md).
+#[cfg(target_family = "wasm")]
+pub use gpui_web::window_canvas;
 #[doc(hidden)]
 #[cfg(target_family = "wasm")]
 pub use semantics::Semantics;

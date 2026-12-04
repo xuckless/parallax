@@ -8,6 +8,7 @@
 //! (`name--missing` asserts an attribute is absent), children in order, white space between elements ignored.
 
 use gpui::accesskit::{ActionRequest, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
+use parallax_web::semantics::dom::DomIds;
 use parallax_web::semantics::host::SemanticsTree;
 use parallax_web::semantics::node::PlatformView;
 use parallax_web::semantics::owner::{Env, Owner};
@@ -69,8 +70,10 @@ impl SemanticsTester {
             None,
             Some(SemanticsTextEditingStrategy::new(
                 mirror_container.clone().into(),
+                DomIds::unscoped(),
             )),
             false,
+            DomIds::unscoped(),
         ));
         let owner = Owner::new(document, host.clone(), env);
         Self {

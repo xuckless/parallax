@@ -2500,6 +2500,7 @@ async fn live_regions_announce() {
         announcements,
         None,
         false,
+        parallax_web::semantics::dom::DomIds::unscoped(),
     ));
     let owner = parallax_web::semantics::owner::Owner::new(document.clone(), host.clone(), env);
     let mut tree = parallax_web::semantics::host::SemanticsTree::new(owner);
