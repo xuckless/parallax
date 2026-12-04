@@ -25,6 +25,6 @@ To retune a role: its constant.
 
 ## Not here yet
 
-Static glass only. Groups, the merge between neighbouring panes, glow from the press point, the sheet material per
-detent and the "arrive" motion come with the glass-behaviour lanes (`// S9:` notes). Alerts, menus and popovers use `CornerShape::Continuous`; capsules stay circular. Constants marked `measure:` are measured from the reference app in
+Glass behaviours are `theme.material.glass` rows: merge 9, glow, morph from the trigger, the indicator stretch, the
+bars' edge fade (0.6, measure) and the denser `SHEET` row at the large detent. Alerts, menus and popovers use `CornerShape::Continuous`; capsules stay circular. Constants marked `measure:` are measured from the reference app in
 the end phase ([presets-checks.md](presets-checks.md)); `// needs:` marks a part the widgets do not have yet.

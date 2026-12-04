@@ -216,6 +216,11 @@ fn materials(p: &Palette, c: &ColorTokens) -> MaterialTokens {
     });
     // needs G14: the slider knob and segmented thumb as glass lenses (macOS 26+); solid thumbs until then.
     m.control = Material::Solid(colour(p.thumb));
+    // Glass behaviours (docs/widgets-glass.md): the source's merge (`inputs` stage, `glass.merge = 9`; measure:
+    // macOS 26's own), glow from the press point (G13), menus and popovers growing from their trigger (G15).
+    m.glass.merge = px(9.);
+    m.glass.glow = true;
+    m.glass.morph = true;
     m
 }
 

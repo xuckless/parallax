@@ -9,8 +9,8 @@
 // material are reference only: no asset or value is copied from them.
 
 //! The liquid27 look (iOS 27: system colours, Dynamic Type, glass bars and menus), as theme data over parallax-widgets
-//! (docs/presets-liquid27.md). Parity table: section 9.2. Static glass only: groups, morph, glow and the arrive motion
-//! come with the glass-behaviour lanes (`// S9:` notes).
+//! (docs/presets-liquid27.md). Parity table: section 9.2. Glass behaviours (merge, glow, morph, stretch, edge fade,
+//! the sheet per detent) are `MaterialTokens::glass` rows.
 
 use std::time::Duration;
 
@@ -198,7 +198,9 @@ fn materials(a: Appearance, c: &ColorTokens) -> MaterialTokens {
     let mut m = MaterialTokens::solid(c);
     m.surface = Material::Backdrop(glass(OVERLAY, a));
     m.bar = Material::Backdrop(glass(BAR, a));
-    m.sheet = Material::Backdrop(glass(SHEET, a));
+    // A sheet at a partial detent floats as overlay glass; at the large detent it is the denser `SHEET` row (G16).
+    // measure: the partial detent's material on iOS 26+.
+    m.sheet = Material::Backdrop(glass(OVERLAY, a));
     m.menu = Material::Backdrop(glass(OVERLAY, a));
     m.popover = Material::Backdrop(glass(OVERLAY, a));
     m.tooltip = Material::Backdrop(glass(OVERLAY, a));
@@ -206,7 +208,15 @@ fn materials(a: Appearance, c: &ColorTokens) -> MaterialTokens {
     m.sidebar = Material::Backdrop(glass(BAR, a));
     // The control thumb is the lens it becomes while dragged (G14); at rest the sheet rows below paint it solid.
     m.control = Material::Backdrop(glass(LENS, a));
-    // S9: `GlassGroup` merges bars and buttons that come near; the sheet's material per detent (G16).
+    // Glass behaviours (docs/widgets-glass.md). Merge: the source's `inputs` stage, `glass.merge = 9` (measure: iOS
+    // 26's own). Glow from the press point (G13), menus and popovers from their trigger (G15), the indicator stretch
+    // of the source's sliders (G18), the bars' edge fade as content scrolls under them (G17, measure: 0.6).
+    m.glass.merge = px(9.);
+    m.glass.glow = true;
+    m.glass.morph = true;
+    m.glass.sheet_full = Some(Material::Backdrop(glass(SHEET, a)));
+    m.glass.stretch = 1.;
+    m.glass.edge_fade = 0.6;
     m
 }
 
