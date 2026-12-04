@@ -96,7 +96,7 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("looks", |w, cx| crate::demo_looks(w, cx).into_any_element()),
 ];
 
-/// Every table `mount` looks in, in order: the guide's, the site's and the widget gallery's (docs/site.md). Add a table here.
+/// Every id → demo table, searched in order: the guide's, the site's and the gallery's (docs/site.md). A new one: a row.
 const TABLES: &[&[(&str, Demo)]] = &[DEMOS, crate::site::SITE_DEMOS, crate::gallery::GALLERY];
 
 /// The demo with `id`, from any of [`TABLES`].
@@ -111,8 +111,9 @@ pub fn find(id: &str) -> Option<Demo> {
 /// The brand's black ground behind every demo (docs.css `--black`).
 const GROUND: u32 = 0x000000;
 
-/// `data-appearance` values → appearance. Anything else is dark, the site's ground.
-const APPEARANCES: [(&str, Appearance); 2] =
+/// `data-appearance` values → appearance, also looks.json's keys (examples/look_tokens.rs). Anything else is dark, the
+/// site's ground.
+pub const APPEARANCES: [(&str, Appearance); 2] =
     [("light", Appearance::Light), ("dark", Appearance::Dark)];
 
 /// The theme an island asks for: look `name` (a `LOOKS` name) in `appearance` (an [`APPEARANCES`] name), set in
@@ -139,7 +140,7 @@ pub struct DemoHost {
 }
 
 impl DemoHost {
-    /// Shows demo `id`. False for an id not in [`DEMOS`].
+    /// Shows demo `id`. False for an id in none of [`TABLES`].
     pub fn show(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         let Some(demo) = find(id) else {
             return false;
