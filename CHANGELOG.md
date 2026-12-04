@@ -15,6 +15,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
 - `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite
   status region; `theme.styles.banner`.
+- `parallax-widgets`: `Expander` (AdwExpanderRow): a header button with a turning arrow, content revealed below,
+  an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
 
 ### Changed
 

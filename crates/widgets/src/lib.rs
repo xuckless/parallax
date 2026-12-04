@@ -81,6 +81,7 @@ pub mod tooltip;
 // card, avatar (docs/widgets-lists.md).
 pub mod avatar;
 pub mod card;
+pub mod expander;
 pub mod list;
 pub mod refresh;
 mod reorder;
@@ -133,6 +134,7 @@ pub use dialog::{
     CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,
     KeyboardBehavior, Modals, Presentation,
 };
+pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};
