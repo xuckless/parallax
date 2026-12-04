@@ -65,6 +65,7 @@ mod select_root;
 // Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
+pub mod level_bar;
 pub mod progress;
 pub mod skeleton;
 pub mod spinner;
@@ -135,6 +136,9 @@ pub use glass::{GlassGroup, GlassTokens};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
+pub use level_bar::{
+    DEFAULT_OFFSETS, LevelBar, LevelBarMotion, LevelBarPart, LevelMode, LevelOffset,
+};
 pub use list::{
     Accessory, List, ListMotion, ListPart, ListRow, ListSection, ListStyle, Separators, SwipeAction,
 };

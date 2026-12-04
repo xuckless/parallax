@@ -95,6 +95,8 @@ pub struct ThemeStyles {
     pub date_picker: StyleSheet<DatePickerPart>,
     /// [`Dialog`](crate::Dialog), by [`Presentation`] (a centred dialog, each sheet edge).
     pub dialog: VariantSheet<Presentation, DialogPart>,
+    /// [`LevelBar`](crate::LevelBar).
+    pub level_bar: StyleSheet<crate::LevelBarPart>,
     /// [`List`](crate::List), its sections and rows, by [`ListStyle`].
     pub list: VariantSheet<ListStyle, ListPart>,
     /// Menus: [`DropdownMenu`](crate::DropdownMenu) and [`ContextMenu`](crate::ContextMenu).
