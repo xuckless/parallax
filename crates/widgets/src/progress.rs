@@ -20,8 +20,9 @@ use std::time::Duration;
 
 use gpui::{
     App, Bounds, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, div, point, prelude::FluentBuilder as _, relative,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, point,
+    prelude::FluentBuilder as _, relative,
 };
 use parallax_motion::{
     Curve as _, Transition,
@@ -243,6 +244,7 @@ impl RenderOnce for ProgressBar {
         self.parts = cx.theme().styles.progress.then(&self.parts);
         let theme = cx.theme();
         let tokens = theme.feedback.progress;
+        let parts_track = theme.parts.track;
         let (colors, radius) = (theme.colors, theme.radius);
         let reduce = theme.motion.reduce_motion;
         let rtl = LayoutDirection::global(cx).is_rtl();
@@ -263,6 +265,13 @@ impl RenderOnce for ProgressBar {
         let motion = match customize {
             Some(build) => build(motion),
             None => motion,
+        };
+        // G7: the box is as tall as the thicker of track and indicator; each is centred in it.
+        let thickness = parts_track.indicator_thickness.unwrap_or(tokens.height);
+        let full = tokens.height.max(thickness);
+        let centred = move |el: Div, height: Pixels| match height == full {
+            true => el,
+            false => el.top((full - height) / 2.).h(height),
         };
         let states: Vec<State> = value.is_none().then_some(State::Busy).into_iter().collect();
         let resolve = |part| parts.resolve(part, &states);
@@ -290,17 +299,17 @@ impl RenderOnce for ProgressBar {
         // A value, or the still endless line under reduced motion: laid out lines. Running endless: one lane across
         // the bar (laid out by the part style) whose lines are painted at each present, rendering no view.
         let indicator: Vec<Div> = match (shown, running) {
-            (Some(shown), _) => vec![segment(0., shown, rtl)],
+            (Some(shown), _) => vec![centred(segment(0., shown, rtl), thickness)],
             (None, None) => STILL
                 .into_iter()
                 .filter(|(tail, head)| head > tail)
-                .map(|(tail, head)| segment(tail, head, rtl))
+                .map(|(tail, head)| centred(segment(tail, head, rtl), thickness))
                 .collect(),
             (None, Some(_)) => Vec::new(),
         };
         let lane = running.map(|running| {
             let painted = paint_style(look.clone(), &indicator_style);
-            segment(0., 1., rtl)
+            centred(segment(0., 1., rtl), thickness)
                 .debug_selector(|| "progress-indicator".into())
                 .refine_style(&layout_only(&indicator_style))
                 .child(
@@ -331,16 +340,46 @@ impl RenderOnce for ProgressBar {
             .when_some(value_text, |this, text| this.aria_value(text))
             .relative()
             .w_full()
-            .h(tokens.height)
+            .h(full)
             .rounded(radius.full)
             .overflow_hidden()
-            .child(
-                div()
+            .child({
+                // G7: a gap leaves the track starting `gap` after the value; endless has no value to gap from.
+                let track = match (shown, parts_track.progress_gap > Pixels::ZERO) {
+                    (Some(shown), true) => {
+                        let track = segment(shown, 1., rtl).rounded(radius.full);
+                        match rtl {
+                            true => track.mr(parts_track.progress_gap),
+                            false => track.ml(parts_track.progress_gap),
+                        }
+                    }
+                    _ => div().absolute().size_full(),
+                };
+                centred(track, tokens.height)
                     .debug_selector(|| "progress-track".into())
-                    .absolute()
-                    .size_full()
                     .bg(colors.primary.opacity(0.2))
-                    .refine_style(&resolve(ProgressPart::Track)),
+                    .refine_style(&resolve(ProgressPart::Track))
+            })
+            // G7: a dot at the end the value runs towards, until the value gets there.
+            .when(
+                parts_track.stop_size > Pixels::ZERO && shown.is_none_or(|shown| shown < 1.),
+                |this| {
+                    let inset = ((tokens.height - parts_track.stop_size) / 2.).max(Pixels::ZERO);
+                    let stop = div()
+                        .debug_selector(|| "progress-stop".into())
+                        .absolute()
+                        .top((full - parts_track.stop_size) / 2.)
+                        .size(parts_track.stop_size)
+                        .rounded(radius.full)
+                        .bg(colors.primary);
+                    this.child(
+                        match rtl {
+                            true => stop.left(inset),
+                            false => stop.right(inset),
+                        }
+                        .refine_style(&resolve(ProgressPart::Stop)),
+                    )
+                },
             )
             .when_some(buffer, |this, buffer| {
                 this.child(

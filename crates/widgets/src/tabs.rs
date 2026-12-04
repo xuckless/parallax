@@ -24,6 +24,7 @@ use crate::{
     ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
+    ink::pressable,
     part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     theme_text::Typeset as _,
@@ -342,7 +343,7 @@ impl RenderOnce for Tabs {
                 };
                 div()
                     .id(id.clone())
-                    .accessibility_id(id)
+                    .accessibility_id(id.clone())
                     .role(Role::Tab)
                     .aria_label(item.label.clone())
                     .aria_selected(selected)
@@ -377,6 +378,16 @@ impl RenderOnce for Tabs {
                     .map(|this| match item.content {
                         Some(content) => this.child(content),
                         None => this.child(item.label),
+                    })
+                    .map(|this| {
+                        pressable(
+                            this,
+                            gpui::ElementId::Name(format!("{id}-ink").into()),
+                            None,
+                            handles[ix].is_focused(window),
+                            window,
+                            cx,
+                        )
                     })
                     .map(|this| apply_part(parts, TabsPart::Tab, this, &states, &pointer, None))
                     .a11y_disabled(item.disabled)
@@ -458,7 +469,7 @@ impl RenderOnce for Tabs {
             let id = panel_id(&self.id, ix);
             div()
                 .id(id.clone())
-                .accessibility_id(id)
+                .accessibility_id(id.clone())
                 .role(Role::TabPanel)
                 .aria_label(label)
                 .flex()

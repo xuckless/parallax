@@ -28,6 +28,7 @@ use crate::{
     ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, State,
     StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    ink::pressable,
     menu::{MenuBuilder as _, ShowContextMenu},
     part_style::{Pointer, apply_part, apply_pointer},
     pointer::hover_by_touch,
@@ -1233,6 +1234,7 @@ impl ListRow {
                     crate::ControlSize::Medium,
                     if *on { 1. } else { 0. },
                     rtl,
+                    None,
                     cx,
                     |thumb| thumb,
                 )
@@ -1315,6 +1317,14 @@ impl ListRow {
                 )
             }))
             .children(separator);
+        let surface = pressable(
+            surface,
+            (self.id.clone(), "ink"),
+            Some(hovered),
+            focus.is_focused(window),
+            window,
+            cx,
+        );
         let surface = apply_part(
             &parts,
             ListPart::Row,

@@ -91,6 +91,9 @@ pub mod glass;
 mod glow;
 mod indicator;
 mod ink;
+#[cfg(test)]
+mod parts_contract;
+mod press_morph;
 mod roving;
 mod scroll_link;
 pub mod segmented;

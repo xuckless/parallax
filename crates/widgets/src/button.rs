@@ -22,13 +22,15 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, InkKind, MotionTokens,
-    RoleOverride, Selectable, State, StyleSheet,
+    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
+    Selectable, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
     glow::glow_surface,
     ink::ink,
+    ink::pressable,
     part_style::{Pointer, apply_part, bare},
     pointer::hover_by_touch,
+    press_morph,
     theme_text::Typeset as _,
 };
 
@@ -167,6 +169,8 @@ fn background(look: ButtonColors, selected: bool, hovered: bool) -> Hsla {
 struct ButtonState {
     focus_handle: FocusHandle,
     hovered: bool,
+    /// Whether the primary button is held on it, for the press morph (G4).
+    pressed: bool,
     background: Motion<Hsla>,
     target: Hsla,
 }
@@ -179,6 +183,17 @@ impl ButtonState {
             self.background.to(target, transition);
         }
     }
+}
+
+/// Records whether the primary button is held on a button, for its press morph (G4).
+fn set_pressed(
+    state: &gpui::Entity<ButtonState>,
+    pressed: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    state.update(cx, |state, _| state.pressed = pressed);
+    window.refresh();
 }
 
 /// A button's pieces, for [`Button::part`] and [`Button::part_state`].
@@ -204,6 +219,8 @@ pub enum ButtonPart {
 pub struct ButtonMotion {
     /// The fill following the pointer in and out (`theme.motion.hover`).
     pub hover: Transition,
+    /// G4: the corner radius morphing while pressed, with `parts.press_morph` (`theme.motion.toggle`).
+    pub press: Transition,
 }
 
 impl ButtonMotion {
@@ -211,7 +228,14 @@ impl ButtonMotion {
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             hover: motion.hover.clone(),
+            press: motion.toggle.clone(),
         }
+    }
+
+    /// The pressed corner radius' morph.
+    pub fn press(mut self, transition: impl Into<Transition>) -> Self {
+        self.press = transition.into();
+        self
     }
 
     /// The fill following the pointer.
@@ -496,6 +520,7 @@ impl RenderOnce for Button {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| ButtonState {
             focus_handle: cx.focus_handle(),
             hovered: false,
+            pressed: false,
             background: Motion::new(rest).with_reduce_motion(reduce_motion),
             target: rest,
         });
@@ -504,6 +529,16 @@ impl RenderOnce for Button {
             .clone()
             .unwrap_or_else(|| state.read(cx).focus_handle.clone());
         let hovered = enabled && state.read(cx).hovered;
+        let morph = cx.theme().parts.press_morph;
+        let surface_radius = press_morph::radius(
+            (self.id.clone(), "morph"),
+            enabled && state.read(cx).pressed,
+            radius.md,
+            morph,
+            motion.press.clone(),
+            window,
+            cx,
+        );
         let target = background(look, self.selected, hovered);
         let background = state.update(cx, |state, cx| {
             state.retarget(target, motion.hover);
@@ -561,7 +596,7 @@ impl RenderOnce for Button {
             // A minimum, so a label the OS text scale enlarges grows the button instead of being clipped.
             .min_h(metrics.height)
             .px(metrics.padding_x)
-            .rounded(radius.md)
+            .rounded(surface_radius)
             .border(size.border_width)
             .border_color(look.border)
             .bg(background)
@@ -570,19 +605,15 @@ impl RenderOnce for Button {
             .children(icon)
             .children(label)
             .children(self.children);
-        let ink_tokens = cx.theme().parts.ink;
-        let has_ink = ink_tokens.kind != InkKind::None || ink_tokens.state_layer.press > 0.;
-        let visual = visual.when(has_ink, |visual| {
-            let focused = focus_handle.is_focused(window);
-            visual.relative().overflow_hidden().child(ink(
-                (self.id.clone(), "ink"),
-                ink_tokens,
-                hovered,
-                focused,
-                window,
-                cx,
-            ))
-        });
+        let focused = focus_handle.is_focused(window);
+        let visual = pressable(
+            visual,
+            (self.id.clone(), "ink"),
+            Some(hovered),
+            focused,
+            window,
+            cx,
+        );
         let pressed = match enabled {
             true => vec![(
                 State::Pressed,
@@ -668,6 +699,18 @@ impl RenderOnce for Button {
                             }
                             window.refresh();
                         }
+                    })
+                    .when(morph.radius.is_some(), |this| {
+                        let (down, up, up_out) = (state.clone(), state.clone(), state.clone());
+                        this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            set_pressed(&down, true, window, cx)
+                        })
+                        .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+                            set_pressed(&up, false, window, cx)
+                        })
+                        .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
+                            set_pressed(&up_out, false, window, cx)
+                        })
                     })
                     .when_some(self.on_click, |this, on_click| {
                         this.on_click(move |event, window, cx| on_click(event, window, cx))
