@@ -13,12 +13,29 @@ for (const button of document.querySelectorAll(".code .copy")) {
   });
 }
 
+// The phone nav: one state, "closed" or "open". The button toggles it; a tap outside it, Escape or a picked link
+// closes it. aria-expanded and the .open class follow the state, set in one place.
 const menu = document.querySelector(".menu");
 const toc = document.getElementById("toc");
-menu?.addEventListener("click", () => {
-  const open = toc.classList.toggle("open");
-  menu.setAttribute("aria-expanded", String(open));
-});
+if (menu && toc) {
+  let state = "closed";
+  const set = (next) => {
+    state = next;
+    toc.classList.toggle("open", state === "open");
+    menu.setAttribute("aria-expanded", String(state === "open"));
+  };
+  menu.addEventListener("click", () => set(state === "open" ? "closed" : "open"));
+  document.addEventListener("click", (event) => {
+    if (state === "open" && !toc.contains(event.target) && !menu.contains(event.target)) set("closed");
+  });
+  document.addEventListener("keydown", (event) => {
+    if (state === "open" && event.key === "Escape") {
+      set("closed");
+      menu.focus();
+    }
+  });
+  toc.addEventListener("click", (event) => event.target.closest("a") && set("closed"));
+}
 
 // Demos: one wasm instance (guide-demos) and one GPUI window for the page. The window's canvas lives in the demo
 // most in view; the others wait idle behind "Run the live demo" (a click moves the canvas there). The bundle loads

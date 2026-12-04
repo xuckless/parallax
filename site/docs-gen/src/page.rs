@@ -8,6 +8,10 @@ use crate::nav::Entry;
 /// The brand mark (assets/brand), inline in the header.
 const MARK: &str = r##"<svg class="mark" viewBox="0 0 120 120" aria-hidden="true"><polygon points="72,88 94,88 110,8 88,8" fill="#3D3D3D"/><polygon points="40,100 62,100 78,20 56,20" fill="#8A8A8A"/><polygon points="8,112 30,112 46,32 24,32" fill="#FFFFFF"/></svg>"##;
 
+/// The phone menu button's icon, drawn (three bars; a cross while open, docs.css), so no font can show it as tofu.
+/// site/web/index.html carries the same markup.
+const MENU_ICON: &str = r#"<svg class="menu-icon" viewBox="0 0 18 18" aria-hidden="true"><g class="closed"><rect y="3" width="18" height="2"/><rect y="8" width="18" height="2"/><rect y="13" width="18" height="2"/></g><path class="open" d="M3 3 15 15M15 3 3 15"/></svg>"#;
+
 /// Links every page shows for AI agents, (label, path from the site root). Add a row to list another file.
 pub const AGENT_FILES: [(&str, &str); 3] = [
     ("SKILL.md", "skill.md"),
@@ -142,7 +146,7 @@ pub fn html(page: &Page, entries: &[Entry], current: usize, site: &Site) -> Stri
 <a class="docs-home" href="index.html">Docs <span class="line">for {LINE}</span></a>
 <a class="skill" href="{base}skill.md">SKILL.md</a>
 <a class="gh" href="https://github.com/xuckless/parallax">GitHub</a>
-<button class="menu" type="button" aria-controls="toc" aria-expanded="false">Menu</button>
+<button class="menu" type="button" aria-controls="toc" aria-expanded="false">{MENU_ICON}Menu</button>
 </header>
 <div class="layout">
 {nav}<main id="content">

@@ -25,6 +25,7 @@ It needs `cargo-parallax` and `wasm-bindgen-cli` on PATH ([cli-web.md](cli-web.m
 | `docs/index.html` | a redirect to the first page (`README.html`) |
 | `llms.txt`, `llms-full.txt`, `skill.md` | llms.txt as is; every page concatenated; [SKILL.md](../skills/parallax/SKILL.md) |
 | `docs/docs.css`, `docs.js`, `fonts/` | [assets/](../site/docs-gen/assets/), Geist from [site/fonts](../site/fonts/OFL.txt) |
+| `index.html`, `home.css`, icons | the static homepage from [site/web](../site/web) ([site.md](site.md)) |
 
 [markdown.rs](../site/docs-gen/src/markdown.rs) gives headings ids, turns `page.md` links into `page.html` and repo
 links (`../docs/x.md`) into GitHub links, inlines local SVG images (the brand page's mark and wordmark), and
@@ -33,7 +34,8 @@ title, description (the first paragraph outside a quote), canonical URL, `rel=al
 page's Markdown and llms files, the `ai-agent-instructions` meta tag, the nav (guide sections, then "For AI agents"
 and "API on docs.rs" rows from its `AGENT_FILES` and `CRATES` tables), prev/next and the footer with the platform
 marks' fine print. Every page must carry the guide's `> **AI agents: read SKILL.md first**` line; docs.css draws it
-as the callout under the title.
+as a quiet line under the title. On phones the nav hides behind Menu (an SVG icon): one `closed`/`open` state in
+docs.js, toggled by the button and closed by a tap outside, Escape or a picked link, with `aria-expanded` in step.
 
 ## Live demos
 
@@ -43,7 +45,9 @@ as the callout under the title.
 when a demo nears the viewport, then mounts the demo most in view (or the one clicked), which moves the canvas into
 that `<parallax-demo>`; the others wait behind "Run the live demo". Each demo's height is reserved in the HTML
 (`DEMO_HEIGHTS` in markdown.rs, 160 px otherwise), so mounting never shifts the page. Semantics are on, so a demo
-is in the accessibility tree.
+is in the accessibility tree. A vertical swipe over a demo scrolls the page (docs.css overrides gpui_web's
+`touch-action: none` with `pan-y`); taps and sideways drags reach the demo, and demos that scroll inside are listed
+there to keep the finger.
 
 Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_wgpu's "device lost" for the
 dropped probe device; with a working WebGPU or none at all, a page logs no errors.
