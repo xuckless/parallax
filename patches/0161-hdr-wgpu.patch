@@ -1,0 +1,1079 @@
+Subject: HDR on wgpu: float surfaces, scRGB decode, window headroom
+
+What: a `DynamicRange::High` window (patch 0160) gets a float surface on wgpu (Direct3D 11 is patch 0163).
+- wgpu (`wgpu_renderer/hdr_output.rs`): `SurfaceOutput` picks, from the colour spaces the surface lists for
+  `Rgba16Float`, extended sRGB (encoded: GPUI's values go straight through; WebGPU's canvas gets `toneMapping:
+  "extended"`) or extended linear sRGB (scRGB: the frame is drawn into an encoded off-screen `Rgba16Float` texture
+  and one pass decodes it onto the surface); GL and WebGL2 stay standard. `WgpuSurfaceConfig::dynamic_range` asks for
+  it; backdrop pyramids, the off-screen frame and custom materials already follow the target's format.
+  `WgpuRenderer::hdr_headroom` reads wgpu's `display_hdr_info` (Apple EDR, DXGI nits; the web's
+  `(dynamic-range: high)` alone counts as 2.0; Vulkan outside Windows reports nothing, so 1.0), and
+  `is_high_dynamic_range` lets a platform with its own source (Android) read it. Wayland, X11 and the web report it
+  as `PlatformWindow::hdr_headroom`. Test support: `WgpuHeadlessRenderer::new_with_range` and
+  `render_scene_to_rgba_f32` (Metal's shape).
+- WGSL `prepare_background` scales the encoded colour by `brightness^(1/2.2)`, as Metal and HLSL do (0160 scaled it
+  by `brightness`, which made brightness 2 read 2.0 encoded, about 4.6 times white's light).
+
+Why: HDR highlights and glows on Linux, Android and the web, as 0160 gives Apple. SDR stays the default and
+draws exactly as before.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
+index fd24577..7e89202 100644
+--- a/gpui-pre-linux/src/linux/wayland/window.rs
++++ b/gpui-pre-linux/src/linux/wayland/window.rs
+@@ -589,6 +589,7 @@ impl WaylandWindowState {
+                 transparent: true,
+                 // Prefer Mailbox to avoid blocking. Falls back to FIFO if Mailbox is unsupported.
+                 preferred_present_mode: Some(wgpu::PresentMode::Mailbox),
++                dynamic_range: options.dynamic_range,
+             };
+             WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
+         };
+@@ -2298,6 +2299,13 @@ impl PlatformWindow for WaylandWindow {
+             .map_or(gpui::GpuTier::None, |renderer| renderer.gpu_tier())
+     }
+ 
++    fn hdr_headroom(&self) -> f32 {
++        self.borrow()
++            .renderer
++            .as_ref()
++            .map_or(1.0, |renderer| renderer.hdr_headroom())
++    }
++
+     fn play_system_bell(&self) {
+         let state = self.borrow();
+         let surface = if state.surface_state.toplevel().is_some() {
+diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
+index e6d20ef..5e3c59a 100644
+--- a/gpui-pre-linux/src/linux/x11/window.rs
++++ b/gpui-pre-linux/src/linux/x11/window.rs
+@@ -767,6 +767,7 @@ impl X11WindowState {
+                     // too
+                     transparent: false,
+                     preferred_present_mode: None,
++                    dynamic_range: params.dynamic_range,
+                 };
+                 WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
+             };
+@@ -2020,6 +2021,15 @@ impl PlatformWindow for X11Window {
+             .map_or(gpui::GpuTier::None, |renderer| renderer.gpu_tier())
+     }
+ 
++    fn hdr_headroom(&self) -> f32 {
++        self.0
++            .state
++            .borrow()
++            .renderer
++            .as_ref()
++            .map_or(1.0, |renderer| renderer.hdr_headroom())
++    }
++
+     fn play_system_bell(&self) {
+         // Volume 0% means don't increase or decrease from system volume
+         let _ = self.0.xcb.bell(0);
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index abe01a8..8e1720f 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -183,6 +183,7 @@ impl WebWindow {
+             },
+             transparent: false,
+             preferred_present_mode: None,
++            dynamic_range: params.dynamic_range,
+         };
+         let renderer = WgpuRenderer::new_from_surface(context, surface, renderer_config)?;
+ 
+@@ -1231,6 +1232,12 @@ impl PlatformWindow for WebWindow {
+         self.inner.state.borrow().renderer.gpu_tier()
+     }
+ 
++    // wgpu asks `matchMedia('(dynamic-range: high)')`; the browser gives no number, so a high range canvas gets a
++    // conservative headroom (gpui_wgpu's `COARSE_HDR_HEADROOM`, patch 0161).
++    fn hdr_headroom(&self) -> f32 {
++        self.inner.state.borrow().renderer.hdr_headroom()
++    }
++
+     /// Puts the IME mirror on the caret, so a desktop IME's candidate window
+     /// opens there (Flutter's `placeElement`). Not mid-composition (Flutter's
+     /// `updateElementPlacement`: moving a composing element disturbs the IME),
+diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
+index 033ddcb..981eadf 100644
+--- a/gpui-pre-wgpu/src/shaders.wgsl
++++ b/gpui-pre-wgpu/src/shaders.wgsl
+@@ -405,15 +405,18 @@ fn prepare_background(background: Background) -> PreparedBackground {
+     var result: PreparedBackground;
+     result.tag = background.tag;
+     result.color1 = vec4<f32>(0.0);
++    // The fill's brightness scales linear light. Whatever the names here say, these colours reach the surface as
++    // they are, so gamma encoded (2.2, as srgb_to_linear in Metal's and HLSL's prepare_background): the encoded scale
++    // is its 1/2.2 power, as there (patch 0161). Exactly 1 at SDR, so SDR output is bit for bit as before.
++    let encoded_brightness = select(pow(background.brightness, 1.0 / 2.2), 1.0, background.brightness == 1.0);
+ 
+     if (background.tag == 1u) {
+         // `hsla_to_rgba` returns linear sRGB. Converting the endpoints to the
+         // interpolation space once avoids converting at every stop evaluation.
+         result.color0 = hsla_to_rgba(background.colors[0].color);
+         result.color1 = hsla_to_rgba(background.colors[1].color);
+-        // The fill's brightness scales linear light (1 at SDR, an exact no-op).
+-        result.color0 = vec4<f32>(result.color0.rgb * background.brightness, result.color0.a);
+-        result.color1 = vec4<f32>(result.color1.rgb * background.brightness, result.color1.a);
++        result.color0 = vec4<f32>(result.color0.rgb * encoded_brightness, result.color0.a);
++        result.color1 = vec4<f32>(result.color1.rgb * encoded_brightness, result.color1.a);
+         if (background.color_space == 0u) {
+             result.color0 = linear_to_srgba(result.color0);
+             result.color1 = linear_to_srgba(result.color1);
+@@ -423,7 +426,7 @@ fn prepare_background(background: Background) -> PreparedBackground {
+         }
+     } else {
+         let solid = hsla_to_rgba(background.solid);
+-        result.color0 = vec4<f32>(solid.rgb * background.brightness, solid.a);
++        result.color0 = vec4<f32>(solid.rgb * encoded_brightness, solid.a);
+     }
+ 
+     return result;
+diff --git a/gpui-pre-wgpu/src/shaders_hdr_output.wgsl b/gpui-pre-wgpu/src/shaders_hdr_output.wgsl
+new file mode 100644
+index 0000000..1740c10
+--- /dev/null
++++ b/gpui-pre-wgpu/src/shaders_hdr_output.wgsl
+@@ -0,0 +1,32 @@
++// High dynamic range output (patch 0161): decodes a frame drawn with GPUI's gamma-encoded colours for a surface that
++// takes linear light (extended linear sRGB, scRGB). Everything else draws and blends encoded, as on SDR.
++
++// Set when the surface blends premultiplied: the frame's colours are multiplied by alpha, so they are divided out
++// before decoding and multiplied back after.
++override premultiplied: bool = false;
++
++@group(0) @binding(0) var encoded_frame: texture_2d<f32>;
++
++// One triangle that covers the target.
++@vertex
++fn vs_hdr_output(@builtin(vertex_index) vertex_id: u32) -> @builtin(position) vec4<f32> {
++    let corner = vec2<f32>(f32((vertex_id << 1u) & 2u), f32(vertex_id & 2u));
++    return vec4<f32>(corner * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
++}
++
++// The sRGB decoding, continued past 1 and mirrored below 0 as extended sRGB is (IEC 61966-2-2).
++fn extended_srgb_to_linear(encoded: vec3<f32>) -> vec3<f32> {
++    let magnitude = abs(encoded);
++    let higher = pow((magnitude + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
++    let lower = magnitude / vec3<f32>(12.92);
++    return sign(encoded) * select(higher, lower, magnitude < vec3<f32>(0.04045));
++}
++
++@fragment
++fn fs_hdr_output(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
++    let color = textureLoad(encoded_frame, vec2<i32>(position.xy), 0);
++    if (premultiplied && color.a > 0.0) {
++        return vec4<f32>(extended_srgb_to_linear(color.rgb / color.a) * color.a, color.a);
++    }
++    return vec4<f32>(extended_srgb_to_linear(color.rgb), color.a);
++}
+diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
+index c2aed03..d286ac3 100644
+--- a/gpui-pre-wgpu/src/wgpu_context.rs
++++ b/gpui-pre-wgpu/src/wgpu_context.rs
+@@ -671,7 +671,7 @@ impl WgpuContext {
+             Self::create_device(adapter).await?;
+         // Test with the configuration the renderer will use, so that it doesn't need to
+         // configure the surface a second time.
+-        let (surface_config, _, _) =
++        let (surface_config, _, _, _) =
+             WgpuRenderer::surface_configuration(surface, adapter, &device, config)?;
+         let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+         let out_of_memory_scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
+index a1885a3..3c80b66 100644
+--- a/gpui-pre-wgpu/src/wgpu_renderer.rs
++++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
+@@ -19,6 +19,8 @@ use std::sync::Arc;
+ 
+ mod backdrop;
+ mod custom_material;
++mod hdr_output;
++use hdr_output::SurfaceOutput;
+ mod native_view_hole;
+ pub use native_view_hole::{NativeViewSupport, NativeViewsUnsupported};
+ 
+@@ -129,6 +131,8 @@ pub struct WgpuSurfaceConfig {
+     /// Mobile platforms may prefer `Mailbox` (triple-buffering) to avoid
+     /// blocking in `get_current_texture()` during lifecycle transitions.
+     pub preferred_present_mode: Option<wgpu::PresentMode>,
++    /// Standard, or high: a float surface where the adapter and surface offer one (patch 0161, docs/hdr.md).
++    pub dynamic_range: gpui::DynamicRange,
+ }
+ 
+ struct WgpuPipelines {
+@@ -194,6 +198,9 @@ struct RenderTarget<'a> {
+     texture: &'a wgpu::Texture,
+     view: &'a wgpu::TextureView,
+     copyable: bool,
++    /// The linear surface the frame is decoded onto at the end, when it is drawn off screen for one
++    /// ([`SurfaceOutput::ExtendedLinear`]).
++    decode_to: Option<&'a wgpu::TextureView>,
+ }
+ 
+ struct WgpuBindGroupLayouts {
+@@ -250,6 +257,10 @@ struct WgpuRendererCore {
+     dual_source_blending: bool,
+     transient_attachments: bool,
+     adapter_info: wgpu::AdapterInfo,
++    /// Asked for the display's HDR headroom (patch 0161).
++    adapter: wgpu::Adapter,
++    /// The decode pass of a linear HDR surface (patch 0161).
++    hdr: hdr_output::LinearOutput,
+     depth_texture: Option<DepthTexture>,
+     /// How far each native view's hole is cut inside the view's bounds, so the platform's
+     /// rounding of the view to whole logical pixels can't show a seam. See
+@@ -294,6 +305,11 @@ pub struct WgpuRenderer {
+     compositor_gpu: Option<CompositorGpuHint>,
+     state: RendererState,
+     surface_config: wgpu::SurfaceConfiguration,
++    /// The range the window asked for, kept for a device recovery (unused on WASM, which has none), and the output
++    /// its surface gave.
++    #[cfg_attr(target_family = "wasm", allow(dead_code))]
++    dynamic_range: gpui::DynamicRange,
++    output: SurfaceOutput,
+     atlas: Arc<WgpuAtlas>,
+     transparent_alpha_mode: wgpu::CompositeAlphaMode,
+     opaque_alpha_mode: wgpu::CompositeAlphaMode,
+@@ -426,7 +442,7 @@ impl WgpuRenderer {
+     }
+ 
+     /// Returns the surface configuration for `config`, along with the transparent and
+-    /// opaque alpha modes that the surface supports.
++    /// opaque alpha modes that the surface supports and the output its dynamic range gets.
+     pub(crate) fn surface_configuration(
+         surface: &wgpu::Surface<'_>,
+         adapter: &wgpu::Adapter,
+@@ -436,6 +452,7 @@ impl WgpuRenderer {
+         wgpu::SurfaceConfiguration,
+         wgpu::CompositeAlphaMode,
+         wgpu::CompositeAlphaMode,
++        SurfaceOutput,
+     )> {
+         let surface_caps = surface.get_capabilities(adapter);
+         let preferred_formats = [
+@@ -507,13 +524,19 @@ impl WgpuRenderer {
+             );
+         }
+ 
++        let output = SurfaceOutput::choose(
++            config.dynamic_range,
++            adapter.get_info().backend,
++            surface_caps.color_spaces(hdr_output::FLOAT_FORMAT),
++        );
++
+         let surface_config = wgpu::SurfaceConfiguration {
+             // Backdrop materials copy from the frame where the surface allows it, and draw frames off screen
+             // where it doesn't (patch 0151).
+             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                 | (surface_caps.usages & wgpu::TextureUsages::COPY_SRC),
+-            format: surface_format,
+-            color_space: wgpu::SurfaceColorSpace::Auto,
++            format: output.format(surface_format),
++            color_space: output.color_space(),
+             width: clamped_width.max(1),
+             height: clamped_height.max(1),
+             present_mode: config
+@@ -525,7 +548,12 @@ impl WgpuRenderer {
+             view_formats: vec![],
+         };
+ 
+-        Ok((surface_config, transparent_alpha_mode, opaque_alpha_mode))
++        Ok((
++            surface_config,
++            transparent_alpha_mode,
++            opaque_alpha_mode,
++            output,
++        ))
+     }
+ 
+     fn new_internal(
+@@ -537,7 +565,7 @@ impl WgpuRenderer {
+         compositor_gpu: Option<CompositorGpuHint>,
+         atlas: Arc<WgpuAtlas>,
+     ) -> anyhow::Result<Self> {
+-        let (surface_config, transparent_alpha_mode, opaque_alpha_mode) =
++        let (surface_config, transparent_alpha_mode, opaque_alpha_mode, output) =
+             Self::surface_configuration(&surface, &context.adapter, &context.device, &config)?;
+         // Adapter selection configures the surface with this same configuration when it
+         // creates the context, so only configure it here when that did not happen.
+@@ -555,6 +583,8 @@ impl WgpuRenderer {
+             compositor_gpu,
+             state: RendererState::Ready { surface, core },
+             surface_config,
++            dynamic_range: config.dynamic_range,
++            output,
+             atlas,
+             transparent_alpha_mode,
+             opaque_alpha_mode,
+@@ -1174,6 +1204,28 @@ impl WgpuRenderer {
+             })
+     }
+ 
++    /// How many times SDR white the window shows now ([`gpui::PlatformWindow::hdr_headroom`]): 1 on a standard
++    /// surface, else what wgpu reads from the display (Apple's EDR headroom, Windows' nits, the web's
++    /// `(dynamic-range: high)`). Vulkan on Linux and Android reports nothing, so 1 there; a platform with its own
++    /// source (Android's `Display.getHdrSdrRatio`) asks [`WgpuRenderer::is_high_dynamic_range`] and reads it itself.
++    /// Asks the display on every call, so it follows the window between screens.
++    pub fn hdr_headroom(&self) -> f32 {
++        match &self.state {
++            RendererState::Ready { surface, core } => self
++                .output
++                .headroom(&surface.display_hdr_info(&core.adapter)),
++            RendererState::Unconfigured { .. } | RendererState::Released => 1.0,
++        }
++    }
++
++    /// Whether the window draws to a float surface, so a fill's brightness above 1 shows.
++    pub fn is_high_dynamic_range(&self) -> bool {
++        match self.output {
++            SurfaceOutput::Standard => false,
++            SurfaceOutput::ExtendedSrgb | SurfaceOutput::ExtendedLinear => true,
++        }
++    }
++
+     pub fn gpu_specs(&self) -> Option<GpuSpecs> {
+         let adapter_info = &self.core()?.adapter_info;
+         Some(GpuSpecs {
+@@ -1279,8 +1331,11 @@ impl WgpuRenderer {
+                 .surface_config
+                 .usage
+                 .contains(wgpu::TextureUsages::COPY_SRC),
++            decode_to: None,
+         };
+-        if let Err(error) = core.render_frame(scene, target, size, wgpu::Color::TRANSPARENT) {
++        if let Err(error) =
++            core.render_output(scene, self.output, target, size, wgpu::Color::TRANSPARENT)
++        {
+             log::error!("{error:#}");
+             return false;
+         }
+@@ -1419,6 +1474,8 @@ impl WgpuRendererCore {
+             dual_source_blending,
+             transient_attachments: context.supports_transient_attachments(),
+             adapter_info: context.adapter.get_info(),
++            adapter: context.adapter.clone(),
++            hdr: hdr_output::LinearOutput::default(),
+             depth_texture: None,
+             native_view_hole_inset: ScaledPixels(0.),
+             backdrops: backdrop::BackdropRenderer::default(),
+@@ -1465,6 +1522,37 @@ impl WgpuRendererCore {
+         &mut self.resources
+     }
+ 
++    /// Draws `scene` onto `surface` for `output`: straight onto it, or, for a linear surface, into the encoded
++    /// off-screen frame, decoded onto it at the end of the frame.
++    fn render_output(
++        &mut self,
++        scene: &Scene,
++        output: SurfaceOutput,
++        surface: RenderTarget<'_>,
++        size: Size<DevicePixels>,
++        clear_color: wgpu::Color,
++    ) -> Result<wgpu::SubmissionIndex> {
++        match output {
++            SurfaceOutput::Standard | SurfaceOutput::ExtendedSrgb => {
++                self.render_frame(scene, surface, size, clear_color)
++            }
++            SurfaceOutput::ExtendedLinear => {
++                let (texture, view) = self.hdr.frame(
++                    &self.resources.device,
++                    (surface.texture.width(), surface.texture.height()),
++                    self.resources.pipelines.premultiplied_alpha,
++                );
++                let target = RenderTarget {
++                    texture: &texture,
++                    view: &view,
++                    copyable: true,
++                    decode_to: Some(surface.view),
++                };
++                self.render_frame(scene, target, size, clear_color)
++            }
++        }
++    }
++
+     fn render_frame(
+         &mut self,
+         scene: &Scene,
+@@ -1767,6 +1855,9 @@ impl WgpuRendererCore {
+             }
+         }
+         self.backdrops.blit(&mut encoder, target.view);
++        if let Some(surface) = target.decode_to {
++            self.hdr.decode(&mut encoder, surface);
++        }
+ 
+         let submission = self
+             .resources()
+@@ -2427,6 +2518,7 @@ impl WgpuRenderer {
+             },
+             transparent: self.surface_config.alpha_mode != wgpu::CompositeAlphaMode::Opaque,
+             preferred_present_mode: Some(self.surface_config.present_mode),
++            dynamic_range: self.dynamic_range,
+         };
+ 
+         let surface = if needs_new_context {
+@@ -2516,6 +2608,8 @@ pub struct WgpuHeadlessRenderer {
+     /// Whether backdrops copy from the render target, as from a copyable surface. Tests clear it to draw the
+     /// frames off screen, as on a surface that can't be copied.
+     copyable: bool,
++    /// The surface the render target stands in for (patch 0161): an 8-bit one, or a float one.
++    output: SurfaceOutput,
+ }
+ 
+ #[cfg(all(
+@@ -2524,7 +2618,21 @@ pub struct WgpuHeadlessRenderer {
+ ))]
+ impl WgpuHeadlessRenderer {
+     pub fn new() -> anyhow::Result<Self> {
+-        let (context, target_format) = WgpuContext::new_headless()?;
++        Self::new_with_range(gpui::DynamicRange::Standard)
++    }
++
++    /// A renderer whose target stands in for a window of `dynamic_range`: `High` draws to `Rgba16Float` in extended
++    /// sRGB, the surface most backends give (Metal's `new_headless_with_range` has the same shape).
++    pub fn new_with_range(dynamic_range: gpui::DynamicRange) -> anyhow::Result<Self> {
++        Self::for_output(match dynamic_range {
++            gpui::DynamicRange::Standard => SurfaceOutput::Standard,
++            gpui::DynamicRange::High => SurfaceOutput::ExtendedSrgb,
++        })
++    }
++
++    /// A renderer whose target stands in for a surface of `output`.
++    fn for_output(output: SurfaceOutput) -> anyhow::Result<Self> {
++        let (context, standard_format) = WgpuContext::new_headless()?;
+         // The device may be shared with earlier renderers; observe only errors raised from
+         // here on, including any while this renderer builds its pipelines.
+         let observed_error_generation = context.errors().current_generation();
+@@ -2532,7 +2640,7 @@ impl WgpuHeadlessRenderer {
+         let core = WgpuRendererCore::new(
+             &context,
+             atlas,
+-            target_format,
++            output.format(standard_format),
+             wgpu::CompositeAlphaMode::Opaque,
+         );
+ 
+@@ -2542,6 +2650,7 @@ impl WgpuHeadlessRenderer {
+             render_target: None,
+             observed_error_generation,
+             copyable: true,
++            output,
+         })
+     }
+ 
+@@ -2619,23 +2728,73 @@ impl WgpuHeadlessRenderer {
+             texture: &render_target.texture,
+             view: &render_target.view,
+             copyable: self.copyable,
++            decode_to: None,
+         };
+         self.core
+-            .render_frame(scene, target, size, wgpu::Color::BLACK)?;
++            .render_output(scene, self.output, target, size, wgpu::Color::BLACK)?;
+         Ok(())
+     }
+ 
+     /// Copies the current render target back to the CPU. Dimensions come from the
+     /// target texture itself, so the copy can never disagree with what was rendered.
+     fn read_image(&mut self) -> anyhow::Result<image::RgbaImage> {
++        let (width, height, mut pixels) = self.read_target()?;
++        if self.core.target_format == wgpu::TextureFormat::Bgra8Unorm {
++            for pixel in pixels.chunks_exact_mut(4) {
++                pixel.swap(0, 2);
++            }
++        }
++
++        image::RgbaImage::from_raw(width, height, pixels)
++            .ok_or_else(|| anyhow::anyhow!("Failed to create image from headless pixel data"))
++    }
++
++    /// Renders `scene` and reads its pixels back as RGBA floats, row by row: an 8-bit target's over 255, a float
++    /// one's as drawn, past 1 included (patch 0161; Metal's `render_scene_to_rgba_f32` has the same shape).
++    pub fn render_scene_to_rgba_f32(
++        &mut self,
++        scene: &Scene,
++        size: Size<DevicePixels>,
++    ) -> anyhow::Result<Vec<[f32; 4]>> {
++        self.render(scene, size)?;
++        let format = self.core.target_format;
++        let (_, _, bytes) = self.read_target()?;
++        let texel_unorm = |texel: [u8; 4]| texel.map(|channel| f32::from(channel) / 255.0);
++        let pixels = match format {
++            hdr_output::FLOAT_FORMAT => bytes
++                .chunks_exact(8)
++                .map(|texel| {
++                    let channel = |i: usize| f16_to_f32(u16::from_le_bytes([texel[i], texel[i + 1]]));
++                    [channel(0), channel(2), channel(4), channel(6)]
++                })
++                .collect(),
++            wgpu::TextureFormat::Bgra8Unorm => bytes
++                .chunks_exact(4)
++                .map(|texel| texel_unorm([texel[2], texel[1], texel[0], texel[3]]))
++                .collect(),
++            _ => bytes
++                .chunks_exact(4)
++                .map(|texel| texel_unorm([texel[0], texel[1], texel[2], texel[3]]))
++                .collect(),
++        };
++        Ok(pixels)
++    }
++
++    /// The render target's bytes, rows unpadded: (width, height, bytes).
++    fn read_target(&mut self) -> anyhow::Result<(u32, u32, Vec<u8>)> {
+         let target = self
+             .render_target
+             .as_ref()
+             .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?;
+         let width = target.texture.width();
+         let height = target.texture.height();
++        let texel_size = self
++            .core
++            .target_format
++            .block_copy_size(None)
++            .ok_or_else(|| anyhow::anyhow!("Headless render target has no copyable texel size"))?;
+         let bytes_per_row = width
+-            .checked_mul(4)
++            .checked_mul(texel_size)
+             .ok_or_else(|| anyhow::anyhow!("Headless render target row size overflowed"))?;
+         let padded_bytes_per_row = bytes_per_row
+             .checked_next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+@@ -2725,15 +2884,25 @@ impl WgpuHeadlessRenderer {
+         }
+         drop(mapped_data);
+         readback_buffer.unmap();
++        Ok((width, height, pixels))
++    }
++}
+ 
+-        if self.core.target_format == wgpu::TextureFormat::Bgra8Unorm {
+-            for pixel in pixels.chunks_exact_mut(4) {
+-                pixel.swap(0, 2);
+-            }
+-        }
+-
+-        image::RgbaImage::from_raw(width, height, pixels)
+-            .ok_or_else(|| anyhow::anyhow!("Failed to create image from headless pixel data"))
++/// An IEEE half (a `Rgba16Float` channel) as an f32: sign, 5-bit exponent, 10-bit mantissa; subnormals, infinities
++/// and NaN included.
++#[cfg(all(
++    not(target_family = "wasm"),
++    any(test, feature = "bench-support", feature = "test-support")
++))]
++fn f16_to_f32(half: u16) -> f32 {
++    let sign = if half & 0x8000 == 0 { 1.0 } else { -1.0 };
++    let exponent = i32::from((half >> 10) & 0x1f);
++    let mantissa = f32::from(half & 0x3ff);
++    sign * match exponent {
++        0 => mantissa * 2f32.powi(-24),
++        0x1f if mantissa == 0.0 => f32::INFINITY,
++        0x1f => f32::NAN,
++        _ => (1.0 + mantissa / 1024.0) * 2f32.powi(exponent - 15),
+     }
+ }
+ 
+@@ -2870,6 +3039,7 @@ mod tests {
+ 
+     mod backdrop;
+     mod custom_material;
++    mod hdr_output;
+     mod native_view_hole;
+     use gpui::{
+         BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
+@@ -3180,7 +3350,8 @@ mod tests {
+                 19.0_f32.to_bits(),
+                 20.0_f32.to_bits(),
+                 21.0_f32.to_bits(),
+-                0,
++                // The fill's brightness (patch 0160), SDR by default, in the old padding word.
++                1.0_f32.to_bits(),
+                 22.0_f32.to_bits(),
+                 23.0_f32.to_bits(),
+                 24.0_f32.to_bits(),
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer/hdr_output.rs b/gpui-pre-wgpu/src/wgpu_renderer/hdr_output.rs
+new file mode 100644
+index 0000000..a19e40d
+--- /dev/null
++++ b/gpui-pre-wgpu/src/wgpu_renderer/hdr_output.rs
+@@ -0,0 +1,377 @@
++//! High dynamic range output (patch 0161): the surface a window with [`gpui::DynamicRange::High`] gets, the headroom
++//! it reports, and the final pass that decodes a frame for a linear surface. See Parallax's docs/hdr.md.
++//!
++//! Every pipeline draws and blends GPUI's gamma-encoded colours on every surface, so text, gradients and blending
++//! look the same at SDR and HDR. A float surface only lets a fill's [`gpui::Background::brightness`] above 1 through.
++
++use gpui::DynamicRange;
++
++/// How a window's frames reach its surface.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum SurfaceOutput {
++    /// An 8-bit surface: colours stop at white.
++    Standard,
++    /// `Rgba16Float` in extended sRGB: the frame's encoded colours go to the surface as they are, above 1 included.
++    ExtendedSrgb,
++    /// `Rgba16Float` in extended linear sRGB (scRGB): the frame is drawn off screen, encoded, and a final pass decodes
++    /// it onto the surface.
++    ExtendedLinear,
++}
++
++/// The float surfaces a high range window can take, in preference order: (colour space the surface must list for
++/// `Rgba16Float`, the output). Encoded first, since it needs no extra pass. To add one, add a row and its
++/// `SurfaceOutput` arms.
++const FLOAT_SURFACES: [(wgpu::SurfaceColorSpaces, SurfaceOutput); 2] = [
++    (
++        wgpu::SurfaceColorSpaces::EXTENDED_SRGB,
++        SurfaceOutput::ExtendedSrgb,
++    ),
++    (
++        wgpu::SurfaceColorSpaces::EXTENDED_SRGB_LINEAR,
++        SurfaceOutput::ExtendedLinear,
++    ),
++];
++
++/// The headroom a display gets when all it reports is that it can show high range (the web's
++/// `(dynamic-range: high)`, no numbers): twice SDR white, which every HDR display reaches.
++const COARSE_HDR_HEADROOM: f32 = 2.0;
++
++pub(crate) const FLOAT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
++
++impl SurfaceOutput {
++    /// The output for a window of `range` on `backend`, whose surface lists `float_spaces` for `Rgba16Float`.
++    /// GL (WebGL2 among it) stays standard: its surfaces have no colour space to ask for.
++    pub(crate) fn choose(
++        range: DynamicRange,
++        backend: wgpu::Backend,
++        float_spaces: wgpu::SurfaceColorSpaces,
++    ) -> Self {
++        match (range, backend) {
++            (DynamicRange::Standard, _) | (DynamicRange::High, wgpu::Backend::Gl) => {
++                SurfaceOutput::Standard
++            }
++            (DynamicRange::High, _) => FLOAT_SURFACES
++                .iter()
++                .find(|(space, _)| float_spaces.contains(*space))
++                .map_or(SurfaceOutput::Standard, |(_, output)| *output),
++        }
++    }
++
++    /// The surface's format: `standard`, the 8-bit format the surface prefers, or the float one.
++    pub(crate) fn format(self, standard: wgpu::TextureFormat) -> wgpu::TextureFormat {
++        match self {
++            SurfaceOutput::Standard => standard,
++            SurfaceOutput::ExtendedSrgb | SurfaceOutput::ExtendedLinear => FLOAT_FORMAT,
++        }
++    }
++
++    pub(crate) fn color_space(self) -> wgpu::SurfaceColorSpace {
++        match self {
++            SurfaceOutput::Standard => wgpu::SurfaceColorSpace::Auto,
++            SurfaceOutput::ExtendedSrgb => wgpu::SurfaceColorSpace::ExtendedSrgb,
++            SurfaceOutput::ExtendedLinear => wgpu::SurfaceColorSpace::ExtendedSrgbLinear,
++        }
++    }
++
++    /// How many times SDR white the window shows on a display that reports `display`: 1 on a standard surface,
++    /// otherwise wgpu's tone-map headroom (Apple's EDR headroom, or Windows' peak over SDR white nits), then
++    /// [`COARSE_HDR_HEADROOM`] for a display that only says it can show high range, else 1.
++    pub(crate) fn headroom(self, display: &wgpu::DisplayHdrInfo) -> f32 {
++        let range = match self {
++            SurfaceOutput::Standard => DynamicRange::Standard,
++            SurfaceOutput::ExtendedSrgb | SurfaceOutput::ExtendedLinear => DynamicRange::High,
++        };
++        let coarse_high = display.coarse.and_then(|coarse| coarse.high_dynamic_range) == Some(true);
++        let reported = display
++            .tone_map_headroom()
++            .or(coarse_high.then_some(COARSE_HDR_HEADROOM))
++            .unwrap_or(1.0);
++        range.headroom(reported)
++    }
++}
++
++/// The decode pass of [`SurfaceOutput::ExtendedLinear`] and the off-screen frame it reads. Holds nothing until the
++/// first linear frame; the frame is kept across frames and rebuilt only when the size changes.
++#[derive(Default)]
++pub(super) struct LinearOutput {
++    pipeline: Option<(bool, wgpu::RenderPipeline, wgpu::BindGroupLayout)>,
++    frame: Option<EncodedFrame>,
++}
++
++struct EncodedFrame {
++    texture: wgpu::Texture,
++    view: wgpu::TextureView,
++    group: wgpu::BindGroup,
++}
++
++impl LinearOutput {
++    /// The off-screen frame of `size` the window draws into, encoded: (texture, view). Cheap handles, so the caller
++    /// can hold them while the renderer draws.
++    pub(super) fn frame(
++        &mut self,
++        device: &wgpu::Device,
++        size: (u32, u32),
++        premultiplied: bool,
++    ) -> (wgpu::Texture, wgpu::TextureView) {
++        // The frame's bind group belongs to its pipeline's layout, so a new pipeline takes a new frame.
++        if self
++            .pipeline
++            .as_ref()
++            .is_some_and(|(built_for, _, _)| *built_for != premultiplied)
++        {
++            self.pipeline = None;
++            self.frame = None;
++        }
++        let (_, _, layout) = self
++            .pipeline
++            .get_or_insert_with(|| Self::pipeline(device, premultiplied));
++        let frame = match self.frame.take() {
++            Some(frame) if (frame.texture.width(), frame.texture.height()) == size => frame,
++            _ => {
++                let texture = device.create_texture(&wgpu::TextureDescriptor {
++                    label: Some("hdr_encoded_frame"),
++                    size: wgpu::Extent3d {
++                        width: size.0,
++                        height: size.1,
++                        depth_or_array_layers: 1,
++                    },
++                    mip_level_count: 1,
++                    sample_count: 1,
++                    dimension: wgpu::TextureDimension::D2,
++                    format: FLOAT_FORMAT,
++                    // Backdrops copy from it, so a frame drawn here never needs the backdrop's own off-screen frame.
++                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
++                        | wgpu::TextureUsages::TEXTURE_BINDING
++                        | wgpu::TextureUsages::COPY_SRC,
++                    view_formats: &[],
++                });
++                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++                let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
++                    label: Some("hdr_encoded_frame"),
++                    layout,
++                    entries: &[wgpu::BindGroupEntry {
++                        binding: 0,
++                        resource: wgpu::BindingResource::TextureView(&view),
++                    }],
++                });
++                EncodedFrame {
++                    texture,
++                    view,
++                    group,
++                }
++            }
++        };
++        let handles = (frame.texture.clone(), frame.view.clone());
++        self.frame = Some(frame);
++        handles
++    }
++
++    /// Decodes the off-screen frame onto `surface`. Nothing before the first [`LinearOutput::frame`].
++    pub(super) fn decode(&self, encoder: &mut wgpu::CommandEncoder, surface: &wgpu::TextureView) {
++        let (Some((_, pipeline, _)), Some(frame)) = (&self.pipeline, &self.frame) else {
++            return;
++        };
++        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++            label: Some("hdr_output"),
++            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                view: surface,
++                resolve_target: None,
++                ops: wgpu::Operations {
++                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
++                    store: wgpu::StoreOp::Store,
++                },
++                depth_slice: None,
++            })],
++            ..Default::default()
++        });
++        pass.set_pipeline(pipeline);
++        pass.set_bind_group(0, &frame.group, &[]);
++        pass.draw(0..3, 0..1);
++    }
++
++    fn pipeline(
++        device: &wgpu::Device,
++        premultiplied: bool,
++    ) -> (bool, wgpu::RenderPipeline, wgpu::BindGroupLayout) {
++        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++            label: Some("hdr_output"),
++            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders_hdr_output.wgsl").into()),
++        });
++        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("hdr_output"),
++            entries: &[wgpu::BindGroupLayoutEntry {
++                binding: 0,
++                visibility: wgpu::ShaderStages::FRAGMENT,
++                ty: wgpu::BindingType::Texture {
++                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
++                    view_dimension: wgpu::TextureViewDimension::D2,
++                    multisampled: false,
++                },
++                count: None,
++            }],
++        });
++        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++            label: Some("hdr_output"),
++            bind_group_layouts: &[Some(&layout)],
++            immediate_size: 0,
++        });
++        let constants = [("premultiplied", f64::from(u8::from(premultiplied)))];
++        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++            label: Some("hdr_output"),
++            layout: Some(&pipeline_layout),
++            vertex: wgpu::VertexState {
++                module: &module,
++                entry_point: Some("vs_hdr_output"),
++                buffers: &[],
++                compilation_options: Default::default(),
++            },
++            fragment: Some(wgpu::FragmentState {
++                module: &module,
++                entry_point: Some("fs_hdr_output"),
++                targets: &[Some(wgpu::ColorTargetState {
++                    format: FLOAT_FORMAT,
++                    blend: None,
++                    write_mask: wgpu::ColorWrites::ALL,
++                })],
++                compilation_options: wgpu::PipelineCompilationOptions {
++                    constants: &constants,
++                    ..Default::default()
++                },
++            }),
++            primitive: wgpu::PrimitiveState::default(),
++            depth_stencil: None,
++            multisample: wgpu::MultisampleState::default(),
++            multiview_mask: None,
++            cache: None,
++        });
++        (premultiplied, pipeline, layout)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn surface_output_rows() {
++        let both = wgpu::SurfaceColorSpaces::EXTENDED_SRGB
++            | wgpu::SurfaceColorSpaces::EXTENDED_SRGB_LINEAR;
++        let none = wgpu::SurfaceColorSpaces::empty();
++        // (name, range, backend, colour spaces listed for Rgba16Float, output)
++        let rows = [
++            (
++                "standard stays standard",
++                DynamicRange::Standard,
++                wgpu::Backend::Vulkan,
++                both,
++                SurfaceOutput::Standard,
++            ),
++            (
++                "high takes extended sRGB first",
++                DynamicRange::High,
++                wgpu::Backend::Vulkan,
++                both,
++                SurfaceOutput::ExtendedSrgb,
++            ),
++            (
++                "high on WebGPU takes extended sRGB",
++                DynamicRange::High,
++                wgpu::Backend::BrowserWebGpu,
++                wgpu::SurfaceColorSpaces::EXTENDED_SRGB,
++                SurfaceOutput::ExtendedSrgb,
++            ),
++            (
++                "high with only scRGB decodes at the end",
++                DynamicRange::High,
++                wgpu::Backend::Vulkan,
++                wgpu::SurfaceColorSpaces::EXTENDED_SRGB_LINEAR,
++                SurfaceOutput::ExtendedLinear,
++            ),
++            (
++                "high without a float surface stays standard",
++                DynamicRange::High,
++                wgpu::Backend::Vulkan,
++                none,
++                SurfaceOutput::Standard,
++            ),
++            (
++                "high on GL stays standard",
++                DynamicRange::High,
++                wgpu::Backend::Gl,
++                both,
++                SurfaceOutput::Standard,
++            ),
++        ];
++        for (name, range, backend, spaces, expected) in rows {
++            assert_eq!(
++                SurfaceOutput::choose(range, backend, spaces),
++                expected,
++                "{name}"
++            );
++        }
++    }
++
++    #[test]
++    fn headroom_rows() {
++        let edr = wgpu::DisplayHdrInfo {
++            headroom: Some(wgpu::DisplayHeadroom {
++                current: Some(4.0),
++                ..Default::default()
++            }),
++            ..Default::default()
++        };
++        let nits = wgpu::DisplayHdrInfo {
++            luminance: Some(wgpu::DisplayLuminance {
++                max_nits: Some(600.0),
++                sdr_white_nits: Some(200.0),
++                ..Default::default()
++            }),
++            ..Default::default()
++        };
++        let coarse = |high| wgpu::DisplayHdrInfo {
++            coarse: Some(wgpu::DisplayCoarseRange {
++                high_dynamic_range: Some(high),
++                gamut: None,
++            }),
++            ..Default::default()
++        };
++        let unknown = wgpu::DisplayHdrInfo::default();
++        // (name, output, display, headroom)
++        let rows = [
++            (
++                "a standard surface on an EDR display",
++                SurfaceOutput::Standard,
++                edr.clone(),
++                1.0,
++            ),
++            ("EDR headroom", SurfaceOutput::ExtendedSrgb, edr, 4.0),
++            (
++                "peak over SDR white nits",
++                SurfaceOutput::ExtendedLinear,
++                nits,
++                3.0,
++            ),
++            (
++                "a display that only says it is HDR",
++                SurfaceOutput::ExtendedSrgb,
++                coarse(true),
++                COARSE_HDR_HEADROOM,
++            ),
++            (
++                "a display that says it is SDR",
++                SurfaceOutput::ExtendedSrgb,
++                coarse(false),
++                1.0,
++            ),
++            (
++                "a display that reports nothing",
++                SurfaceOutput::ExtendedSrgb,
++                unknown,
++                1.0,
++            ),
++        ];
++        for (name, output, display, expected) in rows {
++            assert_eq!(output.headroom(&display), expected, "{name}");
++        }
++    }
++}
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs
+new file mode 100644
+index 0000000..25473d4
+--- /dev/null
++++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs
+@@ -0,0 +1,94 @@
++use super::*;
++use gpui::{Background, Scene};
++
++/// A fill's brightness reaches a float target past white and clamps on an 8-bit one (patch 0161). Read back as
++/// floats from the centre of one white quad; SDR goldens stay as they were, since brightness 1 is a no-op.
++#[cfg(target_os = "linux")]
++#[test]
++fn brightness_reads_past_white_on_float_targets() -> anyhow::Result<()> {
++    // Brightness 2 is encoded as 2^(1/2.2) = 1.370; a linear surface decodes that with the sRGB curve to 2.06.
++    // (row name, output, fill brightness, fill lightness, red channel read back (low, high)). Add a row per rule.
++    let rows = [
++        (
++            "SDR clamps brightness 2 at white",
++            SurfaceOutput::Standard,
++            2.0,
++            1.0,
++            (1.0, 1.0),
++        ),
++        (
++            "SDR draws brightness 1 as white",
++            SurfaceOutput::Standard,
++            1.0,
++            1.0,
++            (1.0, 1.0),
++        ),
++        (
++            "extended sRGB keeps brightness 2 encoded past white",
++            SurfaceOutput::ExtendedSrgb,
++            2.0,
++            1.0,
++            (1.365, 1.375),
++        ),
++        (
++            "extended sRGB draws brightness 1 as white",
++            SurfaceOutput::ExtendedSrgb,
++            1.0,
++            1.0,
++            (1.0, 1.0),
++        ),
++        (
++            "scRGB decodes brightness 2 to twice white",
++            SurfaceOutput::ExtendedLinear,
++            2.0,
++            1.0,
++            (2.04, 2.08),
++        ),
++        (
++            "scRGB decodes white to 1",
++            SurfaceOutput::ExtendedLinear,
++            1.0,
++            1.0,
++            (0.999, 1.001),
++        ),
++        (
++            "scRGB decodes mid grey to its linear light",
++            SurfaceOutput::ExtendedLinear,
++            1.0,
++            0.5,
++            (0.212, 0.216),
++        ),
++    ];
++    for (name, output, brightness, lightness, (low, high)) in rows {
++        let mut renderer = WgpuHeadlessRenderer::for_output(output)?;
++        let mut scene = Scene::default();
++        let mut quad = solid_quad(0.0, 0.0, 8.0, 8.0, gpui::hsla(0.0, 0.0, lightness, 1.0));
++        quad.background =
++            Background::from(gpui::hsla(0.0, 0.0, lightness, 1.0)).brightness(brightness);
++        scene.insert_primitive(quad);
++        scene.finish();
++        let pixels = renderer.render_scene_to_rgba_f32(&scene, device_size(8, 8))?;
++        let red = pixels[4 * 8 + 4][0];
++        assert!(
++            (low..=high).contains(&red),
++            "{name}: red read back {red}, expected {low}..={high}"
++        );
++    }
++    Ok(())
++}
++
++#[test]
++fn half_floats_decode() {
++    // (row name, half bits, value)
++    let rows = [
++        ("one", 0x3c00, 1.0),
++        ("two", 0x4000, 2.0),
++        ("minus one and a half", 0xbe00, -1.5),
++        ("the smallest subnormal", 0x0001, 2f32.powi(-24)),
++        ("zero", 0x0000, 0.0),
++        ("infinity", 0x7c00, f32::INFINITY),
++    ];
++    for (name, bits, expected) in rows {
++        assert_eq!(f16_to_f32(bits), expected, "{name}");
++    }
++}

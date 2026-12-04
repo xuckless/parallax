@@ -104,7 +104,7 @@ v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed
 License 2.0. Copyright the winit contributors.
 
 parallax-gpui-windows includes code ported from wgpu (https://github.com/gfx-rs/wgpu) wgpu-hal v30.0.2,
-its DXGI display HDR query (patch 0161, directx_renderer/hdr_display.rs), licensed under the Apache
+its DXGI display HDR query (patch 0163, directx_renderer/hdr_display.rs), licensed under the Apache
 License 2.0 or the MIT License, used under the Apache License 2.0 (third_party/wgpu/PORTED.md).
 Copyright The gfx-rs developers.
 
