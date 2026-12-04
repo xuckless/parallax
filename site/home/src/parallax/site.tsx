@@ -14,6 +14,7 @@ const NAV = [
   { value: "platforms", label: "Platforms" },
   { value: "viewpoints", label: "How it works" },
   { value: "code", label: "Code" },
+  { value: "motion", label: "Motion" },
   { value: "features", label: "Features" },
 ];
 const TICKER = ["Desktop", "iOS", "Android", "Web", "Touch", "Apache 2.0", "Rust", "GPUI"];
@@ -30,9 +31,17 @@ const LAYERS = [
   { name: "Parallax", text: "Add-on crates for the gaps: Android, desktop touch, accessibility adapters, lifecycle and mobile build tooling." },
   { name: "Renderers", text: "Upstream only. Metal, Vulkan and WebGPU, with GL and WebGL2 to fall back on." },
 ];
+const MOTION = [
+  { name: "Slider", demo: "generic_slider", text: "The knob follows your finger, stretches with speed and rubber-bands home when you pull past an end.", hint: "Drag either knob past an end." },
+  { name: "Switch", demo: "site_switch", text: "Tap it or drag the knob. It snaps to the nearer side with your speed carried, and the colour follows a beat later.", hint: "Tap a switch, or drag its knob." },
+  { name: "Segments", demo: "site_segmented", text: "One indicator slides between the segments and stretches with speed. Each label's colour follows how much of it is covered.", hint: "Tap a segment, or use the arrow keys." },
+  { name: "Carousel", demo: "site_carousel", text: "Pages follow your finger and snap with its speed carried, one page at a time. One marker travels along the dots.", hint: "Swipe the pages, or click a dot." },
+  { name: "Toast", demo: "site_notify", text: "The banner grows from nothing and its text settles a beat later. A toast rises from the edge and swipes away.", hint: "Dismiss the banner, then press Send." },
+  { name: "Publish", demo: "site_publish", text: "The label crossfades, the arrow becomes a spinner, and the spinner opens into a tick.", hint: "Press Publish, then press it again." },
+];
 const FEATURES = [
-  { tab: "Slider", demo: "generic_slider", note: "Drag, fling, pull past an end: the knob follows your finger, stretches with speed and rubber-bands home." },
-  { tab: "Glass", demo: "generic_glass", note: "Drag the lens over the page and the clean pane beside it: real refraction, no bezel." },
+  { tab: "Widgets", demo: "site_widgets", note: "A profile screen made of the generic widgets: a text field, a select, a check box, radios and a date picker. All of it is live." },
+  { tab: "Glass", demo: "site_glass", note: "Drag the lens over the page, and the clean pane beside it: real refraction, no bezel. Until you take it, the lens wanders." },
 ];
 const BOX = [
   { name: "Five looks", text: "Liquid27, Laptop Liquid27, Doors11, Matter and Donux: each a theme given as data over the same widgets. Change the look, keep the app." },
@@ -46,29 +55,50 @@ const DEVICES = [
   { tab: "Laptop", runs: "macOS, Windows, Linux, touch" },
   { tab: "Browser", runs: "Web, WebAssembly" },
 ];
-const CODE = `use gpui::{div, prelude::*, App, Application, Context, Window, WindowOptions};
+const CODE = `use parallax::prelude::*;
+use parallax::widgets::button::elastic::*;
+use parallax::widgets::{ElasticSwitch, ElasticSwitchState};
 
-struct Hello;
+struct Hello {
+    taps: u32,
+    big: Entity<ElasticSwitchState>,
+    wave: Entity<ElasticButtonState>,
+}
+
+impl Hello {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let big = cx.new(|cx| ElasticSwitchState::new(false, cx));
+        let wave = cx.new(|cx| ElasticButtonState::new(Icon::Plus, cx));
+        cx.observe(&big, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&wave, |this, _, _: &ButtonClicked, cx| {
+            this.taps += 1;
+            cx.notify();
+        })
+        .detach();
+        Self { taps: 0, big, wave }
+    }
+}
 
 impl Render for Hello {
-    fn render(
-        &mut self,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let size = if self.big.read(cx).on() { 20. } else { 16. };
+        let text = match self.taps {
+            0 => "Hello, World!".to_string(),
+            n => format!("Hello ×{n}"),
+        };
         div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child("Hello, World!")
+            .size_full().flex().flex_col().gap_4()
+            .items_center().justify_center()
+            .child(div().text_size(px(size)).whitespace_nowrap().child(text))
+            .child(ElasticSwitch::new(&self.big).label("Big").width(120.))
+            .child(ElasticButton::new(&self.wave, "Say hello"))
     }
 }
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
-        cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Hello))
-            .unwrap();
+    let _ = parallax::run(|cx| {
+        parallax::widgets::init(cx);
+        let _ = cx.open_window(WindowOptions::default(), |_, cx| cx.new(Hello::new));
     });
 }`;
 const WORDS = ["Desktop", "iOS", "Android", "Web", "Touch"];
@@ -229,15 +259,15 @@ export function Site({ tube }: { tube: string }) {
             <div class="px-devs px-island" data-tube="">
               <div class="px-dev d1">
                 <i /><i />
-                <div class="px-dev-main"><parallax-island id="plat-island" demo="generic_slider" data-look="neutral" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Live card</span></parallax-island></div>
+                <div class="px-dev-main"><parallax-island id="plat-island" demo="site_platform" data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Live card</span></parallax-island></div>
               </div>
-              <p class="px-label">This card is real Parallax: the generic slider, the same on every platform.</p>
+              <p class="px-label">This card is real Parallax: the same switch, slider and buttons on every platform.</p>
             </div>
           </section>
 
           <Viewpoints />
           <Code />
-
+          <Motion />
           <Features />
 
           <section class="px-section px-start" id="start">
@@ -327,17 +357,47 @@ function Code() {
   return (
     <section class="px-section" id="code">
       <h2 class="px-display px-echo" data-tube="">Write it once</h2>
-      <p class="px-lede" data-tube="">This is plain GPUI. Nothing in the view names a platform.</p>
+      <p class="px-lede" data-tube="">Plain GPUI and Parallax's widgets. Nothing in the view names a platform.</p>
       <div class="px-code">
         <pre class="px-pre" data-tube="" tabIndex={0}><code>{CODE}</code></pre>
         <div class="px-devs" data-tube="">
           <Tabs items={DEVICES.map((d) => d.tab)} value={dev} onChange={(i) => { setAuto(false); show(i); }} />
           <div class={`px-dev d${dev}`}>
             <i /><i />
-            <div class="px-dev-main"><parallax-island demo="hello" data-look="neutral" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Hello, World!</span></parallax-island></div>
+            <div class="px-dev-main"><parallax-island demo="site_once" data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Hello, World!</span></parallax-island></div>
           </div>
           <p ref={runs} class="px-label">{DEVICES[dev].runs}</p>
         </div>
+      </div>
+    </section>
+  );
+}
+
+function Motion() {
+  const [hot, setHot] = useState(0);
+  const hint = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (hint.current) blink(hint.current); }, [hot]);
+  const m = MOTION[hot];
+  return (
+    <section class="px-section" id="motion">
+      <h2 class="px-display px-echo" data-tube="">Made<br />to move</h2>
+      <p class="px-lede" data-tube="">Every generic widget runs on springs, follows your finger and lands on the pixel grid. Point at one and try it.</p>
+      <div class="px-code">
+        <div class="px-devs" data-tube="">
+          <div class="px-dev d1">
+            <i /><i />
+            <div class="px-dev-main"><parallax-island demo={m.demo} data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{m.name}</span></parallax-island></div>
+          </div>
+          <p ref={hint} class="px-label">{m.hint}</p>
+        </div>
+        <ol class="px-layers">
+          {MOTION.map((x, i) => (
+            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => setHot(i)} onFocus={() => setHot(i)}>
+              <h3>{x.name}</h3>
+              <p>{x.text}</p>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
@@ -353,9 +413,9 @@ function Features() {
       <div class="px-code">
         <div class="px-devs" data-tube="">
           <Tabs items={FEATURES.map((x) => x.tab)} value={tab} onChange={setTab} />
-          <div class="px-dev d1">
+          <div class="px-dev d3">
             <i /><i />
-            <div class="px-dev-main"><parallax-island key={f.demo} demo={f.demo} data-look="neutral" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{f.tab}</span></parallax-island></div>
+            <div class="px-dev-main"><parallax-island demo={f.demo} data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{f.tab}</span></parallax-island></div>
           </div>
           <p class="px-label">{f.note}</p>
         </div>

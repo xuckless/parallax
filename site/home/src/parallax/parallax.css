@@ -125,6 +125,7 @@
 .px-dev.d0 { --dw: 150px; --dh: 296px; }
 .px-dev.d1 { --dw: 420px; --dh: 262px; }
 .px-dev.d2 { --dw: 330px; --dh: 236px; }
+.px-dev.d3 { --dw: 672px; --dh: 500px; height: 518px; }
 .px-dev > * { position: absolute; left: 0; top: 0; width: min(var(--dw), 100% - 18px); height: var(--dh); border: 2px solid #FFF; transition: width 420ms var(--move), height 420ms var(--move); }
 .px-dev > i:nth-child(1) { border-color: #3D3D3D; translate: 16px 16px; transition-delay: 120ms; }
 .px-dev > i:nth-child(2) { border-color: #8A8A8A; translate: 8px 8px; transition-delay: 60ms; }
@@ -218,6 +219,9 @@
   .px-view, .px-code, .px-quirk { grid-template-columns: minmax(0, 1fr); }
   .px-stack { order: -1; }
   .px-stack { --gap: calc(150px - max(var(--py, 0), -1 * var(--py, 0)) * 1.4px); }
+  .px-dev.d3 { --dh: 560px; height: 578px; }
+  /* Motion on a phone: only the chosen row keeps its text, so the frame and every row fit one screen. */
+  #motion .px-layers li:not(.hot) p { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
