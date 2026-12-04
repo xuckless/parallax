@@ -1718,5 +1718,6 @@ fn days_in_month(year: i32, month: u32, first_day: Weekday) -> Vec<Vec<civil::Da
         .collect()
 }
 
+pub mod elastic; // the generic calendar: a travelling indicator, sliding months
 #[cfg(test)]
 mod tests;

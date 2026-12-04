@@ -1409,5 +1409,6 @@ impl RenderOnce for ColorPicker {
     }
 }
 
+pub mod elastic; // the generic colour picker: thumbs as stretching knobs
 #[cfg(test)]
 mod tests;

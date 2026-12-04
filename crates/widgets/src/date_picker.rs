@@ -1261,5 +1261,6 @@ fn open_sheet(
     focus.focus(window, cx);
 }
 
+pub mod elastic; // the generic date picker: the field morphs into the calendar
 #[cfg(test)]
 mod tests;

@@ -8,6 +8,8 @@ use crate::subject::DynSubject;
 /// A subject's constructor.
 pub type New = fn(&mut Window, &mut App) -> Box<dyn DynSubject>;
 
+mod picker_kit;
+
 macro_rules! subjects {
     ($($widget:ident),* $(,)?) => {
         $(pub mod $widget;)*
@@ -20,6 +22,12 @@ macro_rules! subjects {
 subjects! {
     slider,
     switch,
+    calendar,
+    date_field,
+    date_picker,
+    time_field,
+    time_dial,
+    colour_picker,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
