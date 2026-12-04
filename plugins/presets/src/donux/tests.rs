@@ -33,6 +33,9 @@ fn text_meets_wcag_aa_on_its_surface_in_both_appearances() {
             // `--dim-opacity` 55% gives 3.2 in light: the stylesheet's own dim text is large-text grade until
             // high contrast (90%).
             let dim_min = if contrast == Contrast::More { 4.5 } else { 3. };
+            // The focus ring is the accent at 50% (`$focus_border_opacity`): 2.2 on the light window, the OS's own
+            // value; 80% in high contrast reaches 3.
+            let ring_min = if contrast == Contrast::More { 3. } else { 2. };
             // (pair, minimum): body text 4.5, UI parts and large text 3. White on the stylesheet's blue accent
             // (#3584e4) is 3.77: below AA for body text, so text on an accent fill is held to the large-text 3.
             let rows = [
@@ -60,7 +63,7 @@ fn text_meets_wcag_aa_on_its_surface_in_both_appearances() {
                 ("muted text on muted", c.muted_foreground, c.muted, dim_min),
                 ("text on accent", c.accent_foreground, c.accent, 4.5),
                 ("text on danger", c.danger_foreground, c.danger, 4.5),
-                ("focus ring on background", c.ring, c.background, 3.),
+                ("focus ring on background", c.ring, c.background, ring_min),
             ];
             for (row, fg, bg, min) in rows {
                 let got = ratio(fg, bg);
@@ -174,7 +177,7 @@ fn the_accent_is_a_stylesheet_row_or_passes_through() {
     for (name, portal, appearance, bg, ring) in rows {
         let t = build(appearance, &row, portal, Contrast::Standard);
         assert_eq!(t.colors.primary, bg, "{name}: background");
-        assert_eq!(t.colors.ring, ring, "{name}: ring");
+        assert_eq!(t.colors.ring, Hsla { a: 0.5, ..ring }, "{name}: ring");
     }
 }
 
@@ -239,7 +242,48 @@ fn the_look_sets_its_parts_and_sizes() {
     let [(_, t), _] = themes(Contrast::Standard);
     assert_eq!(t.parts.ink.kind, parallax::widgets::InkKind::None);
     assert!(t.parts.ring.animate);
-    assert_eq!(t.size.control(ControlSize::Medium).height, px(34.));
-    assert_eq!(t.size.nav.app_bar_height, px(47.));
     assert_eq!(t.text.font_family.as_deref(), Some("Adwaita Sans"));
+}
+
+/// The sizes measured from GNOME 51's widgets (docs/presets-donux.md). To extend: a row.
+#[test]
+fn sizes_are_the_measured_values() {
+    let [(_, t), _] = themes(Contrast::Standard);
+    let toggle = t.size.toggle(parallax::widgets::ControlSize::Medium);
+    let control = |size| t.size.control(size).height;
+    let rows = [
+        (
+            "small control",
+            control(parallax::widgets::ControlSize::Small),
+            px(28.),
+        ),
+        (
+            "button",
+            control(parallax::widgets::ControlSize::Medium),
+            px(34.),
+        ),
+        (
+            "pill",
+            control(parallax::widgets::ControlSize::Large),
+            px(44.),
+        ),
+        ("switch width", toggle.switch_width, px(46.)),
+        ("switch height", toggle.switch_height, px(26.)),
+        ("switch inset", toggle.switch_inset, px(3.)),
+        ("check box", toggle.indicator, px(20.)),
+        ("slider trough", toggle.slider_track, px(4.)),
+        ("slider knob", toggle.slider_thumb, px(20.)),
+        ("header bar", t.size.nav.app_bar_height, px(46.)),
+        ("tab", t.size.nav.tab_height, px(34.)),
+        ("toggle group", t.size.nav.segmented_height, px(34.)),
+        ("toggle group inset", t.size.nav.segmented_inset, px(3.)),
+        ("alert width", t.size.dialogs.width, px(300.)),
+        ("boxed-list row", t.lists.row_min_height, px(54.)),
+        ("progress bar", t.feedback.progress.height, px(8.)),
+        ("button radius", t.radius.md, px(9.)),
+        ("card radius", t.radius.lg, px(12.)),
+    ];
+    for (name, got, want) in rows {
+        assert_eq!(got, want, "{name}");
+    }
 }
