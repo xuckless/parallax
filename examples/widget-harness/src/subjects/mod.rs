@@ -20,6 +20,7 @@ macro_rules! subjects {
 subjects! {
     slider,
     switch,
+    button,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
@@ -35,7 +36,12 @@ pub fn text_width(window: &Window, font: &parallax::gpui::Font, text: &str, size
     f32::from(
         window
             .text_system()
-            .shape_line(text.to_string().into(), parallax::gpui::px(size), &[run], None)
+            .shape_line(
+                text.to_string().into(),
+                parallax::gpui::px(size),
+                &[run],
+                None,
+            )
             .width,
     )
 }
