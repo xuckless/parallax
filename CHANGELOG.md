@@ -9,6 +9,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- `cargo-parallax`: `[package.metadata.parallax.android] dependencies`, Maven coordinates (`group:artifact:version`) merged into the generated Gradle project as `implementation` lines, so a plugin or app can use an Android library such as MapLibre; see [plugins.md](docs/plugins.md).
 - `parallax-widgets`: `VirtualList::item` builds each row as the app's own element instead of a `ListRow` (a feed of
   posts or cards; the list is then ARIA's `feed`), and `VirtualListState::push_rows(n)` adds a page at the end while
   the list keeps its scroll position and measured row heights (`set_rows` starts over).

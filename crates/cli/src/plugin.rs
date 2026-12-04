@@ -45,6 +45,9 @@ pub struct AndroidDeclared {
     application: Option<PathBuf>,
     /// R8 keep rules for the Java that Rust calls over JNI (release builds shrink everything else away).
     proguard: Option<PathBuf>,
+    /// Maven coordinates (`group:artifact:version`) from google() or mavenCentral(), each an `implementation` line.
+    #[serde(default)]
+    dependencies: Vec<String>,
 }
 
 /// `[package.metadata.parallax.ios]`.
@@ -159,6 +162,8 @@ pub struct Android {
     /// The `<application>` fragments, each after a comment naming its plugin.
     pub application: String,
     pub proguard: Vec<PathBuf>,
+    /// Maven coordinates, sorted, each once.
+    pub dependencies: BTreeSet<String>,
 }
 
 pub fn android(plugins: &[Plugin]) -> Result<Android, CliError> {
@@ -171,6 +176,22 @@ pub fn android(plugins: &[Plugin]) -> Result<Android, CliError> {
             merged.java.push(plugin.path("android.java", java)?);
         }
         merged.permissions.extend(part.permissions.iter().cloned());
+        for coordinate in &part.dependencies {
+            // group:artifact:version[:classifier][@type], nothing that could break out of the Groovy string.
+            let parts = coordinate.split(':').count();
+            let safe = coordinate
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-:@+".contains(c));
+            if !(3..=4).contains(&parts) || !safe {
+                return Err(CliError::PluginMetadata {
+                    plugin: plugin.name.clone(),
+                    reason: format!(
+                        "android.dependencies: `{coordinate}` is not group:artifact:version"
+                    ),
+                });
+            }
+            merged.dependencies.insert(coordinate.clone());
+        }
         if let Some(file) = &part.application {
             let path = plugin.path("android.application", file)?;
             let text = String::from_utf8_lossy(&crate::template::read(&path)?).into_owned();
@@ -700,12 +721,16 @@ mod tests {
         let a = here(
             "a",
             serde_json::json!({ "android": {
-                "java": "src", "permissions": ["Z", "A"], "proguard": "templates/android/proguard-rules.pro"
+                "java": "src", "permissions": ["Z", "A"], "proguard": "templates/android/proguard-rules.pro",
+                "dependencies": ["org.example:z:1.0", "org.example:a:2.0"]
             } }),
         );
         let b = here(
             "b",
-            serde_json::json!({ "android": { "permissions": ["A"], "application": "templates/android/settings.gradle" } }),
+            serde_json::json!({ "android": {
+                "permissions": ["A"], "application": "templates/android/settings.gradle",
+                "dependencies": ["org.example:a:2.0"]
+            } }),
         );
         let ios_only = here("c", serde_json::json!({ "ios": {} }));
         let merged = android(&[a, b, ios_only]).expect("paths exist");
@@ -715,6 +740,26 @@ mod tests {
             BTreeSet::from(["A".into(), "Z".into()]),
             "sorted, each once"
         );
+        assert_eq!(
+            merged.dependencies,
+            BTreeSet::from(["org.example:a:2.0".into(), "org.example:z:1.0".into()]),
+            "sorted, each once"
+        );
+        // (row name, coordinate): each refused
+        let bad = [
+            ("two parts", "org.example:a"),
+            ("quote breaks the Groovy string", "org.example:a:1.0'"),
+            ("space", "org.example:a: 1.0"),
+            ("five parts", "a:b:c:d:e"),
+        ];
+        for (name, coordinate) in bad {
+            let got = android(&[here(
+                "p",
+                serde_json::json!({ "android": { "dependencies": [coordinate] } }),
+            )])
+            .map_err(|e| e.variant());
+            assert_eq!(got, Err("PluginMetadata".to_string()), "{name}");
+        }
         assert_eq!(
             merged.proguard,
             [dir.join("templates/android/proguard-rules.pro")]

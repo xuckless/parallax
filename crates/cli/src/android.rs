@@ -798,6 +798,14 @@ fn project_vars(
                 })
                 .collect(),
         ),
+        (
+            "dependencies",
+            app.native
+                .dependencies
+                .iter()
+                .map(|c| format!("    implementation '{c}'\n"))
+                .collect(),
+        ),
         // Plugins' own XML, as written: they may declare anything an <application> holds.
         ("application", app.native.application.clone()),
         ("ndk_dir", groovy_path(ndk)),
@@ -976,6 +984,7 @@ mod tests {
                 permissions: ["android.permission.VIBRATE".to_string()].into(),
                 application: "        <provider />\n".into(),
                 proguard: vec!["/android/proguard-rules.pro".into()],
+                dependencies: ["org.maplibre.gl:android-sdk:11.8.0".to_string()].into(),
             },
         }
     }

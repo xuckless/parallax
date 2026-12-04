@@ -60,3 +60,7 @@ android {
         }
     }
 }
+
+// Every plugin's Maven libraries ([package.metadata.parallax.android] dependencies, docs/plugins.md).
+dependencies {
+{{dependencies}}}
