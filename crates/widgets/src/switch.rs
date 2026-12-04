@@ -290,9 +290,13 @@ pub(crate) fn track(
     };
     let base = t.switch_height - t.switch_inset * 2.;
     let thumb_size = extent.unwrap_or(gpui::size(base, base));
-    // The thumb stays centred on the path a `base` thumb takes.
+    // A thumb no wider than `base` stays centred on the path a `base` thumb takes; a wider one (a capsule thumb)
+    // runs edge to edge inside the track, so it never leaves it and a stretched thumb grows from its resting edge.
     let centring = (gpui::size(base, base) - thumb_size) / 2.;
-    let offset = t.switch_inset + (t.switch_width - t.switch_height) * position + centring.width;
+    let slot = thumb_size.width.max(base);
+    let offset = t.switch_inset
+        + (t.switch_width - t.switch_inset * 2. - slot) * position
+        + centring.width.max(px(0.));
     div()
         .id("track")
         .debug_selector(|| "switch-track".into())
