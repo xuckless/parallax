@@ -7,14 +7,18 @@
 //! down and back on scroll up (the bar moves first, its icons settle a beat later). The action button's + morphs
 //! into × when pressed.
 
-use crate::icons::overlays::{BOOKMARK, CLOSE, HOME, PLUS, SEARCH, USER};
 use crate::overlays::{
-    Curve, Frame, Glyph, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
-    PresenceTuning, Rule, Side, Tone, Tween, When, grown, lerp, morph, moved, row,
+    Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, Tween, When, grown, lerp, moved, row,
 };
 use crate::slider::elastic::even_const;
 
-const ICONS: [Glyph; 4] = [HOME, SEARCH, BOOKMARK, USER];
+const ICONS: [IconSpec; 4] = [
+    IconSpec::Name("home"),
+    IconSpec::Name("search"),
+    IconSpec::Name("bookmark"),
+    IconSpec::Name("user"),
+];
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`BottomAppBarMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -205,15 +209,12 @@ impl Motion for BottomAppBarModel {
             let r = self.presence.row(i, now);
             let cx = m.pad + m.base.target * (i as f32 + 0.5);
             let hit = moved(&f.about(cx, c, m.base.target, m.base.target), 0., slide);
-            out.push(
-                Piece::fill("button", hit, m.base.target * s / 2., Tone::Surface, 1.)
-                    .hit(Hit::Item(i)),
-            );
+            out.push(Piece::area("button", hit, 1.).hit(Hit::Item(i)));
             let icon = moved(&f.about(cx, c, m.icon, m.icon), 0., slide - rise(r));
             out.push(Piece::icon(
                 "icon",
                 icon,
-                ICONS[i % ICONS.len()].to_vec(),
+                ICONS[i % ICONS.len()],
                 Tone::Text,
                 r,
             ));
@@ -229,7 +230,7 @@ impl Motion for BottomAppBarModel {
                 .hit(Hit::Item(m.items))
                 .lift(Lift::Md),
         );
-        let fab_icon = morph(PLUS, CLOSE, self.fab.at(now).clamp(0., 1.));
+        let fab_icon = IconSpec::Morph("plus", "x", self.fab.at(now).clamp(0., 1.));
         out.push(Piece::icon(
             "fab-icon",
             f.about(fab_cx, fab_y + m.fab / 2., m.icon, m.icon),

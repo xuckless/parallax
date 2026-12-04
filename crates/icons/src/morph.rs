@@ -37,8 +37,15 @@ pub const MORPHS: &[MorphPair] = &[
     MorphPair {
         a: "menu",
         b: "x",
-        from: &["M4 6L20 6", "M4 12L20 12", "M4 18L20 18"],
+        from: &["M4 5L20 5", "M4 12L20 12", "M4 19L20 19"],
         to: &["M6 6L18 18", "M6 6L18 18", "M6 18L18 6"],
+    },
+    // Menu to back: the bars fold into the arrow's shaft and two head strokes (round caps make the join smooth).
+    MorphPair {
+        a: "menu",
+        b: "arrow-left",
+        from: &["M4 5L20 5", "M4 12L20 12", "M4 19L20 19"],
+        to: &["M4 12L11 5", "M4 12L20 12", "M4 12L11 19"],
     },
     MorphPair {
         a: "chevron-down",

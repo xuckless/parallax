@@ -92,6 +92,11 @@ pub const ICONS: &[IconData] = &[
         name: "bluetooth",
         paths: &["m7 7 10 10-5 5V2l5 5L7 17"],
     },
+    // Text: lucide bold.svg
+    IconData {
+        name: "bold",
+        paths: &["M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"],
+    },
     // Status: lucide bookmark.svg
     IconData {
         name: "bookmark",
@@ -346,6 +351,11 @@ pub const ICONS: &[IconData] = &[
             "M12 16v-4",
             "M12 8h.01",
         ],
+    },
+    // Text: lucide italic.svg
+    IconData {
+        name: "italic",
+        paths: &["M19 4h-9", "M14 20H5", "M15 4 9 20"],
     },
     // Files and objects: lucide layout-dashboard.svg
     IconData {

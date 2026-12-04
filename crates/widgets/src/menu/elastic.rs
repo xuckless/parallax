@@ -8,10 +8,9 @@
 
 //! The generic menu: a trigger and a surface of rows. One highlight travels between rows; rows stagger in.
 
-use crate::icons::overlays::{CHECK, CHEVRON_DOWN, CHEVRON_UP};
 use crate::overlays::{
-    Curve, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
-    PresenceTuning, Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, morph, moved, row,
+    Curve, Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, moved, row,
 };
 use crate::slider::elastic::even_const;
 
@@ -45,6 +44,9 @@ pub struct MenuMetrics {
     /// Focus ring width: u.
     pub ring_w: f32,
 }
+
+/// How far the hover box mixes surface toward primary (solid colour).
+const HOVER_MIX: f32 = 0.14;
 
 impl MenuMetrics {
     /// Every size from `b`.
@@ -302,7 +304,7 @@ impl Motion for MenuModel {
                 t,
             ));
         }
-        let chev = morph(CHEVRON_DOWN, CHEVRON_UP, e);
+        let chev = IconSpec::Morph("chevron-down", "chevron-up", e);
         out.push(Piece::icon(
             "anchor-chevron",
             f.about(ax + m.anchor_w - m.glyph, cy, m.glyph, m.glyph),
@@ -321,30 +323,35 @@ impl Motion for MenuModel {
             .hit(Hit::Panel)
             .lift(Lift::Md),
         );
-        for i in 0..m.items {
-            let r = self.presence.row(i, now);
-            let top = pt + m.pad + i as f32 * m.row_h;
-            out.push(
-                Piece::fill(
-                    "row",
-                    f.rect(pl + m.pad, top, m.panel_w - 2. * m.pad, m.row_h),
-                    m.row_r * s,
-                    Tone::Surface,
-                    r,
-                )
-                .hit(Hit::Item(i)),
-            );
-        }
         let (la, lb) = self.light.edges(now);
         let lit = f.rect(pl + m.pad, pt + la, m.panel_w - 2. * m.pad, lb - la);
         let shown = self.shown.at(now).clamp(0., 1.) * e;
-        out.push(Piece::fill("hover", lit, m.row_r * s, Tone::Accent, shown));
-        let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
-        let on_light = |i: usize| -> f32 {
+        // Hover: the surface mixed a little toward primary, a solid colour (never an opacity), one box that travels.
+        out.push(
+            Piece::fill(
+                "hover",
+                lit,
+                m.row_r * s,
+                Tone::Surface,
+                f32::from(u8::from(shown > 0.)),
+            )
+            .blend(Tone::Primary, HOVER_MIX * shown),
+        );
+        for i in 0..m.items {
+            let r = self.presence.row(i, now);
             let top = pt + m.pad + i as f32 * m.row_h;
-            let (a, b) = (top - pt, top - pt + m.row_h);
-            crate::overlays::overlap(a, b, la, lb) * shown
-        };
+            let spot = f.rect(pl + m.pad, top, m.panel_w - 2. * m.pad, m.row_h);
+            // Selected: a primary box on the chosen row, as the same radius as the hover box.
+            out.push(Piece::fill(
+                "row-selected",
+                spot,
+                m.row_r * s,
+                Tone::Primary,
+                self.ticks[i].at(now).clamp(0., 1.) * r,
+            ));
+            out.push(Piece::area("row", spot, r).hit(Hit::Item(i)));
+        }
+        let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
         for i in 0..m.items {
             let r = self.presence.row(i, now);
             let ry = pt + m.pad + i as f32 * m.row_h;
@@ -368,7 +375,7 @@ impl Motion for MenuModel {
                     Tone::Text,
                     r,
                 )
-                .blend(Tone::OnAccent, on_light(i)),
+                .blend(Tone::OnPrimary, self.ticks[i].at(now).clamp(0., 1.)),
             );
             let t = self.ticks[i].at(now).clamp(0., 1.) * r;
             out.push(
@@ -380,11 +387,11 @@ impl Motion for MenuModel {
                         m.glyph,
                         m.glyph,
                     )),
-                    CHECK.to_vec(),
+                    IconSpec::Name("check"),
                     Tone::Text,
                     t,
                 )
-                .blend(Tone::OnAccent, on_light(i)),
+                .blend(Tone::OnPrimary, 1.),
             );
         }
         let ring = f.len(2. * m.base.u + m.ring_w);
