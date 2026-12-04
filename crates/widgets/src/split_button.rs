@@ -191,7 +191,11 @@ impl RenderOnce for SplitButton {
                 joined(arrow_edge, SplitButtonPart::Arrow)
                     .part(ButtonPart::Surface, |s| s.px(px(8.))),
             )
-            .child(triangle(Placement::Bottom, foreground).w(px(8.)).h(px(5.)));
+            .child(
+                triangle(Placement::Bottom, 0., foreground)
+                    .w(px(8.))
+                    .h(px(5.)),
+            );
         let separator = div()
             .debug_selector(|| "split-button-separator".into())
             .w(size.border_width.max(px(1.)))

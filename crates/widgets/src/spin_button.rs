@@ -483,7 +483,7 @@ impl RenderOnce for SpinButton {
                         .parts(StyleSheet::default().part(ButtonPart::Surface, |s| {
                             s.min_h(px(0.)).h(metrics.height / 2.).px(px(4.))
                         }))
-                        .child(triangle(toward, colors.foreground).w(px(8.)).h(px(5.)))
+                        .child(triangle(toward, 0., colors.foreground).w(px(8.)).h(px(5.)))
                 })
                 .when(!stacked, |b| b.label(glyph))
                 .parts(stepper_parts.clone())
