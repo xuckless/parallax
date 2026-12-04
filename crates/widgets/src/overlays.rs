@@ -567,6 +567,9 @@ impl Piece {
     }
 }
 
+/// Height of the band under a widget that holds its hint line, logical px: 8 gap, a 16 line, 8.
+pub const HINT_BAND: f32 = 32.;
+
 /// What a widget shows: its text. Defaults per widget ([`Content::demo`]); counts must match the metrics' items.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Content {
@@ -866,6 +869,31 @@ impl OverlayKind {
 
     /// The widget's design size, logical px (width, height).
     pub fn frame(self) -> (f32, f32) {
+        let (w, h) = self.widget_frame();
+        // The hint line lives in its own band under the widget, so it can never touch the widget's content.
+        match self.hint() {
+            Some(_) => (w, h + HINT_BAND),
+            None => (w, h),
+        }
+    }
+
+    /// The hint under the page, if the kind has one (the widgets whose page is not plainly there without it).
+    pub fn hint(self) -> Option<&'static str> {
+        match self {
+            OverlayKind::Popover => Some("Click the button"),
+            OverlayKind::Menu => Some("Click the button, hover the rows"),
+            OverlayKind::AppBar => Some("Scroll here"),
+            OverlayKind::Dialog
+            | OverlayKind::Tabs
+            | OverlayKind::TabBar
+            | OverlayKind::BottomAppBar
+            | OverlayKind::Drawer
+            | OverlayKind::FloatingToolbar => None,
+        }
+    }
+
+    /// The widget's own box, without the hint band.
+    pub fn widget_frame(self) -> (f32, f32) {
         match self {
             OverlayKind::Popover => PopoverMetrics::DESIGN.frame(),
             OverlayKind::Menu => MenuMetrics::DESIGN.frame(),
@@ -1156,22 +1184,12 @@ impl OverlayModel {
             1.,
         )];
         out.extend(each!(&self.body, m => m.parts(now, frame)));
-        let hint = match self.kind() {
-            OverlayKind::Popover => Some("Click the button"),
-            OverlayKind::Menu => Some("Click the button, hover the rows"),
-            OverlayKind::AppBar => Some("Scroll here"),
-            OverlayKind::Dialog
-            | OverlayKind::Tabs
-            | OverlayKind::TabBar
-            | OverlayKind::BottomAppBar
-            | OverlayKind::Drawer
-            | OverlayKind::FloatingToolbar => None,
-        };
+        let hint = self.kind().hint();
         if let Some(text) = hint {
             let size = 12.;
             out.push(Piece::text(
                 "hint",
-                frame.centred(w / 2., h - 14., text, size, 16.),
+                frame.centred(w / 2., h - HINT_BAND / 2., text, size, 16.),
                 &SharedString::from(text),
                 size,
                 Tone::PageText,
@@ -1183,7 +1201,19 @@ impl OverlayModel {
 
     /// The geometry table as set.
     pub fn rules(&self) -> Vec<Rule> {
-        each!(&self.body, m => m.rules())
+        let mut rules = each!(&self.body, m => m.rules());
+        if matches!(self.kind(), OverlayKind::Popover | OverlayKind::Menu) {
+            rules.push(row(
+                "hint",
+                "hint never overlaps the widget",
+                2. * 4.,
+                "8 = 4u below the open panel",
+                "The hint sits in its own band under the widget: measured from the open panel's bottom edge to the hint's top.",
+                When::RestAtMax,
+                Measure::Distance(("panel", Side::Bottom), ("hint", Side::Top)),
+            ));
+        }
+        rules
     }
 
     /// Whether `rule` holds now.
@@ -1798,6 +1828,7 @@ impl RenderOnce for ElasticOverlay {
                         };
                         let drags = kind == OverlayKind::Drawer;
                         let down = paint_state.clone();
+                        let outside = paint_state.clone();
                         let hit_box_down = hitbox.clone();
                         let hit_box_move = hitbox.clone();
                         let hit_down = hit_of.clone();
