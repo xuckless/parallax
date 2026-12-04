@@ -5,9 +5,18 @@
 // (the one with `targetId`, else the first page; its `id` activates the tab), `send(method, params)` resolves to the
 // command's result or rejects with its error, `evaluate(expression)` to the expression's value (promises awaited),
 // `tap(x, y)` presses and releases the left mouse button there (CSS pixels). `onConsole`, if given, gets each console
-// line the page logs (after the caller sends Runtime.enable) as its arguments joined by spaces.
+// line the page logs (after the caller sends Runtime.enable) as its arguments joined by spaces, and each message
+// the browser logs about the page (after Log.enable: "Too many active WebGL contexts", …) as its text.
 // sleep(ms) waits; until(what, test, ms) polls `test` every 100 ms until it resolves truthy, a throw counting as not
 // yet (the page may be navigating), and rejects with "timed out waiting for <what>" after `ms`.
+// RAF_COUNTER is a page script (for Page.addScriptToEvaluateOnNewDocument) counting the page's requestAnimationFrame
+// callbacks: `window.rafCount.ran()` reads the count, `window.rafCount.reset()` zeroes it.
+export const RAF_COUNTER = `(() => {
+  let ran = 0;
+  const request = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => request((time) => { ran += 1; callback(time); });
+  window.rafCount = { ran: () => ran, reset: () => { ran = 0; } };
+})();`;
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const until = async (what, test, ms = 30000) => {
@@ -28,6 +37,7 @@ export const connect = async (port, onConsole = () => {}, targetId = undefined) 
   socket.onmessage = (message) => {
     const reply = JSON.parse(message.data);
     if (reply.method === "Runtime.consoleAPICalled") onConsole(reply.params.args.map((a) => a.value ?? "").join(" "));
+    if (reply.method === "Log.entryAdded") onConsole(reply.params.entry.text);
     if (!pending.has(reply.id)) return;
     const { resolve, reject } = pending.get(reply.id);
     pending.delete(reply.id);

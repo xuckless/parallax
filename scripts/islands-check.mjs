@@ -3,23 +3,31 @@
 // Frames are counted per canvas where they reach the screen: WebGL2's present (`blitFramebuffer`) and WebGPU's
 // `getCurrentTexture`, one each per frame.
 //
-// Usage: node scripts/islands-check.mjs <page url> <port> [<id of an island that animates>]
+// Usage: node scripts/islands-check.mjs <page url> <port> [<id of an island that animates> | --many]
 //   all: every island turns live with its own canvas and window, all drawn at once in a viewport tall enough for all.
 //   with an animating island: it draws while in view (its frames per second are printed), then, with every island
 //   out of view, no canvas draws, the page runs no animation frame, and its main-thread time is printed.
+//   --many: a page with more islands than a browser allows WebGL contexts, scrolled top to bottom and back: at most
+//   the page's live-window cap (8) are open at once, islands past it go back to waiting and mount again when near,
+//   no context of a canvas in the page is lost and Chromium never warns of too many contexts.
 // Prints each check and the numbers; exits 1 if a check fails. islands-check.sh builds the site and runs it.
-import { connect, sleep, until } from "./cdp.mjs";
+import { RAF_COUNTER, connect, sleep, until } from "./cdp.mjs";
 
-const [url, port, animating] = process.argv.slice(2);
+const [url, port, mode] = process.argv.slice(2);
 if (!url || !port) {
-  console.error("usage: node scripts/islands-check.mjs <page url> <port> [<animating island id>]");
+  console.error("usage: node scripts/islands-check.mjs <page url> <port> [<animating island id> | --many]");
   process.exit(2);
 }
+const many = mode === "--many";
+const animating = many ? undefined : mode;
+// docs/web-islands.md's default live-window cap.
+const LIVE = 8;
 
-const counter = `(() => {
-  let rafs = 0;
-  const request = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (callback) => request((time) => { rafs += 1; callback(time); });
+const counter = `${RAF_COUNTER}
+(() => {
+  // Contexts lost while their canvas is in the page: closing a window loses its context after its canvas left.
+  let lostInPage = 0;
+  window.addEventListener("webglcontextlost", (event) => { if (event.target.isConnected) lostInPage += 1; }, true);
   const frames = new Map();
   let backend = "none yet";
   const count = (canvas, api) => { backend = api; frames.set(canvas, (frames.get(canvas) ?? 0) + 1); };
@@ -34,14 +42,17 @@ const counter = `(() => {
     gpu.getCurrentTexture = function (...args) { count(this.canvas, "WebGPU"); return current.apply(this, args); };
   }
   window.islandsCheck = {
-    rafs: () => rafs,
+    rafs: () => window.rafCount.ran(),
+    lostInPage: () => lostInPage,
+    // Windows open now: canvases naming their window.
+    windows: () => [...document.querySelectorAll("canvas[data-gpui-window]")].filter((c) => c.dataset.gpuiWindow).length,
     backend: () => backend,
     // Frames per island id since the last reset.
     frames: () => Object.fromEntries([...document.querySelectorAll("parallax-island")].map((island) => {
       const canvas = island.querySelector("canvas");
       return [island.getAttribute("demo"), canvas ? frames.get(canvas) ?? 0 : null];
     })),
-    reset: () => { frames.clear(); rafs = 0; },
+    reset: () => { frames.clear(); window.rafCount.reset(); },
   };
 })();`;
 
@@ -51,21 +62,54 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
 };
 
-const { send, evaluate, close } = await connect(port);
+let tooMany = 0;
+const { send, evaluate, close } = await connect(port, (text) => {
+  if (text.includes("Too many active WebGL contexts")) tooMany += 1;
+});
 await send("Page.enable");
 await send("Runtime.enable");
+await send("Log.enable");
 await send("Performance.enable");
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 await send("Page.addScriptToEvaluateOnNewDocument", { source: counter });
 
-// A viewport tall enough for every island at once.
 const resize = (width, height) =>
   send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-await resize(1280, 6000);
+// A viewport tall enough for every island at once, but for --many, which scrolls.
+await resize(1280, many ? 900 : 6000);
 await send("Page.navigate", { url });
 await until("the page", () => evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === "complete"`));
 const count = await evaluate("document.querySelectorAll('parallax-island').length");
 check("the page has islands", count > 0, `${count}`);
+
+if (many) {
+  // Every island whose box is in the viewport is live.
+  const shownLive = `[...document.querySelectorAll("parallax-island")].filter((i) => {
+    const r = i.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight;
+  }).every((i) => i.dataset.island === "live")`;
+  const height = await evaluate("document.documentElement.scrollHeight");
+  let most = 0;
+  let stuck = 0;
+  for (let y = 0; y <= height; y += 450) {
+    await evaluate(`scrollTo(0, ${y})`);
+    await until(`the islands shown at ${y} px`, () => evaluate(shownLive), 60_000).catch(() => (stuck += 1));
+    most = Math.max(most, await evaluate("window.islandsCheck.windows()"));
+  }
+  check("islands in view turn live while scrolling", stuck === 0, `${stuck} positions timed out`);
+  check(`at most ${LIVE} windows at once`, most <= LIVE, `${most} at most, ${count} islands`);
+  const waiting = await evaluate(`document.querySelector("parallax-island").dataset.island`);
+  check("an island out of view longest went back to waiting", waiting === "waiting", waiting);
+  await evaluate("scrollTo(0, 0)");
+  const back = await until("the first island live again", () => evaluate(shownLive), 60_000).then(() => true, () => false);
+  check("it mounts again when near", back);
+  const lost = await evaluate("window.islandsCheck.lostInPage()");
+  check("no context of a canvas in the page lost", lost === 0, `${lost} lost`);
+  check("no 'too many WebGL contexts' warning", tooMany === 0, `${tooMany} warnings`);
+  console.log(`backend: ${await evaluate("window.islandsCheck.backend()")}`);
+  close();
+  process.exit(results.every(Boolean) ? 0 : 1);
+}
 
 await until(
   "every island live",
