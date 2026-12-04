@@ -985,6 +985,12 @@ fn backdrop_material_tween() {
             0.5,
             BackdropMaterial::glass().tint(hsla(0., 0., 0.5, 1.)),
         ),
+        (
+            "a press glow half faded (patch 0158's fields lerp too)",
+            BackdropMaterial::glass().glow(1.).morph(0.),
+            0.5,
+            BackdropMaterial::glass().glow(0.5).morph(0.5),
+        ),
     ];
     for (name, from, t, expected) in rows {
         let got = Tween::new(from, to).evaluate(t);
@@ -995,6 +1001,8 @@ fn backdrop_material_tween() {
                 && close(got.frost, expected.frost)
                 && close(got.shine, expected.shine)
                 && got.milk == expected.milk
+                && close(got.glow, expected.glow)
+                && close(got.morph, expected.morph)
                 && close(got.tint.l, expected.tint.l),
             "{name}: {got:?}"
         );

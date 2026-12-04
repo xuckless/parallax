@@ -176,7 +176,7 @@ type MaterialField = (
     fn(&BackdropMaterial) -> f32,
     fn(BackdropMaterial, f32) -> BackdropMaterial,
 );
-const MATERIAL_FIELDS: [MaterialField; 16] = [
+const MATERIAL_FIELDS: [MaterialField; 32] = [
     (|m| m.bezel, BackdropMaterial::bezel),
     (|m| m.curve, BackdropMaterial::curve),
     (|m| m.depth, BackdropMaterial::depth),
@@ -193,6 +193,22 @@ const MATERIAL_FIELDS: [MaterialField; 16] = [
     (|m| m.edge, BackdropMaterial::edge),
     (|m| m.shine, BackdropMaterial::shine),
     (|m| m.opacity, BackdropMaterial::opacity),
+    (|m| m.glow_x, BackdropMaterial::glow_x),
+    (|m| m.glow_y, BackdropMaterial::glow_y),
+    (|m| m.glow_radius, BackdropMaterial::glow_radius),
+    (|m| m.glow, BackdropMaterial::glow),
+    (|m| m.morph_x, BackdropMaterial::morph_x),
+    (|m| m.morph_y, BackdropMaterial::morph_y),
+    (|m| m.morph_width, BackdropMaterial::morph_width),
+    (|m| m.morph_height, BackdropMaterial::morph_height),
+    (|m| m.morph_radius, BackdropMaterial::morph_radius),
+    (|m| m.morph, BackdropMaterial::morph),
+    (|m| m.mask_start, BackdropMaterial::mask_start),
+    (|m| m.mask_end, BackdropMaterial::mask_end),
+    (|m| m.mask_start_x, BackdropMaterial::mask_start_x),
+    (|m| m.mask_start_y, BackdropMaterial::mask_start_y),
+    (|m| m.mask_end_x, BackdropMaterial::mask_end_x),
+    (|m| m.mask_end_y, BackdropMaterial::mask_end_y),
 ];
 
 /// Glass changing into other glass (the owner's glass shader's `arrive`: the bezel, depth and frost settle while the
