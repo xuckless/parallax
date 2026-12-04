@@ -14,7 +14,7 @@ use parallax::widgets::slider::elastic::{Clock, Part, Rule, Timed, measure};
 use parallax::widgets::{Appearance, Theme};
 
 use crate::notes::{self, Canvas, Guide, Mark, Pt};
-use crate::review::{Comment, Entry, Review, Verdict};
+use crate::review::{Comment, Entry, Filter, Review, Verdict};
 use crate::subject::{Act, DynSubject, Model};
 use crate::timeline::{self, Recording, Report};
 use crate::twin::Twin;
@@ -798,6 +798,7 @@ impl Harness {
             ("right", true) => self.step_page(1, window, cx),
             ("a", true) => self.judge(Verdict::Approved, window, cx),
             ("x", true) => self.judge(Verdict::Declined, window, cx),
+            ("f", true) => self.toggle_filter(window, cx),
             ("enter", true) => {
                 review.comment = Comment::Editing(review.comment.text().to_string());
                 cx.notify();
@@ -807,12 +808,50 @@ impl Harness {
         true
     }
 
-    /// The previous (-1) or next (1) page, wrapping.
-    fn step_page(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+    /// The pages the review walks: every page, or under the filter the ones not approved.
+    fn review_pages(&self) -> Vec<Page> {
         let pages = self.pages();
-        let at = pages.iter().position(|p| *p == self.page).unwrap_or(0) as isize;
+        match &self.review {
+            Some(review) => pages
+                .into_iter()
+                .filter(|p| review.shows(&self.page_name(*p).to_lowercase()))
+                .collect(),
+            None => pages,
+        }
+    }
+
+    /// The previous (-1) or next (1) page the review walks, wrapping.
+    fn step_page(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let pages = self.review_pages();
+        if pages.is_empty() {
+            return;
+        }
         let n = pages.len() as isize;
+        let at = match pages.iter().position(|p| *p == self.page) {
+            Some(at) => at as isize,
+            // Off the walk (filtered out): the first page is the next one, the last the previous.
+            None if by > 0 => -1,
+            None => n,
+        };
         self.set_page(pages[(at + by).rem_euclid(n) as usize], window, cx);
+    }
+
+    /// "Not approved only" on or off (F); on, the page moves to the first open widget if it is not one.
+    fn toggle_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(review) = &mut self.review else {
+            return;
+        };
+        review.filter = match review.filter {
+            Filter::All => Filter::Open,
+            Filter::Open => Filter::All,
+        };
+        let pages = self.review_pages();
+        if !pages.contains(&self.page)
+            && let Some(first) = pages.first()
+        {
+            self.set_page(*first, window, cx);
+        }
+        cx.notify();
     }
 
     /// Records a verdict on the page's widget with the comment and a shot of the page.
@@ -865,7 +904,7 @@ impl Harness {
             Verdict::Approved => ("approved", ink.ok),
             Verdict::Declined => ("declined", ink.bad),
         };
-        let rows = self.pages().into_iter().map(|page| {
+        let rows = self.review_pages().into_iter().map(|page| {
             let name = self.page_name(page);
             let (word, colour) = look(review.of(&name.to_lowercase()));
             div()
@@ -909,6 +948,14 @@ impl Harness {
                         .text_size(px(11.))
                         .text_color(ink.tick)
                         .child("REVIEW (← → walk)"),
+                )
+                .child(
+                    button(
+                        "review-filter".into(),
+                        "Not approved only (F)".into(),
+                        if review.filter == Filter::Open { ink.guide } else { ink.edge },
+                    )
+                    .on_click(cx.listener(|h, _: &ClickEvent, w, cx| h.toggle_filter(w, cx))),
                 )
                 .children(rows)
                 .child(

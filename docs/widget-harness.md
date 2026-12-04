@@ -25,7 +25,7 @@ Run: `cargo run -p widget-harness` (flags: `--report` runs every scripted motion
 - **Review** (`--review`): the owner walks every registered widget (← → or Previous / Next), approves (A) or
   declines (X) it with a comment (Enter writes one), and the side panel lists each widget's state. Verdicts append
   to `drafts/harness-notes/verdicts.json` (widget, verdict, comment, timestamp, screenshot path); the latest per
-  widget is its state; F ("Declined only") walks just the widgets declined and not approved since. Slider, Switch
+  widget is its state; F ("Not approved only") walks just the widgets whose latest verdict is declined or pending. Slider, Switch
   and Glass are seeded as approved ([review.rs](../examples/widget-harness/src/review.rs)).
 - **Numbers are fields.** Each elastic widget's sizes and feel are plain structs (`ElasticMetrics` / `ElasticTuning`,
   `SwitchMetrics` / `SwitchTuning`) derived from a base (`ElasticBase`, `SwitchBase`); the theme carries them

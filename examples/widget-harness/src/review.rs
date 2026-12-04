@@ -30,10 +30,21 @@ pub struct Entry {
 /// Widgets the owner passed before the review page existed; seeded into the log once.
 const PASSED: [&str; 3] = ["slider", "switch", "glass"];
 
-/// The review's state: verdicts by widget (lower-cased name) and the comment being written.
+/// The review's state: verdicts by widget (lower-cased name), which widgets the walk shows, and the comment being
+/// written.
 pub struct Review {
     pub verdicts: HashMap<String, Verdict>,
+    pub filter: Filter,
     pub comment: Comment,
+}
+
+/// Which widgets the walk shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    /// Every widget.
+    All,
+    /// Widgets whose latest verdict is not approved: declined, or reopened as pending after a fix or a change (F).
+    Open,
 }
 
 /// The comment box: shown, or being typed into.
@@ -95,6 +106,7 @@ impl Review {
         let verdicts = entries.into_iter().map(|e| (e.widget, e.verdict)).collect();
         Self {
             verdicts,
+            filter: Filter::All,
             comment: Comment::Idle(String::new()),
         }
     }
@@ -105,6 +117,14 @@ impl Review {
             .get(widget)
             .copied()
             .unwrap_or(Verdict::Pending)
+    }
+
+    /// Whether the walk shows `widget` under the filter.
+    pub fn shows(&self, widget: &str) -> bool {
+        match self.filter {
+            Filter::All => true,
+            Filter::Open => self.of(widget) != Verdict::Approved,
+        }
     }
 
     /// Appends `entry` to the log and makes it the widget's state; clears the comment.
