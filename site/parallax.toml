@@ -1,0 +1,11 @@
+[app]
+name = "Parallax"
+id = "io.github.xuckless.parallax.site"
+icon = "../assets/brand/parallax-app-icon.svg"
+
+[web]
+title = "Parallax: one GPUI app, every platform"
+background = "#000000"
+index = "web/index.html"
+# Served next to index.html: the presets page, the social card and the home-screen icon.
+assets = ["web/presets.html", "web/og.png", "web/apple-touch-icon.png"]

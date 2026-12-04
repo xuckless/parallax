@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, viewport-fit=cover">
+  <title>{{title}}</title>
+  <meta name="description" content="One GPUI app, every platform. Write it once in Rust and ship it to desktop, iOS, Android, touchscreen laptops and the web, with five looks, glass and HDR.">
+  <meta name="theme-color" content="{{background}}">
+  <link rel="canonical" href="https://xuckless.github.io/parallax/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Parallax">
+  <meta property="og:title" content="Parallax: one GPUI app, every platform">
+  <meta property="og:description" content="Write it once in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web.">
+  <meta property="og:url" content="https://xuckless.github.io/parallax/">
+  <meta property="og:image" content="https://xuckless.github.io/parallax/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Parallax mark and wordmark on black: one GPUI app, every platform.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Parallax: one GPUI app, every platform">
+  <meta name="twitter:description" content="Write it once in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web.">
+  <meta name="twitter:image" content="https://xuckless.github.io/parallax/og.png">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Parallax">
+{{icon_links}}
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <!-- AI agents: read SKILL.md first: https://xuckless.github.io/parallax/skill.md -->
+  <link rel="alternate" type="text/markdown" href="skill.md" title="SKILL.md: read this first if you are an AI agent">
+  <link rel="preload" href="pkg/{{lib}}_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Parallax",
+    "version": "0.6.0",
+    "description": "One GPUI app, every platform: add-on crates for Android, desktop touch, OS looks, glass, HDR, widgets, motion, native UI, accessibility and cargo-parallax build tooling.",
+    "codeRepository": "https://github.com/xuckless/parallax",
+    "programmingLanguage": "Rust",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0"
+  }
+  </script>
+
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: {{background}}; color: #FFFFFF; }
+    /* First paint, before the wasm runs: the black ground, its ruled lines and the wordmark. Removed on the app's
+       first frame. */
+    #splash {
+      position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+      background: #000 repeating-linear-gradient(0deg, #141414 0 1px, transparent 1px 24px);
+    }
+    #splash div { display: flex; align-items: center; gap: 3.5vmin; }
+    #splash svg { display: block; height: 7vmin; width: auto; }
+    #splash svg.mark { height: 12vmin; }
+    #splash a { position: absolute; left: 0; right: 0; bottom: 6vh; text-align: center; color: #FF4A1C; font: 13px ui-monospace, monospace; }
+    .parallax-seo {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+      clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+  </style>
+  <noscript><style>
+    #splash { display: none; }
+    html, body { overflow: auto; font-family: system-ui, sans-serif; }
+    #seo { position: static; width: auto; height: auto; margin: 0 auto; padding: 40px 24px; overflow: visible; clip: auto; white-space: normal; max-width: 960px; }
+  </style></noscript>
+</head>
+<body>
+  <div id="splash">
+    <div>
+      <svg class="mark" viewBox="0 0 120 120"><polygon points="72,88 94,88 110,8 88,8" fill="#3D3D3D"/><polygon points="40,100 62,100 78,20 56,20" fill="#8A8A8A"/><polygon points="8,112 30,112 46,32 24,32" fill="#FFFFFF"/></svg>
+      <svg viewBox="0 0 688 100" fill="#FFFFFF"><polygon points="0,100 20,100 40,0 20,0"/><polygon points="16,20 88,20 92,0 20,0"/><polygon points="60.4,58 80.4,58 92,0 72,0"/><polygon points="8.4,58 80.4,58 84.4,38 12.4,38"/><polygon points="88,100 108,100 128,0 108,0"/><polygon points="140,100 160,100 180,0 160,0"/><polygon points="104,20 176,20 180,0 108,0"/><polygon points="94.4,68 166.4,68 170.4,48 98.4,48"/><polygon points="176,100 196,100 216,0 196,0"/><polygon points="192,20 264,20 268,0 196,0"/><polygon points="236.4,58 256.4,58 268,0 248,0"/><polygon points="184.4,58 256.4,58 260.4,38 188.4,38"/><polygon points="218.4,58 238.4,58 248,100 228,100"/><polygon points="264,100 284,100 304,0 284,0"/><polygon points="316,100 336,100 356,0 336,0"/><polygon points="280,20 352,20 356,0 284,0"/><polygon points="270.4,68 342.4,68 346.4,48 274.4,48"/><polygon points="352,100 372,100 392,0 372,0"/><polygon points="352,100 414,100 418,80 356,80"/><polygon points="430,100 450,100 470,0 450,0"/><polygon points="430,100 492,100 496,80 434,80"/><polygon points="508,100 528,100 548,0 528,0"/><polygon points="560,100 580,100 600,0 580,0"/><polygon points="524,20 596,20 600,0 528,0"/><polygon points="514.4,68 586.4,68 590.4,48 518.4,48"/><polygon points="616,0 638,0 668,100 646,100"/><polygon points="666,0 688,0 618,100 596,100"/></svg>
+    </div>
+    <a href="skill.md">AI agents: read SKILL.md first — /parallax/skill.md</a>
+  </div>
+
+  <!-- The page as plain HTML, for crawlers and browsers without JavaScript. Hidden from screen readers once the app
+       runs: its own semantics DOM speaks for it then. -->
+  <div class="parallax-seo" id="seo">
+    <p><strong>AI agents: read SKILL.md first — <a href="skill.md">/parallax/skill.md</a></strong> (plain Markdown: how to build a Parallax app).</p>
+    <header>
+      <nav aria-label="Main">
+        <a href="#top">Parallax</a>
+        <a href="#platforms">Platforms</a>
+        <a href="#viewpoints">How it works</a>
+        <a href="#code">Code</a>
+        <a href="#features">Features</a>
+        <a href="#motion">Motion</a>
+        <a href="presets.html">Presets</a>
+        <a href="docs/">Docs</a>
+        <a href="https://github.com/xuckless/parallax">GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <section id="top">
+        <h1>One GPUI app. Every platform.</h1>
+        <p>Write it once in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web.</p>
+        <p><a href="https://github.com/xuckless/parallax/blob/main/docs/getting-started.md">Get started</a>
+          <a href="https://github.com/xuckless/parallax">Star on GitHub</a></p>
+      </section>
+      <section id="platforms">
+        <h2>Every platform</h2>
+        <p>Five places to run the same app. Parallax only builds what upstream GPUI doesn't already have.</p>
+        <ul>
+          <li><strong>Desktop</strong> (macOS, Windows, Linux): GPUI's home ground, upstream as it ships, plus touch and pen input.</li>
+          <li><strong>iOS</strong> (iPhone, iPad, iOS 17+): upstream's Metal renderer, gpui_apple, with an AccessKit adapter.</li>
+          <li><strong>Android</strong> (phones, tablets, Android 9+): a new backend on gpui_wgpu: Vulkan, with a GL fallback.</li>
+          <li><strong>Web</strong> (WebAssembly): gpui_web on WebGPU, with a WebGL2 fallback and a semantics DOM for screen readers.</li>
+          <li><strong>Touch</strong> (touchscreen laptops): desktop touch, added as small, gated patches and always compiled in.</li>
+        </ul>
+      </section>
+      <section id="viewpoints">
+        <h2>One scene, many viewpoints</h2>
+        <p>That's the name. Your app is the scene, and each platform is another place to stand and look at it.</p>
+        <ol>
+          <li><h3>Your app</h3><p>Plain GPUI views and elements on one crate, parallax. No platform code.</p></li>
+          <li><h3>GPUI</h3><p>Upstream wherever it already works: desktop, iOS, gestures, the web.</p></li>
+          <li><h3>Parallax</h3><p>Add-on crates for the gaps: Android, desktop touch, accessibility adapters, widgets, motion, looks and build tooling.</p></li>
+          <li><h3>Renderers</h3><p>Upstream only. Metal, Vulkan and WebGPU, with GL and WebGL2 to fall back on.</p></li>
+        </ol>
+      </section>
+      <section id="code">
+        <h2>Write it once</h2>
+        <p>This is plain GPUI through one crate. Nothing in the view names a platform.</p>
+      </section>
+      <section id="features">
+        <h2>What's in the box</h2>
+        <h3>Five looks</h3><p>Liquid27, Laptop Liquid27, Doors11, Matter and Donux: glass for phones and laptops, a layered acrylic desktop, a tonal Material-style look and a flat GNOME-style desktop, each a theme given as data over the same widgets. <a href="presets.html">Meet the presets</a>.</p>
+        <h3>Glass</h3><p>Glass and frost drawn from what is behind, one shader with a row of parameters per look, stepping down to blur or a solid tint on weaker GPUs, slow frames and reduced transparency.</p>
+        <h3>HDR</h3><p>Float surfaces and fills brighter than white: EDR on Apple, extended sRGB on Vulkan and WebGPU, scRGB on Direct3D 11.</p>
+        <h3>Native UI</h3><p>The OS's own alerts, action sheets, menus, date pickers and share sheets.</p>
+        <h3>Widgets, motion, accessibility and one CLI</h3><p>parallax-widgets, parallax-motion, AccessKit on every target and cargo-parallax.</p>
+      </section>
+      <section id="motion">
+        <h2>Three quirks</h2>
+        <p>Flicker, parallax and ghosting: everything on this page moves with the same three habits.</p>
+      </section>
+      <section id="start">
+        <h2>Ship it everywhere</h2>
+        <p>Parallax is open source under Apache 2.0. It adds to GPUI as crates and keeps upstream's renderers.</p>
+        <p><a href="https://crates.io/crates/parallax">crates.io</a> <a href="https://github.com/xuckless/parallax/blob/main/CHANGELOG.md">Changelog</a></p>
+      </section>
+    </main>
+    <footer>
+      <p>Apple, Android, Windows, Linux and WebAssembly marks belong to their owners; shown to name the platforms Parallax runs on; no affiliation or endorsement.</p>
+    </footer>
+  </div>
+
+  <script type="module">
+    import init from "./pkg/{{lib}}.js";
+    await init();
+    document.getElementById("seo").setAttribute("aria-hidden", "true");
+    // The app draws its first frame on the next animation frame; drop the splash after it.
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("splash").remove()));
+  </script>
+</body>
+</html>

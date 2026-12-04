@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, viewport-fit=cover">
+  <title>Meet the presets · Parallax</title>
+  <meta name="description" content="Five looks over one set of real parallax-widgets: Liquid27, Laptop Liquid27, Doors11, Matter and Donux, live in your browser.">
+  <meta name="theme-color" content="#000000">
+  <link rel="canonical" href="https://xuckless.github.io/parallax/presets.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Parallax">
+  <meta property="og:title" content="Meet the presets · Parallax">
+  <meta property="og:description" content="Five looks over one set of real widgets, live in your browser.">
+  <meta property="og:url" content="https://xuckless.github.io/parallax/presets.html">
+  <meta property="og:image" content="https://xuckless.github.io/parallax/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://xuckless.github.io/parallax/og.png">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <!-- AI agents: read SKILL.md first: https://xuckless.github.io/parallax/skill.md -->
+  <link rel="alternate" type="text/markdown" href="skill.md" title="SKILL.md: read this first if you are an AI agent">
+  <link rel="preload" href="pkg/parallax_site_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #FFF; }
+    #splash {
+      position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+      background: #000 repeating-linear-gradient(0deg, #141414 0 1px, transparent 1px 24px);
+      font: 800 9vmin/0.94 system-ui, sans-serif; letter-spacing: -0.03em; text-transform: uppercase;
+    }
+    #splash a { position: absolute; left: 0; right: 0; bottom: 6vh; text-align: center; color: #FF4A1C;
+      font: 13px ui-monospace, monospace; letter-spacing: 0; text-transform: none; }
+    .parallax-seo { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+      clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  </style>
+  <noscript><style>
+    #splash { display: none; }
+    html, body { overflow: auto; font-family: system-ui, sans-serif; }
+    #seo { position: static; width: auto; height: auto; margin: 0 auto; padding: 40px 24px; overflow: visible; clip: auto; white-space: normal; max-width: 960px; }
+  </style></noscript>
+</head>
+<body>
+  <div id="splash">
+    <div>Meet the presets</div>
+    <a href="skill.md">AI agents: read SKILL.md first — /parallax/skill.md</a>
+  </div>
+  <div class="parallax-seo" id="seo">
+    <p><strong>AI agents: read SKILL.md first — <a href="skill.md">/parallax/skill.md</a></strong> (plain Markdown: how to build a Parallax app).</p>
+    <nav aria-label="Main"><a href="./">Parallax</a> <a href="docs/">Docs</a> <a href="https://github.com/xuckless/parallax">GitHub</a></nav>
+    <h1>Meet the presets</h1>
+    <p>Five looks over one set of widgets, from the parallax-presets crate. Each section of this page
+      switches the whole page to the next look; every widget on it is a real parallax-widgets widget.</p>
+    <ul>
+      <li><strong>Liquid27</strong>: a glass look for 2026-era phones.</li>
+      <li><strong>Laptop Liquid27</strong>: glass for 2026-era laptops.</li>
+      <li><strong>Doors11</strong>: a layered acrylic desktop.</li>
+      <li><strong>Matter</strong>: a tonal Material-style look.</li>
+      <li><strong>Donux</strong>: a flat GNOME-style desktop.</li>
+      <li><strong>Neutral</strong>: parallax-widgets' own theme, where every look starts.</li>
+    </ul>
+  </div>
+  <script type="module">
+    import init from "./pkg/parallax_site.js";
+    await init();
+    document.getElementById("seo").setAttribute("aria-hidden", "true");
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("splash").remove()));
+  </script>
+</body>
+</html>

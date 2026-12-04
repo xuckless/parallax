@@ -1,0 +1,74 @@
+# The website (site/, docs/site.md): the homepage and "Meet the presets", built with Parallax itself as a release
+# web app from a clean checkout and published to GitHub Pages. Deploys from main only (the github-pages
+# environment allows the default branch); run it by hand from the Actions tab after a merge that did not touch site/.
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "assets/brand/**"
+      - "plugins/presets/**"
+      - "crates/**"
+      - "patches/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The site's wasm only: one codegen unit, fat LTO and size-first optimisation shrink it (wasm-opt then runs -O).
+      # Set here, not in the workspace profile, so no other build changes.
+      CARGO_PROFILE_RELEASE_LTO: "fat"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "s"
+      CARGO_PROFILE_RELEASE_PANIC: "abort"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # binaryen: wasm-opt, which `--release` runs.
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
+      # The pinned toolchain, build/ from upstream/ + patches/, cargo-parallax from crates/cli (docs/ci-gate5.md).
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: pages
+      # wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (cargo parallax checks it).
+      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
+      - name: Build the site (release)
+        working-directory: site
+        run: |
+          set -o pipefail
+          cargo parallax build web --release 2>&1 | tee build.log
+          if grep "wasm-opt not found" build.log; then exit 1; fi
+      # SKILL.md for AI agents, served at /parallax/skill.md (the pages link it), once the repo has one.
+      - name: Add skill.md
+        run: |
+          out=target/parallax/web/parallax-site
+          if [ -f SKILL.md ]; then cp SKILL.md "$out/skill.md"; fi
+          ls -la "$out" "$out/pkg"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/parallax/web/parallax-site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
