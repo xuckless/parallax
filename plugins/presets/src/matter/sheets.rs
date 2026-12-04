@@ -22,7 +22,8 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     let mut s = ThemeStyles::default();
     let on_surface = color(scheme.on_surface);
     // Disabled containers and outlines: on-surface at 12 %; disabled labels at 38 % (measured E7E1E8 / E3DCE4).
-    let disabled_fill = color(scheme.surface).blend(on_surface.opacity(0.12));
+    let disabled_outline = on_surface.opacity(0.12);
+    let disabled_fill = color(scheme.surface).blend(disabled_outline);
     let disabled_label = on_surface.opacity(0.38);
     let none = parallax::gpui::transparent_black();
     // Shapes: ShapeTokens CornerFull, CornerExtraSmall (4), CornerSmall (8), CornerMedium (12), CornerLarge (16),
@@ -86,7 +87,7 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
                     .text_color(color(scheme.on_secondary_container))
             })
             .part_state(ButtonPart::Surface, State::Disabled, |s| {
-                s.bg(none).border_color(on_surface.opacity(0.12))
+                s.bg(none).border_color(disabled_outline)
             })
         });
     // SwitchTokens: unselected track SurfaceContainerHighest with a 2 Outline border and an Outline handle
@@ -104,7 +105,7 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
             s.border_color(primary).bg(primary)
         })
         .part_state(TogglePart::Indicator, State::Disabled, |s| {
-            s.border_color(on_surface.opacity(0.12)).bg(disabled_fill)
+            s.border_color(disabled_outline).bg(disabled_fill)
         })
         .part(TogglePart::Thumb, |s| s.rounded_full().bg(outline))
         .part_state(TogglePart::Thumb, State::Checked, |s| {
@@ -154,7 +155,7 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
         .part(SliderPart::Track, |s| s.rounded_full().bg(inactive))
         // Disabled: the inactive track on-surface 12 % (measured E3DCE4), the active one 38 %.
         .part_state(SliderPart::Track, State::Disabled, |s| {
-            s.bg(on_surface.opacity(0.12))
+            s.bg(disabled_outline)
         })
         .part_state(SliderPart::Range, State::Disabled, |s| s.bg(disabled_label))
         .part(SliderPart::Range, |s| s.rounded_full())
@@ -183,17 +184,16 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
         .part_state(TextFieldPart::Field, State::Invalid, |s| {
             s.border_color(colors.danger)
         })
-        // Supporting and error text: bodySmall 12, 16 in from the field's edge (measured).
-        .part(TextFieldPart::HelperText, |s| {
-            s.text_size(px(12.)).pl(px(16.))
-        })
-        .part(TextFieldPart::ErrorText, |s| {
-            s.text_size(px(12.)).pl(px(16.))
-        })
         // Disabled: no fill, the outline at on-surface 12 % (measured E3DCE4).
         .part_state(TextFieldPart::Field, State::Disabled, |s| {
-            s.bg(none).border_color(on_surface.opacity(0.12))
+            s.bg(none).border_color(disabled_outline)
         });
+    // Supporting and error text: bodySmall 12, 16 in from the field's edge (measured).
+    for text in [TextFieldPart::HelperText, TextFieldPart::ErrorText] {
+        s.text_field = s
+            .text_field
+            .part(text, |s| s.text_size(px(12.)).pl(px(16.)));
+    }
     // MenuTokens: CornerExtraSmall, SurfaceContainer, no outline; Menu.kt: 8 above and below the items
     // (DropdownMenuVerticalPadding), 112 at least (measured 116.6 for "Send feedback"), items 48 high and 12 a side.
     s.menu = s
@@ -263,25 +263,21 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
         .part(TimeDialPart::Centre, |s| s.bg(primary))
         .part(TimeDialPart::SelectedNumber, |s| {
             s.text_color(color(scheme.on_primary))
-        })
-        .part(TimeDialPart::HourToggle, |s| {
-            s.rounded(px(8.))
-                .text_size(px(57.))
-                .bg(color(scheme.surface_container_highest))
-        })
-        .part(TimeDialPart::MinuteToggle, |s| {
-            s.rounded(px(8.))
-                .text_size(px(57.))
-                .bg(color(scheme.surface_container_highest))
-        })
-        .part_state(TimeDialPart::HourToggle, State::Selected, |s| {
-            s.bg(color(scheme.primary_container))
-                .text_color(color(scheme.on_primary_container))
-        })
-        .part_state(TimeDialPart::MinuteToggle, State::Selected, |s| {
-            s.bg(color(scheme.primary_container))
-                .text_color(color(scheme.on_primary_container))
         });
+    // The hour and minute boxes look the same.
+    for toggle in [TimeDialPart::HourToggle, TimeDialPart::MinuteToggle] {
+        s.time_dial = s
+            .time_dial
+            .part(toggle, |s| {
+                s.rounded(px(8.))
+                    .text_size(px(57.))
+                    .bg(color(scheme.surface_container_highest))
+            })
+            .part_state(toggle, State::Selected, |s| {
+                s.bg(color(scheme.primary_container))
+                    .text_color(color(scheme.on_primary_container))
+            });
+    }
     // ButtonGroup items (ToggleButton): 16 a side (ToggleButtonDefaults: ButtonSmallTokens.LeadingSpace, Space200);
     // at rest SurfaceContainer with an OnSurfaceVariant label (measured F3EDF7 / 211F26), selected Primary / OnPrimary
     // (6750A4 / D0BCFF). FloatingToolbar: a SurfaceContainer pill (160 x 64, measured F3EDF7 / 211F26).

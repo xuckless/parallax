@@ -84,7 +84,9 @@ const FONT_FALLBACKS: [&str; 2] = ["Roboto Flex", "sans-serif"];
 /// Expressive button sizes (small 32 = XS, medium 40 = S, large 56 = M), switch, check, slider and navigation sizes.
 fn sizes(t: &mut Theme) {
     // (size, height, padding_x, gap, icon): ButtonXSmall / Small / Medium tokens (ContainerHeight 32 / 40 / 56,
-    // Leading/TrailingSpace Space150 / 200 / 300 = 12 / 16 / 24, IconLabelSpace 4 / 8 / 8, IconSize 20 / 20 / 24).
+    // Leading/TrailingSpace Space150 / 200 / 300 = 12 / 16 / 24, IconLabelSpace 4 / 8 / 8). Icons 18 for small and
+    // medium (ButtonDefaults.IconSize, what the default `Button` draws; ButtonSmallTokens says 20), 24 for large
+    // (ButtonMediumTokens.IconSize).
     // Medium's padding is measured: Compose's default `Button` (ButtonDefaults.ContentPadding) is 24 a side (a 97 dp
     // "Primary"); Small's is the chips' 16 (AssistChip 72 dp for "Assist", the label 40).
     let rows = [
@@ -135,6 +137,9 @@ fn sizes(t: &mut Theme) {
     nav.item_indicator_height = px(32.);
     nav.badge_size = px(16.);
     nav.tab_height = px(48.);
+    nav.tab_indicator_thickness = px(3.);
+    nav.segmented_height = px(40.);
+    nav.segmented_inset = px(0.);
     // Measured: `ListItem` rows are 56 / 72 / 104 high for one, two and three lines (16 a side, 16 to the leading
     // icon). Compose centres the text in a minimum per line count; with one minimum, 11 above and below gives all three
     // within 1 over our text column.
@@ -145,9 +150,6 @@ fn sizes(t: &mut Theme) {
     // CircularProgressIndicatorTokens Size 40, ActiveThickness 4 (measured 40 x 40).
     t.feedback.spinner.size = px(40.);
     t.feedback.spinner.stroke = px(4.);
-    nav.tab_indicator_thickness = px(3.);
-    nav.segmented_height = px(40.);
-    nav.segmented_inset = px(0.);
 }
 
 /// Solid surfaces by role (M3 draws no glass): menus and popovers on surface container, sheets one step lower,
