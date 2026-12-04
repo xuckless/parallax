@@ -20,6 +20,8 @@ FOREIGN = ("upstream/", "third_party/accesskit/upstream/", "crates/cli/templates
 # docs/*.md longer than this fails (AGENTS.md: aim under 80, split before it grows past). The index is exempt.
 LEAN_LINES = 80
 LEAN_EXEMPT = {"docs/README.md"}
+# The footer docs-stamp.sh adds (a blank line, a rule, two lines) is not content.
+FOOTER_LINES = 4
 # guide/*.md (the user guide): lines outside ```rust demo=<id>``` blocks, which are code the docs site runs.
 GUIDE_LEAN_LINES = 70
 
@@ -101,7 +103,8 @@ def check(tracked):
             continue
         if (ROOT / path).resolve() not in listed:
             problems.append(f"{path}: not listed in docs/README.md")
-        lines = len((ROOT / path).read_text(encoding="utf-8").splitlines())
+        text = (ROOT / path).read_text(encoding="utf-8")
+        lines = len(text.splitlines()) - (FOOTER_LINES if "\n*Last updated: " in text else 0)
         if lines > LEAN_LINES:
             problems.append(f"{path}: {lines} lines, over {LEAN_LINES}: split it (AGENTS.md, Docs)")
     for path in markdown:
