@@ -13,6 +13,7 @@ use super::super::keys::Chord;
 use super::super::{CursorBlink, TextFieldPart};
 use super::{Step, TextField, TextFieldEvent, field, open, run};
 use crate::ActiveTheme as _;
+use crate::part_tokens::LabelPlacement;
 use crate::state_style::State;
 
 /// The field's own state after `steps`, read through `read`.
@@ -416,6 +417,53 @@ fn styles_and_motion_take_effect(cx: &mut TestAppContext) {
     assert_eq!(looks.caret_width, px(5.), "caret part width");
     assert_eq!(looks.selection, red, "selection part while focused");
     assert_eq!(policy, CursorBlink::Steady, "motion override");
+}
+
+/// A field's motions come to rest: rendering it again does not restart them, so an idle window asks for no frames.
+#[gpui::test]
+fn motions_rest_when_nothing_changes(cx: &mut TestAppContext) {
+    type Build = fn(TextField) -> TextField;
+    // (name, builder, a theme with a floating label, the text typed in)
+    let rows: [(&str, Build, bool, &str); 4] = [
+        ("plain", |field| field, false, ""),
+        ("invalid", |field| field.invalid("Required"), false, ""),
+        ("floating label", |field| field.label("Name"), true, ""),
+        (
+            "floating label, floated",
+            |field| field.label("Name"),
+            true,
+            "Ada",
+        ),
+    ];
+    for (row, build, floating, text) in rows {
+        let (form, cx) = open(cx, build);
+        if floating {
+            cx.update(|window, cx| {
+                let mut theme = cx.theme().clone();
+                theme.parts.field.label = LabelPlacement::Floating { notch: false };
+                theme.set(cx);
+                window.draw(cx).clear(cx);
+            });
+        }
+        let field = field(&form, cx);
+        if !text.is_empty() {
+            cx.update(|window, cx| field.update(cx, |f, cx| f.set_text(text, window, cx)));
+        }
+        // Every turn longer than the longest of the field's motions, with the field rendered again in each.
+        for _ in 0..4 {
+            cx.executor().advance_clock(Duration::from_secs(1));
+            field.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+        let moving = field.read_with(cx, |field, _| {
+            (
+                field.outline.motion.is_animating(),
+                field.error_opacity.motion.is_animating(),
+                field.floated.motion.is_animating(),
+            )
+        });
+        assert_eq!(moving, (false, false, false), "{row}");
+    }
 }
 
 /// The theme sheet (docs/widgets-styling.md): a row in `theme.styles.text_field` takes effect, and the app's own row

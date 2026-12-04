@@ -22,6 +22,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `SpinnerLook::Morph`, Material 3 Expressive's loading indicator (ported from androidx): a shape
   morphing through seven rounded polygons as it turns, or with a value a circle morphing into a soft burst; and
   `Spinner::contained` with `SpinnerPart::Container`, a round container behind any look (`ContainedLoadingIndicator`).
+- `parallax-3d`, a new plugin: `Viewport3d` shows what a wgpu `Renderer` draws (`init`, `resize`, `render`), in a
+  native-view surface of its own on Wayland, Windows, macOS, iOS, Android and the web, in step with GPUI's frames;
+  `LitCube`, a lit turning cube ported from wgpu's examples. Nothing GPUI draws blends over the 3D
+  ([plugin-3d.md](docs/plugin-3d.md)).
+- `parallax::android::gpu_backends()`: the device's GPU backends in order (GL first on emulators), for an app's own
+  wgpu renderer beside GPUI's.
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
 - `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and
@@ -94,6 +100,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `scripts/presets-checks.sh`: a crop one app draws empty fails as a row instead of crashing shot-diff.
 - `parallax-widgets`: a `Slider` whose look cuts the track with a gap (`parts.track.gap`) now paints the track pieces
   with the `SliderPart::Track` style's fill, as an uncut track does.
+- `TextField` retargeted its outline and error motions on every render, so they never came to rest and a window
+  showing a field drew frames forever while idle. It now retargets them only when the target changes.
 - `parallax-widgets`: a `Switch` thumb wider than the track's inside height stays inside the track.
 - `examples/native-view`: no abort on macOS at launch or on a press over the native view.
 

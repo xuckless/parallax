@@ -1,0 +1,30 @@
+[package]
+name = "parallax-3d-example"
+description = "parallax-3d's example: the built-in lit cube in a Viewport3d, a GPUI div over its corner, and a once-a-second frame line (docs/plugin-3d.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+# Examples are never published.
+publish = false
+
+[lints]
+workspace = true
+
+# cdylib: the Android .so (android_main!) and the web .wasm. rlib: for the desktop and iOS bin in main.rs.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log = "0.4"
+parallax = { path = "../../../crates/parallax" }
+parallax-3d = { path = ".." }
+# The animation's clock, which works in the browser too.
+web-time = "1.1"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2.120"
+web-sys = { version = "0.3", features = ["Location", "Window"] }
+
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
+env_logger = "0.11"

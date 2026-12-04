@@ -9,7 +9,7 @@ These pages are short on purpose: mostly code, one line each. Start at [Install]
 |---|---|---|
 | [Install and first app](install.md) | [Widgets](widgets.md) | [Theming](theming.md) |
 | [The facade and its tiers](facade.md) | [Motion](motion.md) | [Looks](looks.md) |
-| [Platforms](platforms.md) | [Native UI](native-ui.md) | [Glass](glass.md), [HDR](hdr.md) |
+| [Platforms](platforms.md) | [Native UI](native-ui.md), [3D](3d.md) | [Glass](glass.md), [HDR](hdr.md) |
 | [Accessibility](accessibility.md) | [API stability](stability.md) | [Brand](brand.md) |
 | [Internals](internals.md) | | |
 

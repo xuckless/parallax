@@ -604,8 +604,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
+      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
       # Playwright 1.56 knows no Ubuntu 26.04 (ubuntu-latest): it takes its 24.04 Firefox build and that build's
       # system packages, which 26.04 still has.
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
@@ -939,8 +940,9 @@ jobs:
     # About 20 minutes (run 47233302935): a 3-minute release build, then 195 rows at about 3.8 s each.
     timeout-minutes: 45
     env: &essentials-web-env
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
+      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
       # As gate5-web: Playwright 1.56's 24.04 Firefox build on ubuntu-latest.
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
@@ -1307,8 +1309,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
+      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v7.0.1
@@ -1376,6 +1379,87 @@ jobs:
         with:
           name: native-ui-android
           path: target/widgets-checks/
+
+  # parallax-3d's runtime checks (docs/plugin-3d.md): scripts/3d-checks.sh draws the example's lit cube through a
+  # native view and checks the 3D's size, gap, motion, pacing and resize from screenshots: on Wayland in a headless
+  # GNOME Shell (lavapipe), on the web in Chromium on WebGL2 and WebGPU. Tier plugin:3d; a core or essentials change
+  # reaches them through the cascade.
+  parallax-3d-linux:
+    name: parallax-3d linux
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-linux')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y $LINUX_PACKAGES mesa-vulkan-drivers fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends gnome-shell dbus-user-session fuse3
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: parallax-3d-linux
+      - run: scripts/3d-checks.sh wayland
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: parallax-3d-linux
+          path: target/3d-checks/
+
+  parallax-3d-web:
+    name: parallax-3d web
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-web')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/gate5-setup
+        with:
+          cache-key: parallax-3d-web
+      - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
+      - run: CHROMIUM=google-chrome scripts/3d-checks.sh web
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: parallax-3d-web
+          path: |
+            target/3d-checks/
+            !target/3d-checks/*/profile/
+
+  # parallax-3d's per-OS hosts compiled where no runtime check runs them (docs/plugin-3d-checks.md): the Windows host
+  # (DirectComposition, DX12) by clippy for x86_64-pc-windows-msvc from Linux, llvm-rc for GPUI's resource script; the
+  # macOS and iOS hosts by clippy on a Mac.
+  parallax-3d-windows-build:
+    name: parallax-3d windows build
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-windows-build')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: parallax-3d-windows-build
+      - run: sudo apt-get update && sudo apt-get install -y llvm
+      - run: scripts/apply-patches.sh
+      - run: cargo clippy -p parallax-3d -p parallax-3d-example --target x86_64-pc-windows-msvc -- -D warnings
+
+  parallax-3d-apple-build:
+    name: parallax-3d apple build
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-apple-build')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: parallax-3d-apple-build
+      - run: scripts/apply-patches.sh
+      - run: |
+          cargo clippy -p parallax-3d -p parallax-3d-example -- -D warnings
+          cargo clippy -p parallax-3d -p parallax-3d-example --target aarch64-apple-ios -- -D warnings
 
   # Each plugin crate's own checks (docs/ci-tiers.md#plugins), one matrix row per plugin the change reaches: clippy and
   # tests on the host, clippy for Android, a wasm check, then the plugin's own `ci.sh` (native checks, semver) when it
@@ -1484,7 +1568,7 @@ jobs:
   tier-plugins:
     name: tier plugins
     if: always()
-    needs: [changes, plugin, native-ui-linux, native-ui-windows, native-ui-macos, native-ui-ios, native-ui-web, native-ui-android]
+    needs: [changes, plugin, native-ui-linux, native-ui-windows, native-ui-macos, native-ui-ios, native-ui-web, native-ui-android, parallax-3d-linux, parallax-3d-web, parallax-3d-windows-build, parallax-3d-apple-build]
     runs-on: ubuntu-latest
     steps:
       - *verdict
