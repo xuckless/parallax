@@ -1,7 +1,7 @@
 //! Flutter's dial maths as rows (time_picker_test.dart's taps and drags, its increment and decrement cases), the
 //! keys, the dial driven by clicks, a drag, keys and its toggles, its nodes, and the styling contract's rows.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
     AppContext as _, Modifiers, MouseButton, TestAppContext, VisualTestContext,
@@ -9,7 +9,7 @@ use gpui::{
     point, size,
 };
 use jiff::civil::time;
-use parallax_motion::Curve as _;
+use parallax_motion::{Curve as _, Curves, Timing};
 
 use super::*;
 use crate::test_support::{init_with_theme, redraw_with_sheet};
@@ -483,27 +483,35 @@ fn the_hand_turns_the_short_way() {
     }
 }
 
-/// The hand turns on Flutter's `_kDialAnimateDuration` and `standardEasing` whatever the theme. (name, theme)
+/// The hand turns on the theme's `dial`: by default Flutter's `_kDialAnimateDuration` on `standardEasing`.
+/// (name, theme, duration, curve at half way)
 #[test]
-fn the_hand_turns_on_flutters_duration() {
+fn the_hand_turns_on_the_themes_dial() {
+    let slow = Timing::new(Duration::from_secs(2), Curves::LINEAR);
     let rows = [
-        ("the neutral theme", crate::MotionTokens::neutral()),
-        ("a theme with a slow toggle", {
-            let mut motion = crate::MotionTokens::neutral();
-            motion.toggle = Timing::new(Duration::from_secs(2), Curves::LINEAR).into();
-            motion
-        }),
+        (
+            "the neutral theme: Flutter's",
+            crate::MotionTokens::neutral(),
+            Duration::from_millis(200),
+            Curves::FAST_OUT_SLOW_IN.transform(0.5),
+        ),
+        (
+            "a theme's own dial",
+            {
+                let mut motion = crate::MotionTokens::neutral();
+                motion.dial = slow.clone().into();
+                motion
+            },
+            Duration::from_secs(2),
+            0.5,
+        ),
     ];
-    for (name, theme) in rows {
+    for (name, theme, duration, half) in rows {
         let turn = match TimeDialMotion::from_theme(&theme).hand {
             Transition::Timing(timing) => Some((timing.duration, timing.curve.transform(0.5))),
             Transition::Spring(_) => None,
         };
-        let flutter = (
-            Duration::from_millis(200),
-            Curves::FAST_OUT_SLOW_IN.transform(0.5),
-        );
-        assert_eq!(turn, Some(flutter), "{name}");
+        assert_eq!(turn, Some((duration, half)), "{name}");
     }
 }
 

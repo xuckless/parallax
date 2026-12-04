@@ -20,7 +20,7 @@
 //! A Material 3 time picker dial: the hour and minute toggles, AM/PM and the clock face, picked by tap, drag or keys.
 //! See docs/widgets-time-dial.md.
 
-use std::{f64::consts::PI, rc::Rc, time::Duration};
+use std::{f64::consts::PI, rc::Rc};
 
 use gpui::{
     AccessibleAction, App, Context, ElementId, Entity, EventEmitter, FocusHandle,
@@ -30,7 +30,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 use jiff::civil::Time;
-use parallax_motion::{Curves, Motion, Timing, Transition};
+use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, LayoutDirection, MotionTokens,
@@ -138,9 +138,6 @@ pub enum TimeDialPart {
     Centre,
 }
 
-/// `_kDialAnimateDuration`: the hand's turn (time_picker.dart @ 3.50.1).
-const DIAL_ANIMATE_DURATION: Duration = Duration::from_millis(200);
-
 /// The transitions a time dial runs. Change them with [`TimeDial::motion`].
 #[derive(Clone)]
 #[non_exhaustive]
@@ -150,12 +147,10 @@ pub struct TimeDialMotion {
 }
 
 impl TimeDialMotion {
-    /// Flutter's turn whatever the theme: `_Dial` drives the hand over `_kDialAnimateDuration` (200 ms) on
-    /// `standardEasing` (`Curves.fastOutSlowIn`, material/curves.dart), flutter/flutter
-    /// packages/flutter/lib/src/material/time_picker.dart @ 3.50.1. The theme's reduce motion still applies.
-    pub fn from_theme(_motion: &MotionTokens) -> Self {
+    /// The theme's: the hand turns on `motion.dial` (Flutter's 200 ms `standardEasing` unless a look changes it).
+    pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            hand: Timing::new(DIAL_ANIMATE_DURATION, Curves::FAST_OUT_SLOW_IN).into(),
+            hand: motion.dial.clone(),
         }
     }
 
