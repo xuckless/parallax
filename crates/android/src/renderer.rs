@@ -3,7 +3,7 @@
 
 use std::{ffi::CStr, ptr::NonNull, time::Instant};
 
-use gpui::{DevicePixels, Size, size};
+use gpui::{DevicePixels, DynamicRange, Size, size};
 use gpui_wgpu::{GpuContext, WgpuContext, WgpuRenderer, WgpuSurfaceConfig, wgpu};
 use raw_window_handle as rwh;
 
@@ -104,11 +104,16 @@ impl From<Backend> for wgpu::Backends {
     }
 }
 
-pub(crate) fn surface_config(size: Size<DevicePixels>) -> WgpuSurfaceConfig {
+/// The surface config of a window of `dynamic_range` (docs/hdr.md: a float Vulkan surface for `High` where offered).
+pub(crate) fn surface_config(
+    size: Size<DevicePixels>,
+    dynamic_range: DynamicRange,
+) -> WgpuSurfaceConfig {
     WgpuSurfaceConfig {
         size,
         transparent: false,
         preferred_present_mode: None,
+        dynamic_range,
     }
 }
 
@@ -173,7 +178,13 @@ fn seed(
                 };
                 // SAFETY: `window` outlives this probe surface, dropped on return; the renderer makes its own.
                 let surface = unsafe { instance.create_surface_unsafe(target)? };
-                WgpuContext::new(instance, &surface, &surface_config(size), None)
+                // The probe only asks whether the backend drives the surface; the renderer picks its own format.
+                WgpuContext::new(
+                    instance,
+                    &surface,
+                    &surface_config(size, DynamicRange::Standard),
+                    None,
+                )
             };
             attempt()
                 .inspect_err(|error| {
@@ -192,11 +203,17 @@ pub(crate) fn create(
     device: Device,
     window: &NativeWindow,
     size: Size<DevicePixels>,
+    dynamic_range: DynamicRange,
 ) -> Result<WgpuRenderer, Error> {
     let started = Instant::now();
     seed(gpu, device.backends(), SeedPolicy::AdoptLive, window, size)?;
-    let renderer = WgpuRenderer::new(gpu.clone(), window, surface_config(size), None)
-        .map_err(|error| Error::Renderer(format!("{error:#}")))?;
+    let renderer = WgpuRenderer::new(
+        gpu.clone(),
+        window,
+        surface_config(size, dynamic_range),
+        None,
+    )
+    .map_err(|error| Error::Renderer(format!("{error:#}")))?;
     log::info!(
         "parallax: renderer created on the main thread in {:?}: {:?}, {:?}",
         started.elapsed(),

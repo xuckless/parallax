@@ -35,6 +35,12 @@ mod fonts;
 mod gpui_window;
 #[cfg(any(target_os = "android", test))]
 mod haptics;
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, reason = "the window, which reads it, is Android only")
+)]
+mod hdr;
 #[cfg(target_os = "android")]
 mod host;
 #[cfg(target_os = "android")]
