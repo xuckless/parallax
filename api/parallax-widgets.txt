@@ -502,6 +502,41 @@ pub fn parallax_widgets::banner::BannerMotion::hide(self, impl core::convert::In
 pub fn parallax_widgets::banner::BannerMotion::show(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::banner::BannerMotion
 pub fn parallax_widgets::banner::BannerMotion::clone(&self) -> Self
+pub mod parallax_widgets::bottom_app_bar
+#[non_exhaustive] pub enum parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub parallax_widgets::bottom_app_bar::BottomAppBarPart::Actions
+pub parallax_widgets::bottom_app_bar::BottomAppBarPart::Fab
+pub parallax_widgets::bottom_app_bar::BottomAppBarPart::Root
+impl core::clone::Clone for parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub fn parallax_widgets::bottom_app_bar::BottomAppBarPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::bottom_app_bar::BottomAppBarPart
+impl core::cmp::PartialEq for parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub fn parallax_widgets::bottom_app_bar::BottomAppBarPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub fn parallax_widgets::bottom_app_bar::BottomAppBarPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::bottom_app_bar::BottomAppBarPart
+impl core::marker::StructuralPartialEq for parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub struct parallax_widgets::bottom_app_bar::BottomAppBar
+impl parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::action(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::fab(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::safe_area(self, bool) -> Self
+impl parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::part(self, parallax_widgets::bottom_app_bar::BottomAppBarPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::part_state(self, parallax_widgets::bottom_app_bar::BottomAppBarPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::bottom_app_bar::BottomAppBar
+pub type parallax_widgets::bottom_app_bar::BottomAppBar::Element = gpui::view::ViewElement<parallax_widgets::bottom_app_bar::BottomAppBar>
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::elements::div::InteractiveElement for parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::bottom_app_bar::BottomAppBar
+impl gpui::styled::Styled for parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::style(&mut self) -> &mut gpui::style::StyleRefinement
 pub mod parallax_widgets::button
 #[non_exhaustive] pub enum parallax_widgets::button::ButtonPart
 pub parallax_widgets::button::ButtonPart::Icon
@@ -5596,6 +5631,19 @@ impl core::fmt::Debug for parallax_widgets::banner::BannerPart
 pub fn parallax_widgets::banner::BannerPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::banner::BannerPart
 impl core::marker::StructuralPartialEq for parallax_widgets::banner::BannerPart
+#[non_exhaustive] pub enum parallax_widgets::BottomAppBarPart
+pub parallax_widgets::BottomAppBarPart::Actions
+pub parallax_widgets::BottomAppBarPart::Fab
+pub parallax_widgets::BottomAppBarPart::Root
+impl core::clone::Clone for parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub fn parallax_widgets::bottom_app_bar::BottomAppBarPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::bottom_app_bar::BottomAppBarPart
+impl core::cmp::PartialEq for parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub fn parallax_widgets::bottom_app_bar::BottomAppBarPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::bottom_app_bar::BottomAppBarPart
+pub fn parallax_widgets::bottom_app_bar::BottomAppBarPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::bottom_app_bar::BottomAppBarPart
+impl core::marker::StructuralPartialEq for parallax_widgets::bottom_app_bar::BottomAppBarPart
 #[non_exhaustive] pub enum parallax_widgets::ButtonGroupKind
 pub parallax_widgets::ButtonGroupKind::Connected
 pub parallax_widgets::ButtonGroupKind::Standard
@@ -7417,6 +7465,27 @@ impl core::fmt::Debug for parallax_widgets::stroke::BorderSide
 pub fn parallax_widgets::stroke::BorderSide::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::stroke::BorderSide
 impl core::marker::StructuralPartialEq for parallax_widgets::stroke::BorderSide
+pub struct parallax_widgets::BottomAppBar
+impl parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::action(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::fab(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::safe_area(self, bool) -> Self
+impl parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::part(self, parallax_widgets::bottom_app_bar::BottomAppBarPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::part_state(self, parallax_widgets::bottom_app_bar::BottomAppBarPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::bottom_app_bar::BottomAppBar
+pub type parallax_widgets::bottom_app_bar::BottomAppBar::Element = gpui::view::ViewElement<parallax_widgets::bottom_app_bar::BottomAppBar>
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::elements::div::InteractiveElement for parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::bottom_app_bar::BottomAppBar
+impl gpui::styled::Styled for parallax_widgets::bottom_app_bar::BottomAppBar
+pub fn parallax_widgets::bottom_app_bar::BottomAppBar::style(&mut self) -> &mut gpui::style::StyleRefinement
 pub struct parallax_widgets::Button
 impl parallax_widgets::button::Button
 pub fn parallax_widgets::button::Button::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -9738,6 +9807,7 @@ pub parallax_widgets::ThemeStyles::app_bar: parallax_widgets::state_style::Style
 pub parallax_widgets::ThemeStyles::avatar: parallax_widgets::state_style::StyleSheet<parallax_widgets::avatar::AvatarPart>
 pub parallax_widgets::ThemeStyles::badge: parallax_widgets::state_style::StyleSheet<parallax_widgets::badge::BadgePart>
 pub parallax_widgets::ThemeStyles::banner: parallax_widgets::state_style::StyleSheet<parallax_widgets::banner::BannerPart>
+pub parallax_widgets::ThemeStyles::bottom_app_bar: parallax_widgets::state_style::StyleSheet<parallax_widgets::bottom_app_bar::BottomAppBarPart>
 pub parallax_widgets::ThemeStyles::button: parallax_widgets::VariantSheet<parallax_widgets::button::ButtonVariant, parallax_widgets::button::ButtonPart>
 pub parallax_widgets::ThemeStyles::button_group: parallax_widgets::state_style::StyleSheet<parallax_widgets::button_group::ButtonGroupPart>
 pub parallax_widgets::ThemeStyles::calendar: parallax_widgets::state_style::StyleSheet<parallax_widgets::calendar::CalendarPart>
