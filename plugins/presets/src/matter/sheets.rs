@@ -11,9 +11,10 @@ use super::colors::hsla as color;
 use material_colors::scheme::Scheme;
 use parallax::gpui::{Styled, px};
 use parallax::widgets::{
-    BottomAppBarPart, ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, MenuPart,
-    Presentation, ProgressPart, SegmentedPart, SliderPart, State, StateStyle, TabBarPart, TabsPart,
-    ThemeStyles, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
+    BottomAppBarPart, ButtonPart, ButtonVariant, CardPart, CarouselPart, ColorTokens, DialogPart,
+    MenuPart, Presentation, ProgressPart, SegmentedPart, SliderPart, SplitButtonPart, State,
+    StateStyle, TabBarPart, TabsPart, ThemeStyles, ToastPart, TogglePart, TooltipPart,
+    text_field::TextFieldPart,
 };
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
@@ -283,5 +284,28 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
                 .bg(color(scheme.secondary_container))
                 .shadow(Vec::new())
         });
+    s
+}
+
+/// Over the rows every look derives (derived.rs): the split button's halves 2 apart with 4 inner corners
+/// (SplitButtonDefaults, measured 58.7 + 2 + 49.9, inner radius 3.9) and carousel pages at corner 28
+/// (CarouselDefaults ExtraLarge, measured 28.6).
+pub(super) fn expressive(mut s: ThemeStyles) -> ThemeStyles {
+    let inner = px(4.);
+    s.split_button = s
+        .split_button
+        .part(SplitButtonPart::Main, |s| {
+            s.rounded_tr(inner).rounded_br(inner)
+        })
+        .part(SplitButtonPart::Arrow, |s| {
+            s.rounded_tl(inner).rounded_bl(inner)
+        })
+        .part(SplitButtonPart::Separator, |s| {
+            s.w(px(2.)).bg(parallax::gpui::transparent_black())
+        });
+    s.carousel = s
+        .carousel
+        .part(CarouselPart::Viewport, |s| s.rounded(px(0.)))
+        .part(CarouselPart::Page, |s| s.rounded(px(28.)));
     s
 }
