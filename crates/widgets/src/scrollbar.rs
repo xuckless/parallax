@@ -246,6 +246,10 @@ pub enum ScrollbarPart {
     Track,
     /// The thumb.
     Thumb,
+    /// G28: the arrow at the start of the track, shown on hover.
+    ArrowStart,
+    /// G28: the arrow at the end of the track, shown on hover.
+    ArrowEnd,
 }
 
 /// The transitions a scrollbar runs; defaults from `theme.motion`.
