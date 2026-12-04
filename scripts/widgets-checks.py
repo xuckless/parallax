@@ -371,6 +371,7 @@ class Uia:
     # The checks never scroll: a client area as tall as the longest screen (the Lists screen ends near 950 px), on
     # the 1920 × 1080 display widgets-checks.sh sets, shows every row (as Weston's 1200 px output).
     size = ("420", "1000")
+    args = []
 
     def __init__(self):
         self.pid, self.scale, self.origin = None, 1.0, [0.0, 0.0]
@@ -387,7 +388,8 @@ class Uia:
         pid = os.path.join(OUT, "pid")
         with open(pid, "w") as out, open(os.path.join(OUT, "launch.log"), "w") as err:
             subprocess.run([os.environ["TOUCH_INJECT"], "launch", os.environ["WIDGETS_BIN"],
-                            os.path.join(OUT, "app.log")], stdout=out, stderr=err, timeout=TOOL_TIMEOUT, check=True)
+                            os.path.join(OUT, "app.log"), *self.args], stdout=out, stderr=err, timeout=TOOL_TIMEOUT,
+                           check=True)
         with open(pid) as out:
             self.pid = out.read().strip()
         time.sleep(2)

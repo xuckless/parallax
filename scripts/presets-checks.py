@@ -5,8 +5,10 @@ examples/widgets/a11y/gallery.json, each widget cropped by its accessibility bou
 same backends (widgets-checks.py's `BACKENDS`, its `shot` step).
 
 Usage: presets-checks.py [--runs N] [--ref <refapp>] [--look <name>] [--appearance <light|dark>] <backend>
+       presets-checks.py --test       (the self-test rows: no device)
   --runs: shoot each app N times (default 1); runs 2… are compared with run 1 per crop: the noise floor.
-  --ref: also shoot that reference app (a REFAPPS row) and compare its crops with ours: parity.
+  --ref: also shoot that reference app (a REFAPPS row: compose, swiftui, winui, gtk; it must stand for --look and run
+         on the backend) and compare its crops with ours: parity; colour numbers also with the text masked.
 Output: $WIDGETS_OUT/presets/<app>-<appearance>-<run>-<shot>.png (never committed: a reference app's are OS
 renders), report-<appearance>.json with every number, a summary table on stdout. Exits 1 when a shot or crop is missing.
 """
@@ -26,28 +28,62 @@ _spec.loader.exec_module(wc)
 GALLERY = os.path.join(REPO, "examples", "widgets", "a11y", "gallery.json")
 SHOT_DIFF = os.environ.get("SHOT_DIFF", os.path.join(REPO, "target", "debug", "shot-diff"))
 
-# Reference apps (refapps/, docs/refapps.md): name → the backend it runs on, how the backend finds it (environment
-# overrides for the run) and its launch arguments per appearance. To add one: a row, and its build in
-# presets-checks.sh.
+# Reference apps (refapps/, docs/refapps.md): name -> the looks it stands for (`neutral` runs against any) and, per
+# backend it runs on, how the backend finds it (environment overrides for the run; "$NAME" is read from this process's
+# environment, which presets-checks.sh sets to the built binary) and its launch arguments. To add one: a row, and its
+# build in presets-checks.sh.
 REFAPPS = {
     "compose": {
-        "backend": "android",
-        "env": {"WIDGETS_COMPONENT": "io.github.xuckless.parallax.refapp/.GalleryActivity"},
-        "args": lambda look, appearance: ["--es", "appearance", appearance],
-        "screen": None,  # the Gallery is its only screen
+        "looks": ["matter"],
+        "on": {"android": {
+            "env": {"WIDGETS_COMPONENT": "io.github.xuckless.parallax.refapp/.GalleryActivity"},
+            "args": lambda look, appearance: ["--es", "appearance", appearance],
+        }},
+    },
+    # One SwiftUI app, two targets: its iOS build on the simulator, its macOS build as a process.
+    "swiftui": {
+        "looks": ["liquid27", "laptop-liquid27"],
+        "on": {
+            "idb": {"env": {"WIDGETS_BUNDLE": "io.github.xuckless.parallax.refapp.swiftui"},
+                    "args": lambda look, appearance: ["-appearance", appearance]},
+            "ax": {"env": {"WIDGETS_BIN": "$REFAPP_BIN"},
+                   "args": lambda look, appearance: ["-appearance", appearance]},
+        },
+    },
+    "winui": {
+        "looks": ["doors11"],
+        "on": {"uia": {"env": {"WIDGETS_BIN": "$REFAPP_BIN"},
+                       "args": lambda look, appearance: ["--appearance", appearance]}},
+    },
+    "gtk": {
+        "looks": ["donux"],
+        "on": {"atspi": {"env": {"WIDGETS_BIN": "$REFAPP_BIN"},
+                         "args": lambda look, appearance: ["--appearance", appearance]}},
     },
 }
 
-# Backends whose launch gives our demo its `--look` and `--appearance` (examples/widgets options.rs). The others
-# pass none (Android's Activity, touch-inject's launch): there the run flips the "Dark theme" switch, and only the
-# first look (neutral) can be shot.
-TAKES_OPTIONS = {"atspi", "ax", "idb", "web"}
-# Backends whose node bounds are in the screenshot's pixels (crops need no scaling): Android's device px, Weston at
-# scale 1, Chromium at device scale factor 1. idb's are points on a 2x or 3x screen and UIA's are screen px around a
-# client-area shot: to add one, scale its bounds first.
-PIXEL_BOUNDS = {"android", "atspi", "web"}
-# The steps that turn our demo dark where it takes no arguments.
-DARK_STEPS = [["tap", "theme"], ["settle"]]
+
+def desktop_args(look, appearance):
+    return ["--look", look, "--appearance", appearance]
+
+
+# Backend -> the launch arguments that give our demo its `--look` and `--appearance` (examples/widgets options.rs):
+# the command line, the page's query (the web backend turns them into one), the Activity's intent extras on Android
+# (`am start --es look ... --es appearance ...`, ParallaxActivity.LAUNCH_EXTRAS). To add a backend: a row.
+OPTION_ARGS = {
+    "android": lambda look, appearance: ["--es", "look", look, "--es", "appearance", appearance],
+    "atspi": desktop_args, "ax": desktop_args, "idb": desktop_args, "uia": desktop_args, "web": desktop_args,
+}
+# Where a backend's node bounds are, to read them in screenshot pixels: "px" the screenshot's own (Android's device
+# px, Weston at scale 1, Chromium at device scale factor 1); "scaled" the backend's `scale` pixels per bound unit from
+# the shot's top-left (UIA: logical px of the client area); "root" points relative to the ROOT_ROLES node, which the
+# shot shows whole (a simulator screen, a macOS window shot): the shot's width over the node's gives the scale.
+BOUNDS_IN = {"android": "px", "atspi": "px", "web": "px", "uia": "scaled", "idb": "root", "ax": "root"}
+ROOT_ROLES = {"idb": "Application", "ax": "AXWindow"}
+# The role each API gives a node of plain text (a label inside a control): those inside a crop are masked from the
+# colour and SSIM numbers (shot-diff --mask). To add an API: a row.
+TEXT_ROLES = {"android": "android.widget.TextView", "atspi": "label", "uia": "Text", "idb": "StaticText",
+              "ax": "AXStaticText", "web": "text"}
 
 
 def density(backend):
@@ -58,7 +94,48 @@ def density(backend):
     return int(out.split()[-1]) / 160
 
 
-def shoot(backend, table, app, appearance, run, screen, launch_steps):
+def png_width(path):
+    """A PNG's width in pixels, from its IHDR chunk."""
+    with open(path, "rb") as f:
+        return int.from_bytes(f.read(24)[16:20], "big")
+
+
+def pixel_frame(api, nodes, width, scale, per_point):
+    """How a shot's bounds become its pixels: (scale, (x, y) offset in pixels, pixels per point). `width` is the
+    shot's, `scale` the backend's own (UIA), `per_point` its density (Android)."""
+    unit = BOUNDS_IN[api]
+    if unit == "px":
+        return 1.0, (0.0, 0.0), per_point
+    if unit == "scaled":
+        return scale, (0.0, 0.0), scale
+    root = next((n for n in nodes if n.get("role") == ROOT_ROLES[api] and n.get("bounds") and n["bounds"][2] > 0), None)
+    if root is None:
+        raise RuntimeError(f"{api}: no {ROOT_ROLES[api]} node to scale the crops by")
+    factor = width / root["bounds"][2]
+    return factor, (-root["bounds"][0] * factor, -root["bounds"][1] * factor), factor
+
+
+def pixels(bounds, frame):
+    """Bounds [x, y, w, h] in the backend's units as shot pixels."""
+    scale, (ox, oy), _ = frame
+    x, y, w, h = bounds
+    return [round(x * scale + ox), round(y * scale + oy), round(w * scale), round(h * scale)]
+
+
+def text_bounds(shot, node, api):
+    """Bounds (backend units) of the text nodes whose centre lies in `node`'s bounds: what a mask leaves out."""
+    x, y, w, h = node["bounds"]
+    out = []
+    for n in shot["nodes"]:
+        if n is node or n.get("role") != TEXT_ROLES[api] or not n.get("bounds"):
+            continue
+        nx, ny, nw, nh = n["bounds"]
+        if x <= nx + nw / 2 <= x + w and y <= ny + nh / 2 <= y + h and nw > 0 and nh > 0:
+            out.append(n["bounds"])
+    return out
+
+
+def shoot(backend, table, app, appearance, run, screen, launch_steps, per_point=1.0):
     """One fresh app showing its Gallery (our demo: its tab opened; a reference app: its only screen), the launch
     steps and every shot row played: {shot name: {path, nodes}}."""
     checks = wc.Run(backend, {"nodes": [], "checks": []})
@@ -79,38 +156,60 @@ def shoot(backend, table, app, appearance, run, screen, launch_steps):
             if name:
                 shots[name] = checks.shots[step[1]]
     backend.stop()
+    for shot in shots.values():
+        shot["api"] = backend.api
+        shot["frame"] = pixel_frame(backend.api, shot["nodes"], png_width(shot["path"]),
+                                    getattr(backend, "scale", 1.0), per_point)
     return shots
 
 
-def rect(node):
-    return ",".join(str(int(round(v))) for v in node["bounds"])
+def mask_rects(a, na, ra, b, nb, rb):
+    """The text nodes inside the crop of each shot as mask rects in a's pixels (b's moved by the crops' centres),
+    as shot-diff takes them: --mask x,y,w,h."""
+    dx = (ra[0] + ra[2] / 2) - (rb[0] + rb[2] / 2)
+    dy = (ra[1] + ra[3] / 2) - (rb[1] + rb[3] / 2)
+    own = [pixels(t, a["frame"]) for t in text_bounds(a, na, a["api"])]
+    other = [pixels(t, b["frame"]) for t in text_bounds(b, nb, b["api"])]
+    return own + [[x + round(dx), y + round(dy), w, h] for x, y, w, h in other]
 
 
-def compare(a, b, crop, per_point, diff=None):
-    """shot-diff's metrics for one crop of two shots (bounds in the shots' pixels), or None when either lacks the
-    node; `per_point` converts the geometry deltas to points."""
+def shot_diff(a, b, ra, rb, masks, label, diff=None):
+    command = [SHOT_DIFF, "compare", a["path"], b["path"], "--rect", ",".join(map(str, ra)),
+               "--rect-b", ",".join(map(str, rb))]
+    for m in masks:
+        command += ["--mask", ",".join(map(str, m))]
+    if diff:
+        command += ["--diff", diff]
+    done = subprocess.run(command, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"shot-diff compare {label}: {done.stderr.strip()}")
+    return json.loads(done.stdout)
+
+
+def compare(a, b, crop, diff=None):
+    """shot-diff's metrics for one crop of two shots, or None when either lacks the node: geometry deltas in points,
+    and under "masked" the colour and SSIM numbers with the text nodes of both crops left out (when there are any)."""
     def find(shot):
         return next((n for n in shot["nodes"] if n.get("id") == crop["id"] and n.get("bounds")), None)
     na, nb = find(a), find(b)
     if na is None or nb is None:
         return None
-    command = [SHOT_DIFF, "compare", a["path"], b["path"], "--rect", rect(na), "--rect-b", rect(nb)]
-    if diff:
-        command += ["--diff", diff]
-    done = subprocess.run(command, capture_output=True, text=True)
-    if done.returncode != 0:
-        raise RuntimeError(f"shot-diff compare {crop['id']}: {done.stderr.strip()}")
-    metrics = json.loads(done.stdout)
-    metrics["size_delta"] = [abs(na["bounds"][i] - nb["bounds"][i]) / per_point for i in (2, 3)]
-    metrics["origin_delta"] = [abs(na["bounds"][i] - nb["bounds"][i]) / per_point for i in (0, 1)]
+    ra, rb = pixels(na["bounds"], a["frame"]), pixels(nb["bounds"], b["frame"])
+    metrics = shot_diff(a, b, ra, rb, [], crop["id"], diff)
+    per_point = a["frame"][2]
+    metrics["size_delta"] = [abs(ra[i] - rb[i]) / per_point for i in (2, 3)]
+    metrics["origin_delta"] = [abs(ra[i] - rb[i]) / per_point for i in (0, 1)]
+    masks = mask_rects(a, na, ra, b, nb, rb)
+    if masks:
+        metrics["masked"] = shot_diff(a, b, ra, rb, masks, f"{crop['id']} masked")
     return metrics
 
 
-def noise(runs, crops, per_point):
+def noise(runs, crops):
     """Run 1 against every later run, per crop: the worst of each metric over the runs."""
     out = {}
     for crop in crops:
-        seen = [m for run in runs[1:] for shot in run if (m := compare(runs[0][shot], run[shot], crop, per_point))]
+        seen = [m for run in runs[1:] for shot in run if (m := compare(runs[0][shot], run[shot], crop))]
         ssims = [m["ssim"] for m in seen if m["ssim"] is not None]
         if seen:
             out[crop["id"]] = {
@@ -147,8 +246,13 @@ def main(argv):
     parser.add_argument("--ref")
     parser.add_argument("--look", default="neutral")
     parser.add_argument("--appearance", default="light", choices=["light", "dark"])
-    parser.add_argument("backend", choices=sorted(wc.BACKENDS))
+    parser.add_argument("--test", action="store_true")
+    parser.add_argument("backend", nargs="?", choices=sorted(wc.BACKENDS))
     args = parser.parse_args(argv[1:])
+    if args.test:
+        sys.exit(selftest())
+    if args.backend is None:
+        parser.error("a backend (or --test)")
     with open(GALLERY, encoding="utf-8") as f:
         table = json.load(f)
     os.makedirs(os.path.join(wc.OUT, "presets"), exist_ok=True)
@@ -157,46 +261,51 @@ def main(argv):
     backend = wc.BACKENDS[args.backend]()
     if not hasattr(backend, "capture_command"):
         sys.exit(f"presets-checks: no screenshots on {args.backend}")
-    if args.backend not in PIXEL_BOUNDS:
-        sys.exit(f"presets-checks: {args.backend}'s bounds are not in screenshot pixels yet (docs/presets-checks.md)")
-    takes = args.backend in TAKES_OPTIONS
-    if not takes and args.look != "neutral":
-        sys.exit(f"presets-checks: {args.backend} cannot give the demo --look {args.look}")
-    backend.args = ["--look", args.look, "--appearance", args.appearance] if takes else []
-    launch_steps = DARK_STEPS if not takes and args.appearance == "dark" else []
-    ours = [shoot(backend, table, "ours", args.appearance, run + 1, "tab-gallery", launch_steps)
+    if args.backend not in OPTION_ARGS:
+        sys.exit(f"presets-checks: {args.backend} cannot give the demo --look {args.look} (an OPTION_ARGS row)")
+    backend.args = OPTION_ARGS[args.backend](args.look, args.appearance)
+    launch_steps = []
+    per_point = density(backend)
+    ours = [shoot(backend, table, "ours", args.appearance, run + 1, "tab-gallery", launch_steps, per_point)
             for run in range(args.runs)]
-    report["density"] = per_point = density(backend)
-    report["ours_noise"] = noise(ours, table["crops"], per_point)
+    report["density"] = per_point
+    report["ours_noise"] = noise(ours, table["crops"])
     report["ours_tries"] = tries(ours)
     summary(f"ours against itself, {args.runs} runs (worst per crop); captures stable after at most "
             f"{report['ours_tries']} tries", report["ours_noise"])
 
     if args.ref:
-        ref = REFAPPS[args.ref]
-        if ref["backend"] != args.backend:
-            sys.exit(f"presets-checks: {args.ref} runs on {ref['backend']}, not {args.backend}")
-        saved = {name: os.environ.get(name) for name in ref["env"]}
-        os.environ.update(ref["env"])
+        app = REFAPPS[args.ref]
+        if args.look not in ["neutral", *app["looks"]]:
+            sys.exit(f"presets-checks: {args.ref} stands for {', '.join(app['looks'])}, not {args.look}")
+        if args.backend not in app["on"]:
+            sys.exit(f"presets-checks: {args.ref} runs on {', '.join(app['on'])}, not {args.backend}")
+        ref = app["on"][args.backend]
+        env = {k: os.environ[v[1:]] if v.startswith("$") else v for k, v in ref["env"].items()}
+        saved = {name: os.environ.get(name) for name in env}
+        os.environ.update(env)
         backend.args = ref["args"](args.look, args.appearance)
         try:
-            refs = [shoot(backend, table, args.ref, args.appearance, run + 1, ref["screen"], [])
+            refs = [shoot(backend, table, args.ref, args.appearance, run + 1, None, [], per_point)
                     for run in range(args.runs)]
         finally:
             for name, value in saved.items():
                 os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
-        report["ref_noise"] = noise(refs, table["crops"], per_point)
+        report["ref_noise"] = noise(refs, table["crops"])
         report["ref_tries"] = tries(refs)
         summary(f"{args.ref} against itself, {args.runs} runs (worst per crop); captures stable after at most "
                 f"{report['ref_tries']} tries", report["ref_noise"])
         parity = {}
         for crop in table["crops"]:
             diff = os.path.join(wc.OUT, "presets", f"diff-{args.ref}-{args.appearance}-{crop['id']}.png")
-            m = compare(ours[0]["rest"], refs[0]["rest"], crop, per_point, diff)
+            m = compare(ours[0]["rest"], refs[0]["rest"], crop, diff)
             if m is not None:
                 parity[crop["id"]] = m
         report["parity"] = parity
         summary(f"ours against {args.ref} (run 1)", parity)
+        masked = {c: {**m, **m["masked"], "size_delta": m["size_delta"]} for c, m in parity.items() if "masked" in m}
+        if masked:
+            summary(f"ours against {args.ref}, text masked (colour and SSIM thresholds apply here)", masked)
 
     with open(os.path.join(wc.OUT, "presets", f"report-{args.appearance}.json"), "w") as f:
         json.dump(report, f, indent=1)
@@ -205,6 +314,57 @@ def main(argv):
     if missing:
         print(f"presets-checks: no crop for {', '.join(missing)}")
     sys.exit(1 if missing else 0)
+
+
+def selftest():
+    """The pure rules above, one row each: 0 when all hold. Run by CI's presets job before any device."""
+    failed = []
+
+    def check(name, got, want):
+        if got != want:
+            failed.append(f"{name}: got {got!r}, wanted {want!r}")
+
+    nodes = [{"role": "Application", "bounds": [0, 0, 400, 800]}, {"role": "AXWindow", "bounds": [100, 50, 400, 800]}]
+    for name, api, width, scale, per_point, want in [
+        ("android px", "android", 1080, 1.0, 2.625, (1.0, (0.0, 0.0), 2.625)),
+        ("web px", "web", 800, 1.0, 1.0, (1.0, (0.0, 0.0), 1.0)),
+        ("uia logical px at 150%", "uia", 900, 1.5, 1.0, (1.5, (0.0, 0.0), 1.5)),
+        ("idb points at 3x", "idb", 1200, 1.0, 1.0, (3.0, (-0.0, -0.0), 3.0)),
+        ("ax window at 2x", "ax", 800, 1.0, 1.0, (2.0, (-200.0, -100.0), 2.0)),
+    ]:
+        check(f"pixel_frame {name}", pixel_frame(api, nodes, width, scale, per_point), want)
+    for name, bounds, frame, want in [
+        ("android", [10, 20, 30, 40], (1.0, (0.0, 0.0), 2.625), [10, 20, 30, 40]),
+        ("idb 3x", [10, 20, 30, 40], (3.0, (0.0, 0.0), 3.0), [30, 60, 90, 120]),
+        ("ax window origin", [110, 70, 30, 40], (2.0, (-200.0, -100.0), 2.0), [20, 40, 60, 80]),
+    ]:
+        check(f"pixels {name}", pixels(bounds, frame), want)
+    crop = {"id": "c", "bounds": [0, 0, 100, 40]}
+    label = {"role": TEXT_ROLES["android"], "bounds": [30, 10, 40, 20]}
+    outside = {"role": TEXT_ROLES["android"], "bounds": [200, 10, 40, 20]}
+    other = {"role": "android.widget.Button", "bounds": [30, 10, 40, 20]}
+    check("text_bounds inside only", text_bounds({"nodes": [crop, label, outside, other]}, crop, "android"),
+          [label["bounds"]])
+    ours = {"frame": (1.0, (0.0, 0.0), 1.0), "api": "android", "nodes": [crop, label]}
+    ref_crop = {"id": "c", "bounds": [10, 100, 100, 40]}
+    ref_label = {"role": TEXT_ROLES["android"], "bounds": [42, 112, 40, 20]}
+    theirs = {"frame": (1.0, (0.0, 0.0), 1.0), "api": "android", "nodes": [ref_crop, ref_label]}
+    check("mask_rects both, b moved onto a", mask_rects(ours, crop, [0, 0, 100, 40], theirs, ref_crop,
+                                                       [10, 100, 100, 40]), [[30, 10, 40, 20], [32, 12, 40, 20]])
+    check("OPTION_ARGS android", OPTION_ARGS["android"]("matter", "dark"),
+          ["--es", "look", "matter", "--es", "appearance", "dark"])
+    check("OPTION_ARGS idb", OPTION_ARGS["idb"]("liquid27", "light"), ["--look", "liquid27", "--appearance", "light"])
+    check("every backend with options has bounds rules", sorted(OPTION_ARGS), sorted(BOUNDS_IN))
+    check("every backend has a text role", sorted(TEXT_ROLES), sorted(BOUNDS_IN))
+    check("every backend with a root role", sorted(ROOT_ROLES), sorted(k for k, v in BOUNDS_IN.items() if v == "root"))
+    for look in ("matter", "liquid27", "laptop-liquid27", "doors11", "donux"):
+        owners = [name for name, app in REFAPPS.items() if look in app["looks"]]
+        check(f"one reference app for {look}", len(owners), 1)
+    for name, app in REFAPPS.items():
+        for backend in app["on"]:
+            check(f"{name} on {backend}: a backend", backend in wc.BACKENDS, True)
+    print("\n".join(failed) or "presets-checks: self-test ok")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
