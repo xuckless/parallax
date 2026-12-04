@@ -229,11 +229,17 @@ pub fn render(
                 if level == 1 && title.is_empty() {
                     title = text.clone();
                 }
-                out.push(Event::Html(
-                    format!("<h{level} id=\"{}\">", slug(&text)).into(),
-                ));
+                let id = slug(&text);
+                out.push(Event::Html(format!("<h{level} id=\"{id}\">").into()));
                 out.extend(events);
-                out.push(Event::Html(format!("</h{level}>\n").into()));
+                // Sections get a link to themselves (docs.css draws it as the brand's sheared bar on hover).
+                let anchor = match level {
+                    1 => String::new(),
+                    _ => format!(
+                        "<a class=\"anchor\" href=\"#{id}\" aria-label=\"Link to this section\"></a>"
+                    ),
+                };
+                out.push(Event::Html(format!("{anchor}</h{level}>\n").into()));
                 Inside::Body
             }
             (Inside::Heading { level, mut events }, event) => {
@@ -381,6 +387,7 @@ mod tests {
                 Some(&[
                     "<h1 id=\"hi\">Hi</h1>",
                     "<h2 id=\"two-words\">",
+                    "<a class=\"anchor\" href=\"#two-words\" aria-label=\"Link to this section\"></a></h2>",
                     "href=\"next.html\"",
                 ]),
             ),
