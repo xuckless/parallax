@@ -34,7 +34,8 @@ twitches, tears or moves on its own.
   and carries the page as plain HTML for crawlers and no-JS browsers (hidden from screen readers once the app runs,
   whose semantics DOM then speaks).
 - **AI agents.** Every page shows "AI agents: read SKILL.md first — /parallax/skill.md" in the app and in its HTML, and
-  links it as `rel="alternate" type="text/markdown"`. pages.yml copies a root `SKILL.md` to `skill.md`.
+  links it as `rel="alternate" type="text/markdown"`. pages.yml's docs step ([docs-site.md](docs-site.md)) writes `skill.md` from `skills/parallax/SKILL.md`, with `llms.txt`
+  and `llms-full.txt`, beside the homepage.
 - **Claims follow docs/.** Feature copy names only what the docs say ships.
 - **Trademarks.** Platform logos come from simple-icons (Windows drawn as four squares); the footer's fine print names
   their owners.
