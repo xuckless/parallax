@@ -27,6 +27,7 @@ below).
 | API 28 emulator (GL: the renderer logs `only Opaque`) | frames/s (0 GPUI, 43 view frames/s), alpha line and Back pass; the pixel rows are skipped, as holes are black there |
 | API 33 emulator (`parallax_gate_33`, 2026-12-02) | **`control` moving slot fails**: 4 of 12 frames with a gap past the ring (638–5193 px), in each of two runs on 0.2.0 (`7bac518`) and two on `wave-18` (`4c988dc`), so it predates Phase 7. Every other row passes, except one 0.2.0 run where the `view` stack row read the red tile on top (passed on the rerun). A known limit on API 33, not yet explained |
 | API 35 emulator (`wave-19-g8-android`, 2026-12-02, after the null-host-token fallback `0205e89`) | every row passes; `hosted` took the SurfaceControlViewHost path (no fallback warning), 0 of 12 gap frames for each kind |
+| API 35 emulator (Matter parity pass, 2026-12-04, compileSdk 37) | every row passes on an idle machine: 0 GPUI and 54 view frames/s, 0 of 12 gap frames for each kind. A run under a parallel Rust build failed `control` once (1 of 12 frames, an 840 px gap): load, not a regression |
 
 **The ring.** One run in four used to fail `control` with a gap past the ring. The div over the surface (16 + 150 dp)
 overhung the slot at its narrowest (158 dp), so the box the ring is measured from ran 8 px past the view, and a 3 px
