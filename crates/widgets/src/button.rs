@@ -54,6 +54,15 @@ pub enum ButtonVariant {
     Ghost,
     /// A destructive action.
     Danger,
+    /// A raised action on a busy surface: the surface's fill with the primary colour's label, lifted by the look's
+    /// shadow (Material's elevated button).
+    Elevated,
+    /// The screen's one floating, prominent action (Material's floating action button): the secondary roles, and
+    /// with only an icon a square of the control's height.
+    Fab,
+    /// A compact choice, filter or entry (Material's chips, a tag): bordered on the background, filled with the
+    /// secondary colour while `selected`.
+    Chip,
 }
 
 /// The colours one button state paints with.
@@ -107,6 +116,15 @@ impl ButtonVariant {
                 c.danger_foreground,
                 c.danger,
             ),
+            ButtonVariant::Elevated => row(c.surface, c.accent, c.muted, c.primary, c.surface),
+            ButtonVariant::Fab => row(
+                c.secondary,
+                c.secondary_hover,
+                c.secondary_active,
+                c.secondary_foreground,
+                c.secondary,
+            ),
+            ButtonVariant::Chip => row(c.background, c.accent, c.secondary, c.foreground, c.border),
         }
     }
 }
@@ -567,6 +585,8 @@ impl RenderOnce for Button {
         let trigger_without_click = enabled && self.expanded.is_some() && self.on_click.is_none();
         // Label and icon show the press through the group, like the surface.
         let press = [bare(State::Pressed, Pointer::Press)];
+        // Only an icon: a square of the control's height (an icon button, a floating action button).
+        let icon_only = self.icon.is_some() && self.label.is_none() && self.children.is_empty();
         let icon = self.icon.map(|icon| {
             let icon = div()
                 .id("icon")
@@ -598,6 +618,7 @@ impl RenderOnce for Button {
         });
         let visual = div()
             .id("visual")
+            .debug_selector(|| "button-surface".into())
             .flex()
             .flex_grow(1.)
             .items_center()
@@ -605,7 +626,10 @@ impl RenderOnce for Button {
             .gap(metrics.gap)
             // A minimum, so a label the OS text scale enlarges grows the button instead of being clipped.
             .min_h(metrics.height)
-            .px(metrics.padding_x)
+            .map(|v| match icon_only {
+                true => v.flex_grow(0.).min_w(metrics.height),
+                false => v.px(metrics.padding_x),
+            })
             .rounded(surface_radius)
             .border(size.border_width)
             .border_color(look.border)

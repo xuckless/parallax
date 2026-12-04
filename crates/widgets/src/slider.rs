@@ -1196,6 +1196,7 @@ impl RenderOnce for Slider {
         };
         let bar_states = active(held_any, false);
         let parts = &self.parts;
+        let piece_fill = parts.resolve(SliderPart::Track, &bar_states).background;
         // Across the track: the whole of it, or (G7) `indicator_thickness` centred on it.
         let across = move |el: Div, thickness: Option<Pixels>| -> Div {
             match (thickness, axis) {
@@ -1254,11 +1255,13 @@ impl RenderOnce for Slider {
                         )
                         .into_any_element()
                     }
-                    // Only a gap cuts the track into pieces; each takes the track's colour.
+                    // Only a gap cuts the track into pieces; each takes the track's colour, the Track part's fill
+                    // when the look's sheet gives one.
                     false => across(el, None)
                         .debug_selector(|| "slider-track-piece".into())
                         .rounded(radius)
                         .bg(track_color)
+                        .when_some(piece_fill.clone(), |el, fill| el.bg(fill))
                         .into_any_element(),
                 }
             })

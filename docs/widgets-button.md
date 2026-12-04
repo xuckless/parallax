@@ -9,7 +9,10 @@ Enter and Space click when focused, a tap clicks once, disabled buttons are skip
 popover's trigger it reads as expanded while open (`Selectable::open`). `.toggled(bool)` makes a toggle button
 (`aria-pressed`, selected look while on); `.loading(bool)` keeps its look, focus and Tab stop but ignores hover,
 presses and keys; `.on_hover(f)` hears mouse and pen hover, never a tap (no sticky hover on touch screens). The
-visible box's height is a minimum and its label follows the OS text scale.
+visible box's height is a minimum and its label follows the OS text scale. Variants: `Primary`, `Secondary`,
+`Outline`, `Ghost`, `Danger`, and for looks with them `Elevated` (a raised surface), `Fab` (a floating action) and
+`Chip` (a compact choice, filled while selected); every look styles each through its sheet. With an icon and no label
+the visible box is a square of the control's height (an icon button).
 
 | Parts (`ButtonPart`) | States it sets | Motion (`ButtonMotion`) |
 |---|---|---|
