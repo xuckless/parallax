@@ -53,10 +53,13 @@ Add a row for each new input, such as the frame-time governor (patch 0147's wave
 
 ## For renderer patches
 
-- `PaintBackdrop` is `repr(C)`, 152 bytes. It holds `order` (u32), then `tier` and `corner_shape` (u16 each), then
-  `bounds`, `content_mask` and `corner_radii` (4 × f32 each), then `material`. The material is six vec4 rows:
+- `PaintBackdrop` is `repr(C)`, 248 bytes. It holds `order` (u32), then `tier` and `corner_shape` (u16 each), then
+  `bounds`, `content_mask` and `corner_radii` (4 × f32 each), then `material`, then `group` (patch 0158: id,
+  merge, member, members, bounds). The material is ten vec4 rows:
   `[bezel curve depth soft] [ior dispersion gap frost] [milk stain saturation luminosity]
-  [grain edge shine opacity] tint fallback`. Lengths are device pixels. `material::tests` fixes these offsets.
+  [grain edge shine opacity] tint fallback [glow x y radius intensity] [morph x y width height]
+  [morph_radius morph mask_start mask_end] [mask_start x y, mask_end x y]`. Lengths are device pixels.
+  `material::tests` fixes these offsets. Groups, glow, morph and the mask: [material-groups.md](material-groups.md).
 - Capture `reach_bounds()`. Report `GpuTier::Low` or `High` from your windows' `gpu_tier()` only once
   `PrimitiveBatch::Backdrops` draws; until then the scene keeps the batch empty.
 - `CornerShape` (`Circular` only until patch 0155) shares `Quad`'s second word with `BorderStyle`, both `repr(u16)`;
