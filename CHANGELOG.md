@@ -17,6 +17,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   status region; `theme.styles.banner`.
 - `parallax-widgets`: `Expander` (AdwExpanderRow): a header button with a turning arrow, content revealed below,
   an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
+- `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
+  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
 
 ### Changed
 

@@ -125,6 +125,8 @@ pub struct ThemeStyles {
     pub slider: StyleSheet<SliderPart>,
     /// [`Spinner`](crate::Spinner).
     pub spinner: StyleSheet<SpinnerPart>,
+    /// [`SplitButton`](crate::SplitButton).
+    pub split_button: StyleSheet<crate::SplitButtonPart>,
     /// [`Switch`](crate::Switch).
     pub switch: StyleSheet<TogglePart>,
     /// [`TabBar`](crate::TabBar).

@@ -71,6 +71,7 @@ mod reveal;
 pub mod progress;
 pub mod skeleton;
 pub mod spinner;
+pub mod split_button;
 pub mod theme_feedback;
 pub mod toast;
 // Overlays lane: tooltip, menu, dialog and sheet.
@@ -179,6 +180,7 @@ pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
+pub use split_button::{SplitButton, SplitButtonPart};
 pub(crate) use state_style::Customize;
 pub use state_style::{State, StateStyle, StyleSheet};
 pub use stroke::{BorderSide, SideBorders, Sides, Stroke};

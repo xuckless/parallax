@@ -15,5 +15,6 @@ SCSS or code, and ports nothing: no licence file ships. GNOME's HIG (CC-BY-SA) i
 | GTK 4.24 `class.LevelBar.html`, `method.LevelBar.add_offset_value.html` (docs.gtk.org, GTK is LGPL too) | `crates/widgets/src/level_bar.rs` (`DEFAULT_OFFSETS`, `level_of`, `blocks`) | default offsets low 0.25, high 0.75, full 1.0; the offset topping the value's interval names the fill (the last past it); discrete mode draws one block per unit of the range; the meter role |
 | `class.Banner.html` | `crates/widgets/src/banner.rs` | title, `button-label`, a gray or suggested button style, `button-clicked`, hidden by default and shown by `revealed` |
 | `class.ExpanderRow.html` | `crates/widgets/src/expander.rs` | title and subtitle, `expanded`, `enable-expansion` disabling what the row holds, `show-enable-switch`, the arrow image node |
+| `class.SplitButton.html` | `crates/widgets/src/split_button.rs` | a main button joined to a dropdown arrow opening a menu, `clicked`, `dropdown-tooltip` for the arrow, the group role, the `button`, `separator`, `menubutton` nodes, the style classes it takes |
 
 Sizes, heights, durations and state colours the docs do not give are `// measure:` constants in `donux.rs`.
