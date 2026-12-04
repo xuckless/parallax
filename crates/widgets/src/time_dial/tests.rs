@@ -9,6 +9,7 @@ use gpui::{
     point, size,
 };
 use jiff::civil::time;
+use parallax_motion::Curve as _;
 
 use super::*;
 use crate::test_support::{init_with_theme, redraw_with_sheet};
@@ -321,47 +322,143 @@ fn steps_wrap_as_flutters_toggles_do() {
     }
 }
 
-/// (name, key, mode, next)
+/// (name, key, mode, cycle, direction, next) from 09:30.
 #[test]
 fn keys_step_page_and_move_on() {
     use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    use LayoutDirection::{Ltr, Rtl};
     let at = time(9, 30, 0, 0);
+    let to = |hour, minute, mode| Some((time(hour, minute, 0, 0), mode));
     let rows = [
-        ("up: an hour", "up", Hour, Some((time(10, 30, 0, 0), Hour))),
+        ("up: an hour", "up", Hour, H12, Ltr, to(10, 30, Hour)),
+        (
+            "up is up right to left",
+            "up",
+            Hour,
+            H12,
+            Rtl,
+            to(10, 30, Hour),
+        ),
+        (
+            "right: on an hour",
+            "right",
+            Hour,
+            H12,
+            Ltr,
+            to(10, 30, Hour),
+        ),
+        (
+            "right to left, right goes back",
+            "right",
+            Hour,
+            H12,
+            Rtl,
+            to(8, 30, Hour),
+        ),
         (
             "left: back a minute",
             "left",
             Minute,
-            Some((time(9, 29, 0, 0), Minute)),
+            H12,
+            Ltr,
+            to(9, 29, Minute),
+        ),
+        (
+            "right to left, left goes on",
+            "left",
+            Minute,
+            H12,
+            Rtl,
+            to(9, 31, Minute),
         ),
         (
             "page up: two hours",
             "pageup",
             Hour,
-            Some((time(11, 30, 0, 0), Hour)),
+            H12,
+            Ltr,
+            to(11, 30, Hour),
         ),
         (
             "page down: fifteen minutes",
             "pagedown",
             Minute,
-            Some((time(9, 15, 0, 0), Minute)),
+            H12,
+            Ltr,
+            to(9, 15, Minute),
         ),
+        (
+            "home: 1 o'clock on a 12-hour dial",
+            "home",
+            Hour,
+            H12,
+            Ltr,
+            to(1, 30, Hour),
+        ),
+        (
+            "end: 12 o'clock, the period kept",
+            "end",
+            Hour,
+            H12,
+            Ltr,
+            to(0, 30, Hour),
+        ),
+        (
+            "home: 00 on a 24-hour dial",
+            "home",
+            Hour,
+            H23,
+            Ltr,
+            to(0, 30, Hour),
+        ),
+        (
+            "end: 23 on a 24-hour dial",
+            "end",
+            Hour,
+            H23,
+            Ltr,
+            to(23, 30, Hour),
+        ),
+        ("home: minute 0", "home", Minute, H23, Ltr, to(9, 0, Minute)),
+        ("end: minute 59", "end", Minute, H23, Rtl, to(9, 59, Minute)),
         (
             "enter: on to the minutes",
             "enter",
             Hour,
+            H12,
+            Ltr,
             Some((at, Minute)),
         ),
         (
-            "enter on the minutes stays",
-            "enter",
-            Minute,
+            "space: on to the minutes",
+            "space",
+            Hour,
+            H23,
+            Ltr,
             Some((at, Minute)),
         ),
-        ("another key", "home", Hour, None),
+        (
+            "enter in the minutes goes on to the app",
+            "enter",
+            Minute,
+            H12,
+            Ltr,
+            None,
+        ),
+        ("space in the minutes too", "space", Minute, H23, Ltr, None),
+        ("another key", "tab", Hour, H12, Ltr, None),
     ];
-    for (name, key, mode, next) in rows {
-        assert_eq!(key_move(key, at, mode, HourCycle::H12), next, "{name}");
+    for (name, key, mode, cycle, direction, next) in rows {
+        assert_eq!(key_move(key, at, mode, cycle, direction), next, "{name}");
+    }
+    let pm = time(21, 30, 0, 0);
+    let period = [
+        ("home keeps PM", "home", to(13, 30, Hour)),
+        ("end keeps PM: noon", "end", to(12, 30, Hour)),
+    ];
+    for (name, key, next) in period {
+        assert_eq!(key_move(key, pm, Hour, H12, Ltr), next, "{name}");
     }
 }
 
@@ -383,6 +480,30 @@ fn the_hand_turns_the_short_way() {
     ];
     for (name, target, value, start) in radius {
         assert_eq!(animation_start(target, value, 0., 1.), start, "{name}");
+    }
+}
+
+/// The hand turns on Flutter's `_kDialAnimateDuration` and `standardEasing` whatever the theme. (name, theme)
+#[test]
+fn the_hand_turns_on_flutters_duration() {
+    let rows = [
+        ("the neutral theme", crate::MotionTokens::neutral()),
+        ("a theme with a slow toggle", {
+            let mut motion = crate::MotionTokens::neutral();
+            motion.toggle = Timing::new(Duration::from_secs(2), Curves::LINEAR).into();
+            motion
+        }),
+    ];
+    for (name, theme) in rows {
+        let turn = match TimeDialMotion::from_theme(&theme).hand {
+            Transition::Timing(timing) => Some((timing.duration, timing.curve.transform(0.5))),
+            Transition::Spring(_) => None,
+        };
+        let flutter = (
+            Duration::from_millis(200),
+            Curves::FAST_OUT_SLOW_IN.transform(0.5),
+        );
+        assert_eq!(turn, Some(flutter), "{name}");
     }
 }
 
@@ -427,13 +548,58 @@ fn the_rings_hold_flutters_labels() {
         ("minutes start at 00", Minute, H12, 0, (0, false, "00")),
         ("then 05", Minute, H12, 1, (5, false, "05")),
     ];
-    for (name, mode, cycle, ix, (value, inner, text)) in rows {
+    for (name, mode, cycle, ix, label) in rows {
+        assert_eq!(dial_row(mode, cycle).ring[ix], label, "{name}");
+    }
+}
+
+/// The mode table: each (mode, cycle)'s range, value, padding and ring size. (name, mode,
+/// cycle, range, value at 21:05, toggle text at 21:05, labels)
+#[test]
+fn the_mode_table_reads_as_flutters_dial() {
+    use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    let at = time(21, 5, 0, 0);
+    let rows = [
+        ("12-hour hours", Hour, H12, (1, 12), 9, "9", 12),
+        ("24-hour hours", Hour, H23, (0, 23), 21, "21", 24),
+        (
+            "minutes on a 12-hour clock",
+            Minute,
+            H12,
+            (0, 59),
+            5,
+            "05",
+            12,
+        ),
+        (
+            "minutes on a 24-hour clock",
+            Minute,
+            H23,
+            (0, 59),
+            5,
+            "05",
+            12,
+        ),
+    ];
+    for (name, mode, cycle, range, value, text, count) in rows {
+        let row = dial_row(mode, cycle);
         assert_eq!(
-            labels(mode, cycle)[ix],
-            (value, inner, text.to_string()),
+            (
+                row.range,
+                dial_value(at, mode, cycle),
+                format_value(at, mode, cycle).as_str(),
+                row.ring.len()
+            ),
+            (range, value, text, count),
             "{name}"
         );
     }
+    assert_eq!(
+        format_value(time(9, 5, 0, 0), Hour, H23),
+        "09",
+        "a 24-hour hour pads to two"
+    );
 }
 
 struct Host {
@@ -559,6 +725,54 @@ fn taps_drags_keys_and_toggles_pick_the_time(cx: &mut TestAppContext) {
         [(3, 30), (3, 45), (3, 46), (3, 47), (15, 47)],
         "a change each pick"
     );
+}
+
+/// A press shows `Pressed` until the pointer lifts; lifted off the face (or outside the window) without a drag it is no
+/// tap. (name, lift offset from the centre, the time and mode after)
+#[gpui::test]
+fn a_press_lifted_off_the_face_lets_go(cx: &mut TestAppContext) {
+    let rows = [
+        (
+            "lifted on the face: a tap on 3",
+            (px(51.), px(0.)),
+            (time(3, 30, 0, 0), DialMode::Minute),
+        ),
+        (
+            "lifted beside the face: no tap",
+            (px(200.), px(0.)),
+            (time(9, 30, 0, 0), DialMode::Hour),
+        ),
+        (
+            "lifted outside the window: no tap",
+            (px(900.), px(900.)),
+            (time(9, 30, 0, 0), DialMode::Hour),
+        ),
+    ];
+    for (name, (dx, dy), after) in rows {
+        let (cx, state, _) = harness(cx, None);
+        let c = cx
+            .debug_bounds("time-dial-face")
+            .expect("the face")
+            .center();
+        cx.simulate_mouse_down(
+            point(c.x + px(50.), c.y),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        let pressed = state.read_with(cx, |s, _| s.gesture);
+        assert!(
+            matches!(pressed, Gesture::Pressed { .. }),
+            "{name}: pressed"
+        );
+        cx.simulate_mouse_up(
+            point(c.x + dx, c.y + dy),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        draw(cx);
+        let got = state.read_with(cx, |s, _| (s.time(), s.mode(), s.gesture));
+        assert_eq!(got, (after.0, after.1, Gesture::Idle), "{name}");
+    }
 }
 
 /// The picker's group named by the time; the toggles are buttons named by their mode, pressed in it and valued by

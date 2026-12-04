@@ -2,23 +2,25 @@
 // Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 //
 // Kept: `_Dial`'s angle and time maths (`_getThetaForTime`, `_getTimeForTheta`, `_getRadiusForTime`,
-// `_updateThetaForPan`, `_nearest` and `_animateTo`'s start), its pan and tap (a tap rounds minutes to five, a pan or a
-// tap in hour mode then switches to minutes: `_TimePickerState._handleHourSelected`), the label rings (`_amHours`,
-// `_twentyFourHours` with M3's inner ring, the minute markers), `_DialPainter`'s radii and its dot between labels,
-// `_DialHourControl`'s and `_DialMinuteControl`'s steps and semantics (value, increase, decrease),
-// `_DayPeriodControl._togglePeriod`, the header's time label, and the M3 defaults' sizes (`_TimePickerDefaultsM3`:
-// dial 256, selector 48, centre 8, hand 2, hour and minute boxes 96 × 80, period 52 × 80).
+// `_updateThetaForPan`, `_nearest`, `_animateTo`'s start and its `_kDialAnimateDuration` on `standardEasing`), its
+// pan and tap (a tap rounds minutes to five, a pan or a tap in hour mode then switches to minutes:
+// `_TimePickerState._handleHourSelected`), the label rings (`_amHours`, `_twentyFourHours` with M3's inner ring, the
+// minute markers), `_DialPainter`'s radii and its dot between labels, `_DialHourControl`'s and `_DialMinuteControl`'s
+// steps and semantics (value, increase, decrease), `_DayPeriodControl._togglePeriod`, the header's time label, and
+// the M3 defaults' sizes (`_TimePickerDefaultsM3`: dial 256, selector 48, centre 8, hand 2, hour and minute boxes
+// 96 × 80, period 52 × 80).
 //
 // Dropped: the dialog, its input mode and entry-mode toggle (`TimePickerDialog`, `_TimePickerInput`, the double taps
 // into input mode), landscape, the M2 dial (`_HourDialType.twentyFourHour`, `_twentyFourHoursM2`), haptics
 // (`_vibrate`), restoration, locale time formats (`TimeOfDayFormat`: the separator is ':' and AM/PM follows the
-// minutes), the colours and text styles (the theme's tokens and sheet). Added: arrow, Page Up/Down and Enter keys on
-// the dial (React Aria's page steps, shared with `TimeField`), the dial as a slider node.
+// minutes), the colours and text styles (the theme's tokens and sheet). Added: arrow (mirrored right to left), Page
+// Up/Down, Home/End and Enter keys on the dial (React Aria's page steps, shared with `TimeField`, and its slider's
+// Home/End), the dial as a slider node.
 
 //! A Material 3 time picker dial: the hour and minute toggles, AM/PM and the clock face, picked by tap, drag or keys.
 //! See docs/widgets-time-dial.md.
 
-use std::{f64::consts::PI, rc::Rc};
+use std::{f64::consts::PI, rc::Rc, time::Duration};
 
 use gpui::{
     AccessibleAction, App, Context, ElementId, Entity, EventEmitter, FocusHandle,
@@ -28,16 +30,18 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 use jiff::civil::Time;
-use parallax_motion::{Motion, Transition};
+use parallax_motion::{Curves, Motion, Timing, Transition};
 
 use crate::{
-    ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, MotionTokens, Segment, State,
-    StyleSheet, StyledExt as _,
-    carousel::MOUSE_SLOP,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, LayoutDirection, MotionTokens,
+    Segment, State, StyleSheet, StyledExt as _,
+    layout_direction::Mirror,
     measure::measure,
     part_draw::{ring_style, solid_background, stroke_polyline},
     part_style::{apply_part, ring_and_press},
+    pointer::MOUSE_SLOP,
     theme_text::Typeset as _,
+    time_field::hour_of_period,
 };
 
 /// `_kTwoPi`.
@@ -68,6 +72,7 @@ const DIAL_TOP: f32 = 28.;
 
 /// Whether the dial picks the hour or the minute (Flutter's `_HourMinuteMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DialMode {
     /// The hour: 12 on a 12-hour clock, 24 on two rings on a 24-hour clock.
     #[default]
@@ -79,6 +84,7 @@ pub enum DialMode {
 /// What a [`TimeDial`] asks its labeler to name ([`TimeDial::labels`]); English (Flutter's `MaterialLocalizations`)
 /// until set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TimeDialLabel {
     /// The hour toggle's and the hour dial's name: "Select hours" (`timePickerHourModeAnnouncement`).
     HourModeAnnouncement,
@@ -132,20 +138,24 @@ pub enum TimeDialPart {
     Centre,
 }
 
-/// The transitions a time dial runs; defaults from `theme.motion`. Change them with [`TimeDial::motion`].
+/// `_kDialAnimateDuration`: the hand's turn (time_picker.dart @ 3.50.1).
+const DIAL_ANIMATE_DURATION: Duration = Duration::from_millis(200);
+
+/// The transitions a time dial runs. Change them with [`TimeDial::motion`].
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct TimeDialMotion {
-    /// The hand turning to a picked value or the other mode (`theme.motion.toggle`; Flutter's 200 ms
-    /// `_kDialAnimateDuration`); a drag follows the pointer without it.
+    /// The hand turning to a picked value or the other mode; a drag follows the pointer without it.
     pub hand: Transition,
 }
 
 impl TimeDialMotion {
-    /// The theme's transitions.
-    pub fn from_theme(motion: &MotionTokens) -> Self {
+    /// Flutter's turn whatever the theme: `_Dial` drives the hand over `_kDialAnimateDuration` (200 ms) on
+    /// `standardEasing` (`Curves.fastOutSlowIn`, material/curves.dart), flutter/flutter
+    /// packages/flutter/lib/src/material/time_picker.dart @ 3.50.1. The theme's reduce motion still applies.
+    pub fn from_theme(_motion: &MotionTokens) -> Self {
         Self {
-            hand: motion.toggle.clone(),
+            hand: Timing::new(DIAL_ANIMATE_DURATION, Curves::FAST_OUT_SLOW_IN).into(),
         }
     }
 
@@ -169,14 +179,6 @@ pub enum TimeDialEvent {
 /// `time` at `hour`:`minute`, whole minutes (Flutter's `TimeOfDay.replacing`).
 fn replacing(time: Time, hour: i32, minute: i32) -> Time {
     Time::new(hour as i8, minute as i8, 0, 0).unwrap_or(time)
-}
-
-/// `TimeOfDay.hourOfPeriod`: 12, 1, …, 11.
-fn hour_of_period(hour: i32) -> i32 {
-    match hour % 12 {
-        0 => 12,
-        hour => hour,
-    }
 }
 
 /// `_getThetaForTime`: the hand's angle for `time`, counter-clockwise from three o'clock. Both M3 hour dials count
@@ -262,7 +264,7 @@ pub(crate) fn step(time: Time, mode: DialMode, cycle: HourCycle, by: i32) -> Tim
         // Cycle 1 through 12 without changing day period.
         (DialMode::Hour, HourCycle::H12) => replacing(
             time,
-            hour / 12 * 12 + (hour_of_period(hour) + by).rem_euclid(12),
+            hour / 12 * 12 + (hour_of_period(time) + by).rem_euclid(12),
             minute,
         ),
         (DialMode::Minute, _) => replacing(time, hour, (minute + by).rem_euclid(60)),
@@ -311,87 +313,207 @@ fn offset_for_theta(theta: f64, radius: f64) -> (f64, f64) {
     (radius * theta.cos(), -radius * theta.sin())
 }
 
-/// `_amHours`, `_twentyFourHours` and the minute markers: (value, on the inner ring, text), each ring from the top
-/// clockwise. The 24-hour ring shows 0 as "00" and 1 to 9 as one digit (the M3 specs).
-pub(crate) fn labels(mode: DialMode, cycle: HourCycle) -> Vec<(i32, bool, String)> {
+/// A label on the face: (value, on the 24-hour dial's inner ring, text).
+type Label = (i32, bool, &'static str);
+
+/// `_amHours`: from 12 clockwise.
+const AM_HOURS: [Label; 12] = [
+    (12, false, "12"),
+    (1, false, "1"),
+    (2, false, "2"),
+    (3, false, "3"),
+    (4, false, "4"),
+    (5, false, "5"),
+    (6, false, "6"),
+    (7, false, "7"),
+    (8, false, "8"),
+    (9, false, "9"),
+    (10, false, "10"),
+    (11, false, "11"),
+];
+
+/// `_twentyFourHours` with M3's inner ring (12 to 23); the M3 specs show 0 as "00" and 1 to 9 as one digit.
+const TWENTY_FOUR_HOURS: [Label; 24] = [
+    (0, false, "00"),
+    (1, false, "1"),
+    (2, false, "2"),
+    (3, false, "3"),
+    (4, false, "4"),
+    (5, false, "5"),
+    (6, false, "6"),
+    (7, false, "7"),
+    (8, false, "8"),
+    (9, false, "9"),
+    (10, false, "10"),
+    (11, false, "11"),
+    (12, true, "12"),
+    (13, true, "13"),
+    (14, true, "14"),
+    (15, true, "15"),
+    (16, true, "16"),
+    (17, true, "17"),
+    (18, true, "18"),
+    (19, true, "19"),
+    (20, true, "20"),
+    (21, true, "21"),
+    (22, true, "22"),
+    (23, true, "23"),
+];
+
+/// The minute markers, every five.
+const MINUTE_MARKERS: [Label; 12] = [
+    (0, false, "00"),
+    (5, false, "05"),
+    (10, false, "10"),
+    (15, false, "15"),
+    (20, false, "20"),
+    (25, false, "25"),
+    (30, false, "30"),
+    (35, false, "35"),
+    (40, false, "40"),
+    (45, false, "45"),
+    (50, false, "50"),
+    (55, false, "55"),
+];
+
+/// What the face picks in one (mode, hour cycle).
+struct DialRow {
+    /// The value the face shows: the hour as its clock counts it, or the minute.
+    value: fn(Time) -> i32,
+    /// The value's (min, max): the slider's range, Home and End.
+    range: (i32, i32),
+    /// The digits the toggles pad to: `formatHour` (none on a 12-hour clock, two on a 24-hour one), `formatMinute`.
+    pad: usize,
+    /// The field segment whose page step Page Up / Page Down take.
+    segment: Segment,
+    /// The labels, each ring from the top clockwise.
+    ring: &'static [Label],
+    /// The mode a pick or Enter moves on to (`onHourSelected`), `None` when done.
+    next: Option<DialMode>,
+}
+
+/// The hours on a 12-hour clock.
+const HOURS_12: DialRow = DialRow {
+    value: hour_of_period,
+    range: (1, 12),
+    pad: 0,
+    segment: Segment::Hour,
+    ring: &AM_HOURS,
+    next: Some(DialMode::Minute),
+};
+
+/// The hours on a 24-hour clock.
+const HOURS_23: DialRow = DialRow {
+    value: |time| time.hour() as i32,
+    range: (0, 23),
+    pad: 2,
+    segment: Segment::Hour,
+    ring: &TWENTY_FOUR_HOURS,
+    next: Some(DialMode::Minute),
+};
+
+/// The minutes on either clock.
+const MINUTES: DialRow = DialRow {
+    value: |time| time.minute() as i32,
+    range: (0, 59),
+    pad: 2,
+    segment: Segment::Minute,
+    ring: &MINUTE_MARKERS,
+    next: None,
+};
+
+/// The row for `mode` on a `cycle` clock: one per (mode, cycle). Add a mode or a cycle with its row and arm.
+fn dial_row(mode: DialMode, cycle: HourCycle) -> &'static DialRow {
     match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-            .map(|hour| (hour, false, hour.to_string()))
-            .to_vec(),
-        (DialMode::Hour, HourCycle::H23) => (0..24)
-            .map(|hour| {
-                let text = match hour {
-                    0 => "00".to_string(),
-                    hour => hour.to_string(),
-                };
-                (hour, hour >= 12, text)
-            })
-            .collect(),
-        (DialMode::Minute, _) => (0..12)
-            .map(|ix| (ix * 5, false, format!("{:02}", ix * 5)))
-            .collect(),
+        (DialMode::Hour, HourCycle::H12) => &HOURS_12,
+        (DialMode::Hour, HourCycle::H23) => &HOURS_23,
+        (DialMode::Minute, HourCycle::H12 | HourCycle::H23) => &MINUTES,
     }
 }
 
-/// The value the dial shows in `mode`: the hour as its clock counts it, or the minute.
+/// The value the dial shows in `mode`.
 fn dial_value(time: Time, mode: DialMode, cycle: HourCycle) -> i32 {
-    match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => hour_of_period(time.hour() as i32),
-        (DialMode::Hour, HourCycle::H23) => time.hour() as i32,
-        (DialMode::Minute, _) => time.minute() as i32,
-    }
+    (dial_row(mode, cycle).value)(time)
 }
 
 /// The value as the toggles show it: `formatHour` ("9", or "09" on a 24-hour clock) or `formatMinute` ("05").
 fn format_value(time: Time, mode: DialMode, cycle: HourCycle) -> String {
-    match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => hour_of_period(time.hour() as i32).to_string(),
-        (DialMode::Hour, HourCycle::H23) => format!("{:02}", time.hour()),
-        (DialMode::Minute, _) => format!("{:02}", time.minute()),
-    }
+    let row = dial_row(mode, cycle);
+    format!("{:0width$}", (row.value)(time), width = row.pad)
 }
 
 /// What a key does on the focused dial.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DialKey {
-    /// One hour or minute (the toggles' increase and decrease).
+    /// One hour or minute up or down (the toggles' increase and decrease).
     Step(i32),
+    /// One hour or minute towards the reading direction's end: right is up left to right, down right to left.
+    Across(i32),
     /// React Aria's page step: two hours, fifteen minutes.
     Page(i32),
-    /// Done with the hour: on to the minutes, as a pick does.
+    /// The mode's first value (Home: 1 or 0 o'clock, minute 0).
+    First,
+    /// The mode's last value (End: 12 or 23 o'clock, minute 59).
+    Last,
+    /// Done with the hour: on to the minutes, as a pick does; nothing in the minutes, so the key goes on (a dialog's
+    /// Enter still submits).
     NextMode,
 }
 
-/// The keys a focused dial takes. Add a key with a row.
-const KEYS: [(&str, DialKey); 8] = [
+impl Mirror for DialKey {
+    fn mirrored(self) -> Self {
+        match self {
+            DialKey::Across(by) => DialKey::Across(-by),
+            key @ (DialKey::Step(_)
+            | DialKey::Page(_)
+            | DialKey::First
+            | DialKey::Last
+            | DialKey::NextMode) => key,
+        }
+    }
+}
+
+/// The keys a focused dial takes (Home and End as React Aria's slider). Add a key with a row.
+const KEYS: [(&str, DialKey); 10] = [
     ("up", DialKey::Step(1)),
-    ("right", DialKey::Step(1)),
     ("down", DialKey::Step(-1)),
-    ("left", DialKey::Step(-1)),
+    ("right", DialKey::Across(1)),
+    ("left", DialKey::Across(-1)),
     ("pageup", DialKey::Page(1)),
     ("pagedown", DialKey::Page(-1)),
+    ("home", DialKey::First),
+    ("end", DialKey::Last),
     ("enter", DialKey::NextMode),
     ("space", DialKey::NextMode),
 ];
 
-/// The (time, mode) `key` moves the dial to, or `None` for another key.
+/// The (time, mode) `key` moves the dial to in `direction`, or `None` when the dial does not take it (another key, or
+/// Enter and Space in the minutes).
 pub(crate) fn key_move(
     key: &str,
     time: Time,
     mode: DialMode,
     cycle: HourCycle,
+    direction: LayoutDirection,
 ) -> Option<(Time, DialMode)> {
     let (_, dial_key) = KEYS.iter().find(|(name, _)| *name == key)?;
-    let segment = match mode {
-        DialMode::Hour => Segment::Hour,
-        DialMode::Minute => Segment::Minute,
-    };
-    Some(match *dial_key {
-        DialKey::Step(by) => (step(time, mode, cycle, by), mode),
-        DialKey::Page(by) => (step(time, mode, cycle, by * segment.page_step()), mode),
-        DialKey::NextMode => (time, DialMode::Minute),
-    })
+    let row = dial_row(mode, cycle);
+    // `step` wraps inside the range, so stepping by the distance lands on either end.
+    let to = |value: i32| Some((step(time, mode, cycle, value - (row.value)(time)), mode));
+    match direction.mirror(*dial_key) {
+        DialKey::Step(by) | DialKey::Across(by) => Some((step(time, mode, cycle, by), mode)),
+        DialKey::Page(by) => Some((step(time, mode, cycle, by * row.segment.page_step()), mode)),
+        DialKey::First => to(row.range.0),
+        DialKey::Last => to(row.range.1),
+        DialKey::NextMode => row.next.map(|next| (time, next)),
+    }
 }
+
+/// The screen reader's step actions on the toggles and the face: (action, steps).
+const STEP_ACTIONS: [(AccessibleAction, i32); 2] = [
+    (AccessibleAction::Increment, 1),
+    (AccessibleAction::Decrement, -1),
+];
 
 /// What holds the hand.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -404,6 +526,15 @@ enum Gesture {
     Dragging,
 }
 
+/// Where a held pointer lifted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lift {
+    /// On the face, at this point.
+    Face(Point<Pixels>),
+    /// Off the face, or outside the window.
+    Outside,
+}
+
 /// A time dial's time, mode and hand, held in an `Entity` the app keeps.
 pub struct TimeDialState {
     time: Time,
@@ -413,8 +544,6 @@ pub struct TimeDialState {
     radius: Motion<f32>,
     gesture: Gesture,
     face: Option<gpui::Bounds<Pixels>>,
-    /// The hand's transition from the last render, `None` before it (the hand then lands at once).
-    hand: Option<Transition>,
     focus: FocusHandle,
 }
 
@@ -436,17 +565,16 @@ impl TimeDialState {
             radius: Motion::new(1.).with_reduce_motion(reduce),
             gesture: Gesture::Idle,
             face: None,
-            hand: None,
             focus: cx.focus_handle(),
         };
-        state.turn_hand();
+        state.turn_hand(None);
         state
     }
 
     /// Counts hours on `hour_cycle`: one ring of 12 with AM/PM, or two rings of 24.
     pub fn hour_cycle(mut self, hour_cycle: HourCycle) -> Self {
         self.cycle = hour_cycle;
-        self.turn_hand();
+        self.turn_hand(None);
         self
     }
 
@@ -460,19 +588,30 @@ impl TimeDialState {
         self.mode
     }
 
-    /// Sets the time (whole minutes); the hand turns to it.
-    pub fn set_time(&mut self, time: Time, cx: &mut Context<Self>) {
+    /// Sets the time (whole minutes); the hand turns to it on `transition` (a dial's is
+    /// [`TimeDialMotion::hand`]).
+    pub fn set_time(
+        &mut self,
+        time: Time,
+        transition: impl Into<Transition>,
+        cx: &mut Context<Self>,
+    ) {
         self.change(time, cx);
-        self.turn_hand();
+        self.turn_hand(Some(transition.into()));
     }
 
-    /// Picks the hour or the minute; the hand turns to it.
-    pub fn set_mode(&mut self, mode: DialMode, cx: &mut Context<Self>) {
+    /// Picks the hour or the minute; the hand turns to it on `transition` (a dial's is [`TimeDialMotion::hand`]).
+    pub fn set_mode(
+        &mut self,
+        mode: DialMode,
+        transition: impl Into<Transition>,
+        cx: &mut Context<Self>,
+    ) {
         if mode != self.mode {
             self.mode = mode;
             cx.emit(TimeDialEvent::ModeChanged(mode));
         }
-        self.turn_hand();
+        self.turn_hand(Some(transition.into()));
         cx.notify();
     }
 
@@ -485,11 +624,12 @@ impl TimeDialState {
         cx.notify();
     }
 
-    /// `_animateTo` the time's angle and radius: from the nearest turn of where the hand is.
-    fn turn_hand(&mut self) {
+    /// `_animateTo` the time's angle and radius on `hand`, from the nearest turn of where the hand is; `None` lands
+    /// at once (before the first render, when no dial has given its transition).
+    fn turn_hand(&mut self, hand: Option<Transition>) {
         let target = theta_for_time(self.time, self.mode);
         let target_radius = radius_for_time(self.time, self.mode, self.cycle);
-        match self.hand.clone() {
+        match hand {
             Some(hand) => {
                 let theta = self.theta.value() as f64;
                 let begin = animation_start(target, theta, theta - TWO_PI, theta + TWO_PI);
@@ -550,22 +690,23 @@ impl TimeDialState {
         }
     }
 
-    /// The pointer lifts at `at`: a tap picks the rounded value (`_handleTapUp`), a drag keeps its own
-    /// (`_handlePanEnd`); either way an hour pick moves on to the minutes (`onHourSelected`).
-    fn release(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        match self.gesture {
-            Gesture::Idle => return,
-            Gesture::Pressed { .. } => self.pan(at, true, cx),
-            Gesture::Dragging => {}
+    /// The pointer lifts: a tap on the face picks the rounded value (`_handleTapUp`), a drag keeps its own
+    /// (`_handlePanEnd`); either way an hour pick moves on to the minutes (`onHourSelected`). A press lifted off the
+    /// face (or outside the window) without dragging is no tap: it only lets go.
+    fn release(&mut self, lift: Lift, hand: Transition, cx: &mut Context<Self>) {
+        match (self.gesture, lift) {
+            (Gesture::Idle, Lift::Face(_) | Lift::Outside) => return,
+            (Gesture::Pressed { .. }, Lift::Outside) => {
+                self.gesture = Gesture::Idle;
+                cx.notify();
+                return;
+            }
+            (Gesture::Pressed { .. }, Lift::Face(at)) => self.pan(at, true, cx),
+            (Gesture::Dragging, Lift::Face(_) | Lift::Outside) => {}
         }
         self.gesture = Gesture::Idle;
-        match self.mode {
-            DialMode::Hour => self.set_mode(DialMode::Minute, cx),
-            DialMode::Minute => {
-                self.turn_hand();
-                cx.notify();
-            }
-        }
+        let next = dial_row(self.mode, self.cycle).next.unwrap_or(self.mode);
+        self.set_mode(next, hand, cx);
     }
 }
 
@@ -643,7 +784,6 @@ impl RenderOnce for TimeDial {
         let scale = cx.text_scale_factor().min(2.);
         let state = self.state.clone();
         let (time, mode, cycle, theta, radius, gesture, face, focus) = state.update(cx, |s, cx| {
-            s.hand = Some(hand.clone());
             let theta = s.theta.sample(window, cx) as f64;
             let radius = s.radius.sample(window, cx) as f64;
             (
@@ -671,7 +811,7 @@ impl RenderOnce for TimeDial {
         let spoken: SharedString = match cycle {
             HourCycle::H12 => format!(
                 "{}:{:02} {}",
-                hour_of_period(time.hour() as i32),
+                hour_of_period(time),
                 time.minute(),
                 period(pm)
             ),
@@ -679,14 +819,21 @@ impl RenderOnce for TimeDial {
         }
         .into();
 
+        // Increment and Decrement on a toggle (its mode) or the face (the mode it shows): one step
+        // (`_DialHourControl`'s and `_DialMinuteControl`'s semantics actions).
+        let step_action = |step_mode: DialMode, by: i32| {
+            let (state, hand) = (state.clone(), hand.clone());
+            move |_: Option<&gpui::accesskit::ActionData>, _: &mut Window, cx: &mut App| {
+                state.update(cx, |s, cx| {
+                    let next = step(s.time, step_mode, s.cycle, by);
+                    s.set_time(next, hand.clone(), cx);
+                });
+            }
+        };
+
         // The header: each toggle a button picking its mode, stepped by screen readers.
         let toggle = |toggle_mode: DialMode, part: TimeDialPart, name: &'static str| {
-            let (select, inc, dec) = (state.clone(), state.clone(), state.clone());
-            let (select_hand, step_hand) = (hand.clone(), hand.clone());
-            let actions: [(AccessibleAction, i32, Entity<TimeDialState>); 2] = [
-                (AccessibleAction::Increment, 1, inc),
-                (AccessibleAction::Decrement, -1, dec),
-            ];
+            let (select, select_hand) = (state.clone(), hand.clone());
             let button = Button::new((self.id.clone(), name))
                 .debug_selector(move || format!("time-dial-{name}"))
                 .variant(ButtonVariant::Secondary)
@@ -705,24 +852,12 @@ impl RenderOnce for TimeDial {
                         .then(&parts.forward(part, ButtonPart::Surface)),
                 )
                 .on_click(move |_, _, cx| {
-                    let hand = select_hand.clone();
-                    select.update(cx, |s, cx| {
-                        s.hand = Some(hand);
-                        s.set_mode(toggle_mode, cx)
-                    });
+                    select.update(cx, |s, cx| s.set_mode(toggle_mode, select_hand.clone(), cx));
                 });
-            actions
+            STEP_ACTIONS
                 .into_iter()
-                .fold(button, |button, (action, by, state)| {
-                    let hand = step_hand.clone();
-                    button.on_a11y_action(action, move |_, _, cx| {
-                        let hand = hand.clone();
-                        state.update(cx, |s, cx| {
-                            s.hand = Some(hand);
-                            let next = step(s.time, toggle_mode, s.cycle, by);
-                            s.set_time(next, cx);
-                        });
-                    })
+                .fold(button, |button, (action, by)| {
+                    button.on_a11y_action(action, step_action(toggle_mode, by))
                 })
         };
         let separator = div()
@@ -811,10 +946,10 @@ impl RenderOnce for TimeDial {
         });
         let center = side / 2.;
         let (label_radius, inner_label_radius, handle_radius) = radii(side, radius);
-        let rings = labels(mode, cycle);
+        let rings = dial_row(mode, cycle).ring;
         let outer_count = rings.iter().filter(|(_, inner, _)| !inner).count();
         // Each ring from the top, clockwise: `labelTheta` from π/2 by −2π / the ring's count.
-        let placed: Vec<(i32, (f64, f64), String)> = [false, true]
+        let placed: Vec<(i32, (f64, f64), &'static str)> = [false, true]
             .into_iter()
             .flat_map(|inner| {
                 let ring: Vec<_> = rings.iter().filter(|(_, i, _)| *i == inner).collect();
@@ -828,13 +963,13 @@ impl RenderOnce for TimeDial {
                     .enumerate()
                     .map(move |(ix, (value, _, text))| {
                         let theta = PI / 2. - ix as f64 * TWO_PI / count;
-                        (*value, offset_for_theta(theta, r), text.clone())
+                        (*value, offset_for_theta(theta, r), *text)
                     })
                     .collect::<Vec<_>>()
             })
             .collect();
         let number_style = |part| parts.resolve(part, &[]);
-        let label_box = |(x, y): (f64, f64), text: String, part, color| {
+        let label_box = |(x, y): (f64, f64), text: &'static str, part, color| {
             div()
                 .absolute()
                 .left(px(x as f32 - DOT_RADIUS))
@@ -852,7 +987,7 @@ impl RenderOnce for TimeDial {
             let value = *value;
             label_box(
                 (center + x, center + y),
-                text.clone(),
+                text,
                 TimeDialPart::Number,
                 colors.foreground,
             )
@@ -874,7 +1009,7 @@ impl RenderOnce for TimeDial {
                 );
                 label_box(
                     at,
-                    text.clone(),
+                    text,
                     TimeDialPart::SelectedNumber,
                     colors.primary_foreground,
                 )
@@ -929,11 +1064,7 @@ impl RenderOnce for TimeDial {
             Gesture::Idle => vec![],
             Gesture::Pressed { .. } | Gesture::Dragging => vec![State::Pressed],
         };
-        let (min, max) = match (mode, cycle) {
-            (DialMode::Hour, HourCycle::H12) => (1., 12.),
-            (DialMode::Hour, HourCycle::H23) => (0., 23.),
-            (DialMode::Minute, _) => (0., 59.),
-        };
+        let (min, max) = dial_row(mode, cycle).range;
         let (record, down, up, up_out, keys, drags) = (
             state.clone(),
             state.clone(),
@@ -942,11 +1073,7 @@ impl RenderOnce for TimeDial {
             state.clone(),
             state.clone(),
         );
-        let key_hand = hand.clone();
-        let face_actions: [(AccessibleAction, i32); 2] = [
-            (AccessibleAction::Increment, 1),
-            (AccessibleAction::Decrement, -1),
-        ];
+        let (key_hand, up_hand, up_out_hand) = (hand.clone(), hand.clone(), hand.clone());
         let face_el = div()
             .id((self.id.clone(), "face"))
             .debug_selector(|| "time-dial-face".into())
@@ -954,8 +1081,8 @@ impl RenderOnce for TimeDial {
             .aria_label(announcement(mode))
             .aria_numeric_value(dial_value(time, mode, cycle) as f64)
             .aria_value(SharedString::from(format_value(time, mode, cycle)))
-            .aria_min_numeric_value(min)
-            .aria_max_numeric_value(max)
+            .aria_min_numeric_value(min as f64)
+            .aria_max_numeric_value(max as f64)
             .aria_numeric_value_step(1.)
             .track_focus(&focus.tab_index(0).tab_stop(true))
             .relative()
@@ -974,45 +1101,61 @@ impl RenderOnce for TimeDial {
                     changed
                 })
             }))
-            .child(drag_layer(drags))
+            // A held pointer followed anywhere in the window (it may leave the face, as Flutter's pan does).
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        let state = drags.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                            if !phase.bubble() || event.pressed_button != Some(MouseButton::Left) {
+                                return;
+                            }
+                            state.update(cx, |s, cx| s.drag_to(event.position, cx));
+                        });
+                    },
+                )
+                .absolute()
+                .size_full()
+                .top_0()
+                .left_0(),
+            )
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let hand = key_hand.clone();
+                let direction = LayoutDirection::global(cx);
                 keys.update(cx, |s, cx| {
                     let key = event.keystroke.key.as_str();
-                    if let Some((next, next_mode)) = key_move(key, s.time, s.mode, s.cycle) {
-                        s.hand = Some(hand);
+                    if let Some((next, next_mode)) =
+                        key_move(key, s.time, s.mode, s.cycle, direction)
+                    {
                         s.change(next, cx);
-                        s.set_mode(next_mode, cx);
+                        s.set_mode(next_mode, key_hand.clone(), cx);
                         cx.stop_propagation();
                     }
                 });
             })
             .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-                down.update(cx, |s, _| {
-                    s.gesture = Gesture::Pressed { at: event.position }
+                down.update(cx, |s, cx| {
+                    s.gesture = Gesture::Pressed { at: event.position };
+                    cx.notify();
                 });
             })
             .on_mouse_up(MouseButton::Left, move |event, _, cx| {
-                up.update(cx, |s, cx| s.release(event.position, cx));
+                up.update(cx, |s, cx| {
+                    s.release(Lift::Face(event.position), up_hand.clone(), cx)
+                });
             })
-            .on_mouse_up_out(MouseButton::Left, move |event, _, cx| {
-                up_out.update(cx, |s, cx| s.release(event.position, cx));
+            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                up_out.update(cx, |s, cx| {
+                    s.release(Lift::Outside, up_out_hand.clone(), cx)
+                });
             });
-        let face_el = face_actions
+        let face_el = STEP_ACTIONS
             .into_iter()
             .fold(face_el, |face_el, (action, by)| {
-                let (state, hand) = (state.clone(), hand.clone());
-                face_el.on_a11y_action(action, move |_, _, cx| {
-                    let hand = hand.clone();
-                    state.update(cx, |s, cx| {
-                        s.hand = Some(hand);
-                        let next = step(s.time, s.mode, s.cycle, by);
-                        s.set_time(next, cx);
-                    });
-                })
+                face_el.on_a11y_action(action, step_action(mode, by))
             });
         let face_el = apply_part(
             &parts,
@@ -1038,26 +1181,6 @@ impl RenderOnce for TimeDial {
             .refine_style(&parts.resolve(TimeDialPart::Root, &[]))
             .refine_style(&self.style)
     }
-}
-
-/// A held pointer followed anywhere in the window (it may leave the face, as Flutter's pan does).
-fn drag_layer(state: Entity<TimeDialState>) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |_, _, window, _| {
-            let state = state.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if !phase.bubble() || event.pressed_button != Some(MouseButton::Left) {
-                    return;
-                }
-                state.update(cx, |s, cx| s.drag_to(event.position, cx));
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .top_0()
-    .left_0()
 }
 
 #[cfg(test)]

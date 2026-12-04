@@ -21,14 +21,18 @@ period. The time is whole minutes.
 |---|---|
 | Tap on the face | The nearest value; minutes round to five. In hour mode, on to the minutes |
 | Drag on the face (past a 2 px slop) | The hand follows the pointer, any minute; on release in hour mode, on to the minutes |
-| ↑ → / ↓ ← on the focused face | One hour or minute, wrapping inside the period or the hour (Flutter's toggle steps) |
+| Press lifted off the face (or outside the window) before the slop | Nothing: not a tap; `Pressed` clears |
+| ↑ → / ↓ ← on the focused face | One hour or minute, wrapping inside the period or the hour (Flutter's toggle steps); → and ← swap right to left (`LayoutDirection`) |
 | Page Up / Page Down | Two hours or fifteen minutes (React Aria's page steps, shared with `TimeField`) |
-| Enter / Space | In hour mode, on to the minutes |
+| Home / End | The mode's first and last value: 1 and 12 (the period kept), 00 and 23, minute 00 and 59 |
+| Enter / Space | In hour mode, on to the minutes; in minute mode not taken, so a dialog's Enter still submits |
 | Hour or minute toggle | That mode |
 | AM / PM | That period (`_togglePeriod`) |
 
-`set_time` and `set_mode` change it from code; `TimeDialEvent::Changed` and `ModeChanged` report both. The hand turns
-on `theme.motion.toggle` (`TimeDial::motion` changes it); before the first render it lands at once.
+`set_time` and `set_mode` change it from code, the hand turning on the transition they are given;
+`TimeDialEvent::Changed` and `ModeChanged` report both. The dial's own turns run on `TimeDialMotion::hand`: Flutter's
+200 ms `_kDialAnimateDuration` on `standardEasing` whatever the theme (its reduce motion still applies;
+`TimeDial::motion` changes it); a new state's hand, or one given a new hour cycle, lands at once.
 
 Screen readers: a group named by the time ("9:30 AM", Flutter's header label) holding the toggles, buttons named
 "Select hours" and "Select minutes", pressed in their mode, valued by what they show and taking Increment and
