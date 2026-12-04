@@ -48,6 +48,8 @@ pub struct PartTokens {
     pub elastic_level_bar: crate::level_bar::elastic::ElasticLevelBarTokens,
     /// The generic skeleton (feedback lane).
     pub elastic_skeleton: crate::skeleton::elastic::ElasticSkeletonTokens,
+    /// The generic count badge (feedback lane).
+    pub elastic_badge: crate::badge::elastic::ElasticBadgeTokens,
 }
 
 /// How a press shows on a part (G1).
