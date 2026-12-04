@@ -42,7 +42,7 @@ Each month is a `Grid` named by its heading ("September 2026"), with a `Row` of 
 per week of `GridCell`s. A cell is named by its full date ("Monday, 7 September 2026", Flutter's `formatFullDate`;
 `day_name` for another language), so moving into another month by keyboard announces it; it reads as selected when
 picked or inside the range, disabled when matched or outside the bounds, and today's carries "Today". The keyboard
-day is the active descendant. Automation ids from `accessibility_id("cal")`: `cal`, `cal-prev`, `cal-next`,
+day is the active descendant while the calendar has focus (only then, so a focused group around it and a time field makes one claim). Automation ids from `accessibility_id("cal")`: `cal`, `cal-prev`, `cal-next`,
 `cal-month`, `cal-year`, `cal-grid-<n>`, `cal-<date>` (days of a shown month), `cal-month-<m>`, `cal-year-<y>`.
 
 ## Look, parts and motion

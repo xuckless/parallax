@@ -302,10 +302,12 @@ Mapbox; and scikit-image's `deltaE_ciede2000` and `structural_similarity` (https
 @ v0.26.0), licensed under the BSD 3-Clause License (third_party/scikit-image/LICENSE,
 third_party/scikit-image/PORTED.md), Copyright 2009-2022 the scikit-image team.
 
-The native UI checks (scripts/widgets-checks.py, dev-only) port the alert rules of Appium's
-appium-uiautomator2-server AlertHelpers.java (https://github.com/appium/appium-uiautomator2-server @ 4a81391),
-Apache License 2.0, and WebDriverAgent's FBAlert.m (https://github.com/appium/WebDriverAgent @ 02cb92f), BSD
-3-Clause License (third_party/appium/LICENSE-WEBDRIVERAGENT). Copyright (c) 2015-present, Facebook, Inc.
+The native UI checks (scripts/widgets-checks.py, scripts/a11y-ax.swift, dev-only) port the alert rules and long
+press of Appium's appium-uiautomator2-server AlertHelpers.java and GestureController.java
+(https://github.com/appium/appium-uiautomator2-server @ 4a81391), Apache License 2.0, WebDriverAgent's FBAlert.m and
+FBElementCommands.m (https://github.com/appium/WebDriverAgent @ 02cb92f), BSD 3-Clause License
+(third_party/appium/LICENSE-WEBDRIVERAGENT), Copyright (c) 2015-present, Facebook, Inc., and appium-mac2-driver's
+element types and right click (https://github.com/appium/appium-mac2-driver @ cd3b05b), Apache License 2.0.
 
 parallax-native-ui (plugins/native-ui) follows GPUI Kit's native_menu fallback (third_party/gpui-kit/PORTED.md); its web
 backend ports flutter/packages file_selector_web (BSD 3-Clause), fluttercommunity/plus_plugins share_plus_web (BSD

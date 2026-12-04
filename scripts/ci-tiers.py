@@ -23,6 +23,7 @@ WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
 # (a workspace member) and may hold `ci.sh` for its native checks (docs/ci-tiers.md#plugins).
 PLUGINS = {
     "native-ui": "plugins/native-ui",
+    "presets": "plugins/presets",
 }
 
 # Path → tier, first match wins (fnmatch globs, `*` crosses `/`). Pristine third-party copies come before the docs

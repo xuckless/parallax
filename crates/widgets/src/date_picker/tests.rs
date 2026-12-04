@@ -799,6 +799,60 @@ fn typed_entry_takes_a_time(cx: &mut TestAppContext) {
     );
 }
 
+/// A calendar and a time field in one focusable group, as a form lays them out.
+struct Both {
+    group: FocusHandle,
+    calendar: Entity<CalendarState>,
+    field: Entity<TimeFieldState>,
+}
+
+impl Render for Both {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("both")
+            .role(Role::Group)
+            .aria_label("Both")
+            .track_focus(&self.group)
+            .child(Calendar::new("calendar", &self.calendar))
+            .child(TimeField::new("time", &self.field))
+    }
+}
+
+/// The calendar's cursor day and the time field's hour both claim the active descendant. With a screen reader on,
+/// only the claim of the widget that has focus counts: focus on a group around both made two claims in one frame,
+/// which panicked in debug builds. Rows: (focus, the role of the node the tree reports as focused).
+#[gpui::test]
+fn the_calendar_and_time_field_claim_the_active_descendant_by_focus(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let (view, cx) = cx.add_window_view(|window, cx| Both {
+        group: cx.focus_handle(),
+        calendar: cx.new(|cx| CalendarState::new(window, cx)),
+        field: cx.new(|cx| TimeFieldState::new(window, cx)),
+    });
+    cx.simulate_a11y_activation();
+    draw(cx);
+    let (group, calendar, field) = view.read_with(cx, |v, cx| {
+        (
+            v.group.clone(),
+            v.calendar.read(cx).focus_handle.clone(),
+            v.field.read(cx).focus_handle(cx),
+        )
+    });
+    let rows = [
+        (group, A11yRole::Group),
+        (field, A11yRole::SpinButton),
+        (calendar, A11yRole::GridCell),
+    ];
+    for (focus, want) in rows {
+        cx.update(|window, cx| focus.focus(window, cx));
+        draw(cx);
+        let update = cx.a11y_tree_updates().pop().expect("a tree update");
+        let nodes: HashMap<_, _> = update.nodes.into_iter().collect();
+        let role = nodes.get(&update.focus).map(|n| n.role());
+        assert_eq!(role, Some(want));
+    }
+}
+
 /// (2) The presentation table: (name, window width, touch, panel).
 #[test]
 fn compact_touch_screens_get_a_sheet() {

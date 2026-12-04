@@ -29,6 +29,7 @@ when it passes the slop (`gpui::slops` from the window's `GestureTuning::touch_s
 | `TouchDragKind` | Flutter recognizer | Travel counted | Wins past |
 |---|---|---|---|
 | `Horizontal` | `TapAndHorizontalDragGestureRecognizer` | the signed horizontal travel | the hit slop (18 px for a finger) |
+| `Vertical` | `VerticalDragGestureRecognizer` ([patch 0138](../patches/0138-touch-drag-vertical-pan-slop.patch)) | the signed vertical travel | the hit slop |
 | `Pan` | `TapAndPanGestureRecognizer` | the path length | the pan slop (36 px) |
 
 GPUI's pan stands in for the drag recognizers of the scroll containers under the touch
@@ -39,10 +40,12 @@ its axes while the touch's `Started` is dispatched (`Window::scroll_container_un
 |---|---|---|---|
 | only vertical ones | `VerticalDragGestureRecognizer` | the travel along y passes `touch_slop` | y |
 | only horizontal ones | `HorizontalDragGestureRecognizer` | the travel along x passes `touch_slop` | x |
-| none, a two-axis one, or both kinds | `PanGestureRecognizer`'s place | the travel in any direction passes `touch_slop` | the dominant axis |
+| none, a two-axis one, or both kinds | `PanGestureRecognizer`'s place | the travel in any direction passes the pan slop while a drag competes, else `touch_slop` (0138) | the dominant axis |
 
-So in a vertical list a horizontal drag wins sideways moves, and a `Pan` drag (a desktop field) wins a mostly
-horizontal one past 36 px; outside a one-axis container a `Pan` drag only wins a move that crosses both slops at once.
+The last row is Flutter's arena: a `PanGestureRecognizer` beats a competing drag only past kPanSlop, and wins at the
+touch slop only alone, once the tap and long press have left. So in a vertical list a horizontal drag wins sideways
+moves, a `Vertical` drag (a vertical slider) wins vertical ones as the deeper drag, and a `Pan` drag (a desktop
+field) wins a mostly horizontal one past 36 px; outside a one-axis container a `Pan` drag wins any move past 36 px.
 `list()` reports y, its one axis, the same way. To add a kind: one arm in each of `TouchDragKind`'s two methods.
 A touch the pan has not taken yet is no tap or long press once it strays past `touch_slop` from where it went down
 (`PressSlop`, Flutter's `preAcceptSlopTolerance`): a sideways swipe in a vertical list never clicks its row.
@@ -57,10 +60,10 @@ engine as a touch press at the start and its moves ([text-selection.md](text-sel
 ## Tests
 
 `gestures::recognizer_tests::flutter_recognizer_tests_pass`: 6 rows from `tap_and_drag_test.dart` (their
-`VerticalDragGestureRecognizer` as a vertical container), 2 rows for monodrag.dart's one-axis acceptance, 3 press-slop rows and 5 GPUI rows
+`VerticalDragGestureRecognizer` as a vertical container), 2 rows for monodrag.dart's one-axis acceptance, 4 arena rows (0138: the pan slop against a competing drag, the vertical drag), 3 press-slop rows and 5 GPUI rows
 (a text field's pair: a claimed long press plus a competing drag, one in a vertical list); `pan_axes_join_…` tables
 how containers combine. Run `scripts/patch-test.sh recognizer`.
-hello's `touch_selects_by_the_android_row` drives the field with touches through GPUI's test platform.
+hello's `touch_selects_by_the_android_row` drives the field with touches through GPUI's test platform; parallax-widgets' `a_slow_touch_drag_moves_a_vertical_thumb` the vertical slider.
 
 ## Not ported
 
