@@ -979,7 +979,7 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
 /// and still lays out at full size. (name, pill on, grows)
 #[gpui::test]
 fn the_chosen_option_shows_the_pill_and_the_list_grows_from_its_anchor(cx: &mut TestAppContext) {
-    use crate::part_tokens::{MenuOpen, MenuOrigin};
+    use crate::part_tokens::MenuOpen;
     let rows = [
         ("default look", false, false),
         ("pill", true, false),
@@ -991,13 +991,10 @@ fn the_chosen_option_shows_the_pill_and_the_list_grows_from_its_anchor(cx: &mut 
         cx.update(|window, cx| {
             let mut theme = cx.theme().clone();
             theme.parts.pill.enabled = pill;
-            theme.parts.menu_open = MenuOpen {
-                origin: if grows {
-                    MenuOrigin::Anchor
-                } else {
-                    MenuOrigin::None
-                },
-                start_scale: 0.8,
+            theme.parts.menu_open = if grows {
+                MenuOpen::FromAnchor { start_scale: 0.8 }
+            } else {
+                MenuOpen::InPlace
             };
             theme.set(cx);
             window.draw(cx).clear(cx);

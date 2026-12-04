@@ -45,6 +45,7 @@ use parallax_motion::Motion;
 use parallax_platform::behaviour::{ComposingUndo, MaxLengthEnforcement, current_behaviour};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::part_style::{Pointer, PointerStyle, apply_part, bare};
 use crate::part_tokens::LabelPlacement;
 use crate::state_style::{State, StyleSheet};
 use crate::{ActiveTheme as _, StyledExt as _};
@@ -585,8 +586,10 @@ impl TextField {
             })
             .unwrap_or(look.caret_width);
         // G8: a resting label takes the placeholder's place; the placeholder fades in as the label floats away.
-        let label_floats =
-            cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
+        let label_floats = matches!(
+            cx.theme().parts.field.label,
+            LabelPlacement::Floating { .. }
+        ) && self.label.is_some();
         let placeholder_opacity = match label_floats {
             true => self.floated.value(),
             false => 1.,
@@ -1463,9 +1466,12 @@ impl Render for TextField {
         let error_opacity = self.error_opacity.sample(window, cx);
 
         // G8: the label moves to the border once the field is focused or filled.
-        let floating =
-            cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
-        let notch = floating && cx.theme().parts.field.notch;
+        let notch = self.label.is_some()
+            && cx.theme().parts.field.label == LabelPlacement::Floating { notch: true };
+        let floating = matches!(
+            cx.theme().parts.field.label,
+            LabelPlacement::Floating { .. }
+        ) && self.label.is_some();
         let lifted = focused || !self.content.is_empty();
         self.floated
             .to(f32::from(u8::from(lifted)), motion.focus_ring.clone());
@@ -1618,7 +1624,16 @@ impl Render for TextField {
                     }),
             )
             .children(trailing)
-            .refine_style(&parts.resolve(TextFieldPart::Field, &states));
+            .map(|this| {
+                // Hover is a paint-time state: GPUI shows the sheet's `Hovered` row while the pointer is over the field.
+                let hover: &[PointerStyle] = match self.editing {
+                    Editing::Disabled => &[],
+                    Editing::Editable | Editing::ReadOnly => {
+                        &[bare(State::Hovered, Pointer::Hover)]
+                    }
+                };
+                apply_part(&parts, TextFieldPart::Field, this, &states, hover, None)
+            });
         // Helper text, or the error message in its place (Flutter's `InputDecorator`), fading in on error.
         let helper = match (&self.error, &self.description) {
             (Some(error), _) => Some(

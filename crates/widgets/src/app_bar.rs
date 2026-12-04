@@ -6,8 +6,8 @@
 
 use gpui::{
     AnyElement, App, Div, Entity, Hsla, InteractiveElement, Interactivity, IntoElement,
-    ParentElement, PathBuilder, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div, point,
+    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div,
     prelude::FluentBuilder as _, px, transparent_black,
 };
 use parallax_motion::{Motion, Transition, navigator::Navigator};
@@ -299,20 +299,8 @@ fn chevron(size: Pixels, stroke: Pixels, color: Hsla, rtl: bool) -> impl IntoEle
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let at = |x: f32, y: f32| {
-                let x = if rtl { 1. - x } else { x };
-                point(
-                    bounds.origin.x + bounds.size.width * x,
-                    bounds.origin.y + bounds.size.height * y,
-                )
-            };
-            let mut path = PathBuilder::stroke(stroke);
-            path.move_to(at(0.625, 0.2));
-            path.line_to(at(0.325, 0.5));
-            path.line_to(at(0.625, 0.8));
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
+            let points = [(0.625, 0.2), (0.325, 0.5), (0.625, 0.8)];
+            crate::part_draw::stroke_polyline(window, bounds, &points, rtl, stroke, color);
         },
     )
     .size(size)

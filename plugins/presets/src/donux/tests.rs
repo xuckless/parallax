@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::ratio;
 use parallax::gpui::{StyleRefinement, hsla};
 use parallax::platform::behaviour::current_behaviour;
 use parallax::widgets::text_field::TextFieldPart;
@@ -7,20 +8,6 @@ use parallax::widgets::{
     PopoverPart, Presentation, ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart,
     TabsPart, ToastPart, TogglePart, TooltipPart,
 };
-
-/// WCAG contrast of `fg` (any alpha) over the opaque `bg`.
-fn ratio(fg: Hsla, bg: Hsla) -> f32 {
-    let lum = |c: Hsla| {
-        let c = Rgba::from(c);
-        let lin = |v: f32| match v <= 0.03928 {
-            true => v / 12.92,
-            false => ((v + 0.055) / 1.055).powf(2.4),
-        };
-        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-    };
-    let (a, b) = (lum(over(fg, bg)), lum(bg));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
-}
 
 fn themes(contrast: Contrast) -> [(&'static str, Theme); 2] {
     let row = current_behaviour().expect("the host target has a behaviour row");

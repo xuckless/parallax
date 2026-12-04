@@ -18,9 +18,12 @@ cd "$repo"
 cargo build --quiet -p shot-diff
 
 if [[ ${1:-} == host ]]; then
+  # A crash before the renders must not bless an earlier run's files: start from none, and bless only what this run wrote.
+  rm -rf target/presets-checks/goldens
   cargo test --quiet -p widgets --lib goldens -- --ignored ||
     { [[ ${2:-} == --bless ]] || exit 1; }
   if [[ ${2:-} == --bless ]]; then
+    compgen -G 'target/presets-checks/goldens/*.png' >/dev/null || { echo "presets-checks: nothing was rendered" >&2; exit 1; }
     mkdir -p examples/widgets/goldens
     cp target/presets-checks/goldens/*.png examples/widgets/goldens/
     echo "presets-checks: blessed $(ls target/presets-checks/goldens/*.png | wc -l) goldens"

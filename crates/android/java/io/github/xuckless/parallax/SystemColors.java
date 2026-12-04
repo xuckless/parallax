@@ -44,20 +44,38 @@ final class SystemColors {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       return null;
     }
-    UiModeManager uiModeManager = context.getSystemService(UiModeManager.class);
-    if (uiModeManager == null) {
-      return null;
-    }
-    UiModeManager.ContrastChangeListener listener = contrast -> changed.run();
-    uiModeManager.addContrastChangeListener(context.getMainExecutor(), listener);
-    return listener;
+    return Contrast34.watch(context, changed);
   }
 
   /** Removes what {@link #watchContrast} returned; null is nothing to remove. */
   static void unwatchContrast(Context context, Object watch) {
-    UiModeManager uiModeManager = context.getSystemService(UiModeManager.class);
-    if (watch instanceof UiModeManager.ContrastChangeListener && uiModeManager != null) {
-      uiModeManager.removeContrastChangeListener((UiModeManager.ContrastChangeListener) watch);
+    if (watch == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      return;
+    }
+    Contrast34.unwatch(context, watch);
+  }
+
+  /**
+   * Every reference to an API 34 class lives here, so ART loads these classes only on Android 14+: an
+   * {@code instanceof} or a lambda of that type in the outer class would resolve it on older versions and throw
+   * NoClassDefFoundError.
+   */
+  private static final class Contrast34 {
+    static Object watch(Context context, Runnable changed) {
+      UiModeManager uiModeManager = context.getSystemService(UiModeManager.class);
+      if (uiModeManager == null) {
+        return null;
+      }
+      UiModeManager.ContrastChangeListener listener = contrast -> changed.run();
+      uiModeManager.addContrastChangeListener(context.getMainExecutor(), listener);
+      return listener;
+    }
+
+    static void unwatch(Context context, Object watch) {
+      UiModeManager uiModeManager = context.getSystemService(UiModeManager.class);
+      if (watch instanceof UiModeManager.ContrastChangeListener && uiModeManager != null) {
+        uiModeManager.removeContrastChangeListener((UiModeManager.ContrastChangeListener) watch);
+      }
     }
   }
 }

@@ -14,10 +14,10 @@ pub use chain::{
 };
 pub mod hero; // heroes.dart + material arc.dart: shared-element flights between a navigator's routes
 pub use hero::{Hero, HeroController, HeroFlightDirection, MaterialRectArcTween};
-pub mod arrive;
+pub mod arrive; // G19: the owner's glass shader's arrive: glass swells in by its optics, no fade
 pub mod implicit; // implicit_animations.dart + AnimatedSize + Reanimated layout transitions: values that animate on change
 pub mod motion; // animation_controller.dart + Reanimated: Motion<T>, drivers (time, spring, decay, gesture), ticking
-pub mod navigator; // navigator.dart core: page stack, routes, back gestures // G19: the owner's glass shader's arrive: glass swells in by its optics, no fade
+pub mod navigator; // navigator.dart core: page stack, routes, back gestures
 pub use arrive::{Arrive, ArriveFrame, Settle, settle};
 pub mod transitions; // page_transitions_theme.dart + cupertino/route.dart: per-platform page transitions
 pub use transitions::{PageTransition, PageTransitions};

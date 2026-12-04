@@ -7,12 +7,12 @@
 mod colors;
 mod sheets;
 
-use parallax::gpui::{FontFallbacks, FontWeight, Hsla, px};
+use parallax::gpui::{FontWeight, Hsla, px};
 use parallax::motion::Spring;
 use parallax::platform::behaviour::Behaviour;
 use parallax::platform::{Contrast, SystemColors};
 use parallax::widgets::{
-    Appearance, ControlSize, InkKind, LabelPlacement, Material, MenuOrigin, Theme, TypeStyle,
+    Appearance, ControlSize, InkKind, LabelPlacement, Material, MenuOpen, TextTokens, Theme,
 };
 
 /// The look's theme in `appearance`: the baseline seed, standard contrast.
@@ -43,7 +43,7 @@ fn build(
     let mut t = Theme::neutral(appearance, behaviour);
     t.colors = colors::tokens(&scheme, appearance);
     t.shadow = parallax::widgets::ShadowTokens::elevations(t.colors.shadow);
-    t.text = text();
+    t.text = TextTokens::with_ramp("Roboto", &FONT_FALLBACKS, TYPE_RAMP);
     sizes(&mut t);
     t.radius.sm = px(4.);
     t.radius.md = px(12.);
@@ -58,26 +58,21 @@ fn build(
 /// Compose `TypeScaleTokens`: size, line height and weight per role. Role → M3 style: display = headline large,
 /// title = title large, body = body large, body_small = body medium, label* = label large / medium / small,
 /// caption = body small. Control labels keep a line of exactly their size (the control's height places them).
-fn text() -> parallax::widgets::TextTokens {
-    let mut t = parallax::widgets::TextTokens::NEUTRAL;
-    // Roboto Flex is OFL but about 1.7 MB as a variable font: not bundled; the system font is named, with fallbacks
-    // (Android ships Roboto, Pixels ship Google Sans Flex under the same sans-serif alias).
-    t.font_family = Some("Roboto".into());
-    t.font_fallbacks = Some(FontFallbacks::from_fonts(vec![
-        "Roboto Flex".into(),
-        "sans-serif".into(),
-    ]));
-    t.display = TypeStyle::new(32., FontWeight::NORMAL, 40. / 32.);
-    t.title = TypeStyle::new(22., FontWeight::NORMAL, 28. / 22.);
-    t.body = TypeStyle::new(16., FontWeight::NORMAL, 24. / 16.);
-    t.body_small = TypeStyle::new(14., FontWeight::NORMAL, 20. / 14.);
-    t.label_large = TypeStyle::new(16., FontWeight::MEDIUM, 1.);
-    t.label = TypeStyle::new(14., FontWeight::MEDIUM, 1.);
-    t.label_small = TypeStyle::new(12., FontWeight::MEDIUM, 1.);
-    t.caption = TypeStyle::new(12., FontWeight::NORMAL, 16. / 12.);
-    t.caption_small = TypeStyle::new(11., FontWeight::MEDIUM, 16. / 11.);
-    t
-}
+const TYPE_RAMP: [(f32, FontWeight, f32); 9] = [
+    (32., FontWeight::NORMAL, 40. / 32.), // display
+    (22., FontWeight::NORMAL, 28. / 22.), // title
+    (16., FontWeight::NORMAL, 24. / 16.), // body
+    (14., FontWeight::NORMAL, 20. / 14.), // body_small
+    (16., FontWeight::MEDIUM, 1.),        // label_large
+    (14., FontWeight::MEDIUM, 1.),        // label
+    (12., FontWeight::MEDIUM, 1.),        // label_small
+    (12., FontWeight::NORMAL, 16. / 12.), // caption
+    (11., FontWeight::MEDIUM, 16. / 11.), // caption_small
+];
+
+// Roboto Flex is OFL but about 1.7 MB as a variable font: not bundled; the system font is named, with fallbacks
+// (Android ships Roboto, Pixels ship Google Sans Flex under the same sans-serif alias).
+const FONT_FALLBACKS: [&str; 2] = ["Roboto Flex", "sans-serif"];
 
 /// Expressive button sizes (small 32 = XS, medium 40 = S, large 56 = M), switch, check, slider and navigation sizes.
 fn sizes(t: &mut Theme) {
@@ -172,11 +167,9 @@ fn parts(t: &mut Theme) {
     p.track.thumb_width = Some(px(4.));
     p.track.stop_size = px(4.);
     p.track.value_label = true;
-    p.field.label = LabelPlacement::Floating;
-    p.field.notch = true;
-    p.menu_open.origin = MenuOrigin::Anchor;
+    p.field.label = LabelPlacement::Floating { notch: true };
     // measure: menu start scale (Compose DropdownMenu opens from 0.8).
-    p.menu_open.start_scale = 0.8;
+    p.menu_open = MenuOpen::FromAnchor { start_scale: 0.8 };
     // Focus indicator: 3 wide, 2 off the control.
     p.ring.width = Some(px(3.));
     p.ring.offset = px(2.);

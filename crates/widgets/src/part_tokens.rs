@@ -175,47 +175,32 @@ pub enum LabelPlacement {
     #[default]
     None,
     /// The label sits in the field and floats up when it is focused or filled (`TextFieldPart::FloatingLabel`).
-    Floating,
+    Floating {
+        /// Whether the outline breaks behind the floated label (`TextFieldPart::Notch`).
+        notch: bool,
+    },
 }
 
-/// G8: the text field's floating label, and the notch the outline leaves for it.
+/// G8: the text field's floating label.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FieldTokens {
     /// Where the label sits.
     pub label: LabelPlacement,
-    /// The outline breaks behind a floated label (`TextFieldPart::Notch`).
-    pub notch: bool,
 }
 
-/// G9: where a menu grows from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// G9: how a menu, popover or select list opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
-pub enum MenuOrigin {
+pub enum MenuOpen {
     /// Today: it fades in place.
     #[default]
-    None,
+    InPlace,
     /// It scales from `start_scale` about the anchor's near corner.
-    Anchor,
-}
-
-/// G9.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[non_exhaustive]
-pub struct MenuOpen {
-    /// Where the menu grows from.
-    pub origin: MenuOrigin,
-    /// The scale the menu opens from.
-    pub start_scale: f32,
-}
-
-impl Default for MenuOpen {
-    fn default() -> Self {
-        Self {
-            origin: MenuOrigin::None,
-            start_scale: 1.,
-        }
-    }
+    FromAnchor {
+        /// The scale the menu opens from.
+        start_scale: f32,
+    },
 }
 
 /// G21: the focus ring drawn outside the border, `offset` away from it. `width: None`: today's border-colour ring.

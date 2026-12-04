@@ -25,7 +25,7 @@ use std::{cell::Cell, future::Future, rc::Rc, time::Duration};
 use gpui::{
     Anchor, AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement as _,
     IntoElement, Keystroke, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, PathBuilder, Pixels, Point, PointerDevice, Render, Role, SharedString,
+    ParentElement as _, Pixels, Point, PointerDevice, Render, Role, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task, TouchEvent,
     TouchPhase, Window, accesskit::Live, anchored, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px, relative,
@@ -42,7 +42,7 @@ use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection, Root,
     RootPlugin, State, Status, StyleSheet, StyledExt as _,
     animate::Tracked,
-    glass::arrive_material,
+    glass::{Arrival, arrive_material},
     logical_anchor,
     measure::measure,
     part_draw::ring_style,
@@ -1009,22 +1009,7 @@ fn glyph(strokes: Strokes, color: gpui::Hsla, width: Pixels) -> impl IntoElement
         |_, _, _| {},
         move |bounds, _, window, _| {
             for line in strokes {
-                let at = |(x, y): (f32, f32)| {
-                    point(
-                        bounds.origin.x + bounds.size.width * x,
-                        bounds.origin.y + bounds.size.height * y,
-                    )
-                };
-                let mut path = PathBuilder::stroke(width);
-                for (index, &p) in line.iter().enumerate() {
-                    match index {
-                        0 => path.move_to(at(p)),
-                        _ => path.line_to(at(p)),
-                    }
-                }
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, color);
-                }
+                crate::part_draw::stroke_polyline(window, bounds, line, false, width, color);
             }
         },
     )
@@ -1340,7 +1325,11 @@ fn render_toast(
         }
     };
     // G19: a glass toast arrives as it slides in, unfaded; a solid one fades.
-    let (surface, presence) = arrive_material(surface, layout.presence);
+    let Arrival {
+        material: surface,
+        surface: presence,
+        content: content_opacity,
+    } = arrive_material(surface, layout.presence, window.material_tier());
     // The theme's sheet, the app's styles for every toast, then this toast's own.
     let parts = theme.styles.toast.then(&config.parts).then(&toast.parts);
     let resolve = |part: ToastPart| parts.resolve(part, &layout.states);
@@ -1379,6 +1368,7 @@ fn render_toast(
             .size(tokens.icon)
             .child(icon)
             .refine_style(&resolve(ToastPart::Icon))
+            .opacity(content_opacity)
     });
 
     let body = match &toast.content {
@@ -1403,6 +1393,7 @@ fn render_toast(
                         .refine_style(&resolve(ToastPart::Description)),
                 )
             })
+            .opacity(content_opacity)
             .into_any_element(),
     };
 
@@ -1421,6 +1412,7 @@ fn render_toast(
                 });
             })
             .refine_style(&resolve(ToastPart::Action))
+            .opacity(content_opacity)
     });
     let close = toast.close_button.then(|| {
         let (host, id) = (host.clone(), id.clone());
@@ -1440,6 +1432,7 @@ fn render_toast(
                 });
             })
             .refine_style(&resolve(ToastPart::Close))
+            .opacity(content_opacity)
     });
 
     let bounds = entry.bounds.clone();

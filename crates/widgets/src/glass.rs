@@ -10,10 +10,10 @@
 //! velocity (G18) and an unanchored surface's arrival (G19). Glow (G13) is glow.rs. See docs/widgets-glass.md.
 
 use gpui::{
-    App, Bounds, Div, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, div, point,
-    px,
+    App, Bounds, Div, IntoElement, MaterialTier, ParentElement, Pixels, RenderOnce, Styled, Window,
+    div, point, px,
 };
-use parallax_motion::{Arrive, Lerp};
+use parallax_motion::{Arrive, Lerp, settle};
 
 use crate::{ActiveTheme as _, Material};
 
@@ -164,16 +164,38 @@ pub(crate) fn morph_material(
     }
 }
 
-/// G19: an unanchored surface's material and opacity at `presence` (0 gone, 1 settled): a toast, a centred dialog.
-/// Glass arrives (parallax-motion's `Arrive`: a clear bead frosting over as it lands) and is never faded; a solid
-/// fades as before. Its frames are the presence motion's, so it asks for none once arrived.
-pub(crate) fn arrive_material(material: Material, presence: f32) -> (Material, f32) {
-    match material {
-        Material::Backdrop(glass) => {
+/// How an unanchored surface shows at one `presence` (G19).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Arrival {
+    /// The surface's material this frame.
+    pub material: Material,
+    /// Opacity of the whole surface (its material included).
+    pub surface: f32,
+    /// Opacity of what is written on it, on top of `surface`.
+    pub content: f32,
+}
+
+/// G19: an unanchored surface's arrival at `presence` (0 gone, 1 settled): a toast, a centred dialog. Glass arrives
+/// (parallax-motion's `Arrive`: a clear bead frosting over as it lands), never fading as a whole, and its content
+/// arrives a beat later (`settle`). A solid fades as before, and so does glass in a window that draws backdrops as
+/// their fallback colour (`tier` Solid: nothing would arrive). Its frames are the presence motion's, so it asks for
+/// none once arrived.
+pub(crate) fn arrive_material(material: Material, presence: f32, tier: MaterialTier) -> Arrival {
+    match (material, tier) {
+        (Material::Backdrop(glass), MaterialTier::Blur | MaterialTier::Full) => {
             let frame = Arrive::new(glass, 1.).frame(presence, gpui::Point::default());
-            (Material::Backdrop(frame.material), 1.)
+            Arrival {
+                material: Material::Backdrop(frame.material),
+                surface: 1.,
+                content: settle(presence).opacity,
+            }
         }
-        Material::Solid(_) => (material, presence),
+        // MaterialTier is non-exhaustive: any tier below Blur (Solid) fades like a solid.
+        (Material::Backdrop(_) | Material::Solid(_), _) => Arrival {
+            material,
+            surface: presence,
+            content: 1.,
+        },
     }
 }
 
@@ -286,30 +308,72 @@ mod tests {
         }
     }
 
-    /// G19: glass arrives unfaded, clear at first and settled at 1; a solid fades. (name, material, presence, frost
-    /// shown, opacity)
+    /// G19: glass arrives unfaded, clear at first and settled at 1, its content a beat after; a solid fades, and so
+    /// does glass where nothing blurs. (name, material, tier, presence, frost shown, surface opacity, content opacity)
     #[test]
     fn an_unanchored_surface_arrives() {
         let solid = Material::Solid(gpui::red());
         let rows = [
-            ("glass, gone: a clear bead", glass(20.), 0., 0., 1.),
+            (
+                "glass, gone: a clear bead",
+                glass(20.),
+                MaterialTier::Full,
+                0.,
+                0.,
+                1.,
+                0.,
+            ),
             (
                 "glass, half: a quarter of its frost",
                 glass(20.),
+                MaterialTier::Blur,
                 0.5,
                 5.,
                 1.,
+                0.1,
             ),
-            ("glass, settled", glass(20.), 1., 20., 1.),
-            ("a solid fades", solid, 0.5, f32::NAN, 0.5),
+            (
+                "glass, settled",
+                glass(20.),
+                MaterialTier::Full,
+                1.,
+                20.,
+                1.,
+                1.,
+            ),
+            (
+                "a solid fades",
+                solid,
+                MaterialTier::Full,
+                0.5,
+                f32::NAN,
+                0.5,
+                1.,
+            ),
+            (
+                "glass without blur fades",
+                glass(20.),
+                MaterialTier::Solid,
+                0.5,
+                f32::NAN,
+                0.5,
+                1.,
+            ),
         ];
-        for (name, material, presence, want_frost, want_opacity) in rows {
-            let (shown, opacity) = arrive_material(material, presence);
+        for (name, material, tier, presence, want_frost, want_surface, want_content) in rows {
+            let Arrival {
+                material: shown,
+                surface,
+                content,
+            } = arrive_material(material, presence, tier);
             let frost_ok = match want_frost.is_nan() {
                 true => shown == material,
                 false => (frost(shown) - want_frost).abs() < 1e-3,
             };
-            assert!(frost_ok && opacity == want_opacity, "{name}");
+            assert!(
+                frost_ok && surface == want_surface && (content - want_content).abs() < 1e-3,
+                "{name}: {surface} {content}"
+            );
         }
     }
 

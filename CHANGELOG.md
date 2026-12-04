@@ -7,25 +7,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
-### Fixed
-
-- Backdrop planning (fork patch 0156) weighs at most 32³ / 2 region pairs a frame: past 32 readers it buckets each
-  batch's readers by a 4 × 4 grid first (200 panes no longer cost O(n⁴) on the main thread).
-- The material governor (0156) judges only frames that drew glass, so slow frames without glass no longer lower the
-  tier. Metal draws another frame when a region was skipped on a drawable vended before the layer turned readable
-  (new `PlatformWindow::needs_redraw`, default `false`).
-- HDR images (0162) are tone mapped on the background executor: the nearest tile the window holds (the SDR rendition
-  at worst) paints until the new one is made. HDR tiles stay while unpainted within the idle-tile budget. An Ultra
-  HDR photo's gain map turns with its EXIF orientation and is sampled per axis.
-- `Background::brightness` scales linear light exactly on every backend (0160, 0161): the colour is decoded with the
-  sRGB curve, scaled and encoded again (2.0 was 2.06 times white before).
-- wgpu (0161): a float surface the driver refuses falls back to `Standard` on the same adapter instead of rejecting
-  it; a second window's surface is configured in error scopes.
-- Direct3D 11 (0163): HDR display levels are read again on a monitor change, `WM_DISPLAYCHANGE` and
-  `WM_SETTINGCHANGE`, and `hdr_headroom()` returns them cached. Custom materials (0154) compile as shader model 4.1
-  on feature level 10_1, so their fallback draws there.
-- Ink (`parallax-widgets`): the state layer and ripples stay inside the part's rounded corners.
-
 ## [0.5.0] - 2026-12-04
 
 The Phase 10 line: OS looks (`parallax-presets`: Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop
@@ -194,6 +175,9 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
 ### Changed
 
+- parallax-widgets: `TextTokens::with_ramp(family, fallbacks, rows)` builds a type ramp from one table row per role
+  (the looks use it). `MenuOpen` is `InPlace` or `FromAnchor { start_scale }` and `LabelPlacement::Floating` carries
+  `notch` (both new in 0.5.0: `MenuOrigin` and `FieldTokens::notch` are gone before any release).
 - parallax-widgets: every widget's text follows the OS text scale (tooltips, menus, dialogs, calendars, select
   lists, time and date fields and toggle labels did not). A dialog's title is the `title` role (17 px semibold, was
   16 px), a tab bar badge the `caption_small` role (11 px, was 10.2).
@@ -243,6 +227,31 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - cargo-parallax: `cargo parallax --help` (`-h`, `help`) prints the usage and exits 0; `new` without `--plugin`
   points at docs/new-app.md.
 - parallax-motion: `Preset`'s doc example compiles (`Duration`, the facade path).
+- Android: closing a window no longer throws `NoClassDefFoundError` below Android 14 (`SystemColors.unwatchContrast`
+  named an API 34 class; every API 34 reference now sits in a nested class loaded only on 34+).
+- parallax-widgets: a press let go outside an ink part ends (its ripple fades; it stayed held), and ink and glow track
+  the press with one clock (GPUI's: ink no longer calls `std::time::Instant`, which panics on the web).
+- parallax-widgets: a default `Dialog` or `Toast` with a glass material fades in as before where the window draws no
+  backdrops (`MaterialTier::Solid`), and with blur its content arrives a beat after the glass instead of showing at
+  once; `Doors11`'s hover and focus rows apply to a text field, a time field and a date field (they never matched).
+- parallax-native-ui: on Windows, a share dismissed while the app's window was already inactive finishes
+  (`Dismissed`) when the window is active again, instead of never answering.
+- Backdrop planning (fork patch 0156) weighs at most 32³ / 2 region pairs a frame: past 32 readers it buckets each
+  batch's readers by a 4 × 4 grid first (200 panes no longer cost O(n⁴) on the main thread).
+- The material governor (0156) judges only frames that drew glass, so slow frames without glass no longer lower the
+  tier. Metal draws another frame when a region was skipped on a drawable vended before the layer turned readable
+  (new `PlatformWindow::needs_redraw`, default `false`).
+- HDR images (0162) are tone mapped on the background executor: the nearest tile the window holds (the SDR rendition
+  at worst) paints until the new one is made. HDR tiles stay while unpainted within the idle-tile budget. An Ultra
+  HDR photo's gain map turns with its EXIF orientation and is sampled per axis.
+- `Background::brightness` scales linear light exactly on every backend (0160, 0161): the colour is decoded with the
+  sRGB curve, scaled and encoded again (2.0 was 2.06 times white before).
+- wgpu (0161): a float surface the driver refuses falls back to `Standard` on the same adapter instead of rejecting
+  it; a second window's surface is configured in error scopes.
+- Direct3D 11 (0163): HDR display levels are read again on a monitor change, `WM_DISPLAYCHANGE` and
+  `WM_SETTINGCHANGE`, and `hdr_headroom()` returns them cached. Custom materials (0154) compile as shader model 4.1
+  on feature level 10_1, so their fallback draws there.
+- Ink (`parallax-widgets`): the state layer and ripples stay inside the part's rounded corners.
 
 ### Migration
 

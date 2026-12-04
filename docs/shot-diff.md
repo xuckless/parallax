@@ -24,7 +24,7 @@ shot-diff stable --out <png> [--threshold t] -- <capture command…>
 `compare` crops a by `--rect` and b by `--rect-b` (two apps place a widget apart), cuts both to their common size
 about their centres and prints the metrics as one JSON line. `stable` runs a command whose stdout is a PNG (or
 touch-inject's raw dump) until the screen stands still and writes the last shot; exit 1 when it never does.
-widgets-checks.py's `shot` step calls it with each backend's `capture_command`.
+widgets_checks.py's `shot` step calls it with each backend's `capture_command`.
 
 ## Extending
 

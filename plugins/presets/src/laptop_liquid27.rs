@@ -13,9 +13,8 @@
 
 use std::time::Duration;
 
-use parallax::gpui::{
-    BackdropMaterial, CornerShape, FontFallbacks, FontWeight, Hsla, SharedString, Styled, px, rgba,
-};
+use crate::colour::rgba;
+use parallax::gpui::{BackdropMaterial, CornerShape, FontWeight, Hsla, Styled, px};
 use parallax::motion::{Curves, Timing};
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::text_field::TextFieldPart;
@@ -23,7 +22,7 @@ use parallax::widgets::{
     Appearance, ArrowTokens, ButtonPart, ButtonVariant, ColorTokens, ControlMetrics, DialogPart,
     FeedbackTokens, FieldPart, ListPart, Material, MaterialTokens, MenuPart, PopoverPart,
     Presentation, ProgressPart, RingTokens, ScrollbarPart, SegmentedPart, SelectPart, ShadowTokens,
-    SizeTokens, SpinnerLook, State, Theme, TogglePart, TooltipPart, TypeStyle,
+    SizeTokens, SpinnerLook, State, TextTokens, Theme, TogglePart, TooltipPart,
 };
 
 /// The system UI font: GPUI's name for the OS's own UI font (the system font on Apple targets, the closest the
@@ -141,39 +140,35 @@ const PALETTES: [(Appearance, Palette); 2] = [
     ),
 ];
 
-fn colour(rgba_hex: u32) -> Hsla {
-    rgba(rgba_hex).into()
-}
-
 /// The palette's roles as colour tokens. Starts from the neutral palette, so a role the palette doesn't name stays.
 fn colors(p: &Palette) -> ColorTokens {
     let mut c = ColorTokens::NEUTRAL_LIGHT;
-    c.background = colour(p.background);
-    c.foreground = colour(p.foreground);
-    c.surface = colour(p.surface);
-    c.surface_foreground = colour(p.foreground);
-    c.primary = colour(p.primary);
-    c.primary_foreground = colour(0xffffffff);
-    c.primary_hover = colour(p.primary_hover);
-    c.primary_active = colour(p.primary_active);
-    c.secondary = colour(p.secondary);
-    c.secondary_foreground = colour(p.foreground);
-    c.secondary_hover = colour(p.secondary_hover);
-    c.secondary_active = colour(p.secondary_active);
-    c.muted = colour(p.muted);
-    c.muted_foreground = colour(p.muted_foreground);
-    c.accent = colour(p.accent);
-    c.accent_foreground = colour(p.foreground);
-    c.danger = colour(p.danger);
-    c.danger_foreground = colour(p.danger_foreground);
-    c.danger_hover = colour(p.danger_hover);
-    c.danger_active = colour(p.danger_active);
-    c.border = colour(p.border);
-    c.input = colour(p.input);
-    c.ring = colour(p.ring);
-    c.overlay = colour(p.overlay);
-    c.selection = colour(p.selection);
-    c.shadow = colour(p.shadow);
+    c.background = rgba(p.background);
+    c.foreground = rgba(p.foreground);
+    c.surface = rgba(p.surface);
+    c.surface_foreground = rgba(p.foreground);
+    c.primary = rgba(p.primary);
+    c.primary_foreground = rgba(0xffffffff);
+    c.primary_hover = rgba(p.primary_hover);
+    c.primary_active = rgba(p.primary_active);
+    c.secondary = rgba(p.secondary);
+    c.secondary_foreground = rgba(p.foreground);
+    c.secondary_hover = rgba(p.secondary_hover);
+    c.secondary_active = rgba(p.secondary_active);
+    c.muted = rgba(p.muted);
+    c.muted_foreground = rgba(p.muted_foreground);
+    c.accent = rgba(p.accent);
+    c.accent_foreground = rgba(p.foreground);
+    c.danger = rgba(p.danger);
+    c.danger_foreground = rgba(p.danger_foreground);
+    c.danger_hover = rgba(p.danger_hover);
+    c.danger_active = rgba(p.danger_active);
+    c.border = rgba(p.border);
+    c.input = rgba(p.input);
+    c.ring = rgba(p.ring);
+    c.overlay = rgba(p.overlay);
+    c.selection = rgba(p.selection);
+    c.shadow = rgba(p.shadow);
     c
 }
 
@@ -203,7 +198,7 @@ fn glass(tint: Hsla, fallback: Hsla) -> Material {
 /// doesn't sets `theme.material.sidebar = Material::Solid(theme.colors.background)`.
 fn materials(p: &Palette, c: &ColorTokens) -> MaterialTokens {
     let mut m = MaterialTokens::solid(c);
-    let (tint, surface) = (colour(p.glass_tint), c.surface);
+    let (tint, surface) = (rgba(p.glass_tint), c.surface);
     // The Solid tier and reduced transparency draw the opaque surface.
     m.surface = glass(tint, surface);
     m.bar = glass(tint, c.background);
@@ -215,7 +210,7 @@ fn materials(p: &Palette, c: &ColorTokens) -> MaterialTokens {
         ..c.background
     });
     // needs G14: the slider knob and segmented thumb as glass lenses (macOS 26+); solid thumbs until then.
-    m.control = Material::Solid(colour(p.thumb));
+    m.control = Material::Solid(rgba(p.thumb));
     // Glass behaviours (docs/widgets-glass.md): the source's merge (`inputs` stage, `glass.merge = 9`; measure:
     // macOS 26's own), glow from the press point (G13), menus and popovers growing from their trigger (G15).
     m.glass.merge = px(9.);
@@ -247,23 +242,17 @@ const FIELD_RADIUS: f32 = 7.;
 
 /// The type ramp: macos_ui's `MacosTypography` (headline 13 bold, body 13, callout 12, subheadline 11, footnote and
 /// caption 10, title2 17, large title 26). Control labels are one line high.
-fn text() -> parallax::widgets::TextTokens {
-    let mut t = parallax::widgets::TextTokens::NEUTRAL;
-    t.font_family = Some(SharedString::from(FONT));
-    t.font_fallbacks = Some(FontFallbacks::from_fonts(
-        FONT_FALLBACKS.iter().map(|f| f.to_string()).collect(),
-    ));
-    t.display = TypeStyle::new(26., FontWeight::NORMAL, 1.2);
-    t.title = TypeStyle::new(13., FontWeight::BOLD, 1.25);
-    t.body = TypeStyle::new(13., FontWeight::NORMAL, 1.25);
-    t.body_small = TypeStyle::new(11., FontWeight::NORMAL, 1.25);
-    t.label_large = TypeStyle::new(15., FontWeight::NORMAL, 1.);
-    t.label = TypeStyle::new(13., FontWeight::NORMAL, 1.);
-    t.label_small = TypeStyle::new(11., FontWeight::NORMAL, 1.);
-    t.caption = TypeStyle::new(10., FontWeight::NORMAL, 1.2);
-    t.caption_small = TypeStyle::new(10., FontWeight::NORMAL, 1.);
-    t
-}
+const TYPE_RAMP: [(f32, FontWeight, f32); 9] = [
+    (26., FontWeight::NORMAL, 1.2),  // display
+    (13., FontWeight::BOLD, 1.25),   // title
+    (13., FontWeight::NORMAL, 1.25), // body
+    (11., FontWeight::NORMAL, 1.25), // body_small
+    (15., FontWeight::NORMAL, 1.),   // label_large
+    (13., FontWeight::NORMAL, 1.),   // label
+    (11., FontWeight::NORMAL, 1.),   // label_small
+    (10., FontWeight::NORMAL, 1.2),  // caption
+    (10., FontWeight::NORMAL, 1.),   // caption_small
+];
 
 fn sizes(min_touch_target: parallax::gpui::Pixels) -> SizeTokens {
     let mut s = SizeTokens::neutral(min_touch_target);
@@ -316,7 +305,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     let c = colors(p);
     let mut t = Theme::neutral(appearance, behaviour);
     t.colors = c;
-    t.text = text();
+    t.text = TextTokens::with_ramp(FONT, &FONT_FALLBACKS, TYPE_RAMP);
     t.size = sizes(behaviour.min_touch_target);
     t.radius.sm = px(3.5);
     t.radius.md = px(5.);
@@ -456,49 +445,15 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
 
 #[cfg(test)]
 mod tests {
-    use parallax::gpui::Rgba;
     use parallax::platform::behaviour::current_behaviour;
     use parallax::widgets::{ListStyle, ThemeStyles};
 
     use super::*;
 
-    fn linear(channel: f32) -> f32 {
-        match channel <= 0.03928 {
-            true => channel / 12.92,
-            false => ((channel + 0.055) / 1.055).powf(2.4),
-        }
-    }
-
-    fn luminance(c: Rgba) -> f32 {
-        0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
-    }
-
-    /// `top` over `under`, as the screen shows it.
-    fn over(top: Hsla, under: Rgba) -> Rgba {
-        let top = Rgba::from(top);
-        let mix = |t: f32, u: f32| t * top.a + u * (1. - top.a);
-        Rgba {
-            r: mix(top.r, under.r),
-            g: mix(top.g, under.g),
-            b: mix(top.b, under.b),
-            a: 1.,
-        }
-    }
-
-    /// WCAG contrast of `text` on `fill` painted over the window's `page`.
-    fn contrast(text: Hsla, fill: Hsla, page: Hsla) -> f32 {
-        let ground = over(
-            page,
-            Rgba {
-                r: 1.,
-                g: 1.,
-                b: 1.,
-                a: 1.,
-            },
-        );
-        let fill = over(fill, ground);
-        let (a, b) = (luminance(over(text, fill)), luminance(fill));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    /// WCAG contrast of `text` on `fill` painted over the window's `page`, itself over white.
+    fn page_contrast(text: Hsla, fill: Hsla, page: Hsla) -> f32 {
+        let ground = crate::colour::over(page, Hsla::white());
+        crate::test_support::contrast(text, fill, ground)
     }
 
     fn built(appearance: Appearance) -> Theme {
@@ -544,7 +499,7 @@ mod tests {
                 ("foreground on sheet", c.foreground, t.material.sheet.fill()),
             ];
             for (name, text, fill) in rows {
-                let ratio = contrast(text, fill, c.background);
+                let ratio = page_contrast(text, fill, c.background);
                 assert!(ratio >= 4.5, "{appearance:?} {name}: {ratio:.2}");
             }
         }

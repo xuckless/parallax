@@ -503,7 +503,13 @@ mod shell {
         let (sender, chosen) = oneshot::channel();
         let ended: Ended = Arc::new(Mutex::new(Some(sender)));
         let focus_ended = ended.clone();
-        let focus = cx.new(|_| ShareFocus::Ours);
+        // From the window's activation now: a window already inactive when the share opens never loses the focus to
+        // it, so starting at `Ours` would never see it come back and a dismissal would hang the share.
+        let started = match window.is_window_active() {
+            true => ShareFocus::Ours,
+            false => ShareFocus::Away,
+        };
+        let focus = cx.new(|_| started);
         let watch = focus.update(cx, |_, cx| {
             cx.observe_window_activation(window, move |focus, window, _| {
                 // In the app's log for the check's dump: on the CI runner no share window was seen to take the focus.

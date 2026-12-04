@@ -152,6 +152,8 @@ const commands = {
     downloads.length = 0;
     // The demo's launch options as the page's query ("?look=neutral&appearance=dark", examples/widgets options.rs).
     const open = page.waitForEvent("console", { predicate: (m) => m.text().includes("window open"), timeout: 30000 });
+    // A navigation that throws must not leave the wait to reject unhandled 30 s later and kill the helper.
+    open.catch(() => {});
     await page.goto(url + query);
     await open.catch(() => {
       throw new Error(`no "window open": ${logs.slice(-10).join(" | ")}`);

@@ -1437,7 +1437,7 @@ jobs:
         run: scripts/ci-docs-publish.sh
 
   # One required check per tier (docs/ci-tiers.md): it passes when every job of the tier passed or was not needed
-  # (skipped), and fails when one failed or was cancelled, or when `changes` did. Branch protection names these four.
+  # (skipped), and fails when one failed or was cancelled, or when `changes` did. Branch protection names these five.
   tier-core:
     name: tier core
     if: always()
@@ -1463,6 +1463,16 @@ jobs:
     name: tier plugins
     if: always()
     needs: [changes, plugin, native-ui-linux, native-ui-windows, native-ui-macos, native-ui-ios, native-ui-web, native-ui-android]
+    runs-on: ubuntu-latest
+    steps:
+      - *verdict
+
+  # Gate 10's reference-app jobs run on nightly, main and tags and when their own paths change, so this verdict is
+  # blocking where they run (a failed Compose parity or refapp build fails it) and passes when they were skipped.
+  tier-presets:
+    name: tier presets
+    if: always()
+    needs: [changes, presets, presets-winui, presets-swiftui, presets-gtk]
     runs-on: ubuntu-latest
     steps:
       - *verdict

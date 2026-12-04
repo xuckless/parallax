@@ -11,13 +11,14 @@ mod tests;
 
 use std::time::Duration;
 
-use parallax::gpui::{FontFallbacks, FontWeight, Hsla, Rgba, px, rgb};
+use crate::colour::over;
+use parallax::gpui::{FontWeight, Hsla, Rgba, px, rgb};
 use parallax::motion::{Curves, Spring, Timing};
 use parallax::platform::behaviour::Behaviour;
 use parallax::platform::{Contrast, SystemColors};
 use parallax::widgets::{
     Appearance, ColorTokens, ControlSize, Material, MaterialTokens, MotionTokens, ShadowTokens,
-    Theme, TypeStyle,
+    TextTokens, Theme,
 };
 
 /// An sRGB colour with an alpha, as the CSS-variables page writes them (`rgb(0 0 6 / 80%)`).
@@ -26,11 +27,7 @@ struct Paint(u32, f32);
 
 impl Paint {
     fn hsla(self) -> Hsla {
-        Rgba {
-            a: self.1,
-            ..rgb(self.0)
-        }
-        .into()
+        crate::colour::rgb(self.0, self.1)
     }
 }
 
@@ -146,19 +143,6 @@ fn accent(appearance: Appearance, portal: Option<(Hsla, Hsla)>) -> (Hsla, Hsla, 
         .map_or((portal, portal_text, portal), |row| pick(*row))
 }
 
-/// `a` over `b`, as an opaque colour.
-fn over(a: Hsla, b: Hsla) -> Hsla {
-    let (a, b) = (Rgba::from(a), Rgba::from(b));
-    let mix = |x: f32, y: f32| x * a.a + y * (1. - a.a);
-    Rgba {
-        r: mix(a.r, b.r),
-        g: mix(a.g, b.g),
-        b: mix(a.b, b.b),
-        a: 1.,
-    }
-    .into()
-}
-
 fn with_alpha(c: Hsla, a: f32) -> Hsla {
     Hsla { a, ..c }
 }
@@ -219,7 +203,7 @@ fn build(
     c.selection = with_alpha(accent_bg, 0.3);
     c.shadow = with_alpha(black, 0.25);
     t.shadow = ShadowTokens::elevations(t.colors.shadow);
-    t.text = text();
+    t.text = TextTokens::with_ramp("Adwaita Sans", &FONT_FALLBACKS, TYPE_RAMP);
     sizes(&mut t);
     t.radius.sm = px(6.);
     t.radius.md = px(6.);
@@ -233,27 +217,20 @@ fn build(
 
 /// The type ramp. Body is 11 pt (the default interface font size). The font is named, not bundled: Adwaita Sans
 /// (OFL) is a ~0.9 MB variable font per style, and GNOME desktops already ship it; Cantarell was its predecessor.
-fn text() -> parallax::widgets::TextTokens {
-    let mut t = parallax::widgets::TextTokens::NEUTRAL;
-    t.font_family = Some("Adwaita Sans".into());
-    t.font_fallbacks = Some(FontFallbacks::from_fonts(vec![
-        "Cantarell".into(),
-        "Inter".into(),
-        "sans-serif".into(),
-    ]));
-    // measure: every size, weight and line height except `body`'s size: the style classes (.title-1 .. .title-4,
-    // .heading, .body, .caption-heading, .caption) are named in the docs, their sizes are not.
-    t.display = TypeStyle::new(BODY_PX * 1.8, FontWeight::BOLD, 1.2);
-    t.title = TypeStyle::new(BODY_PX, FontWeight::BOLD, 1.2);
-    t.body = TypeStyle::new(BODY_PX, FontWeight::NORMAL, 1.4);
-    t.body_small = TypeStyle::new(BODY_PX * 0.9, FontWeight::NORMAL, 1.4);
-    t.label_large = TypeStyle::new(BODY_PX, FontWeight::NORMAL, 1.);
-    t.label = TypeStyle::new(BODY_PX, FontWeight::NORMAL, 1.);
-    t.label_small = TypeStyle::new(BODY_PX * 0.82, FontWeight::NORMAL, 1.);
-    t.caption = TypeStyle::new(BODY_PX * 0.82, FontWeight::NORMAL, 1.2);
-    t.caption_small = TypeStyle::new(BODY_PX * 0.75, FontWeight::NORMAL, 1.);
-    t
-}
+// measure: every size, weight and line height except `body`'s size: the style classes (.title-1 .. .title-4,
+// .heading, .body, .caption-heading, .caption) are named in the docs, their sizes are not. To retune a role: its row.
+const TYPE_RAMP: [(f32, FontWeight, f32); 9] = [
+    (BODY_PX * 1.8, FontWeight::BOLD, 1.2),    // display
+    (BODY_PX, FontWeight::BOLD, 1.2),          // title
+    (BODY_PX, FontWeight::NORMAL, 1.4),        // body
+    (BODY_PX * 0.9, FontWeight::NORMAL, 1.4),  // body_small
+    (BODY_PX, FontWeight::NORMAL, 1.),         // label_large
+    (BODY_PX, FontWeight::NORMAL, 1.),         // label
+    (BODY_PX * 0.82, FontWeight::NORMAL, 1.),  // label_small
+    (BODY_PX * 0.82, FontWeight::NORMAL, 1.2), // caption
+    (BODY_PX * 0.75, FontWeight::NORMAL, 1.),  // caption_small
+];
+const FONT_FALLBACKS: [&str; 3] = ["Cantarell", "Inter", "sans-serif"];
 
 /// Control and navigation sizes. Rows with a figure in the look's parity table keep it; the rest keep the neutral
 /// preset's size until the end phase measures them.

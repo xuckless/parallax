@@ -55,9 +55,10 @@ Heights match (48 dp touch targets). The neutral look is not Material, and every
 as it should: the harness tells a different look apart. The other 11 crops (switches, check boxes, radios, slider,
 bar) are in the report; radio rows differ by 300 pt in width (ours span the row, Compose's hug their label).
 
-## Proposed thresholds
+## Thresholds
 
-The floor is zero on every target, so thresholds hold only the difference two toolkits may keep, not noise:
+`presets-checks.py` applies them (its `LIMITS` and `NOISE` rows) to a look its reference app stands for, and always
+fails on a crop the reference app lacks. The floor is zero on every target, so thresholds hold only the difference two toolkits may keep, not noise:
 
 - **Level 2**: keep pixelmatch 0.1 and ≤ 0.1 % of pixels (driver change: 0 pixels today; the margin absorbs a Mesa
   update). Any noise above 0 between two renders of one build is a bug.

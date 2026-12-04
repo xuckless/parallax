@@ -16,15 +16,15 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, HitboxBehavior, Hsla,
-    InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, PathBuilder,
-    Pixels, Point, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
-    Window, accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
+    InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point,
+    RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window,
+    accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
     transparent_black,
 };
 use parallax_motion::{Motion, Release, Transition};
 
-use crate::part_draw::{ring_style, selection_pill};
+use crate::part_draw::{ring_style, selection_pill, stroke_polyline};
 use crate::{
     ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, State,
     StyleSheet, StyledExt as _,
@@ -834,23 +834,7 @@ fn mark(accessory: &Accessory, size: Pixels, stroke: Pixels, color: Hsla, rtl: b
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let at = |(x, y): (f32, f32)| {
-                let x = if mirror { 1. - x } else { x };
-                point(
-                    bounds.origin.x + bounds.size.width * x,
-                    bounds.origin.y + bounds.size.height * y,
-                )
-            };
-            let mut path = PathBuilder::stroke(stroke);
-            for (index, &unit) in points.iter().enumerate() {
-                match index {
-                    0 => path.move_to(at(unit)),
-                    _ => path.line_to(at(unit)),
-                }
-            }
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
+            stroke_polyline(window, bounds, points, mirror, stroke, color);
         },
     )
     .size(size)
