@@ -13,9 +13,9 @@ use parallax::gpui::{Styled, px};
 use parallax::widgets::{
     BottomAppBarPart, ButtonGroupPart, ButtonPart, ButtonVariant, CardPart, CarouselPart,
     ColorTokens, DialogPart, FloatingToolbarPart, MenuPart, NavigationDrawerPart, Presentation,
-    ProgressPart, SearchBarPart, SegmentedPart, SliderPart, SplitButtonPart, State, StateStyle,
-    TabBarPart, TabsPart, ThemeStyles, TimeDialPart, ToastPart, TogglePart, TooltipPart,
-    text_field::TextFieldPart,
+    ProgressPart, SearchBarPart, SegmentedPart, SliderPart, SpinnerPart, SplitButtonPart, State,
+    StateStyle, TabBarPart, TabsPart, ThemeStyles, TimeDialPart, ToastPart, TogglePart,
+    TooltipPart, text_field::TextFieldPart,
 };
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
@@ -297,6 +297,12 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
         });
     s.floating_toolbar = s.floating_toolbar.part(FloatingToolbarPart::Root, |s| {
         s.bg(color(scheme.surface_container))
+    });
+    // ContainedLoadingIndicator: a PrimaryContainer circle under an OnPrimaryContainer shape (measured EADDFF under
+    // 21005D light, the shape EADDFF dark; LoadingIndicator.kt's contained colours).
+    s.spinner = s.spinner.part(SpinnerPart::Container, |s| {
+        s.bg(color(scheme.primary_container))
+            .text_color(color(scheme.on_primary_container))
     });
     // ModalDrawerSheet: 360 wide on SurfaceContainerLow (measured F7F2FA / 1D1B20); items 56 high, 12 in from each
     // side, the selected pill SecondaryContainer and Full (measured E8DEF8 / 4A4458, 28). DockedSearchBar: 56 high
