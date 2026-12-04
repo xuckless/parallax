@@ -18,5 +18,10 @@ Every look returns the neutral theme for now; each module's doc comment names it
 table, and the lanes fill them in. The widgets demo ([examples-widgets.md](examples-widgets.md)) maps `--look` to
 `LOOKS` ([options.rs](../examples/widgets/src/options.rs)).
 
+The widgets added for GNOME parity (level bar, banner, expander, spin button, split button, carousel) keep their own shapes;
+[derived.rs](../plugins/presets/src/derived.rs), called after a look's sheet, adds only the rows that change a look
+(the split button's separator, the carousel's corners) from its colours and radius until each look measures its own.
+Donux sets what it measured from GNOME (presets-donux.md); the neutral sheet stays empty.
+
 Licence: Apache-2.0 until a look ports code under another licence
 ([AGENTS.md](../AGENTS.md) porting rules 5 and 11).

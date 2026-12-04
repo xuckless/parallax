@@ -4,6 +4,7 @@
 //! reader) drives it, and Gate 8's checks replay it here (checks.rs) and on every target
 //! (scripts/widgets-checks.sh, docs/widgets-checks.md).
 
+mod catalogue;
 mod color;
 mod feedback;
 mod gallery;
@@ -60,6 +61,15 @@ impl Demo {
             screens: Screens::new(window, cx),
             system: color::System::new(window, cx),
         }
+        .opening(window, cx)
+    }
+
+    /// Opens the catalogue page's overlay (an alert, a sheet, a toast) once the window is up.
+    fn opening(self, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        if let Some(open) = self.options.page.and_then(|p| catalogue::PAGES[p].open) {
+            window.defer(cx, open);
+        }
+        self
     }
 
     /// Shows screen `index` and focuses its first control, so a keyboard user lands on it.
@@ -75,6 +85,16 @@ impl Demo {
 
 impl Render for Demo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(page) = self.options.page {
+            let colors = cx.theme().colors;
+            return div()
+                .id("widgets")
+                .size_full()
+                .bg(colors.background)
+                .text_color(colors.foreground)
+                .child((catalogue::PAGES[page].draw)(self, window, cx))
+                .into_any_element();
+        }
         let screen = (SCREENS[self.shown].draw)(self, window, cx);
         let colors = cx.theme().colors;
         let tabs = SCREENS.iter().enumerate().map(|(index, row)| {
@@ -161,6 +181,7 @@ impl Render for Demo {
                     )
                     .child(screen),
             )
+            .into_any_element()
     }
 }
 

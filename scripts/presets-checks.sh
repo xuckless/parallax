@@ -72,7 +72,7 @@ case $ref in
     export REFAPP_BIN=$(cygpath -w "$repo/target/refapps/winui/Gallery.exe")
     ;;
   gtk)
-    # cargo builds the GTK 4 + libadwaita app (refapps/gtk, its own workspace: needs libgtk-4-dev, libadwaita-1-dev).
+    # cargo builds the GTK 4 + libadwaita app (refapps/gtk, its own workspace: needs GTK 4.20 and libadwaita 1.9 dev files, as in its Containerfile).
     cargo build --quiet --manifest-path refapps/gtk/Cargo.toml --target-dir "$repo/target/refapps/gtk"
     export REFAPP_BIN=$repo/target/refapps/gtk/debug/refapp-gtk
     ;;

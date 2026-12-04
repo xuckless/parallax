@@ -378,6 +378,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     t.parts.switch_thumb.on = knob;
     t.parts.track.thumb_width = Some(px(SLIDER_KNOB_WIDTH));
     t.styles = styles(appearance, &c);
+    t.styles = crate::derived::rows(t.styles, &t.colors, t.radius.md);
     t
 }
 

@@ -77,12 +77,16 @@ pub struct ThemeStyles {
     pub avatar: StyleSheet<AvatarPart>,
     /// [`Badge`](crate::Badge).
     pub badge: StyleSheet<BadgePart>,
+    /// [`Banner`](crate::Banner).
+    pub banner: StyleSheet<crate::BannerPart>,
     /// [`Button`](crate::Button), by [`ButtonVariant`].
     pub button: VariantSheet<ButtonVariant, ButtonPart>,
     /// [`Calendar`](crate::Calendar).
     pub calendar: StyleSheet<CalendarPart>,
     /// [`Card`](crate::Card).
     pub card: StyleSheet<CardPart>,
+    /// [`Carousel`](crate::Carousel) and [`CarouselDots`](crate::CarouselDots).
+    pub carousel: StyleSheet<crate::CarouselPart>,
     /// [`Checkbox`](crate::Checkbox).
     pub checkbox: StyleSheet<TogglePart>,
     /// [`ColorPicker`](crate::ColorPicker).
@@ -95,6 +99,10 @@ pub struct ThemeStyles {
     pub date_picker: StyleSheet<DatePickerPart>,
     /// [`Dialog`](crate::Dialog), by [`Presentation`] (a centred dialog, each sheet edge).
     pub dialog: VariantSheet<Presentation, DialogPart>,
+    /// [`Expander`](crate::Expander).
+    pub expander: StyleSheet<crate::ExpanderPart>,
+    /// [`LevelBar`](crate::LevelBar).
+    pub level_bar: StyleSheet<crate::LevelBarPart>,
     /// [`List`](crate::List), its sections and rows, by [`ListStyle`].
     pub list: VariantSheet<ListStyle, ListPart>,
     /// Menus: [`DropdownMenu`](crate::DropdownMenu) and [`ContextMenu`](crate::ContextMenu).
@@ -117,8 +125,12 @@ pub struct ThemeStyles {
     pub skeleton: StyleSheet<SkeletonPart>,
     /// [`Slider`](crate::Slider).
     pub slider: StyleSheet<SliderPart>,
+    /// [`SpinButton`](crate::SpinButton).
+    pub spin_button: StyleSheet<crate::SpinButtonPart>,
     /// [`Spinner`](crate::Spinner).
     pub spinner: StyleSheet<SpinnerPart>,
+    /// [`SplitButton`](crate::SplitButton).
+    pub split_button: StyleSheet<crate::SplitButtonPart>,
     /// [`Switch`](crate::Switch).
     pub switch: StyleSheet<TogglePart>,
     /// [`TabBar`](crate::TabBar).
