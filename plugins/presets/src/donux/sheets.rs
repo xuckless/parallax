@@ -6,10 +6,10 @@
 
 use parallax::gpui::{BoxShadow, FontWeight, Styled, point, px, rgba};
 use parallax::widgets::{
-    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ListPart, ListStyle, MenuPart,
-    Placement, PopoverPart, Presentation, ProgressPart, ScrollbarPart, SegmentedPart, SelectPart,
-    SliderPart, State, TabsPart, ThemeStyles, ToastPart, TogglePart, TooltipPart,
-    text_field::TextFieldPart,
+    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ExpanderPart, LevelBarPart,
+    ListPart, ListStyle, MenuPart, Placement, PopoverPart, Presentation, ProgressPart,
+    ScrollbarPart, SegmentedPart, SelectPart, SliderPart, State, TabsPart, ThemeStyles, ToastPart,
+    TogglePart, TooltipPart, text_field::TextFieldPart,
 };
 
 use super::{ALERT_RADIUS, BUTTON_RADIUS, POPOVER_RADIUS, Palette, WINDOW_RADIUS};
@@ -228,6 +228,20 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
     s.app_bar = s.app_bar.part(parallax::widgets::AppBarPart::Bar, |s| {
         s.border_b_1().border_color(p.headerbar_shade.hsla())
     });
+    // The parity widgets (level bar, banner, expander row, spin button, split button, carousel) from the tokens at
+    // the button radius 9, then what was measured: an expander row is a boxed-list row (54 high, radius 12, the card
+    // colour); a level bar is an 8 trough rounded at its ends, its discrete blocks square and 2 apart, empty the
+    // foreground at 15%, full the success colour.
+    let mut s = crate::derived::rows(s, colors, px(BUTTON_RADIUS));
+    s.expander = s
+        .expander
+        .part(ExpanderPart::Header, |s| s.min_h(px(54.)).rounded(px(12.)))
+        .part(ExpanderPart::Content, |s| s.bg(p.card_bg.hsla()));
+    s.level_bar = s
+        .level_bar
+        .part(LevelBarPart::Trough, |s| s.rounded_full())
+        .part(LevelBarPart::Fill, |s| s.rounded(px(0.)))
+        .part(LevelBarPart::Empty, |s| s.rounded(px(0.)).bg(colors.border));
     s
 }
 

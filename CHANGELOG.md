@@ -11,6 +11,22 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 - `parallax-widgets`: `TabBarShape` and `NavMetrics::tab_bar_shape`: a bottom `TabBar` is `Docked` (as before, the
   default) or `Floating { margin, item_width, inset }`, a capsule as wide as its items (iOS 26's bar).
+- `parallax-widgets`: `LevelBar` (GtkLevelBar): a value as one fill or discrete blocks, coloured by the offset
+  topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
+- `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite
+  status region; `theme.styles.banner`.
+- `parallax-widgets`: `Expander` (AdwExpanderRow): a header button with a turning arrow, content revealed below,
+  an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
+- `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
+  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
+- `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
+  React Aria's number field stepping, GTK's wrap and digits, the spin button keys and node;
+  `theme.styles.spin_button`.
+- `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
+  time, snapping on a spring by Flutter's `PageScrollPhysics`, Left/Right/Home/End, dots following the position;
+  `theme.styles.carousel`.
+- `parallax-presets`: every look but the neutral one styles the six widgets above from its own colours and radius;
+  Donux draws the expander row as a boxed-list row.
 
 ### Changed
 

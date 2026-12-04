@@ -166,6 +166,7 @@ fn build(
     theme.lists = ListTokens::neutral(behaviour.target);
     theme.feedback = feedback(appearance, &p, &theme.colors);
     theme.styles = sheets::sheets(appearance, &p, &accent, on_danger);
+    theme.styles = crate::derived::rows(theme.styles, &theme.colors, theme.radius.md);
     theme
 }
 

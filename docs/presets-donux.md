@@ -16,7 +16,7 @@ libadwaita is LGPL, so only its public docs are read, as facts ([ledger](../thir
 | Contrast | `--border-opacity` 15% / 50%, `--dim-opacity` 55% / 90% for `Contrast::More` | `BORDER_OPACITY`, `DIM_OPACITY` |
 | Muted | the `@insensitive_bg_color` rule (window 60% over view) | `build` |
 | Font | Adwaita Sans 11 pt (adwaita-fonts README), named with Cantarell, Inter, `sans-serif`; not bundled: a lead decision, ~0.9 MB per style is too much to ship, and GNOME desktops have it | `text` |
-| Shapes | parity table: radius 6 controls, 12 menus, popovers, cards and boxed lists, 15 (`--window-radius`) dialogs | [sheets.rs](../plugins/presets/src/donux/sheets.rs) |
+| Shapes | parity table: radius 6 controls, 12 menus, popovers, cards, boxed lists and expander rows, 15 (`--window-radius`) dialogs | [sheets.rs](../plugins/presets/src/donux/sheets.rs) |
 | Parts | none of ripple, press morph, thumb growth or floating label; a 2 px focus ring that animates in | `parts` |
 | Motion | `EASE_OUT_CUBIC` 250 ms (colours 200 ms), a critically damped spring for sheets and swipes | `motion` |
 

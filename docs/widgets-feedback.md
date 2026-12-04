@@ -1,4 +1,4 @@
-# Widget feedback: progress bar, spinner, skeleton, badge
+# Widget feedback: progress bar, level bar, spinner, skeleton, badge, banner
 
 Ported from gpui-kit's progress, spinner, progress circle, skeleton and badge with Flutter's indicator maths
 ([ledgers](../third_party/gpui-kit/PORTED.md), [Flutter](../third_party/flutter/PORTED.md),
@@ -22,6 +22,8 @@ Badge::new("inbox-badge", BadgeContent::Count(120), inbox_button).accessibility_
 | [`Spinner`](../crates/widgets/src/spinner.rs) | Two looks of one widget (`SpinnerLook`): Material's circular arc (Flutter's head, tail, offset and rotation tweens) or iOS's eight spokes; `.value(Some(f))` fills the ring or reveals spokes (Cupertino's `partiallyRevealed`) | `ProgressIndicator`; busy while endless, else the value as a percentage |
 | [`Skeleton`](../crates/widgets/src/skeleton.rs) | `Rect`, `Circle` or `Text { lines }` (the last line 60 %); pulses (gpui-kit) or shimmers (flutter_animate) | hidden; `SkeletonGroup` is a busy group with the app's label |
 | [`Badge`](../crates/widgets/src/badge.rs) | A count (hidden at 0, "99+" above `max`), a dot or text on a corner of its child (`TopEnd` … `BottomStart`, start and end mirrored in right to left); fades in and out | folds into the child's description ("Inbox, button, 3 unread"); its shape is no node |
+| [`LevelBar`](../crates/widgets/src/level_bar.rs) | GtkLevelBar: a value in `range` (0–1) as one fill or, `LevelMode::Discrete`, a block per unit; the offset topping the value picks the fill's colour (`DEFAULT_OFFSETS`: low 0.25 warning, high 0.75 accent, full 1.0 success, as fractions of the range) | `Meter` with value, min, max and `value_text` |
+| [`Banner`](../crates/widgets/src/banner.rs) | AdwBanner: a title and an optional button (`button_label`, `button_variant`, `on_button`), hidden until `revealed`, sliding down in and up out ([reveal.rs](../crates/widgets/src/reveal.rs), measured height) | `Status`, polite live region named by the title; the button after it |
 
 Endless animations (the endless bar's lines, a spinner's arc or spokes, a skeleton's pulse or shimmer) are GPUI paint
 animations ([patch 0132](../patches/0132-paint-animations.patch), `looping` in
@@ -40,6 +42,8 @@ bar, three quarters of a ring, still spokes, a still skeleton) once. Value chang
 | `Spinner` | `Track` (a determinate ring), `Indicator`; a painted part's colour is its text colour | `Busy` (endless) | `SpinnerMotion { value, spokes_period, circular_period }` |
 | `Skeleton` | `Bone` (each shape or line), `Highlight` (the shimmer band) | `Busy` (always) | `SkeletonMotion { cycle }` (period and curve) |
 | `Badge` | `Badge`, `Label`; `Styled` styles the box around the child | none | `BadgeMotion { show }` |
+| `LevelBar` | `Trough`, `Fill` (or each filled block), `Empty` (each empty block) | none | `LevelBarMotion { value }` |
+| `Banner` | `Strip`, `Title`, `Button` (forwarded to the button's `Surface`) | none | `BannerMotion { show, hide }` |
 
 Defaults come from `theme.feedback` and `theme.motion`; contract: [widgets-styling.md](widgets-styling.md).
 
@@ -56,3 +60,5 @@ Defaults come from `theme.feedback` and `theme.motion`; contract: [widgets-styli
 | Skeleton pulse, shimmer, shapes | pulse | flutter_animate shimmer | RN skeleton libs | present |
 | Badge count cap, dot, text, corner, RTL | yes, icon badge | `Badge`, `Badge.count` | MUI Badge | present; icon badge deferred (no icon set) |
 | Badge read with its child | — | merged semantics | `aria-describedby` | present (child's description) |
+| Level bar, offsets, discrete | — | — | GTK `GtkLevelBar` (docs only, LGPL) | present; offsets are fractions of the range |
+| Banner | — | `MaterialBanner` | AdwBanner (docs only) | present |

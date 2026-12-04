@@ -623,7 +623,7 @@ fn is_step(step: f32) -> bool {
 /// React Aria's `roundToStepPrecision`: `value` rounded to one decimal more than `step` has, which sheds the binary
 /// noise a sum of steps picks up (0.1 + 0.2). Rust prints an `f32` without exponents, so React Aria's `1e-7` branch
 /// has no counterpart.
-fn round_to_step_precision(value: f64, step: f32) -> f64 {
+pub(crate) fn round_to_step_precision(value: f64, step: f32) -> f64 {
     let text = step.to_string();
     let precision = text.find('.').map_or(0, |point| text.len() - point);
     if precision == 0 {

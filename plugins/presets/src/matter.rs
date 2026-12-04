@@ -52,6 +52,7 @@ fn build(
     parts(&mut t);
     t.motion = motion(t.motion.clone());
     t.styles = sheets::styles(&scheme, &t.colors);
+    t.styles = crate::derived::rows(t.styles, &t.colors, t.radius.md);
     t
 }
 

@@ -36,3 +36,47 @@ pub(crate) fn endless_frame(cx: &mut VisualTestContext) -> (usize, usize) {
     let painted = cx.update(|window, cx| window.simulate_present(cx));
     (asked, painted)
 }
+
+/// A window 400 × 300 showing `build` in a 200 px wide box, the neutral theme set, motion reduced (so a value lands
+/// at once) and accessibility on: the harness of the GNOME parity widgets' tests.
+pub(crate) fn open_still(
+    cx: &mut gpui::TestAppContext,
+    build: impl Fn() -> gpui::AnyElement + 'static,
+) -> &mut VisualTestContext {
+    use gpui::{ParentElement as _, Styled as _};
+    struct Host(std::rc::Rc<dyn Fn() -> gpui::AnyElement>);
+    impl gpui::Render for Host {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            gpui::div().w(gpui::px(200.)).child((self.0)())
+        }
+    }
+    cx.update(|cx| {
+        init_with_theme(cx);
+        cx.set_reduce_motion(true);
+    });
+    let build: std::rc::Rc<dyn Fn() -> gpui::AnyElement> = std::rc::Rc::new(build);
+    let (_, cx) = cx.add_window_view(move |_, _| Host(build.clone()));
+    cx.simulate_resize(gpui::size(gpui::px(400.), gpui::px(300.)));
+    cx.simulate_a11y_activation();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx
+}
+
+/// The last tree update's node with `role` and `label`.
+pub(crate) fn a11y_node(
+    cx: &mut VisualTestContext,
+    role: gpui::accesskit::Role,
+    label: &str,
+) -> gpui::accesskit::Node {
+    let update = cx.a11y_tree_updates().pop().expect("a tree update");
+    update
+        .nodes
+        .into_iter()
+        .map(|(_, node)| node)
+        .find(|node| node.role() == role && node.label() == Some(label))
+        .expect("a node with that role and label")
+}

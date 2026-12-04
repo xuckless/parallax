@@ -4,9 +4,10 @@ use parallax::gpui::{StyleRefinement, hsla};
 use parallax::platform::behaviour::current_behaviour;
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
-    AppBarPart, ButtonPart, ButtonVariant, CardPart, DialogPart, ListPart, ListStyle, MenuPart,
-    PopoverPart, Presentation, ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart,
-    TabsPart, ToastPart, TogglePart, TooltipPart,
+    AppBarPart, BannerPart, ButtonPart, ButtonVariant, CardPart, CarouselPart, DialogPart,
+    ExpanderPart, LevelBarPart, ListPart, ListStyle, MenuPart, PopoverPart, Presentation,
+    ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart, SpinButtonPart,
+    SplitButtonPart, TabsPart, ToastPart, TogglePart, TooltipPart,
 };
 
 fn themes(contrast: Contrast) -> [(&'static str, Theme); 2] {
@@ -231,6 +232,18 @@ fn every_widget_has_a_sheet_row() {
         ("segmented", s.segmented.resolve(SegmentedPart::Thumb, &[])),
         ("scrollbar", s.scrollbar.resolve(ScrollbarPart::Thumb, &[])),
         ("app bar", s.app_bar.resolve(AppBarPart::Bar, &[])),
+        ("level bar", s.level_bar.resolve(LevelBarPart::Empty, &[])),
+        ("banner", s.banner.resolve(BannerPart::Strip, &[])),
+        ("expander", s.expander.resolve(ExpanderPart::Content, &[])),
+        (
+            "spin button",
+            s.spin_button.resolve(SpinButtonPart::Stepper, &[]),
+        ),
+        (
+            "split button",
+            s.split_button.resolve(SplitButtonPart::Separator, &[]),
+        ),
+        ("carousel", s.carousel.resolve(CarouselPart::Viewport, &[])),
     ];
     for (name, style) in rows {
         assert_ne!(format!("{style:?}"), blank, "{name}");
