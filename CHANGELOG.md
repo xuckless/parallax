@@ -33,6 +33,10 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `CornerShape` (`Circular`) on `Style` (`Styled::corner_shape`), `PaintQuad`, `Quad` and `Shadow`, so continuous
   corners can arrive as a new variant.
 - Test support: `TestWindow::backdrops()` (the last presented frame's) and `TestWindow::set_gpu_tier`.
+- Continuous corners (fork patch 0155, docs/corner-shapes.md): `.corner_shape(CornerShape::Continuous)` draws iOS's
+  continuous corner, a quarter superellipse reaching 1.528665 times the radius along each edge, on wgpu, Metal and
+  Direct3D 11: fills, borders, box shadows, backdrop materials and material shaders (whose prelude gains
+  `sd_continuous_rect`). It costs the same GPU time as a circular corner within measurement noise.
 - Windows draws backdrop materials (fork patch 0153, docs/material-directx.md): the Direct3D 11 renderer copies only
   each batch's reach rect, blurs it through a mip pyramid, draws the glass shader in one instanced draw per batch,
   and skips the copy and blur when nothing behind changed. Windows report `GpuTier::High` on hardware adapters at
@@ -129,6 +133,9 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `Primitive` gains `CustomMaterial`, `PrimitiveBatch` gains `CustomMaterials { shader, range }`, `Scene` gains
   `custom_materials` and `material_shaders`, and `Backdrop` gains `Custom` (all `#[non_exhaustive]` or covered by the
   `_` arm above; fork patch 0154).
+- `Window::paint_drop_shadows` and `Window::paint_inset_shadows` take the element's corner shape after its corner
+  radii: `window.paint_drop_shadows(bounds, radii, CornerShape::Circular, &shadows)` keeps the old drawing (fork
+  patch 0155).
 
 **Parallax API (Tier A)**
 
