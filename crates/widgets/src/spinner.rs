@@ -324,13 +324,6 @@ impl RenderOnce for Spinner {
         };
         let reduce = theme.motion.reduce_motion;
         let colors = theme.colors;
-        // (contained, look) → default colour: Material's primary arc and shape, iOS's grey spokes; on a container,
-        // its foreground.
-        let default_color = match (self.contained, look) {
-            (true, _) => colors.secondary_foreground,
-            (false, SpinnerLook::Circular | SpinnerLook::Morph) => colors.primary,
-            (false, SpinnerLook::Spokes) => colors.muted_foreground,
-        };
         let states: Vec<crate::State> = self
             .value
             .is_none()
@@ -342,6 +335,16 @@ impl RenderOnce for Spinner {
             self.parts.resolve(SpinnerPart::Track, &states),
             self.parts.resolve(SpinnerPart::Container, &states),
         );
+        // (contained, look) → default colour: Material's primary arc and shape, iOS's grey spokes; on a container,
+        // its foreground (the container part's text colour, else the theme's).
+        let default_color = match (self.contained, look) {
+            (true, _) => container_style
+                .text
+                .color
+                .unwrap_or(colors.secondary_foreground),
+            (false, SpinnerLook::Circular | SpinnerLook::Morph) => colors.primary,
+            (false, SpinnerLook::Spokes) => colors.muted_foreground,
+        };
         // A painted part's colour: its own text colour, else the spinner's, else the look's default.
         let indicator = indicator_style
             .text

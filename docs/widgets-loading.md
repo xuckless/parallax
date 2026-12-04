@@ -36,9 +36,9 @@ shape of the sequence leaves the box as it turns (`calculateScaleFactor`). Mater
 `feedback.spinner.size` sizes it like the other looks, so give it `.size(px(48.))` for Material's.
 
 Colours: the shape is the indicator part's text colour, by default `theme.colors.primary`. Contained, the container is
-the `Container` part's background (default `theme.colors.secondary`) and the shape defaults to
-`theme.colors.secondary_foreground`; Material's primary container and on-primary-container come from a preset's
-sheet.
+the `Container` part's background (default `theme.colors.secondary`) and the shape defaults to the `Container` part's
+text colour, else `theme.colors.secondary_foreground`; Material's primary container and on-primary-container come from
+a preset's sheet (Matter sets both on `Container`).
 
 Each spinner builds its morph sequence once (seven morphs endless, one with a value) and keeps it in its element
 state; a frame only interpolates the matched curves, places them and fills one path.

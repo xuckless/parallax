@@ -39,7 +39,7 @@ bar, three quarters of a ring, still spokes, a still skeleton) once. Value chang
 | Widget | Parts | States it sets | Motion |
 |---|---|---|---|
 | `ProgressBar` | `Track`, `Buffer`, `Indicator`; `Styled` styles the bar | `Busy` (endless) | `ProgressMotion { value, period }` |
-| `Spinner` | `Track` (a determinate ring), `Indicator`, `Container` (contained only, its background); a painted part's colour is its text colour | `Busy` (endless) | `SpinnerMotion { value, spokes_period, circular_period }` |
+| `Spinner` | `Track` (a determinate ring), `Indicator`, `Container` (contained only, its background; its text colour is the contained shape's default); a painted part's colour is its text colour | `Busy` (endless) | `SpinnerMotion { value, spokes_period, circular_period }` |
 | `Skeleton` | `Bone` (each shape or line), `Highlight` (the shimmer band) | `Busy` (always) | `SkeletonMotion { cycle }` (period and curve) |
 | `Badge` | `Badge`, `Label`; `Styled` styles the box around the child | none | `BadgeMotion { show }` |
 | `LevelBar` | `Trough`, `Fill` (or each filled block), `Empty` (each empty block) | none | `LevelBarMotion { value }` |
