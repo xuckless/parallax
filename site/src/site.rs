@@ -1201,6 +1201,8 @@ impl SiteView {
                         )))
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .flex()
                                 .flex_col()
                                 .gap(px(6.0))
@@ -1465,6 +1467,7 @@ impl SiteView {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .flex()
                             .flex_col()
                             .gap(px(8.0))
@@ -2442,8 +2445,7 @@ pub fn skill_line(tube: u32) -> impl IntoElement {
         .aria_label(SKILL_LINE)
         .cursor_pointer()
         .min_h(px(32.0))
-        .flex()
-        .items_center()
+        .py(px(6.0))
         .font_family(FONT_MONO)
         .text_size(px(13.0))
         .text_color(colour(tube))
