@@ -4,6 +4,7 @@ mod glass_page;
 mod harness;
 mod notes;
 mod subject;
+mod subjects;
 mod timeline;
 mod twin;
 
@@ -45,14 +46,14 @@ fn main() -> Result<(), parallax::platform::Error> {
             },
             |window, cx| {
                 let h = cx.new(|cx| harness::Harness::new(false, window, cx));
-                // --glass / --switch open on that page.
-                let page = [
-                    ("--glass", harness::Page::Glass),
-                    ("--switch", harness::Page::Switch),
-                ]
-                .into_iter()
-                .find(|(flag, _)| std::env::args().any(|a| a == *flag));
-                if let Some((_, page)) = page {
+                // --glass or --<widget> (a registered subject's name, lower-cased) opens on that page.
+                let page = h.update(cx, |h, _| {
+                    h.pages().into_iter().find(|p| {
+                        let flag = format!("--{}", h.page_name(*p).to_lowercase());
+                        std::env::args().any(|a| a == flag)
+                    })
+                });
+                if let Some(page) = page {
                     h.update(cx, |h, cx| h.set_page(page, window, cx));
                 }
                 if report || shot {

@@ -71,7 +71,7 @@ pub struct Sent<'a> {
     pub frame: Option<f64>,
     pub time: Option<f64>,
     pub recording: Option<&'a str>,
-    pub value: f32,
+    pub value: String,
     pub tuning: String,
     pub marks: &'a [Mark],
     pub comments: Vec<&'a str>,

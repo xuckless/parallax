@@ -16,11 +16,12 @@ Run: `cargo run -p widget-harness` (flags: `--report` runs every scripted motion
   same view through the wgpu headless renderer for the loupe and `shot.png`.
 - **Notes** land in `drafts/harness-notes/<widget>/<timestamp>/` (`notes.json`, `shot.png`); the marks on the canvas
   persist in `drafts/harness-notes/<widget>/canvas.json`.
-- **Pages.** The picker (side panel; G cycles) shows the elastic slider, the elastic switch
-  ([switch/elastic.rs](../crates/widgets/src/switch/elastic.rs)) and the glass page; `--switch` / `--glass` open on
-  one. Digits run the page's scripted motions (switch: tap on, tap off, drag on, drag off, drag and snap back,
-  interrupted toggle); X disables the switch; recordings and the report run through one `Model`
-  ([subject.rs](../examples/widget-harness/src/subject.rs)).
+- **Pages.** Every widget is a subject: one file in [subjects/](../examples/widget-harness/src/subjects/) and one
+  line in its registry table ([subjects/mod.rs](../examples/widget-harness/src/subjects/mod.rs); how to add one:
+  [subject.rs](../examples/widget-harness/src/subject.rs)). The picker (side panel; G cycles) lists them, then the
+  glass page; `--<widget>` (e.g. `--switch`) or `--glass` opens on one. Digits run the subject's scripted motions; X
+  disables it; its variants, if any, sit under the picker. Recordings, replay, the timeline, justify and the report
+  run the same for every subject.
 - **Numbers are fields.** Each elastic widget's sizes and feel are plain structs (`ElasticMetrics` / `ElasticTuning`,
   `SwitchMetrics` / `SwitchTuning`) derived from a base (`ElasticBase`, `SwitchBase`); the theme carries them
   (`theme.parts.elastic_slider`, `theme.parts.elastic_switch`) and an instance's `.metrics(..)` / `.tuning(..)` win.

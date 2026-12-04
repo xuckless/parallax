@@ -3,8 +3,7 @@
 
 use std::rc::Rc;
 
-use parallax::widgets::slider::elastic::{Input, Part, Rule, Timed, measure};
-use parallax::widgets::switch::elastic::SwitchInput;
+use parallax::widgets::slider::elastic::{Part, Rule, Timed, measure};
 
 use crate::subject::{Act, Model};
 
@@ -64,7 +63,7 @@ impl Recording {
             .iter()
             .map(|&t| {
                 while next < self.inputs.len() && self.inputs[next].t <= t {
-                    model.apply(self.inputs[next]);
+                    model.apply(self.inputs[next].clone());
                     next += 1;
                 }
                 model.advance_to(t);
@@ -81,7 +80,7 @@ impl Recording {
             None => (self.start.clone(), 0),
         };
         while next < self.inputs.len() && self.inputs[next].t <= t {
-            model.apply(self.inputs[next]);
+            model.apply(self.inputs[next].clone());
             next += 1;
         }
         model.advance_to(t);
@@ -102,110 +101,9 @@ impl Recording {
     }
 }
 
-/// A scripted pointer path: (seconds from start, input). Ends are rubber-banded past by `over` px.
-pub fn script(name: &str, width: f32) -> Vec<(f64, Input)> {
-    let w = width;
-    // Moves at 120 Hz between waypoints (seconds, px), linear.
-    let path = |points: &[(f64, f32)]| -> Vec<(f64, Input)> {
-        let mut out = vec![(points[0].0, Input::Press(points[0].1))];
-        for pair in points.windows(2) {
-            let ((t0, x0), (t1, x1)) = (pair[0], pair[1]);
-            let steps = ((t1 - t0) * 120.).round().max(1.) as usize;
-            for i in 1..=steps {
-                let k = i as f64 / steps as f64;
-                out.push((t0 + (t1 - t0) * k, Input::Move(x0 + (x1 - x0) * k as f32)));
-            }
-        }
-        out
-    };
-    // Script name → pointer path and when it lets go. Add a row for another motion.
-    let (mut inputs, release) = match name {
-        "drag" => (
-            path(&[(0.1, w * 0.4), (0.9, w * 0.7), (1.2, w * 0.7)]),
-            1.25,
-        ),
-        "fling" => (
-            path(&[(0.1, w * 0.2), (0.2, w * 0.22), (0.3, w * 0.9)]),
-            0.3,
-        ),
-        "band" => (
-            path(&[(0.1, w * 0.8), (0.5, w + 90.), (0.7, w + 90.)]),
-            0.75,
-        ),
-        "band-left" => (path(&[(0.1, w * 0.2), (0.5, -90.), (0.7, -90.)]), 0.75),
-        _ => (Vec::new(), 0.),
-    };
-    inputs.push((release, Input::Release));
-    inputs
-}
-
-/// The slider's scripted motions the report runs: (name, button). Add a name to `script` and here.
-pub const SLIDER_SCRIPTS: &[(&str, &str)] = &[
-    ("drag", "Drag"),
-    ("fling", "Fling"),
-    ("band", "Band →"),
-    ("band-left", "← Band"),
-];
-
-/// The switch's scripted motions: (name, button). Add a row to `switch_script` and here.
-pub const SWITCH_SCRIPTS: &[(&str, &str)] = &[
-    ("tap-on", "Tap on"),
-    ("tap-off", "Tap off"),
-    ("drag-on", "Drag on"),
-    ("drag-off", "Drag off"),
-    ("drag-back", "Drag, snap back"),
-    ("interrupt", "Interrupted"),
-];
-
-/// A switch script: whether it starts on, and its pointer path (seconds, input), px along the row. The knob's
-/// travel is 18 px, so a drag of 14 px crosses halfway and one of 6 px does not.
-pub fn switch_script(name: &str) -> (bool, Vec<(f64, SwitchInput)>) {
-    let tap = |t: f64| {
-        [
-            (t, SwitchInput::Press(280.)),
-            (t + 0.08, SwitchInput::Release),
-        ]
-    };
-    // Moves at 120 Hz from `x0` to `x1` between t0 and t1, then lets go at t1.
-    let drag = |t0: f64, t1: f64, x0: f32, x1: f32| {
-        let steps = ((t1 - t0) * 120.).round().max(1.) as usize;
-        let mut out = vec![(t0, SwitchInput::Press(x0))];
-        for i in 1..=steps {
-            let k = i as f64 / steps as f64;
-            out.push((
-                t0 + (t1 - t0) * k,
-                SwitchInput::Move(x0 + (x1 - x0) * k as f32),
-            ));
-        }
-        out.push((t1, SwitchInput::Release));
-        out
-    };
-    // Script name → start and path. Add a row for another motion.
-    match name {
-        "tap-on" => (false, tap(0.1).to_vec()),
-        "tap-off" => (true, tap(0.1).to_vec()),
-        "drag-on" => (false, drag(0.1, 0.25, 266., 280.)),
-        "drag-off" => (true, drag(0.1, 0.25, 280., 266.)),
-        "drag-back" => (false, drag(0.1, 0.3, 266., 272.)),
-        "interrupt" => (false, [tap(0.1), tap(0.24)].concat()),
-        _ => (false, Vec::new()),
-    }
-}
-
 /// A recording of `name` from a model at rest, at 60 Hz frames, settled for 1.2 s after the last input.
-pub fn scripted(name: &str, start: &Model) -> Recording {
+pub fn scripted(name: &str, start: Model, path: crate::subject::Path<Act>) -> Recording {
     let t0 = start.time();
-    let path: Vec<(f64, Act)> = match start {
-        Model::Slider(m) => script(name, m.width)
-            .into_iter()
-            .map(|(t, i)| (t, Act::Slider(i)))
-            .collect(),
-        Model::Switch(_) => switch_script(name)
-            .1
-            .into_iter()
-            .map(|(t, i)| (t, Act::Switch(i)))
-            .collect(),
-    };
     let inputs: Vec<Timed<Act>> = path
         .into_iter()
         .map(|(t, input)| Timed { t: t0 + t, input })
@@ -216,7 +114,7 @@ pub fn scripted(name: &str, start: &Model) -> Recording {
         .collect();
     Recording {
         name: name.into(),
-        start: start.clone(),
+        start,
         inputs,
         frames,
         end,

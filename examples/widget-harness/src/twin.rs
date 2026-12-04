@@ -58,12 +58,7 @@ impl Twin {
         let handle = *window;
         cx.update(|cx| {
             handle.update(cx, |h, _, cx| {
-                // Width first, so the frozen model keeps its own position.
-                let mut model = model.clone();
-                if let Model::Slider(m) = &mut model {
-                    m.width = m.width.max(1.);
-                }
-                h.show_frozen(data.clone(), page, model, cx);
+                h.show_frozen(data.clone(), page, model.clone(), cx);
             })
         })?;
         // Two draws: the first lays out and lets the parts hook report, the second paints the bounds overlay from it.

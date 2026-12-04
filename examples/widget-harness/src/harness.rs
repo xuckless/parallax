@@ -9,25 +9,17 @@ use parallax::gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, Render, SharedString,
     TextAlign, TextRun, Window, canvas, div, hsla, point, prelude::*, px, rgb, rgba, size,
 };
-use parallax::widgets::slider::elastic::{
-    self as slider_elastic, Clock, ElasticMetrics, ElasticSlider, ElasticSliderState,
-    ElasticTuning, Frame, Hold, Part, Rule, Timed, elastic_font, elastic_parts, measure,
-};
-use parallax::widgets::switch::elastic::{
-    self as switch_elastic, ElasticSwitch, ElasticSwitchState, SwitchMetrics, SwitchModel,
-    SwitchTuning,
-};
-use parallax::widgets::{ActiveTheme as _, Appearance, Theme};
+use parallax::widgets::slider::elastic::{Clock, Part, Rule, Timed, measure};
+use parallax::widgets::{Appearance, Theme};
 
 use crate::notes::{self, Canvas, Guide, Mark, Pt};
-use crate::subject::{Act, Model};
+use crate::subject::{Act, DynSubject, Model};
 use crate::timeline::{self, Recording, Report};
 use crate::twin::Twin;
 
 pub const RULER: f32 = 20.;
 pub const SIDE: f32 = 320.;
 pub const BOTTOM: f32 = 250.;
-const WIDGET_W: f32 = 300.;
 /// The stage's margin around the widget.
 const MARGIN: (f32, f32) = (120., 100.);
 
@@ -105,8 +97,6 @@ pub struct Data {
     pub typing: Option<(Pt, String)>,
     pub show: Show,
     pub cursor: Option<Point<Pixels>>,
-    pub tuning: ElasticTuning,
-    pub switch_tuning: SwitchTuning,
     pub speed: f64,
     pub mode: Mode,
     pub report: Option<Rc<Report>>,
@@ -126,61 +116,20 @@ pub struct Sample {
     pub velocity: f32,
 }
 
-/// Which page the harness shows. Add a variant per widget page, with its key and picker button.
+/// Which page the harness shows: a registered subject (subjects/mod.rs) or the glass page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
-    Slider,
-    Switch,
+    Subject(usize),
     Glass,
-}
-
-/// Page → its picker name, notes folder and widget height (logical px). Add a row per page.
-const PAGES: [(Page, &str, &str, f32); 3] = [
-    (
-        Page::Slider,
-        "Slider",
-        "slider",
-        ElasticMetrics::DESIGN.height(),
-    ),
-    (
-        Page::Switch,
-        "Switch",
-        "switch",
-        SwitchMetrics::DESIGN.height,
-    ),
-    (Page::Glass, "Glass", "glass", 0.),
-];
-
-impl Page {
-    fn row(self) -> (Page, &'static str, &'static str, f32) {
-        PAGES
-            .into_iter()
-            .find(|(p, ..)| *p == self)
-            .unwrap_or(PAGES[0])
-    }
-
-    /// The notes folder.
-    pub fn widget(self) -> &'static str {
-        self.row().2
-    }
-
-    /// The scripted motions on this page: (name, button).
-    fn scripts(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Page::Slider => timeline::SLIDER_SCRIPTS,
-            Page::Switch => timeline::SWITCH_SCRIPTS,
-            Page::Glass => &[],
-        }
-    }
 }
 
 pub struct Harness {
     pub page: Page,
     pub glass: Option<Entity<crate::glass_page::GlassPage>>,
     pub d: Data,
-    pub slider: Entity<ElasticSliderState>,
-    pub switch: Entity<ElasticSwitchState>,
-    /// Parts the slider drew this frame (its debug hook).
+    /// Every registered widget, in picker order.
+    pub subjects: Vec<Box<dyn DynSubject>>,
+    /// Parts the widget drew this frame (its debug hook).
     pub parts: Vec<Part>,
     /// The live model while a recording is replayed.
     stash: Option<Model>,
@@ -188,8 +137,6 @@ pub struct Harness {
     focus: FocusHandle,
     /// The offscreen renderer (live window only).
     twin: Option<Twin>,
-    /// Text widths by (text, font size bits), for `parts_of`.
-    widths: std::cell::RefCell<std::collections::HashMap<(String, u32), f32>>,
     /// The last offscreen frame, for the loupe, and whether it is stale.
     pixels: Option<(image::RgbaImage, bool)>,
 }
@@ -202,7 +149,7 @@ pub struct Layout {
     pub widget: Point<Pixels>,
 }
 
-pub fn layout(window: &Window, page: Page) -> Layout {
+pub fn layout(window: &Window, (w, h): (f32, f32)) -> Layout {
     let view = window.viewport_size();
     let s = window.scale_factor();
     let snap = |v: f32| (v * s).round() / s;
@@ -213,15 +160,14 @@ pub fn layout(window: &Window, page: Page) -> Layout {
             view.height - px(RULER + BOTTOM),
         ),
     );
-    let h = page.row().3;
     let centre = canvas.center();
     let widget = point(
-        px(snap(f32::from(centre.x) - WIDGET_W / 2.)),
+        px(snap(f32::from(centre.x) - w / 2.)),
         px(snap(f32::from(centre.y) - h / 2.)),
     );
     let stage = Bounds::new(
         point(widget.x - px(MARGIN.0), widget.y - px(MARGIN.1)),
-        size(px(WIDGET_W + 2. * MARGIN.0), px(h + 2. * MARGIN.1)),
+        size(px(w + 2. * MARGIN.0), px(h + 2. * MARGIN.1)),
     );
     Layout {
         canvas,
@@ -293,21 +239,18 @@ fn palette(dark: bool) -> Ink {
 
 impl Harness {
     pub fn new(twin: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let slider = cx.new(|cx| ElasticSliderState::new(64., cx));
-        cx.observe(&slider, |_, _, cx| cx.notify()).detach();
-        let switch = cx.new(|cx| ElasticSwitchState::new(true, cx));
-        cx.observe(&switch, |_, _, cx| cx.notify()).detach();
-        let epoch = match slider.read(cx).clock {
-            Clock::Live(epoch) => epoch,
-            Clock::Virtual(_) => web_time::Instant::now(),
-        };
+        let subjects: Vec<Box<dyn DynSubject>> = crate::subjects::ALL
+            .iter()
+            .map(|new| new(window, cx))
+            .collect();
+        let epoch = web_time::Instant::now();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self {
             d: Data {
                 dark: true,
                 tool: Tool::Interact,
-                canvas: notes::load(Page::Slider.widget()),
+                canvas: notes::load(&subjects[0].name().to_lowercase()),
                 drag: Drag::None,
                 typing: None,
                 show: Show {
@@ -318,8 +261,6 @@ impl Harness {
                     justify: false,
                 },
                 cursor: None,
-                tuning: ElasticTuning::calm(),
-                switch_tuning: SwitchTuning::calm(),
                 speed: 0.25,
                 mode: Mode::Live,
                 report: None,
@@ -327,15 +268,13 @@ impl Harness {
                 samples: Rc::default(),
                 status: String::new(),
             },
-            slider,
-            switch,
+            subjects,
             parts: Vec::new(),
             stash: None,
             epoch,
             focus,
             twin: (!twin).then(Twin::default),
-            widths: Default::default(),
-            page: Page::Slider,
+            page: Page::Subject(0),
             glass: None,
             pixels: None,
         }
@@ -356,6 +295,28 @@ impl Harness {
         self.epoch.elapsed().as_secs_f64()
     }
 
+    /// The subject on screen (the first while the glass page shows).
+    pub fn subject(&self) -> &dyn DynSubject {
+        let i = match self.page {
+            Page::Subject(i) => i,
+            Page::Glass => 0,
+        };
+        &*self.subjects[i.min(self.subjects.len() - 1)]
+    }
+
+    /// The page's notes folder.
+    pub fn widget(&self) -> String {
+        match self.page {
+            Page::Subject(_) => self.subject().name().to_lowercase(),
+            Page::Glass => "glass".into(),
+        }
+    }
+
+    /// Where things sit for the subject on screen.
+    pub fn layout(&self, window: &Window) -> Layout {
+        layout(window, self.subject().size())
+    }
+
     fn touched(&mut self, cx: &mut Context<Self>) {
         if let Some((_, stale)) = &mut self.pixels {
             *stale = true;
@@ -364,97 +325,25 @@ impl Harness {
     }
 
     fn save_canvas(&self) {
-        notes::save(self.page.widget(), &self.d.canvas);
+        notes::save(&self.widget(), &self.d.canvas);
     }
 
     /// The drawn parts of `model`, as its widget would draw them in this window.
     fn parts_of(&self, model: &Model, window: &Window, cx: &App) -> Vec<Part> {
-        let lay = layout(window, self.page);
-        let font = elastic_font(window, cx);
-        let text = window.text_system().clone();
-        let measure = |t: &str, size: f32| {
-            // Shaped once per (text, size): a report over 10k quarter frames shapes a few hundred strings.
-            let key = (t.to_string(), size.to_bits());
-            if let Some(w) = self.widths.borrow().get(&key) {
-                return *w;
-            }
-            let run = TextRun {
-                len: t.len(),
-                font: font.clone(),
-                color: hsla(0., 0., 0., 1.),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let w = f32::from(
-                text.shape_line(t.to_string().into(), px(size), &[run], None)
-                    .width,
-            );
-            self.widths.borrow_mut().insert(key, w);
-            w
-        };
-        let parts = &cx.theme().parts;
-        match model {
-            Model::Slider(model) => {
-                let value = self.slider.read(cx).value_of(model).to_string();
-                elastic_parts(
-                    model,
-                    &Frame {
-                        origin: lay.widget,
-                        width: WIDGET_W,
-                        scale: window.scale_factor(),
-                        metrics: parts.elastic_slider.metrics,
-                        label: "Volume",
-                        value: &value,
-                        measure: &measure,
-                    },
-                )
-            }
-            Model::Switch(model) => {
-                let metrics = parts.elastic_switch.metrics;
-                switch_elastic::switch_parts(
-                    model,
-                    &switch_elastic::Frame {
-                        origin: lay.widget,
-                        width: WIDGET_W,
-                        scale: window.scale_factor(),
-                        label: SWITCH_LABEL,
-                        label_width: measure(SWITCH_LABEL, metrics.font),
-                        ring: false,
-                        metrics,
-                    },
-                )
-            }
-        }
+        self.subject()
+            .parts(model, self.layout(window).widget, window, cx)
     }
 
-    /// The page's geometry rows as set (theme metrics, live tuning), and as derived from their base.
+    /// The subject's geometry rows as set, and as derived from their base.
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
-        let parts = &cx.theme().parts;
-        match self.page {
-            Page::Switch => {
-                let m = parts.elastic_switch.metrics;
-                let d = SwitchMetrics::derive(m.base);
-                (
-                    switch_elastic::geometry(&m, &self.d.switch_tuning),
-                    switch_elastic::geometry(&d, &SwitchTuning::derive(&d)),
-                )
-            }
-            Page::Slider | Page::Glass => {
-                let m = parts.elastic_slider.metrics;
-                let d = ElasticMetrics::derive(m.base);
-                (
-                    slider_elastic::geometry(&m, &self.d.tuning),
-                    slider_elastic::geometry(&d, &ElasticTuning::derive(&d)),
-                )
-            }
-        }
+        self.subject().rules(cx)
     }
 
-    /// Every alignment problem of `model` as drawn: the structural checks and the measured geometry rows.
+    /// Every alignment problem of `model` as drawn: the shared checks, the subject's, and the measured geometry rows.
     fn issues_of(&self, model: &Model, window: &Window, cx: &App) -> Vec<String> {
         let parts = self.parts_of(model, window, cx);
         let mut found = timeline::check(&parts);
+        found.extend(self.subject().checks(&parts));
         found.extend(timeline::derived(
             &self.rules(cx).0,
             &parts,
@@ -466,57 +355,23 @@ impl Harness {
 
     /// The live widget's model.
     fn live_model(&self, cx: &App) -> Model {
-        match self.page {
-            Page::Switch => Model::Switch(self.switch.read(cx).model.clone()),
-            Page::Slider | Page::Glass => Model::Slider(self.slider.read(cx).model.clone()),
-        }
+        self.subject().live(cx)
     }
 
     fn live_clock(&self, cx: &App) -> Clock {
-        match self.page {
-            Page::Switch => self.switch.read(cx).clock,
-            Page::Slider | Page::Glass => self.slider.read(cx).clock,
-        }
+        self.subject().clock(cx)
     }
 
-    /// Starts (Some) or stops (None) the live widget's journal; returns what it held.
+    /// Starts (true) or stops recording the live widget's inputs; returns what it held.
     fn journal(&mut self, start: bool, cx: &mut Context<Self>) -> Vec<Timed<Act>> {
-        let wrap = |t: f64, input| Timed { t, input };
-        match self.page {
-            Page::Switch => self.switch.update(cx, |s, _| {
-                let taken = std::mem::replace(&mut s.journal, start.then(Vec::new));
-                taken
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|i| wrap(i.t, Act::Switch(i.input)))
-                    .collect()
-            }),
-            Page::Slider | Page::Glass => self.slider.update(cx, |s, _| {
-                let taken = std::mem::replace(&mut s.journal, start.then(Vec::new));
-                taken
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|i| wrap(i.t, Act::Slider(i.input)))
-                    .collect()
-            }),
-        }
+        self.subject().journal(start, cx)
     }
 
     // ── modes ──
 
     fn set_model(&mut self, model: Model, clock: Clock, cx: &mut Context<Self>) {
-        match model {
-            Model::Slider(model) => self.slider.update(cx, |s, cx| {
-                s.model = model;
-                s.clock = clock;
-                cx.notify();
-            }),
-            Model::Switch(model) => self.switch.update(cx, |s, cx| {
-                s.model = model;
-                s.clock = clock;
-                cx.notify();
-            }),
-        }
+        self.subject().set_live(model, clock, cx);
+        cx.notify();
     }
 
     fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -551,12 +406,9 @@ impl Harness {
 
     fn replay(&mut self, mut rec: Recording, window: &mut Window, cx: &mut Context<Self>) {
         if self.stash.is_none() {
-            self.stash = Some(self.live_model(cx).released());
+            self.stash = Some(self.subject().released(self.live_model(cx)));
         }
-        match &mut rec.start {
-            Model::Slider(m) => m.tuning = self.d.tuning,
-            Model::Switch(m) => m.tuning = self.d.switch_tuning,
-        }
+        rec.start = self.subject().retune(rec.start);
         let began = web_time::Instant::now();
         rec.cache();
         let report = timeline::report(&rec, &|m| self.issues_of(m, window, cx));
@@ -594,24 +446,13 @@ impl Harness {
             .map(|(t, m, _)| {
                 let t = *t;
                 let parts = self.parts_of(m, window, cx);
-                // The body (thumb or knob) and its detail: the bubble, or where the switch's colour is along the
-                // track.
-                let (thumb, detail_x) = match m {
-                    Model::Slider(_) => {
-                        let bubble = find(&parts, "bubble");
-                        (
-                            find(&parts, "thumb"),
-                            bubble.origin.x + bubble.size.width / 2.,
-                        )
-                    }
-                    Model::Switch(m) => {
-                        let track = find(&parts, "track");
-                        (
-                            find(&parts, "knob"),
-                            track.origin.x + track.size.width * m.tint(),
-                        )
-                    }
-                };
+                // The body (graphed by x, width, height, velocity) and its detail (by x).
+                let (body, detail) = self.subject().graphed();
+                let thumb = find(&parts, body);
+                let detail_x = self.subject().detail_x(m, &parts).unwrap_or_else(|| {
+                    let d = find(&parts, detail);
+                    d.origin.x + d.size.width / 2.
+                });
                 Sample {
                     t,
                     thumb_x: thumb.origin.x + thumb.size.width / 2.,
@@ -645,10 +486,7 @@ impl Harness {
     fn go_live(&mut self, cx: &mut Context<Self>) {
         if let Some(mut model) = self.stash.take() {
             model.set_time(self.now());
-            match &mut model {
-                Model::Slider(m) => m.tuning = self.d.tuning,
-                Model::Switch(m) => m.tuning = self.d.switch_tuning,
-            }
+            let model = self.subject().retune(model);
             self.set_model(model, Clock::Live(self.epoch), cx);
         }
         self.d.mode = Mode::Live;
@@ -657,26 +495,10 @@ impl Harness {
 
     fn run_script(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let live = self.stash.clone().unwrap_or_else(|| self.live_model(cx));
-        let start = match live {
-            Model::Slider(mut start) => {
-                start.hold = Hold::Free { target: 0.5 };
-                start.x.x = 0.5 * start.width;
-                start.bubble.x = start.x.x;
-                start.time = 0.;
-                Model::Slider(start)
-            }
-            Model::Switch(live) => {
-                // At rest on the script's side, at the live travel.
-                let (on, _) = timeline::switch_script(name);
-                let mut start = SwitchModel::new(on, 0.);
-                start.apply(Timed {
-                    t: 0.,
-                    input: switch_elastic::SwitchInput::Width(live.width),
-                });
-                Model::Switch(start)
-            }
+        let Some((start, path)) = self.subject().script(name, &live) else {
+            return;
         };
-        self.replay(timeline::scripted(name, &start), window, cx);
+        self.replay(timeline::scripted(name, start, path), window, cx);
         self.d.status = format!("Scripted {name}");
     }
 
@@ -686,7 +508,7 @@ impl Harness {
 
     fn run_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut reports = Vec::new();
-        for (name, _) in self.page.scripts() {
+        for (name, _) in self.subject().scripts() {
             self.run_script(name, window, cx);
             reports.extend(self.d.report.clone());
         }
@@ -727,19 +549,15 @@ impl Harness {
     }
 
     fn tune(&mut self, row: usize, up: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((_, get, set, step)) = tuning_rows(self.page).get(row).copied() else {
+        let Some((_, value, step)) = self.subject().tuning().get(row).copied() else {
             return;
         };
-        let v = get(&self.d) + if up { step } else { -step };
-        set(&mut self.d, (v.max(0.) * 1000.).round() / 1000.);
-        let (slider, switch) = (self.d.tuning, self.d.switch_tuning);
-        match &mut self.stash {
-            Some(Model::Slider(m)) => m.tuning = slider,
-            Some(Model::Switch(m)) => m.tuning = switch,
-            None => {}
+        let v = value + if up { step } else { -step };
+        self.subject()
+            .tune(row, (v.max(0.) * 1000.).round() / 1000., cx);
+        if let Some(stash) = self.stash.take() {
+            self.stash = Some(self.subject().retune(stash));
         }
-        self.slider.update(cx, |s, _| s.model.tuning = slider);
-        self.switch.update(cx, |s, _| s.model.tuning = switch);
         if let Mode::Replay { rec, t, .. } = &self.d.mode {
             let (rec, t) = ((**rec).clone(), *t);
             self.replay(rec, window, cx);
@@ -787,18 +605,12 @@ impl Harness {
             })
             .collect();
         let sent = notes::Sent {
-            widget: self.page.widget(),
+            widget: &self.widget(),
             frame,
             time,
             recording,
-            value: match self.page {
-                Page::Switch => f32::from(u8::from(self.switch.read(cx).on())),
-                Page::Slider | Page::Glass => self.slider.read(cx).value(),
-            },
-            tuning: match self.page {
-                Page::Switch => format!("{:?}", self.d.switch_tuning),
-                Page::Slider | Page::Glass => format!("{:?}", self.d.tuning),
-            },
+            value: self.subject().value(cx),
+            tuning: self.subject().tuning_text(),
             marks: &self.d.canvas.marks,
             comments,
             guides: &self.d.canvas.guides,
@@ -868,11 +680,9 @@ impl Harness {
         }
         if k.key == "g" && !k.modifiers.control {
             // G cycles the pages in picker order.
-            let at = PAGES
-                .iter()
-                .position(|(p, ..)| *p == self.page)
-                .unwrap_or(0);
-            self.set_page(PAGES[(at + 1) % PAGES.len()].0, window, cx);
+            let pages = self.pages();
+            let at = pages.iter().position(|p| *p == self.page).unwrap_or(0);
+            self.set_page(pages[(at + 1) % pages.len()], window, cx);
             return;
         }
         if self.page == Page::Glass {
@@ -921,7 +731,7 @@ impl Harness {
             ("e", false, _) => self.run_all(window, cx),
             (digit @ ("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"), false, _) => {
                 let at = digit.parse::<usize>().unwrap_or(1) - 1;
-                if let Some((name, _)) = self.page.scripts().get(at) {
+                if let Some((name, _)) = self.subject().scripts().get(at) {
                     self.run_script(name, window, cx);
                 }
             }
@@ -947,12 +757,26 @@ impl Harness {
         self.touched(cx);
     }
 
-    /// The switch's disabled state (muted roles, no input).
+    /// The widget's disabled state, if it has one.
     fn toggle_disabled(&mut self, cx: &mut Context<Self>) {
-        self.switch.update(cx, |s, cx| {
-            s.disabled = !s.disabled;
-            cx.notify();
-        });
+        self.subject().toggle_disabled(cx);
+        cx.notify();
+    }
+
+    /// Every page in picker order: the subjects, then glass.
+    pub fn pages(&self) -> Vec<Page> {
+        (0..self.subjects.len())
+            .map(Page::Subject)
+            .chain([Page::Glass])
+            .collect()
+    }
+
+    /// A page's picker name.
+    pub fn page_name(&self, page: Page) -> &'static str {
+        match page {
+            Page::Subject(i) => self.subjects.get(i).map_or("", |s| s.name()),
+            Page::Glass => "Glass",
+        }
     }
 
     fn set_dark(&mut self, dark: bool, cx: &mut Context<Self>) {
@@ -968,7 +792,7 @@ impl Harness {
     }
 
     fn rel(&self, p: Point<Pixels>, window: &Window) -> Pt {
-        let o = layout(window, self.page).widget;
+        let o = self.layout(window).widget;
         (f32::from(p.x - o.x), f32::from(p.y - o.y))
     }
 
@@ -1020,7 +844,7 @@ impl Harness {
     pub fn set_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.go_live(cx);
         self.page = page;
-        self.d.canvas = notes::load(page.widget());
+        self.d.canvas = notes::load(&self.widget());
         self.d.report = None;
         self.d.reports.clear();
         self.d.samples = Rc::default();
@@ -1091,137 +915,8 @@ impl Harness {
     }
 }
 
-/// Tuning rows: name, read, write, step, over the harness's data. Add a row to tune another number live.
-type Get = fn(&Data) -> f32;
-type Set = fn(&mut Data, f32);
-type Tune = (&'static str, Get, Set, f32);
-const SLIDER_TUNING: [Tune; 10] = [
-    (
-        "stretch max",
-        |d| d.tuning.stretch_max,
-        |d, v| d.tuning.stretch_max = v,
-        0.01,
-    ),
-    (
-        "stretch speed",
-        |d| d.tuning.stretch_speed,
-        |d, v| d.tuning.stretch_speed = v,
-        100.,
-    ),
-    ("band px", |d| d.tuning.band, |d, v| d.tuning.band = v, 2.),
-    (
-        "settle k",
-        |d| d.tuning.settle.0,
-        |d, v| d.tuning.settle.0 = v,
-        20.,
-    ),
-    (
-        "settle c",
-        |d| d.tuning.settle.1,
-        |d, v| d.tuning.settle.1 = v,
-        1.,
-    ),
-    (
-        "stretch k",
-        |d| d.tuning.stretch_spring.0,
-        |d, v| d.tuning.stretch_spring.0 = v,
-        50.,
-    ),
-    (
-        "stretch c",
-        |d| d.tuning.stretch_spring.1,
-        |d, v| d.tuning.stretch_spring.1 = v,
-        2.,
-    ),
-    (
-        "release squash",
-        |d| d.tuning.release_squash,
-        |d, v| d.tuning.release_squash = v,
-        0.25,
-    ),
-    (
-        "detail k",
-        |d| d.tuning.detail.0,
-        |d, v| d.tuning.detail.0 = v,
-        20.,
-    ),
-    (
-        "detail lag px",
-        |d| d.tuning.detail_lag,
-        |d, v| d.tuning.detail_lag = v,
-        2.,
-    ),
-];
-const SWITCH_TUNING: [Tune; 9] = [
-    (
-        "stretch max",
-        |d| d.switch_tuning.stretch_max,
-        |d, v| d.switch_tuning.stretch_max = v,
-        0.01,
-    ),
-    (
-        "stretch speed",
-        |d| d.switch_tuning.stretch_speed,
-        |d, v| d.switch_tuning.stretch_speed = v,
-        50.,
-    ),
-    (
-        "press",
-        |d| d.switch_tuning.press,
-        |d, v| d.switch_tuning.press = v,
-        0.01,
-    ),
-    (
-        "settle k",
-        |d| d.switch_tuning.settle.0,
-        |d, v| d.switch_tuning.settle.0 = v,
-        20.,
-    ),
-    (
-        "settle c",
-        |d| d.switch_tuning.settle.1,
-        |d, v| d.switch_tuning.settle.1 = v,
-        1.,
-    ),
-    (
-        "stretch k",
-        |d| d.switch_tuning.stretch_spring.0,
-        |d, v| d.switch_tuning.stretch_spring.0 = v,
-        50.,
-    ),
-    (
-        "stretch c",
-        |d| d.switch_tuning.stretch_spring.1,
-        |d, v| d.switch_tuning.stretch_spring.1 = v,
-        2.,
-    ),
-    (
-        "release squash",
-        |d| d.switch_tuning.release_squash,
-        |d, v| d.switch_tuning.release_squash = v,
-        0.1,
-    ),
-    (
-        "colour k",
-        |d| d.switch_tuning.detail.0,
-        |d, v| d.switch_tuning.detail.0 = v,
-        20.,
-    ),
-];
-
-/// The page's tuning rows.
-fn tuning_rows(page: Page) -> &'static [Tune] {
-    match page {
-        Page::Switch => &SWITCH_TUNING,
-        Page::Slider | Page::Glass => &SLIDER_TUNING,
-    }
-}
-
 /// Element ids of the script buttons, by position.
 const SCRIPT_IDS: [&str; 9] = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"];
-
-/// The switch's label on the harness (the owner's aria-label).
-const SWITCH_LABEL: &str = "Elastic mode";
 
 fn scrub_bar(window: &Window) -> Bounds<Pixels> {
     let view = window.viewport_size();
@@ -1399,7 +1094,7 @@ impl Render for Harness {
             self.seek(next, cx);
             window.request_animation_frame();
         }
-        let lay = layout(window, self.page);
+        let lay = self.layout(window);
         let ink_now = palette(self.d.dark);
         let colors = parallax::widgets::ActiveTheme::theme(&**cx).colors;
         let this = cx.entity();
@@ -1458,20 +1153,7 @@ impl Render for Harness {
             let parts = parts.to_vec();
             let _ = hook_target.update(cx, |h, _| h.parts = parts);
         };
-        // Page → its widget, with the harness's live tuning as an instance override (metrics come from the theme).
-        let widget = match self.page {
-            Page::Switch => ElasticSwitch::new(&self.switch)
-                .label(SWITCH_LABEL)
-                .width(WIDGET_W)
-                .tuning(self.d.switch_tuning)
-                .on_parts(hook)
-                .into_any_element(),
-            Page::Slider | Page::Glass => ElasticSlider::new(&self.slider)
-                .width(WIDGET_W)
-                .tuning(self.d.tuning)
-                .on_parts(hook)
-                .into_any_element(),
-        };
+        let widget = self.subject().element(Box::new(hook), cx);
         let slider = div()
             .absolute()
             .left(lay.widget.x)
@@ -1896,7 +1578,7 @@ impl Harness {
             ("Onion skin (K)", self.d.show.onion, "k"),
             ("Justify all (J)", self.d.show.justify, "j"),
             ("Dark (D)", self.d.dark, "d"),
-            ("Disabled (X)", self.switch.read(cx).disabled, "x"),
+            ("Disabled (X)", self.subject().disabled(cx), "x"),
         ]
         .map(|(label, on, key)| {
             button(format!("toggle-{key}").into(), label.into(), on).on_click(cx.listener(
@@ -1919,10 +1601,12 @@ impl Harness {
                 },
             ))
         });
-        let tuning = tuning_rows(self.page)
-            .iter()
+        let tuning = self
+            .subject()
+            .tuning()
+            .into_iter()
             .enumerate()
-            .map(|(row, (name, get, ..))| {
+            .map(|(row, (name, value, _))| {
                 div()
                     .flex()
                     .items_center()
@@ -1932,14 +1616,14 @@ impl Harness {
                             .w(px(120.))
                             .text_size(px(12.))
                             .text_color(ink.text)
-                            .child(*name),
+                            .child(name),
                     )
                     .child(
                         div()
                             .w(px(60.))
                             .text_size(px(12.))
                             .text_color(ink.text)
-                            .child(format!("{}", get(&self.d))),
+                            .child(format!("{value}")),
                     )
                     .child(
                         button(format!("tune-{row}-").into(), "−".into(), false).on_click(
@@ -2070,7 +1754,7 @@ impl Harness {
                 div()
                     .text_size(px(14.))
                     .text_color(ink.text)
-                    .child(format!("Widget: {} (elastic, neutral)", self.page.row().1)),
+                    .child(format!("Widget: {} (elastic, neutral)", self.page_name(self.page))),
             )
             .child(heading("Widget (G cycles)"))
             .child(
@@ -2078,7 +1762,8 @@ impl Harness {
                     .flex()
                     .flex_wrap()
                     .gap(px(4.))
-                    .children(PAGES.map(|(page, name, ..)| {
+                    .children(self.pages().into_iter().map(|page| {
+                        let name = self.page_name(page);
                         button(
                             format!("page-{name}").into(),
                             name.into(),
@@ -2088,6 +1773,22 @@ impl Harness {
                             move |h, _: &ClickEvent, window, cx| h.set_page(page, window, cx),
                         ))
                     })),
+            )
+            .child(
+                // The subject's variants, if it has several looks.
+                div().flex().flex_wrap().gap(px(4.)).children(
+                    self.subject().variants().iter().enumerate().map(|(i, name)| {
+                        button(
+                            format!("variant-{i}").into(),
+                            (*name).into(),
+                            self.subject().variant() == i,
+                        )
+                        .on_click(cx.listener(move |h, _: &ClickEvent, _, cx| {
+                            h.subject().set_variant(i, cx);
+                            h.touched(cx);
+                        }))
+                    }),
+                ),
             )
             .child(heading(&justify_title))
             .children(justify)
@@ -2180,10 +1881,16 @@ impl Harness {
         };
         let samples = self.d.samples.clone();
         // Page → graph series names: (body x, w, h, velocity), detail x.
-        let names = match self.page {
-            Page::Switch => (("knob x", "knob w", "knob h", "knob"), "colour x"),
-            Page::Slider | Page::Glass => (("thumb x", "thumb w", "thumb h", "thumb"), "bubble x"),
-        };
+        let (body, detail) = self.subject().graphed();
+        let names = (
+            [
+                format!("{body} x"),
+                format!("{body} w"),
+                format!("{body} h"),
+                body.to_string(),
+            ],
+            format!("{detail} x"),
+        );
         let dark = self.d.dark;
         let bar = scrub_bar(window);
         let boxes = graphs(window);
@@ -2226,18 +1933,18 @@ impl Harness {
                     ink.mark,
                 ));
                 // Graphs: (title, series (label, value of sample, colour)). Add a series as a row.
-                type Series = (&'static str, fn(&Sample) -> f32);
-                let (body, detail) = names;
+                type Series<'a> = (&'a str, fn(&Sample) -> f32);
+                let (body, detail) = &names;
                 let rows: [(&str, Vec<Series>); 3] = [
                     (
                         "position (dp)",
-                        vec![(body.0, |s| s.thumb_x), (detail, |s| s.bubble_x)],
+                        vec![(&body[0], |s| s.thumb_x), (detail, |s| s.bubble_x)],
                     ),
                     (
                         "size (dp)",
-                        vec![(body.1, |s| s.thumb_w), (body.2, |s| s.thumb_h)],
+                        vec![(&body[1], |s| s.thumb_w), (&body[2], |s| s.thumb_h)],
                     ),
-                    ("velocity (dp/s)", vec![(body.3, |s| s.velocity)]),
+                    ("velocity (dp/s)", vec![(&body[3], |s| s.velocity)]),
                 ];
                 let colours = [ink.guide, ink.mark];
                 for (b, (title, series)) in boxes.iter().zip(rows.iter()) {
@@ -2371,7 +2078,7 @@ impl Harness {
                         },
                     )))
                     .children(
-                        self.page
+                        self.subject()
                             .scripts()
                             .iter()
                             .enumerate()
