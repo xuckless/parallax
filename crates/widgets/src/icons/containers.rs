@@ -8,13 +8,20 @@ use gpui::{Pixels, Point, point, px};
 /// turns): each end travels along an arc about the centre.
 pub fn chevron(cx: f32, cy: f32, r: f32, turn: f32) -> [Point<Pixels>; 3] {
     let (s, c) = (turn * std::f32::consts::TAU).sin_cos();
-    [(-r, -r / 2.), (0., r / 2.), (r, -r / 2.)].map(|(x, y)| point(px(cx + x * c - y * s), px(cy + x * s + y * c)))
+    [(-r, -r / 2.), (0., r / 2.), (r, -r / 2.)]
+        .map(|(x, y)| point(px(cx + x * c - y * s), px(cy + x * s + y * c)))
 }
 
 /// One skeleton of `N` points that is a spinner's arc at `t = 0` and a tick at `t = 1`: point `i` of the arc (a 270°
 /// sweep from `start` turns) moves to point `i` of the tick, so the spinner arc morphs into a tick. `r` is the
 /// spinner's radius.
-pub fn spinner_tick<const N: usize>(cx: f32, cy: f32, r: f32, start: f32, t: f32) -> [Point<Pixels>; N] {
+pub fn spinner_tick<const N: usize>(
+    cx: f32,
+    cy: f32,
+    r: f32,
+    start: f32,
+    t: f32,
+) -> [Point<Pixels>; N] {
     // The tick: down-right from the left, then up-right: (-0.5, 0.05), (-0.15, 0.4), (0.5, -0.35) of the radius,
     // sampled along its two strokes.
     let tick = |k: f32| {

@@ -5,8 +5,8 @@
 //! The generic card: a raised surface whose corner radius is concentric with its content's.
 
 use gpui::{
-    AnyElement, App, BoxShadow, Entity, InteractiveElement as _, IntoElement, StatefulInteractiveElement as _, ParentElement,
-    RenderOnce, Role, SharedString, Styled as _, Window, div, px,
+    AnyElement, App, BoxShadow, Entity, InteractiveElement as _, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use super::kit::*;
@@ -85,16 +85,96 @@ pub struct CardTokens {
 /// The card's geometry table. Add a row per new dimension; the harness shows, compares and measures them.
 pub fn geometry(m: &CardMetrics, t: &CardTuning) -> Vec<Rule> {
     vec![
-        rule("base", "u (grid unit)", m.base.u, "u = 2", "Pixel grid: an even unit keeps half of any multiple on a whole pixel.", When::Spec, Measure::None),
-        rule("card", "inset", m.pad, "pad = 8u", "Apple HIG and Material both inset content 16 px from a card's edge; a multiple of the grid unit.", When::Always, Measure::Distance(("card", Side::Left), ("inner", Side::Left))),
-        rule("card", "inset (right)", m.pad, "card_right − inner_right = pad", "Equal inset on every side.", When::Always, Measure::Distance(("inner", Side::Right), ("card", Side::Right))),
-        rule("card", "inset (top)", m.pad, "inner_top − card_top = pad", "Equal inset on every side.", When::Always, Measure::Distance(("card", Side::Top), ("inner", Side::Top))),
-        rule("card", "inset (bottom)", m.pad, "card_bottom − inner_bottom = pad", "Equal inset on every side.", When::Always, Measure::Distance(("inner", Side::Bottom), ("card", Side::Bottom))),
-        rule("inner", "content radius", m.inner_r, "inner_r = 4u", "The radius of what the card holds (media, a well): a half-target-ish 8 px, the common small radius.", When::Spec, Measure::None),
-        rule("card", "card radius", m.radius(), "card_r = inner_r + pad", "Concentric radii: the card's curve runs parallel to its content's (outer = inner + inset). Owner's Avoid #16: a plain arc, no squircle.", When::Spec, Measure::None),
-        rule("card", "border", 0., "none", "Owner's Avoid #8: depth is the shadow and the surface role, never a border.", When::Spec, Measure::None),
-        rule("motion", "press ω², 2ζω", t.press.0, "ζ = 1, t = 0.2 s", "Owner's Encouraged #13: no bounce. A press eases the shadow out and the fill to the next role; physics owns it, so no 0.97 scale (Encouraged #4 skipped).", When::Spec, Measure::None),
-        rule("motion", "sink", t.sink, "shadow × (1 − sink · press)", "Morph, not teleport: the elevation travels from what is on screen.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            m.base.u,
+            "u = 2",
+            "Pixel grid: an even unit keeps half of any multiple on a whole pixel.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "card",
+            "inset",
+            m.pad,
+            "pad = 8u",
+            "Apple HIG and Material both inset content 16 px from a card's edge; a multiple of the grid unit.",
+            When::Always,
+            Measure::Distance(("card", Side::Left), ("inner", Side::Left)),
+        ),
+        rule(
+            "card",
+            "inset (right)",
+            m.pad,
+            "card_right − inner_right = pad",
+            "Equal inset on every side.",
+            When::Always,
+            Measure::Distance(("inner", Side::Right), ("card", Side::Right)),
+        ),
+        rule(
+            "card",
+            "inset (top)",
+            m.pad,
+            "inner_top − card_top = pad",
+            "Equal inset on every side.",
+            When::Always,
+            Measure::Distance(("card", Side::Top), ("inner", Side::Top)),
+        ),
+        rule(
+            "card",
+            "inset (bottom)",
+            m.pad,
+            "card_bottom − inner_bottom = pad",
+            "Equal inset on every side.",
+            When::Always,
+            Measure::Distance(("inner", Side::Bottom), ("card", Side::Bottom)),
+        ),
+        rule(
+            "inner",
+            "content radius",
+            m.inner_r,
+            "inner_r = 4u",
+            "The radius of what the card holds (media, a well): a half-target-ish 8 px, the common small radius.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "card",
+            "card radius",
+            m.radius(),
+            "card_r = inner_r + pad",
+            "Concentric radii: the card's curve runs parallel to its content's (outer = inner + inset). Owner's Avoid #16: a plain arc, no squircle.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "card",
+            "border",
+            0.,
+            "none",
+            "Owner's Avoid #8: depth is the shadow and the surface role, never a border.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "press ω², 2ζω",
+            t.press.0,
+            "ζ = 1, t = 0.2 s",
+            "Owner's Encouraged #13: no bounce. A press eases the shadow out and the fill to the next role; physics owns it, so no 0.97 scale (Encouraged #4 skipped).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "sink",
+            t.sink,
+            "shadow × (1 − sink · press)",
+            "Morph, not teleport: the elevation travels from what is on screen.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -148,16 +228,33 @@ impl Motion for CardModel {
     fn held(&self) -> bool {
         self.down
     }
+    fn released(&mut self) {
+        self.down = false;
+    }
 }
 
 /// The card's parts from its drawn bounds (logical px) at `scale`: whole device pixels.
 pub fn card_parts(bounds: gpui::Bounds<gpui::Pixels>, scale: f32, m: &CardMetrics) -> Vec<Part> {
-    let (x, y) = (dev(f32::from(bounds.origin.x) * scale), dev(f32::from(bounds.origin.y) * scale));
-    let (w, h) = (dev(f32::from(bounds.size.width) * scale), dev(f32::from(bounds.size.height) * scale));
+    let (x, y) = (
+        dev(f32::from(bounds.origin.x) * scale),
+        dev(f32::from(bounds.origin.y) * scale),
+    );
+    let (w, h) = (
+        dev(f32::from(bounds.size.width) * scale),
+        dev(f32::from(bounds.size.height) * scale),
+    );
     let pad = dev(m.pad * scale);
     vec![
-        Part { name: "card", bounds: rect(x, y, w, h), opacity: 1. },
-        Part { name: "inner", bounds: rect(x + pad, y + pad, w - 2. * pad, h - 2. * pad), opacity: 1. },
+        Part {
+            name: "card",
+            bounds: rect(x, y, w, h),
+            opacity: 1.,
+        },
+        Part {
+            name: "inner",
+            bounds: rect(x + pad, y + pad, w - 2. * pad, h - 2. * pad),
+            opacity: 1.,
+        },
     ]
 }
 
@@ -193,7 +290,16 @@ pub struct ElasticCard {
 impl ElasticCard {
     /// A card over `state`, 320 px wide.
     pub fn new(state: &Entity<ContainerState<CardModel>>) -> Self {
-        Self { state: state.clone(), width: 320., label: "Card".into(), pressable: false, metrics: None, tuning: None, on_parts: None, children: Vec::new() }
+        Self {
+            state: state.clone(),
+            width: 320.,
+            label: "Card".into(),
+            pressable: false,
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+            children: Vec::new(),
+        }
     }
     /// Sizes for this instance, over the theme's.
     pub fn metrics(mut self, m: CardMetrics) -> Self {
@@ -254,7 +360,11 @@ impl RenderOnce for ElasticCard {
         let hook = self.on_parts;
         div()
             .id(("elastic-card", state.entity_id()))
-            .role(if self.pressable { Role::Button } else { Role::Group })
+            .role(if self.pressable {
+                Role::Button
+            } else {
+                Role::Group
+            })
             .aria_label(self.label)
             .relative()
             .w(px(self.width))
@@ -263,11 +373,16 @@ impl RenderOnce for ElasticCard {
             .bg(mix(c.surface, c.secondary, press))
             .shadow(shadow)
             .child(
-                div().absolute().top_0().left_0().size_full().child(canvas_surface(
-                    &probe_state,
-                    hook,
-                    move |_, bounds, scale, _, _| card_parts(bounds, scale, &m),
-                )),
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .child(canvas_surface(
+                        &probe_state,
+                        hook,
+                        move |_, bounds, scale, _, _| card_parts(bounds, scale, &m),
+                    )),
             )
             .children(self.children)
     }

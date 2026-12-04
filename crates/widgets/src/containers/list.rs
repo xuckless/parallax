@@ -5,8 +5,8 @@
 //! The generic list: rows on the touch target, separated by space, with one highlight that travels.
 
 use gpui::{
-    App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use super::kit::*;
@@ -88,7 +88,11 @@ impl ListTuning {
     /// The feel from `m`.
     pub fn derive(m: &ListMetrics) -> Self {
         let b = m.base;
-        Self { select: b.settle(), hover: b.detail(), presence: spring_for(1., b.settle_time * 2. / 3.) }
+        Self {
+            select: b.settle(),
+            hover: b.detail(),
+            presence: spring_for(1., b.settle_time * 2. / 3.),
+        }
     }
 }
 
@@ -110,19 +114,123 @@ pub struct ListTokens {
 /// The list's geometry table.
 pub fn geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
     vec![
-        rule("base", "u (grid unit)", m.base.u, "u = 2", "Pixel grid: an even unit.", When::Spec, Measure::None),
-        rule("row", "row height", m.row, "row = T = 44", "Fitts: the whole row is the touch target (HIG 44 pt, Material 48 dp, WCAG 2.5.8).", When::Always, Measure::Height("highlight")),
-        rule("row", "row gap", m.gap, "gap = u", "Owner's Avoid #6: no dividers; the rows are told apart by space (proximity).", When::Always, Measure::Distance(("row-a", Side::Bottom), ("row-b", Side::Top))),
-        rule("list", "inset (top)", m.pad, "row_top − list_top = pad = 4u", "One inset on every side, concentric with the rows' curve.", When::Always, Measure::Distance(("list", Side::Top), ("row-a", Side::Top))),
-        rule("list", "inset (left)", m.pad, "row_left − list_left = pad", "Equal inset on every side.", When::Always, Measure::Distance(("list", Side::Left), ("row-a", Side::Left))),
-        rule("list", "inset (right)", m.pad, "list_right − row_right = pad", "Equal inset on every side.", When::Always, Measure::Distance(("row-a", Side::Right), ("list", Side::Right))),
-        rule("row", "row radius", m.row_r, "row_r = 4u", "The small radius shared with the card's content.", When::Spec, Measure::None),
-        rule("list", "list radius", m.radius(), "list_r = row_r + pad", "Concentric radii: outer = inner + inset.", When::Spec, Measure::None),
-        rule("row", "text inset", m.text_inset, "6u = 12", "Past the row's curve (1.5 × radius), so text never meets the highlight's corner.", When::Spec, Measure::None),
-        rule("row", "title centred", 0., "title_cy − row_cy = 0", "Optical centring on the capitals, not the line box.", When::Always, Measure::Distance(("row-a", Side::CentreY), ("title", Side::CentreY))),
-        rule("motion", "highlight ω², 2ζω", t.select.0, "ζ = 1, t = 0.3 s", "One highlight travels from row to row (Encouraged #20) and never jumps; no bounce (Encouraged #13).", When::Spec, Measure::None),
-        rule("motion", "hover lag", t.hover.0, "detail spring, 0.1 s", "Overlap: the hover trails the pointer a beat.", When::Spec, Measure::None),
-        rule("colour", "selected row", m.base.contrast, "primary fill, ink by contrast", "Solid colour roles for emphasis, never opacity (Avoid #7); text switches role with the highlight's overlap.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            m.base.u,
+            "u = 2",
+            "Pixel grid: an even unit.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "row",
+            "row height",
+            m.row,
+            "row = T = 44",
+            "Fitts: the whole row is the touch target (HIG 44 pt, Material 48 dp, WCAG 2.5.8).",
+            When::Always,
+            Measure::Height("highlight"),
+        ),
+        rule(
+            "row",
+            "row gap",
+            m.gap,
+            "gap = u",
+            "Owner's Avoid #6: no dividers; the rows are told apart by space (proximity).",
+            When::Always,
+            Measure::Distance(("row-a", Side::Bottom), ("row-b", Side::Top)),
+        ),
+        rule(
+            "list",
+            "inset (top)",
+            m.pad,
+            "row_top − list_top = pad = 4u",
+            "One inset on every side, concentric with the rows' curve.",
+            When::Always,
+            Measure::Distance(("list", Side::Top), ("row-a", Side::Top)),
+        ),
+        rule(
+            "list",
+            "inset (left)",
+            m.pad,
+            "row_left − list_left = pad",
+            "Equal inset on every side.",
+            When::Always,
+            Measure::Distance(("list", Side::Left), ("row-a", Side::Left)),
+        ),
+        rule(
+            "list",
+            "inset (right)",
+            m.pad,
+            "list_right − row_right = pad",
+            "Equal inset on every side.",
+            When::Always,
+            Measure::Distance(("row-a", Side::Right), ("list", Side::Right)),
+        ),
+        rule(
+            "row",
+            "row radius",
+            m.row_r,
+            "row_r = 4u",
+            "The small radius shared with the card's content.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "list",
+            "list radius",
+            m.radius(),
+            "list_r = row_r + pad",
+            "Concentric radii: outer = inner + inset.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "row",
+            "text inset",
+            m.text_inset,
+            "6u = 12",
+            "Past the row's curve (1.5 × radius), so text never meets the highlight's corner.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "row",
+            "title centred",
+            0.,
+            "title_cy − row_cy = 0",
+            "Optical centring on the capitals, not the line box.",
+            When::Always,
+            Measure::Distance(("row-a", Side::CentreY), ("title", Side::CentreY)),
+        ),
+        rule(
+            "motion",
+            "highlight ω², 2ζω",
+            t.select.0,
+            "ζ = 1, t = 0.3 s",
+            "One highlight travels from row to row (Encouraged #20) and never jumps; no bounce (Encouraged #13).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "hover lag",
+            t.hover.0,
+            "detail spring, 0.1 s",
+            "Overlap: the hover trails the pointer a beat.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "selected row",
+            m.base.contrast,
+            "primary fill, ink by contrast",
+            "Solid colour roles for emphasis, never opacity (Avoid #7); text switches role with the highlight's overlap.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -171,7 +279,10 @@ impl ListModel {
             selected,
             down: None,
             hover_row: None,
-            sel: SpringState { x: selected as f32, v: 0. },
+            sel: SpringState {
+                x: selected as f32,
+                v: 0.,
+            },
             hover: SpringState { x: 0., v: 0. },
             presence: SpringState { x: 0., v: 0. },
         }
@@ -193,7 +304,13 @@ impl Motion for ListModel {
     }
     fn step(&mut self, dt: f32) {
         let t = self.tuning;
-        spring_step(&mut self.sel, self.selected as f32, t.select.0, t.select.1, dt);
+        spring_step(
+            &mut self.sel,
+            self.selected as f32,
+            t.select.0,
+            t.select.1,
+            dt,
+        );
         if let Some(r) = self.hover_row {
             if self.presence.x < 0.01 && self.presence.v == 0. {
                 self.hover.x = r as f32;
@@ -207,7 +324,8 @@ impl Motion for ListModel {
         match input {
             Act::Own(ListIn::Select(i)) => self.selected = i.min(self.n.saturating_sub(1)),
             Act::Own(ListIn::Step(d)) => {
-                self.selected = (self.selected as i64 + i64::from(d)).clamp(0, self.n as i64 - 1) as usize;
+                self.selected =
+                    (self.selected as i64 + i64::from(d)).clamp(0, self.n as i64 - 1) as usize;
             }
             Act::Ptr(Ptr::Down(_, y)) => self.down = self.row_at(y),
             Act::Ptr(Ptr::Move(_, y)) => self.hover_row = self.row_at(y),
@@ -232,6 +350,9 @@ impl Motion for ListModel {
     fn held(&self) -> bool {
         self.down.is_some()
     }
+    fn released(&mut self) {
+        self.down = None;
+    }
     fn key(&self, key: &str) -> Option<ListIn> {
         // Key → input. Add a row to extend.
         match key {
@@ -245,22 +366,56 @@ impl Motion for ListModel {
 }
 
 /// The list's parts, whole device pixels. `title_w` is the first row's title width in logical px.
-pub fn list_parts(model: &ListModel, origin: (f32, f32), width: f32, scale: f32, title_w: f32) -> Vec<Part> {
+pub fn list_parts(
+    model: &ListModel,
+    origin: (f32, f32),
+    width: f32,
+    scale: f32,
+    title_w: f32,
+) -> Vec<Part> {
     let m = model.metrics;
     let (x, y) = (dev(origin.0 * scale), dev(origin.1 * scale));
     let (w, h) = (dev(width * scale), dev(m.height(model.n) * scale));
-    let (pad, row, pitch) = (dev(m.pad * scale), even(m.row * scale), dev(m.pitch() * scale));
+    let (pad, row, pitch) = (
+        dev(m.pad * scale),
+        even(m.row * scale),
+        dev(m.pitch() * scale),
+    );
     let rw = w - 2. * pad;
     let row_y = |r: f32| y + pad + dev(r * pitch);
     let inset = dev(m.text_inset * scale);
     let (cap, tw) = (even(m.font * m.cap_ratio * scale), even(title_w * scale));
     vec![
-        Part { name: "list", bounds: rect(x, y, w, h), opacity: 1. },
-        Part { name: "row-a", bounds: rect(x + pad, row_y(0.), rw, row), opacity: 1. },
-        Part { name: "row-b", bounds: rect(x + pad, row_y(1.), rw, row), opacity: 1. },
-        Part { name: "hover", bounds: rect(x + pad, row_y(model.hover.x), rw, row), opacity: model.presence.x.clamp(0., 1.) },
-        Part { name: "highlight", bounds: rect(x + pad, row_y(model.sel.x), rw, row), opacity: 1. },
-        Part { name: "title", bounds: rect(x + pad + inset, row_y(0.) + row / 2. - cap / 2., tw, cap), opacity: 1. },
+        Part {
+            name: "list",
+            bounds: rect(x, y, w, h),
+            opacity: 1.,
+        },
+        Part {
+            name: "row-a",
+            bounds: rect(x + pad, row_y(0.), rw, row),
+            opacity: 1.,
+        },
+        Part {
+            name: "row-b",
+            bounds: rect(x + pad, row_y(1.), rw, row),
+            opacity: 1.,
+        },
+        Part {
+            name: "hover",
+            bounds: rect(x + pad, row_y(model.hover.x), rw, row),
+            opacity: model.presence.x.clamp(0., 1.),
+        },
+        Part {
+            name: "highlight",
+            bounds: rect(x + pad, row_y(model.sel.x), rw, row),
+            opacity: 1.,
+        },
+        Part {
+            name: "title",
+            bounds: rect(x + pad + inset, row_y(0.) + row / 2. - cap / 2., tw, cap),
+            opacity: 1.,
+        },
     ]
 }
 
@@ -278,8 +433,19 @@ pub struct ElasticList {
 
 impl ElasticList {
     /// A list over `state` of `items`.
-    pub fn new(state: &Entity<ContainerState<ListModel>>, items: Vec<(SharedString, SharedString)>) -> Self {
-        Self { state: state.clone(), items, width: 320., label: "List".into(), metrics: None, tuning: None, on_parts: None }
+    pub fn new(
+        state: &Entity<ContainerState<ListModel>>,
+        items: Vec<(SharedString, SharedString)>,
+    ) -> Self {
+        Self {
+            state: state.clone(),
+            items,
+            width: 320.,
+            label: "List".into(),
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
     /// The width, logical px.
     pub fn width(mut self, w: f32) -> Self {
@@ -331,40 +497,65 @@ impl RenderOnce for ElasticList {
                     cx.stop_propagation();
                 }
             })
-            .child(canvas_surface(&state, hook, move |model, bounds, s, window, cx| {
-                let origin = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-                let first = shape(window, &items[0].0, m.font, c.foreground, &font);
-                let parts = list_parts(model, origin, width, s, f32::from(first.width));
-                let radius = |b: &Bounds<f32>| (b.size.height / 2.).min(m.row_r * s);
-                let get = |name| part_of(&parts, name).copied();
-                if let Some(b) = get("list") {
-                    fill_part(window, &b, m.radius() * s, s, c.surface);
-                }
-                if let Some(b) = get("hover") {
-                    let on = parts.iter().find(|p| p.name == "hover").map_or(0., |p| p.opacity);
-                    fill_part(window, &b, radius(&b), s, mix(c.surface, c.secondary, on));
-                }
-                if let Some(b) = get("highlight") {
-                    fill_part(window, &b, radius(&b), s, c.primary);
-                }
-                let pitch = dev(m.pitch() * s);
-                let (pad, row) = (dev(m.pad * s), even(m.row * s));
-                let inset = dev(m.text_inset * s);
-                for (i, (title, detail)) in items.iter().enumerate() {
-                    let list = parts[0].bounds;
-                    let cy = list.origin.y + pad + dev(i as f32 * pitch) + row / 2.;
-                    // The text takes the highlight's ink as it passes under it, and the surface's after.
-                    let near = (1. - (model.sel.x - i as f32).abs()).clamp(0., 1.);
-                    let ink = mix(c.foreground, ink_on(&c, c.primary), near);
-                    let sub = mix(c.muted_foreground, ink_on(&c, c.primary), near);
-                    let (t, d) = (shape(window, title, m.font, ink, &font), shape(window, detail, m.font, sub, &font));
-                    let left = (list.origin.x + pad + inset + f32::from(t.width) * s / 2.) / s;
-                    let right = (list.origin.x + list.size.width - pad - inset) / s - f32::from(d.width) / 2.;
-                    paint_cap_centred(window, cx, &t, (left, cy / s), m.font * m.cap_ratio, m.font * 1.25);
-                    paint_cap_centred(window, cx, &d, (right, cy / s), m.font * m.cap_ratio, m.font * 1.25);
-                }
-                parts
-            }))
+            .child(canvas_surface(
+                &state,
+                hook,
+                move |model, bounds, s, window, cx| {
+                    let origin = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+                    let first = shape(window, &items[0].0, m.font, c.foreground, &font);
+                    let parts = list_parts(model, origin, width, s, f32::from(first.width));
+                    let radius = |b: &Bounds<f32>| (b.size.height / 2.).min(m.row_r * s);
+                    let get = |name| part_of(&parts, name).copied();
+                    if let Some(b) = get("list") {
+                        fill_part(window, &b, m.radius() * s, s, c.surface);
+                    }
+                    if let Some(b) = get("hover") {
+                        let on = parts
+                            .iter()
+                            .find(|p| p.name == "hover")
+                            .map_or(0., |p| p.opacity);
+                        fill_part(window, &b, radius(&b), s, mix(c.surface, c.secondary, on));
+                    }
+                    if let Some(b) = get("highlight") {
+                        fill_part(window, &b, radius(&b), s, c.primary);
+                    }
+                    let pitch = dev(m.pitch() * s);
+                    let (pad, row) = (dev(m.pad * s), even(m.row * s));
+                    let inset = dev(m.text_inset * s);
+                    for (i, (title, detail)) in items.iter().enumerate() {
+                        let list = parts[0].bounds;
+                        let cy = list.origin.y + pad + dev(i as f32 * pitch) + row / 2.;
+                        // The text takes the highlight's ink as it passes under it, and the surface's after.
+                        let near = (1. - (model.sel.x - i as f32).abs()).clamp(0., 1.);
+                        let ink = mix(c.foreground, ink_on(&c, c.primary), near);
+                        let sub = mix(c.muted_foreground, ink_on(&c, c.primary), near);
+                        let (t, d) = (
+                            shape(window, title, m.font, ink, &font),
+                            shape(window, detail, m.font, sub, &font),
+                        );
+                        let left = (list.origin.x + pad + inset + f32::from(t.width) * s / 2.) / s;
+                        let right = (list.origin.x + list.size.width - pad - inset) / s
+                            - f32::from(d.width) / 2.;
+                        paint_cap_centred(
+                            window,
+                            cx,
+                            &t,
+                            (left, cy / s),
+                            m.font * m.cap_ratio,
+                            m.font * 1.25,
+                        );
+                        paint_cap_centred(
+                            window,
+                            cx,
+                            &d,
+                            (right, cy / s),
+                            m.font * m.cap_ratio,
+                            m.font * 1.25,
+                        );
+                    }
+                    parts
+                },
+            ))
     }
 }
 

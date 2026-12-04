@@ -20,7 +20,19 @@ macro_rules! subjects {
 subjects! {
     slider,
     switch,
+    card,
+    avatar,
+    list,
+    expander,
+    scroll,
+    virtual_list,
+    carousel,
+    refresh,
+    swipe,
 }
+
+/// The adapter every container widget's subject shares.
+pub mod container;
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
 pub fn text_width(window: &Window, font: &parallax::gpui::Font, text: &str, size: f32) -> f32 {
@@ -35,7 +47,12 @@ pub fn text_width(window: &Window, font: &parallax::gpui::Font, text: &str, size
     f32::from(
         window
             .text_system()
-            .shape_line(text.to_string().into(), parallax::gpui::px(size), &[run], None)
+            .shape_line(
+                text.to_string().into(),
+                parallax::gpui::px(size),
+                &[run],
+                None,
+            )
             .width,
     )
 }

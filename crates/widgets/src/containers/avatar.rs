@@ -40,9 +40,9 @@ impl AvatarMetrics {
     /// The owner's design, derived from [`Base::DEFAULT`].
     pub const DESIGN: Self = Self::derive(Base::DEFAULT);
 
-    /// The capitals' height, px.
+    /// The capitals' height, px: even, so its box centres on a whole pixel.
     pub fn cap(&self) -> f32 {
-        self.font * self.cap_ratio
+        even_const(self.font * self.cap_ratio)
     }
 }
 
@@ -62,7 +62,9 @@ pub struct AvatarTuning {
 impl AvatarTuning {
     /// The feel from `m`.
     pub fn derive(m: &AvatarMetrics) -> Self {
-        Self { fade: m.base.settle() }
+        Self {
+            fade: m.base.settle(),
+        }
     }
 }
 
@@ -84,16 +86,96 @@ pub struct AvatarTokens {
 /// The avatar's geometry table.
 pub fn geometry(m: &AvatarMetrics, t: &AvatarTuning) -> Vec<Rule> {
     vec![
-        rule("base", "u (grid unit)", m.base.u, "u = 2", "Pixel grid: an even unit.", When::Spec, Measure::None),
-        rule("disc", "diameter", m.d, "d = 20u", "Material and HIG avatars are 40; the 44 px row target holds it with 2 px to spare each side.", When::Always, Measure::Width("disc")),
-        rule("disc", "height", m.d, "h = d", "A circle: width = height, even, so its centre is a whole pixel.", When::Always, Measure::Height("disc")),
-        rule("disc", "radius", m.d / 2., "r = d / 2", "A real circle (owner's Avoid #1 allows a true capsule); no squircle (Avoid #16).", When::Always, Measure::Radius("disc")),
-        rule("initials", "font size", m.font, "even(d / φ²) = even(15.3)", "Golden ratio below the diameter; even.", When::Spec, Measure::None),
-        rule("initials", "cap height", m.cap(), "font · 0.7", "Centred on the capitals, not the line box: SF 0.705, Inter 0.727.", When::Always, Measure::Height("initials")),
-        rule("initials", "centred (y)", 0., "initials_cy − disc_cy = 0", "Optical centring: the cap-height box shares the disc's centre line.", When::Always, Measure::Distance(("disc", Side::CentreY), ("initials", Side::CentreY))),
-        rule("initials", "centred (x)", 0., "initials_cx − disc_cx = 0", "The text's advance box shares the disc's centre.", When::Always, Measure::Distance(("disc", Side::CentreX), ("initials", Side::CentreX))),
-        rule("motion", "picture fade ω², 2ζω", t.fade.0, "ζ = 1, t = 0.3 s", "The picture fades in over the disc: the same geometry, so a plain crossfade (Encouraged #18 asks blur only for states that share none). A picture never pops in.", When::Spec, Measure::None),
-        rule("colour", "initials on disc", m.base.contrast, "higher of background/foreground on secondary", "WCAG 1.4.3 asks 4.5:1 for text; the higher-contrast role of the two is used.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            m.base.u,
+            "u = 2",
+            "Pixel grid: an even unit.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "disc",
+            "diameter",
+            m.d,
+            "d = 20u",
+            "Material and HIG avatars are 40; the 44 px row target holds it with 2 px to spare each side.",
+            When::Always,
+            Measure::Width("disc"),
+        ),
+        rule(
+            "disc",
+            "height",
+            m.d,
+            "h = d",
+            "A circle: width = height, even, so its centre is a whole pixel.",
+            When::Always,
+            Measure::Height("disc"),
+        ),
+        rule(
+            "disc",
+            "radius",
+            m.d / 2.,
+            "r = d / 2",
+            "A real circle (owner's Avoid #1 allows a true capsule); no squircle (Avoid #16).",
+            When::Always,
+            Measure::Radius("disc"),
+        ),
+        rule(
+            "initials",
+            "font size",
+            m.font,
+            "even(d / φ²) = even(15.3)",
+            "Golden ratio below the diameter; even.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "initials",
+            "cap height",
+            m.cap(),
+            "even(font · 0.7) = 12",
+            "Centred on the capitals, not the line box: SF 0.705, Inter 0.727.",
+            When::Always,
+            Measure::Height("initials"),
+        ),
+        rule(
+            "initials",
+            "centred (y)",
+            0.,
+            "initials_cy − disc_cy = 0",
+            "Optical centring: the cap-height box shares the disc's centre line.",
+            When::Always,
+            Measure::Distance(("disc", Side::CentreY), ("initials", Side::CentreY)),
+        ),
+        rule(
+            "initials",
+            "centred (x)",
+            0.,
+            "initials_cx − disc_cx = 0",
+            "The text's advance box shares the disc's centre.",
+            When::Always,
+            Measure::Distance(("disc", Side::CentreX), ("initials", Side::CentreX)),
+        ),
+        rule(
+            "motion",
+            "picture fade ω², 2ζω",
+            t.fade.0,
+            "ζ = 1, t = 0.3 s",
+            "The picture fades in over the disc: the same geometry, so a plain crossfade (Encouraged #18 asks blur only for states that share none). A picture never pops in.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "initials on disc",
+            m.base.contrast,
+            "higher of background/foreground on secondary",
+            "WCAG 1.4.3 asks 4.5:1 for text; the higher-contrast role of the two is used.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -113,7 +195,12 @@ pub struct AvatarModel {
 impl AvatarModel {
     /// Initials only, at time `t`.
     pub fn new(t: f64) -> Self {
-        Self { tuning: AvatarTuning::default(), time: t, picture: false, shown: SpringState { x: 0., v: 0. } }
+        Self {
+            tuning: AvatarTuning::default(),
+            time: t,
+            picture: false,
+            shown: SpringState { x: 0., v: 0. },
+        }
     }
 }
 
@@ -150,8 +237,16 @@ pub fn avatar_parts(origin: (f32, f32), scale: f32, m: &AvatarMetrics, text_w: f
     let (cx, cy) = (x + d / 2., y + d / 2.);
     let (tw, cap) = (even(text_w * scale), even(m.cap() * scale));
     vec![
-        Part { name: "disc", bounds: rect(x, y, d, d), opacity: 1. },
-        Part { name: "initials", bounds: rect(cx - tw / 2., cy - cap / 2., tw, cap), opacity: 1. },
+        Part {
+            name: "disc",
+            bounds: rect(x, y, d, d),
+            opacity: 1.,
+        },
+        Part {
+            name: "initials",
+            bounds: rect(cx - tw / 2., cy - cap / 2., tw, cap),
+            opacity: 1.,
+        },
     ]
 }
 
@@ -169,14 +264,21 @@ pub struct ElasticAvatar {
 impl ElasticAvatar {
     /// An avatar of `name` over `state`.
     pub fn new(state: &Entity<ContainerState<AvatarModel>>, name: impl Into<SharedString>) -> Self {
-        Self { state: state.clone(), name: name.into(), src: None, metrics: None, tuning: None, on_parts: None }
+        Self {
+            state: state.clone(),
+            name: name.into(),
+            src: None,
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
     /// Sizes for this instance, over the theme's.
     pub fn metrics(mut self, m: AvatarMetrics) -> Self {
         self.metrics = Some(m);
         self
     }
-    /// The picture; it fades in over the initials.
+    /// The picture; it fades in over the initials once the app sends `true` (when its image has loaded).
     pub fn src(mut self, src: impl Into<ImageSource>) -> Self {
         self.src = Some(src.into());
         self
@@ -194,12 +296,10 @@ impl RenderOnce for ElasticAvatar {
         let m = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        let has_picture = self.src.is_some();
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.tuning = tuning;
-            s.model.picture = has_picture;
         });
         let shown = state.read(cx).model.shown.x;
         let c = cx.theme().colors;
@@ -211,7 +311,15 @@ impl RenderOnce for ElasticAvatar {
         let text_w = f32::from(line.width);
         let hook = self.on_parts;
         let picture = self.src.map(|src| {
-            div().absolute().top_0().left_0().size_full().rounded_full().overflow_hidden().opacity(shown).child(img(src).size_full())
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded_full()
+                .overflow_hidden()
+                .opacity(shown)
+                .child(img(src).size_full())
         });
         div()
             .id(("elastic-avatar", state.entity_id()))
@@ -219,14 +327,33 @@ impl RenderOnce for ElasticAvatar {
             .aria_label(self.name)
             .relative()
             .size(px(m.d))
-            .child(canvas_surface(&state, hook, move |_, bounds, s, window, cx| {
-                let parts = avatar_parts((f32::from(bounds.origin.x), f32::from(bounds.origin.y)), s, &m, text_w);
-                fill_part(window, &parts[0].bounds, m.d / 2. * s, s, disc);
-                let b = &parts[1].bounds;
-                let centre = ((b.origin.x + b.size.width / 2.) / s, (b.origin.y + b.size.height / 2.) / s);
-                paint_cap_centred(window, cx, &line, centre, f32::from(b.size.height) / s, m.font * 1.25);
-                parts
-            }))
+            .child(canvas_surface(
+                &state,
+                hook,
+                move |_, bounds, s, window, cx| {
+                    let parts = avatar_parts(
+                        (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                        s,
+                        &m,
+                        text_w,
+                    );
+                    fill_part(window, &parts[0].bounds, m.d / 2. * s, s, disc);
+                    let b = &parts[1].bounds;
+                    let centre = (
+                        (b.origin.x + b.size.width / 2.) / s,
+                        (b.origin.y + b.size.height / 2.) / s,
+                    );
+                    paint_cap_centred(
+                        window,
+                        cx,
+                        &line,
+                        centre,
+                        f32::from(b.size.height) / s,
+                        m.font * 1.25,
+                    );
+                    parts
+                },
+            ))
             .children(picture)
     }
 }

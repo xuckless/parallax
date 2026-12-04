@@ -41,7 +41,18 @@ pub struct RefreshMetrics {
 impl RefreshMetrics {
     /// Every size from `b`, for a viewport.
     pub const fn derive(b: Base, view_w: f32, view_h: f32) -> Self {
-        Self { base: b, view_w, view_h, d: even_const(b.target / b.phi), trigger: even_const(b.target * b.phi), hold: b.target, arc_inset: 3. * b.u, stroke: b.u, spin: 1., tick_hold: 0.5 }
+        Self {
+            base: b,
+            view_w,
+            view_h,
+            d: even_const(b.target / b.phi),
+            trigger: even_const(b.target * b.phi),
+            hold: b.target,
+            arc_inset: 3. * b.u,
+            stroke: b.u,
+            spin: 1.,
+            tick_hold: 0.5,
+        }
     }
     /// The owner's design: a 320 × 240 viewport.
     pub const DESIGN: Self = Self::derive(Base::DEFAULT, 320., 240.);
@@ -65,7 +76,13 @@ pub struct RefreshTuning {
 impl RefreshTuning {
     /// The feel from `m`.
     pub fn derive(m: &RefreshMetrics) -> Self {
-        Self { axis: AxisTune::of(&m.base), tick: m.base.settle() }
+        let mut axis = AxisTune::of(&m.base);
+        // A wider band than a scroll's (4T = 176): the trigger (72) is reached by a ~120 px pull, not an arm-length one.
+        axis.band = 4. * m.base.target;
+        Self {
+            axis,
+            tick: m.base.settle(),
+        }
     }
 }
 
@@ -87,18 +104,123 @@ pub struct RefreshTokens {
 /// The refresh control's geometry table.
 pub fn geometry(m: &RefreshMetrics, t: &RefreshTuning) -> Vec<Rule> {
     vec![
-        rule("base", "u (grid unit)", m.base.u, "u = 2", "Pixel grid: an even unit.", When::Spec, Measure::None),
-        rule("indicator", "disc diameter", m.d, "even(T / φ) = 28", "Golden ratio under the target, as the switch's track; even for a whole-pixel centre.", When::Always, Measure::Width("indicator")),
-        rule("indicator", "disc height", m.d, "d", "A circle.", When::Always, Measure::Height("indicator")),
-        rule("indicator", "centred (x)", 0., "indicator_cx − viewport_cx = 0", "On the content's centre line.", When::Always, Measure::Distance(("viewport", Side::CentreX), ("indicator", Side::CentreX))),
-        rule("indicator", "follows the pull", 0., "indicator_cy = pull / 2", "The indicator sits in the middle of the gap the pull opens, from the first pixel: it follows the finger.", When::Spec, Measure::None),
-        rule("indicator", "arc inset", m.arc_inset, "3u = 6", "Concentric: the arc's radius is the disc's less one inset.", When::Spec, Measure::None),
-        rule("pull", "trigger", m.trigger, "even(T · φ) = 72", "Flutter's refresh trigger is 100 (iOS 60-ish); the golden ratio over the target. Under the band's 88 asymptote so it can be reached.", When::Spec, Measure::None),
-        rule("pull", "hold", m.hold, "T = 44", "The content rests one target below the top while work runs: the indicator has a full target row.", When::Spec, Measure::None),
-        rule("motion", "morph", 0., "arc points → tick points", "Owner's spinner → tick: one skeleton of points moves, nothing crossfades or jumps.", When::Spec, Measure::None),
-        rule("motion", "tick ω², 2ζω", t.tick.0, "ζ = 1, t = 0.3 s", "No bounce (Encouraged #13); Encouraged #8 (pulse to confirm) is the tick.", When::Spec, Measure::None),
-        rule("motion", "tick hold", m.tick_hold, "0.5 s", "Long enough to read a tick (≈ 2 fixations); no further principle.", When::Spec, Measure::None),
-        rule("motion", "rubber band", t.axis.band, "k = 2T = 88", "Encouraged #19: the pull is the rubber band.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            m.base.u,
+            "u = 2",
+            "Pixel grid: an even unit.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "indicator",
+            "disc diameter",
+            m.d,
+            "even(T / φ) = 28",
+            "Golden ratio under the target, as the switch's track; even for a whole-pixel centre.",
+            When::Always,
+            Measure::Width("indicator"),
+        ),
+        rule(
+            "indicator",
+            "disc height",
+            m.d,
+            "d",
+            "A circle.",
+            When::Always,
+            Measure::Height("indicator"),
+        ),
+        rule(
+            "indicator",
+            "centred (x)",
+            0.,
+            "indicator_cx − viewport_cx = 0",
+            "On the content's centre line.",
+            When::Always,
+            Measure::Distance(("viewport", Side::CentreX), ("indicator", Side::CentreX)),
+        ),
+        rule(
+            "indicator",
+            "size constant across phases",
+            m.d,
+            "d in every phase",
+            "Owner's rule: a widget never changes size when its phase changes; the disc slides in at one size, and the arc → tick morph happens inside its fixed slot.",
+            When::Always,
+            Measure::Width("indicator"),
+        ),
+        rule(
+            "indicator",
+            "follows the pull",
+            0.,
+            "indicator_cy = pull − hold / 2",
+            "The disc travels one-to-one with the pull, from hidden above the edge to the centre of the hold row (hold / 2) where it rests while work runs",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "indicator",
+            "arc inset",
+            m.arc_inset,
+            "3u = 6",
+            "Concentric: the arc's radius is the disc's less one inset.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "pull",
+            "trigger",
+            m.trigger,
+            "even(T · φ) = 72",
+            "Flutter's refresh trigger is 100 (iOS 60-ish); the golden ratio over the target. Well under the band's 176 asymptote so it is reached.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "pull",
+            "hold",
+            m.hold,
+            "T = 44",
+            "The content rests one target below the top while work runs: the indicator has a full target row.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph",
+            0.,
+            "arc points → tick points",
+            "Owner's spinner → tick: one skeleton of points moves, nothing crossfades or jumps.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "tick ω², 2ζω",
+            t.tick.0,
+            "ζ = 1, t = 0.3 s",
+            "No bounce (Encouraged #13); Encouraged #8 (pulse to confirm) is the tick.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "tick hold",
+            m.tick_hold,
+            "0.5 s",
+            "Long enough to read a tick (≈ 2 fixations); no further principle.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "rubber band",
+            t.axis.band,
+            "k = 4T = 176",
+            "Encouraged #19: the pull is the rubber band; wider than a scroll's so the 72 px trigger takes about a 120 px pull.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -152,7 +274,15 @@ impl RefreshModel {
     /// Idle, at time `t`.
     pub fn new(m: RefreshMetrics, t: f64) -> Self {
         // The content cannot scroll: its only room is the pull past the top.
-        Self { tuning: RefreshTuning::derive(&m), metrics: m, time: t, phase: Phase::Idle, axis: Axis::new(0., 0., 0.), tick: SpringState { x: 0., v: 0. }, spin: 0. }
+        Self {
+            tuning: RefreshTuning::derive(&m),
+            metrics: m,
+            time: t,
+            phase: Phase::Idle,
+            axis: Axis::new(0., 0., 0.),
+            tick: SpringState { x: 0., v: 0. },
+            spin: 0.,
+        }
     }
 
     /// The pull, px.
@@ -233,10 +363,15 @@ impl Motion for RefreshModel {
         }
     }
     fn moving(&self) -> bool {
-        self.axis.moving() || !matches!(self.phase, Phase::Idle) || !(self.tick.v == 0. && self.tick.x == 0.)
+        self.axis.moving()
+            || !matches!(self.phase, Phase::Idle)
+            || !(self.tick.v == 0. && self.tick.x == 0.)
     }
     fn held(&self) -> bool {
         matches!(self.axis.grip, Grip::Held { .. })
+    }
+    fn released(&mut self) {
+        self.axis.grip = Grip::Free;
     }
 }
 
@@ -246,13 +381,26 @@ pub fn refresh_parts(model: &RefreshModel, origin: (f32, f32), scale: f32) -> Ve
     let (x, y) = (dev(origin.0 * scale), dev(origin.1 * scale));
     let (w, h) = (dev(m.view_w * scale), dev(m.view_h * scale));
     let pull = dev(model.pull() * scale);
-    let grown = (model.pull() / m.hold).clamp(0., 1.);
+    // The disc never changes size (owner's rule): it slides in from above the edge, one-to-one with the pull.
     let d = even(m.d * scale);
-    let cy = y + dev(pull / 2.);
+    let cy = y + dev((model.pull() - m.hold / 2.) * scale);
+    let seen = f32::from(u8::from(cy + d / 2. > y));
     vec![
-        Part { name: "viewport", bounds: rect(x, y, w, h), opacity: 1. },
-        Part { name: "content", bounds: rect(x, y + pull, w, h), opacity: 1. },
-        Part { name: "indicator", bounds: rect(x + (w - d) / 2., cy - d / 2., d, d), opacity: grown },
+        Part {
+            name: "viewport",
+            bounds: rect(x, y, w, h),
+            opacity: 1.,
+        },
+        Part {
+            name: "content",
+            bounds: rect(x, y + pull, w, h),
+            opacity: 1.,
+        },
+        Part {
+            name: "indicator",
+            bounds: rect(x + (w - d) / 2., cy - d / 2., d, d),
+            opacity: seen,
+        },
     ]
 }
 
@@ -269,7 +417,13 @@ pub struct ElasticRefresh {
 impl ElasticRefresh {
     /// A refresh control over `state`.
     pub fn new(state: &Entity<ContainerState<RefreshModel>>) -> Self {
-        Self { state: state.clone(), label: "Refresh".into(), tuning: None, on_parts: None, children: Vec::new() }
+        Self {
+            state: state.clone(),
+            label: "Refresh".into(),
+            tuning: None,
+            on_parts: None,
+            children: Vec::new(),
+        }
     }
     /// Debug hook: every drawn part each paint, device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
@@ -307,28 +461,58 @@ impl RenderOnce for ElasticRefresh {
             .w(px(m.view_w))
             .h(px(m.view_h))
             .child(
-                div().absolute().left_0().top(px(dev(model.pull()))).w(px(m.view_w)).h(px(m.view_h)).children(self.children),
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(dev(model.pull())))
+                    .w(px(m.view_w))
+                    .h(px(m.view_h))
+                    .children(self.children),
             )
-            .child(div().absolute().top_0().left_0().size_full().child(canvas_surface(&state, hook, move |model, bounds, s, window, _| {
-                let parts = refresh_parts(model, (f32::from(bounds.origin.x), f32::from(bounds.origin.y)), s);
-                let ind = parts[2].bounds;
-                if parts[2].opacity > 0. {
-                    // The indicator grows from nothing with the pull: the disc scales about its centre.
-                    let k = parts[2].opacity;
-                    let (cx, cy) = (ind.origin.x + ind.size.width / 2., ind.origin.y + ind.size.height / 2.);
-                    let d = even(ind.size.width * k);
-                    fill_part(window, &rect(cx - d / 2., cy - d / 2., d, d), d / 2., s, c.secondary);
-                    let r = (m.d / 2. - m.arc_inset) * k;
-                    // The arc turns with the pull until work runs, then spins; the tick is the same points.
-                    let start = if model.phase == Phase::Refreshing || matches!(model.phase, Phase::Done { .. }) {
-                        model.spin
-                    } else {
-                        model.pull() / m.trigger * 0.5
-                    };
-                    let pts = spinner_tick::<12>(cx / s, cy / s, r, start, model.tick.x.clamp(0., 1.));
-                    stroke_polyline(window, &pts, m.stroke, c.primary);
-                }
-                parts
-            })))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .child(canvas_surface(
+                        &state,
+                        hook,
+                        move |model, bounds, s, window, _| {
+                            let parts = refresh_parts(
+                                model,
+                                (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                                s,
+                            );
+                            let ind = parts[2].bounds;
+                            if parts[2].opacity > 0. {
+                                // One fixed slot: the disc and the arc keep their size in every phase; the arc morphs to the tick inside.
+                                let (cx, cy) = (
+                                    ind.origin.x + ind.size.width / 2.,
+                                    ind.origin.y + ind.size.height / 2.,
+                                );
+                                fill_part(window, &ind, ind.size.width / 2., s, c.secondary);
+                                let r = m.d / 2. - m.arc_inset;
+                                // The arc turns with the pull until work runs, then spins; the tick is the same points.
+                                let start = if model.phase == Phase::Refreshing
+                                    || matches!(model.phase, Phase::Done { .. })
+                                {
+                                    model.spin
+                                } else {
+                                    model.pull() / m.trigger * 0.5
+                                };
+                                let pts = spinner_tick::<12>(
+                                    cx / s,
+                                    cy / s,
+                                    r,
+                                    start,
+                                    model.tick.x.clamp(0., 1.),
+                                );
+                                stroke_polyline(window, &pts, m.stroke, c.primary);
+                            }
+                            parts
+                        },
+                    )),
+            )
     }
 }

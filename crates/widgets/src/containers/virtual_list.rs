@@ -7,8 +7,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px,
 };
 
 use super::kit::*;
@@ -33,7 +34,12 @@ impl VirtualMetrics {
     /// `n` rows in a `view_h` viewport.
     pub const fn derive(b: Base, view_h: f32, n: usize) -> Self {
         let (row, gap) = (b.target, b.u);
-        Self { scroll: ScrollMetrics::derive(b, view_h, n as f32 * (row + gap) - gap), row, gap, n }
+        Self {
+            scroll: ScrollMetrics::derive(b, view_h, n as f32 * (row + gap) - gap),
+            row,
+            gap,
+            n,
+        }
     }
     /// A row's top to the next's.
     pub fn pitch(&self) -> f32 {
@@ -44,9 +50,33 @@ impl VirtualMetrics {
 /// The virtual list's geometry table: the scroll view's rows, then the rows'.
 pub fn geometry(m: &VirtualMetrics, t: &ScrollTuning) -> Vec<Rule> {
     let mut rows = super::scroll::geometry(&m.scroll, t);
-    rows.push(rule("row", "row height", m.row, "T = 44", "Fitts: every row is a touch target.", When::Always, Measure::Height("row-a")));
-    rows.push(rule("row", "row gap", m.gap, "u = 2", "Owner's Avoid #6: space, not dividers.", When::Always, Measure::Distance(("row-a", Side::Bottom), ("row-b", Side::Top))));
-    rows.push(rule("row", "only the visible rows exist", 0., "rows built = ceil(view / pitch) + 1", "A million rows cost what a screenful does.", When::Spec, Measure::None));
+    rows.push(rule(
+        "row",
+        "row height",
+        m.row,
+        "T = 44",
+        "Fitts: every row is a touch target.",
+        When::Always,
+        Measure::Height("row-a"),
+    ));
+    rows.push(rule(
+        "row",
+        "row gap",
+        m.gap,
+        "u = 2",
+        "Owner's Avoid #6: space, not dividers.",
+        When::Always,
+        Measure::Distance(("row-a", Side::Bottom), ("row-b", Side::Top)),
+    ));
+    rows.push(rule(
+        "row",
+        "only the visible rows exist",
+        0.,
+        "rows built = ceil(view / pitch) + 1",
+        "A million rows cost what a screenful does.",
+        When::Spec,
+        Measure::None,
+    ));
     rows
 }
 
@@ -61,14 +91,27 @@ pub fn visible(m: &VirtualMetrics, offset: f32) -> (usize, usize) {
 }
 
 /// The parts: the scroll view's, plus the first two visible rows.
-pub fn virtual_parts(model: &ScrollModel, m: &VirtualMetrics, origin: (f32, f32), scale: f32) -> Vec<Part> {
+pub fn virtual_parts(
+    model: &ScrollModel,
+    m: &VirtualMetrics,
+    origin: (f32, f32),
+    scale: f32,
+) -> Vec<Part> {
     let mut parts = scroll_parts(model, origin, scale);
     let (first, _) = visible(m, model.offset());
     let (x, y) = (dev(origin.0 * scale), dev(origin.1 * scale));
-    let (w, row, pitch) = (dev(model.width * scale), even(m.row * scale), dev(m.pitch() * scale));
+    let (w, row, pitch) = (
+        dev(model.width * scale),
+        even(m.row * scale),
+        dev(m.pitch() * scale),
+    );
     let top = |i: usize| y + dev(model.axis.pos.x * scale) + dev(i as f32 * pitch);
     for (name, i) in [("row-a", first), ("row-b", first + 1)] {
-        parts.push(Part { name, bounds: rect(x, top(i), w, row), opacity: f32::from(u8::from(i < m.n)) });
+        parts.push(Part {
+            name,
+            bounds: rect(x, top(i), w, row),
+            opacity: f32::from(u8::from(i < m.n)),
+        });
     }
     parts
 }
@@ -86,8 +129,19 @@ pub struct ElasticVirtualList {
 
 impl ElasticVirtualList {
     /// A list over `state` (made with `ScrollModel::new(metrics.scroll, ..)`).
-    pub fn new(state: &Entity<ContainerState<ScrollModel>>, metrics: VirtualMetrics, row: impl Fn(usize, &mut App) -> AnyElement + 'static) -> Self {
-        Self { state: state.clone(), metrics, width: 320., label: "List".into(), row: Rc::new(row), on_parts: None }
+    pub fn new(
+        state: &Entity<ContainerState<ScrollModel>>,
+        metrics: VirtualMetrics,
+        row: impl Fn(usize, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        Self {
+            state: state.clone(),
+            metrics,
+            width: 320.,
+            label: "List".into(),
+            row: Rc::new(row),
+            on_parts: None,
+        }
     }
     /// The width, logical px.
     pub fn width(mut self, w: f32) -> Self {
@@ -121,7 +175,14 @@ impl RenderOnce for ElasticVirtualList {
         let rows: Vec<AnyElement> = (first..last)
             .map(|i| {
                 let top = (model.axis.pos.x + i as f32 * m.pitch()).round();
-                div().absolute().left_0().top(px(top)).w(px(width)).h(px(m.row)).child((self.row)(i, cx)).into_any_element()
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(top))
+                    .w(px(width))
+                    .h(px(m.row))
+                    .child((self.row)(i, cx))
+                    .into_any_element()
             })
             .collect();
         let hook = self.on_parts;
@@ -142,10 +203,26 @@ impl RenderOnce for ElasticVirtualList {
                 }
             })
             .children(rows)
-            .child(div().absolute().top_0().left_0().size_full().child(canvas_surface(&state, hook, move |model, bounds, s, window, _| {
-                let parts = virtual_parts(model, &m, (f32::from(bounds.origin.x), f32::from(bounds.origin.y)), s);
-                paint_thumb(window, &parts, s, c.muted_foreground);
-                parts
-            })))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .child(canvas_surface(
+                        &state,
+                        hook,
+                        move |model, bounds, s, window, _| {
+                            let parts = virtual_parts(
+                                model,
+                                &m,
+                                (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                                s,
+                            );
+                            paint_thumb(window, &parts, s, c.muted_foreground);
+                            parts
+                        },
+                    )),
+            )
     }
 }

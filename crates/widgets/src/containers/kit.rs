@@ -12,11 +12,12 @@ use gpui::{
 };
 pub use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
+use crate::ActiveTheme as _;
 pub use crate::slider::elastic::{
-    Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure, spring_for,
+    Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure,
+    spring_for,
 };
 pub(crate) use crate::slider::elastic::{dev, even, even_const, rect, rule};
-use crate::ActiveTheme as _;
 
 /// The base numbers every container widget derives from: change one and every size and timing hanging off it follows.
 /// The structural rules (whole pixels, even sizes, concentric radii) hold for any values.
@@ -119,6 +120,8 @@ pub trait Motion: Clone + 'static {
     fn moving(&self) -> bool;
     /// Whether a pointer holds the widget.
     fn held(&self) -> bool;
+    /// Lets go of any pointer hold (a recording's replay keeps the live model free).
+    fn released(&mut self) {}
     /// The key's own input, if the widget uses it (arrows, space, enter...).
     fn key(&self, _key: &str) -> Option<Self::Own> {
         None
@@ -262,10 +265,11 @@ impl Axis {
         match self.grip {
             Grip::Held { .. } => true,
             Grip::Free => {
-                let home = self.rest.map_or(
-                    (self.lo..=self.hi).contains(&self.pos.x),
-                    |r| self.pos.x == r,
-                );
+                let home = self
+                    .rest
+                    .map_or((self.lo..=self.hi).contains(&self.pos.x), |r| {
+                        self.pos.x == r
+                    });
                 !(self.pos.v == 0. && home && self.vel == 0.)
             }
         }
@@ -402,7 +406,10 @@ pub fn bind_pointer<M: Motion>(
     held: bool,
 ) {
     let local = move |p: gpui::Point<Pixels>| {
-        (f32::from(p.x - bounds.origin.x), f32::from(p.y - bounds.origin.y))
+        (
+            f32::from(p.x - bounds.origin.x),
+            f32::from(p.y - bounds.origin.y),
+        )
     };
     let s = state.clone();
     let hb = hitbox.clone();
@@ -458,8 +465,9 @@ pub fn logical(b: &Bounds<f32>, s: f32) -> Bounds<Pixels> {
 /// A filled rounded part, radius in device px.
 pub fn fill_part(window: &mut Window, b: &Bounds<f32>, radius: f32, s: f32, color: Hsla) {
     window.paint_quad(
-        gpui::fill(logical(b, s), color)
-            .corner_radii(gpui::Corners::all(px(radius.min(b.size.width.min(b.size.height) / 2.) / s))),
+        gpui::fill(logical(b, s), color).corner_radii(gpui::Corners::all(px(radius
+            .min(b.size.width.min(b.size.height) / 2.)
+            / s))),
     );
 }
 
@@ -503,7 +511,9 @@ pub fn shape(
         underline: None,
         strikethrough: None,
     };
-    window.text_system().shape_line(text.clone(), px(size), &[run], None)
+    window
+        .text_system()
+        .shape_line(text.clone(), px(size), &[run], None)
 }
 
 /// Paints `line` with its cap-height centred on (`cx_`, `cy`) logical px: the baseline sits half a cap height below

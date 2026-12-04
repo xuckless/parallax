@@ -5,8 +5,8 @@
 //! The generic swipe actions: a row that follows the finger and reveals actions behind it.
 
 use gpui::{
-    App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use super::kit::*;
@@ -38,7 +38,17 @@ pub struct SwipeMetrics {
 impl SwipeMetrics {
     /// Every size from `b`, for a row width.
     pub const fn derive(b: Base, width: f32) -> Self {
-        Self { base: b, width, row: b.target, action_w: even_const(b.target * b.phi), gap: b.u, radius: 4. * b.u, font: b.font, cap_ratio: 0.7, stagger: 0.25 }
+        Self {
+            base: b,
+            width,
+            row: b.target,
+            action_w: even_const(b.target * b.phi),
+            gap: b.u,
+            radius: 4. * b.u,
+            font: b.font,
+            cap_ratio: 0.7,
+            stagger: 0.25,
+        }
     }
     /// The owner's design: a 320 px row.
     pub const DESIGN: Self = Self::derive(Base::DEFAULT, 320.);
@@ -66,7 +76,10 @@ pub struct SwipeTuning {
 impl SwipeTuning {
     /// The feel from `m`.
     pub fn derive(m: &SwipeMetrics) -> Self {
-        Self { axis: AxisTune::of(&m.base), reveal: m.base.detail() }
+        Self {
+            axis: AxisTune::of(&m.base),
+            reveal: m.base.detail(),
+        }
     }
 }
 
@@ -88,17 +101,105 @@ pub struct SwipeTokens {
 /// The swipe row's geometry table.
 pub fn geometry(m: &SwipeMetrics, t: &SwipeTuning) -> Vec<Rule> {
     vec![
-        rule("base", "u (grid unit)", m.base.u, "u = 2", "Pixel grid: an even unit.", When::Spec, Measure::None),
-        rule("row", "row height", m.row, "T = 44", "Fitts: the row is the touch target.", When::Always, Measure::Height("row")),
-        rule("action", "action width", m.action_w, "even(T · φ) = 72", "Golden ratio over the target: wide enough for a label, a target across.", When::Always, Measure::Width("action-a")),
-        rule("action", "action height", m.row, "= row", "The actions are exactly as tall as the row they sit behind.", When::Always, Measure::Height("action-a")),
-        rule("action", "action gap", m.gap, "u = 2", "Space, not dividers (Avoid #6).", When::Always, Measure::Distance(("action-a", Side::Right), ("action-b", Side::Left))),
-        rule("action", "flush right", 0., "viewport_right − action_b_right = 0", "The actions end at the row's edge.", When::Always, Measure::Distance(("action-b", Side::Right), ("viewport", Side::Right))),
-        rule("row", "row radius", m.radius, "4u = 8", "The list's row radius.", When::Spec, Measure::None),
-        rule("motion", "settle ω², 2ζω", t.axis.settle.0, "ζ = 1, t = 0.3 s", "The row snaps open or shut by where its finger would stop, carrying the speed; no bounce (Encouraged #13).", When::Spec, Measure::None),
-        rule("motion", "label lag", t.reveal.0, "detail spring, 0.1 s", "Overlap: labels settle a beat after the row; later actions a quarter of the reveal later.", When::Spec, Measure::None),
-        rule("motion", "stagger", m.stagger, "0.25 of the reveal", "Owner's staggers (30-120 ms) as a share of the travel.", When::Spec, Measure::None),
-        rule("motion", "rubber band", t.axis.band, "k = 2T = 88", "Encouraged #19: past either end the row follows the finger with a band.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            m.base.u,
+            "u = 2",
+            "Pixel grid: an even unit.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "row",
+            "row height",
+            m.row,
+            "T = 44",
+            "Fitts: the row is the touch target.",
+            When::Always,
+            Measure::Height("row"),
+        ),
+        rule(
+            "action",
+            "action width",
+            m.action_w,
+            "even(T · φ) = 72",
+            "Golden ratio over the target: wide enough for a label, a target across.",
+            When::Always,
+            Measure::Width("action-a"),
+        ),
+        rule(
+            "action",
+            "action height",
+            m.row,
+            "= row",
+            "The actions are exactly as tall as the row they sit behind.",
+            When::Always,
+            Measure::Height("action-a"),
+        ),
+        rule(
+            "action",
+            "action gap",
+            m.gap,
+            "u = 2",
+            "Space, not dividers (Avoid #6).",
+            When::Always,
+            Measure::Distance(("action-a", Side::Right), ("action-b", Side::Left)),
+        ),
+        rule(
+            "action",
+            "flush right",
+            0.,
+            "viewport_right − action_b_right = 0",
+            "The actions end at the row's edge.",
+            When::Always,
+            Measure::Distance(("action-b", Side::Right), ("viewport", Side::Right)),
+        ),
+        rule(
+            "row",
+            "row radius",
+            m.radius,
+            "4u = 8",
+            "The list's row radius.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "settle ω², 2ζω",
+            t.axis.settle.0,
+            "ζ = 1, t = 0.3 s",
+            "The row snaps open or shut by where its finger would stop, carrying the speed; no bounce (Encouraged #13).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "label lag",
+            t.reveal.0,
+            "detail spring, 0.1 s",
+            "Overlap: labels settle a beat after the row; later actions a quarter of the reveal later.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "stagger",
+            m.stagger,
+            "0.25 of the reveal",
+            "Owner's staggers (30-120 ms) as a share of the travel.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "rubber band",
+            t.axis.band,
+            "k = 2T = 88",
+            "Encouraged #19: past either end the row follows the finger with a band.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -129,7 +230,14 @@ pub struct SwipeModel {
 impl SwipeModel {
     /// Shut, with `n` actions, at time `t`.
     pub fn new(m: SwipeMetrics, n: usize, t: f64) -> Self {
-        Self { tuning: SwipeTuning::derive(&m), metrics: m, time: t, n, axis: Axis::new(0., -m.reach(n), 0.), reveal: SpringState { x: 0., v: 0. } }
+        Self {
+            tuning: SwipeTuning::derive(&m),
+            metrics: m,
+            time: t,
+            n,
+            axis: Axis::new(0., -m.reach(n), 0.),
+            reveal: SpringState { x: 0., v: 0. },
+        }
     }
 
     /// How open the row is, 0 to 1.
@@ -177,6 +285,9 @@ impl Motion for SwipeModel {
     fn held(&self) -> bool {
         matches!(self.axis.grip, Grip::Held { .. })
     }
+    fn released(&mut self) {
+        self.axis.grip = Grip::Free;
+    }
     fn key(&self, key: &str) -> Option<SwipeIn> {
         match key {
             "left" => Some(SwipeIn::Open(true)),
@@ -197,11 +308,36 @@ pub fn swipe_parts(model: &SwipeModel, origin: (f32, f32), scale: f32, title_w: 
     let b_x = right - aw;
     let (cap, tw) = (even(m.font * m.cap_ratio * scale), even(title_w * scale));
     vec![
-        Part { name: "viewport", bounds: rect(x, y, w, h), opacity: 1. },
-        Part { name: "row", bounds: rect(rowx, y, w, h), opacity: 1. },
-        Part { name: "action-a", bounds: rect(b_x - gap - aw, y, aw, h), opacity: f32::from(u8::from(model.n > 1)) },
-        Part { name: "action-b", bounds: rect(b_x, y, aw, h), opacity: 1. },
-        Part { name: "title", bounds: rect(rowx + dev(4. * m.base.u * 2. * scale), y + h / 2. - cap / 2., tw, cap), opacity: 1. },
+        Part {
+            name: "viewport",
+            bounds: rect(x, y, w, h),
+            opacity: 1.,
+        },
+        Part {
+            name: "row",
+            bounds: rect(rowx, y, w, h),
+            opacity: 1.,
+        },
+        Part {
+            name: "action-a",
+            bounds: rect(b_x - gap - aw, y, aw, h),
+            opacity: f32::from(u8::from(model.n > 1)),
+        },
+        Part {
+            name: "action-b",
+            bounds: rect(b_x, y, aw, h),
+            opacity: 1.,
+        },
+        Part {
+            name: "title",
+            bounds: rect(
+                rowx + dev(4. * m.base.u * 2. * scale),
+                y + h / 2. - cap / 2.,
+                tw,
+                cap,
+            ),
+            opacity: 1.,
+        },
     ]
 }
 
@@ -217,8 +353,18 @@ pub struct ElasticSwipe {
 
 impl ElasticSwipe {
     /// A row over `state` with two actions.
-    pub fn new(state: &Entity<ContainerState<SwipeModel>>, title: impl Into<SharedString>, actions: [SharedString; 2]) -> Self {
-        Self { state: state.clone(), title: title.into(), actions, tuning: None, on_parts: None }
+    pub fn new(
+        state: &Entity<ContainerState<SwipeModel>>,
+        title: impl Into<SharedString>,
+        actions: [SharedString; 2],
+    ) -> Self {
+        Self {
+            state: state.clone(),
+            title: title.into(),
+            actions,
+            tuning: None,
+            on_parts: None,
+        }
     }
     /// Debug hook: every drawn part each paint, device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
@@ -262,29 +408,59 @@ impl RenderOnce for ElasticSwipe {
                     cx.stop_propagation();
                 }
             })
-            .child(canvas_surface(&state, hook, move |model, bounds, s, window, cx| {
-                let parts = swipe_parts(model, (f32::from(bounds.origin.x), f32::from(bounds.origin.y)), s, title_w);
-                // Action → (fill role, its index). Add a row to add an action.
-                let fills = [c.primary, c.danger];
-                let n = model.n.min(2);
-                for (k, name) in ["action-a", "action-b"].into_iter().enumerate().skip(2 - n) {
-                    let b = parts.iter().find(|p| p.name == name).map(|p| p.bounds);
-                    let Some(b) = b else { continue };
-                    let fill = fills[k];
-                    fill_part(window, &b, m.radius * s, s, fill);
-                    // The label arrives a stagger after its neighbour.
-                    let i = (k + n - 2) as f32;
-                    let shown = ((model.reveal.x - m.stagger * (n as f32 - 1. - i)) / (1. - m.stagger * (n as f32 - 1.))).clamp(0., 1.);
-                    let ink = mix(fill, ink_on(&c, fill), shown);
-                    let line = shape(window, &actions[k], m.font, ink, &font);
-                    paint_cap_centred(window, cx, &line, ((b.origin.x + b.size.width / 2.) / s, (b.origin.y + b.size.height / 2.) / s), m.font * m.cap_ratio, m.font * 1.25);
-                }
-                let row = parts[1].bounds;
-                fill_part(window, &row, m.radius * s, s, c.surface);
-                let t = parts[4].bounds;
-                paint_cap_centred(window, cx, &title, ((t.origin.x + t.size.width / 2.) / s, (t.origin.y + t.size.height / 2.) / s), m.font * m.cap_ratio, m.font * 1.25);
-                parts
-            }))
+            .child(canvas_surface(
+                &state,
+                hook,
+                move |model, bounds, s, window, cx| {
+                    let parts = swipe_parts(
+                        model,
+                        (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                        s,
+                        title_w,
+                    );
+                    // Action → (fill role, its index). Add a row to add an action.
+                    let fills = [c.primary, c.danger];
+                    let n = model.n.min(2);
+                    for (k, name) in ["action-a", "action-b"].into_iter().enumerate().skip(2 - n) {
+                        let b = parts.iter().find(|p| p.name == name).map(|p| p.bounds);
+                        let Some(b) = b else { continue };
+                        let fill = fills[k];
+                        fill_part(window, &b, m.radius * s, s, fill);
+                        // The label arrives a stagger after its neighbour.
+                        let i = (k + n - 2) as f32;
+                        let shown = ((model.reveal.x - m.stagger * (n as f32 - 1. - i))
+                            / (1. - m.stagger * (n as f32 - 1.)))
+                            .clamp(0., 1.);
+                        let ink = mix(fill, ink_on(&c, fill), shown);
+                        let line = shape(window, &actions[k], m.font, ink, &font);
+                        paint_cap_centred(
+                            window,
+                            cx,
+                            &line,
+                            (
+                                (b.origin.x + b.size.width / 2.) / s,
+                                (b.origin.y + b.size.height / 2.) / s,
+                            ),
+                            m.font * m.cap_ratio,
+                            m.font * 1.25,
+                        );
+                    }
+                    let row = parts[1].bounds;
+                    fill_part(window, &row, m.radius * s, s, c.surface);
+                    let t = parts[4].bounds;
+                    paint_cap_centred(
+                        window,
+                        cx,
+                        &title,
+                        (
+                            (t.origin.x + t.size.width / 2.) / s,
+                            (t.origin.y + t.size.height / 2.) / s,
+                        ),
+                        m.font * m.cap_ratio,
+                        m.font * 1.25,
+                    );
+                    parts
+                },
+            ))
     }
 }
-
