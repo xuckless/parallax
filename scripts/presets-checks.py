@@ -222,11 +222,13 @@ def shot_diff(a, b, ra, rb, masks, label, diff=None, bits=None):
 
 
 def compare(a, b, crop, diff=None, bits=None):
-    """shot-diff's metrics for one crop of two shots, or None when either lacks the node: geometry deltas in points,
+    """shot-diff's metrics for one crop of two shots, or None when either lacks the node or draws it empty (no pixels
+    to compare): geometry deltas in points,
     and under "masked" the colour and SSIM numbers with the text nodes of both crops left out (when there are any).
     `bits`: both shown at that depth (`depth`)."""
     def find(shot):
-        return next((n for n in shot["nodes"] if n.get("id") == crop["id"] and n.get("bounds")), None)
+        return next((n for n in shot["nodes"] if n.get("id") == crop["id"] and n.get("bounds")
+                     and min(pixels(n["bounds"], shot["frame"])[2:]) > 0), None)
     na, nb = find(a), find(b)
     if na is None or nb is None:
         return None
@@ -273,7 +275,7 @@ NOISE = (0.5, 0.001)
 def judge(look, parity, crops, floor, thresholds):
     """The failures of a parity run: a crop of ours the reference app lacks, a void run (its noise floor is too high),
     and, when `thresholds` hold (the look is one the reference app stands for; neutral is not), a crop over a limit."""
-    failures = [f"{crop}: no such node in the reference app" for crop in crops if crop not in parity]
+    failures = [f"{crop}: no such node in the reference app, or empty in one of the two" for crop in crops if crop not in parity]
     for crop, m in floor.items():
         if m["mean_delta_e"] > NOISE[0] or m["diff_ratio"] > NOISE[1]:
             failures.append(f"{crop}: the run is void, its own noise floor is {m['mean_delta_e']:.2f} / "
@@ -431,11 +433,13 @@ def selftest():
     check("mask_rects clips a rect moved past the image's left edge",
           mask_rects(ours, crop, [0, 0, 100, 40], far, far["nodes"][0], [300, 0, 100, 40]),
           [[30, 10, 40, 20], [5, 10, 40, 20], [0, 10, 15, 20]])
+    empty = {**ours, "nodes": [{"id": "c", "bounds": [0, 0, 100, 0]}]}
+    check("compare skips a crop drawn empty", compare(ours, empty, crop), None)
     steady = {"diff_ratio": 0., "mean_delta_e": 0.}
     close = {"size_delta": [0.5, 0.5], "mean_delta_e": 1., "ssim": 0.95, "diff_ratio": 0.}
     for name, look, parity, floor, thresholds, want in [
         ("within every limit", "matter", {"a": close}, {"a": steady}, True, []),
-        ("crop missing from the reference", "matter", {}, {}, False, ["a: no such node in the reference app"]),
+        ("crop missing from the reference", "matter", {}, {}, False, ["a: no such node in the reference app, or empty in one of the two"]),
         ("size over", "matter", {"a": {**close, "size_delta": [0.5, 3.]}}, {}, True, ["a: size differs by 3.0 pt (limit 1.0)"]),
         ("colour over, masked numbers", "matter", {"a": {**close, "mean_delta_e": 9., "masked": {"mean_delta_e": 1.9, "ssim": 0.95}}}, {}, True, []),
         ("colour over", "matter", {"a": {**close, "mean_delta_e": 2.5}}, {}, True, ["a: mean CIEDE2000 2.50 (limit 2.0)"]),
