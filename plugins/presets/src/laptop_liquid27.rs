@@ -14,16 +14,16 @@
 use std::time::Duration;
 
 use parallax::gpui::{
-    BackdropMaterial, FontFallbacks, FontWeight, Hsla, SharedString, Styled, px, rgba,
+    BackdropMaterial, CornerShape, FontFallbacks, FontWeight, Hsla, SharedString, Styled, px, rgba,
 };
 use parallax::motion::{Curves, Timing};
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
     Appearance, ArrowTokens, ButtonPart, ButtonVariant, ColorTokens, ControlMetrics, DialogPart,
-    FeedbackTokens, FieldPart, ListPart, ListStyle, Material, MaterialTokens, MenuPart,
-    PopoverPart, Presentation, ProgressPart, RingTokens, ScrollbarPart, SegmentedPart, SelectPart,
-    ShadowTokens, SizeTokens, SpinnerLook, State, Theme, TogglePart, TooltipPart, TypeStyle,
+    FeedbackTokens, FieldPart, ListPart, Material, MaterialTokens, MenuPart, PopoverPart,
+    Presentation, ProgressPart, RingTokens, ScrollbarPart, SegmentedPart, SelectPart, ShadowTokens,
+    SizeTokens, SpinnerLook, State, Theme, TogglePart, TooltipPart, TypeStyle,
 };
 
 /// The system UI font: GPUI's name for the OS's own UI font (the system font on Apple targets, the closest the
@@ -358,6 +358,11 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     t
 }
 
+/// A rounded corner of `radius`, continuous as the OS draws its own (capsules stay `rounded_full`).
+fn round<S: Styled>(s: S, radius: f32) -> S {
+    s.rounded(px(radius)).corner_shape(CornerShape::Continuous)
+}
+
 /// The theme sheet: radii, borders, the menu highlight and the field stepper over the widgets' own looks. To restyle a
 /// widget: a row on its sheet.
 fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
@@ -365,29 +370,27 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
     let c = *c;
     s.button = s
         .button
-        .all(|s| s.part(ButtonPart::Surface, |s| s.rounded(px(5.))));
+        .all(|s| s.part(ButtonPart::Surface, |s| round(s, 5.)));
     s.button = s.button.variant(ButtonVariant::Secondary, |s| {
         s.part(ButtonPart::Surface, |s| {
             s.border_1().border_color(c.border).shadow_sm()
         })
     });
     s.text_field = s.text_field.part(TextFieldPart::Field, |s| {
-        s.rounded(px(FIELD_RADIUS))
+        round(s, FIELD_RADIUS)
             .border_1()
             .border_color(c.input)
             .bg(c.surface)
     });
-    s.checkbox = s
-        .checkbox
-        .part(TogglePart::Indicator, |s| s.rounded(px(3.5)));
+    s.checkbox = s.checkbox.part(TogglePart::Indicator, |s| round(s, 3.5));
     s.radio = s.radio.part(TogglePart::Indicator, |s| s.rounded_full());
     s.switch = s.switch.part(TogglePart::Indicator, |s| s.rounded_full());
     s.menu = s
         .menu
         .part(MenuPart::Surface, |s| {
-            s.rounded(px(10.)).border_1().border_color(c.border)
+            round(s, 10.).border_1().border_color(c.border)
         })
-        .part(MenuPart::Item, |s| s.rounded(px(5.)).h(px(22.)))
+        .part(MenuPart::Item, |s| round(s, 5.).h(px(22.)))
         .part_state(MenuPart::Item, State::Hovered, |s| s.bg(c.primary))
         .part_state(MenuPart::ItemLabel, State::Hovered, |s| {
             s.text_color(c.primary_foreground)
@@ -398,22 +401,22 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
     s.popover = s
         .popover
         .part(PopoverPart::Surface, |s| {
-            s.rounded(px(10.)).border_1().border_color(c.border)
+            round(s, 10.).border_1().border_color(c.border)
         })
         .part(PopoverPart::Arrow, |s| s.bg(c.surface));
     s.tooltip = s.tooltip.part(TooltipPart::Surface, |s| {
         // macos_ui: radius 2, 6 px of padding, 20 high.
-        s.rounded(px(2.))
+        round(s, 2.)
             .px(px(6.))
             .h(px(20.))
             .border_1()
             .border_color(c.border)
     });
     s.select = s.select.part(SelectPart::Trigger, |s| {
-        s.rounded(px(5.)).border_1().border_color(c.border)
+        round(s, 5.).border_1().border_color(c.border)
     });
     s.combobox = s.combobox.part(SelectPart::Trigger, |s| {
-        s.rounded(px(5.)).border_1().border_color(c.border)
+        round(s, 5.).border_1().border_color(c.border)
     });
     s.date_field = s.date_field.part(FieldPart::Stepper, |s| {
         // The stepper beside the date segments (parity G22); 13 wide: measure.
@@ -431,19 +434,16 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
     s.scrollbar = s.scrollbar.part(ScrollbarPart::Thumb, |s| s.rounded_full());
     s.segmented = s
         .segmented
-        .part(SegmentedPart::Track, |s| s.rounded(px(6.)))
-        .part(SegmentedPart::Thumb, |s| s.rounded(px(5.)));
+        .part(SegmentedPart::Track, |s| round(s, 6.))
+        .part(SegmentedPart::Thumb, |s| round(s, 5.));
     // A selected row is the accent, rounded (AppKit's source list).
     s.list = s.list.all(|s| {
-        s.part(ListPart::Row, |s| s.rounded(px(5.))).part_state(
-            ListPart::Row,
-            State::Selected,
-            |s| s.bg(c.primary),
-        )
+        s.part(ListPart::Row, |s| round(s, 5.))
+            .part_state(ListPart::Row, State::Selected, |s| s.bg(c.primary))
     });
     s.dialog = s.dialog.variant(Presentation::Center, |s| {
         // macos_ui's alert: radius 12.
-        s.part(DialogPart::Surface, |s| s.rounded(px(12.)))
+        s.part(DialogPart::Surface, |s| round(s, 12.))
     });
     s.progress = s.progress.part(ProgressPart::Track, |s| s.rounded_full());
     s
@@ -453,7 +453,7 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
 mod tests {
     use parallax::gpui::Rgba;
     use parallax::platform::behaviour::current_behaviour;
-    use parallax::widgets::ThemeStyles;
+    use parallax::widgets::{ListStyle, ThemeStyles};
 
     use super::*;
 

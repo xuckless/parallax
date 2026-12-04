@@ -22,6 +22,7 @@ For app developers, start here:
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [presets.md](presets.md) | `parallax-presets`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |
+| [presets-laptop-liquid27.md](presets-laptop-liquid27.md) | The laptop-liquid27 look: palette, sizes, glass rows, parts, the sidebar's OS backdrop, tests. |
 | [native-ui.md](native-ui.md) | `parallax-native-ui`, the native OS UI plugin: one call per item (alert, sheets, menus, menu bar, date, share, files, photos, colour), its errors, routes, the one-presentation slot and the widget fallbacks |
 | [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |
 | [native-ui-checks.md](native-ui-checks.md) | The native UI checks: the example's table, its OS step verbs (ported from Appium), the Linux portal mock, `widgets-checks.sh --app native-ui` |

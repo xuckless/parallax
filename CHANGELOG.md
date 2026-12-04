@@ -14,6 +14,8 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
+- `parallax-presets`: the laptop-liquid27 look (docs/presets-laptop-liquid27.md): palette, type ramp, desktop sizes, glass rows,
+  continuous corners, focus ring, popover arrow, stepper and the theme sheet; values from macos_ui (MIT, `LICENSE-MACOS-UI`).
 - parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
   and part names for ink, press morph, switch thumb, check draw-in, track gap and stops, floating label, menu origin,
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
