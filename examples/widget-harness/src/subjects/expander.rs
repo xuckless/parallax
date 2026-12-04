@@ -5,6 +5,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Rule, elastic_font};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -22,14 +23,26 @@ impl Spec for Expander {
     const NAME: &'static str = "Expander";
     const SIZE: (f32, f32) = (320., 44. + CONTENT);
     const SCRIPTS: &'static [(&'static str, &'static str)] = &[("open", "Open"), ("close", "Close"), ("interrupt", "Interrupted"), ("press", "Press header")];
+        const ROWS: &'static [Row<ExpanderModel>] = &[
+        ("open k", |m| m.tuning.open.0, |m, v| m.tuning.open.0 = v, 20.),
+        ("open c", |m| m.tuning.open.1, |m, v| m.tuning.open.1 = v, 1.),
+        ("close k", |m| m.tuning.close.0, |m, v| m.tuning.close.0 = v, 20.),
+        ("close c", |m| m.tuning.close.1, |m, v| m.tuning.close.1 = v, 1.),
+        ("chevron k", |m| m.tuning.turn.0, |m, v| m.tuning.turn.0 = v, 20.),
+        ("chevron close k", |m| m.tuning.turn_close.0, |m, v| m.tuning.turn_close.0 = v, 20.),
+        ("press k", |m| m.tuning.press.0, |m, v| m.tuning.press.0 = v, 20.),
+    ];
+    fn copy_tuning(from: &ExpanderModel, to: &mut ExpanderModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("content", "chevron");
     fn model(_cx: &App) -> ExpanderModel {
         ExpanderModel::new(false, 0.)
     }
-    fn element(state: &Entity<ContainerState<ExpanderModel>>, hook: PartsHook, cx: &mut App) -> AnyElement {
+    fn element(state: &Entity<ContainerState<ExpanderModel>>, hook: PartsHook, tuned: &ExpanderModel, cx: &mut App) -> AnyElement {
         let well = cx.theme().colors.secondary;
         ElasticExpander::new(state, TITLE, CONTENT)
-            .on_parts(hook)
+            .tuning(tuned.tuning).on_parts(hook)
             .child(div().size_full().rounded(px(8.)).bg(well))
             .into_any_element()
     }

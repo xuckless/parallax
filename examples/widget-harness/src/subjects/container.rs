@@ -2,7 +2,10 @@
 //! rules and scripts); everything else (the clock, journal, replay, released) is the same for all of them because
 //! they share one state type, `ContainerState<M>`.
 
+use std::cell::RefCell;
 use std::marker::PhantomData;
+
+use parallax::widgets::containers::kit::Row;
 
 use parallax::gpui::{AnyElement, App, AppContext as _, Entity, Pixels, Point, Window};
 use parallax::widgets::containers::kit::{
@@ -14,7 +17,7 @@ use crate::subject::{DynSubject, PartsHook, Path, Registered, Subject};
 /// A container widget on the harness.
 pub trait Spec: 'static {
     /// Its motion model.
-    type M: Motion;
+    type M: Motion + std::fmt::Debug;
     /// Picker name (notes folder: lower-cased).
     const NAME: &'static str;
     /// The widget's box, logical px.
@@ -24,9 +27,11 @@ pub trait Spec: 'static {
     /// The first live model.
     fn model(cx: &App) -> Self::M;
     /// The live element.
+    /// `tuned` is the harness's live tuning (the instance override).
     fn element(
         state: &Entity<ContainerState<Self::M>>,
         hook: PartsHook,
+        tuned: &Self::M,
         cx: &mut App,
     ) -> AnyElement;
     /// The parts of `m` at `origin`, device px.
@@ -41,11 +46,16 @@ pub trait Spec: 'static {
     }
     /// The first graphed part names (body, detail).
     const GRAPHED: (&'static str, &'static str) = ("", "");
+    /// The feel's live rows. Add a row to tune another number.
+    const ROWS: &'static [Row<Self::M>];
+    /// Copies `from`'s tuning onto `to`.
+    fn copy_tuning(from: &Self::M, to: &mut Self::M);
 }
 
 /// The adapter.
 pub struct Adapter<W: Spec> {
     state: Entity<ContainerState<W::M>>,
+    tuned: RefCell<W::M>,
     _w: PhantomData<W>,
 }
 
@@ -53,6 +63,7 @@ pub struct Adapter<W: Spec> {
 pub fn boxed<W: Spec>(cx: &mut App) -> Box<dyn DynSubject> {
     let model = W::model(cx);
     Registered::boxed(Adapter::<W> {
+        tuned: RefCell::new(model.clone()),
         state: cx.new(|cx| ContainerState::new(model, cx)),
         _w: PhantomData,
     })
@@ -110,7 +121,7 @@ impl<W: Spec> Subject for Adapter<W> {
         W::SCRIPTS
     }
     fn element(&self, hook: PartsHook, cx: &mut App) -> AnyElement {
-        W::element(&self.state, hook, cx)
+        W::element(&self.state, hook, &self.tuned.borrow(), cx)
     }
     fn live(&self, cx: &App) -> W::M {
         self.state.read(cx).model.clone()
@@ -165,6 +176,28 @@ impl<W: Spec> Subject for Adapter<W> {
     }
     fn graphed(&self) -> (&'static str, &'static str) {
         W::GRAPHED
+    }
+    fn tuning(&self) -> Vec<(&'static str, f32, f32)> {
+        let t = self.tuned.borrow();
+        W::ROWS
+            .iter()
+            .map(|(name, get, _, step)| (*name, get(&t), *step))
+            .collect()
+    }
+    fn tune(&self, row: usize, value: f32, cx: &mut App) {
+        if let Some((_, _, set, _)) = W::ROWS.get(row) {
+            set(&mut self.tuned.borrow_mut(), value);
+        }
+        let tuned = self.tuned.borrow();
+        self.state
+            .update(cx, |s, _| W::copy_tuning(&tuned, &mut s.model));
+    }
+    fn tuning_text(&self) -> String {
+        format!("{:?}", self.tuned.borrow())
+    }
+    fn retune(&self, mut m: W::M) -> W::M {
+        W::copy_tuning(&self.tuned.borrow(), &mut m);
+        m
     }
     fn toggle_disabled(&self, cx: &mut App) {
         self.state.update(cx, |s, cx| {

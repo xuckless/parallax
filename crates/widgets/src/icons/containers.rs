@@ -1,16 +1,7 @@
-//! The container widgets' icons as point lists in logical px, with the morph parameter as an argument: a chevron
-//! that rotates along its arc, and a spinner arc that straightens into a tick (arrow ↔ tick, spinner → tick: the
+//! The container widgets' own icon as a point list in logical px, with the morph parameter as an argument: a spinner arc that straightens into a tick (arrow ↔ tick, spinner → tick: the
 //! owner's morph-on-one-skeleton rule, every icon is the same polyline of points that move).
 
 use gpui::{Pixels, Point, point, px};
-
-/// The chevron's three points about (`cx`, `cy`), half-width `r`, rotated by `turn` (0 points down, 0.5 up, in
-/// turns): each end travels along an arc about the centre.
-pub fn chevron(cx: f32, cy: f32, r: f32, turn: f32) -> [Point<Pixels>; 3] {
-    let (s, c) = (turn * std::f32::consts::TAU).sin_cos();
-    [(-r, -r / 2.), (0., r / 2.), (r, -r / 2.)]
-        .map(|(x, y)| point(px(cx + x * c - y * s), px(cy + x * s + y * c)))
-}
 
 /// One skeleton of `N` points that is a spinner's arc at `t = 0` and a tick at `t = 1`: point `i` of the arc (a 270°
 /// sweep from `start` turns) moves to point `i` of the tick, so the spinner arc morphs into a tick. `r` is the

@@ -7,6 +7,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -27,11 +28,15 @@ impl Spec for VirtualList {
     const NAME: &'static str = "Virtual list";
     const SIZE: (f32, f32) = (320., 240.);
     const SCRIPTS: &'static [(&'static str, &'static str)] = &[("fling", "Drag and fling"), ("over-top", "Overscroll at the top"), ("wheel", "Wheel")];
+        const ROWS: &'static [Row<ScrollModel>] = super::scroll::Scroll::ROWS;
+    fn copy_tuning(from: &ScrollModel, to: &mut ScrollModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("thumb", "row-a");
     fn model(_cx: &App) -> ScrollModel {
         ScrollModel::new(metrics().scroll, 0.)
     }
-    fn element(state: &Entity<ContainerState<ScrollModel>>, hook: PartsHook, _cx: &mut App) -> AnyElement {
+    fn element(state: &Entity<ContainerState<ScrollModel>>, hook: PartsHook, tuned: &ScrollModel, _cx: &mut App) -> AnyElement {
         ElasticVirtualList::new(state, metrics(), |i, cx| {
             let c = cx.theme().colors;
             div()
@@ -45,7 +50,7 @@ impl Spec for VirtualList {
                 .child(SharedString::from(format!("Row {i}")))
                 .into_any_element()
         })
-        .on_parts(hook)
+        .tuning(tuned.tuning).on_parts(hook)
         .into_any_element()
     }
     fn parts(m: &ScrollModel, origin: Point<Pixels>, window: &Window, _cx: &App) -> Vec<Part> {

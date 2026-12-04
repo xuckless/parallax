@@ -6,6 +6,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -28,12 +29,24 @@ impl Spec for Swipe {
         ("past", "Past the end"),
         ("close", "Close from open"),
     ];
+        const ROWS: &'static [Row<SwipeModel>] = &[
+        ("settle k", |m| m.tuning.axis.settle.0, |m, v| m.tuning.axis.settle.0 = v, 20.),
+        ("settle c", |m| m.tuning.axis.settle.1, |m, v| m.tuning.axis.settle.1 = v, 1.),
+        ("exit k", |m| m.tuning.axis.exit.0, |m, v| m.tuning.axis.exit.0 = v, 20.),
+        ("exit c", |m| m.tuning.axis.exit.1, |m, v| m.tuning.axis.exit.1 = v, 1.),
+        ("fling drag", |m| m.tuning.axis.drag, |m, v| m.tuning.axis.drag = v, 0.1),
+        ("rubber band", |m| m.tuning.axis.band, |m, v| m.tuning.axis.band = v, 4.),
+        ("label k", |m| m.tuning.reveal.0, |m, v| m.tuning.reveal.0 = v, 20.),
+    ];
+    fn copy_tuning(from: &SwipeModel, to: &mut SwipeModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("row", "action-b");
     fn model(_cx: &App) -> SwipeModel {
         SwipeModel::new(SwipeMetrics::DESIGN, 2, 0.)
     }
-    fn element(state: &Entity<ContainerState<SwipeModel>>, hook: PartsHook, _cx: &mut App) -> AnyElement {
-        ElasticSwipe::new(state, TITLE, [SharedString::from("Pin"), SharedString::from("Delete")]).on_parts(hook).into_any_element()
+    fn element(state: &Entity<ContainerState<SwipeModel>>, hook: PartsHook, tuned: &SwipeModel, _cx: &mut App) -> AnyElement {
+        ElasticSwipe::new(state, TITLE, [SharedString::from("Pin"), SharedString::from("Delete")]).tuning(tuned.tuning).on_parts(hook).into_any_element()
     }
     fn parts(m: &SwipeModel, origin: Point<Pixels>, window: &Window, cx: &App) -> Vec<Part> {
         let metrics = cx.theme().parts.containers.swipe.metrics;

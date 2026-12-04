@@ -5,6 +5,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -27,13 +28,24 @@ impl Spec for Carousel {
         ("past-start", "Past the first page"),
         ("key", "Key to next"),
     ];
+        const ROWS: &'static [Row<CarouselModel>] = &[
+        ("settle k", |m| m.tuning.axis.settle.0, |m, v| m.tuning.axis.settle.0 = v, 20.),
+        ("settle c", |m| m.tuning.axis.settle.1, |m, v| m.tuning.axis.settle.1 = v, 1.),
+        ("exit k", |m| m.tuning.axis.exit.0, |m, v| m.tuning.axis.exit.0 = v, 20.),
+        ("exit c", |m| m.tuning.axis.exit.1, |m, v| m.tuning.axis.exit.1 = v, 1.),
+        ("fling drag", |m| m.tuning.axis.drag, |m, v| m.tuning.axis.drag = v, 0.1),
+        ("rubber band", |m| m.tuning.axis.band, |m, v| m.tuning.axis.band = v, 4.),
+    ];
+    fn copy_tuning(from: &CarouselModel, to: &mut CarouselModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("page-a", "marker");
     fn model(_cx: &App) -> CarouselModel {
         CarouselModel::new(CarouselMetrics::DESIGN, PAGES, 0.)
     }
-    fn element(state: &Entity<ContainerState<CarouselModel>>, hook: PartsHook, cx: &mut App) -> AnyElement {
+    fn element(state: &Entity<ContainerState<CarouselModel>>, hook: PartsHook, tuned: &CarouselModel, cx: &mut App) -> AnyElement {
         let col = cx.theme().colors;
-        let mut e = ElasticCarousel::new(state).on_parts(hook);
+        let mut e = ElasticCarousel::new(state).tuning(tuned.tuning).on_parts(hook);
         for fill in [col.primary, col.secondary, col.accent, col.muted] {
             e = e.child(div().size_full().rounded(px(16.)).bg(fill));
         }

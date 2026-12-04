@@ -109,7 +109,7 @@ pub struct ScrollTokens {
 
 /// The scroll view's geometry table.
 pub fn geometry(m: &ScrollMetrics, t: &ScrollTuning) -> Vec<Rule> {
-    vec![
+    let mut rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -227,7 +227,9 @@ pub fn geometry(m: &ScrollMetrics, t: &ScrollTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ];
+    rows.push(ring_rule(&m.base));
+    tolerate(rows)
 }
 
 /// The scroll view's own inputs.
@@ -541,6 +543,7 @@ impl RenderOnce for ElasticScroll {
         let model = state.read(cx).model.clone();
         let m = model.metrics;
         let c = cx.theme().colors;
+        let dis = state.read(cx).disabled;
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
         let hook = self.on_parts;
@@ -549,8 +552,8 @@ impl RenderOnce for ElasticScroll {
             .track_focus(&focus)
             .role(Role::ScrollView)
             .aria_label(self.label)
+            .aria_disabled(dis)
             .relative()
-            .overflow_hidden()
             .w(px(width))
             .h(px(m.view_h))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
@@ -563,31 +566,53 @@ impl RenderOnce for ElasticScroll {
             .child(
                 div()
                     .absolute()
-                    .left_0()
-                    .top(px(model.axis.pos.x.round()))
-                    .w(px(width))
-                    .h(px(m.content_h))
-                    .children(self.children),
-            )
-            .child(
-                div()
-                    .absolute()
                     .top_0()
                     .left_0()
                     .size_full()
-                    .child(canvas_surface(
-                        &state,
-                        hook,
-                        move |model, bounds, s, window, _| {
-                            let parts = scroll_parts(
-                                model,
-                                (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
-                                s,
-                            );
-                            paint_thumb(window, &parts, s, c.muted_foreground);
-                            parts
-                        },
-                    )),
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top(px(model.axis.pos.x.round()))
+                            .w(px(width))
+                            .h(px(m.content_h))
+                            .children(self.children),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full()
+                            .child(canvas_surface(
+                                &state,
+                                hook,
+                                move |model, bounds, s, window, _| {
+                                    let parts = scroll_parts(
+                                        model,
+                                        (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                                        s,
+                                    );
+                                    paint_thumb(
+                                        window,
+                                        &parts,
+                                        s,
+                                        if dis { c.muted } else { c.muted_foreground },
+                                    );
+                                    parts
+                                },
+                            )),
+                    ),
             )
+            .child(ring_overlay(
+                &state,
+                m.base,
+                "viewport",
+                0.,
+                move |model, b, s| {
+                    scroll_parts(model, (f32::from(b.origin.x), f32::from(b.origin.y)), s)
+                },
+            ))
     }
 }

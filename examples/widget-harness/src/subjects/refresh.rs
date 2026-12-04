@@ -5,6 +5,7 @@ use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _,
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
 
+use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};
 use crate::subject::{DynSubject, PartsHook, Path};
 
@@ -19,14 +20,27 @@ impl Spec for Refresh {
     const NAME: &'static str = "Refresh";
     const SIZE: (f32, f32) = (320., 240.);
     const SCRIPTS: &'static [(&'static str, &'static str)] = &[("pull", "Pull, refresh, done"), ("short", "Short pull, cancelled"), ("interrupt", "Re-pull while refreshing")];
+        const ROWS: &'static [Row<RefreshModel>] = &[
+        ("settle k", |m| m.tuning.axis.settle.0, |m, v| m.tuning.axis.settle.0 = v, 20.),
+        ("settle c", |m| m.tuning.axis.settle.1, |m, v| m.tuning.axis.settle.1 = v, 1.),
+        ("exit k", |m| m.tuning.axis.exit.0, |m, v| m.tuning.axis.exit.0 = v, 20.),
+        ("exit c", |m| m.tuning.axis.exit.1, |m, v| m.tuning.axis.exit.1 = v, 1.),
+        ("fling drag", |m| m.tuning.axis.drag, |m, v| m.tuning.axis.drag = v, 0.1),
+        ("rubber band", |m| m.tuning.axis.band, |m, v| m.tuning.axis.band = v, 4.),
+        ("tick k", |m| m.tuning.tick.0, |m, v| m.tuning.tick.0 = v, 20.),
+        ("tick c", |m| m.tuning.tick.1, |m, v| m.tuning.tick.1 = v, 1.),
+    ];
+    fn copy_tuning(from: &RefreshModel, to: &mut RefreshModel) {
+        to.tuning = from.tuning;
+    }
     const GRAPHED: (&'static str, &'static str) = ("indicator", "content");
     fn model(_cx: &App) -> RefreshModel {
         RefreshModel::new(RefreshMetrics::DESIGN, 0.)
     }
-    fn element(state: &Entity<ContainerState<RefreshModel>>, hook: PartsHook, cx: &mut App) -> AnyElement {
+    fn element(state: &Entity<ContainerState<RefreshModel>>, hook: PartsHook, tuned: &RefreshModel, cx: &mut App) -> AnyElement {
         let c = cx.theme().colors;
         ElasticRefresh::new(state)
-            .on_parts(hook)
+            .tuning(tuned.tuning).on_parts(hook)
             .child(div().size_full().rounded(px(16.)).bg(c.surface))
             .into_any_element()
     }
