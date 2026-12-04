@@ -20,6 +20,7 @@ macro_rules! subjects {
 
 // The registry: one line per widget.
 mod feedback;
+pub mod overlay_kind;
 
 subjects! {
     slider,
@@ -62,6 +63,15 @@ subjects! {
     button_group,
     split_button,
     spin_button,
+    popover,
+    menu,
+    dialog,
+    tabs,
+    tab_bar,
+    app_bar,
+    bottom_app_bar,
+    navigation_drawer,
+    floating_toolbar,
 }
 
 /// The adapter every container widget's subject shares.

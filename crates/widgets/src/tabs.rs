@@ -501,3 +501,6 @@ impl RenderOnce for Tabs {
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// The generic (neutral) version: the owner's overlay motion, every number a derived field.
+pub mod elastic;
