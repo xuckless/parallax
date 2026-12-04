@@ -357,15 +357,12 @@ fn actions(_: &Catalogue, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
         .gap(px(16.))
         .children(ACTIONS.map(|row| wrap().children(row.map(button))))
         .child(wrap().children(MORE.map(button)))
-        // Hugs its segments, as the reference's row.
         .child(
-            wrap().child(
-                SegmentedControl::new("m3-segmented")
-                    .accessibility_id("m3-segmented")
-                    .accessibility_label("Range")
-                    .selected(Some(0))
-                    .segments(["Day", "Week", "Month"].map(SegmentItem::new)),
-            ),
+            SegmentedControl::new("m3-segmented")
+                .accessibility_id("m3-segmented")
+                .accessibility_label("Range")
+                .selected(Some(0))
+                .segments(["Day", "Week", "Month"].map(SegmentItem::new)),
         )
         .child(wrap().children(CHIPS.map(button)))
         .into_any_element()
