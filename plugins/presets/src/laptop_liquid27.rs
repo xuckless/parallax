@@ -1,11 +1,10 @@
-// Values ported from macosui/macos_ui (Flutter, macOS) @ dec19cf6960721f80165ead6c9c19594030b292f: lib/src/theme/
-// typography.dart (type ramp), macos_colors.dart (colours, focus ring), buttons/push_button.dart (radii, paddings,
-// sizes), buttons/switch.dart (track and knob sizes, 300 ms toggle), buttons/checkbox.dart (14 px, radius 3.5),
-// indicators/slider.dart (track 4, thumb 20), indicators/progress_indicators.dart (bar 4.5), dialogs/
-// macos_alert_dialog.dart (width 260, radius 12), theme/tooltip_theme.dart (1 s wait), fields/text_field.dart
-// (radius 7). Copyright (c) 2021 Reuben Turner. MIT, see third_party/macos-ui/LICENSE. Fixed colours also read
-// parallax-platform's system colour role table (react-native-macos's NSColor names, already ported there). The glass
-// row is the owner's glass shader (private) @ 8bba8d9, `SYSTEMS`' macOS row.
+// Sizes, colours, corners and motion are measured from macOS 27.3's own controls (a reference app: its window
+// sampled per pixel in sRGB, pressed states under a held click, the switch tracked at 60 fps;
+// docs/presets-laptop-liquid27.md); only numbers are taken, no asset. What was not measured is ported from
+// macosui/macos_ui (Flutter, macOS) @ dec19cf6960721f80165ead6c9c19594030b292f: lib/src/theme/macos_colors.dart
+// (focus ring), dialogs/macos_alert_dialog.dart (width 260), theme/tooltip_theme.dart (1 s wait). Copyright (c) 2021
+// Reuben Turner. MIT, see third_party/macos-ui/LICENSE. Fixed colours also read parallax-platform's system colour
+// role table (react-native-macos's NSColor names, already ported there).
 //
 // Dropped: the Flutter widget code, wallpaper tinting, window utils, the icon set, rating and relevance indicators.
 
@@ -14,15 +13,17 @@
 use std::time::Duration;
 
 use crate::colour::rgba;
-use parallax::gpui::{BackdropMaterial, CornerShape, FontWeight, Hsla, Styled, px};
-use parallax::motion::{Curves, Timing};
+use parallax::gpui::{
+    BackdropMaterial, BoxShadow, CornerShape, FontWeight, Hsla, Styled, point, px,
+};
+use parallax::motion::{Curves, Spring, Timing};
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::text_field::TextFieldPart;
 use parallax::widgets::{
     Appearance, ArrowTokens, ButtonPart, ButtonVariant, ColorTokens, ControlMetrics, DialogPart,
     FeedbackTokens, FieldPart, ListPart, Material, MaterialTokens, MenuPart, PopoverPart,
     Presentation, ProgressPart, RingTokens, ScrollbarPart, SegmentedPart, SelectPart, ShadowTokens,
-    SizeTokens, SpinnerLook, State, TextTokens, Theme, TogglePart, TooltipPart,
+    SizeTokens, SliderPart, SpinnerLook, State, TextTokens, Theme, TogglePart, TooltipPart,
 };
 
 /// The system UI font: GPUI's name for the OS's own UI font (the system font on Apple targets, the closest the
@@ -60,44 +61,45 @@ struct Palette {
     thumb: u32,
 }
 
-/// The light and dark palettes. Where the OS's own colour fails WCAG AA for its text (the accent as a button fill,
-/// red, secondary text) the value is the nearest one that passes, named in docs/presets-laptop-liquid27.md; the live
-/// accent is the app's (`SystemColors::accent`). To add a role: a field here, a line in [`colors`].
+/// The light and dark palettes, measured from macOS 27.3's own controls (AppKit and SwiftUI, a window shot in each
+/// appearance, read back in sRGB) and its `NSColor` roles. Translucent roles are the OS's own alphas, so they sit
+/// right on any window colour. The live accent is the app's (`SystemColors::accent`). To add a role: a field here,
+/// a line in [`colors`].
 const PALETTES: [(Appearance, Palette); 2] = [
     (
         Appearance::Light,
         Palette {
-            // roles.rs MACOS: windowBackgroundColor, labelColor (0.85 black).
-            background: 0xecececff,
+            // windowBackgroundColor (white since macOS 26), labelColor (0.85 black).
+            background: 0xffffffff,
             foreground: 0x000000d9,
             // controlBackgroundColor.
             surface: 0xffffffff,
-            // controlAccentColor, darkened to pass AA under white text; hover and press: measure.
-            primary: 0x0a60ffff,
-            primary_hover: 0x0858e6ff,
-            primary_active: 0x0750ccff,
-            // A push button's white bezel; hover and press: measure.
-            secondary: 0xffffffff,
-            secondary_hover: 0xf4f4f4ff,
-            secondary_active: 0xe4e4e4ff,
-            // macos_ui sliderBackgroundColor (0.1 black); its text is secondaryLabelColor at 0.65, for AA.
+            // controlAccentColor: a prominent button's fill, as drawn; the OS has no hover, and darkens a press.
+            primary: 0x007affff,
+            primary_hover: 0x007affff,
+            primary_active: 0x036ee6ff,
+            // A push button's fill: black at 7.5 % (#ECECEC on white), at 16.5 % pressed (#D5D5D5).
+            secondary: 0x00000013,
+            secondary_hover: 0x00000013,
+            secondary_active: 0x0000002a,
+            // An unchecked box, a slider's track: black at 10 % (#E6E6E6); its text is secondaryLabelColor (0.5).
             muted: 0x0000001a,
-            muted_foreground: 0x000000a6,
-            // quaternaryLabelColor: what a ghost button's hover and a row light up.
-            accent: 0x0000001a,
-            // systemRedColor's accessible variant.
-            danger: 0xd70015ff,
+            muted_foreground: 0x00000080,
+            // What a ghost button's hover and a row light up: measure.
+            accent: 0x0000000d,
+            // systemRedColor, as a prominent destructive button draws it.
+            danger: 0xff383cff,
             danger_foreground: 0xffffffff,
-            danger_hover: 0xbf0013ff,
-            danger_active: 0xa60011ff,
-            // roles.rs separatorColor.
+            danger_hover: 0xff383cff,
+            danger_active: 0xe63236ff,
+            // separatorColor.
             border: 0x0000001a,
-            // measure: a text field's outline.
-            input: 0x00000040,
-            // keyboardFocusIndicatorColor's 0.25, at the parity row's 0.5.
-            ring: 0x0a60ff80,
+            // A switch's off track (#E0E0E0 to #E4E4E4).
+            input: 0x0000001c,
+            // keyboardFocusIndicatorColor.
+            ring: 0x0067f480,
             overlay: 0x00000050,
-            // macos_ui controlColor selected (179, 215, 255).
+            // selectedTextBackgroundColor.
             selection: 0xb3d7ffff,
             shadow: 0x00000040,
             glass_tint: 0xf7f7faff,
@@ -107,35 +109,38 @@ const PALETTES: [(Appearance, Palette); 2] = [
     (
         Appearance::Dark,
         Palette {
-            // roles.rs MACOS: windowBackgroundColor, labelColor (0.85 white).
-            background: 0x323232ff,
+            // windowBackgroundColor, labelColor (0.85 white).
+            background: 0x1e1e1eff,
             foreground: 0xffffffd9,
-            // measure: a raised surface over controlBackgroundColor's 0x1e1e1e.
+            // measure: a raised surface (a menu's solid fallback).
             surface: 0x2b2b2dff,
-            // Darker than the live accent for AA under white text; hover and press go darker still.
-            primary: 0x0a68ffff,
-            primary_hover: 0x0a60ebff,
-            primary_active: 0x0a58d4ff,
-            // macos_ui controlColor dark (white at 0.25), at 0.2 for AA.
-            secondary: 0xffffff33,
-            secondary_hover: 0xffffff40,
-            secondary_active: 0xffffff4d,
+            primary: 0x007affff,
+            primary_hover: 0x007affff,
+            // A press lightens in dark (#2D87FF).
+            primary_active: 0x2d87ffff,
+            // A push button's fill: white at 7.5 % (#2F3030 on the window).
+            secondary: 0xffffff13,
+            secondary_hover: 0xffffff13,
+            secondary_active: 0xffffff2a,
+            // An unchecked box, a slider's track: white at 10 % (#343536); secondaryLabelColor (0.55).
             muted: 0xffffff1a,
-            muted_foreground: 0xffffffb3,
-            accent: 0xffffff1a,
-            danger: 0xffb0a8ff,
-            danger_foreground: 0x1a0000ff,
-            danger_hover: 0xffc2bcff,
-            danger_active: 0xffd3cfff,
-            border: 0xffffff1a,
-            input: 0xffffff40,
+            muted_foreground: 0xffffff8c,
+            accent: 0xffffff0d,
+            danger: 0xff4245ff,
+            danger_foreground: 0xffffffff,
+            danger_hover: 0xff4245ff,
+            danger_active: 0xff6165ff,
+            // separatorColor (0.12 white).
+            border: 0xffffff1f,
+            // A switch's off track (#313233).
+            input: 0xffffff16,
             ring: 0x1aa9ff80,
             overlay: 0x00000080,
-            // macos_ui controlColor selected (63, 99, 139).
             selection: 0x3f638bff,
             shadow: 0x00000080,
             glass_tint: 0x292930ff,
-            thumb: 0x98989dff,
+            // The OS keeps knobs white in dark.
+            thumb: 0xffffffff,
         },
     ),
 ];
@@ -212,46 +217,60 @@ fn materials(p: &Palette, c: &ColorTokens) -> MaterialTokens {
     // needs G14: the slider knob and segmented thumb as glass lenses (macOS 26+); solid thumbs until then.
     m.control = Material::Solid(rgba(p.thumb));
     // Glass behaviours (docs/widgets-glass.md): the source's merge (`inputs` stage, `glass.merge = 9`; measure:
-    // macOS 26's own), glow from the press point (G13), menus and popovers growing from their trigger (G15).
+    // the OS's own), menus and popovers growing from their trigger (G15). No glow (G13): a pressed glass button on
+    // macOS 27 changes shade evenly, with no light spreading from the pointer (measured: a held press, captured).
     m.glass.merge = px(9.);
-    m.glass.glow = true;
+    m.glass.glow = false;
     m.glass.morph = true;
     m
 }
 
-/// Control rows in `ControlSize` order. Heights are measure (AppKit's small, regular and large push buttons);
-/// padding is macos_ui's `_kSmallButtonPadding` 7, `_kRegularButtonPadding` 8 and `_kLargeButtonPadding` 8.
+/// Control rows in `ControlSize` order: AppKit's small, regular and large push buttons as macOS 27.3 lays them out
+/// (heights 20, 24, 28; the padding is the button's width less its title's, halved).
 const CONTROLS: [(f32, f32, f32, f32); 3] = [
     // (height, padding_x, gap, icon)
-    (20., 7., 4., 12.),
-    (22., 8., 4., 14.),
-    (28., 8., 6., 16.),
+    (20., 9., 4., 12.),
+    (24., 11., 4., 14.),
+    (28., 14., 6., 16.),
 ];
 
 /// Toggle rows in `ControlSize` order: (indicator, mark, mark stroke, switch w, switch h, switch inset, slider
-/// track, slider thumb). Switch: macos_ui's small 32 × 18 (knob 16), regular 38 × 22 (knob 20), large falls back
-/// to regular; checkbox 14 (macos_ui `size`); slider track 4 and thumb 20.
+/// track, slider thumb height). Measured on macOS 27.3: a 54 × 22 switch whose 31 × 20 knob ([`KNOB`]) sits 2 from
+/// the ends, a 16 check box and radio, a 6 slider track under a 20 × 16 knob ([`SLIDER_KNOB_WIDTH`]).
+/// needs: a knob size per control size (the OS's small switch is 44 × 20 with a 25 knob, its large 64 × 27 with a
+/// 37 knob); until then every size draws the regular switch.
 const TOGGLES: [[f32; 8]; 3] = [
-    [12., 6., 1.5, 32., 18., 1., 4., 16.],
-    [14., 8., 1.5, 38., 22., 1., 4., 20.],
-    [16., 9., 2., 38., 22., 1., 4., 20.],
+    [14., 8., 1.75, 54., 22., 2., 6., 16.],
+    [16., 9., 2., 54., 22., 2., 6., 16.],
+    [16., 9., 2., 54., 22., 2., 6., 16.],
 ];
 
-/// macos_ui's `kDefaultRoundedBorderDecoration` radius, a text field's.
-const FIELD_RADIUS: f32 = 7.;
+/// The switch's knob: a capsule, the same on and off (the OS does not stretch it under the pointer).
+const KNOB: (f32, f32) = (31., 20.);
+/// A slider knob's width; its height is the toggle row's.
+const SLIDER_KNOB_WIDTH: f32 = 20.;
+/// A regular control's corner (push button, field, pop-up button, segmented control), continuous.
+const CONTROL_RADIUS: f32 = 6.;
 
-/// The type ramp: macos_ui's `MacosTypography` (headline 13 bold, body 13, callout 12, subheadline 11, footnote and
-/// caption 10, title2 17, large title 26). Control labels are one line high.
+/// A menu's corner; its highlighted row sits 5 inside it, so its corner is 7 (concentric), and is 24 high.
+const MENU_RADIUS: f32 = 12.;
+
+/// A text field's corner.
+const FIELD_RADIUS: f32 = CONTROL_RADIUS;
+
+/// The type ramp: `NSFont.preferredFont(forTextStyle:)` on macOS 27.3 (large title 26 / 32, headline 13 semibold,
+/// body 13 / 16, subheadline 11 / 14, caption 10 / 13). Control labels are one line high; every push button size
+/// but small has a 13 label.
 const TYPE_RAMP: [(f32, FontWeight, f32); 9] = [
-    (26., FontWeight::NORMAL, 1.2),  // display
-    (13., FontWeight::BOLD, 1.25),   // title
-    (13., FontWeight::NORMAL, 1.25), // body
-    (11., FontWeight::NORMAL, 1.25), // body_small
-    (15., FontWeight::NORMAL, 1.),   // label_large
-    (13., FontWeight::NORMAL, 1.),   // label
-    (11., FontWeight::NORMAL, 1.),   // label_small
-    (10., FontWeight::NORMAL, 1.2),  // caption
-    (10., FontWeight::NORMAL, 1.),   // caption_small
+    (26., FontWeight::NORMAL, 32. / 26.),   // display
+    (13., FontWeight::SEMIBOLD, 16. / 13.), // title
+    (13., FontWeight::NORMAL, 16. / 13.),   // body
+    (11., FontWeight::NORMAL, 14. / 11.),   // body_small
+    (13., FontWeight::NORMAL, 1.),          // label_large
+    (13., FontWeight::NORMAL, 1.),          // label
+    (11., FontWeight::NORMAL, 1.),          // label_small
+    (10., FontWeight::NORMAL, 1.3),         // caption
+    (10., FontWeight::NORMAL, 1.),          // caption_small
 ];
 
 fn sizes(min_touch_target: parallax::gpui::Pixels) -> SizeTokens {
@@ -285,10 +304,12 @@ fn sizes(min_touch_target: parallax::gpui::Pixels) -> SizeTokens {
     s.overlay_padding = px(5.);
     // macos_ui's alert dialog: 260 wide.
     s.dialogs.width = px(260.);
-    // measure: a unified toolbar's height; titles are centred; segmented controls 22-24 high.
+    // measure: a unified toolbar's height; titles are centred. A segmented control is 24 high and its selected
+    // segment fills it edge to edge.
     s.nav.app_bar_height = px(52.);
     s.nav.center_title = true;
     s.nav.segmented_height = px(24.);
+    s.nav.segmented_inset = px(0.);
     s.nav.tab_height = px(28.);
     s.nav.icon_size = px(16.);
     s
@@ -307,15 +328,16 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     t.colors = c;
     t.text = TextTokens::with_ramp(FONT, &FONT_FALLBACKS, TYPE_RAMP);
     t.size = sizes(behaviour.min_touch_target);
-    t.radius.sm = px(3.5);
-    t.radius.md = px(5.);
-    // measure: menus and popovers (macOS 26's are larger than the 10 of earlier releases).
-    t.radius.lg = px(10.);
+    // A check box's corner, then a regular control's.
+    t.radius.sm = px(5.);
+    t.radius.md = px(CONTROL_RADIUS);
+    // A menu's corner (measured); a popover's and a card's follow it.
+    t.radius.lg = px(MENU_RADIUS);
     t.shadow = ShadowTokens::elevations(c.shadow);
     t.material = materials(p, &c);
     t.feedback = FeedbackTokens::neutral(appearance, &c);
-    // macos_ui: a bar 4.5 high; the spinner turns spokes (12 on the OS: needs a spoke count) once a second.
-    t.feedback.progress.height = px(4.5);
+    // A bar is 8 high (measured); the spinner turns spokes (12 on the OS: needs a spoke count) once a second.
+    t.feedback.progress.height = px(8.);
     t.feedback.spinner.look = SpinnerLook::Spokes;
     t.feedback.spinner.size = px(16.);
     // List rows: AppKit's table row 24 (a source list's 28 is the sidebar's: measure), small paddings.
@@ -331,8 +353,11 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     t.lists.scrollbar_inset = px(2.);
     t.lists.scrollbar_min_thumb = px(24.);
     t.lists.scrollbar_idle = Duration::from_secs(1);
-    // Motion: macos_ui's 300 ms toggle and 1 s tooltip wait; menus fade.
-    t.motion.toggle = Timing::new(Duration::from_millis(300), Curves::EASE_OUT).into();
+    // Motion, from a 60 fps recording of the OS's own controls: a switch's knob is half way in 98 ms, 90 % there in
+    // 195 ms and overshoots by about 2.7 % (a spring: response 0.4 s, damping 0.75); a segmented control's selection
+    // jumps. macos_ui's 1 s tooltip wait; menus fade.
+    t.motion.toggle = Spring::from_response(Duration::from_millis(400), 0.75).into();
+    t.motion.indicator = Timing::new(Duration::from_millis(1), Curves::LINEAR).into();
     t.motion.tooltip_show_delay = Duration::from_secs(1);
     // The focus ring: 3 px outside the border, animated in (parity G21).
     t.parts.ring = {
@@ -348,7 +373,11 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
         arrow.size = px(10.);
         arrow
     };
-    t.styles = styles(&c);
+    let knob = Some(parallax::gpui::size(px(KNOB.0), px(KNOB.1)));
+    t.parts.switch_thumb.off = knob;
+    t.parts.switch_thumb.on = knob;
+    t.parts.track.thumb_width = Some(px(SLIDER_KNOB_WIDTH));
+    t.styles = styles(appearance, &c);
     t
 }
 
@@ -357,34 +386,125 @@ fn round<S: Styled>(s: S, radius: f32) -> S {
     s.rounded(px(radius)).corner_shape(CornerShape::Continuous)
 }
 
-/// The theme sheet: radii, borders, the menu highlight and the field stepper over the widgets' own looks. To restyle a
-/// widget: a row on its sheet.
-fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
+/// A knob's shadow: a soft drop under a white capsule (measured: about 3 px of blur, 12 % black at its darkest).
+fn knob_shadow() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: rgba(0x0000002e),
+        offset: point(px(0.), px(1.)),
+        blur_radius: px(3.),
+        spread_radius: px(0.),
+        inset: false,
+    }]
+}
+
+/// The theme sheet: the OS's fills, corners and knobs over the widgets' own looks, one row per part and state. Every
+/// value is measured from macOS 27.3's controls unless its comment says otherwise. To restyle a widget: a row on its
+/// sheet.
+fn styles(a: Appearance, c: &ColorTokens) -> parallax::widgets::ThemeStyles {
     let mut s = parallax::widgets::ThemeStyles::default();
     let c = *c;
-    s.button = s
-        .button
-        .all(|s| s.part(ButtonPart::Surface, |s| round(s, 5.)));
-    s.button = s.button.variant(ButtonVariant::Secondary, |s| {
+    let dark = a == Appearance::Dark;
+    let (white, none) = (rgba(0xffffffff), rgba(0x00000000));
+    // The widgets outline a fill in its own colour; over a translucent fill that doubles the edge, so it goes.
+    // Button titles are medium weight; the other controls' labels stay regular.
+    s.button = s.button.all(|s| {
         s.part(ButtonPart::Surface, |s| {
-            s.border_1().border_color(c.border).shadow_sm()
+            round(s, CONTROL_RADIUS)
+                .border_color(none)
+                .font_weight(FontWeight::MEDIUM)
         })
     });
+    // A prominent button disabled: its fill at 65 %, its label fading with it.
+    for variant in [ButtonVariant::Primary, ButtonVariant::Danger] {
+        let fill = variant.colors(&c).rest;
+        s.button = s.button.variant(variant, |s| {
+            s.part_state(ButtonPart::Surface, State::Disabled, |s| {
+                s.bg(fill.opacity(0.65)).text_color(white.opacity(0.6))
+            })
+        });
+    }
+    // A push button disabled: black (white in dark) at 4 % under a tertiary label.
+    s.button = s.button.variant(ButtonVariant::Secondary, |s| {
+        s.part_state(ButtonPart::Surface, State::Disabled, |s| {
+            s.bg(c.foreground.opacity(0.04))
+                .text_color(c.foreground.opacity(0.3))
+        })
+    });
+    // The glass button (`.buttonStyle(.glass)`): a near-white (dark: lifted grey) glass with a hairline rim.
+    let (glass_fill, rim) = match dark {
+        false => (rgba(0xf9f9f9ff), rgba(0x00000014)),
+        true => (rgba(0x3b3c3eff), rgba(0xffffff26)),
+    };
+    s.button = s.button.variant(ButtonVariant::Outline, |s| {
+        s.part(ButtonPart::Surface, |s| {
+            s.bg(none)
+                .backdrop(
+                    BackdropMaterial::glass()
+                        .bezel(0.)
+                        .depth(0.)
+                        .frost(12.)
+                        .milk(0.9)
+                        .tint(glass_fill)
+                        .fallback(glass_fill),
+                )
+                .border_1()
+                .border_color(rim)
+                .shadow_sm()
+        })
+    });
+    // A borderless button's label is the secondary label colour.
+    s.button = s.button.variant(ButtonVariant::Ghost, |s| {
+        s.part(ButtonPart::Surface, |s| s.text_color(c.muted_foreground))
+    });
+    // A field: white (dark: 25 % black) inside a hairline, 1 px outside the control's 24.
+    let (field_fill, field_line) = match dark {
+        false => (rgba(0xffffffff), rgba(0x00000014)),
+        true => (rgba(0x00000040), rgba(0xffffff0d)),
+    };
     s.text_field = s.text_field.part(TextFieldPart::Field, |s| {
         round(s, FIELD_RADIUS)
             .border_1()
-            .border_color(c.input)
-            .bg(c.surface)
+            .border_color(field_line)
+            .bg(field_fill)
     });
-    s.checkbox = s.checkbox.part(TogglePart::Indicator, |s| round(s, 3.5));
-    s.radio = s.radio.part(TogglePart::Indicator, |s| s.rounded_full());
-    s.switch = s.switch.part(TogglePart::Indicator, |s| s.rounded_full());
+    // A box off is a borderless grey fill; on, the accent; disabled, the widget's own grey mark alone.
+    let on = |s: parallax::widgets::StateStyle| s.bg(c.primary).border_color(c.primary);
+    s.checkbox = s
+        .checkbox
+        .part(TogglePart::Indicator, |s| {
+            round(s, 5.).bg(c.muted).border_color(none)
+        })
+        .part_state(TogglePart::Indicator, State::Checked, on)
+        .part_state(TogglePart::Indicator, State::Mixed, on)
+        .part_state(TogglePart::Indicator, State::Disabled, |s| {
+            s.bg(c.muted).border_color(none)
+        });
+    // A radio on is the accent with a 5 px white dot.
+    s.radio = s
+        .radio
+        .part(TogglePart::Indicator, |s| {
+            s.rounded_full().bg(c.muted).border_color(none)
+        })
+        .part_state(TogglePart::Indicator, State::Checked, on)
+        .part(TogglePart::Mark, |s| s.size(px(5.)).bg(white))
+        .part_state(TogglePart::Indicator, State::Disabled, |s| s.opacity(0.5));
+    // The switch: the accent on, a white capsule knob with a soft shadow; disabled, the whole control at 65 %.
+    s.switch = s
+        .switch
+        .part(TogglePart::Indicator, |s| s.rounded_full())
+        .part_state(TogglePart::Indicator, State::Disabled, |s| s.opacity(0.65))
+        .part_state(TogglePart::Indicator, State::Checked, |s| s.bg(c.primary))
+        .part(TogglePart::Thumb, |s| s.bg(white).shadow(knob_shadow()));
+    // The slider's knob: a white capsule, no outline.
+    s.slider = s.slider.part(SliderPart::Thumb, |s| {
+        s.bg(white).border_0().shadow(knob_shadow())
+    });
     s.menu = s
         .menu
         .part(MenuPart::Surface, |s| {
-            round(s, 10.).border_1().border_color(c.border)
+            round(s, MENU_RADIUS).border_1().border_color(c.border)
         })
-        .part(MenuPart::Item, |s| round(s, 5.).h(px(22.)))
+        .part(MenuPart::Item, |s| round(s, MENU_RADIUS - 5.).h(px(24.)))
         .part_state(MenuPart::Item, State::Hovered, |s| s.bg(c.primary))
         .part_state(MenuPart::ItemLabel, State::Hovered, |s| {
             s.text_color(c.primary_foreground)
@@ -395,7 +515,7 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
     s.popover = s
         .popover
         .part(PopoverPart::Surface, |s| {
-            round(s, 10.).border_1().border_color(c.border)
+            round(s, MENU_RADIUS).border_1().border_color(c.border)
         })
         .part(PopoverPart::Arrow, |s| s.bg(c.surface));
     s.tooltip = s.tooltip.part(TooltipPart::Surface, |s| {
@@ -406,11 +526,12 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
             .border_1()
             .border_color(c.border)
     });
+    // A pop-up button is a push button: the same grey fill, no outline.
     s.select = s.select.part(SelectPart::Trigger, |s| {
-        round(s, 5.).border_1().border_color(c.border)
+        round(s, CONTROL_RADIUS).bg(c.secondary).border_color(none)
     });
     s.combobox = s.combobox.part(SelectPart::Trigger, |s| {
-        round(s, 5.).border_1().border_color(c.border)
+        round(s, CONTROL_RADIUS).bg(c.secondary).border_color(none)
     });
     s.date_field = s.date_field.part(FieldPart::Stepper, |s| {
         // The stepper beside the date segments (parity G22); 13 wide: measure.
@@ -426,10 +547,19 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
             .border_color(c.border)
     });
     s.scrollbar = s.scrollbar.part(ScrollbarPart::Thumb, |s| s.rounded_full());
+    // A segmented control: the push button's grey track; the selected segment is the accent under a white label.
     s.segmented = s
         .segmented
-        .part(SegmentedPart::Track, |s| round(s, 6.))
-        .part(SegmentedPart::Thumb, |s| round(s, 5.));
+        .part(SegmentedPart::Track, |s| {
+            round(s, CONTROL_RADIUS).bg(c.secondary)
+        })
+        .part(SegmentedPart::Thumb, |s| {
+            round(s, CONTROL_RADIUS).bg(c.primary).shadow(Vec::new())
+        })
+        .part(SegmentedPart::Label, |s| s.text_color(c.foreground))
+        .part_state(SegmentedPart::Label, State::Selected, |s| {
+            s.text_color(white)
+        });
     // A selected row is the accent, rounded (AppKit's source list).
     s.list = s.list.all(|s| {
         s.part(ListPart::Row, |s| round(s, 5.))
@@ -439,7 +569,11 @@ fn styles(c: &ColorTokens) -> parallax::widgets::ThemeStyles {
         // macos_ui's alert: radius 12.
         s.part(DialogPart::Surface, |s| round(s, 12.))
     });
-    s.progress = s.progress.part(ProgressPart::Track, |s| s.rounded_full());
+    // The bar's track: black at 6 % (white at 8 % in dark).
+    let bar_track = c.foreground.opacity(if dark { 0.08 } else { 0.06 });
+    s.progress = s
+        .progress
+        .part(ProgressPart::Track, |s| s.rounded_full().bg(bar_track));
     s
 }
 
@@ -461,58 +595,95 @@ mod tests {
         theme(appearance, &behaviour)
     }
 
-    /// WCAG AA: 4.5 for text on its surface, filled controls' labels included. (name, text, fill) per appearance.
-    /// The OS's own hairlines and the translucent focus ring are not text and stay the OS's.
+    /// WCAG contrast, (name, text, fill, least) per appearance: 4.5 (AA) for text on the look's surfaces; 3 for the
+    /// OS's own pairings, which are the OS's colours as measured and sit between 3 and 4.5 (white on the accent and
+    /// on red, the secondary label, red text). The OS's hairlines and the translucent focus ring are not text.
     #[test]
-    fn text_on_surfaces_meets_aa_in_both_appearances() {
+    fn text_on_surfaces_meets_its_contrast_in_both_appearances() {
         for appearance in [Appearance::Light, Appearance::Dark] {
             let t = built(appearance);
             let c = t.colors;
             let rows = [
-                ("foreground on background", c.foreground, c.background),
-                ("foreground on surface", c.surface_foreground, c.surface),
-                ("primary label on primary", c.primary_foreground, c.primary),
+                ("foreground on background", c.foreground, c.background, 4.5),
+                (
+                    "foreground on surface",
+                    c.surface_foreground,
+                    c.surface,
+                    4.5,
+                ),
+                (
+                    "primary label on primary",
+                    c.primary_foreground,
+                    c.primary,
+                    3.,
+                ),
                 (
                     "primary label on hover",
                     c.primary_foreground,
                     c.primary_hover,
+                    3.,
                 ),
                 (
                     "primary label on press",
                     c.primary_foreground,
                     c.primary_active,
+                    3.,
                 ),
-                ("secondary label", c.secondary_foreground, c.secondary),
-                ("danger label on danger", c.danger_foreground, c.danger),
-                ("muted text on background", c.muted_foreground, c.background),
-                ("muted text on muted", c.muted_foreground, c.muted),
-                ("muted text on surface", c.muted_foreground, c.surface),
-                ("danger text on background", c.danger, c.background),
-                ("foreground on selection", c.foreground, c.selection),
-                ("foreground on bar", c.foreground, t.material.bar.fill()),
-                ("foreground on menu", c.foreground, t.material.menu.fill()),
+                ("secondary label", c.secondary_foreground, c.secondary, 4.5),
+                ("danger label on danger", c.danger_foreground, c.danger, 3.),
+                (
+                    "muted text on background",
+                    c.muted_foreground,
+                    c.background,
+                    3.,
+                ),
+                ("muted text on muted", c.muted_foreground, c.muted, 3.),
+                ("muted text on surface", c.muted_foreground, c.surface, 3.),
+                ("danger text on background", c.danger, c.background, 3.),
+                ("foreground on selection", c.foreground, c.selection, 4.5),
+                (
+                    "foreground on bar",
+                    c.foreground,
+                    t.material.bar.fill(),
+                    4.5,
+                ),
+                (
+                    "foreground on menu",
+                    c.foreground,
+                    t.material.menu.fill(),
+                    4.5,
+                ),
                 (
                     "foreground on popover",
                     c.foreground,
                     t.material.popover.fill(),
+                    4.5,
                 ),
-                ("foreground on sheet", c.foreground, t.material.sheet.fill()),
+                (
+                    "foreground on sheet",
+                    c.foreground,
+                    t.material.sheet.fill(),
+                    4.5,
+                ),
             ];
-            for (name, text, fill) in rows {
+            for (name, text, fill, least) in rows {
                 let ratio = page_contrast(text, fill, c.background);
-                assert!(ratio >= 4.5, "{appearance:?} {name}: {ratio:.2}");
+                assert!(
+                    ratio >= least,
+                    "{appearance:?} {name}: {ratio:.2} < {least}"
+                );
             }
         }
     }
 
-    /// Light and dark differ where they should: colours, materials' fallbacks and shadows; sizes, radii and the
-    /// type ramp are the same.
+    /// Light and dark differ where they should: colours, materials' fallbacks and shadows; sizes, radii, the type
+    /// ramp and the knobs (white in both, as the OS's) are the same.
     #[test]
     fn light_and_dark_differ_in_colour_only() {
         let (light, dark) = (built(Appearance::Light), built(Appearance::Dark));
         assert_ne!(light.colors, dark.colors);
         assert_ne!(light.material.menu.fill(), dark.material.menu.fill());
-        assert_ne!(light.material.control.fill(), dark.material.control.fill());
+        assert_eq!(light.material.control.fill(), dark.material.control.fill());
         assert_eq!(light.size, dark.size);
         assert_eq!(light.radius, dark.radius);
         assert_eq!(light.text, dark.text);
@@ -526,7 +697,7 @@ mod tests {
         let heights = t.size.controls.map(|m| m.height);
         assert_eq!(
             heights,
-            [px(20.), px(22.), px(28.)],
+            [px(20.), px(24.), px(28.)],
             "small, regular, large"
         );
         let rows = [
