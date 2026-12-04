@@ -1,0 +1,247 @@
+//! Tokens for the shared parts a look can add to the everyday widgets (parity rows G1, G4–G9, G21–G28 in the Phase 10
+//! plan): ink, press morph, switch thumb, check draw-in, track gap, floating label, menu origin, focus ring offset,
+//! popover arrow, nested thumb, selection pill, scrollbar arrows. Every default is today's look (the part absent), so
+//! the neutral theme does not change. To add a part: a token field here (default off), a `<Widget>Part` variant, and
+//! the one place the widget reads it (docs/widgets-parts.md).
+
+use std::time::Duration;
+
+use gpui::{Hsla, Pixels, px};
+
+/// All the part tokens; `Theme::parts`.
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct PartTokens {
+    /// G1: ink and state layer.
+    pub ink: InkTokens,
+    /// G4: radius while pressed.
+    pub press_morph: PressMorph,
+    /// G5: switch thumb sizes and icon slot.
+    pub switch_thumb: SwitchThumb,
+    /// G6: check mark draw-in.
+    pub check: CheckDraw,
+    /// G7 and G25: slider and progress track details.
+    pub track: TrackTokens,
+    /// G8: text field label and notch.
+    pub field: FieldTokens,
+    /// G9: how menus open.
+    pub menu_open: MenuOpen,
+    /// G21: focus ring.
+    pub ring: RingTokens,
+    /// G23: popover arrow.
+    pub arrow: ArrowTokens,
+    /// G27: selection pill in rows.
+    pub pill: PillTokens,
+    /// G28: scrollbar arrows.
+    pub scrollbar_arrows: ScrollbarArrows,
+}
+
+/// How a press shows on a part (G1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InkKind {
+    /// No ink: the part's own pressed style only.
+    #[default]
+    None,
+    /// Flutter's `InkRipple`: a circle growing from the press point, clipped to the part's shape.
+    Ripple,
+}
+
+/// Flutter's `InkRipple` timing and size values (`ink_ripple.dart`): fade in, radius growth, fade out, and the start
+/// and end of the radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct InkRipple {
+    /// How long the ripple takes to reach full opacity.
+    pub fade_in: Duration,
+    /// How long the radius takes to grow.
+    pub radius: Duration,
+    /// How long it takes to fade after release.
+    pub fade_out: Duration,
+    /// The radius starts at `target * start_fraction`.
+    pub start_fraction: f32,
+    /// The radius ends at `target + end_extra`.
+    pub end_extra: Pixels,
+    /// The ripple's own opacity (Flutter's splash colour alpha, 0.12 on Material).
+    pub opacity: f32,
+}
+
+impl InkRipple {
+    /// Flutter stable: `_fadeInDuration` 75 ms, `_radiusDuration` 225 ms, `_fadeOutDuration` 375 ms, radius
+    /// `target * 0.30` → `target + 5`.
+    pub const FLUTTER: InkRipple = InkRipple {
+        fade_in: Duration::from_millis(75),
+        radius: Duration::from_millis(225),
+        fade_out: Duration::from_millis(375),
+        start_fraction: 0.30,
+        end_extra: px(5.),
+        opacity: 0.12,
+    };
+}
+
+impl Default for InkRipple {
+    fn default() -> Self {
+        Self::FLUTTER
+    }
+}
+
+/// Overlay opacities of a part's state layer (G1): the colour is the ink colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct StateLayer {
+    /// Diameter while hovered (or, in a state layer, its opacity).
+    pub hover: f32,
+    /// State layer opacity while focused.
+    pub focus: f32,
+    /// State layer opacity while pressed.
+    pub press: f32,
+}
+
+/// G1: the ink a pressed part shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct InkTokens {
+    /// Which ink the part shows.
+    pub kind: InkKind,
+    /// The ripple timing and size.
+    pub ripple: InkRipple,
+    /// Overlay opacities by state.
+    pub state_layer: StateLayer,
+    /// The ink colour; `None` is the part's text colour.
+    pub color: Option<Hsla>,
+}
+
+/// G4: the corner radius a pressed button takes, animated with `ButtonMotion::press`. `None`: no morph.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct PressMorph {
+    /// The pressed corner radius.
+    pub radius: Option<Pixels>,
+}
+
+/// G5: a switch thumb's diameter per state (`None`: the toggle metrics' thumb) and whether it has an icon slot.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct SwitchThumb {
+    /// Diameter when off.
+    pub off: Option<Pixels>,
+    /// Diameter when on.
+    pub on: Option<Pixels>,
+    /// Diameter while pressed.
+    pub pressed: Option<Pixels>,
+    /// Diameter while hovered (or, in a state layer, its opacity).
+    pub hover: Option<Pixels>,
+    /// Shows `TogglePart::ThumbIcon` in the thumb.
+    pub icon: bool,
+}
+
+/// G6: whether a check mark draws in along its path (`ToggleMotion::check`) instead of appearing at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CheckDraw {
+    /// Draws the mark in with `ToggleMotion::check`.
+    pub draw_in: bool,
+}
+
+/// G7 and G25: slider and progress track details.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct TrackTokens {
+    /// Gap between the handle and the track on both sides.
+    pub gap: Pixels,
+    /// Diameter of the stop indicators at the track's ends (`SliderPart::Stop`, `ProgressPart::Stop`); zero: none.
+    pub stop_size: Pixels,
+    /// Shows `SliderPart::ValueLabel` above the thumb while it is pressed.
+    pub value_label: bool,
+    /// Thickness of the range / indicator when thicker than the track; `None`: the track's.
+    pub indicator_thickness: Option<Pixels>,
+    /// Diameter of the inner dot of a nested thumb (`SliderPart::InnerThumb`); `None`: no inner thumb.
+    pub inner_thumb: Option<Pixels>,
+}
+
+/// Where a text field's label sits (G8).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LabelPlacement {
+    /// Today: no label part.
+    #[default]
+    None,
+    /// The label sits in the field and floats up when it is focused or filled (`TextFieldPart::FloatingLabel`).
+    Floating,
+}
+
+/// G8: the text field's floating label, and the notch the outline leaves for it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FieldTokens {
+    /// Where the label sits.
+    pub label: LabelPlacement,
+    /// The outline breaks behind a floated label (`TextFieldPart::Notch`).
+    pub notch: bool,
+}
+
+/// G9: where a menu grows from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MenuOrigin {
+    /// Today: it fades in place.
+    #[default]
+    None,
+    /// It scales from `start_scale` about the anchor's near corner.
+    Anchor,
+}
+
+/// G9.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct MenuOpen {
+    /// Where the menu grows from.
+    pub origin: MenuOrigin,
+    /// The scale the menu opens from.
+    pub start_scale: f32,
+}
+
+impl Default for MenuOpen {
+    fn default() -> Self {
+        Self {
+            origin: MenuOrigin::None,
+            start_scale: 1.,
+        }
+    }
+}
+
+/// G21: the focus ring drawn outside the border, `offset` away from it. `width: None`: today's border-colour ring.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct RingTokens {
+    /// Ring width; `None` keeps today's border-colour ring.
+    pub width: Option<Pixels>,
+    /// Distance of the ring from the border.
+    pub offset: Pixels,
+    /// Fades the ring in with the widget's focus-ring transition.
+    pub animate: bool,
+}
+
+/// G23: the tail on a popover's surface, pointing at the anchor; zero size: none.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct ArrowTokens {
+    /// Size; zero is none.
+    pub size: Pixels,
+}
+
+/// G27: a pill behind the selected row of a list, menu or select list (`*Part::SelectionPill`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PillTokens {
+    /// Whether the pill shows.
+    pub enabled: bool,
+}
+
+/// G28: arrows at the ends of a scrollbar, shown on hover; zero size: none.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct ScrollbarArrows {
+    /// Size; zero is none.
+    pub size: Pixels,
+}

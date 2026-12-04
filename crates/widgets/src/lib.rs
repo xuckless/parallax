@@ -21,6 +21,7 @@ pub mod popup;
 pub mod positioner;
 pub mod root;
 pub mod state_style;
+pub mod stroke;
 pub mod styled;
 pub mod text_field;
 pub mod theme;
@@ -36,6 +37,7 @@ pub mod popover;
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
 pub mod checkbox;
 mod part_style;
+pub mod part_tokens;
 mod pointer;
 pub mod radio;
 pub mod slider;
@@ -130,6 +132,11 @@ pub use list::{
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
 };
+pub use part_tokens::{
+    ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
+    MenuOrigin, PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer,
+    SwitchThumb, TrackTokens,
+};
 pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition, available_size, max_size};
@@ -156,6 +163,7 @@ pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, Sli
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
 pub(crate) use state_style::Customize;
 pub use state_style::{State, StateStyle, StyleSheet};
+pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;

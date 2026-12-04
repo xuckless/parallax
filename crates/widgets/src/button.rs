@@ -192,6 +192,8 @@ pub enum ButtonPart {
     Label,
     /// The box around the element given with [`Button::icon`], `theme.size.control(size).icon_size` square.
     Icon,
+    /// G1: the ink layer (ripple and state layer) over the surface, clipped to its shape.
+    Ink,
 }
 
 /// The transitions a button runs; defaults from `theme.motion`. Change them with [`Button::motion`].
