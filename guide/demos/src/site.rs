@@ -1,5 +1,5 @@
 //! The homepage's islands (docs/site.md): demos the site shows that no guide page has. `hello` runs the homepage's
-//! "Write it once" sample; `tests::homepage_sample_matches` fails when site/web/index.html shows other code.
+//! "Write it once" sample (crate::hello).
 
 use parallax::prelude::*;
 
@@ -7,11 +7,7 @@ use crate::host::Demo;
 
 /// Site demo id → demo. Add a row per homepage island (its height is set in site/web/index.html).
 pub const SITE_DEMOS: &[(&str, Demo)] = &[
-    ("hello", |window, cx| {
-        window
-            .use_keyed_state("hello", cx, |_, _| Hello { taps: 0 })
-            .into_any_element()
-    }),
+    ("hello", crate::hello::island),
     ("settings_card", |w, cx| {
         settings_card(w, cx).into_any_element()
     }),
@@ -20,39 +16,6 @@ pub const SITE_DEMOS: &[(&str, Demo)] = &[
     ("home_widgets", home_widgets),
 ];
 
-// The homepage sample: start
-#[rustfmt::skip]
-struct Hello {
-    taps: u32,
-}
-
-#[rustfmt::skip]
-impl Render for Hello {
-    fn render(
-        &mut self,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .items_center()
-            .justify_center()
-            .child(format!("Hello, World! ({})", self.taps))
-            .child(
-                Button::new("hello")
-                    .variant(ButtonVariant::Primary)
-                    .child("Say hello")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.taps += 1;
-                        cx.notify();
-                    })),
-            )
-    }
-}
-// The homepage sample: end
 
 /// "Every platform": one small settings card the platform cards re-skin (a switch, a slider, a segmented control
 /// and a button), the same widgets in every look.
@@ -275,31 +238,3 @@ fn home_widgets(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-#[cfg(test)]
-mod tests {
-    /// The homepage's "Write it once" block shows exactly the code the `hello` island runs, from `struct Hello` to
-    /// the end of its `impl Render` (the `#[rustfmt::skip]` lines aside).
-    #[test]
-    fn homepage_sample_matches() {
-        let source = include_str!("site.rs");
-        let (_, rest) = source
-            .split_once("// The homepage sample: start\n")
-            .expect("start marker");
-        let (sample, _) = rest
-            .split_once("// The homepage sample: end")
-            .expect("end marker");
-        let sample: String = sample
-            .lines()
-            .filter(|line| *line != "#[rustfmt::skip]")
-            .map(|line| format!("{line}\n"))
-            .collect();
-        let page = include_str!("../../../site/web/index.html")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">");
-        assert!(
-            page.contains(sample.trim_end()),
-            "site/web/index.html's sample differs from guide/demos/src/site.rs:\n{sample}"
-        );
-    }
-}

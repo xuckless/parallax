@@ -7,6 +7,10 @@
 
 use parallax::prelude::*;
 
+/// The homepage's "Write it once" sample, shown on the page character for character (so rustfmt keeps off it).
+#[rustfmt::skip]
+pub mod hello;
+
 /// The docs site's live-demo host: the id → demo table and the web bundle's `mount` (docs/docs-site.md).
 pub mod host;
 
