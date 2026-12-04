@@ -109,6 +109,7 @@ impl Theme {
 
     /// Makes `self` the app's theme and redraws every window.
     pub fn set(self, cx: &mut App) {
+        cx.set_global(self.parts.icons.clone());
         cx.set_global(self);
         cx.refresh_windows();
     }

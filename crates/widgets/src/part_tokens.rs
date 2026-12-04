@@ -42,6 +42,8 @@ pub struct PartTokens {
     pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
     /// The elastic button's sizes and feel (every number a field, derived by default).
     pub elastic_button: crate::button::elastic::ElasticButtonTokens,
+    /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
+    pub icons: parallax_icons::IconTheme,
 }
 
 /// How a press shows on a part (G1).
