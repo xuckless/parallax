@@ -1,11 +1,23 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, and from 0.6.0 the plugin `parallax-presets`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, and from 0.6.1 the plugin `parallax-3d`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
+
+## [0.6.1] - 2026-12-04
+
+A patch on the 0.6 line, additions and fixes only (`scripts/semver-check.sh` against 0.6.0: no break): Apple, GNOME
+and Android looks measured against the OS, new widgets, and the first release of the plugin `parallax-3d`.
+
+Fork `parallax-gpui*` revision 5, unchanged from 0.6.0.
+
+Fresh install, headless, outside the repo (Linux): `cargo install cargo-parallax --version 0.6.1`, then
+[new-app.md](docs/new-app.md)'s app on `parallax = "0.6.1"`, a `cargo parallax new --plugin` crate and a crate using
+`parallax-3d` each build for the host and pass `cargo check --target wasm32-unknown-unknown`; no lock file has a path
+dependency.
 
 ### Added
 
