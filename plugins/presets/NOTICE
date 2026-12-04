@@ -27,3 +27,8 @@ from the owner's glass shader (private) @ 8bba8d9. System colours come from para
 Doors11 (src/doors11*): values from microsoft/microsoft-ui-xaml, Copyright (c) Microsoft Corporation, MIT (LICENSE-WINUI),
 and bdlukaa/fluent_ui, Copyright 2020 Bruno D'Luka, BSD-3-Clause (LICENSE-FLUENT-UI). Ledgers: third_party/winui/PORTED.md,
 third_party/fluent_ui/PORTED.md. microsoft/fluentui-react-native and microsoft/fluentui were read as reference only.
+
+Donux reads colour values, opacity levels and class names from libadwaita's published documentation
+(https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/) as facts. libadwaita is LGPL-2.1+; none of its code or
+stylesheet is used (third_party/libadwaita/PORTED.md). The default font it names, Adwaita Sans (SIL OFL 1.1, GNOME), is
+named in the type ramp, not shipped.

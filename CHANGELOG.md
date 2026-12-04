@@ -9,6 +9,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
+### Fixed
+
+- Fork patch 0159: an `aria_active_descendant` claim is honored only when the focused node is the claimant's nearest
+  focusable ancestor (a nested focusable element owns its own claims).
+
 ### Added
 - `parallax-presets`: the Doors11 look (Windows 11): `doors11::theme_dynamic`, `on_mica`, `elevation_border`, `text_field_sides`; see [presets-doors11.md](docs/presets-doors11.md).
 
@@ -25,6 +30,9 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   DXGI's peak over SDR white. `WgpuSurfaceConfig` gains `dynamic_range`; test support:
   `WgpuHeadlessRenderer::new_with_range` and `render_scene_to_rgba_f32`. wgpu's fills now scale by
   `brightness^(1/2.2)` like Metal's and Direct3D's (patch 0160 scaled the encoded colour by `brightness`).
+- `Look::Donux` (docs/presets-donux.md): GNOME's look as solid theme data: libadwaita's published colours (light, dark, high contrast), the
+  nine accents (`Look::theme_dynamic` takes the portal's), Adwaita Sans with fallbacks, radii, sheets and ease-out-cubic motion. Values
+  without a public source are `// measure:` constants.
 - `Look::Matter` (docs/presets-matter.md): Android's newest look, Material 3 Expressive, as theme data: an HCT colour scheme from a seed
   (the OS accent through `Look::theme_dynamic`, else the baseline seed), Compose's type ramp, sizes, shapes, parts and motion scheme.
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and

@@ -1,0 +1,258 @@
+use super::*;
+use parallax::gpui::{StyleRefinement, hsla};
+use parallax::platform::behaviour::current_behaviour;
+use parallax::widgets::text_field::TextFieldPart;
+use parallax::widgets::{
+    AppBarPart, ButtonPart, ButtonVariant, CardPart, DialogPart, ListPart, ListStyle, MenuPart,
+    PopoverPart, Presentation, ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart,
+    TabsPart, ToastPart, TogglePart, TooltipPart,
+};
+
+/// WCAG contrast of `fg` (any alpha) over the opaque `bg`.
+fn ratio(fg: Hsla, bg: Hsla) -> f32 {
+    let lum = |c: Hsla| {
+        let c = Rgba::from(c);
+        let lin = |v: f32| match v <= 0.03928 {
+            true => v / 12.92,
+            false => ((v + 0.055) / 1.055).powf(2.4),
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    };
+    let (a, b) = (lum(over(fg, bg)), lum(bg));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn themes(contrast: Contrast) -> [(&'static str, Theme); 2] {
+    let row = current_behaviour().expect("the host target has a behaviour row");
+    [
+        ("light", build(Appearance::Light, &row, None, contrast)),
+        ("dark", build(Appearance::Dark, &row, None, contrast)),
+    ]
+}
+
+fn solid(m: Material) -> Hsla {
+    match m {
+        Material::Solid(c) => c,
+        // A backdrop reads as transparent, which the opaque-surface rows reject.
+        _ => hsla(0., 0., 0., 0.),
+    }
+}
+
+#[test]
+fn text_meets_wcag_aa_on_its_surface_in_both_appearances() {
+    for contrast in [Contrast::Standard, Contrast::More] {
+        for (name, t) in themes(contrast) {
+            let c = t.colors;
+            // `--dim-opacity` 55% gives 3.2 in light: the stylesheet's own dim text is large-text grade until
+            // high contrast (90%).
+            let dim_min = if contrast == Contrast::More { 4.5 } else { 3. };
+            // (pair, minimum): body text 4.5, UI parts and large text 3. White on the stylesheet's blue accent
+            // (#3584e4) is 3.77: below AA for body text, so text on an accent fill is held to the large-text 3.
+            let rows = [
+                ("foreground on background", c.foreground, c.background, 4.5),
+                ("text on surface", c.surface_foreground, c.surface, 4.5),
+                ("text on primary", c.primary_foreground, c.primary, 3.),
+                (
+                    "text on primary, hovered",
+                    c.primary_foreground,
+                    c.primary_hover,
+                    3.,
+                ),
+                (
+                    "text on secondary",
+                    c.secondary_foreground,
+                    c.secondary,
+                    4.5,
+                ),
+                (
+                    "text on secondary, pressed",
+                    c.secondary_foreground,
+                    c.secondary_active,
+                    4.5,
+                ),
+                ("muted text on muted", c.muted_foreground, c.muted, dim_min),
+                ("text on accent", c.accent_foreground, c.accent, 4.5),
+                ("text on danger", c.danger_foreground, c.danger, 4.5),
+                ("focus ring on background", c.ring, c.background, 3.),
+            ];
+            for (row, fg, bg, min) in rows {
+                let got = ratio(fg, bg);
+                assert!(got >= min, "{name} {contrast:?}: {row}: {got}");
+            }
+        }
+    }
+}
+
+#[test]
+fn text_on_the_solid_surfaces_meets_aa_and_only_the_scrim_is_translucent() {
+    let white = hsla(0., 0., 1., 1.);
+    for (name, t) in themes(Contrast::Standard) {
+        let (m, fg) = (t.material, t.colors.foreground);
+        // (role, text on it): tooltips and toasts take white text from their sheet rows.
+        let rows = [
+            ("dialog", m.surface, fg),
+            ("sheet", m.sheet, fg),
+            ("bar", m.bar, fg),
+            ("menu", m.menu, fg),
+            ("popover", m.popover, fg),
+            ("sidebar", m.sidebar, fg),
+            ("tooltip", m.tooltip, white),
+            ("toast", m.toast, white),
+        ];
+        for (role, material, text) in rows {
+            let bg = solid(material);
+            assert_eq!(bg.a, 1., "{name} {role}: solid");
+            assert!(ratio(text, bg) >= 4.5, "{name} {role}: {}", ratio(text, bg));
+        }
+        assert!(solid(m.scrim).a < 1., "{name}: scrim");
+    }
+}
+
+#[test]
+fn high_contrast_darkens_borders_and_raises_dim_text() {
+    let [(_, standard), _] = themes(Contrast::Standard);
+    let [(_, high), _] = themes(Contrast::More);
+    assert!(ratio(high.colors.border, high.colors.background) > 3.);
+    assert!(
+        ratio(high.colors.muted_foreground, high.colors.muted)
+            > ratio(standard.colors.muted_foreground, standard.colors.muted)
+    );
+}
+
+#[test]
+fn light_and_dark_differ_where_they_should() {
+    let [(_, light), (_, dark)] = themes(Contrast::Standard);
+    let rows = [
+        (
+            "background",
+            light.colors.background,
+            dark.colors.background,
+        ),
+        (
+            "foreground",
+            light.colors.foreground,
+            dark.colors.foreground,
+        ),
+        ("surface", light.colors.surface, dark.colors.surface),
+        ("danger", light.colors.danger, dark.colors.danger),
+        ("ring", light.colors.ring, dark.colors.ring),
+    ];
+    for (name, l, d) in rows {
+        assert_ne!(l, d, "{name}");
+    }
+    assert!(light.colors.background.l > dark.colors.background.l);
+    // The accent background does not change with the appearance.
+    assert_eq!(light.colors.primary, dark.colors.primary);
+}
+
+#[test]
+fn the_accent_is_a_stylesheet_row_or_passes_through() {
+    let row = current_behaviour().expect("the host target has a behaviour row");
+    let off_table = hsla(0.1, 0.5, 0.4, 1.);
+    let off_text = hsla(0., 0., 0., 1.);
+    let purple: Hsla = rgb(0x9141ac).into();
+    let white: Hsla = rgb(0xffffff).into();
+    // (name, portal accent, appearance, expected background, expected ring): a table row takes the stylesheet's
+    // standalone colour for the appearance; an accent off the table is its own ring.
+    let rows = [
+        (
+            "none",
+            None,
+            Appearance::Light,
+            rgb(0x3584e4).into(),
+            rgb(0x0461be).into(),
+        ),
+        (
+            "purple dark",
+            Some((purple, white)),
+            Appearance::Dark,
+            purple,
+            rgb(0xfba7ff).into(),
+        ),
+        (
+            "purple light",
+            Some((purple, white)),
+            Appearance::Light,
+            purple,
+            rgb(0x8939a4).into(),
+        ),
+        (
+            "off table",
+            Some((off_table, off_text)),
+            Appearance::Dark,
+            off_table,
+            off_table,
+        ),
+    ];
+    for (name, portal, appearance, bg, ring) in rows {
+        let t = build(appearance, &row, portal, Contrast::Standard);
+        assert_eq!(t.colors.primary, bg, "{name}: background");
+        assert_eq!(t.colors.ring, ring, "{name}: ring");
+    }
+}
+
+#[test]
+fn every_widget_has_a_sheet_row() {
+    let [(_, t), _] = themes(Contrast::Standard);
+    let blank = format!("{:?}", StyleRefinement::default());
+    let s = &t.styles;
+    let rows = [
+        (
+            "button",
+            s.button
+                .of(ButtonVariant::Primary)
+                .resolve(ButtonPart::Surface, &[]),
+        ),
+        (
+            "button outline",
+            s.button
+                .of(ButtonVariant::Outline)
+                .resolve(ButtonPart::Surface, &[]),
+        ),
+        ("switch", s.switch.resolve(TogglePart::Indicator, &[])),
+        ("checkbox", s.checkbox.resolve(TogglePart::Indicator, &[])),
+        ("radio", s.radio.resolve(TogglePart::Indicator, &[])),
+        ("slider", s.slider.resolve(SliderPart::Thumb, &[])),
+        ("progress", s.progress.resolve(ProgressPart::Track, &[])),
+        (
+            "text field",
+            s.text_field.resolve(TextFieldPart::Field, &[]),
+        ),
+        ("menu", s.menu.resolve(MenuPart::Surface, &[])),
+        ("popover", s.popover.resolve(PopoverPart::Surface, &[])),
+        ("select", s.select.resolve(SelectPart::Surface, &[])),
+        ("combobox", s.combobox.resolve(SelectPart::Surface, &[])),
+        (
+            "dialog",
+            s.dialog
+                .of(Presentation::Center)
+                .resolve(DialogPart::Surface, &[]),
+        ),
+        ("card", s.card.resolve(CardPart::Root, &[])),
+        (
+            "boxed list",
+            s.list
+                .of(ListStyle::InsetGrouped)
+                .resolve(ListPart::Section, &[]),
+        ),
+        ("tooltip", s.tooltip.resolve(TooltipPart::Surface, &[])),
+        ("toast", s.toast.resolve(ToastPart::Surface, &[])),
+        ("tabs", s.tabs.resolve(TabsPart::Tab, &[])),
+        ("segmented", s.segmented.resolve(SegmentedPart::Thumb, &[])),
+        ("scrollbar", s.scrollbar.resolve(ScrollbarPart::Thumb, &[])),
+        ("app bar", s.app_bar.resolve(AppBarPart::Bar, &[])),
+    ];
+    for (name, style) in rows {
+        assert_ne!(format!("{style:?}"), blank, "{name}");
+    }
+}
+
+#[test]
+fn the_look_sets_its_parts_and_sizes() {
+    let [(_, t), _] = themes(Contrast::Standard);
+    assert_eq!(t.parts.ink.kind, parallax::widgets::InkKind::None);
+    assert!(t.parts.ring.animate);
+    assert_eq!(t.size.control(ControlSize::Medium).height, px(34.));
+    assert_eq!(t.size.nav.app_bar_height, px(47.));
+    assert_eq!(t.text.font_family.as_deref(), Some("Adwaita Sans"));
+}
