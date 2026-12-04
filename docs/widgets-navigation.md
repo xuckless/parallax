@@ -49,6 +49,7 @@ the new tab's last focused element or first control; focus on the tab bar stays 
 | Widget | Parts | States | Motion |
 |---|---|---|---|
 | `AppBar` | `Root`, `Bar`, `Leading`, `BackButton`, `Title`, `Actions`, `LargeTitle` | `ScrolledUnder` | `tint`, `title` (`theme.motion.bar`) |
+| `BottomAppBar` ([bottom_app_bar.rs](../crates/widgets/src/bottom_app_bar.rs)): icon actions from the start, `fab` at the end, a toolbar node, the bottom safe area | `Root`, `Actions`, `Fab` | — | — |
 | `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `indicator` (`theme.motion.indicator`): the pill grows from its centre |
 
 Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and rail, 64 × 32 pill, 16 px badge);
@@ -66,6 +67,7 @@ Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and
 | Bottom bar with badges, re-tap pops to root | `CupertinoTabScaffold` | `UITabBarController` | bottom tabs | present |
 | Re-tap at the root scrolls to top | — | iOS | `useScrollToTop` | deferred: needs the page's scroll handle |
 | Navigation rail | `NavigationRail` | Material rail | drawer | present (`rail(true)`); extended rail deferred |
+| Bottom app bar (actions, FAB at the end) | `BottomAppBar` | `BottomAppBar` | — | present (no notch) |
 | Hide on scroll | `hideOnScroll` (M3) | `hidesBarsOnSwipe` | — | present |
 
 ## Tests

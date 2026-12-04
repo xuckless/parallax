@@ -14,6 +14,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and
   `ButtonVariant::Chip` (assist, filter, input and suggestion chips; `selected` fills it), each a colour row every
   look gets and styles in its sheet.
+- `parallax-widgets`: `BottomAppBar` (Compose's and Flutter's): icon actions from the start, a floating action button
+  at the end, the bottom safe area, a toolbar node; `theme.styles.bottom_app_bar`.
 - `parallax-widgets`: `LevelBar` (GtkLevelBar): a value as one fill or discrete blocks, coloured by the offset
   topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
 - `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite

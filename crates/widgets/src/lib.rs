@@ -67,6 +67,7 @@ mod select_root;
 mod animate;
 pub mod badge;
 pub mod banner;
+pub mod bottom_app_bar;
 pub mod level_bar;
 pub mod progress;
 mod reveal;
@@ -114,6 +115,7 @@ pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
 pub use banner::{Banner, BannerMotion, BannerPart};
+pub use bottom_app_bar::{BottomAppBar, BottomAppBarPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
