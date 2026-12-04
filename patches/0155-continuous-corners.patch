@@ -1,0 +1,1367 @@
+Continuous corners: `CornerShape::Continuous`, drawn by quads, shadows, backdrop materials and material shaders.
+
+What: a second `CornerShape`, `Continuous` (iOS's continuous corner, SwiftUI's `.continuous`). Each corner is a
+quarter of the superellipse |x|^4 + |y|^4 = a^4, the exponent of the squircle profile in the owner's glass shader
+(private) @ 8bba8d9, reaching a = 1.528665 times the radius along each edge (where UIKit's continuous rounded
+rectangle starts to turn, PaintCode's published measurement), at most half the shorter side. Its curvature falls to
+zero where it meets an edge, so there is no seam. Its distance is first order (the implicit function over its
+gradient's length): two square roots, a few multiplies and a division more than a circular corner, only in the corner
+squares, behind one branch on the quad's uniform shape. Measured GPU time per 1080p frame is unchanged within noise.
+
+Drawn in all three shader languages (WGSL for wgpu, MSL for Metal, HLSL for Direct3D 11):
+- Quads: fill and border (`corner_extent`, `corner_sdf`, `quarter_superellipse_sdf` beside `quad_sdf_impl`); an
+  uneven border's inner edge is the superellipse with the inner radii, as the circular corner's is an ellipse. A
+  dashed border spaces its corner dashes as a circular arc of the corner's extent.
+- Shadows: sharp ones and inset ones' element through `quad_sdf`; blurred ones through Raph Levien's approximation
+  with the extent as the radius and the exponent starting at 4, giving way to the circular one's as the blur grows.
+- Backdrop materials: the rounded box (`sdg_box` / `backdrop_sdg_box` / `glass_box`) and its normal, q^3.
+- Material shaders: the stage picks the distance by `MaterialUniforms.viewport.w` (the shape, until now unused); the
+  prelude adds `sd_continuous_rect(p, half_size, radius)` beside `sd_rounded_rect`, so prelude 1 stays prelude 1.
+The shape travels where patch 0150 put it: the high half of `Quad`'s border-style word (shaders now mask the border
+style), the low half of `Shadow`'s last word, the high half of `PaintBackdrop`'s tier word. Metal's header is
+generated from gpui-pre-apple's vendored copy of scene.rs, so that copy's `Quad.border_style` becomes the `u32` word
+and its `Shadow` gets the field.
+
+`Window::paint_drop_shadows` and `paint_inset_shadows` take the element's `corner_shape` (after `corner_radii`, as
+`paint_backdrop` does), which `Style::paint` passes.
+
+Tests: golden rows `continuous-glass`, `continuous-quad` (an even and an uneven border) and `continuous-shadow`
+(blurred, sharp and inset) in `gpui::material_goldens`, drawn by wgpu and matched by Metal (mean ΔE 0.19-0.22);
+`the_uniforms_carry_the_corner_shape`; `backdrop_frame_times` gains continuous panes and 40 quads with shadows per
+shape.
+
+Why a patch: the shaders and `Window`'s shadow painting are GPUI's own. New shader code is in new functions; the
+hooks into upstream functions are a line or two each.
+
+Needs patches 0150 to 0154. Upstream: not filed (patch rule 14). Docs: docs/corner-shapes.md.
+
+diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
+index d05f9e0..50128e4 100644
+--- a/gpui-pre-apple/src/material.metal
++++ b/gpui-pre-apple/src/material.metal
+@@ -86,12 +86,16 @@ vertex BackdropFragmentInput backdrop_material_vertex(
+   return BackdropFragmentInput{to_device_position_impl(clipped.position, viewport_size), backdrop_id};
+ }
+ 
+-// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra.
+-float3 backdrop_sdg_box(float2 p, float2 b, float radius) {
+-  float r = min(radius, min(b.x, b.y));
++// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra. A continuous corner
++// (patch 0155, `corner_sdf` in shaders.metal) faces along its superellipse's gradient, q^3.
++float3 backdrop_sdg_box(float2 p, float2 b, float radius, uint corner_shape) {
++  float r = min(corner_extent(radius, corner_shape, b), min(b.x, b.y));
+   float2 w = abs(p) - (b - r), s = float2(p.x < 0. ? -1. : 1., p.y < 0. ? -1. : 1.);
+   float g = max(w.x, w.y);
+   float2 q = max(w, 0.);
++  if (g > 0. && corner_shape == CORNER_SHAPE_CONTINUOUS && r > 0.) {
++    return float3(quarter_superellipse_sdf(q, float2(r)), s * normalize(q * q * q));
++  }
+   float l = length(q);
+   if (g > 0.) return float3(l - r, s * q / l);
+   return float3(g - r, s * (w.x > w.y ? float2(1., 0.) : float2(0., 1.)));
+@@ -163,7 +167,8 @@ fragment float4 backdrop_material_fragment(
+   float2 p = input.position.xy;
+   float2 half_size = float2(backdrop.bounds.size.width, backdrop.bounds.size.height) * .5;
+   float2 local = p - float2(backdrop.bounds.origin.x, backdrop.bounds.origin.y) - half_size;
+-  float3 dg = backdrop_sdg_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii));
++  float3 dg = backdrop_sdg_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii),
++                              backdrop.corner_shape);
+   float d = dg.x;
+   float2 g = dg.yz;
+   float cov = clamp(.5 - d, 0., 1.);
+diff --git a/gpui-pre-apple/src/shaders.metal b/gpui-pre-apple/src/shaders.metal
+index 0575768..0eadc9a 100644
+--- a/gpui-pre-apple/src/shaders.metal
++++ b/gpui-pre-apple/src/shaders.metal
+@@ -37,8 +37,15 @@ float dash_alpha(float t, float period, float length, float dash_velocity,
+ float quarter_ellipse_sdf(float2 point, float2 radii);
+ float pick_corner_radius(float2 center_to_point, Corners_ScaledPixels corner_radii);
+ float quad_sdf(float2 point, Bounds_ScaledPixels bounds,
+-               Corners_ScaledPixels corner_radii);
++               Corners_ScaledPixels corner_radii, uint corner_shape);
+ float quad_sdf_impl(float2 center_to_point, float corner_radius);
++// `CornerShape` as a number, and how far a continuous corner reaches per unit of radius (patch 0155).
++constant uint CORNER_SHAPE_CIRCULAR = 0;
++constant uint CORNER_SHAPE_CONTINUOUS = 1;
++constant float CONTINUOUS_CORNER_EXTENT = 1.528665;
++float corner_extent(float radius, uint corner_shape, float2 half_size);
++float quarter_superellipse_sdf(float2 point, float2 radii);
++float corner_sdf(float2 corner_center_to_point, float corner_radius, uint corner_shape);
+ float4 over(float4 below, float4 above);
+ float radians(float degrees);
+ 
+@@ -117,6 +124,8 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
+   float4 background = background_color(input.background, quad.background,
+                                        quad.bounds, input.position.xy);
+   bool unrounded = !has_rounded_corners(quad.corner_radii);
++  uint border_style = quad.border_style & 0xffffu;
++  uint corner_shape = quad.border_style >> 16u;
+ 
+   float2 size = float2(quad.bounds.size.width, quad.bounds.size.height);
+   float2 half_size = size / 2.0;
+@@ -127,8 +136,9 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
+   // minimum distance between the center of the pixel and the edge.
+   const float antialias_threshold = 0.5;
+ 
+-  // Radius of the nearest corner
+-  float corner_radius = pick_corner_radius(center_to_point, quad.corner_radii);
++  // Radius of the nearest corner (for a continuous corner, how far it reaches)
++  float corner_radius = corner_extent(
++      pick_corner_radius(center_to_point, quad.corner_radii), corner_shape, half_size);
+ 
+   // Width of the nearest borders
+   float2 border = float2(
+@@ -179,7 +189,7 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
+   }
+ 
+   // Signed distance of the point to the outside edge of the quad's border
+-  float outer_sdf = quad_sdf_impl(corner_center_to_point, corner_radius);
++  float outer_sdf = corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ 
+   // Approximate signed distance of the point to the inside edge of the quad's
+   // border. It is negative outside this edge (within the border), and
+@@ -202,7 +212,11 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
+     inner_sdf = -(outer_sdf + reduced_border.x);
+   } else {
+     float2 ellipse_radii = max(float2(0.0), float2(corner_radius) - reduced_border);
+-    inner_sdf = quarter_ellipse_sdf(corner_center_to_point, ellipse_radii);
++    if (corner_shape == CORNER_SHAPE_CONTINUOUS) {
++      inner_sdf = -quarter_superellipse_sdf(corner_center_to_point, ellipse_radii);
++    } else {
++      inner_sdf = quarter_ellipse_sdf(corner_center_to_point, ellipse_radii);
++    }
+   }
+ 
+   // Negative when inside the border
+@@ -213,7 +227,7 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
+     float4 border_color = input.border_color;
+ 
+     // Dashed border logic when border_style == 1
+-    if (quad.border_style == 1) {
++    if (border_style == 1) {
+       // Position along the perimeter in "dash space", where each dash
+       // period has length 1
+       float t = 0.0;
+@@ -502,13 +516,19 @@ float erf7(float x) {
+ 
+ // Raph Levien's blurred rounded rectangle approximation, whose blur s is sigma * sqrt(2):
+ // https://raphlinus.github.io/graphics/2020/04/21/blurred-rounded-rects.html
+-PreparedBlurredRoundedRect prepare_blurred_rounded_rect(float2 size, Corners_ScaledPixels corner_radii, float sigma) {
++//
++// A continuous corner (patch 0155) is blurred as its superellipse: the radius becomes its extent and the exponent
++// starts at 4 unblurred, giving way to the circular corner's as the blur outgrows the corner (as shaders.wgsl).
++PreparedBlurredRoundedRect prepare_blurred_rounded_rect(float2 size, Corners_ScaledPixels corner_radii, float sigma,
++                                                        uint corner_shape) {
+   float s = max(sigma * sqrt(2.), 1e-6);
+   float s_inv = 1. / s;
+   float min_edge = min(size.x, size.y);
+   float r_max = 0.5 * min_edge;
+-  float4 radii = float4(corner_radii.top_left, corner_radii.top_right,
+-                        corner_radii.bottom_right, corner_radii.bottom_left);
++  bool continuous = corner_shape == CORNER_SHAPE_CONTINUOUS;
++  float4 circular_radii = float4(corner_radii.top_left, corner_radii.top_right,
++                                 corner_radii.bottom_right, corner_radii.bottom_left);
++  float4 radii = continuous ? min(circular_radii * CONTINUOUS_CORNER_EXTENT, r_max) : circular_radii;
+   float4 r0 = min(sqrt(radii * radii + 1.15 * 1.15 * s * s), r_max);
+   float4 r1 = min(sqrt(radii * radii + 4. * s * s), r_max);
+ 
+@@ -520,7 +540,8 @@ PreparedBlurredRoundedRect prepare_blurred_rounded_rect(float2 size, Corners_Sca
+   PreparedBlurredRoundedRect output;
+   output.shape = float4(0.5 * adjusted_size, s_inv, min_edge);
+   output.r1 = r1;
+-  output.exponent = 2. * r1 / r0;
++  float4 unblurred = radii / max(r0, 1e-6);
++  output.exponent = continuous ? max(2. * r1 / r0, 2. + 2. * unblurred * unblurred) : 2. * r1 / r0;
+   output.scale = 0.5 * float4(erf7(peak.x), erf7(peak.y), erf7(peak.z), erf7(peak.w));
+   return output;
+ }
+@@ -566,7 +587,7 @@ vertex ShadowFragmentInput shadow_vertex(
+   float4 color = hsla_to_rgba(shadow.color);
+   PreparedBlurredRoundedRect blur = prepare_blurred_rounded_rect(
+       float2(shadow.shape_bounds.size.width, shadow.shape_bounds.size.height),
+-      shadow.shape_corner_radii, shadow.blur_radius);
++      shadow.shape_corner_radii, shadow.blur_radius, shadow.corner_shape);
+ 
+   return ShadowFragmentInput{
+       device_position,
+@@ -586,7 +607,7 @@ fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
+   float alpha;
+   if (shadow.blur_radius == 0.) {
+     float distance = quad_sdf(input.position.xy, shadow.shape_bounds,
+-                              shadow.shape_corner_radii);
++                              shadow.shape_corner_radii, shadow.corner_shape);
+     alpha = saturate(0.5 - distance);
+   } else {
+     float2 origin = float2(shadow.shape_bounds.origin.x, shadow.shape_bounds.origin.y);
+@@ -602,7 +623,7 @@ fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
+     // `saturate(0.5 - d)` gives a 1-pixel antialiased edge: d <= -0.5 -> 1, d >= 0.5 -> 0.
+     alpha = 1. - alpha;
+     float element_distance =
+-        quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii);
++        quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii, shadow.corner_shape);
+     alpha *= saturate(0.5 - element_distance);
+   }
+ 
+@@ -761,7 +782,7 @@ fragment float4 polychrome_sprite_fragment(
+     color.b = grayscale;
+   }
+   float distance =
+-      quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
++      quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii, CORNER_SHAPE_CIRCULAR);
+   color.a *= input.opacity * saturate(0.5 - distance);
+   return color;
+ }
+@@ -1157,14 +1178,15 @@ float pick_corner_radius(float2 center_to_point, Corners_ScaledPixels corner_rad
+ // Signed distance of the point to the quad's border - positive outside the
+ // border, and negative inside.
+ float quad_sdf(float2 point, Bounds_ScaledPixels bounds,
+-               Corners_ScaledPixels corner_radii) {
++               Corners_ScaledPixels corner_radii, uint corner_shape) {
+     float2 half_size = float2(bounds.size.width, bounds.size.height) / 2.0;
+     float2 center = float2(bounds.origin.x, bounds.origin.y) + half_size;
+     float2 center_to_point = point - center;
+-    float corner_radius = pick_corner_radius(center_to_point, corner_radii);
++    float corner_radius = corner_extent(
++        pick_corner_radius(center_to_point, corner_radii), corner_shape, half_size);
+     float2 corner_to_point = fabs(center_to_point) - half_size;
+     float2 corner_center_to_point = corner_to_point + corner_radius;
+-    return quad_sdf_impl(corner_center_to_point, corner_radius);
++    return corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ }
+ 
+ // Implementation of quad signed distance field
+@@ -1185,6 +1207,36 @@ float quad_sdf_impl(float2 corner_center_to_point, float corner_radius) {
+     }
+ }
+ 
++// Continuous corners (patch 0155), as shaders.wgsl: each corner a quarter of the superellipse |x|^4 + |y|^4 = a^4
++// reaching a = 1.528665 times the radius along each edge.
++
++// How far along each edge a corner of `radius` reaches. A continuous corner stops at half the shorter side.
++float corner_extent(float radius, uint corner_shape, float2 half_size) {
++    float continuous = min(radius * CONTINUOUS_CORNER_EXTENT, min(half_size.x, half_size.y));
++    return corner_shape == CORNER_SHAPE_CONTINUOUS ? continuous : radius;
++}
++
++// Signed distance from `point` (both components >= 0) to the quarter superellipse |x / rx|^4 + |y / ry|^4 = 1,
++// positive outside, to first order: the implicit function over the length of its gradient.
++float quarter_superellipse_sdf(float2 point, float2 radii) {
++    float2 r = max(radii, float2(1e-4));
++    float2 v = point / r;
++    float2 v2 = v * v;
++    float norm = sqrt(sqrt(dot(v2, v2)));
++    // The gradient's length times norm^3; near zero only at the centre, where the distance is -min(r).
++    float slope = length(v2 * v / r);
++    return (norm - 1.0) * (slope < 1e-20 ? min(r.x, r.y) : norm * norm * norm / slope);
++}
++
++// `quad_sdf_impl` for either corner shape; `corner_radius` is the corner's extent.
++float corner_sdf(float2 corner_center_to_point, float corner_radius, uint corner_shape) {
++    if (corner_shape != CORNER_SHAPE_CONTINUOUS || corner_radius == 0.0) {
++        return quad_sdf_impl(corner_center_to_point, corner_radius);
++    }
++    float2 c = corner_center_to_point;
++    return quarter_superellipse_sdf(max(c, float2(0.0)), float2(corner_radius)) + min(0.0, max(c.x, c.y));
++}
++
+ ClippedVertex clip_to_mask(float2 unit_vertex, Bounds_ScaledPixels bounds,
+                            Bounds_ScaledPixels mask) {
+   float2 bounds_origin = float2(bounds.origin.x, bounds.origin.y);
+diff --git a/gpui-pre-apple/vendor/gpui/src/scene.rs b/gpui-pre-apple/vendor/gpui/src/scene.rs
+index b9f2d82..642b602 100644
+--- a/gpui-pre-apple/vendor/gpui/src/scene.rs
++++ b/gpui-pre-apple/vendor/gpui/src/scene.rs
+@@ -865,7 +865,9 @@ impl PrimitiveBatch {
+ #[expect(missing_docs)]
+ pub struct Quad {
+     pub order: DrawOrder,
+-    pub border_style: BorderStyle,
++    /// gpui's `BorderStyle` in the low half and `CornerShape` in the high half (both `repr(u16)` there). Only the
++    /// shaders' header is generated from this copy, so the word is a plain `u32` here (patch 0155).
++    pub border_style: u32,
+     pub bounds: Bounds<ScaledPixels>,
+     pub content_mask: ContentMask<ScaledPixels>,
+     pub background: Background,
+@@ -912,7 +914,9 @@ pub struct Shadow {
+     pub shape_bounds: Bounds<ScaledPixels>,
+     pub shape_corner_radii: Corners<ScaledPixels>,
+     pub inset: PaddedBool32,
+-    pub pad: u32, // align to 8 bytes
++    /// gpui's `CornerShape` (`repr(u16)`), in half the word that was padding (patch 0155).
++    pub corner_shape: u16,
++    pub pad: u16, // align to 8 bytes
+ }
+ 
+ impl From<Shadow> for Primitive {
+diff --git a/gpui-pre-platform/benches/primitives.rs b/gpui-pre-platform/benches/primitives.rs
+index dc23a3b..6d25d21 100644
+--- a/gpui-pre-platform/benches/primitives.rs
++++ b/gpui-pre-platform/benches/primitives.rs
+@@ -225,6 +225,7 @@ fn paint(rectangle: &Rectangle, window: &mut Window, cx: &mut App) {
+         Kind::Shadow => window.paint_drop_shadows(
+             rectangle.bounds,
+             Corners::all(px(4.)),
++            Default::default(),
+             &[BoxShadow {
+                 color: rectangle.color,
+                 offset: point(px(0.), px(2.)),
+diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
+index 2863436..b34af0b 100644
+--- a/gpui-pre-wgpu/src/shaders.wgsl
++++ b/gpui-pre-wgpu/src/shaders.wgsl
+@@ -358,14 +358,15 @@ fn pick_corner_radius(center_to_point: vec2<f32>, radii: Corners) -> f32 {
+ //
+ // See comments on similar code using `quad_sdf_impl` in `fs_quad` for
+ // explanation.
+-fn quad_sdf(point: vec2<f32>, bounds: Bounds, corner_radii: Corners) -> f32 {
++fn quad_sdf(point: vec2<f32>, bounds: Bounds, corner_radii: Corners, corner_shape: u32) -> f32 {
+     let half_size = bounds.size / 2.0;
+     let center = bounds.origin + half_size;
+     let center_to_point = point - center;
+-    let corner_radius = pick_corner_radius(center_to_point, corner_radii);
++    let corner_radius =
++        corner_extent(pick_corner_radius(center_to_point, corner_radii), corner_shape, half_size);
+     let corner_to_point = abs(center_to_point) - half_size;
+     let corner_center_to_point = corner_to_point + corner_radius;
+-    return quad_sdf_impl(corner_center_to_point, corner_radius);
++    return corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ }
+ 
+ fn quad_sdf_impl(corner_center_to_point: vec2<f32>, corner_radius: f32) -> f32 {
+@@ -385,6 +386,46 @@ fn quad_sdf_impl(corner_center_to_point: vec2<f32>, corner_radius: f32) -> f32 {
+     }
+ }
+ 
++// --- continuous corners (patch 0155) --- //
++//
++// `CornerShape::Continuous`: each corner is a quarter of the superellipse |x|^4 + |y|^4 = a^4, the exponent of the
++// squircle profile in the owner's glass shader (private) @ 8bba8d9. It reaches a = 1.528665 times the corner radius
++// along each edge, where UIKit's continuous rounded rectangle starts to turn (PaintCode's published measurement).
++// Its curvature falls to zero where it meets an edge, so the edge flows into the corner without a seam. Shapes are
++// `CornerShape` as u32; a new shape adds a constant here and a row in `corner_extent` and `corner_sdf`.
++const CORNER_SHAPE_CIRCULAR: u32 = 0u;
++const CORNER_SHAPE_CONTINUOUS: u32 = 1u;
++const CONTINUOUS_CORNER_EXTENT: f32 = 1.528665;
++
++// How far along each edge a corner of `radius` reaches. A continuous corner stops at half the shorter side.
++fn corner_extent(radius: f32, corner_shape: u32, half_size: vec2<f32>) -> f32 {
++    let continuous = min(radius * CONTINUOUS_CORNER_EXTENT, min(half_size.x, half_size.y));
++    return select(radius, continuous, corner_shape == CORNER_SHAPE_CONTINUOUS);
++}
++
++// Signed distance from `point` (both components >= 0) to the quarter superellipse |x / rx|^4 + |y / ry|^4 = 1,
++// positive outside. First order: the implicit function over the length of its gradient, exact on the curve and
++// close to it across the pixel or two an antialiased edge or a border reads.
++fn quarter_superellipse_sdf(point: vec2<f32>, radii: vec2<f32>) -> f32 {
++    let r = max(radii, vec2<f32>(1e-4));
++    let v = point / r;
++    let v2 = v * v;
++    let norm = sqrt(sqrt(dot(v2, v2)));
++    // The gradient's length times norm^3; near zero only at the centre, where the distance is -min(r).
++    let slope = length(v2 * v / r);
++    return (norm - 1.0) * select(norm * norm * norm / slope, min(r.x, r.y), slope < 1e-20);
++}
++
++// `quad_sdf_impl` for either corner shape; `corner_radius` is the corner's extent.
++fn corner_sdf(corner_center_to_point: vec2<f32>, corner_radius: f32, corner_shape: u32) -> f32 {
++    if (corner_shape != CORNER_SHAPE_CONTINUOUS || corner_radius == 0.0) {
++        return quad_sdf_impl(corner_center_to_point, corner_radius);
++    }
++    let c = corner_center_to_point;
++    return quarter_superellipse_sdf(max(c, vec2<f32>(0.0)), vec2<f32>(corner_radius))
++        + min(0.0, max(c.x, c.y));
++}
++
+ // Abstract away the final color transformation based on the
+ // target alpha compositing mode.
+ fn blend_color(color: vec4<f32>, alpha_factor: f32) -> vec4<f32> {
+@@ -520,6 +561,7 @@ fn background_color(prepared: PreparedBackground, background: Background, bounds
+ 
+ struct Quad {
+     order: u32,
++    // The border style in the low half, the corner shape in the high half.
+     border_style: u32,
+     bounds: Bounds,
+     content_mask: Bounds,
+@@ -607,6 +649,8 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+         input.background_tag);
+     let background = background_color(prepared, quad.background, quad.bounds, input.position.xy);
+     let unrounded = !has_rounded_corners(quad.corner_radii);
++    let border_style = quad.border_style & 0xffffu;
++    let corner_shape = quad.border_style >> 16u;
+ 
+     let size = quad.bounds.size;
+     let half_size = size / 2.0;
+@@ -617,8 +661,9 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+     // minimum distance between the center of the pixel and the edge.
+     let antialias_threshold = 0.5;
+ 
+-    // Radius of the nearest corner
+-    let corner_radius = pick_corner_radius(center_to_point, quad.corner_radii);
++    // Radius of the nearest corner (for a continuous corner, how far it reaches)
++    let corner_radius =
++        corner_extent(pick_corner_radius(center_to_point, quad.corner_radii), corner_shape, half_size);
+ 
+     // Width of the nearest borders
+     let border = vec2<f32>(
+@@ -676,7 +721,7 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+ 
+     // Signed distance of the point to the outside edge of the quad's border. It
+     // is positive outside this edge, and negative inside.
+-    let outer_sdf = quad_sdf_impl(corner_center_to_point, corner_radius);
++    let outer_sdf = corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ 
+     // Approximate signed distance of the point to the inside edge of the quad's
+     // border. It is negative outside this edge (within the border), and
+@@ -699,7 +744,11 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+         inner_sdf = -(outer_sdf + reduced_border.x);
+     } else {
+         let ellipse_radii = max(vec2<f32>(0.0), corner_radius - reduced_border);
+-        inner_sdf = quarter_ellipse_sdf(corner_center_to_point, ellipse_radii);
++        if (corner_shape == CORNER_SHAPE_CONTINUOUS) {
++            inner_sdf = -quarter_superellipse_sdf(corner_center_to_point, ellipse_radii);
++        } else {
++            inner_sdf = quarter_ellipse_sdf(corner_center_to_point, ellipse_radii);
++        }
+     }
+ 
+     // Negative when inside the border
+@@ -710,7 +759,7 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+         var border_color = input.border_color;
+ 
+         // Dashed border logic when border_style == 1
+-        if (quad.border_style == 1) {
++        if (border_style == 1) {
+             // Position along the perimeter in "dash space", where each dash
+             // period has length 1
+             var t = 0.0;
+@@ -1011,7 +1060,8 @@ struct Shadow {
+     shape_corner_radii: Corners,
+     // 0 = drop shadow, 1 = inset shadow.
+     inset: u32,
+-    pad: u32, // align to 8 bytes
++    // The corner shape in the low half (of both shapes); the high half pads to 8 bytes.
++    corner_shape: u32,
+ }
+ 
+ struct ShadowVarying {
+@@ -1040,13 +1090,21 @@ fn erf7(input: f32) -> f32 {
+ 
+ // Raph Levien's blurred rounded rectangle approximation, whose blur s is sigma * sqrt(2):
+ // https://raphlinus.github.io/graphics/2020/04/21/blurred-rounded-rects.html
+-fn prepare_blurred_rounded_rect(size: vec2<f32>, corner_radii: Corners, sigma: f32) -> PreparedBlurredRoundedRect {
++//
++// A continuous corner (patch 0155) is blurred as its superellipse: the radius becomes its extent and the exponent
++// starts at 4 unblurred, giving way to the circular corner's as the blur outgrows the corner. Its alpha is within
++// 0.04 of a numerically blurred continuous corner (the circular one: 0.02), 0.09 where the corner is clamped to half
++// the shorter side.
++fn prepare_blurred_rounded_rect(size: vec2<f32>, corner_radii: Corners, sigma: f32, corner_shape: u32) -> PreparedBlurredRoundedRect {
+     let s = max(sigma * sqrt(2.0), 1e-6);
+     let s_inv = 1.0 / s;
+     let min_edge = min(size.x, size.y);
+     let r_max = 0.5 * min_edge;
+-    let radii = vec4<f32>(corner_radii.top_left, corner_radii.top_right,
+-                          corner_radii.bottom_right, corner_radii.bottom_left);
++    let continuous = corner_shape == CORNER_SHAPE_CONTINUOUS;
++    let circular_radii = vec4<f32>(corner_radii.top_left, corner_radii.top_right,
++                                   corner_radii.bottom_right, corner_radii.bottom_left);
++    let radii = select(circular_radii, min(circular_radii * CONTINUOUS_CORNER_EXTENT, vec4<f32>(r_max)),
++                       continuous);
+     let r0 = min(sqrt(radii * radii + 1.15 * 1.15 * s * s), vec4<f32>(r_max));
+     let r1 = min(sqrt(radii * radii + 4.0 * s * s), vec4<f32>(r_max));
+ 
+@@ -1058,7 +1116,8 @@ fn prepare_blurred_rounded_rect(size: vec2<f32>, corner_radii: Corners, sigma: f
+     var output: PreparedBlurredRoundedRect;
+     output.shape = vec4<f32>(0.5 * adjusted_size, s_inv, min_edge);
+     output.r1 = r1;
+-    output.exponent = 2.0 * r1 / r0;
++    let unblurred = radii / max(r0, vec4<f32>(1e-6));
++    output.exponent = select(2.0 * r1 / r0, max(2.0 * r1 / r0, 2.0 + 2.0 * unblurred * unblurred), continuous);
+     output.scale = 0.5 * vec4<f32>(erf7(peak.x), erf7(peak.y), erf7(peak.z), erf7(peak.w));
+     return output;
+ }
+@@ -1099,7 +1158,7 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
+     out.color = hsla_to_rgba(shadow.color);
+     out.shadow_id = instance_id;
+     let blur = prepare_blurred_rounded_rect(shadow.shape_bounds.size, shadow.shape_corner_radii,
+-                                            shadow.blur_radius);
++                                            shadow.blur_radius, shadow.corner_shape & 0xffffu);
+     out.blur_shape = blur.shape;
+     out.blur_r1 = blur.r1;
+     out.blur_exponent = blur.exponent;
+@@ -1110,10 +1169,11 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
+ @fragment
+ fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
+     let shadow = load_shadow(input.shadow_id);
++    let corner_shape = shadow.corner_shape & 0xffffu;
+ 
+     var alpha: f32;
+     if (shadow.blur_radius == 0.0) {
+-        let distance = quad_sdf(input.position.xy, shadow.shape_bounds, shadow.shape_corner_radii);
++        let distance = quad_sdf(input.position.xy, shadow.shape_bounds, shadow.shape_corner_radii, corner_shape);
+         alpha = saturate(0.5 - distance);
+     } else {
+         let center = shadow.shape_bounds.origin + shadow.shape_bounds.size / 2.0;
+@@ -1126,7 +1186,7 @@ fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
+         // The inset shadow is the complement of the (blurred) hole rect, clipped to the element.
+         // `saturate(0.5 - d)` gives a 1-pixel antialiased edge: d <= -0.5 -> 1, d >= 0.5 -> 0.
+         alpha = 1.0 - alpha;
+-        let element_distance = quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii);
++        let element_distance = quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii, corner_shape);
+         alpha *= saturate(0.5 - element_distance);
+     }
+ 
+@@ -1458,7 +1518,7 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
+     if (sprite.grayscale != 0u) {
+         color = vec4<f32>(vec3<f32>(dot(color.rgb, GRAYSCALE_FACTORS)), color.a);
+     }
+-    let distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
++    let distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii, CORNER_SHAPE_CIRCULAR);
+     return blend_color(color, input.opacity * saturate(0.5 - distance));
+ }
+ 
+diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
+index a8c7372..bf0df52 100644
+--- a/gpui-pre-wgpu/src/shaders_material.wgsl
++++ b/gpui-pre-wgpu/src/shaders_material.wgsl
+@@ -73,7 +73,8 @@ struct BackdropVarying {
+     @location(4) @interpolate(flat) show: vec4<f32>,
+     @location(5) @interpolate(flat) finish: vec4<f32>,
+     @location(6) @interpolate(flat) tint: vec4<f32>,
+-    @location(7) @interpolate(flat) tier: u32,
++    // The tier in the low half, the corner shape in the high half, as `Backdrop` holds them.
++    @location(7) @interpolate(flat) tier_shape: u32,
+ }
+ 
+ fn row(r: MaterialRow) -> vec4<f32> {
+@@ -129,17 +130,21 @@ fn vs_backdrop(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i
+     out.show = row(backdrop.show);
+     out.finish = row(backdrop.finish);
+     out.tint = hsla_to_rgba(backdrop.tint);
+-    out.tier = backdrop.tier_shape & 0xffffu;
++    out.tier_shape = backdrop.tier_shape;
+     return out;
+ }
+ 
+-// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra.
+-fn sdg_box(p: vec2<f32>, b: vec2<f32>, radius: f32) -> vec3<f32> {
+-    let r = min(radius, min(b.x, b.y));
++// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra. A continuous corner
++// (patch 0155, `corner_sdf` in shaders.wgsl) faces along its superellipse's gradient, q^3.
++fn sdg_box(p: vec2<f32>, b: vec2<f32>, radius: f32, corner_shape: u32) -> vec3<f32> {
++    let r = min(corner_extent(radius, corner_shape, b), min(b.x, b.y));
+     let w = abs(p) - (b - r);
+     let s = select(vec2<f32>(1.0), vec2<f32>(-1.0), p < vec2<f32>(0.0));
+     let g = max(w.x, w.y);
+     let q = max(w, vec2<f32>(0.0));
++    if (g > 0.0 && corner_shape == CORNER_SHAPE_CONTINUOUS && r > 0.0) {
++        return vec3<f32>(quarter_superellipse_sdf(q, vec2<f32>(r)), s * normalize(q * q * q));
++    }
+     let l = length(q);
+     if (g > 0.0) {
+         return vec3<f32>(l - r, s * q / l);
+@@ -203,7 +208,7 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+     let p = input.position.xy;
+     let local = p - input.rect.xy;
+     let radius = pick_corner_radius(local, Corners(input.radii.x, input.radii.y, input.radii.z, input.radii.w));
+-    let dg = sdg_box(local, input.rect.zw, radius);
++    let dg = sdg_box(local, input.rect.zw, radius, input.tier_shape >> 16u);
+     let d = dg.x;
+     let g = dg.yz;
+     let cov = clamp(0.5 - d, 0.0, 1.0);
+@@ -234,7 +239,7 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+     var offset_b = vec2<f32>(0.0);
+     var dim = 0.0;
+     var add = vec3<f32>(0.0);
+-    if (input.tier == MATERIAL_TIER_FULL) {
++    if ((input.tier_shape & 0xffffu) == MATERIAL_TIER_FULL) {
+         // Height profile across the bezel, flat beyond it. A circular arc meets the flat top abruptly and bends
+         // light across its whole width. A squircle, y = (1 - (1 - x)^4)^(1/4), stays nearly flat for most of the
+         // bezel and turns only at the very edge, so the lensing reads as a thin line.
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+index c34d559..2e93703 100644
+--- a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
++++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+@@ -4,7 +4,7 @@ use gpui::material_goldens::{
+     GOLDEN_SIZE, check_golden, golden_backdrop, golden_diff, golden_quad_above, golden_rows,
+     golden_scene,
+ };
+-use gpui::{BackdropMaterial, GpuTier, MaterialTier, PlatformHeadlessRenderer, Scene};
++use gpui::{BackdropMaterial, CornerShape, GpuTier, MaterialTier, PlatformHeadlessRenderer, Scene};
+ 
+ /// The shared golden set: `goldens/material/` in the Parallax repository, which `scripts/patch-test.sh` links
+ /// beside the scratch crates.
+@@ -240,8 +240,8 @@ fn gpu_tier_rows() {
+     }
+ }
+ 
+-/// Measures GPU time per 1080p frame with 0, 1 and 10 glass panes, capturing every frame and reusing (docs/material-wgpu.md,
+-/// "Numbers"). GPU time is the wait from submission to completion, averaged over 120 frames after 20 warm-up frames.
++/// Measures GPU time per 1080p frame with 0, 1 and 10 glass panes, capturing every frame and reusing, and of 40
++/// rounded quads over their shadows, per corner shape (docs/material-wgpu.md, "Numbers"). GPU time is the wait from submission to completion, averaged over 120 frames after 20 warm-up frames.
+ /// Run with `scripts/patch-test.sh backdrop_frame_times --ignored --nocapture`.
+ #[cfg(target_os = "linux")]
+ #[test]
+@@ -252,8 +252,9 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+         width: DevicePixels(1920),
+         height: DevicePixels(1080),
+     };
+-    let panes = |count: usize| -> Vec<gpui::PaintBackdrop> {
++    let panes = |count: usize, corner_shape: CornerShape| -> Vec<gpui::PaintBackdrop> {
+         let mut pane = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
++        pane.corner_shape = corner_shape;
+         pane.content_mask.bounds = Bounds::new(
+             gpui::point(0.0.into(), 0.0.into()),
+             gpui::size(1920.0.into(), 1080.0.into()),
+@@ -281,14 +282,17 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+                 .collect(),
+         }
+     };
+-    // A busy picture: 96 stripes and a moving marker under every pane when the frame must capture.
+-    let scene = |panes: &[gpui::PaintBackdrop], tick: usize| {
+-        let mut scene = Scene::default();
++    let stripes = |scene: &mut Scene| {
+         for stripe in 0..96 {
+             let mut color = gpui::red();
+             color.h = stripe as f32 / 96.0;
+             scene.insert_primitive(solid_quad(stripe as f32 * 20.0, 0.0, 20.0, 1080.0, color));
+         }
++    };
++    // A busy picture: 96 stripes and a moving marker under every pane when the frame must capture.
++    let scene = |panes: &[gpui::PaintBackdrop], tick: usize| {
++        let mut scene = Scene::default();
++        stripes(&mut scene);
+         let mut marker = gpui::white();
+         marker.l = (tick % 2) as f32;
+         for pane in panes {
+@@ -306,21 +310,65 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+         scene.finish();
+         scene
+     };
++    // The stripes under 40 half-transparent quads (300 × 220, radius 60, a 3 pixel border), each over its blurred
++    // shadow: what a corner shape costs per pixel where it is drawn most.
++    let shapes = |corner_shape: CornerShape| {
++        let mut scene = Scene::default();
++        stripes(&mut scene);
++        for index in 0..40 {
++            let x = 20.0 + (index % 8) as f32 * 236.0;
++            let y = 20.0 + (index / 8) as f32 * 210.0;
++            let mut quad = solid_quad(x, y, 300.0, 220.0, gpui::white().opacity(0.6));
++            quad.corner_shape = corner_shape;
++            quad.corner_radii = gpui::Corners::all(60.0.into());
++            quad.border_widths = gpui::Edges::all(3.0.into());
++            quad.border_color = gpui::black();
++            let shape_bounds = quad.bounds;
++            scene.insert_primitive(gpui::Shadow {
++                order: 0,
++                blur_radius: 8.0.into(),
++                bounds: shape_bounds.dilate(24.0.into()),
++                corner_radii: gpui::Corners::default(),
++                content_mask: quad.content_mask,
++                color: gpui::black().opacity(0.4),
++                shape_bounds,
++                shape_corner_radii: quad.corner_radii,
++                inset: false.into(),
++                corner_shape,
++                pad: 0,
++            });
++            scene.insert_primitive(quad);
++        }
++        scene.finish();
++        scene
++    };
+     let mut renderer = WgpuHeadlessRenderer::new()?;
+     eprintln!(
+         "adapter: {} ({:?})",
+         renderer.core.adapter_info.name, renderer.core.adapter_info.backend
+     );
+-    // (row name, panes, the marker changes every frame so every batch captures)
+-    for (name, count, capture) in [
+-        ("no glass", 0, true),
+-        ("1 pane, capturing", 1, true),
+-        ("1 pane, reusing", 1, false),
+-        ("10 panes, capturing", 10, true),
+-        ("10 panes, reusing", 10, false),
+-    ] {
+-        let panes = panes(count);
+-        let scenes = [scene(&panes, 0), scene(&panes, 1)];
++    use CornerShape::{Circular, Continuous};
++    // (row name, panes, the marker changes every frame so every batch captures, the panes' corner shape)
++    let glass = [
++        ("no glass", 0, true, Circular),
++        ("1 pane, capturing", 1, true, Circular),
++        ("1 pane, reusing", 1, false, Circular),
++        ("10 panes, capturing", 10, true, Circular),
++        ("10 panes, reusing", 10, false, Circular),
++        ("10 continuous panes, capturing", 10, true, Continuous),
++        ("10 continuous panes, reusing", 10, false, Continuous),
++    ]
++    .map(|(name, count, capture, corner_shape)| {
++        let panes = panes(count, corner_shape);
++        (name, [scene(&panes, 0), scene(&panes, 1)], capture)
++    });
++    // (row name, corner shape)
++    let quads = [
++        ("40 circular quads and shadows", Circular),
++        ("40 continuous quads and shadows", Continuous),
++    ]
++    .map(|(name, corner_shape)| (name, [shapes(corner_shape), shapes(corner_shape)], false));
++    for (name, scenes, capture) in glass.into_iter().chain(quads) {
+         let mut gpu = 0.0;
+         for frame_index in 0..140 {
+             let scene = &scenes[if capture { frame_index % 2 } else { 0 }];
+diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
+index abd57bb..a9e7a6f 100644
+--- a/gpui-pre-windows/src/material.hlsl
++++ b/gpui-pre-windows/src/material.hlsl
+@@ -97,13 +97,17 @@ float2 glass_grain(float2 p) {
+     return float2(v >> 8u) / 16777216.0;
+ }
+ 
+-// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra.
+-float3 glass_box(float2 p, float2 b, float radius) {
+-    float r = min(radius, min(b.x, b.y));
++// Rounded box: distance in x, unit gradient in yz. Analytic, so the normal costs nothing extra. A continuous corner
++// (patch 0155, `corner_sdf` in shaders.hlsl) faces along its superellipse's gradient, q^3.
++float3 glass_box(float2 p, float2 b, float radius, uint corner_shape) {
++    float r = min(corner_extent(radius, corner_shape, b), min(b.x, b.y));
+     float2 w = abs(p) - (b - r);
+     float2 s = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+     float g = max(w.x, w.y);
+     float2 q = max(w, 0.0);
++    [branch] if (g > 0.0 && corner_shape == CORNER_SHAPE_CONTINUOUS && r > 0.0) {
++        return float3(quarter_superellipse_sdf(q, float2(r, r)), s * normalize(q * q * q));
++    }
+     float l = length(q);
+     if (g > 0.0) {
+         return float3(l - r, s * q / l);
+@@ -176,7 +180,8 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+     float2 p = input.position.xy;
+     float2 half_size = backdrop.bounds.size * 0.5;
+     float2 local = p - (backdrop.bounds.origin + half_size);
+-    float3 dg = glass_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii));
++    float3 dg = glass_box(local, half_size, pick_corner_radius(local, backdrop.corner_radii),
++                          backdrop.tier_and_corner_shape >> 16u);
+     float d = dg.x;
+     float2 g = dg.yz;
+     float cov = saturate(0.5 - d);
+diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
+index 8dd96ae..dde7e83 100644
+--- a/gpui-pre-windows/src/shaders.hlsl
++++ b/gpui-pre-windows/src/shaders.hlsl
+@@ -304,14 +304,49 @@ float quad_sdf_impl(float2 corner_center_to_point, float corner_radius) {
+     }
+ }
+ 
+-float quad_sdf(float2 pt, Bounds bounds, Corners corner_radii) {
++// Continuous corners (patch 0155), as shaders.wgsl: each corner a quarter of the superellipse |x|^4 + |y|^4 = a^4
++// reaching a = 1.528665 times the radius along each edge. `CornerShape` as a number.
++static const uint CORNER_SHAPE_CIRCULAR = 0;
++static const uint CORNER_SHAPE_CONTINUOUS = 1;
++static const float CONTINUOUS_CORNER_EXTENT = 1.528665;
++
++// How far along each edge a corner of `radius` reaches. A continuous corner stops at half the shorter side.
++float corner_extent(float radius, uint corner_shape, float2 half_size) {
++    float continuous = min(radius * CONTINUOUS_CORNER_EXTENT, min(half_size.x, half_size.y));
++    return corner_shape == CORNER_SHAPE_CONTINUOUS ? continuous : radius;
++}
++
++// Signed distance from `pt` (both components >= 0) to the quarter superellipse |x / rx|^4 + |y / ry|^4 = 1,
++// positive outside, to first order: the implicit function over the length of its gradient.
++float quarter_superellipse_sdf(float2 pt, float2 radii) {
++    float2 r = max(radii, float2(1e-4, 1e-4));
++    float2 v = pt / r;
++    float2 v2 = v * v;
++    float norm = sqrt(sqrt(dot(v2, v2)));
++    // The gradient's length times norm^3; near zero only at the centre, where the distance is -min(r).
++    float slope = length(v2 * v / r);
++    return (norm - 1.0) * (slope < 1e-20 ? min(r.x, r.y) : norm * norm * norm / slope);
++}
++
++// `quad_sdf_impl` for either corner shape; `corner_radius` is the corner's extent.
++float corner_sdf(float2 corner_center_to_point, float corner_radius, uint corner_shape) {
++    if (corner_shape != CORNER_SHAPE_CONTINUOUS || corner_radius == 0.0) {
++        return quad_sdf_impl(corner_center_to_point, corner_radius);
++    }
++    float2 c = corner_center_to_point;
++    return quarter_superellipse_sdf(max(c, float2(0.0, 0.0)), float2(corner_radius, corner_radius))
++        + min(0.0, max(c.x, c.y));
++}
++
++float quad_sdf(float2 pt, Bounds bounds, Corners corner_radii, uint corner_shape) {
+     float2 half_size = bounds.size / 2.;
+     float2 center = bounds.origin + half_size;
+     float2 center_to_point = pt - center;
+-    float corner_radius = pick_corner_radius(center_to_point, corner_radii);
++    float corner_radius =
++        corner_extent(pick_corner_radius(center_to_point, corner_radii), corner_shape, half_size);
+     float2 corner_to_point = abs(center_to_point) - half_size;
+     float2 corner_center_to_point = corner_to_point + corner_radius;
+-    return quad_sdf_impl(corner_center_to_point, corner_radius);
++    return corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ }
+ 
+ PreparedBackground prepare_background(Background background) {
+@@ -488,6 +523,7 @@ float quarter_ellipse_sdf(float2 pt, float2 radii) {
+ 
+ struct Quad {
+     uint order;
++    // The border style in the low half, the corner shape in the high half.
+     uint border_style;
+     Bounds bounds;
+     Bounds content_mask;
+@@ -567,6 +603,8 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
+     float4 background =
+         background_color(input.background, quad.background, quad.bounds, input.position.xy);
+     bool unrounded = !has_rounded_corners(quad.corner_radii);
++    uint border_style = quad.border_style & 0xffffu;
++    uint corner_shape = quad.border_style >> 16u;
+ 
+     float2 size = quad.bounds.size;
+     float2 half_size = size / 2.;
+@@ -577,8 +615,9 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
+     // minimum distance between the center of the pixel and the edge.
+     const float antialias_threshold = 0.5;
+ 
+-    // Radius of the nearest corner
+-    float corner_radius = pick_corner_radius(center_to_point, quad.corner_radii);
++    // Radius of the nearest corner (for a continuous corner, how far it reaches)
++    float corner_radius =
++        corner_extent(pick_corner_radius(center_to_point, quad.corner_radii), corner_shape, half_size);
+ 
+     float2 border = float2(
+         center_to_point.x < 0.0 ? quad.border_widths.left : quad.border_widths.right,
+@@ -628,7 +667,7 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
+     }
+ 
+     // Signed distance of the point to the outside edge of the quad's border
+-    float outer_sdf = quad_sdf_impl(corner_center_to_point, corner_radius);
++    float outer_sdf = corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ 
+     // Approximate signed distance of the point to the inside edge of the quad's
+     // border. It is negative outside this edge (within the border), and
+@@ -651,7 +690,11 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
+         inner_sdf = -(outer_sdf + reduced_border.x);
+     } else {
+         float2 ellipse_radii = max(float2(0.0, 0.0), float2(corner_radius, corner_radius) - reduced_border);
+-        inner_sdf = quarter_ellipse_sdf(corner_center_to_point, ellipse_radii);
++        if (corner_shape == CORNER_SHAPE_CONTINUOUS) {
++            inner_sdf = -quarter_superellipse_sdf(corner_center_to_point, ellipse_radii);
++        } else {
++            inner_sdf = quarter_ellipse_sdf(corner_center_to_point, ellipse_radii);
++        }
+     }
+ 
+     // Negative when inside the border
+@@ -661,7 +704,7 @@ float4 quad_fragment(QuadFragmentInput input): SV_Target {
+     if (border_sdf < antialias_threshold) {
+         float4 border_color = input.border_color;
+         // Dashed border logic when border_style == 1
+-        if (quad.border_style == 1) {
++        if (border_style == 1) {
+             // Position along the perimeter in "dash space", where each dash
+             // period has length 1
+             float t = 0.0;
+@@ -888,7 +931,8 @@ struct Shadow {
+     Bounds shape_bounds;
+     Corners shape_corner_radii;
+     uint inset;
+-    uint pad; // align to 8 bytes
++    // The corner shape in the low half; the high half pads to 8 bytes.
++    uint corner_shape;
+ };
+ 
+ struct PreparedBlurredRoundedRect {
+@@ -916,13 +960,19 @@ float erf7(float x) {
+ 
+ // Raph Levien's blurred rounded rectangle approximation, whose blur s is sigma * sqrt(2):
+ // https://raphlinus.github.io/graphics/2020/04/21/blurred-rounded-rects.html
+-PreparedBlurredRoundedRect prepare_blurred_rounded_rect(float2 size, Corners corner_radii, float sigma) {
++//
++// A continuous corner (patch 0155) is blurred as its superellipse: the radius becomes its extent and the exponent
++// starts at 4 unblurred, giving way to the circular corner's as the blur outgrows the corner (as shaders.wgsl).
++PreparedBlurredRoundedRect prepare_blurred_rounded_rect(float2 size, Corners corner_radii, float sigma,
++                                                        uint corner_shape) {
+     float s = max(sigma * sqrt(2.), 1e-6);
+     float s_inv = 1. / s;
+     float min_edge = min(size.x, size.y);
+     float r_max = 0.5 * min_edge;
+-    float4 radii = float4(corner_radii.top_left, corner_radii.top_right,
+-                          corner_radii.bottom_right, corner_radii.bottom_left);
++    bool continuous = corner_shape == CORNER_SHAPE_CONTINUOUS;
++    float4 circular_radii = float4(corner_radii.top_left, corner_radii.top_right,
++                                   corner_radii.bottom_right, corner_radii.bottom_left);
++    float4 radii = continuous ? min(circular_radii * CONTINUOUS_CORNER_EXTENT, r_max) : circular_radii;
+     float4 r0 = min(sqrt(radii * radii + 1.15 * 1.15 * s * s), r_max);
+     float4 r1 = min(sqrt(radii * radii + 4. * s * s), r_max);
+ 
+@@ -934,7 +984,8 @@ PreparedBlurredRoundedRect prepare_blurred_rounded_rect(float2 size, Corners cor
+     PreparedBlurredRoundedRect output;
+     output.shape = float4(0.5 * adjusted_size, s_inv, min_edge);
+     output.r1 = r1;
+-    output.exponent = 2. * r1 / r0;
++    float4 unblurred = radii / max(r0, 1e-6);
++    output.exponent = continuous ? max(2. * r1 / r0, 2. + 2. * unblurred * unblurred) : 2. * r1 / r0;
+     output.scale = 0.5 * float4(erf7(peak.x), erf7(peak.y), erf7(peak.z), erf7(peak.w));
+     return output;
+ }
+@@ -978,17 +1029,20 @@ ShadowFragmentInput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id:
+     output.position = device_position;
+     output.color = color;
+     output.shadow_id = shadow_id;
+-    output.blur = prepare_blurred_rounded_rect(shadow.shape_bounds.size, shadow.shape_corner_radii, shadow.blur_radius);
++    output.blur = prepare_blurred_rounded_rect(shadow.shape_bounds.size, shadow.shape_corner_radii,
++                                               shadow.blur_radius, shadow.corner_shape & 0xffffu);
+ 
+     return output;
+ }
+ 
+ float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
+     Shadow shadow = shadows[input.shadow_id];
++    uint corner_shape = shadow.corner_shape & 0xffffu;
+ 
+     float alpha;
+     if (shadow.blur_radius == 0.) {
+-        float distance = quad_sdf(input.position.xy, shadow.shape_bounds, shadow.shape_corner_radii);
++        float distance =
++            quad_sdf(input.position.xy, shadow.shape_bounds, shadow.shape_corner_radii, corner_shape);
+         alpha = saturate(0.5 - distance);
+     } else {
+         float2 center = shadow.shape_bounds.origin + shadow.shape_bounds.size / 2.;
+@@ -999,7 +1053,8 @@ float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
+         // The inset shadow is the complement of the (blurred) hole rect, clipped to the element.
+         // `saturate(0.5 - d)` gives a 1-pixel antialiased edge: d <= -0.5 -> 1, d >= 0.5 -> 0.
+         alpha = 1.0 - alpha;
+-        float element_distance = quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii);
++        float element_distance =
++            quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii, corner_shape);
+         alpha *= saturate(0.5 - element_distance);
+     }
+ 
+@@ -1368,7 +1423,7 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
+     if (sprite.grayscale != 0u) {
+         color.rgb = dot(color.rgb, GRAYSCALE_FACTORS);
+     }
+-    float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
++    float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii, CORNER_SHAPE_CIRCULAR);
+     color.a *= input.opacity * saturate(0.5 - distance);
+     return color;
+ }
+diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
+index 665c707..d73c385 100644
+--- a/gpui-pre/src/material.rs
++++ b/gpui-pre/src/material.rs
+@@ -192,6 +192,10 @@ pub enum CornerShape {
+     /// Circular arcs, as CSS `border-radius`.
+     #[default]
+     Circular = 0,
++    /// Continuous corners, as iOS draws them (SwiftUI's `.continuous`): each corner is a quarter superellipse
++    /// (|x|^4 + |y|^4 = a^4) that reaches 1.528665 times the radius along each edge, at most half the shorter side,
++    /// so an edge flows into its corner without the seam a circular arc leaves. Patch 0155.
++    Continuous = 1,
+ }
+ 
+ /// How much of a backdrop material a window draws, lowest first.
+diff --git a/gpui-pre/src/material_goldens.rs b/gpui-pre/src/material_goldens.rs
+index bc5d2e5..2342cb7 100644
+--- a/gpui-pre/src/material_goldens.rs
++++ b/gpui-pre/src/material_goldens.rs
+@@ -3,8 +3,8 @@
+ //! `goldens/material/<row>.png`, see docs/material-goldens.md).
+ 
+ use crate::{
+-    BackdropMaterial, Bounds, ContentMask, Corners, DevicePixels, Hsla, MaterialTier,
+-    PaintBackdrop, Quad, ScaledPixels, Scene, Size, hsla, point, size,
++    BackdropMaterial, Bounds, ContentMask, CornerShape, Corners, DevicePixels, Edges, Hsla,
++    MaterialTier, PaintBackdrop, Quad, ScaledPixels, Scene, Shadow, Size, hsla, point, size,
+ };
+ use image::RgbaImage;
+ use std::path::Path;
+@@ -98,12 +98,72 @@ pub fn golden_scene(under: &[Quad], backdrop: PaintBackdrop, over: &[Quad]) -> S
+     scene
+ }
+ 
++/// A continuous-cornered quad (patch 0155) with `border` widths (top, right, bottom, left).
++fn continuous_quad(
++    bounds: Bounds<ScaledPixels>,
++    color: Hsla,
++    radius: f32,
++    border: [f32; 4],
++) -> Quad {
++    let [top, right, bottom, left] = border.map(ScaledPixels);
++    Quad {
++        corner_shape: CornerShape::Continuous,
++        border_color: hsla(0.62, 0.7, 0.25, 1.),
++        border_widths: Edges {
++            top,
++            right,
++            bottom,
++            left,
++        },
++        ..quad(bounds, color, radius)
++    }
++}
++
++/// A continuous-cornered shadow of `shape` (patch 0155): a drop shadow, or with `inset` one inside `shape` grown by
++/// 6 pixels.
++fn continuous_shadow(shape: Bounds<ScaledPixels>, radius: f32, blur: f32, inset: bool) -> Shadow {
++    let element = shape.dilate(ScaledPixels(6.));
++    Shadow {
++        order: 0,
++        blur_radius: ScaledPixels(blur),
++        bounds: match inset {
++            true => element,
++            false => shape.dilate(ScaledPixels(blur * 3.)),
++        },
++        corner_radii: Corners::all(ScaledPixels(radius + 6.)),
++        content_mask: ContentMask {
++            bounds: bounds(0., 0., 160., 120.),
++        },
++        color: hsla(0.62, 0.6, 0.1, 0.7),
++        shape_bounds: shape,
++        shape_corner_radii: Corners::all(ScaledPixels(radius)),
++        inset: inset.into(),
++        corner_shape: CornerShape::Continuous,
++        pad: 0,
++    }
++}
++
++/// The scene of a corner row: the picture, then `shadows`, then `quads`.
++fn corner_scene(shadows: &[Shadow], quads: &[Quad]) -> Scene {
++    let mut scene = Scene::default();
++    paint_backdrop(&mut scene);
++    for shadow in shadows {
++        scene.insert_primitive(*shadow);
++    }
++    for quad in quads {
++        scene.insert_primitive(*quad);
++    }
++    scene.finish();
++    scene
++}
++
+ /// The opaque quad the "opaque above" row paints over the pane.
+ pub fn golden_quad_above() -> Quad {
+     quad(bounds(66., 40., 28., 20.), hsla(0.33, 0.9, 0.4, 1.), 0.)
+ }
+ 
+-/// The golden rows: (name, scene). Add a row per material feature; its golden is written the first time it runs.
++/// The golden rows: (name, scene). Add a row per material or corner shape feature; its golden is written the first
++/// time it runs.
+ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
+     use MaterialTier::{Blur, Full};
+     let tint_dark = hsla(0.62, 0.5, 0.12, 1.);
+@@ -175,6 +235,55 @@ pub fn golden_rows() -> Vec<(&'static str, Scene)> {
+             &[golden_quad_above()],
+         ),
+     ));
++    // Continuous corners (patch 0155): a glass pane; fills with an even and an uneven border; blurred, sharp and
++    // inset shadows.
++    scenes.push((
++        "continuous-glass",
++        golden_scene(
++            &[],
++            PaintBackdrop {
++                corner_shape: CornerShape::Continuous,
++                ..golden_backdrop(BackdropMaterial::glass(), Full)
++            },
++            &[],
++        ),
++    ));
++    scenes.push((
++        "continuous-quad",
++        corner_scene(
++            &[],
++            &[
++                continuous_quad(
++                    bounds(10., 20., 64., 80.),
++                    hsla(0.12, 0.8, 0.8, 0.9),
++                    14.,
++                    [3.; 4],
++                ),
++                continuous_quad(
++                    bounds(86., 20., 64., 80.),
++                    hsla(0.45, 0.6, 0.8, 0.9),
++                    20.,
++                    [1., 6., 2., 4.],
++                ),
++            ],
++        ),
++    ));
++    scenes.push((
++        "continuous-shadow",
++        corner_scene(
++            &[
++                continuous_shadow(bounds(14., 24., 56., 72.), 12., 6., false),
++                continuous_shadow(bounds(92., 18., 50., 34.), 10., 0., false),
++                continuous_shadow(bounds(98., 76., 44., 30.), 8., 3., true),
++            ],
++            &[continuous_quad(
++                bounds(14., 24., 56., 72.),
++                hsla(0., 0., 1., 1.),
++                12.,
++                [0.; 4],
++            )],
++        ),
++    ));
+     scenes
+ }
+ 
+@@ -302,9 +411,12 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn every_golden_row_holds_one_backdrop() {
++    fn every_material_row_holds_one_backdrop() {
++        // The corner rows draw quads and shadows only; every other row is one pane.
++        let corner_rows = ["continuous-quad", "continuous-shadow"];
+         for (name, scene) in golden_rows() {
+-            assert_eq!(scene.backdrops.len(), 1, "{name}");
++            let expected = usize::from(!corner_rows.contains(&name));
++            assert_eq!(scene.backdrops.len(), expected, "{name}");
+         }
+     }
+ }
+diff --git a/gpui-pre/src/material_prelude.wgsl b/gpui-pre/src/material_prelude.wgsl
+index b460979..3ba813e 100644
+--- a/gpui-pre/src/material_prelude.wgsl
++++ b/gpui-pre/src/material_prelude.wgsl
+@@ -30,6 +30,20 @@ fn sd_rounded_rect(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
+     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+ }
+ 
++// `sd_rounded_rect` with continuous corners (`CornerShape::Continuous`): each corner a quarter of the superellipse
++// |x|^4 + |y|^4 = a^4, reaching a = 1.528665 times `radius` along each edge (at most half the shorter side).
++// First order, so exact on the edge and close to it within a few pixels of it.
++fn sd_continuous_rect(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
++    let a = min(radius * 1.528665, min(half_size.x, half_size.y));
++    let c = abs(p) - half_size + a;
++    let q = max(c, vec2<f32>(0.0));
++    let q2 = q * q;
++    let norm = sqrt(sqrt(dot(q2, q2)));
++    let slope = length(q2 * q);
++    let outside = (norm - a) * select(norm * norm * norm / slope, 1.0, slope < 1e-20);
++    return outside + min(max(c.x, c.y), 0.0);
++}
++
+ // What was drawn behind the element at `pos` (logical pixels in the element, as `MaterialInput.local`), blurred
+ // by `blur` logical pixels. Only what the material's reach covers was captured; reads beyond it are clamped.
+ fn backdrop(pos: vec2<f32>, blur: f32) -> vec3<f32> {
+@@ -48,7 +62,8 @@ fn backdrop(pos: vec2<f32>, blur: f32) -> vec3<f32> {
+ 
+ // One material instance. Every field is a vec4, so its layout is the same in WGSL, MSL and HLSL.
+ struct PreludeMaterial {
+-    // Viewport width and height in device pixels, premultiplied alpha (1) or not (0), unused.
++    // Viewport width and height in device pixels, premultiplied alpha (1) or not (0), the corner shape
++    // (`CornerShape` as a number: 0 circular, 1 continuous).
+     viewport: vec4<f32>,
+     // Origin and size, device pixels.
+     bounds: vec4<f32>,
+diff --git a/gpui-pre/src/material_shader.rs b/gpui-pre/src/material_shader.rs
+index 5710d04..c319a48 100644
+--- a/gpui-pre/src/material_shader.rs
++++ b/gpui-pre/src/material_shader.rs
+@@ -290,7 +290,8 @@ pub const MATERIAL_BINDINGS: [MaterialBinding; 3] = [
+ #[repr(C)]
+ #[derive(Clone, Copy, Debug, Default, PartialEq)]
+ pub struct MaterialUniforms {
+-    /// Viewport width and height (device pixels), premultiplied alpha (1) or not (0), unused.
++    /// Viewport width and height (device pixels), premultiplied alpha (1) or not (0), the corner shape
++    /// ([`crate::CornerShape`] as a number).
+     pub viewport: [f32; 4],
+     /// Origin and size, device pixels.
+     pub bounds: [f32; 4],
+@@ -322,7 +323,7 @@ impl MaterialUniforms {
+                 viewport[0],
+                 viewport[1],
+                 premultiplied_alpha as u32 as f32,
+-                0.,
++                material.corner_shape as u16 as f32,
+             ],
+             bounds: [
+                 bounds.origin.x.0,
+@@ -828,4 +829,25 @@ fn material(i: MaterialInput) -> vec4<f32> {
+         );
+         assert_eq!(std::mem::offset_of!(MaterialUniforms, params), 6 * 16);
+     }
++
++    #[test]
++    fn the_uniforms_carry_the_corner_shape() {
++        // (shape, `viewport.w`): the stage's `prelude_sdf` picks the distance by this number. One row per shape.
++        let rows = [(CornerShape::Circular, 0.), (CornerShape::Continuous, 1.)];
++        for (corner_shape, expected) in rows {
++            let material = PaintCustomMaterial {
++                order: 0,
++                tier: MaterialTier::Full,
++                corner_shape,
++                bounds: Bounds::default(),
++                content_mask: ContentMask::default(),
++                corner_radii: Corners::default(),
++                material: CustomMaterial::new(ShaderId(1), Hsla::default()),
++                time: 0.,
++                scale: 1.,
++            };
++            let uniforms = MaterialUniforms::new(&material, [64., 32.], false);
++            assert_eq!(uniforms.viewport[3], expected, "{corner_shape:?}");
++        }
++    }
+ }
+diff --git a/gpui-pre/src/material_stage.wgsl b/gpui-pre/src/material_stage.wgsl
+index c34e64c..85c7717 100644
+--- a/gpui-pre/src/material_stage.wgsl
++++ b/gpui-pre/src/material_stage.wgsl
+@@ -26,6 +26,14 @@ fn prelude_corner_radius(p: vec2<f32>, radii: vec4<f32>) -> f32 {
+     return select(radii.z, radii.y, p.y < 0.0);
+ }
+ 
++// The distance to the element's edge in its corner shape (`viewport.w`: 1 is continuous).
++fn prelude_sdf(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
++    if (prelude_material.viewport.w == 1.0) {
++        return sd_continuous_rect(p, half_size, radius);
++    }
++    return sd_rounded_rect(p, half_size, radius);
++}
++
+ @fragment
+ fn prelude_fragment(input: PreludeVarying) -> @location(0) vec4<f32> {
+     let m = prelude_material;
+@@ -39,16 +47,16 @@ fn prelude_fragment(input: PreludeVarying) -> @location(0) vec4<f32> {
+     let half_size = m.bounds.zw * 0.5;
+     let p = pixel - (m.bounds.xy + half_size);
+     let radius = prelude_corner_radius(p, m.radii);
+-    let sdf = sd_rounded_rect(p, half_size, radius);
++    let sdf = prelude_sdf(p, half_size, radius);
+     let coverage = clamp(0.5 - sdf, 0.0, 1.0);
+     if (coverage <= 0.0) {
+         discard;
+     }
+     // The gradient of the distance, by finite differences across one device pixel.
+-    let dx = sd_rounded_rect(p + vec2<f32>(0.5, 0.0), half_size, radius)
+-        - sd_rounded_rect(p - vec2<f32>(0.5, 0.0), half_size, radius);
+-    let dy = sd_rounded_rect(p + vec2<f32>(0.0, 0.5), half_size, radius)
+-        - sd_rounded_rect(p - vec2<f32>(0.0, 0.5), half_size, radius);
++    let dx = prelude_sdf(p + vec2<f32>(0.5, 0.0), half_size, radius)
++        - prelude_sdf(p - vec2<f32>(0.5, 0.0), half_size, radius);
++    let dy = prelude_sdf(p + vec2<f32>(0.0, 0.5), half_size, radius)
++        - prelude_sdf(p - vec2<f32>(0.0, 0.5), half_size, radius);
+     let gradient = vec2<f32>(dx, dy);
+     let length_squared = dot(gradient, gradient);
+ 
+diff --git a/gpui-pre/src/style.rs b/gpui-pre/src/style.rs
+index 85bed0c..44ad93d 100644
+--- a/gpui-pre/src/style.rs
++++ b/gpui-pre/src/style.rs
+@@ -715,7 +715,7 @@ impl Style {
+             .to_pixels(rem_size)
+             .clamp_radii_for_quad_size(bounds.size);
+ 
+-        window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
++        window.paint_drop_shadows(bounds, corner_radii, self.corner_shape, &self.box_shadow);
+ 
+         if let Some(backdrop) = self.backdrop {
+             window.paint_backdrop(bounds, corner_radii, self.corner_shape, backdrop);
+@@ -751,7 +751,7 @@ impl Style {
+             );
+         }
+ 
+-        window.paint_inset_shadows(bounds, corner_radii, &self.box_shadow);
++        window.paint_inset_shadows(bounds, corner_radii, self.corner_shape, &self.box_shadow);
+ 
+         continuation(window, cx);
+ 
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index e369d11..84155b1 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -5674,11 +5674,14 @@ impl Window {
+     /// z-index. Inset shadows are skipped; paint those with [`Self::paint_inset_shadows`]
+     /// after the element's background so they layer on top of the fill.
+     ///
++    /// The shadows take the element's `corner_shape` (patch 0155).
++    ///
+     /// This method should only be called as part of the paint phase of element drawing.
+     pub fn paint_drop_shadows(
+         &mut self,
+         bounds: Bounds<Pixels>,
+         corner_radii: Corners<Pixels>,
++        corner_shape: CornerShape,
+         shadows: &[BoxShadow],
+     ) {
+         self.invalidator.debug_assert_paint();
+@@ -5707,7 +5710,7 @@ impl Window {
+                 shape_bounds,
+                 shape_corner_radii: corner_radii.scale(scale_factor),
+                 inset: false.into(),
+-                corner_shape: CornerShape::Circular,
++                corner_shape,
+                 pad: 0,
+             });
+         }
+@@ -5716,10 +5719,12 @@ impl Window {
+     /// Paint the inset shadows from `shadows` into the scene at the current z-index. Should
+     /// be called after the element's background so the shadow layers on top of the fill.
+     /// Drop shadows are skipped; paint those with [`Self::paint_drop_shadows`] before the background.
++    /// The shadows take the element's `corner_shape` (patch 0155).
+     pub fn paint_inset_shadows(
+         &mut self,
+         bounds: Bounds<Pixels>,
+         corner_radii: Corners<Pixels>,
++        corner_shape: CornerShape,
+         shadows: &[BoxShadow],
+     ) {
+         self.invalidator.debug_assert_paint();
+@@ -5753,7 +5758,7 @@ impl Window {
+                 shape_bounds: self.cover_bounds(hole),
+                 shape_corner_radii: hole_corner_radii.scale(scale_factor),
+                 inset: true.into(),
+-                corner_shape: CornerShape::Circular,
++                corner_shape,
+                 pad: 0,
+             });
+         }
+@@ -12129,6 +12134,7 @@ mod tests {
+                     window.paint_drop_shadows(
+                         bounds,
+                         Default::default(),
++                        crate::CornerShape::Circular,
+                         std::slice::from_ref(&shadow),
+                     );
+                     assert_eq!(
+@@ -12145,11 +12151,21 @@ mod tests {
+             let shape_bounds =
+                 (bounds + collapsed_shadow.offset).dilate(collapsed_shadow.spread_radius);
+             let count = window.next_frame.scene.len();
+-            window.paint_drop_shadows(bounds, Default::default(), &[collapsed_shadow]);
++            window.paint_drop_shadows(
++                bounds,
++                Default::default(),
++                crate::CornerShape::Circular,
++                &[collapsed_shadow],
++            );
+             assert_eq!(window.next_frame.scene.len(), count);
+             assert!(window.cover_bounds(shape_bounds).is_empty());
+ 
+-            window.paint_drop_shadows(bounds, Default::default(), &[shadow]);
++            window.paint_drop_shadows(
++                bounds,
++                Default::default(),
++                crate::CornerShape::Circular,
++                &[shadow],
++            );
+             assert_eq!(window.next_frame.scene.len(), count + 1);
+         });
+     }
+@@ -12167,7 +12183,12 @@ mod tests {
+                         .spread_radius(spread_radius)
+                         .inset();
+                     window.next_frame.scene.clear();
+-                    window.paint_inset_shadows(bounds, Default::default(), &[shadow]);
++                    window.paint_inset_shadows(
++                        bounds,
++                        Default::default(),
++                        crate::CornerShape::Circular,
++                        &[shadow],
++                    );
+                     let shadows = &window.next_frame.scene.shadows;
+                     assert_eq!(shadows.len(), 1);
+                     let hole = shadows[0].shape_bounds;

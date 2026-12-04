@@ -59,9 +59,10 @@ Add a row for each new input, such as the frame-time governor (patch 0147's wave
   [grain edge shine opacity] tint fallback`. Lengths are device pixels. `material::tests` fixes these offsets.
 - Capture `reach_bounds()`. Report `GpuTier::Low` or `High` from your windows' `gpu_tier()` only once
   `PrimitiveBatch::Backdrops` draws; until then the scene keeps the batch empty.
-- `CornerShape` (`Circular` only until patch 0155) shares `Quad`'s second word with `BorderStyle`, both `repr(u16)`;
-  shaders read the border style from the low half. In `Shadow` it takes half the padding word. Instance layouts are
-  unchanged (`the_new_corner_shape_leaves_instance_layouts_unchanged`).
+- `CornerShape` (`Circular`, and `Continuous` from patch 0155: [corner-shapes.md](corner-shapes.md)) shares
+  `Quad`'s second word with `BorderStyle`, both `repr(u16)`: shaders mask the border style from the low half and
+  the shape from the high half. In `Shadow` it is the low half of the last word, in `PaintBackdrop` the high half of
+  the tier word. Instance layouts are unchanged (`the_new_corner_shape_leaves_instance_layouts_unchanged`).
 - The test platform records each presented frame's backdrops (`TestWindow::backdrops`) and takes a GPU tier
   (`TestWindow::set_gpu_tier`).
 
