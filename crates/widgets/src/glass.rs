@@ -7,7 +7,7 @@
 //! Glass behaviours of the widgets: what a look sets on its glass surfaces beyond a material, as data
 //! ([`GlassTokens`]), and the pure rules the widgets apply — [`GlassGroup`] (G15's merge), a morph out of its trigger
 //! (G15), a sheet's material by detent (G16), the scroll edge's blur mask (G17), the indicator's stretch by
-//! velocity (G18) and an unanchored surface's arrival (G19). Glow (G13) is [`crate::glow`]. See docs/widgets-glass.md.
+//! velocity (G18) and an unanchored surface's arrival (G19). Glow (G13) is glow.rs. See docs/widgets-glass.md.
 
 use gpui::{
     App, Bounds, Div, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, div, point,

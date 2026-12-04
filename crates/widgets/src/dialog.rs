@@ -197,7 +197,7 @@ pub enum CloseReason {
 pub enum DialogPart {
     /// The dimming layer over the window.
     Scrim,
-    /// The dialog or sheet box: fill, border, radius, shadow, padding, size. GPUI's [`Styled`] on the [`Dialog`]
+    /// The dialog or sheet box: fill, border, radius, shadow, padding, size. GPUI's [`Styled`](gpui::Styled) on the [`Dialog`]
     /// styles it too.
     Surface,
     /// A bottom sheet's grabber (its hit area; the bar is its child).

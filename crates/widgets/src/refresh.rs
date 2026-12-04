@@ -11,9 +11,9 @@
 // on a bouncing scroll fires when the bounce carries on without the finger): the pull is fed by the scroll view's
 // touch pan only, which ends with the finger (`Release`), so no overscroll arrives without a drag.
 
-//! Pull to refresh as data: one [`RefreshState`], one transition function ([`RefreshState::next`]) over
-//! [`RefreshInput`]s, and where the indicator sits in each state. The scroll view (scroll_view.rs) and the virtual list
-//! feed it and run its [`RefreshEffect`]s.
+//! Pull to refresh as data: one [`RefreshState`], one transition function (`RefreshState::next`) over
+//! `RefreshInput`s, and where the indicator sits in each state. The scroll view (scroll_view.rs) and the virtual list
+//! feed it and run its `RefreshEffect`s.
 
 use gpui::{Pixels, px};
 

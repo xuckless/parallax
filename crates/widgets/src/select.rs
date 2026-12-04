@@ -5,7 +5,7 @@
 // `react-aria/src/selection/useTypeSelect.ts`'s Space-extends-a-running-search rule, and `useSelect`'s description
 // and error message (`isInvalid`, `errorMessage`).
 
-//! A themed select (dropdown): the WAI-ARIA select-only combobox. Built on the ported [`SelectRoot`], the
+//! A themed select (dropdown): the WAI-ARIA select-only combobox. Built on the ported `SelectRoot`, the
 //! [`crate::Popup`] and the list in [`crate::select_list`]; the look follows gpui-kit's component select, read from
 //! the theme. While the list is open, keyboard focus is on the listbox (gpui-base's content focus) and the active
 //! option is its accessibility active descendant; closing gives focus back to the trigger. See

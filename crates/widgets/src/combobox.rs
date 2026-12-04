@@ -11,7 +11,7 @@
 
 //! A themed combobox: the WAI-ARIA editable combobox with list autocomplete and automatic selection. Typing
 //! filters the options (by default to those containing the text) and makes the first one active; Enter puts the
-//! active option's label in the field. Built on the ported [`ComboboxRoot`], the [`TextField`] and the list in
+//! active option's label in the field. Built on the ported `ComboboxRoot`, the [`TextField`] and the list in
 //! [`crate::select_list`]. See docs/widgets-select.md.
 
 use std::rc::Rc;
