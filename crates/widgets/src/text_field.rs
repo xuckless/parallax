@@ -585,7 +585,8 @@ impl TextField {
             })
             .unwrap_or(look.caret_width);
         // G8: a resting label takes the placeholder's place; the placeholder fades in as the label floats away.
-        let label_floats = cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
+        let label_floats =
+            cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
         let placeholder_opacity = match label_floats {
             true => self.floated.value(),
             false => 1.,
@@ -1433,11 +1434,22 @@ impl Render for TextField {
         let states = self.states(window);
         // Outline: the focus ring while focused, the danger colour while invalid, else the input border; it moves
         // with the motion's focus ring transition.
-        let outline = match (self.error.is_some(), focused) {
-            (true, _) => look.danger,
-            (false, true) => look.focus_ring,
-            (false, false) => look.border,
+        // G21: with a ring width the field keeps its border and the ring is drawn outside it (an overlay when it animates).
+        let ring = cx.theme().parts.ring;
+        let page = cx.theme().colors.background;
+        let outline = match (self.error.is_some(), focused, ring.width) {
+            (true, _, _) => look.danger,
+            (false, true, None) => look.focus_ring,
+            (false, true, Some(_)) | (false, false, _) => look.border,
         };
+        let overlay = crate::part_draw::ring_overlay(
+            ElementId::Name(format!("{}-ring", self.id).into()),
+            &self.focus_handle,
+            look.radius,
+            false,
+            window,
+            cx,
+        );
         let transition = match self.error.is_some() {
             true => motion.error.clone(),
             false => motion.focus_ring.clone(),
@@ -1451,10 +1463,12 @@ impl Render for TextField {
         let error_opacity = self.error_opacity.sample(window, cx);
 
         // G8: the label moves to the border once the field is focused or filled.
-        let floating = cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
+        let floating =
+            cx.theme().parts.field.label == LabelPlacement::Floating && self.label.is_some();
         let notch = floating && cx.theme().parts.field.notch;
         let lifted = focused || !self.content.is_empty();
-        self.floated.to(f32::from(u8::from(lifted)), motion.focus_ring.clone());
+        self.floated
+            .to(f32::from(u8::from(lifted)), motion.focus_ring.clone());
         let float = self.floated.sample(window, cx);
         let mut field = div()
             .id(ElementId::Name(self.id.clone()))
@@ -1520,7 +1534,19 @@ impl Render for TextField {
             .bg(look.surface)
             .text_color(look.on_surface)
             .text_size(text_size)
-            .when(floating, |this| this.relative())
+            .when(floating || overlay.is_some(), |this| this.relative())
+            .children(overlay)
+            .when_some(
+                ring.width.filter(|_| focused && !ring.animate),
+                |this, width| {
+                    this.shadow(crate::part_draw::ring_shadows(
+                        ring,
+                        width,
+                        look.focus_ring,
+                        page,
+                    ))
+                },
+            )
             .children(self.label.clone().filter(|_| floating).map(|label| {
                 let frame = label::label_frame(float, text_size, look.height, look.border_width);
                 let colour = match (self.error.is_some(), focused) {

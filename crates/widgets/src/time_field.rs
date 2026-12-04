@@ -28,7 +28,7 @@ use gpui::{
 };
 use jiff::civil::{self, Time};
 
-use crate::part_draw::triangle;
+use crate::part_draw::{ring_overlay, ring_shadows, triangle};
 use crate::{
     ActiveTheme as _, ControlSize, Placement, State, StateStyle, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _, theme_text::Typeset as _,
@@ -1182,8 +1182,19 @@ pub(crate) fn render_segments(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let ring_radius = cx.theme().radius.md;
+    let focus_for_ring = segments.read(cx).focus_handle.clone();
+    let ring_overlay = ring_overlay(
+        (id.clone(), "ring"),
+        &focus_for_ring,
+        ring_radius,
+        true,
+        window,
+        cx,
+    );
     let theme = cx.theme();
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+    let ring = theme.parts.ring;
     let metrics = size.control(ControlSize::Medium);
     let (label_role, scale) = (
         theme.text.control(ControlSize::Medium),
@@ -1217,7 +1228,7 @@ pub(crate) fn render_segments(
     .into_iter()
     .flatten()
     .collect();
-    let mut visible = div()
+    let visible = div()
         .debug_selector(|| "field-box".into())
         .relative()
         .flex()
@@ -1225,11 +1236,17 @@ pub(crate) fn render_segments(
         .h(metrics.height)
         .px(metrics.padding_x)
         .border(size.focus_ring_width)
-        .border_color(match (look.invalid, focused) {
-            (true, _) => colors.danger,
-            (false, true) => colors.ring,
-            (false, false) => colors.input,
+        .border_color(match (look.invalid, focused, ring.width) {
+            (true, _, _) => colors.danger,
+            (false, true, None) => colors.ring,
+            (false, true, Some(_)) | (false, false, _) => colors.input,
         })
+        // G21: a ring width draws the ring outside the border instead (an overlay when it animates).
+        .when(ring_overlay.is_some(), |this| this.relative())
+        .when_some(
+            ring.width.filter(|_| focused && !ring.animate),
+            |this, width| this.shadow(ring_shadows(ring, width, colors.ring, colors.background)),
+        )
         .rounded(radius.md)
         .bg(if disabled {
             colors.muted
@@ -1243,6 +1260,7 @@ pub(crate) fn render_segments(
         })
         .typeset(label_role, scale)
         .refine_style(&look.parts.resolve(FieldPart::Field, &field_states));
+    let mut visible = visible.children(ring_overlay);
     let separator_style = look.parts.resolve(FieldPart::Separator, &[]);
 
     for (ix, segment) in editor.segments().iter().copied().enumerate() {

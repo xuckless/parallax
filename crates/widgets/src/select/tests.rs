@@ -992,7 +992,11 @@ fn the_chosen_option_shows_the_pill_and_the_list_grows_from_its_anchor(cx: &mut 
             let mut theme = cx.theme().clone();
             theme.parts.pill.enabled = pill;
             theme.parts.menu_open = MenuOpen {
-                origin: if grows { MenuOrigin::Anchor } else { MenuOrigin::None },
+                origin: if grows {
+                    MenuOrigin::Anchor
+                } else {
+                    MenuOrigin::None
+                },
                 start_scale: 0.8,
             };
             theme.set(cx);

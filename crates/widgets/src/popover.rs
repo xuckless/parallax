@@ -15,8 +15,8 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnyElement, App, Context, DismissEvent, ElementId, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement as _,
-    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Subscription, Window, div, prelude::FluentBuilder as _, Pixels,
+    Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::{Motion, Transition};
 
@@ -655,10 +655,7 @@ impl RenderOnce for Popover {
                 div()
                     .relative()
                     .child(content)
-                    .child(
-                        arrow_element(place, arrow, color, &style)
-                            .opacity(reveal),
-                    )
+                    .child(arrow_element(place, arrow, color, &style).opacity(reveal))
                     .into_any_element()
             }
         };

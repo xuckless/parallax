@@ -1908,7 +1908,11 @@ fn a_checked_row_shows_the_pill_and_the_menu_grows_from_its_anchor(cx: &mut Test
             let mut theme = cx.theme().clone();
             theme.parts.pill.enabled = pill;
             theme.parts.menu_open = MenuOpen {
-                origin: if grows { MenuOrigin::Anchor } else { MenuOrigin::None },
+                origin: if grows {
+                    MenuOrigin::Anchor
+                } else {
+                    MenuOrigin::None
+                },
                 start_scale: 0.8,
             };
             theme.set(cx);
@@ -1917,6 +1921,10 @@ fn a_checked_row_shows_the_pill_and_the_menu_grows_from_its_anchor(cx: &mut Test
         click(cx, "long-button");
         let menu = bounds_of(cx, "menu-level-0");
         assert!(menu.size.height > px(100.), "{name}: laid out at full size");
-        assert_eq!(cx.debug_bounds("selection-pill").is_some(), pills > 0, "{name}");
+        assert_eq!(
+            cx.debug_bounds("selection-pill").is_some(),
+            pills > 0,
+            "{name}"
+        );
     }
 }

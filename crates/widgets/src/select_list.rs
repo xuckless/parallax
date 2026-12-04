@@ -24,7 +24,9 @@ use gpui::{
 
 use parallax_motion::{Motion, Transition};
 
-use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
+use crate::part_draw::{
+    AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
+};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
     LayoutDirection, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
@@ -607,7 +609,22 @@ pub(crate) fn trigger_box(
         .px(metrics.padding_x)
         .rounded(radius.md)
         .border(size.border_width)
-        .border_color(outline.color(cx))
+        // G21: with a ring width the lit trigger keeps its border and draws the ring outside it.
+        .border_color(match (outline, theme.parts.ring.width) {
+            (Outline::Lit, Some(_)) => colors.input,
+            _ => outline.color(cx),
+        })
+        .when_some(
+            theme.parts.ring.width.filter(|_| outline == Outline::Lit),
+            |this, width| {
+                this.shadow(ring_shadows(
+                    theme.parts.ring,
+                    width,
+                    colors.ring,
+                    colors.background,
+                ))
+            },
+        )
         .bg(background)
         .text_color(foreground)
         .typeset(text_style, cx.text_scale_factor())

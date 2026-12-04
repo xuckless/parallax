@@ -27,7 +27,8 @@ use web_time::Instant;
 
 use crate::part_draw::triangle;
 use crate::{
-    ActiveTheme as _, Customize, Placement, LayoutDirection, MotionTokens, State, StyleSheet, StyledExt as _,
+    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, Placement, State, StyleSheet,
+    StyledExt as _,
 };
 
 /// A scroll position a scrollbar reads and sets (gpui-kit's `ScrollbarHandle`).
@@ -703,42 +704,48 @@ fn bar(
             }
         })
         .child(thumb)
-        .children(arrows.map(|(size, color)| {
-            let arrow = |part, toward_start: bool| {
-                let toward = match (axis, toward_start) {
-                    (Axis::Vertical, true) => Placement::Top,
-                    (Axis::Vertical, false) => Placement::Bottom,
-                    (Axis::Horizontal, true) => Placement::Left,
-                    (Axis::Horizontal, false) => Placement::Right,
-                };
-                let (state, handle) = (state.clone(), handle.clone());
-                div()
-                    .debug_selector(move || format!("scrollbar-arrow-{toward_start}"))
-                    .absolute()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .map(|this| match (axis, toward_start) {
-                        (Axis::Vertical, true) => this.top_0().h(size).w_full(),
-                        (Axis::Vertical, false) => this.bottom_0().h(size).w_full(),
-                        (Axis::Horizontal, true) => this.left_0().w(size).h_full(),
-                        (Axis::Horizontal, false) => this.right_0().w(size).h_full(),
-                    })
-                    .child(triangle(toward, color).size(size * 0.4))
-                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                        cx.stop_propagation();
-                        let offset = handle.offset();
-                        let to = line_toward(along(axis, offset), toward_start, geometry.extent);
-                        handle.set_offset(with_along(axis, offset, to));
-                        state.update(cx, |_, cx| cx.notify());
-                    })
-                    .refine_style(&parts.resolve(part, states))
-            };
-            [
-                arrow(ScrollbarPart::ArrowStart, true),
-                arrow(ScrollbarPart::ArrowEnd, false),
-            ]
-        }).into_iter().flatten())
+        .children(
+            arrows
+                .map(|(size, color)| {
+                    let arrow = |part, toward_start: bool| {
+                        let toward = match (axis, toward_start) {
+                            (Axis::Vertical, true) => Placement::Top,
+                            (Axis::Vertical, false) => Placement::Bottom,
+                            (Axis::Horizontal, true) => Placement::Left,
+                            (Axis::Horizontal, false) => Placement::Right,
+                        };
+                        let (state, handle) = (state.clone(), handle.clone());
+                        div()
+                            .debug_selector(move || format!("scrollbar-arrow-{toward_start}"))
+                            .absolute()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .map(|this| match (axis, toward_start) {
+                                (Axis::Vertical, true) => this.top_0().h(size).w_full(),
+                                (Axis::Vertical, false) => this.bottom_0().h(size).w_full(),
+                                (Axis::Horizontal, true) => this.left_0().w(size).h_full(),
+                                (Axis::Horizontal, false) => this.right_0().w(size).h_full(),
+                            })
+                            .child(triangle(toward, color).size(size * 0.4))
+                            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                                cx.stop_propagation();
+                                let offset = handle.offset();
+                                let to =
+                                    line_toward(along(axis, offset), toward_start, geometry.extent);
+                                handle.set_offset(with_along(axis, offset, to));
+                                state.update(cx, |_, cx| cx.notify());
+                            })
+                            .refine_style(&parts.resolve(part, states))
+                    };
+                    [
+                        arrow(ScrollbarPart::ArrowStart, true),
+                        arrow(ScrollbarPart::ArrowEnd, false),
+                    ]
+                })
+                .into_iter()
+                .flatten(),
+        )
         // A finger on the thumb claims the touch and drags it.
         .child(
             canvas(

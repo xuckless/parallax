@@ -631,7 +631,12 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
 fn the_arrow_points_at_the_trigger_and_takes_its_part(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
     let size = cx.update(|cx| cx.theme().size);
-    type Row = (&'static str, f32, fn(Popover) -> Popover, Option<(f32, f32)>);
+    type Row = (
+        &'static str,
+        f32,
+        fn(Popover) -> Popover,
+        Option<(f32, f32)>,
+    );
     let rows: [Row; 3] = [
         ("default: none", 0., |p| p, None),
         ("arrow 8", 8., |p| p, Some((16., 8.))),
@@ -670,10 +675,16 @@ fn the_arrow_points_at_the_trigger_and_takes_its_part(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_popover_grows_from_the_anchor_and_lands_at_full_size(cx: &mut TestAppContext) {
     cx.update(init_with_theme);
-    for origin in [crate::part_tokens::MenuOrigin::None, crate::part_tokens::MenuOrigin::Anchor] {
+    for origin in [
+        crate::part_tokens::MenuOrigin::None,
+        crate::part_tokens::MenuOrigin::Anchor,
+    ] {
         cx.update(|cx| {
             let mut theme = cx.theme().clone();
-            theme.parts.menu_open = crate::part_tokens::MenuOpen { origin, start_scale: 0.8 };
+            theme.parts.menu_open = crate::part_tokens::MenuOpen {
+                origin,
+                start_scale: 0.8,
+            };
             theme.set(cx);
         });
         let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build: |p| p });
@@ -682,6 +693,10 @@ fn a_popover_grows_from_the_anchor_and_lands_at_full_size(cx: &mut TestAppContex
         assert!(cx.debug_bounds("panel").is_some(), "{origin:?}: opening");
         settle(cx);
         let panel = cx.debug_bounds("panel").expect("the popover opens");
-        assert_eq!(panel.size.width, px(50.), "{origin:?}: layout is not scaled");
+        assert_eq!(
+            panel.size.width,
+            px(50.),
+            "{origin:?}: layout is not scaled"
+        );
     }
 }

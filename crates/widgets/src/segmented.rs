@@ -19,6 +19,7 @@ use crate::{
     ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
+    part_draw::{ring_overlay, ring_style},
     part_style::{apply_part, ring_and_press},
     pointer::press_by_touch,
     roving::{self, Arrows, Slot},
@@ -385,7 +386,15 @@ impl RenderOnce for SegmentedControl {
                 .into_iter()
                 .flatten()
                 .collect();
-                let pointer = ring_and_press(colors.ring, None);
+                let overlay = ring_overlay(
+                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
+                    &handles[ix],
+                    radius.md,
+                    true,
+                    window,
+                    cx,
+                );
+                let pointer = ring_and_press(ring_style(cx.theme(), overlay.is_some()), None);
                 let handle = handles[ix].clone();
                 let tracked = !disabled[ix] || handle.is_focused(window);
                 let text = match (disabled[ix], selected) {
@@ -445,6 +454,8 @@ impl RenderOnce for SegmentedControl {
                                 .refine_style(&parts.resolve(SegmentedPart::Label, &states)),
                         ),
                     })
+                    .when(overlay.is_some(), |this| this.relative())
+                    .children(overlay)
                     .map(|this| {
                         apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)
                     })

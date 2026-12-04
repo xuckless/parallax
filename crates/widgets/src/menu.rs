@@ -50,9 +50,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, Transition};
 
-use crate::part_draw::{
-    Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill,
-};
+use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, POPUP_PRIORITY, Placement, Popup, Positioner, Selectable as _,

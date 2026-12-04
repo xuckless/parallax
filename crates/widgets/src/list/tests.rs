@@ -398,11 +398,19 @@ fn the_selected_row_shows_the_pill(cx: &mut TestAppContext) {
     let rows: [Row; 4] = [
         ("default: none", false, |row| row.selected(true), None),
         ("pill, row not selected", true, |row| row, None),
-        ("pill on the selected row", true, |row| row.selected(true), Some(3.)),
+        (
+            "pill on the selected row",
+            true,
+            |row| row.selected(true),
+            Some(3.),
+        ),
         (
             "the app's width wins",
             true,
-            |row| row.selected(true).part(ListPart::SelectionPill, |s| s.w(px(6.))),
+            |row| {
+                row.selected(true)
+                    .part(ListPart::SelectionPill, |s| s.w(px(6.)))
+            },
             Some(6.),
         ),
     ];
@@ -414,7 +422,9 @@ fn the_selected_row_shows_the_pill(cx: &mut TestAppContext) {
             theme.set(cx);
             window.draw(cx).clear(cx);
         });
-        let pill = cx.debug_bounds("selection-pill").map(|b| f32::from(b.size.width));
+        let pill = cx
+            .debug_bounds("selection-pill")
+            .map(|b| f32::from(b.size.width));
         assert_eq!(pill, width, "{name}");
     }
 }

@@ -6,8 +6,8 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, Corners, Div, ElementId, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, Point, StyleRefinement, Styled, Window,
-    canvas, div, point, px, quad, transparent_black,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels, Point,
+    StyleRefinement, Styled, Window, canvas, div, point, px, quad, transparent_black,
 };
 use parallax_motion::{Motion, chain::Look};
 
@@ -16,14 +16,27 @@ use crate::popup::OnPosition;
 use crate::{ActiveTheme as _, Placement, ResolvedPosition, StyledExt as _, Theme};
 
 /// The ring as box shadows: a gap in the page colour `offset` wide (none at zero), then the ring `width` wide.
-pub(crate) fn ring_shadows(ring: RingTokens, width: Pixels, color: Hsla, page: Hsla) -> Vec<BoxShadow> {
-    let spread = |spread: Pixels, color: Hsla| {
-        BoxShadow::new(px(0.), px(0.), color).spread_radius(spread)
-    };
+pub(crate) fn ring_shadows(
+    ring: RingTokens,
+    width: Pixels,
+    color: Hsla,
+    page: Hsla,
+) -> Vec<BoxShadow> {
+    let spread =
+        |spread: Pixels, color: Hsla| BoxShadow::new(px(0.), px(0.), color).spread_radius(spread);
     let ring_shadow = spread(ring.offset + width, color);
     match ring.offset > px(0.) {
         true => vec![ring_shadow, spread(ring.offset, page)],
         false => vec![ring_shadow],
+    }
+}
+
+/// How far outside a thumb the ring's box reaches, and the ring's width: today's (gap and band one focus-ring width
+/// each) or the look's `offset + width` and `width`.
+pub(crate) fn ring_band(ring: RingTokens, focus_ring_width: Pixels) -> (Pixels, Pixels) {
+    match ring.width {
+        None => (focus_ring_width * 2., focus_ring_width),
+        Some(width) => (ring.offset + width, width),
     }
 }
 
@@ -35,7 +48,12 @@ pub(crate) fn ring_style(theme: &Theme, overlaid: bool) -> StyleRefinement {
         (None, _) => StyleRefinement::default().border_color(theme.colors.ring),
         (Some(_), true) => StyleRefinement::default(),
         (Some(width), false) => StyleRefinement {
-            box_shadow: Some(ring_shadows(ring, width, theme.colors.ring, theme.colors.background)),
+            box_shadow: Some(ring_shadows(
+                ring,
+                width,
+                theme.colors.ring,
+                theme.colors.background,
+            )),
             ..Default::default()
         },
     }
@@ -48,15 +66,16 @@ pub(crate) fn ring_frame(width: Pixels, p: f32) -> (f32, Pixels) {
 }
 
 /// An animated focus ring for `handle`'s element, which must be `relative`: `None` unless the look sets a ring width
-/// and `animate`. It draws only while the element is keyboard-focused or moving, and asks for frames only while it
-/// moves. Pair it with [`ring_style`]`(theme, true)`.
+/// and `animate`. It draws only while the element is focused (by keyboard, or any way when `keyboard_only` is false: a
+/// text field) or moving, and asks for frames only while it moves. Pair it with [`ring_style`]`(theme, true)`.
 pub(crate) fn ring_overlay(
     id: impl Into<ElementId>,
     handle: &FocusHandle,
     radius: Pixels,
+    keyboard_only: bool,
     window: &mut Window,
     cx: &mut App,
-) -> Option<impl IntoElement> {
+) -> Option<AnyElement> {
     let theme = cx.theme();
     let (ring, color) = (theme.parts.ring, theme.colors.ring);
     let width = ring.width.filter(|_| ring.animate)?;
@@ -67,33 +86,40 @@ pub(crate) fn ring_overlay(
     });
     let handle = handle.clone();
     Some(
-        div().absolute().size_full().top_0().left_0().child(
-            canvas(
-                |_, _, _| {},
-                move |bounds: Bounds<Pixels>, _, window, cx| {
-                    let visible = handle.is_focused(window) && window.last_input_was_keyboard();
-                    let p = state.update(cx, |motion, cx| {
-                        motion.to(f32::from(u8::from(visible)), transition.clone());
-                        motion.sample(window, cx)
-                    });
-                    if p <= 0. {
-                        return;
-                    }
-                    let (opacity, grow) = ring_frame(width, p);
-                    let reach = ring.offset + width + grow;
-                    window.paint_quad(quad(
-                        bounds.dilate(reach),
-                        Corners::all(radius + reach),
-                        transparent_black(),
-                        width,
-                        color.opacity(opacity),
-                        BorderStyle::Solid,
-                    ));
-                },
-            )
+        div()
             .absolute()
-            .size_full(),
-        ),
+            .size_full()
+            .top_0()
+            .left_0()
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds: Bounds<Pixels>, _, window, cx| {
+                        let visible = handle.is_focused(window)
+                            && (!keyboard_only || window.last_input_was_keyboard());
+                        let p = state.update(cx, |motion, cx| {
+                            motion.to(f32::from(u8::from(visible)), transition.clone());
+                            motion.sample(window, cx)
+                        });
+                        if p <= 0. {
+                            return;
+                        }
+                        let (opacity, grow) = ring_frame(width, p);
+                        let reach = ring.offset + width + grow;
+                        window.paint_quad(quad(
+                            bounds.dilate(reach),
+                            Corners::all(radius + reach),
+                            transparent_black(),
+                            width,
+                            color.opacity(opacity),
+                            BorderStyle::Solid,
+                        ));
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+            .into_any_element(),
     )
 }
 
@@ -313,7 +339,11 @@ mod tests {
             ("offset 3 wide 3", 3., 3., vec![6., 3.]),
         ];
         for (name, offset, width, spreads) in rows {
-            let ring = RingTokens { width: Some(px(width)), offset: px(offset), animate: false };
+            let ring = RingTokens {
+                width: Some(px(width)),
+                offset: px(offset),
+                animate: false,
+            };
             let got: Vec<f32> = ring_shadows(ring, px(width), Hsla::default(), Hsla::default())
                 .iter()
                 .map(|shadow| f32::from(shadow.spread_radius))
@@ -336,6 +366,24 @@ mod tests {
         }
     }
 
+    /// G21: the ring's box and band. (name, width, offset) → (outset, width)
+    #[test]
+    fn a_thumb_ring_follows_the_tokens() {
+        let rows = [
+            ("today", None, 0., (4., 2.)),
+            ("width 3", Some(3.), 0., (3., 3.)),
+            ("width 2 offset 2", Some(2.), 2., (4., 2.)),
+        ];
+        for (name, width, offset, (outset, band)) in rows {
+            let ring = RingTokens {
+                width: width.map(px),
+                offset: px(offset),
+                animate: false,
+            };
+            assert_eq!(ring_band(ring, px(2.)), (px(outset), px(band)), "{name}");
+        }
+    }
+
     /// G21: the style by (ring width, animate, overlaid): which of border colour, shadows or nothing.
     #[test]
     fn the_style_follows_the_ring_tokens() {
@@ -349,22 +397,48 @@ mod tests {
             ("today", None, false, false, true, 0),
             ("today ignores animate", None, true, true, true, 0),
             ("ring", Some(2.), false, false, false, 1),
-            ("ring with a gap and no overlay", Some(2.), true, false, false, 1),
-            ("animated: the overlay draws", Some(2.), true, true, false, 0),
+            (
+                "ring with a gap and no overlay",
+                Some(2.),
+                true,
+                false,
+                false,
+                1,
+            ),
+            (
+                "animated: the overlay draws",
+                Some(2.),
+                true,
+                true,
+                false,
+                0,
+            ),
         ];
         for (name, width, animate, overlaid, border, shadows) in rows {
-            theme.parts.ring = RingTokens { width: width.map(px), offset: px(0.), animate };
+            theme.parts.ring = RingTokens {
+                width: width.map(px),
+                offset: px(0.),
+                animate,
+            };
             let style = ring_style(&theme, overlaid);
             assert_eq!(style.border_color.is_some(), border, "{name}");
             assert_eq!(style.box_shadow.map_or(0, |s| s.len()), shadows, "{name}");
         }
     }
 
-    fn anchored(placement: Option<Placement>, target: (f32, f32, f32, f32), popup: (f32, f32, f32, f32)) -> Anchored {
+    fn anchored(
+        placement: Option<Placement>,
+        target: (f32, f32, f32, f32),
+        popup: (f32, f32, f32, f32),
+    ) -> Anchored {
         let bounds = |(x, y, w, h): (f32, f32, f32, f32)| {
             Bounds::new(point(px(x), px(y)), gpui::size(px(w), px(h)))
         };
-        Anchored { placement, target: bounds(target), popup: bounds(popup) }
+        Anchored {
+            placement,
+            target: bounds(target),
+            popup: bounds(popup),
+        }
     }
 
     /// G9: the fixed point of the grow, in fractions of the popup. (name, anchored, point)
@@ -372,23 +446,65 @@ mod tests {
     fn a_popup_grows_from_the_edge_facing_its_anchor() {
         let trigger = (50., 0., 20., 20.);
         let rows = [
-            ("below, anchor centre at 40%", anchored(Some(Placement::Bottom), trigger, (20., 24., 100., 60.)), (0.4, 0.)),
-            ("above", anchored(Some(Placement::Top), trigger, (20., -64., 100., 60.)), (0.4, 1.)),
-            ("right of it", anchored(Some(Placement::Right), (0., 10., 20., 20.), (24., 0., 100., 60.)), (0., 0.333_333)),
-            ("left of it", anchored(Some(Placement::Left), (200., 10., 20., 20.), (96., 0., 100., 60.)), (1., 0.333_333)),
-            ("anchor past the popup clamps", anchored(Some(Placement::Bottom), (400., 0., 20., 20.), (20., 24., 100., 60.)), (1., 0.)),
-            ("corner of a point", anchored(None, (30., 40., 0., 0.), (30., 40., 100., 60.)), (0., 0.)),
+            (
+                "below, anchor centre at 40%",
+                anchored(Some(Placement::Bottom), trigger, (20., 24., 100., 60.)),
+                (0.4, 0.),
+            ),
+            (
+                "above",
+                anchored(Some(Placement::Top), trigger, (20., -64., 100., 60.)),
+                (0.4, 1.),
+            ),
+            (
+                "right of it",
+                anchored(
+                    Some(Placement::Right),
+                    (0., 10., 20., 20.),
+                    (24., 0., 100., 60.),
+                ),
+                (0., 0.333_333),
+            ),
+            (
+                "left of it",
+                anchored(
+                    Some(Placement::Left),
+                    (200., 10., 20., 20.),
+                    (96., 0., 100., 60.),
+                ),
+                (1., 0.333_333),
+            ),
+            (
+                "anchor past the popup clamps",
+                anchored(
+                    Some(Placement::Bottom),
+                    (400., 0., 20., 20.),
+                    (20., 24., 100., 60.),
+                ),
+                (1., 0.),
+            ),
+            (
+                "corner of a point",
+                anchored(None, (30., 40., 0., 0.), (30., 40., 100., 60.)),
+                (0., 0.),
+            ),
         ];
         for (name, anchored, (x, y)) in rows {
             let got = anchored.grows_from();
-            assert!((got.x - x).abs() < 1e-3 && (got.y - y).abs() < 1e-3, "{name}: {got:?}");
+            assert!(
+                (got.x - x).abs() < 1e-3 && (got.y - y).abs() < 1e-3,
+                "{name}: {got:?}"
+            );
         }
     }
 
     /// G9: the scale by (origin, start scale, reveal): `None` where the look does not grow.
     #[test]
     fn menus_scale_from_the_start_scale_to_one() {
-        let grow = |start_scale| MenuOpen { origin: MenuOrigin::Anchor, start_scale };
+        let grow = |start_scale| MenuOpen {
+            origin: MenuOrigin::Anchor,
+            start_scale,
+        };
         let rows = [
             ("default look", MenuOpen::default(), 0.3, None),
             ("closed", grow(0.8), 0., Some(0.8)),
@@ -406,13 +522,57 @@ mod tests {
     fn the_arrow_flips_with_the_placement_and_keeps_off_the_corners() {
         let trigger = (50., 0., 20., 20.);
         let rows = [
-            ("popup below: tip up, centred on the trigger", anchored(Some(Placement::Bottom), trigger, (20., 24., 100., 60.)), Some((Placement::Top, 40.))),
-            ("popup above flips: tip down", anchored(Some(Placement::Top), trigger, (20., -64., 100., 60.)), Some((Placement::Bottom, 40.))),
-            ("popup right: tip left", anchored(Some(Placement::Right), (0., 10., 20., 20.), (24., 0., 100., 60.)), Some((Placement::Left, 20.))),
-            ("popup left: tip right", anchored(Some(Placement::Left), (200., 10., 20., 20.), (96., 0., 100., 60.)), Some((Placement::Right, 20.))),
-            ("trigger far left clamps to the corner's clearance", anchored(Some(Placement::Bottom), (0., 0., 10., 20.), (20., 24., 100., 60.)), Some((Placement::Top, 16.))),
-            ("trigger far right clamps", anchored(Some(Placement::Bottom), (500., 0., 10., 20.), (20., 24., 100., 60.)), Some((Placement::Top, 84.))),
-            ("a corner-placed popup points at nothing", anchored(None, (30., 40., 0., 0.), (30., 40., 100., 60.)), None),
+            (
+                "popup below: tip up, centred on the trigger",
+                anchored(Some(Placement::Bottom), trigger, (20., 24., 100., 60.)),
+                Some((Placement::Top, 40.)),
+            ),
+            (
+                "popup above flips: tip down",
+                anchored(Some(Placement::Top), trigger, (20., -64., 100., 60.)),
+                Some((Placement::Bottom, 40.)),
+            ),
+            (
+                "popup right: tip left",
+                anchored(
+                    Some(Placement::Right),
+                    (0., 10., 20., 20.),
+                    (24., 0., 100., 60.),
+                ),
+                Some((Placement::Left, 20.)),
+            ),
+            (
+                "popup left: tip right",
+                anchored(
+                    Some(Placement::Left),
+                    (200., 10., 20., 20.),
+                    (96., 0., 100., 60.),
+                ),
+                Some((Placement::Right, 20.)),
+            ),
+            (
+                "trigger far left clamps to the corner's clearance",
+                anchored(
+                    Some(Placement::Bottom),
+                    (0., 0., 10., 20.),
+                    (20., 24., 100., 60.),
+                ),
+                Some((Placement::Top, 16.)),
+            ),
+            (
+                "trigger far right clamps",
+                anchored(
+                    Some(Placement::Bottom),
+                    (500., 0., 10., 20.),
+                    (20., 24., 100., 60.),
+                ),
+                Some((Placement::Top, 84.)),
+            ),
+            (
+                "a corner-placed popup points at nothing",
+                anchored(None, (30., 40., 0., 0.), (30., 40., 100., 60.)),
+                None,
+            ),
         ];
         for (name, anchored, want) in rows {
             let got = arrow_place(anchored, px(8.), px(8.)).map(|p| (p.toward, f32::from(p.along)));

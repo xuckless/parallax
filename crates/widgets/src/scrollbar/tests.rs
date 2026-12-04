@@ -430,7 +430,12 @@ fn arrows_show_on_hover_and_take_their_part_style(cx: &mut TestAppContext) {
     let rows = [
         ("default: none", 0., true, None),
         ("size, not hovered", 16., false, None),
-        ("size, hovered; the app's width wins", 16., true, Some((16., 10.))),
+        (
+            "size, hovered; the app's width wins",
+            16.,
+            true,
+            Some((16., 10.)),
+        ),
     ];
     for (name, arrow, hovered, drawn) in rows {
         cx.update(init_with_theme);
@@ -456,7 +461,11 @@ fn arrows_show_on_hover_and_take_their_part_style(cx: &mut TestAppContext) {
         assert_eq!(start, drawn, "{name}");
         if drawn.is_some() {
             click(cx, 95., 92.);
-            assert_eq!(handle.offset().y, px(-40.), "{name}: the end arrow scrolls a line");
+            assert_eq!(
+                handle.offset().y,
+                px(-40.),
+                "{name}: the end arrow scrolls a line"
+            );
         }
     }
 }

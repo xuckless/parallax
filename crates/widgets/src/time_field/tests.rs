@@ -808,14 +808,24 @@ fn the_stepper_steps_the_selected_segment(cx: &mut TestAppContext) {
                 .filter(|n| n.role() == A11yRole::Button && n.label() == Some(label))
                 .count()
         };
-        assert_eq!((found("Increment"), found("Decrement")), (buttons, buttons), "{name}");
-        for (label, own) in [("Increment", A11yAction::Increment), ("Decrement", A11yAction::Decrement)] {
+        assert_eq!(
+            (found("Increment"), found("Decrement")),
+            (buttons, buttons),
+            "{name}"
+        );
+        for (label, own) in [
+            ("Increment", A11yAction::Increment),
+            ("Decrement", A11yAction::Decrement),
+        ] {
             let button = nodes
                 .values()
                 .find(|n| n.role() == A11yRole::Button && n.label() == Some(label));
             if let Some(button) = button {
                 for action in [A11yAction::Click, own] {
-                    assert!(button.supports_action(action), "{name}: {label} offers {action:?}");
+                    assert!(
+                        button.supports_action(action),
+                        "{name}: {label} offers {action:?}"
+                    );
                 }
             }
         }
@@ -850,7 +860,10 @@ fn the_stepper_steps_the_selected_segment(cx: &mut TestAppContext) {
         let at = cx.debug_bounds("segment-day").expect("day").center();
         cx.simulate_click(at, Modifiers::default());
         draw(cx);
-        assert!(cx.debug_bounds("due-stepper-1").is_some(), "{name}: the date field too");
+        assert!(
+            cx.debug_bounds("due-stepper-1").is_some(),
+            "{name}: the date field too"
+        );
     }
 }
 

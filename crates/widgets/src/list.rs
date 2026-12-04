@@ -24,7 +24,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, Release, Transition};
 
-use crate::part_draw::selection_pill;
+use crate::part_draw::{ring_style, selection_pill};
 use crate::{
     ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, State,
     StyleSheet, StyledExt as _,
@@ -992,6 +992,7 @@ impl ListRow {
         let theme = cx.theme();
         let (colors, size, lists) = (theme.colors, theme.size, theme.lists);
         let pill = theme.parts.pill.enabled;
+        let ring_look = ring_style(theme, false);
         let reduce_motion = theme.motion.reduce_motion;
         let direction = LayoutDirection::global(cx);
         let rtl = direction.is_rtl();
@@ -1139,7 +1140,7 @@ impl ListRow {
                 vec![(
                     State::FocusVisible,
                     Pointer::FocusVisible,
-                    StyleRefinement::default().border_color(colors.ring),
+                    ring_look.clone(),
                 )],
             ),
             false => (Vec::new(), Vec::new()),
@@ -1300,7 +1301,7 @@ impl ListRow {
             .border(size.focus_ring_width)
             .border_color(transparent_black())
             .when(self.active && window.last_input_was_keyboard(), |this| {
-                this.border_color(colors.ring)
+                this.refine_style(&ring_look)
             })
             .left(px(offset))
             .children(leading)
