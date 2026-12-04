@@ -44,3 +44,7 @@ Also in the family: `Skeleton` and `SkeletonGroup` (loading placeholders) and `B
 Reference: [docs/widgets-slider.md](../docs/widgets-slider.md).
 
 Next: [Text input](widgets-text.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -25,3 +25,7 @@ Sizes come from `theme.color_picker`. The OS's own picker is `pick_colour` in [N
 Reference: [docs/widgets-color-picker.md](../docs/widgets-color-picker.md).
 
 Next: [Theming](theming.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

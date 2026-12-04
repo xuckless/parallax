@@ -69,3 +69,7 @@ Reference: [motion](../docs/motion.md), [values](../docs/motion-values.md), [nav
 API: [docs.rs/parallax-motion](https://docs.rs/parallax-motion), [api/parallax-motion.txt](../api/parallax-motion.txt).
 
 Next: [Glass](glass.md). Up: [Guide](README.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

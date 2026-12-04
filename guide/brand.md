@@ -66,3 +66,7 @@ Parallax is not affiliated with Zed Industries or Google. The brand is the owner
 Apache-2.0 licence ([assets/brand/README.md](../assets/brand/README.md)).
 
 Up: [Guide](README.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

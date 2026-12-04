@@ -59,3 +59,7 @@ These open overlays: the window's view must be wrapped in `Root` ([Widgets](widg
 Reference: [select](../docs/widgets-select.md), [menu](../docs/widgets-menu.md).
 
 Next: [Overlays](widgets-overlays.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

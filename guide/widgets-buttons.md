@@ -41,3 +41,7 @@ fn demo_button_variants(_window: &mut Window, _cx: &mut App) -> impl IntoElement
 Reference: [docs/widgets-button.md](../docs/widgets-button.md).
 
 Next: [Toggles](widgets-toggles.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

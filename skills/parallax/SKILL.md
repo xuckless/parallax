@@ -96,10 +96,13 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Tabs, SegmentedControl, TabBar, AppBar | [widgets-navigation](../../guide/widgets-navigation.md) |
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |
-| Theme, tokens, StyleSheet, parts | [theming](../../guide/theming.md) |
+| Hackable generic slider and switch | [widgets-hackable](../../guide/widgets-hackable.md) |
+| Icons (next release) | [icons](../../guide/icons.md) |
+| Web islands in your own HTML site | [islands](../../guide/islands.md) |
+| Theme, tokens, StyleSheet, parts, per-window theme | [theming](../../guide/theming.md) |
 | Looks: Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux | [looks](../../guide/looks.md) |
 | Motion: springs, curves, chains, navigator, arrive | [motion](../../guide/motion.md) |
-| Glass and backdrop materials, custom WGSL | [glass](../../guide/glass.md) |
+| Glass and backdrop materials, shape, shadow and light, custom WGSL | [glass](../../guide/glass.md) |
 | HDR windows and images | [hdr](../../guide/hdr.md) |
 | Native OS UI plugin | [native-ui](../../guide/native-ui.md) |
 | Accessibility | [accessibility](../../guide/accessibility.md) |

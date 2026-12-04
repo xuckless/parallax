@@ -48,3 +48,7 @@ use parallax::gpui::BackdropMaterial;     // anything in GPUI
 Errors are typed: `parallax::Error` from `run`, one enum per crate, no panics in library code.
 
 Next: [Widgets](widgets.md), [Stability](stability.md), [Internals](internals.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

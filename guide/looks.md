@@ -58,3 +58,7 @@ API: [docs.rs/parallax-presets](https://docs.rs/parallax-presets), [api/parallax
 Reference: [presets](../docs/presets.md), [system colours](../docs/system-colors.md).
 
 Next: [Glass](glass.md). Up: [Theming](theming.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

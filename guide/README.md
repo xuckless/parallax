@@ -11,7 +11,7 @@ These pages are short on purpose: mostly code, one line each. Start at [Install]
 | [The facade and its tiers](facade.md) | [Motion](motion.md) | [Looks](looks.md) |
 | [Platforms](platforms.md) | [Native UI](native-ui.md), [3D](3d.md) | [Glass](glass.md), [HDR](hdr.md) |
 | [Accessibility](accessibility.md) | [API stability](stability.md) | [Brand](brand.md) |
-| [Internals](internals.md) | | |
+| [Internals](internals.md) | [Hackable widgets](widgets-hackable.md), [Icons](icons.md) | [Web islands](islands.md) |
 
 ## Live demos (for the docs site)
 
@@ -35,3 +35,7 @@ fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement
 writes it, then copies [../skills/parallax/SKILL.md](../skills/parallax/SKILL.md) to `skill.md`. See [llms.txt](llms.txt).
 
 Next: [Install and first app](install.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
