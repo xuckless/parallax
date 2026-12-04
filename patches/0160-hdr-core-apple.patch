@@ -21,10 +21,10 @@ clamp their output at white (a no-op on 8-bit targets), so glass looks the same 
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
-index d05f9e0..a72bde8 100644
+index ad928bd..0e1fec7 100644
 --- a/gpui-pre-apple/src/material.metal
 +++ b/gpui-pre-apple/src/material.metal
-@@ -217,5 +217,6 @@ fragment float4 backdrop_material_fragment(
+@@ -329,5 +329,6 @@ fragment float4 backdrop_material_fragment(
    c = mix(c, tint, milk) * (1. - dim);
    // Stained glass filters light.
    c = c * mix(float3(1.), tint, stain * cov) + add;
@@ -33,7 +33,7 @@ index d05f9e0..a72bde8 100644
 +  return float4(saturate(c), cov * opacity);
  }
 diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
-index b69415e..f7c771a 100644
+index 31ba554..5f43797 100644
 --- a/gpui-pre-apple/src/metal_backdrop.rs
 +++ b/gpui-pre-apple/src/metal_backdrop.rs
 @@ -211,6 +211,8 @@ pub(super) struct Backdrops {
@@ -164,10 +164,10 @@ index b69415e..f7c771a 100644
          .newRenderPipelineStateWithDescriptor_error(&descriptor)
          .context("creating backdrop_downsample render pipeline")
 diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
-index 8add41e..259432b 100644
+index 373306d..12d94f7 100644
 --- a/gpui-pre-apple/src/metal_backdrop_tests.rs
 +++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
-@@ -389,20 +389,24 @@ fn keep(name: &str, image: &RgbaImage) {
+@@ -390,20 +390,24 @@ fn keep(name: &str, image: &RgbaImage) {
  }
  
  /// Every row of the shared golden set (`goldens/material/` in the Parallax repository, beside the fork crates as
@@ -202,7 +202,7 @@ index 8add41e..259432b 100644
          }
      }
      assert!(failed.is_empty(), "{failed:#?}");
-@@ -633,8 +637,13 @@ fn median_ms(mut samples: Vec<f64>) -> f64 {
+@@ -634,8 +638,13 @@ fn median_ms(mut samples: Vec<f64>) -> f64 {
  fn gpu_time() {
      let (width, height) = (1170, 2532);
      let viewport = size(DevicePixels(width), DevicePixels(height));
@@ -984,10 +984,10 @@ index 78de5fb..c54a481 100644
          Ok(())
      }
 diff --git a/gpui-pre-apple/src/shaders.metal b/gpui-pre-apple/src/shaders.metal
-index 0575768..8f42a83 100644
+index 0eadc9a..82a1c5e 100644
 --- a/gpui-pre-apple/src/shaders.metal
 +++ b/gpui-pre-apple/src/shaders.metal
-@@ -468,7 +468,7 @@ vertex OpaqueQuadFragmentInput opaque_quad_vertex(
+@@ -482,7 +482,7 @@ vertex OpaqueQuadFragmentInput opaque_quad_vertex(
        to_device_position_impl(clipped.position, viewport_size);
    device_position.z = quad_depth(quad_id, *depth_scale);
    return OpaqueQuadFragmentInput{device_position,
@@ -996,7 +996,7 @@ index 0575768..8f42a83 100644
  }
  
  fragment float4 opaque_quad_fragment(OpaqueQuadFragmentInput input
-@@ -1229,10 +1229,17 @@ PreparedBackground prepare_background(Background background) {
+@@ -1281,10 +1281,17 @@ PreparedBackground prepare_background(Background background) {
    PreparedBackground prepared;
    prepared.tag = background.tag;
    prepared.color1 = float4(0.0);
@@ -1014,7 +1014,7 @@ index 0575768..8f42a83 100644
      // Interpolating in Oklab means converting the endpoints once rather
      // than at every stop evaluation.
      if (background.color_space == 1u) {
-@@ -1241,6 +1248,7 @@ PreparedBackground prepare_background(Background background) {
+@@ -1293,6 +1300,7 @@ PreparedBackground prepare_background(Background background) {
      }
    } else {
      prepared.color0 = hsla_to_rgba(background.solid);
@@ -1131,7 +1131,7 @@ index 7efed21..fddd338 100644
          let state = self.0.lock();
          let window = state.native_window();
 diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
-index 2863436..033ddcb 100644
+index b34af0b..6ce8953 100644
 --- a/gpui-pre-wgpu/src/shaders.wgsl
 +++ b/gpui-pre-wgpu/src/shaders.wgsl
 @@ -150,7 +150,8 @@ struct Background {
@@ -1144,7 +1144,7 @@ index 2863436..033ddcb 100644
  }
  
  struct AtlasTextureId {
-@@ -410,6 +411,9 @@ fn prepare_background(background: Background) -> PreparedBackground {
+@@ -451,6 +452,9 @@ fn prepare_background(background: Background) -> PreparedBackground {
          // interpolation space once avoids converting at every stop evaluation.
          result.color0 = hsla_to_rgba(background.colors[0].color);
          result.color1 = hsla_to_rgba(background.colors[1].color);
@@ -1154,7 +1154,7 @@ index 2863436..033ddcb 100644
          if (background.color_space == 0u) {
              result.color0 = linear_to_srgba(result.color0);
              result.color1 = linear_to_srgba(result.color1);
-@@ -418,7 +422,8 @@ fn prepare_background(background: Background) -> PreparedBackground {
+@@ -459,7 +463,8 @@ fn prepare_background(background: Background) -> PreparedBackground {
              result.color1 = linear_srgb_to_oklab(result.color1);
          }
      } else {
@@ -1164,7 +1164,7 @@ index 2863436..033ddcb 100644
      }
  
      return result;
-@@ -985,7 +990,7 @@ fn vs_opaque_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+@@ -1034,7 +1039,7 @@ fn vs_opaque_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
      let clipped = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask);
      out.position = to_device_position_impl(clipped.position);
      out.position.z = quad_depth(quad_id);
@@ -1174,10 +1174,10 @@ index 2863436..033ddcb 100644
  }
  
 diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
-index a8c7372..d9b1a7f 100644
+index 9e55072..595da21 100644
 --- a/gpui-pre-wgpu/src/shaders_material.wgsl
 +++ b/gpui-pre-wgpu/src/shaders_material.wgsl
-@@ -293,7 +293,8 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
+@@ -357,7 +357,8 @@ fn fs_backdrop(input: BackdropVarying) -> @location(0) vec4<f32> {
      c = mix(c, tint, milk) * (1.0 - dim);
      // Stained glass filters light.
      c = c * mix(vec3<f32>(1.0), tint, stain * cov) + add;
@@ -1210,19 +1210,19 @@ index 66f9595..ba940d4 100644
          Hsla(values7.x, values7.y, values7.z, values7.w),
          Corners(values8.x, values8.y, values8.z, values8.w),
 diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
-index abd57bb..a79f767 100644
+index 815bb64..6b278f5 100644
 --- a/gpui-pre-windows/src/material.hlsl
 +++ b/gpui-pre-windows/src/material.hlsl
-@@ -251,5 +251,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+@@ -375,5 +375,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
      c = lerp(c, tint, m.show.x) * (1.0 - dim);
      // Stained glass filters light.
-     c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add;
+     c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add + glow;
 -    return float4(c, cov * m.surface.w);
 +    // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
 +    return float4(saturate(c), cov * m.surface.w);
  }
 diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
-index 8dd96ae..e9b285a 100644
+index dde7e83..5bcd502 100644
 --- a/gpui-pre-windows/src/shaders.hlsl
 +++ b/gpui-pre-windows/src/shaders.hlsl
 @@ -67,7 +67,8 @@ struct Background {
@@ -1235,7 +1235,7 @@ index 8dd96ae..e9b285a 100644
  };
  
  struct PreparedBackground {
-@@ -318,10 +319,17 @@ PreparedBackground prepare_background(Background background) {
+@@ -353,10 +354,17 @@ PreparedBackground prepare_background(Background background) {
      PreparedBackground output;
      output.tag = background.tag;
      output.color1 = float4(0.0, 0.0, 0.0, 0.0);
@@ -1253,7 +1253,7 @@ index 8dd96ae..e9b285a 100644
          // Interpolating in Oklab means converting the endpoints once rather
          // than at every stop evaluation.
          if (background.color_space == 1) {
-@@ -330,6 +338,7 @@ PreparedBackground prepare_background(Background background) {
+@@ -365,6 +373,7 @@ PreparedBackground prepare_background(Background background) {
          }
      } else {
          output.color0 = hsla_to_rgba(background.solid);
@@ -1261,7 +1261,7 @@ index 8dd96ae..e9b285a 100644
      }
  
      return output;
-@@ -864,7 +873,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
+@@ -907,7 +916,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
  
      output.position = to_device_position_impl(vertex.position);
      output.position.z = quad_depth(quad_id);
@@ -1589,10 +1589,10 @@ index 55c36af..610d92b 100644
          self.0.lock().decorations
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index e369d11..377f8b9 100644
+index 57af40f..2163955 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -2013,6 +2013,7 @@ impl Window {
+@@ -2017,6 +2017,7 @@ impl Window {
              tabbing_identifier,
              #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
              use_display_p3,
@@ -1600,7 +1600,7 @@ index e369d11..377f8b9 100644
          } = options;
  
          let initial_window_title = titlebar
-@@ -2059,6 +2060,7 @@ impl Window {
+@@ -2063,6 +2064,7 @@ impl Window {
                  tabbing_identifier,
                  #[cfg(target_os = "macos")]
                  use_display_p3,
