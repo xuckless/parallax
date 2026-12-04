@@ -28,7 +28,7 @@ use crate::{
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     tabs::Activation,
     theme_text::Typeset as _,
-    theme_tokens::MaterialExt as _,
+    theme_tokens::{MaterialExt as _, TabBarShape},
 };
 
 type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -319,9 +319,22 @@ impl RenderOnce for TabBar {
         // The bar's full extent across its edge: a bottom bar's height with the bottom safe area, a rail's width
         // with the start side's.
         let start_inset = if rtl { safe.right } else { safe.left };
-        let extent = match self.rail {
-            true => nav.rail_width + start_inset,
-            false => nav.tab_bar_height + safe.bottom,
+        let floating = match (self.rail, nav.tab_bar_shape) {
+            (
+                false,
+                TabBarShape::Floating {
+                    margin,
+                    item_width,
+                    inset,
+                },
+            ) => Some((margin, item_width, inset)),
+            (true, _) | (false, TabBarShape::Docked) => None,
+        };
+        let extent = match (self.rail, floating) {
+            (true, _) => nav.rail_width + start_inset,
+            (false, None) => nav.tab_bar_height + safe.bottom,
+            // A floating bar keeps its own margin from the screen's edge, inside the home indicator's area.
+            (false, Some((margin, ..))) => nav.tab_bar_height + margin,
         };
         let offset = self.hide.offset();
         let under_target = match self.under.remaining() > px(0.) {
@@ -475,7 +488,13 @@ impl RenderOnce for TabBar {
                     .items_center()
                     .justify_center()
                     .gap(size.overlay_offset)
-                    .when(!self.rail, |this| this.flex_1().flex_basis(Pixels::ZERO))
+                    .map(|this| match (self.rail, floating) {
+                        (true, _) => this,
+                        (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
+                        (false, Some((_, item_width, _))) => {
+                            this.flex_none().w(item_width).h_full()
+                        }
+                    })
                     .min_w(size.min_touch_target)
                     .min_h(size.min_touch_target)
                     .py(size.overlay_offset)
@@ -538,9 +557,9 @@ impl RenderOnce for TabBar {
             .flex()
             .flex_none()
             .border_color(colors.border)
-            .map(|this| match rail {
+            .map(|this| match (rail, floating) {
                 // A rail: a column of items from the top, at the start edge, inside the start safe area.
-                true => this
+                (true, _) => this
                     .flex_col()
                     .items_center()
                     .gap(size.overlay_padding)
@@ -550,8 +569,17 @@ impl RenderOnce for TabBar {
                     .when(!rtl, |this| {
                         this.pl(start_inset).border_r(size.border_width)
                     }),
+                // A floating bar: a capsule around its items; the bar's material and Root row are the capsule's.
+                (false, Some((_, _, inset))) => this
+                    .when(rtl, |this| this.flex_row_reverse())
+                    .items_center()
+                    .h(nav.tab_bar_height)
+                    .p(inset)
+                    .rounded(radius.full)
+                    .material(bar)
+                    .refine_style(&parts.resolve(TabBarPart::Root, &[])),
                 // A bottom bar: a row inside the bottom and side safe areas.
-                false => this
+                (false, None) => this
                     .when(rtl, |this| this.flex_row_reverse())
                     .items_start()
                     .w_full()
@@ -576,9 +604,16 @@ impl RenderOnce for TabBar {
             .flex()
             .flex_none()
             .overflow_hidden()
-            .material(match rail {
-                true => bar,
-                false => scroll_edge_material(bar, extent - hidden, false, edge_fade, under),
+            .map(|this| match (rail, floating) {
+                (true, _) => this.material(bar),
+                (false, None) => this.material(scroll_edge_material(
+                    bar,
+                    extent - hidden,
+                    false,
+                    edge_fade,
+                    under,
+                )),
+                (false, Some(_)) => this.justify_center(),
             })
             .on_key_down(key_handler)
             .map(|this| match rail {
@@ -586,7 +621,9 @@ impl RenderOnce for TabBar {
                 false => this.w_full().h(extent - hidden),
             })
             .child(inner)
-            .refine_style(&parts.resolve(TabBarPart::Root, &[]))
+            .when(floating.is_none(), |this| {
+                this.refine_style(&parts.resolve(TabBarPart::Root, &[]))
+            })
     }
 }
 

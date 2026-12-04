@@ -3996,6 +3996,20 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::Material
 pub fn parallax_widgets::theme_tokens::Material::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::Material
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Material
+#[non_exhaustive] pub enum parallax_widgets::theme_tokens::TabBarShape
+pub parallax_widgets::theme_tokens::TabBarShape::Docked
+pub parallax_widgets::theme_tokens::TabBarShape::Floating
+pub parallax_widgets::theme_tokens::TabBarShape::Floating::inset: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::TabBarShape::Floating::item_width: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::TabBarShape::Floating::margin: gpui::geometry::Pixels
+impl core::clone::Clone for parallax_widgets::theme_tokens::TabBarShape
+pub fn parallax_widgets::theme_tokens::TabBarShape::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::TabBarShape
+pub fn parallax_widgets::theme_tokens::TabBarShape::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::TabBarShape
+pub fn parallax_widgets::theme_tokens::TabBarShape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::TabBarShape
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::TabBarShape
 #[non_exhaustive] pub struct parallax_widgets::theme_tokens::ColorTokens
 pub parallax_widgets::theme_tokens::ColorTokens::accent: gpui::color::Hsla
 pub parallax_widgets::theme_tokens::ColorTokens::accent_foreground: gpui::color::Hsla
@@ -4114,6 +4128,7 @@ pub parallax_widgets::theme_tokens::NavMetrics::rail_width: gpui::geometry::Pixe
 pub parallax_widgets::theme_tokens::NavMetrics::segmented_height: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::segmented_inset: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::tab_bar_height: gpui::geometry::Pixels
+pub parallax_widgets::theme_tokens::NavMetrics::tab_bar_shape: parallax_widgets::theme_tokens::TabBarShape
 pub parallax_widgets::theme_tokens::NavMetrics::tab_height: gpui::geometry::Pixels
 pub parallax_widgets::theme_tokens::NavMetrics::tab_indicator_thickness: gpui::geometry::Pixels
 impl parallax_widgets::theme_tokens::NavMetrics
@@ -6001,6 +6016,20 @@ impl core::fmt::Debug for parallax_widgets::tab_bar::TabBarPart
 pub fn parallax_widgets::tab_bar::TabBarPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::tab_bar::TabBarPart
 impl core::marker::StructuralPartialEq for parallax_widgets::tab_bar::TabBarPart
+#[non_exhaustive] pub enum parallax_widgets::TabBarShape
+pub parallax_widgets::TabBarShape::Docked
+pub parallax_widgets::TabBarShape::Floating
+pub parallax_widgets::TabBarShape::Floating::inset: gpui::geometry::Pixels
+pub parallax_widgets::TabBarShape::Floating::item_width: gpui::geometry::Pixels
+pub parallax_widgets::TabBarShape::Floating::margin: gpui::geometry::Pixels
+impl core::clone::Clone for parallax_widgets::theme_tokens::TabBarShape
+pub fn parallax_widgets::theme_tokens::TabBarShape::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::theme_tokens::TabBarShape
+pub fn parallax_widgets::theme_tokens::TabBarShape::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::theme_tokens::TabBarShape
+pub fn parallax_widgets::theme_tokens::TabBarShape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::theme_tokens::TabBarShape
+impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::TabBarShape
 #[non_exhaustive] pub enum parallax_widgets::TabsPart
 pub parallax_widgets::TabsPart::Indicator
 pub parallax_widgets::TabsPart::List
@@ -7314,6 +7343,7 @@ pub parallax_widgets::NavMetrics::rail_width: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::segmented_height: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::segmented_inset: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::tab_bar_height: gpui::geometry::Pixels
+pub parallax_widgets::NavMetrics::tab_bar_shape: parallax_widgets::theme_tokens::TabBarShape
 pub parallax_widgets::NavMetrics::tab_height: gpui::geometry::Pixels
 pub parallax_widgets::NavMetrics::tab_indicator_thickness: gpui::geometry::Pixels
 impl parallax_widgets::theme_tokens::NavMetrics
