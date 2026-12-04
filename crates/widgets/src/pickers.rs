@@ -118,6 +118,18 @@ pub enum Colour {
     Mix(Role, Role, f32),
     /// A colour the widget itself owns.
     Raw(Hsla),
+    /// Text in a field's slot: its colour at rest is the foreground (or, for a placeholder, the muted role mixed
+    /// toward the foreground just until it reaches that contrast on the field fill), turning to the on-selection
+    /// colour as the highlight arrives (`near`); `shown` fades it to the slot's actual background, which is the field
+    /// fill turning to the selection colour with `near`, so a fade never passes through a colour the slot lacks.
+    Slot {
+        /// How much the highlight covers the slot, 0 to 1.
+        near: f32,
+        /// How visible the text is, 0 to 1.
+        shown: f32,
+        /// A placeholder's least contrast on the field fill (WCAG 1.4.3), when it is one.
+        placeholder: Option<f32>,
+    },
 }
 
 impl Colour {
@@ -126,6 +138,24 @@ impl Colour {
             Colour::Role(r) => r.of(cx, disabled),
             Colour::Mix(a, b, t) => mix(a.of(cx, disabled), b.of(cx, disabled), t),
             Colour::Raw(c) => c,
+            Colour::Slot { near, shown, placeholder } => {
+                let (fill, quiet, fg) = (
+                    Role::Field.of(cx, disabled),
+                    Role::Quiet.of(cx, disabled),
+                    Role::Foreground.of(cx, disabled),
+                );
+                // The placeholder: muted mixed toward the foreground until it reads (per theme).
+                let rest = match placeholder {
+                    Some(min) if !disabled => (0..=50)
+                        .map(|i| mix(quiet, fg, i as f32 / 50.))
+                        .find(|c| contrast(*c, fill) >= min)
+                        .unwrap_or(fg),
+                    Some(_) => quiet,
+                    None => fg,
+                };
+                let back = mix(fill, Role::Primary.of(cx, disabled), near);
+                mix(mix(rest, Role::OnPrimary.of(cx, disabled), near), back, 1. - shown)
+            }
         }
     }
 }
