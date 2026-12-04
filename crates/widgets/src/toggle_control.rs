@@ -46,6 +46,8 @@ pub enum TogglePart {
     Thumb,
     /// The label beside it.
     Label,
+    /// G5: the icon in a switch thumb.
+    ThumbIcon,
 }
 
 /// The group name a toggle's parts follow the pointer by.
