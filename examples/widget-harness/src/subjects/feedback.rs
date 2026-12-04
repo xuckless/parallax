@@ -35,6 +35,10 @@ pub trait Widget: 'static {
     fn checks(&self, _parts: &[Part]) -> Vec<String> {
         Vec::new()
     }
+    /// The live model let go (no pointer holds it).
+    fn released(m: Self::M) -> Self::M {
+        m
+    }
     /// The value for notes.
     fn value(&self, _m: &Self::M) -> String {
         String::new()
@@ -105,6 +109,9 @@ impl<W: Widget> Subject for Gen<W> {
     }
     fn applies(rule: &Rule, m: &W::M) -> bool {
         W::applies(rule, m)
+    }
+    fn released(m: W::M) -> W::M {
+        W::released(m)
     }
     fn parts(&self, m: &W::M, origin: Point<Pixels>, window: &Window, cx: &App) -> Vec<Part> {
         self.widget.parts(m, origin, window, cx)

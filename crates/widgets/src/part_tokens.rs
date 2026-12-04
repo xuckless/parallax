@@ -52,6 +52,8 @@ pub struct PartTokens {
     pub elastic_badge: crate::badge::elastic::ElasticBadgeTokens,
     /// The generic banner (feedback lane).
     pub elastic_banner: crate::banner::elastic::ElasticBannerTokens,
+    /// The generic toast (feedback lane).
+    pub elastic_toast: crate::toast::elastic::ElasticToastTokens,
 }
 
 /// How a press shows on a part (G1).
