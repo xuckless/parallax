@@ -258,6 +258,8 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - `NavMetrics::{title_font_size, large_title_font_size, item_label_font_size}` are gone: set `theme.text.title`,
   `theme.text.display` and `theme.text.caption`.
 - `BadgeTokens::font_size` is gone: set `theme.text.caption_small`.
+- `SegmentLabel` gains `Increment` and `Decrement` (the time and date fields' stepper buttons): a `match` on it needs
+  the two arms.
 
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
