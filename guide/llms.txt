@@ -41,6 +41,7 @@
 ## Platform features
 
 - [Native OS UI](https://xuckless.github.io/parallax/docs/native-ui.html): alerts, menus, pickers, share
+- [3D](https://xuckless.github.io/parallax/docs/3d.html): a wgpu renderer in a `Viewport3d`
 - [Accessibility](https://xuckless.github.io/parallax/docs/accessibility.html)
 - [API stability and versions](https://xuckless.github.io/parallax/docs/stability.html)
 
@@ -61,5 +62,5 @@
 - [llms-full.txt](https://xuckless.github.io/parallax/llms-full.txt): every page above in one file
 
 <!-- For the site build: llms-full.txt is the guide pages concatenated in the order of the lists above (README, install,
-     facade, platforms, widgets, widgets-*, theming, looks, motion, glass, hdr, brand, native-ui, accessibility,
+     facade, platforms, widgets, widgets-*, theming, looks, motion, glass, hdr, brand, native-ui, 3d, accessibility,
      stability, internals), each separated by a line "---". skill.md is skills/parallax/SKILL.md copied as is. -->

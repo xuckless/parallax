@@ -99,6 +99,13 @@ pub use jni;
 #[cfg(target_os = "android")]
 pub use native_view::{TouchForwarding, forward_touches, in_surface, with_activity};
 
+/// The GPU backends this device draws with, in order: its row of the backend table (`Device::backends`, Vulkan then
+/// GL, GL first on emulators; docs/android.md), for a wgpu renderer of the app's own beside GPUI's (parallax-3d).
+#[cfg(target_os = "android")]
+pub fn gpu_backends() -> [gpui_wgpu::wgpu::Backends; 2] {
+    renderer::device().backends().map(Into::into)
+}
+
 /// Declares the app's entry point on Android. Write it once in the app's `cdylib` crate:
 ///
 /// ```ignore

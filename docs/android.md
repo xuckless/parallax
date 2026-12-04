@@ -27,6 +27,7 @@
 - **Renderer table.** `Device::backends` ([backend.rs](../crates/android/src/backend.rs)): Vulkan then GL; GL first on
   virtual devices (`ro.hardware` `ranchu`, `goldfish`: the emulator, whose Vulkan drew black on API 33 and whose GL is
   16-bit, wgpu's EGL config; `cutf_cvm`, `vsoc`: Cuttlefish; `vbox86`: Genymotion), read once at startup.
+  `parallax::android::gpu_backends()` gives the row to apps' own wgpu renderers ([plugin-3d.md](plugin-3d.md)).
   The first that configures the surface seeds the shared `GpuContext`, at startup and after device loss
   ([android-surface.md](android-surface.md#device-loss)). Made on the main thread ([renderer.rs](../crates/android/src/renderer.rs)).
 - **Lifecycle.** Activity callbacks, focus and trim-memory go through one state machine

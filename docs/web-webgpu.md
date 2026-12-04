@@ -29,6 +29,7 @@ of the canvas read back):
 | `--headless=new --enable-features=Vulkan --use-angle=vulkan` | NVIDIA | black | 0,0,0,0 |
 | `--headless=new` (no other flag) | SwiftShader | black, device destroyed | 0,0,0,0 |
 | `--headless=new --use-angle=gl` | SwiftShader | red | 255,0,0,255 |
+| `--headless=new --enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`, no display (a CI runner; `--use-angle=gl` needs one) | SwiftShader | drawn ([plugin-3d-checks.md](plugin-3d-checks.md)) | — |
 
 The bug is Chromium's or the driver's, not GPUI's: the plain page shows it too, and GPUI's own WebGPU path draws hello
 and examples/native-view correctly where Chromium presents (`--use-angle=gl`). With the probe, the black configurations

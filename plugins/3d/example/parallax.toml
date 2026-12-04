@@ -1,0 +1,11 @@
+# cargo parallax reads this on every target (keys: docs/cli.md).
+[app]
+name = "3D"
+id = "io.github.xuckless.parallax.threed.example"
+icon = "../../../assets/brand/parallax-app-icon.svg"
+
+[android]
+abis = ["x86_64"]
+
+[web]
+title = "Parallax 3D"
