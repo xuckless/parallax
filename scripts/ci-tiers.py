@@ -103,9 +103,11 @@ DEVICE_JOBS = {
     "native-ui-android": "plugin:native-ui",
     "native-ui-web": "plugin:native-ui",
     # parallax-3d's runtime checks (scripts/3d-checks.sh, docs/plugin-3d.md): Wayland in a headless GNOME Shell, the
-    # web in Chromium on WebGL2 and WebGPU.
+    # web in Chromium on WebGL2 and WebGPU; its Windows and Apple hosts compiled (clippy) where nothing runs them.
     "parallax-3d-linux": "plugin:3d",
     "parallax-3d-web": "plugin:3d",
+    "parallax-3d-windows-build": "plugin:3d",
+    "parallax-3d-apple-build": "plugin:3d",
     # Gate 10's parity against the reference apps (docs/presets-checks.md): its own paths, and every full run
     # (nightly, main, tags), never through the cascade: a reference app's run is slow.
     "presets": "presets",

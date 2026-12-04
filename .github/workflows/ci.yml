@@ -1421,6 +1421,40 @@ jobs:
             target/3d-checks/
             !target/3d-checks/*/profile/
 
+  # parallax-3d's per-OS hosts compiled where no runtime check runs them (docs/plugin-3d-checks.md): the Windows host
+  # (DirectComposition, DX12) by clippy for x86_64-pc-windows-msvc from Linux, llvm-rc for GPUI's resource script; the
+  # macOS and iOS hosts by clippy on a Mac.
+  parallax-3d-windows-build:
+    name: parallax-3d windows build
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-windows-build')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: parallax-3d-windows-build
+      - run: sudo apt-get update && sudo apt-get install -y llvm
+      - run: scripts/apply-patches.sh
+      - run: cargo clippy -p parallax-3d -p parallax-3d-example --target x86_64-pc-windows-msvc -- -D warnings
+
+  parallax-3d-apple-build:
+    name: parallax-3d apple build
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-apple-build')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: parallax-3d-apple-build
+      - run: scripts/apply-patches.sh
+      - run: |
+          cargo clippy -p parallax-3d -p parallax-3d-example -- -D warnings
+          cargo clippy -p parallax-3d -p parallax-3d-example --target aarch64-apple-ios -- -D warnings
+
   # Each plugin crate's own checks (docs/ci-tiers.md#plugins), one matrix row per plugin the change reaches: clippy and
   # tests on the host, clippy for Android, a wasm check, then the plugin's own `ci.sh` (native checks, semver) when it
   # has one. A plugin builds against the facade in this workspace.
@@ -1528,7 +1562,7 @@ jobs:
   tier-plugins:
     name: tier plugins
     if: always()
-    needs: [changes, plugin, native-ui-linux, native-ui-windows, native-ui-macos, native-ui-ios, native-ui-web, native-ui-android, parallax-3d-linux, parallax-3d-web]
+    needs: [changes, plugin, native-ui-linux, native-ui-windows, native-ui-macos, native-ui-ios, native-ui-web, native-ui-android, parallax-3d-linux, parallax-3d-web, parallax-3d-windows-build, parallax-3d-apple-build]
     runs-on: ubuntu-latest
     steps:
       - *verdict
