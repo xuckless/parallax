@@ -10,9 +10,9 @@ use parallax::gpui::{
 use parallax::widgets::{
     ActiveTheme, AppBar, Badge, BadgeContent, Button, ButtonVariant, Calendar, CalendarState, Card,
     ControlSize, Dialog, DropdownMenu, List, ListRow, ListSection, MenuBuilder, MenuItem, Modals,
-    Placement, SegmentItem, SegmentedControl, Slider, SliderState, SliderValue, Spinner,
-    SpinnerLook, TabBar, TabBarItem, TabItem, Tabs, Toast, ToastIcon, ToastTimeout, Toasts,
-    jiff::civil::date, text_field,
+    NavigationDrawer, NavigationDrawerItem, Placement, SearchBar, SegmentItem, SegmentedControl,
+    Slider, SliderState, SliderValue, Spinner, SpinnerLook, TabBar, TabBarItem, TabItem, Tabs,
+    Toast, ToastIcon, ToastTimeout, Toasts, jiff::civil::date, text_field,
 };
 
 use crate::{Demo, node, screens::column};
@@ -25,7 +25,7 @@ struct Page {
 }
 
 /// The pages, in the reference app's order. To add one: a row, and its page in Catalogue.kt and gallery.json.
-const PAGES: [Page; 9] = [
+const PAGES: [Page; 11] = [
     Page {
         name: "actions",
         draw: actions,
@@ -71,14 +71,27 @@ const PAGES: [Page; 9] = [
         draw: date_page,
         open: None,
     },
+    Page {
+        name: "drawer",
+        draw: drawer,
+        open: None,
+    },
+    Page {
+        name: "search",
+        draw: search,
+        open: None,
+    },
 ];
 
-/// The Material catalogue's state: the page shown, and the fields, sliders and calendar its pages draw.
+/// The Material catalogue's state: the page shown, the fields, sliders and calendar its pages draw, the drawer's
+/// selected destination and the search bar's field.
 pub struct Material {
     page: usize,
     fields: [Entity<text_field::TextField>; 4],
     sliders: [Entity<SliderState>; 3],
     calendar: Entity<CalendarState>,
+    drawer: usize,
+    search: Entity<text_field::TextField>,
 }
 
 /// The outlined text fields: (id, value, error, disabled), as the reference app's.
@@ -122,11 +135,15 @@ impl Material {
             calendar.apply_date(date(2026, 12, 4).into());
             calendar
         });
+        let search =
+            cx.new(|cx| text_field::TextField::new("m3-search-field", cx).placeholder("Search"));
         Self {
             page: 0,
             fields,
             sliders,
             calendar,
+            drawer: 0,
+            search,
         }
     }
 }
@@ -524,6 +541,49 @@ fn menu(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
 fn date_page(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
     Calendar::new("m3-date", &c.calendar)
         .accessibility_id("m3-date")
+        .into_any_element()
+}
+
+/// The navigation drawer's content, inline (a modal one is this in a start-edge sheet): a headline and three
+/// destinations, Inbox with a badge.
+fn drawer(c: &Material, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+    let select = cx.listener(|demo, index: &usize, _, cx| {
+        demo.screens.material.drawer = *index;
+        cx.notify();
+    });
+    NavigationDrawer::new("m3-drawer")
+        .accessibility_label("Mail")
+        .w(px(360.))
+        .selected(c.drawer)
+        .headline("Mail")
+        .items(
+            [
+                ("Inbox", "✉", Some("24")),
+                ("Outbox", "➤", None),
+                ("Favorites", "♥", None),
+            ]
+            .map(|(label, icon, badge)| {
+                let item = NavigationDrawerItem::new(label).icon(glyph(icon));
+                match badge {
+                    Some(badge) => item.badge(badge),
+                    None => item,
+                }
+            }),
+        )
+        .on_select(move |index, window, cx| select(&index, window, cx))
+        .into_any_element()
+}
+
+/// The search bar, its field holding the hint text; a node around it carries the reference's id (the whole bar,
+/// as the reference tags its `DockedSearchBar`).
+fn search(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    node("m3-search")
+        .role(Role::Group)
+        .child(
+            SearchBar::new("m3-search-bar", &c.search)
+                .accessibility_label("Search")
+                .on_submit(|query, _, _| log::info!("widgets: search for {query}")),
+        )
         .into_any_element()
 }
 
