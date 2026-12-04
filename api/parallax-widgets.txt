@@ -666,7 +666,7 @@ impl core::fmt::Debug for parallax_widgets::button_group::ButtonGroupPart
 pub fn parallax_widgets::button_group::ButtonGroupPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::button_group::ButtonGroupPart
 impl core::marker::StructuralPartialEq for parallax_widgets::button_group::ButtonGroupPart
-pub enum parallax_widgets::button_group::ButtonGroupSelection
+#[non_exhaustive] pub enum parallax_widgets::button_group::ButtonGroupSelection
 pub parallax_widgets::button_group::ButtonGroupSelection::Multiple(alloc::vec::Vec<usize>)
 pub parallax_widgets::button_group::ButtonGroupSelection::None
 pub parallax_widgets::button_group::ButtonGroupSelection::Single(core::option::Option<usize>)
@@ -681,8 +681,8 @@ impl core::marker::StructuralPartialEq for parallax_widgets::button_group::Butto
 pub struct parallax_widgets::button_group::ButtonGroup
 impl parallax_widgets::button_group::ButtonGroup
 pub fn parallax_widgets::button_group::ButtonGroup::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
-pub fn parallax_widgets::button_group::ButtonGroup::item(self, parallax_widgets::button_group::ButtonGroupItem) -> Self
-pub fn parallax_widgets::button_group::ButtonGroup::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::button_group::ButtonGroupItem>) -> Self
+pub fn parallax_widgets::button_group::ButtonGroup::item(self, parallax_widgets::segmented::SegmentItem) -> Self
+pub fn parallax_widgets::button_group::ButtonGroup::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::segmented::SegmentItem>) -> Self
 pub fn parallax_widgets::button_group::ButtonGroup::kind(self, parallax_widgets::button_group::ButtonGroupKind) -> Self
 pub fn parallax_widgets::button_group::ButtonGroup::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::button_group::ButtonGroup::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
@@ -702,11 +702,6 @@ impl gpui::element::RenderOnce for parallax_widgets::button_group::ButtonGroup
 pub fn parallax_widgets::button_group::ButtonGroup::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 impl gpui::styled::Styled for parallax_widgets::button_group::ButtonGroup
 pub fn parallax_widgets::button_group::ButtonGroup::style(&mut self) -> &mut gpui::style::StyleRefinement
-pub struct parallax_widgets::button_group::ButtonGroupItem
-impl parallax_widgets::button_group::ButtonGroupItem
-pub fn parallax_widgets::button_group::ButtonGroupItem::disabled(self, bool) -> Self
-pub fn parallax_widgets::button_group::ButtonGroupItem::icon(self, impl gpui::element::IntoElement) -> Self
-pub fn parallax_widgets::button_group::ButtonGroupItem::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 #[non_exhaustive] pub struct parallax_widgets::button_group::ButtonGroupMotion
 pub parallax_widgets::button_group::ButtonGroupMotion::press: parallax_motion::motion::driver::Transition
 impl parallax_widgets::button_group::ButtonGroupMotion
@@ -1781,21 +1776,22 @@ pub fn parallax_widgets::expander::ExpanderMotion::from_theme(&parallax_widgets:
 pub fn parallax_widgets::expander::ExpanderMotion::reveal(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::expander::ExpanderMotion
 pub fn parallax_widgets::expander::ExpanderMotion::clone(&self) -> Self
+pub mod parallax_widgets::expansion
+#[non_exhaustive] pub enum parallax_widgets::expansion::Expansion
+pub parallax_widgets::expansion::Expansion::Collapsed
+pub parallax_widgets::expansion::Expansion::Expanded
+impl core::clone::Clone for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::expansion::Expansion
+impl core::cmp::PartialEq for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::default() -> Self
+impl core::fmt::Debug for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::expansion::Expansion
+impl core::marker::StructuralPartialEq for parallax_widgets::expansion::Expansion
 pub mod parallax_widgets::floating_toolbar
-pub enum parallax_widgets::floating_toolbar::Expansion
-pub parallax_widgets::floating_toolbar::Expansion::Collapsed
-pub parallax_widgets::floating_toolbar::Expansion::Expanded
-impl core::clone::Clone for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::clone(&self) -> Self
-impl core::cmp::Eq for parallax_widgets::floating_toolbar::Expansion
-impl core::cmp::PartialEq for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::eq(&self, &Self) -> bool
-impl core::default::Default for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::default() -> Self
-impl core::fmt::Debug for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for parallax_widgets::floating_toolbar::Expansion
-impl core::marker::StructuralPartialEq for parallax_widgets::floating_toolbar::Expansion
 #[non_exhaustive] pub enum parallax_widgets::floating_toolbar::FloatingToolbarPart
 pub parallax_widgets::floating_toolbar::FloatingToolbarPart::Content
 pub parallax_widgets::floating_toolbar::FloatingToolbarPart::Fab
@@ -1815,7 +1811,7 @@ pub fn parallax_widgets::floating_toolbar::FloatingToolbar::accessibility_label(
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::axis(self, gpui::geometry::Axis) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::button(self, parallax_widgets::button::Button) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::buttons(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::button::Button>) -> Self
-pub fn parallax_widgets::floating_toolbar::FloatingToolbar::expansion(self, parallax_widgets::floating_toolbar::Expansion) -> Self
+pub fn parallax_widgets::floating_toolbar::FloatingToolbar::expansion(self, parallax_widgets::expansion::Expansion) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::fab(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 impl parallax_widgets::floating_toolbar::FloatingToolbar
@@ -3728,6 +3724,7 @@ pub fn parallax_widgets::spinner::SpinnerMotion::clone(&self) -> Self
 pub mod parallax_widgets::split_button
 #[non_exhaustive] pub enum parallax_widgets::split_button::SplitButtonPart
 pub parallax_widgets::split_button::SplitButtonPart::Arrow
+pub parallax_widgets::split_button::SplitButtonPart::Joint
 pub parallax_widgets::split_button::SplitButtonPart::Main
 pub parallax_widgets::split_button::SplitButtonPart::Separator
 impl core::clone::Clone for parallax_widgets::split_button::SplitButtonPart
@@ -3973,7 +3970,7 @@ pub mod parallax_widgets::tab_bar
 #[non_exhaustive] pub enum parallax_widgets::tab_bar::TabBarLayout
 pub parallax_widgets::tab_bar::TabBarLayout::Bottom
 pub parallax_widgets::tab_bar::TabBarLayout::Rail
-pub parallax_widgets::tab_bar::TabBarLayout::WideRail(parallax_widgets::floating_toolbar::Expansion)
+pub parallax_widgets::tab_bar::TabBarLayout::WideRail(parallax_widgets::expansion::Expansion)
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarLayout
 pub fn parallax_widgets::tab_bar::TabBarLayout::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::tab_bar::TabBarLayout
@@ -4722,7 +4719,9 @@ impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Mater
 pub parallax_widgets::theme_tokens::MotionTokens::bar: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::caret_blink: parallax_widgets::text_field::CursorBlink
 pub parallax_widgets::theme_tokens::MotionTokens::close: parallax_motion::motion::driver::Transition
+pub parallax_widgets::theme_tokens::MotionTokens::dial: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::dialog: core::option::Option<parallax_motion::motion::driver::Transition>
+pub parallax_widgets::theme_tokens::MotionTokens::fast_spatial: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::hover: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::indicator: parallax_motion::motion::driver::Transition
 pub parallax_widgets::theme_tokens::MotionTokens::open: parallax_motion::motion::driver::Transition
@@ -4839,7 +4838,7 @@ pub fn parallax_widgets::theme_tokens::ToggleMetrics::fmt(&self, &mut core::fmt:
 impl core::marker::Copy for parallax_widgets::theme_tokens::ToggleMetrics
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::ToggleMetrics
 pub mod parallax_widgets::time_dial
-pub enum parallax_widgets::time_dial::DialMode
+#[non_exhaustive] pub enum parallax_widgets::time_dial::DialMode
 pub parallax_widgets::time_dial::DialMode::Hour
 pub parallax_widgets::time_dial::DialMode::Minute
 impl core::clone::Clone for parallax_widgets::time_dial::DialMode
@@ -4868,7 +4867,7 @@ pub fn parallax_widgets::time_dial::TimeDialEvent::fmt(&self, &mut core::fmt::Fo
 impl core::marker::Copy for parallax_widgets::time_dial::TimeDialEvent
 impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialEvent
 impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
-pub enum parallax_widgets::time_dial::TimeDialLabel
+#[non_exhaustive] pub enum parallax_widgets::time_dial::TimeDialLabel
 pub parallax_widgets::time_dial::TimeDialLabel::AnteMeridiem
 pub parallax_widgets::time_dial::TimeDialLabel::HourModeAnnouncement
 pub parallax_widgets::time_dial::TimeDialLabel::MinuteModeAnnouncement
@@ -4934,8 +4933,8 @@ impl parallax_widgets::time_dial::TimeDialState
 pub fn parallax_widgets::time_dial::TimeDialState::hour_cycle(self, parallax_widgets::time_field::HourCycle) -> Self
 pub fn parallax_widgets::time_dial::TimeDialState::mode(&self) -> parallax_widgets::time_dial::DialMode
 pub fn parallax_widgets::time_dial::TimeDialState::new(jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>) -> Self
-pub fn parallax_widgets::time_dial::TimeDialState::set_mode(&mut self, parallax_widgets::time_dial::DialMode, &mut gpui::app::context::Context<'_, Self>)
-pub fn parallax_widgets::time_dial::TimeDialState::set_time(&mut self, jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::set_mode(&mut self, parallax_widgets::time_dial::DialMode, impl core::convert::Into<parallax_motion::motion::driver::Transition>, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::set_time(&mut self, jiff::civil::time::Time, impl core::convert::Into<parallax_motion::motion::driver::Transition>, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::time_dial::TimeDialState::time(&self) -> jiff::civil::time::Time
 impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
 pub mod parallax_widgets::time_field
@@ -5668,7 +5667,7 @@ impl core::fmt::Debug for parallax_widgets::button_group::ButtonGroupPart
 pub fn parallax_widgets::button_group::ButtonGroupPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::button_group::ButtonGroupPart
 impl core::marker::StructuralPartialEq for parallax_widgets::button_group::ButtonGroupPart
-pub enum parallax_widgets::ButtonGroupSelection
+#[non_exhaustive] pub enum parallax_widgets::ButtonGroupSelection
 pub parallax_widgets::ButtonGroupSelection::Multiple(alloc::vec::Vec<usize>)
 pub parallax_widgets::ButtonGroupSelection::None
 pub parallax_widgets::ButtonGroupSelection::Single(core::option::Option<usize>)
@@ -6000,7 +5999,7 @@ impl core::fmt::Debug for parallax_widgets::dialog::Detent
 pub fn parallax_widgets::dialog::Detent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::dialog::Detent
 impl core::marker::StructuralPartialEq for parallax_widgets::dialog::Detent
-pub enum parallax_widgets::DialMode
+#[non_exhaustive] pub enum parallax_widgets::DialMode
 pub parallax_widgets::DialMode::Hour
 pub parallax_widgets::DialMode::Minute
 impl core::clone::Clone for parallax_widgets::time_dial::DialMode
@@ -6091,20 +6090,20 @@ impl core::fmt::Debug for parallax_widgets::expander::ExpanderPart
 pub fn parallax_widgets::expander::ExpanderPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::expander::ExpanderPart
 impl core::marker::StructuralPartialEq for parallax_widgets::expander::ExpanderPart
-pub enum parallax_widgets::Expansion
+#[non_exhaustive] pub enum parallax_widgets::Expansion
 pub parallax_widgets::Expansion::Collapsed
 pub parallax_widgets::Expansion::Expanded
-impl core::clone::Clone for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::clone(&self) -> Self
-impl core::cmp::Eq for parallax_widgets::floating_toolbar::Expansion
-impl core::cmp::PartialEq for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::eq(&self, &Self) -> bool
-impl core::default::Default for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::default() -> Self
-impl core::fmt::Debug for parallax_widgets::floating_toolbar::Expansion
-pub fn parallax_widgets::floating_toolbar::Expansion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for parallax_widgets::floating_toolbar::Expansion
-impl core::marker::StructuralPartialEq for parallax_widgets::floating_toolbar::Expansion
+impl core::clone::Clone for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::expansion::Expansion
+impl core::cmp::PartialEq for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::default() -> Self
+impl core::fmt::Debug for parallax_widgets::expansion::Expansion
+pub fn parallax_widgets::expansion::Expansion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::expansion::Expansion
+impl core::marker::StructuralPartialEq for parallax_widgets::expansion::Expansion
 #[non_exhaustive] pub enum parallax_widgets::FieldPart
 pub parallax_widgets::FieldPart::Field
 pub parallax_widgets::FieldPart::Placeholder
@@ -6914,6 +6913,7 @@ impl core::marker::Copy for parallax_widgets::spinner::SpinnerPart
 impl core::marker::StructuralPartialEq for parallax_widgets::spinner::SpinnerPart
 #[non_exhaustive] pub enum parallax_widgets::SplitButtonPart
 pub parallax_widgets::SplitButtonPart::Arrow
+pub parallax_widgets::SplitButtonPart::Joint
 pub parallax_widgets::SplitButtonPart::Main
 pub parallax_widgets::SplitButtonPart::Separator
 impl core::clone::Clone for parallax_widgets::split_button::SplitButtonPart
@@ -6986,7 +6986,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::swipe::SwipeSide
 #[non_exhaustive] pub enum parallax_widgets::TabBarLayout
 pub parallax_widgets::TabBarLayout::Bottom
 pub parallax_widgets::TabBarLayout::Rail
-pub parallax_widgets::TabBarLayout::WideRail(parallax_widgets::floating_toolbar::Expansion)
+pub parallax_widgets::TabBarLayout::WideRail(parallax_widgets::expansion::Expansion)
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarLayout
 pub fn parallax_widgets::tab_bar::TabBarLayout::clone(&self) -> Self
 impl core::cmp::Eq for parallax_widgets::tab_bar::TabBarLayout
@@ -7066,7 +7066,7 @@ pub fn parallax_widgets::time_dial::TimeDialEvent::fmt(&self, &mut core::fmt::Fo
 impl core::marker::Copy for parallax_widgets::time_dial::TimeDialEvent
 impl core::marker::StructuralPartialEq for parallax_widgets::time_dial::TimeDialEvent
 impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
-pub enum parallax_widgets::TimeDialLabel
+#[non_exhaustive] pub enum parallax_widgets::TimeDialLabel
 pub parallax_widgets::TimeDialLabel::AnteMeridiem
 pub parallax_widgets::TimeDialLabel::HourModeAnnouncement
 pub parallax_widgets::TimeDialLabel::MinuteModeAnnouncement
@@ -7534,8 +7534,8 @@ pub fn parallax_widgets::button::Button::selected(self, bool) -> Self
 pub struct parallax_widgets::ButtonGroup
 impl parallax_widgets::button_group::ButtonGroup
 pub fn parallax_widgets::button_group::ButtonGroup::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
-pub fn parallax_widgets::button_group::ButtonGroup::item(self, parallax_widgets::button_group::ButtonGroupItem) -> Self
-pub fn parallax_widgets::button_group::ButtonGroup::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::button_group::ButtonGroupItem>) -> Self
+pub fn parallax_widgets::button_group::ButtonGroup::item(self, parallax_widgets::segmented::SegmentItem) -> Self
+pub fn parallax_widgets::button_group::ButtonGroup::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::segmented::SegmentItem>) -> Self
 pub fn parallax_widgets::button_group::ButtonGroup::kind(self, parallax_widgets::button_group::ButtonGroupKind) -> Self
 pub fn parallax_widgets::button_group::ButtonGroup::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::button_group::ButtonGroup::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
@@ -7555,11 +7555,6 @@ impl gpui::element::RenderOnce for parallax_widgets::button_group::ButtonGroup
 pub fn parallax_widgets::button_group::ButtonGroup::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
 impl gpui::styled::Styled for parallax_widgets::button_group::ButtonGroup
 pub fn parallax_widgets::button_group::ButtonGroup::style(&mut self) -> &mut gpui::style::StyleRefinement
-pub struct parallax_widgets::ButtonGroupItem
-impl parallax_widgets::button_group::ButtonGroupItem
-pub fn parallax_widgets::button_group::ButtonGroupItem::disabled(self, bool) -> Self
-pub fn parallax_widgets::button_group::ButtonGroupItem::icon(self, impl gpui::element::IntoElement) -> Self
-pub fn parallax_widgets::button_group::ButtonGroupItem::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 #[non_exhaustive] pub struct parallax_widgets::ButtonGroupMotion
 pub parallax_widgets::ButtonGroupMotion::press: parallax_motion::motion::driver::Transition
 impl parallax_widgets::button_group::ButtonGroupMotion
@@ -8269,7 +8264,7 @@ pub fn parallax_widgets::floating_toolbar::FloatingToolbar::accessibility_label(
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::axis(self, gpui::geometry::Axis) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::button(self, parallax_widgets::button::Button) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::buttons(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::button::Button>) -> Self
-pub fn parallax_widgets::floating_toolbar::FloatingToolbar::expansion(self, parallax_widgets::floating_toolbar::Expansion) -> Self
+pub fn parallax_widgets::floating_toolbar::FloatingToolbar::expansion(self, parallax_widgets::expansion::Expansion) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::fab(self, impl gpui::element::IntoElement) -> Self
 pub fn parallax_widgets::floating_toolbar::FloatingToolbar::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 impl parallax_widgets::floating_toolbar::FloatingToolbar
@@ -8592,7 +8587,9 @@ pub fn parallax_widgets::dialog::Modals::style(&self, &mut gpui::elements::div::
 pub parallax_widgets::MotionTokens::bar: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::caret_blink: parallax_widgets::text_field::CursorBlink
 pub parallax_widgets::MotionTokens::close: parallax_motion::motion::driver::Transition
+pub parallax_widgets::MotionTokens::dial: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::dialog: core::option::Option<parallax_motion::motion::driver::Transition>
+pub parallax_widgets::MotionTokens::fast_spatial: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::hover: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::indicator: parallax_motion::motion::driver::Transition
 pub parallax_widgets::MotionTokens::open: parallax_motion::motion::driver::Transition
@@ -9883,8 +9880,8 @@ impl parallax_widgets::time_dial::TimeDialState
 pub fn parallax_widgets::time_dial::TimeDialState::hour_cycle(self, parallax_widgets::time_field::HourCycle) -> Self
 pub fn parallax_widgets::time_dial::TimeDialState::mode(&self) -> parallax_widgets::time_dial::DialMode
 pub fn parallax_widgets::time_dial::TimeDialState::new(jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>) -> Self
-pub fn parallax_widgets::time_dial::TimeDialState::set_mode(&mut self, parallax_widgets::time_dial::DialMode, &mut gpui::app::context::Context<'_, Self>)
-pub fn parallax_widgets::time_dial::TimeDialState::set_time(&mut self, jiff::civil::time::Time, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::set_mode(&mut self, parallax_widgets::time_dial::DialMode, impl core::convert::Into<parallax_motion::motion::driver::Transition>, &mut gpui::app::context::Context<'_, Self>)
+pub fn parallax_widgets::time_dial::TimeDialState::set_time(&mut self, jiff::civil::time::Time, impl core::convert::Into<parallax_motion::motion::driver::Transition>, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::time_dial::TimeDialState::time(&self) -> jiff::civil::time::Time
 impl gpui::EventEmitter<parallax_widgets::time_dial::TimeDialEvent> for parallax_widgets::time_dial::TimeDialState
 pub struct parallax_widgets::TimeField
