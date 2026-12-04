@@ -19,6 +19,7 @@ pub mod implicit; // implicit_animations.dart + AnimatedSize + Reanimated layout
 pub mod motion; // animation_controller.dart + Reanimated: Motion<T>, drivers (time, spring, decay, gesture), ticking
 pub mod navigator; // navigator.dart core: page stack, routes, back gestures
 pub use arrive::{Arrive, ArriveFrame, Settle, settle};
+pub mod touch_physics; // the owner's design: rubber band and spring step, stepped from any clock
 pub mod transitions; // page_transitions_theme.dart + cupertino/route.dart: per-platform page transitions
 pub use transitions::{PageTransition, PageTransitions};
 
