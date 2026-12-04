@@ -2,7 +2,7 @@
 
 Fork patch [0160](../patches/0160-hdr-core-apple.patch) adds high dynamic range to GPUI: a window can opt into a float
 surface, and a fill can be brighter than SDR white. SDR stays the default, so existing windows draw exactly as
-before. wgpu and Direct3D 11 surfaces come in patch 0161, HDR images in 0162. The facts behind the routes are in the
+before. wgpu and Direct3D 11 surfaces come in patch 0161, HDR images in 0162 ([hdr-images.md](hdr-images.md)). The facts behind the routes are in the
 Phase 10 audit (§8).
 
 ## Using it
