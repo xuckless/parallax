@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use parallax::widgets::slider::elastic::{ElasticModel, Input, Part, Timed};
+use parallax::widgets::slider::elastic::{
+    ElasticModel, GEOMETRY, Input, Part, Timed, applies, measure, tolerance,
+};
 
 /// One recorded interaction: the model when recording began, every input after it, and the frames painted.
 #[derive(Clone, Debug)]
@@ -14,6 +16,9 @@ pub struct Recording {
     /// Paint times, seconds on the slider's clock.
     pub frames: Vec<f64>,
     pub end: f64,
+    /// The model at every quarter frame, with the next input after it ([`Recording::cache`]): seeking reads the
+    /// nearest one and steps at most a quarter frame, so playback costs the same at frame 10 or 10,000.
+    pub cached: Vec<(f64, ElasticModel, usize)>,
 }
 
 impl Recording {
@@ -49,21 +54,12 @@ impl Recording {
         self.frame_of(self.end).ceil()
     }
 
-    /// The model at `t`: replayed from the start.
-    pub fn model_at(&self, t: f64) -> ElasticModel {
-        let mut model = self.start.clone();
-        for timed in self.inputs.iter().take_while(|i| i.t <= t) {
-            model.apply(*timed);
-        }
-        model.advance_to(t);
-        model
-    }
-
-    /// Every model at `times` (ascending), in one pass.
-    pub fn models_at(&self, times: &[f64]) -> Vec<ElasticModel> {
+    /// Simulates once and keeps the model at every quarter frame.
+    pub fn cache(&mut self) {
+        let times = self.quarter_times();
         let mut model = self.start.clone();
         let mut next = 0;
-        times
+        self.cached = times
             .iter()
             .map(|&t| {
                 while next < self.inputs.len() && self.inputs[next].t <= t {
@@ -71,9 +67,29 @@ impl Recording {
                     next += 1;
                 }
                 model.advance_to(t);
-                model.clone()
+                (t, model.clone(), next)
             })
-            .collect()
+            .collect();
+    }
+
+    /// The model at `t`: from the cached quarter frame at or before it, stepped the rest of the way.
+    pub fn model_at(&self, t: f64) -> ElasticModel {
+        let at = self.cached.partition_point(|(ct, ..)| *ct <= t);
+        let (mut model, mut next) = match at.checked_sub(1).and_then(|i| self.cached.get(i)) {
+            Some((_, model, next)) => (model.clone(), *next),
+            None => (self.start.clone(), 0),
+        };
+        while next < self.inputs.len() && self.inputs[next].t <= t {
+            model.apply(self.inputs[next]);
+            next += 1;
+        }
+        model.advance_to(t);
+        model
+    }
+
+    /// Every model at `times`.
+    pub fn models_at(&self, times: &[f64]) -> Vec<ElasticModel> {
+        times.iter().map(|&t| self.model_at(t)).collect()
     }
 
     /// Quarter-frame sample times over the whole recording.
@@ -142,6 +158,7 @@ pub fn scripted(name: &str, start: &ElasticModel) -> Recording {
         inputs,
         frames,
         end,
+        cached: Vec::new(),
     }
 }
 
@@ -161,6 +178,23 @@ fn centre(b: &parallax::gpui::Bounds<f32>) -> (f32, f32) {
 }
 
 /// The slider's alignment rules on one set of drawn parts (device px). Returns what breaks them.
+/// Every measured row of the slider's geometry table that holds now but does not measure its derived value.
+pub fn derived(parts: &[Part], model: &ElasticModel, scale: f32) -> Vec<String> {
+    GEOMETRY
+        .iter()
+        .filter(|rule| applies(rule, model))
+        .filter_map(|rule| {
+            let got = measure(rule, parts, scale)?;
+            ((got - rule.value).abs() > tolerance(rule)).then(|| {
+                format!(
+                    "{}: {} = {got:.2}, derived {:.2} ({})",
+                    rule.part, rule.name, rule.value, rule.formula
+                )
+            })
+        })
+        .collect()
+}
+
 pub fn check(parts: &[Part]) -> Vec<String> {
     let mut out = Vec::new();
     let find = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
@@ -181,7 +215,6 @@ pub fn check(parts: &[Part]) -> Vec<String> {
     let same_y = [
         ("fill", "rail"),
         ("thumb", "rail"),
-        ("ring", "rail"),
         ("bubble-text", "bubble"),
         ("value", "label"),
     ];
@@ -193,19 +226,36 @@ pub fn check(parts: &[Part]) -> Vec<String> {
             }
         }
     }
-    if let (Some(thumb), Some(ring)) = (find("thumb"), find("ring")) {
-        let d = centre(&thumb.bounds).0 - centre(&ring.bounds).0;
-        if d.abs() > EPS {
-            out.push(format!("ring off-centre against thumb by {d:+.2} px (x)"));
-        }
-    }
-    if let (Some(thumb), Some(rail)) = (find("thumb"), find("rail")) {
-        let end = find("fill").map_or(rail.bounds.origin.x, |f| {
-            f.bounds.origin.x + f.bounds.size.width
-        });
-        let d = centre(&thumb.bounds).0 - end;
+    if let (Some(thumb), Some(rail), Some(fill)) = (find("thumb"), find("rail"), find("fill")) {
+        let (t, r, f) = (&thumb.bounds, &rail.bounds, &fill.bounds);
+        let fill_end = f.origin.x + f.size.width;
+        let d = centre(t).0 - fill_end;
         if d.abs() > EPS {
             out.push(format!("thumb off the fill's end by {d:+.2} px (x)"));
+        }
+        // Gaps (owner, 2026-12-04: "no gaps between the left side and the knob"): the fill starts at the track's
+        // edge and reaches under the knob, and the track reaches the knob's outer edges.
+        let start_gap = f.origin.x - r.origin.x;
+        if start_gap > EPS {
+            out.push(format!(
+                "gap between track edge and fill start: {start_gap:.2} px"
+            ));
+        }
+        let knob_gap = t.origin.x - fill_end;
+        if knob_gap > EPS {
+            out.push(format!("gap between fill end and knob: {knob_gap:.2} px"));
+        }
+        let left_gap = r.origin.x - t.origin.x;
+        if left_gap > EPS {
+            out.push(format!(
+                "thumb past the track's left edge by {left_gap:.2} px"
+            ));
+        }
+        let right_gap = (t.origin.x + t.size.width) - (r.origin.x + r.size.width);
+        if right_gap > EPS {
+            out.push(format!(
+                "thumb past the track's right edge by {right_gap:.2} px"
+            ));
         }
     }
     if let (Some(text), Some(bubble)) = (find("bubble-text"), find("bubble")) {
@@ -218,14 +268,20 @@ pub fn check(parts: &[Part]) -> Vec<String> {
 }
 
 /// The report over a whole recording: every quarter frame where a rule breaks.
-pub fn report(rec: &Recording, parts_of: &dyn Fn(&ElasticModel) -> Vec<Part>) -> Rc<Report> {
-    let times = rec.quarter_times();
-    let models = rec.models_at(&times);
-    let issues = times
+pub fn report(
+    rec: &Recording,
+    scale: f32,
+    parts_of: &dyn Fn(&ElasticModel) -> Vec<Part>,
+) -> Rc<Report> {
+    let issues = rec
+        .cached
         .iter()
-        .zip(&models)
-        .flat_map(|(&t, model)| {
-            check(&parts_of(model)).into_iter().map(move |text| Issue {
+        .flat_map(|(t, model, _)| {
+            let t = *t;
+            let parts = parts_of(model);
+            let mut found = check(&parts);
+            found.extend(derived(&parts, model, scale));
+            found.into_iter().map(move |text| Issue {
                 t,
                 frame: rec.frame_of(t),
                 text,
@@ -234,7 +290,7 @@ pub fn report(rec: &Recording, parts_of: &dyn Fn(&ElasticModel) -> Vec<Part>) ->
         .collect();
     Rc::new(Report {
         name: rec.name.clone(),
-        samples: times.len(),
+        samples: rec.cached.len(),
         issues,
     })
 }

@@ -11,7 +11,7 @@ use parallax::gpui::{
 };
 use parallax::widgets::slider::elastic::{
     Clock, ElasticMetrics, ElasticModel, ElasticSlider, ElasticSliderState, ElasticTuning, Frame,
-    Hold, Part, elastic_font, elastic_parts,
+    GEOMETRY, Hold, Part, applies, elastic_font, elastic_parts, measure, tolerance,
 };
 use parallax::widgets::{Appearance, Theme};
 
@@ -87,6 +87,8 @@ pub struct Show {
     pub centre: bool,
     pub loupe: bool,
     pub onion: bool,
+    /// The geometry table for every part, not just the hovered one (J).
+    pub justify: bool,
 }
 
 /// Everything the view draws from: cloned into the twin for a shot.
@@ -130,6 +132,8 @@ pub struct Harness {
     focus: FocusHandle,
     /// The offscreen renderer (live window only).
     twin: Option<Twin>,
+    /// Text widths by (text, font size bits), for `parts_of`.
+    widths: std::cell::RefCell<std::collections::HashMap<(String, u32), f32>>,
     /// The last offscreen frame, for the loupe, and whether it is stale.
     pixels: Option<(image::RgbaImage, bool)>,
 }
@@ -253,9 +257,10 @@ impl Harness {
                     centre: true,
                     loupe: false,
                     onion: true,
+                    justify: false,
                 },
                 cursor: None,
-                tuning: ElasticTuning::CALM,
+                tuning: ElasticTuning::calm(),
                 speed: 0.25,
                 mode: Mode::Live,
                 report: None,
@@ -269,6 +274,7 @@ impl Harness {
             epoch,
             focus,
             twin: (!twin).then(Twin::default),
+            widths: Default::default(),
             pixels: None,
         }
     }
@@ -308,6 +314,11 @@ impl Harness {
         let font = elastic_font(window, cx);
         let text = window.text_system().clone();
         let measure = |t: &str, size: f32| {
+            // Shaped once per (text, size): a report over 10k quarter frames shapes a few hundred strings.
+            let key = (t.to_string(), size.to_bits());
+            if let Some(w) = self.widths.borrow().get(&key) {
+                return *w;
+            }
             let run = TextRun {
                 len: t.len(),
                 font: font.clone(),
@@ -316,10 +327,12 @@ impl Harness {
                 underline: None,
                 strikethrough: None,
             };
-            f32::from(
+            let w = f32::from(
                 text.shape_line(t.to_string().into(), px(size), &[run], None)
                     .width,
-            )
+            );
+            self.widths.borrow_mut().insert(key, w);
+            w
         };
         elastic_parts(
             model,
@@ -370,6 +383,7 @@ impl Harness {
                     inputs,
                     frames,
                     end: now,
+                    cached: Vec::new(),
                 };
                 self.replay(rec, window, cx);
             }
@@ -386,12 +400,21 @@ impl Harness {
             self.stash = Some(live);
         }
         rec.start.tuning = self.d.tuning;
-        let report = timeline::report(&rec, &|m| self.parts_of(m, window, cx));
+        let began = web_time::Instant::now();
+        rec.cache();
+        let report = timeline::report(&rec, window.scale_factor(), &|m| {
+            self.parts_of(m, window, cx)
+        });
         log::info!("harness report: {}", report.summary());
         for issue in report.issues.iter().take(40) {
             log::info!("  frame {:.2}: {}", issue.frame, issue.text);
         }
         self.d.samples = Rc::new(self.samples(&rec, window, cx));
+        log::info!(
+            "harness replay prepared in {} ms ({} quarter frames, once)",
+            began.elapsed().as_millis(),
+            rec.cached.len()
+        );
         self.d.report = Some(report);
         let t = rec.t0();
         self.d.mode = Mode::Replay {
@@ -403,8 +426,6 @@ impl Harness {
     }
 
     fn samples(&self, rec: &Recording, window: &Window, cx: &App) -> Vec<Sample> {
-        let times = rec.quarter_times();
-        let models = rec.models_at(&times);
         let find = |parts: &[Part], name: &str| {
             parts
                 .iter()
@@ -412,10 +433,11 @@ impl Harness {
                 .map(|p| p.bounds)
                 .unwrap_or_default()
         };
-        let mut out: Vec<Sample> = times
+        let mut out: Vec<Sample> = rec
+            .cached
             .iter()
-            .zip(&models)
-            .map(|(&t, m)| {
+            .map(|(t, m, _)| {
+                let t = *t;
                 let parts = self.parts_of(m, window, cx);
                 let thumb = find(&parts, "thumb");
                 let bubble = find(&parts, "bubble");
@@ -669,6 +691,7 @@ impl Harness {
             ("b", false, _) => self.d.show.bounds = !self.d.show.bounds,
             ("c", false, _) => self.d.show.centre = !self.d.show.centre,
             ("k", false, _) => self.d.show.onion = !self.d.show.onion,
+            ("j", false, _) => self.d.show.justify = !self.d.show.justify,
             ("z", false, _) => {
                 self.d.show.loupe = !self.d.show.loupe;
                 if self.d.show.loupe {
@@ -1344,7 +1367,7 @@ impl Render for Harness {
             self.refresh_pixels(window, cx);
         }
         let rulers = self.rulers(lay, &ink_now, cx);
-        let side = self.side_panel(&ink_now, cx);
+        let side = self.side_panel(&ink_now, window.scale_factor(), cx);
         let bottom = self.timeline_panel(&ink_now, window, cx);
         let loupe = self.loupe(&ink_now);
 
@@ -1468,7 +1491,12 @@ impl Harness {
         [top, left, corner]
     }
 
-    fn side_panel(&self, ink: &Ink, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn side_panel(
+        &self,
+        ink: &Ink,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let small = |s: String| div().text_size(px(12.)).text_color(ink.text).child(s);
         let heading = |s: &str| {
             div()
@@ -1506,6 +1534,7 @@ impl Harness {
             ("Centre lines (C)", self.d.show.centre, "c"),
             ("Loupe (Z)", self.d.show.loupe, "z"),
             ("Onion skin (K)", self.d.show.onion, "k"),
+            ("Justify all (J)", self.d.show.justify, "j"),
             ("Dark (D)", self.d.dark, "d"),
         ]
         .map(|(label, on, key)| {
@@ -1515,6 +1544,7 @@ impl Harness {
                         "b" => h.d.show.bounds = !h.d.show.bounds,
                         "c" => h.d.show.centre = !h.d.show.centre,
                         "k" => h.d.show.onion = !h.d.show.onion,
+                        "j" => h.d.show.justify = !h.d.show.justify,
                         "z" => {
                             h.d.show.loupe = !h.d.show.loupe;
                             if h.d.show.loupe {
@@ -1565,7 +1595,70 @@ impl Harness {
             ))
             .font_family("monospace")
         });
-        let live_issues = timeline::check(&self.parts);
+        let model = self.slider.read(cx).model.clone();
+        let mut live_issues = timeline::check(&self.parts);
+        live_issues.extend(timeline::derived(&self.parts, &model, scale));
+        // Justify: the hovered part's geometry rows (all rows with J), each beside its live measured value; a row
+        // that holds now and measures off its derived value is red.
+        let hovered = self.d.cursor.and_then(|c| {
+            let (x, y) = (f32::from(c.x) * scale, f32::from(c.y) * scale);
+            self.parts
+                .iter()
+                .filter(|p| p.opacity > 0.)
+                .filter(|p| {
+                    let b = p.bounds;
+                    x >= b.origin.x
+                        && x <= b.origin.x + b.size.width
+                        && y >= b.origin.y
+                        && y <= b.origin.y + b.size.height
+                })
+                .min_by(|a, b| {
+                    let area = |p: &&Part| p.bounds.size.width * p.bounds.size.height;
+                    area(a).total_cmp(&area(b))
+                })
+                .map(|p| p.name)
+        });
+        let justify = GEOMETRY
+            .iter()
+            .filter(|r| self.d.show.justify || Some(r.part) == hovered)
+            .map(|r| {
+                let got = measure(r, &self.parts, scale);
+                let holds = applies(r, &model);
+                let off = holds && got.is_some_and(|g| (g - r.value).abs() > tolerance(r));
+                let measured = match (got, holds) {
+                    (Some(g), true) => format!("measured {g:.2}"),
+                    (Some(g), false) => format!("measured {g:.2} (not in force now)"),
+                    (None, _) => "a number of the feel".into(),
+                };
+                div()
+                    .py(px(3.))
+                    .border_b_1()
+                    .border_color(ink.edge)
+                    .text_size(px(11.))
+                    .text_color(if off {
+                        hsla(0., 0.8, 0.55, 1.)
+                    } else {
+                        ink.text
+                    })
+                    .child(format!("{} · {}: {}", r.part, r.name, r.value))
+                    .child(div().child(r.formula))
+                    .child(
+                        div()
+                            .text_color(if off {
+                                hsla(0., 0.8, 0.55, 1.)
+                            } else {
+                                ink.tick
+                            })
+                            .child(r.reason),
+                    )
+                    .child(div().child(measured))
+            })
+            .collect::<Vec<_>>();
+        let justify_title = match (self.d.show.justify, hovered) {
+            (true, _) => "Geometry, every row (J)".to_string(),
+            (false, Some(part)) => format!("Geometry: {part}"),
+            (false, None) => "Geometry: hover a part, or J for all".to_string(),
+        };
         let report = self.d.report.clone();
         let issues = report.iter().flat_map(|r| {
             r.issues
@@ -1604,6 +1697,8 @@ impl Harness {
                     .text_color(ink.text)
                     .child("Widget: Slider (elastic, neutral)"),
             )
+            .child(heading(&justify_title))
+            .children(justify)
             .child(heading("Tools"))
             .child(div().flex().flex_wrap().gap(px(4.)).children(tools))
             .child(heading("Show"))
@@ -1707,9 +1802,15 @@ impl Harness {
                 window.paint_quad(parallax::gpui::outline(bar, ink.edge, Default::default()));
                 let frames = rec.frame_count().max(1.);
                 let x_of = |f: f64| bar.origin.x + bar.size.width * (f / frames) as f32;
-                for q in 0..=(frames * 4.) as usize {
-                    let f = q as f64 / 4.;
-                    let h = if q % 4 == 0 { 10. } else { 4. };
+                // Ticks no closer than 4 px: quarter frames, frames, or every 10th, 100th, 1000th frame.
+                let per_frame = f32::from(bar.size.width) / frames as f32;
+                let step = [0.25f64, 1., 10., 100., 1000., 10000.]
+                    .into_iter()
+                    .find(|q| per_frame * *q as f32 >= 4.)
+                    .unwrap_or(10000.);
+                for i in 0..=(frames / step) as usize {
+                    let f = i as f64 * step;
+                    let h = if f.fract() == 0. { 10. } else { 4. };
                     hair(
                         window,
                         Bounds::new(
@@ -1760,15 +1861,27 @@ impl Harness {
                         .fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
                     let span = (hi - lo).max(1e-3);
                     for (i, (label, f)) in series.iter().enumerate() {
-                        let points: Vec<_> = samples
+                        // One column per pixel, its min and max: a long recording costs the graph's width.
+                        let columns = (f32::from(b.size.width) as usize).max(1);
+                        let mut cols: Vec<Option<(f32, f32)>> = vec![None; columns];
+                        for smp in samples.iter() {
+                            let k = ((rec.frame_of(smp.t) / frames) * columns as f64) as usize;
+                            let v = f(smp);
+                            let c = &mut cols[k.min(columns - 1)];
+                            *c = Some(c.map_or((v, v), |(a, z)| (a.min(v), z.max(v))));
+                        }
+                        let y_of = |v: f32| {
+                            b.origin.y
+                                + px(16.)
+                                + (b.size.height - px(22.)) * (1. - (v - lo) / span)
+                        };
+                        let points: Vec<_> = cols
                             .iter()
-                            .map(|smp| {
-                                let x = b.origin.x
-                                    + b.size.width * (rec.frame_of(smp.t) / frames) as f32;
-                                let y = b.origin.y
-                                    + px(16.)
-                                    + (b.size.height - px(22.)) * (1. - (f(smp) - lo) / span);
-                                point(x, y)
+                            .enumerate()
+                            .filter_map(|(k, c)| c.map(|c| (k, c)))
+                            .flat_map(|(k, (a, z))| {
+                                let x = b.origin.x + px(k as f32);
+                                [point(x, y_of(a)), point(x, y_of(z))]
                             })
                             .collect();
                         polyline(window, &points, 1.5, colours[i % 2]);

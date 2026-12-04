@@ -44,27 +44,559 @@ pub struct ElasticTuning {
     pub detail: (f32, f32),
     /// Most the bubble trails the knob, px: a beat behind, never detached.
     pub detail_lag: f32,
-    /// The bubble's show and hide spring.
+    /// The bubble's show spring.
     pub fade: (f32, f32),
+    /// The bubble's hide spring: about 20% faster than the show (owner's Encouraged #1).
+    pub fade_out: (f32, f32),
 }
 
 impl ElasticTuning {
-    /// The calmer feel the owner chose.
-    pub const CALM: Self = Self {
-        stretch_max: 0.12,
-        stretch_speed: 1500.,
-        band: 26.,
-        settle: (300., 26.),
-        stretch_spring: (700., 36.),
-        release_squash: 2.,
-        detail: (420., 41.),
-        detail_lag: 12.,
-        fade: (500., 45.),
+    /// The calmer feel the owner chose, every spring derived from its damping ratio ζ and settling time (rows in
+    /// [`GEOMETRY`]): ω = 4 / (ζ·t) for an underdamped spring (2% band), ω = 5.83 / t critically damped; then
+    /// k = ω², c = 2ζω.
+    pub fn calm() -> Self {
+        let spring = |zeta: f32, omega: f32| (omega * omega, 2. * zeta * omega);
+        // Critically damped (ζ = 1): 2% settling at ω·t ≈ 5.83.
+        let settle = 5.83 / SETTLE_TIME;
+        let stretch = 4. / (STRETCH_ZETA * STRETCH_TIME);
+        // Peak of an underdamped spring kicked with v0: v0/ω · exp(−ζ/√(1−ζ²) · atan(√(1−ζ²)/ζ)). Solved for v0.
+        let wd = (1. - STRETCH_ZETA * STRETCH_ZETA).sqrt();
+        let peak = (-STRETCH_ZETA / wd * (wd / STRETCH_ZETA).atan()).exp() / stretch;
+        Self {
+            stretch_max: 0.12,
+            stretch_speed: 1500.,
+            band: THUMB_D + U,
+            settle: spring(SETTLE_ZETA, settle),
+            stretch_spring: spring(STRETCH_ZETA, stretch),
+            release_squash: SQUASH / peak,
+            detail: spring(1., 2. / DETAIL_LAG_TIME),
+            detail_lag: THUMB_D / 2.,
+            fade: spring(1., 5.83 / FADE_TIME),
+            fade_out: spring(1., 5.83 / (FADE_TIME * 0.8)),
+        }
+    }
+}
+
+// Base quantities. Every size and timing below is derived from these (rows in `GEOMETRY`).
+/// Grid unit: even, so half of any multiple lands on a whole pixel at 1×.
+const U: f32 = 2.;
+/// Minimum touch target (Apple HIG 44 pt; above WCAG 2.5.8's 24 px).
+const TARGET: f32 = 44.;
+/// The golden ratio.
+const PHI: f32 = 1.618_034;
+const TRACK_H: f32 = 3. * U;
+const THUMB_D: f32 = 4. * TRACK_H;
+const FONT: f32 = 14.;
+/// even(font·√2) = 20: rounded to the nearest even pixel.
+const LABEL_ROW: f32 = 2. * ((FONT * std::f32::consts::SQRT_2 / 2. + 0.5) as i32) as f32;
+const BUBBLE_H: f32 = TARGET / 2.;
+/// even(bubble_h·φ) = 36.
+const BUBBLE_W: f32 = 2. * ((BUBBLE_H * PHI / 2. + 0.5) as i32) as f32;
+/// floor(bubble_h/φ²) = 8 (8.4: floor keeps it under the bubble's half height of 11 with room for the text).
+const BUBBLE_R: f32 = (BUBBLE_H / (PHI * PHI)) as i32 as f32;
+const SETTLE_ZETA: f32 = 1.;
+const SETTLE_TIME: f32 = 0.3;
+const STRETCH_ZETA: f32 = 0.7;
+const STRETCH_TIME: f32 = 0.2;
+const SQUASH: f32 = 0.04;
+const DETAIL_LAG_TIME: f32 = 0.1;
+const FADE_TIME: f32 = 0.2;
+
+/// When a row of [`GEOMETRY`] holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When {
+    /// Every frame.
+    Always,
+    /// At rest (nothing moving).
+    Rest,
+    /// At rest at the minimum.
+    RestAtMin,
+    /// At rest at the maximum.
+    RestAtMax,
+    /// While the bubble is fully shown.
+    Shown,
+    /// A number of the feel, not measured on screen.
+    Spec,
+}
+
+/// A part's edge or centre line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// Left edge.
+    Left,
+    /// Right edge.
+    Right,
+    /// Top edge.
+    Top,
+    /// Centre, x.
+    CentreX,
+    /// Centre, y.
+    CentreY,
+}
+
+/// How a row is measured on the drawn parts, logical px.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Measure {
+    /// A part's width.
+    Width(&'static str),
+    /// A part's height.
+    Height(&'static str),
+    /// A part's corner radius as drawn (half its shorter side).
+    Radius(&'static str),
+    /// From one edge to another: `to − from`.
+    Distance((&'static str, Side), (&'static str, Side)),
+    /// Not on screen (a timing or a ratio).
+    None,
+}
+
+/// One dimension: its value, its derivation and why.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rule {
+    /// The part it belongs to (the harness lists a hovered part's rows).
+    pub part: &'static str,
+    /// What it is.
+    pub name: &'static str,
+    /// Its value (logical px unless the formula says otherwise).
+    pub value: f32,
+    /// Allowed difference when measured.
+    pub tolerance: f32,
+    /// How it is derived from the base quantities.
+    pub formula: &'static str,
+    /// Why, citing the source.
+    pub reason: &'static str,
+    /// When it holds.
+    pub when: When,
+    /// How it is measured.
+    pub measure: Measure,
+}
+
+const fn rule(
+    part: &'static str,
+    name: &'static str,
+    value: f32,
+    formula: &'static str,
+    reason: &'static str,
+    when: When,
+    measure: Measure,
+) -> Rule {
+    Rule {
+        part,
+        name,
+        value,
+        tolerance: 0.001,
+        formula,
+        reason,
+        when,
+        measure,
+    }
+}
+
+/// The slider's geometry table: every size, position, gap, radius and timing, derived. Add a row per new dimension;
+/// the harness shows a part's rows (J) and its report checks every measured row in every recorded frame.
+pub const GEOMETRY: &[Rule] = &[
+    rule(
+        "base",
+        "u (grid unit)",
+        U,
+        "u = 2",
+        "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "base",
+        "target",
+        TARGET,
+        "T = 44",
+        "Minimum touch target: Apple HIG 44 pt (Material 48 dp, WCAG 2.5.8 24 px minimum).",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "rail",
+        "track height",
+        TRACK_H,
+        "track_h = 3u",
+        "Pixel grid (even, centred on a whole pixel); owner's design 6 px. Owner's Avoid #8: no border on it.",
+        When::Always,
+        Measure::Height("rail"),
+    ),
+    rule(
+        "rail",
+        "track radius",
+        TRACK_H / 2.,
+        "track_r = track_h / 2",
+        "A capsule: radius is half the height. Owner's Avoid #1 allows it: a slider track is a real groove, a capsule in the world.",
+        When::Always,
+        Measure::Radius("rail"),
+    ),
+    rule(
+        "fill",
+        "fill height",
+        TRACK_H,
+        "fill_h = track_h",
+        "The fill is the track's own band, coloured.",
+        When::Always,
+        Measure::Height("fill"),
+    ),
+    rule(
+        "fill",
+        "fill radius",
+        TRACK_H / 2.,
+        "fill_r = track_r",
+        "Concentric with the track (same inset 0, same radius).",
+        When::Always,
+        Measure::Radius("fill"),
+    ),
+    rule(
+        "fill",
+        "fill start",
+        0.,
+        "fill_left − track_left = 0",
+        "Owner 2026-12-04: no gap between the left side and the knob; the fill starts at the track's edge.",
+        When::Always,
+        Measure::Distance(("rail", Side::Left), ("fill", Side::Left)),
+    ),
+    rule(
+        "fill",
+        "fill end on knob centre",
+        0.,
+        "knob_cx − fill_right = 0",
+        "Owner's design (fill width = knob x): the fill runs under the knob to its centre.",
+        When::Always,
+        Measure::Distance(("fill", Side::Right), ("thumb", Side::CentreX)),
+    ),
+    rule(
+        "fill",
+        "fill centre on track centre",
+        0.,
+        "fill_cy − track_cy = 0",
+        "Shared centre line.",
+        When::Always,
+        Measure::Distance(("rail", Side::CentreY), ("fill", Side::CentreY)),
+    ),
+    rule(
+        "thumb",
+        "knob diameter",
+        THUMB_D,
+        "thumb_d = 4·track_h",
+        "Modular scale x2 twice from the track (owner's 24 px); even, so it centres on a whole pixel. Hit area is the 44 px target (Fitts).",
+        When::Rest,
+        Measure::Width("thumb"),
+    ),
+    rule(
+        "thumb",
+        "knob height",
+        THUMB_D,
+        "thumb_h = thumb_d at rest; thumb_d/√stretch moving",
+        "Owner's Encouraged #5: the knob stretches with speed, area kept (scale(s, 1/√s)).",
+        When::Rest,
+        Measure::Height("thumb"),
+    ),
+    rule(
+        "thumb",
+        "knob radius",
+        THUMB_D / 2.,
+        "thumb_r = thumb_d / 2",
+        "A circle (owner's Avoid #16: no squircle). Owner's Encouraged #4: no 0.97 press scale, physics owns the knob's transform.",
+        When::Rest,
+        Measure::Radius("thumb"),
+    ),
+    rule(
+        "thumb",
+        "knob on track centre",
+        0.,
+        "knob_cy − track_cy = 0",
+        "Shared centre line, every frame.",
+        When::Always,
+        Measure::Distance(("rail", Side::CentreY), ("thumb", Side::CentreY)),
+    ),
+    rule(
+        "thumb",
+        "flush left at 0",
+        0.,
+        "knob_left − track_left = 0",
+        "Owner 2026-12-04: the knob sits flush with the track's left edge; travel = track_w − thumb_d.",
+        When::RestAtMin,
+        Measure::Distance(("rail", Side::Left), ("thumb", Side::Left)),
+    ),
+    rule(
+        "thumb",
+        "flush right at max",
+        0.,
+        "track_right − knob_right = 0",
+        "The same at the other end.",
+        When::RestAtMax,
+        Measure::Distance(("thumb", Side::Right), ("rail", Side::Right)),
+    ),
+    rule(
+        "area",
+        "pointer area height",
+        TARGET,
+        "area_h = T",
+        "Fitts / Apple HIG: the whole 44 px row takes the press, not just the 24 px knob.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "rail",
+        "track centre from label top",
+        LABEL_ROW + TRACK_H + TARGET / 2.,
+        "label_row + gap + T/2",
+        "The track runs on the pointer area's centre line (T/2 = 22, whole px).",
+        When::Always,
+        Measure::Distance(("label", Side::Top), ("rail", Side::CentreY)),
+    ),
+    rule(
+        "label",
+        "font size",
+        FONT,
+        "font = 14",
+        "Owner's design (ultra.css 14 px); Material body 14. Owner's Avoid #4: no negative kerning (not display type); Avoid #18: label in sentence case.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "label",
+        "label row",
+        LABEL_ROW,
+        "even(font·√2)",
+        "No HCI rule fixes a one-line label's box: √2 ≈ 1.41 is inside the 1.3–1.5 UI line-height band and lands on an even pixel.",
+        When::Always,
+        Measure::Height("label"),
+    ),
+    rule(
+        "label",
+        "label on track left",
+        0.,
+        "label_left − track_left = 0",
+        "Shared left edge (alignment).",
+        When::Rest,
+        Measure::Distance(("rail", Side::Left), ("label", Side::Left)),
+    ),
+    rule(
+        "value",
+        "value on track right",
+        0.,
+        "track_right − value_right = 0",
+        "Shared right edge (alignment). Owner's Avoid #17: tabular digits, so the right edge holds while the number changes.",
+        When::Rest,
+        Measure::Distance(("value", Side::Right), ("rail", Side::Right)),
+    ),
+    rule(
+        "value",
+        "value on label centre",
+        0.,
+        "value_cy − label_cy = 0",
+        "One baseline row.",
+        When::Always,
+        Measure::Distance(("label", Side::CentreY), ("value", Side::CentreY)),
+    ),
+    rule(
+        "label",
+        "gap under label",
+        TRACK_H,
+        "gap = track_h",
+        "One step of the same scale (owner's 6 px).",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "bubble",
+        "bubble height",
+        BUBBLE_H,
+        "bubble_h = T/2",
+        "Half the touch target: the label belongs to the target's scale.",
+        When::Shown,
+        Measure::Height("bubble"),
+    ),
+    rule(
+        "bubble",
+        "bubble width",
+        BUBBLE_W,
+        "even(bubble_h·φ)",
+        "Golden ratio (22·1.618 = 35.6, even 36); fits \"100\" with padding (owner's min-width 36).",
+        When::Shown,
+        Measure::Width("bubble"),
+    ),
+    rule(
+        "bubble",
+        "bubble radius",
+        BUBBLE_R,
+        "floor(bubble_h / φ²)",
+        "Golden ratio (22 / 2.618 = 8.4, whole px 8); owner's 8 px.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "bubble",
+        "bubble over knob",
+        0.,
+        "|bubble_cx − knob_cx| ≤ thumb_d/2",
+        "Overlap: the bubble trails a beat, never more than half a knob (it stays attached).",
+        When::Always,
+        Measure::Distance(("thumb", Side::CentreX), ("bubble", Side::CentreX)),
+    ),
+    rule(
+        "bubble-text",
+        "bubble text centred",
+        0.,
+        "text_cx − bubble_cx = 0 (±0.5)",
+        "Optical centring within the half pixel the text grid allows.",
+        When::Shown,
+        Measure::Distance(("bubble", Side::CentreX), ("bubble-text", Side::CentreX)),
+    ),
+    rule(
+        "bubble",
+        "bubble rise",
+        2. * U,
+        "2u",
+        "Owner's design (translate 4 px); one grid step pair.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "bubble",
+        "bubble font",
+        12.,
+        "12",
+        "Owner's 12.5 px rounded to a whole pixel (pixel grid).",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "settle ζ",
+        SETTLE_ZETA,
+        "ζ = 1 (critically damped)",
+        "Owner's Encouraged #13: no bounce on everyday UI; the knob lands without overshoot.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "settle time",
+        SETTLE_TIME,
+        "t = 0.3 s; ω = 5.83/t, k = ω², c = 2ω",
+        "Material medium duration 300 ms.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "stretch ζ, time",
+        STRETCH_TIME,
+        "ζ = 0.7, t = 0.2 s",
+        "Material short duration 200 ms. Owner's Encouraged #13: overshoot only where it is the point (the squash), damped (ζ 0.7, 4.6%).",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "release squash",
+        SQUASH,
+        "peak 4%: v0 = 0.04·ω / exp(−ζ/√(1−ζ²)·atan(√(1−ζ²)/ζ))",
+        "Owner's Encouraged #13 (overshoot where it is the point, damped) and #5; 4% is just over the ~3% Weber fraction for length: felt, not a wobble.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "stretch max",
+        0.12,
+        "12%",
+        "Owner's Encouraged #5: stretch knobs 12% with speed.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "rubber band",
+        THUMB_D + U,
+        "band = thumb_d + u",
+        "Owner's Encouraged #19: rubber band at edges; the asymptote is one knob and a grid unit (owner's 26 px).",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "bubble lag",
+        DETAIL_LAG_TIME,
+        "2/ω = 0.1 s, ζ = 1",
+        "Overlap: details a beat later; the owner's follow-through staggers are 70–120 ms.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "value",
+        "value swap",
+        0.,
+        "none",
+        "Owner's Encouraged #18 (crossfade + blur for swaps) is NOT applied: while dragging the number changes every frame and a crossfade would smear it; it applies to discrete swaps, which this slider has none of yet.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule(
+        "motion",
+        "bubble fade",
+        FADE_TIME,
+        "critically damped, 5.83/ω = 0.2 s",
+        "The owner's bubble transition, 0.2 s in; owner's Encouraged #1: the exit is 20% faster (0.16 s), critically damped like an ease-out.",
+        When::Spec,
+        Measure::None,
+    ),
+];
+
+/// The value `rule` measures on `parts` (logical px, at `scale`), if its parts are drawn.
+pub fn measure(rule: &Rule, parts: &[Part], scale: f32) -> Option<f32> {
+    let find = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
+    let edge = |(name, side): (&str, Side)| {
+        let b = find(name)?.bounds;
+        Some(match side {
+            Side::Left => b.origin.x,
+            Side::Right => b.origin.x + b.size.width,
+            Side::Top => b.origin.y,
+            Side::CentreX => b.origin.x + b.size.width / 2.,
+            Side::CentreY => b.origin.y + b.size.height / 2.,
+        })
     };
+    let px = match rule.measure {
+        Measure::Width(name) => find(name)?.bounds.size.width,
+        Measure::Height(name) => find(name)?.bounds.size.height,
+        Measure::Radius(name) => {
+            let b = find(name)?.bounds;
+            b.size.width.min(b.size.height) / 2.
+        }
+        Measure::Distance(from, to) => edge(to)? - edge(from)?,
+        Measure::None => return None,
+    };
+    Some(px / scale)
+}
+
+/// Whether `rule` holds for `model` now.
+pub fn applies(rule: &Rule, model: &ElasticModel) -> bool {
+    let rest = !model.moving();
+    match rule.when {
+        When::Always => true,
+        When::Rest => rest,
+        When::RestAtMin => rest && model.fraction() <= 0.,
+        When::RestAtMax => rest && model.fraction() >= 1.,
+        When::Shown => model.shown.x >= 0.999,
+        When::Spec => false,
+    }
+}
+
+/// The allowed difference: the bubble may trail by half a knob, centred text by half a pixel.
+pub fn tolerance(rule: &Rule) -> f32 {
+    match rule.name {
+        "bubble over knob" => THUMB_D / 2.,
+        "bubble text centred" => 0.5,
+        _ => rule.tolerance,
+    }
 }
 
 /// Sizes, logical px, from the owner's design (ultra.css): a 14 px label row, a 44 px pointer area, a 6 px track, a
-/// 24 px thumb with a 5 px ring of the stage colour, a 36 × 22 bubble that sits 2 px into the area.
+/// 24 px thumb (no ring: it read as a gap), a 36 × 22 bubble that sits 2 px into the area.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ElasticMetrics {
     /// Label row height.
@@ -77,8 +609,6 @@ pub struct ElasticMetrics {
     pub track: f32,
     /// Thumb diameter at rest.
     pub thumb: f32,
-    /// Ring around the thumb, in the stage colour.
-    pub ring: f32,
     /// Bubble width and height.
     pub bubble: (f32, f32),
     /// How far the bubble rises as it shows.
@@ -90,17 +620,16 @@ pub struct ElasticMetrics {
 }
 
 impl ElasticMetrics {
-    /// The owner's design.
+    /// The owner's design, derived (rows in [`GEOMETRY`]).
     pub const DESIGN: Self = Self {
-        label_row: 20.,
-        gap: 6.,
-        area: 44.,
-        track: 6.,
-        thumb: 24.,
-        ring: 5.,
-        bubble: (36., 22.),
-        bubble_rise: 4.,
-        font: 14.,
+        label_row: LABEL_ROW,
+        gap: TRACK_H,
+        area: TARGET,
+        track: TRACK_H,
+        thumb: THUMB_D,
+        bubble: (BUBBLE_W, BUBBLE_H),
+        bubble_rise: 2. * U,
+        font: FONT,
         bubble_font: 12.,
     };
 
@@ -177,7 +706,7 @@ impl ElasticModel {
     pub fn new(fraction: f32, t: f64) -> Self {
         let at_rest = |x| SpringState { x, v: 0. };
         Self {
-            tuning: ElasticTuning::CALM,
+            tuning: ElasticTuning::calm(),
             width: 0.,
             time: t,
             hold: Hold::Free { target: fraction },
@@ -294,7 +823,7 @@ impl ElasticModel {
         spring_step(&mut self.bubble, self.x.x, k, c, dt);
         let lag = tuning.detail_lag;
         self.bubble.x = self.bubble.x.clamp(self.x.x - lag, self.x.x + lag);
-        let (k, c) = tuning.fade;
+        let (k, c) = if held { tuning.fade } else { tuning.fade_out };
         spring_step(&mut self.shown, if held { 1. } else { 0. }, k, c, dt);
     }
 }
@@ -357,14 +886,22 @@ pub fn elastic_parts(model: &ElasticModel, frame: &Frame) -> Vec<Part> {
     let area_top = oy + row + dev(m.gap * s);
     let cy = area_top + dev(m.area * s / 2.);
     let track = even(m.track * s);
+    // The knob travels inside the track: at 0 its left edge is flush with the track's, at the end its right edge.
+    // The model's x is the travel (0 to track minus knob); the fill always starts at the track's edge and ends at the
+    // knob's centre, so it runs under the knob and never leaves a gap. Banded or stretched past an end, the track
+    // follows the knob's edge.
+    let d = even(m.thumb * s);
     let x = dev(model.x.x * s);
+    let knob = ox + d / 2. + x;
     let sx = model.stretch.x;
     let (tw, th) = (even(m.thumb * s * sx), even(m.thumb * s / sx.sqrt()));
-    let ring = dev(m.ring * s);
+    let rail_left = ox.min(knob - tw / 2.);
+    let rail_right = (ox + w).max(knob + tw / 2.);
     let (bw, bh) = (even(m.bubble.0 * s), dev(m.bubble.1 * s));
-    let bx = ox + dev(model.bubble.x.clamp(0., frame.width) * s);
+    // The bubble follows the knob past the ends too (no clamp): it trails, never detaches.
+    let bx = ox + d / 2. + dev(model.bubble.x * s);
     let shown = model.shown.x.clamp(0., 1.);
-    let b_bottom = area_top + dev(2. * s) + dev((1. - shown) * m.bubble_rise * s);
+    let b_bottom = area_top + dev(U * s) + dev((1. - shown) * m.bubble_rise * s);
     let measure = |text: &str, font: f32| (frame.measure)(text, font) * s;
     let (label_w, value_w, bubble_text_w) = (
         measure(frame.label, m.font),
@@ -378,34 +915,25 @@ pub fn elastic_parts(model: &ElasticModel, frame: &Frame) -> Vec<Part> {
             bounds: rect(ox, oy, dev(label_w), row),
             opacity: if frame.label.is_empty() { 0. } else { 1. },
         },
+        // The value stays and updates every frame; the bubble repeats it at the knob while held.
         Part {
             name: "value",
             bounds: rect(ox + w - dev(value_w), oy, dev(value_w), row),
-            opacity: 1. - shown,
+            opacity: 1.,
         },
         Part {
             name: "rail",
-            bounds: rect(ox + x.min(0.), cy - track / 2., x.max(w) - x.min(0.), track),
+            bounds: rect(rail_left, cy - track / 2., rail_right - rail_left, track),
             opacity: 1.,
         },
         Part {
             name: "fill",
-            bounds: rect(ox, cy - track / 2., x.max(0.), track),
-            opacity: if x > 0. { 1. } else { 0. },
-        },
-        Part {
-            name: "ring",
-            bounds: rect(
-                ox + x - tw / 2. - ring,
-                cy - th / 2. - ring,
-                tw + 2. * ring,
-                th + 2. * ring,
-            ),
+            bounds: rect(rail_left, cy - track / 2., knob - rail_left, track),
             opacity: 1.,
         },
         Part {
             name: "thumb",
-            bounds: rect(ox + x - tw / 2., cy - th / 2., tw, th),
+            bounds: rect(knob - tw / 2., cy - th / 2., tw, th),
             opacity: 1.,
         },
         Part {
@@ -552,6 +1080,8 @@ pub fn elastic_font(window: &Window, cx: &App) -> gpui::Font {
     if let Some(family) = cx.theme().text.font_family.clone() {
         font.family = family;
     }
+    // Owner's Avoid #17: numbers in tabular digits, so the value does not jitter as it changes.
+    font.features = gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
     font
 }
 
@@ -601,7 +1131,6 @@ impl ElasticSlider {
 struct Paints {
     rail: Hsla,
     fill: Hsla,
-    ring: Hsla,
     bubble: Hsla,
     bubble_text: Hsla,
     label: Hsla,
@@ -615,7 +1144,6 @@ impl RenderOnce for ElasticSlider {
         let paints = Paints {
             rail: colors.secondary,
             fill: colors.primary,
-            ring: colors.surface,
             bubble: colors.foreground,
             bubble_text: colors.background,
             label: colors.muted_foreground,
@@ -681,8 +1209,10 @@ impl RenderOnce for ElasticSlider {
                         let bubble_line =
                             shape(value_text, metrics.bubble_font, paints.bubble_text, window);
                         let track_px = f32::from(bounds.size.width);
-                        if model.width != track_px {
-                            paint_state.update(cx, |s, cx| s.input(Input::Width(track_px), cx));
+                        // The knob's travel: the track less the knob, so the knob stays inside it.
+                        let travel = (track_px - metrics.thumb).max(0.);
+                        if model.width != travel {
+                            paint_state.update(cx, |s, cx| s.input(Input::Width(travel), cx));
                         }
                         let widths = [
                             (label.to_string(), metrics.font, f32::from(label_line.width)),
@@ -740,9 +1270,10 @@ impl RenderOnce for ElasticSlider {
                             let painted = match part.name {
                                 "rail" => Ok(window.paint_quad(quad(paints.rail, radius))),
                                 "fill" => Ok(window.paint_quad(quad(paints.fill, radius))),
-                                "ring" => Ok(window.paint_quad(quad(paints.ring, radius))),
                                 "thumb" => Ok(window.paint_quad(quad(paints.fill, radius))),
-                                "bubble" => Ok(window.paint_quad(quad(paints.bubble, px(8.)))),
+                                "bubble" => {
+                                    Ok(window.paint_quad(quad(paints.bubble, px(BUBBLE_R))))
+                                }
                                 "bubble-text" => text(&bubble_line, window, cx),
                                 "label" => text(&label_line, window, cx),
                                 "value" => text(&value_line, window, cx),
@@ -759,8 +1290,9 @@ impl RenderOnce for ElasticSlider {
                             window.request_animation_frame();
                         }
                         // Pointer: a press in the pointer area holds the knob; moves and the release go anywhere.
-                        let along =
-                            move |position: Point<Pixels>| f32::from(position.x - bounds.origin.x);
+                        let along = move |position: Point<Pixels>| {
+                            f32::from(position.x - bounds.origin.x) - metrics.thumb / 2.
+                        };
                         let press_state = paint_state.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase.bubble()
