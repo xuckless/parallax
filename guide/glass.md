@@ -46,7 +46,7 @@ pane you can place:
 
 ```rust
 let shape = Arc::new(BackdropShape::from_coverage(w, h, &alpha));   // once; alpha is a w x h coverage mask
-window.paint_backdrop_shape(bounds, BackdropMaterial::glass().shadow(0.22), shape);
+window.paint_backdrop_shape(bounds, BackdropMaterial { shadow: 0.22, ..BackdropMaterial::glass() }, shape);
 ```
 
 The Linux, Windows and web renderers draw all three; Metal reads them in a later release.
