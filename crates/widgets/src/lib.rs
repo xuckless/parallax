@@ -88,6 +88,7 @@ pub mod virtual_list;
 // (docs/widgets-navigation.md).
 pub mod app_bar;
 mod indicator;
+mod ink;
 mod roving;
 mod scroll_link;
 pub mod segmented;

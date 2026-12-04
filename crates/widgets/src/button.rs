@@ -22,9 +22,10 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
-    Selectable, State, StyleSheet,
+    ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, InkKind, MotionTokens,
+    RoleOverride, Selectable, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
+    ink::ink,
     part_style::{Pointer, apply_part, bare},
     pointer::hover_by_touch,
     theme_text::Typeset as _,
@@ -568,6 +569,19 @@ impl RenderOnce for Button {
             .children(icon)
             .children(label)
             .children(self.children);
+        let ink_tokens = cx.theme().parts.ink;
+        let has_ink = ink_tokens.kind != InkKind::None || ink_tokens.state_layer.press > 0.;
+        let visual = visual.when(has_ink, |visual| {
+            let focused = focus_handle.is_focused(window);
+            visual.relative().overflow_hidden().child(ink(
+                (self.id.clone(), "ink"),
+                ink_tokens,
+                hovered,
+                focused,
+                window,
+                cx,
+            ))
+        });
         let pressed = match enabled {
             true => vec![(
                 State::Pressed,

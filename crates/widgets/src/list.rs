@@ -163,6 +163,8 @@ pub enum ListPart {
     Action,
     /// The grip a reorderable row is dragged by (its three lines' colour: `bg`).
     Handle,
+    /// G27: the pill behind the selected row.
+    SelectionPill,
 }
 
 /// The transitions a row runs; defaults from `theme.motion`. Change them with `.motion` on [`List`] or [`ListRow`].

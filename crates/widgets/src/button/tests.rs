@@ -794,3 +794,32 @@ fn a_motion_override_takes_effect(cx: &mut TestAppContext) {
         assert_eq!(frames > 0, animating, "long hover {long}");
     }
 }
+
+/// G1: the ink part. (name, ink kind, a press asks for frames while the ripple moves) The ripple fade-out is covered by `ink::tests`, as it needs a clock the test platform does not drive.
+#[gpui::test]
+fn ink_runs_frames_only_when_the_look_asks_for_it(cx: &mut TestAppContext) {
+    let rows = [
+        ("default: none", crate::InkKind::None, false),
+        ("ripple", crate::InkKind::Ripple, true),
+    ];
+    for (name, kind, frames) in rows {
+        let mut app = cx.clone();
+        let (cx, _) = harness(&mut app, false);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.ink.kind = kind;
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_mouse_down(
+            point(px(10.), px(10.)),
+            gpui::MouseButton::Left,
+            Modifiers::default(),
+        );
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        if frames {
+            assert!(asked > 0, "{name}: moving");
+        }
+    }
+}
