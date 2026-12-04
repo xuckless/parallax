@@ -5,14 +5,16 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    App, Bounds, ClickEvent, Context, Entity, FocusHandle, Hsla, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, Render, SharedString,
-    TextAlign, TextRun, Window, canvas, div, hsla, point, prelude::*, px, rgb, rgba, size,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, Hsla, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, Render,
+    SharedString, TextAlign, TextRun, Window, canvas, div, hsla, point, prelude::*, px, rgb, rgba,
+    size,
 };
 use parallax::widgets::slider::elastic::{Clock, Part, Rule, Timed, measure};
 use parallax::widgets::{Appearance, Theme};
 
 use crate::notes::{self, Canvas, Guide, Mark, Pt};
+use crate::review::{Comment, Entry, Review, Verdict};
 use crate::subject::{Act, DynSubject, Model};
 use crate::timeline::{self, Recording, Report};
 use crate::twin::Twin;
@@ -129,6 +131,8 @@ pub struct Harness {
     pub d: Data,
     /// Every registered widget, in picker order.
     pub subjects: Vec<Box<dyn DynSubject>>,
+    /// The review page's state (`--review`), or none.
+    pub review: Option<Review>,
     /// Parts the widget drew this frame (its debug hook).
     pub parts: Vec<Part>,
     /// The live model while a recording is replayed.
@@ -269,6 +273,7 @@ impl Harness {
                 status: String::new(),
             },
             subjects,
+            review: None,
             parts: Vec::new(),
             stash: None,
             epoch,
@@ -678,6 +683,9 @@ impl Harness {
             self.touched(cx);
             return;
         }
+        if self.review_key(event, window, cx) {
+            return;
+        }
         if k.key == "g" && !k.modifiers.control {
             // G cycles the pages in picker order.
             let pages = self.pages();
@@ -755,6 +763,203 @@ impl Harness {
             _ => return,
         }
         self.touched(cx);
+    }
+
+    /// Review keys (`--review`): arrows walk the widgets, A approves, X declines, Enter writes a comment (Enter or
+    /// Escape ends it). Returns whether the key was the review's.
+    fn review_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let k = &event.keystroke;
+        let Some(review) = &mut self.review else {
+            return false;
+        };
+        if let Comment::Editing(text) = &mut review.comment {
+            match k.key.as_str() {
+                "enter" | "escape" => review.comment = Comment::Idle(std::mem::take(text)),
+                "backspace" => {
+                    text.pop();
+                }
+                _ => {
+                    if let Some(ch) = &k.key_char {
+                        text.push_str(ch);
+                    }
+                }
+            }
+            cx.notify();
+            return true;
+        }
+        let plain = !(k.modifiers.control || k.modifiers.platform || k.modifiers.shift);
+        match (k.key.as_str(), plain) {
+            ("left", true) => self.step_page(-1, window, cx),
+            ("right", true) => self.step_page(1, window, cx),
+            ("a", true) => self.judge(Verdict::Approved, window, cx),
+            ("x", true) => self.judge(Verdict::Declined, window, cx),
+            ("enter", true) => {
+                review.comment = Comment::Editing(review.comment.text().to_string());
+                cx.notify();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The previous (-1) or next (1) page, wrapping.
+    fn step_page(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let pages = self.pages();
+        let at = pages.iter().position(|p| *p == self.page).unwrap_or(0) as isize;
+        let n = pages.len() as isize;
+        self.set_page(pages[(at + by).rem_euclid(n) as usize], window, cx);
+    }
+
+    /// Records a verdict on the page's widget with the comment and a shot of the page.
+    fn judge(&mut self, verdict: Verdict, window: &mut Window, cx: &mut Context<Self>) {
+        let widget = self.widget();
+        let shot = self.shot(window, cx).and_then(|image| {
+            let stamp = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
+            let path = notes::root()
+                .join(&widget)
+                .join(format!("verdict-{stamp}.png"));
+            std::fs::create_dir_all(path.parent()?).ok()?;
+            image.save(&path).ok()?;
+            Some(path.display().to_string())
+        });
+        let Some(review) = &mut self.review else {
+            return;
+        };
+        let entry = Entry {
+            widget: widget.clone(),
+            verdict,
+            comment: review.comment.text().to_string(),
+            timestamp: crate::review::now(),
+            screenshot: shot,
+        };
+        self.d.status = match review.record(entry) {
+            Ok(()) => format!("{widget}: {verdict:?}"),
+            Err(e) => format!("Verdict not saved: {e}"),
+        };
+        cx.notify();
+    }
+
+    /// The review panel: every widget with its verdict, Previous / Next, Approve / Decline and the comment box.
+    fn review_panel(&self, ink: &Ink, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let review = self.review.as_ref()?;
+        let button = |id: SharedString, label: String, border: Hsla| {
+            div()
+                .id(id)
+                .px(px(8.))
+                .py(px(3.))
+                .rounded(px(4.))
+                .text_size(px(12.))
+                .text_color(ink.text)
+                .border_1()
+                .border_color(border)
+                .child(label)
+        };
+        // Verdict → its word and colour. Add a row per verdict.
+        let look = |v: Verdict| match v {
+            Verdict::Pending => ("pending", ink.tick),
+            Verdict::Approved => ("approved", ink.ok),
+            Verdict::Declined => ("declined", ink.bad),
+        };
+        let rows = self.pages().into_iter().map(|page| {
+            let name = self.page_name(page);
+            let (word, colour) = look(review.of(&name.to_lowercase()));
+            div()
+                .id(SharedString::from(format!("review-{name}")))
+                .flex()
+                .justify_between()
+                .px(px(6.))
+                .py(px(2.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if page == self.page {
+                    ink.guide
+                } else {
+                    ink.panel
+                })
+                .text_size(px(12.))
+                .child(div().text_color(ink.text).child(name))
+                .child(div().text_color(colour).child(word))
+                .on_click(
+                    cx.listener(move |h, _: &ClickEvent, window, cx| h.set_page(page, window, cx)),
+                )
+        });
+        let editing = matches!(review.comment, Comment::Editing(_));
+        let comment = match (review.comment.text(), editing) {
+            ("", false) => "Comment (Enter)".to_string(),
+            (text, true) => format!("{text}|"),
+            (text, false) => text.to_string(),
+        };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .p(px(8.))
+                .rounded(px(6.))
+                .bg(ink.panel)
+                .border_1()
+                .border_color(ink.edge)
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(ink.tick)
+                        .child("REVIEW (← → walk)"),
+                )
+                .children(rows)
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .child(
+                            button("review-prev".into(), "← Previous".into(), ink.edge).on_click(
+                                cx.listener(|h, _: &ClickEvent, w, cx| h.step_page(-1, w, cx)),
+                            ),
+                        )
+                        .child(
+                            button("review-next".into(), "Next →".into(), ink.edge).on_click(
+                                cx.listener(|h, _: &ClickEvent, w, cx| h.step_page(1, w, cx)),
+                            ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .child(
+                            button("review-approve".into(), "Approve (A)".into(), ink.ok).on_click(
+                                cx.listener(|h, _: &ClickEvent, w, cx| {
+                                    h.judge(Verdict::Approved, w, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            button("review-decline".into(), "Decline (X)".into(), ink.bad)
+                                .on_click(cx.listener(|h, _: &ClickEvent, w, cx| {
+                                    h.judge(Verdict::Declined, w, cx)
+                                })),
+                        ),
+                )
+                .child(
+                    button(
+                        "review-comment".into(),
+                        comment,
+                        if editing { ink.guide } else { ink.edge },
+                    )
+                    .min_h(px(40.))
+                    .on_click(cx.listener(|h, _: &ClickEvent, _, cx| {
+                        if let Some(review) = &mut h.review {
+                            review.comment = Comment::Editing(review.comment.text().to_string());
+                        }
+                        cx.notify();
+                    })),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The widget's disabled state, if it has one.
@@ -1073,6 +1278,14 @@ impl Render for Harness {
                 .size_full()
                 .on_key_down(cx.listener(Self::key))
                 .child(glass.clone())
+                .children(self.review_panel(&palette(self.d.dark), cx).map(|panel| {
+                    div()
+                        .absolute()
+                        .top(px(12.))
+                        .right(px(12.))
+                        .w(px(260.))
+                        .child(panel)
+                }))
                 .into_any_element();
         }
         // Playback: the replay time follows the wall clock at the slow-motion speed.
@@ -1539,6 +1752,7 @@ impl Harness {
         scale: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let review = self.review_panel(ink, cx);
         let small = |s: String| div().text_size(px(12.)).text_color(ink.text).child(s);
         let heading = |s: &str| {
             div()
@@ -1758,6 +1972,7 @@ impl Harness {
                 "Widget: {} (elastic, neutral)",
                 self.page_name(self.page)
             )))
+            .children(review)
             .child(heading("Widget (G cycles)"))
             .child(
                 div()

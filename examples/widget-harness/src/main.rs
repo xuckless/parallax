@@ -3,6 +3,7 @@
 mod glass_page;
 mod harness;
 mod notes;
+mod review;
 mod subject;
 mod subjects;
 mod timeline;
@@ -55,6 +56,13 @@ fn main() -> Result<(), parallax::platform::Error> {
                 });
                 if let Some(page) = page {
                     h.update(cx, |h, cx| h.set_page(page, window, cx));
+                }
+                // --review: the review page, one widget at a time with its verdict.
+                if std::env::args().any(|a| a == "--review") {
+                    h.update(cx, |h, cx| {
+                        h.review = Some(crate::review::Review::load());
+                        cx.notify();
+                    });
                 }
                 if report || shot {
                     // Lets the first frame lay the slider out, then runs every scripted motion's report.
