@@ -19,7 +19,7 @@ Each item is a [`Button`](widgets-button.md). Two kinds, one table (`ButtonGroup
 | `Standard` | 12 (`StandardButtonGroupSmallTokens.BetweenSpace`) | the pressed item grows by 15 % of its width (`ExpandedRatio`), its neighbours give it up, each at most its content padding; a middle item takes half from each side |
 | `Connected` | 2 (`ConnectedButtonGroupSmallTokens.BetweenSpace`) | none; corners by position |
 
-A connected item's corners come from a position table (`EDGES`: `Only`, `Leading`, `Middle`, `Trailing` → which
+A connected item's corners come from its position (`edges`: `Only`, `Leading`, `Middle`, `Trailing` → which
 edges are joined): outer edges fully round, joined edges 8 at rest and 4 while pressed, the selected item fully round
 (`ButtonGroupDefaults.connected*ButtonShapes`). Start and end mirror right to left.
 

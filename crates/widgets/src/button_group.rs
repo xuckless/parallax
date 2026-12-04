@@ -123,13 +123,15 @@ enum Edge {
     Inner,
 }
 
-/// Position → (start edge, end edge). Add a position with a row.
-const EDGES: [(Position, Edge, Edge); 4] = [
-    (Position::Only, Edge::Outer, Edge::Outer),
-    (Position::Leading, Edge::Outer, Edge::Inner),
-    (Position::Middle, Edge::Inner, Edge::Inner),
-    (Position::Trailing, Edge::Inner, Edge::Outer),
-];
+/// Position → (start edge, end edge). A new position gets its arm here; the match keeps every one answered.
+fn edges(position: Position) -> (Edge, Edge) {
+    match position {
+        Position::Only => (Edge::Outer, Edge::Outer),
+        Position::Leading => (Edge::Outer, Edge::Inner),
+        Position::Middle => (Edge::Inner, Edge::Inner),
+        Position::Trailing => (Edge::Inner, Edge::Outer),
+    }
+}
 
 fn position(ix: usize, count: usize) -> Position {
     match (ix, count.saturating_sub(1)) {
@@ -495,11 +497,7 @@ impl RenderOnce for ButtonGroup {
         // A connected item's corners: its outer edges full, its inner ones `inner`, start and end mirrored right to
         // left.
         let corners = |position: Position, inner: Pixels| {
-            let (_, start, end) = EDGES
-                .iter()
-                .find(|(p, _, _)| *p == position)
-                .copied()
-                .unwrap_or((position, Edge::Outer, Edge::Outer));
+            let (start, end) = edges(position);
             let size = |edge| match edge {
                 Edge::Outer => full,
                 Edge::Inner => inner,

@@ -243,17 +243,19 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
     }
 }
 
-/// (count, index, position).
+/// A connected item's position and which of its edges are joined: (count, index, position, (start, end)).
 #[test]
-fn positions_by_index() {
+fn positions_and_edges_by_index() {
+    use Edge::{Inner, Outer};
     let rows = [
-        (1, 0, Position::Only),
-        (3, 0, Position::Leading),
-        (3, 1, Position::Middle),
-        (3, 2, Position::Trailing),
+        (1, 0, Position::Only, (Outer, Outer)),
+        (3, 0, Position::Leading, (Outer, Inner)),
+        (3, 1, Position::Middle, (Inner, Inner)),
+        (3, 2, Position::Trailing, (Inner, Outer)),
     ];
-    for (count, ix, at) in rows {
+    for (count, ix, at, sides) in rows {
         assert_eq!(position(ix, count), at, "{ix} of {count}");
+        assert_eq!(edges(at), sides, "{ix} of {count}: edges");
     }
 }
 
