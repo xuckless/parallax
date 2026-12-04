@@ -127,8 +127,7 @@ pub use banner::{Banner, BannerMotion, BannerPart};
 pub use bottom_app_bar::{BottomAppBar, BottomAppBarPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use button_group::{
-    ButtonGroup, ButtonGroupItem, ButtonGroupKind, ButtonGroupMotion, ButtonGroupPart,
-    ButtonGroupSelection,
+    ButtonGroup, ButtonGroupKind, ButtonGroupMotion, ButtonGroupPart, ButtonGroupSelection,
 };
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,

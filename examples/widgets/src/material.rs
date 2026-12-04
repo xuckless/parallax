@@ -8,11 +8,11 @@ use parallax::gpui::{
     AnyElement, App, Context, Entity, Role, SharedString, Window, div, prelude::*, px,
 };
 use parallax::widgets::{
-    ActiveTheme, AppBar, Badge, BadgeContent, BottomAppBar, Button, ButtonGroup, ButtonGroupItem,
-    ButtonGroupKind, ButtonGroupSelection, ButtonVariant, Calendar, CalendarState, Card, Carousel,
-    CarouselState, ControlSize, Dialog, DropdownMenu, Expansion, FloatingToolbar, HourCycle, List,
-    ListRow, ListSection, MenuBuilder, MenuItem, Modals, NavigationDrawer, NavigationDrawerItem,
-    Placement, SearchBar, SegmentItem, SegmentedControl, Slider, SliderState, SliderValue, Spinner,
+    ActiveTheme, AppBar, Badge, BadgeContent, BottomAppBar, Button, ButtonGroup, ButtonGroupKind,
+    ButtonGroupSelection, ButtonVariant, Calendar, CalendarState, Card, Carousel, CarouselState,
+    ControlSize, Dialog, DropdownMenu, Expansion, FloatingToolbar, HourCycle, List, ListRow,
+    ListSection, MenuBuilder, MenuItem, Modals, NavigationDrawer, NavigationDrawerItem, Placement,
+    SearchBar, SegmentItem, SegmentedControl, Slider, SliderState, SliderValue, Spinner,
     SpinnerLook, SplitButton, TabBar, TabBarItem, TabBarLayout, TabItem, Tabs, TimeDial,
     TimeDialState, Toast, ToastIcon, ToastTimeout, Toasts,
     jiff::civil::{date, time},
@@ -731,7 +731,7 @@ fn expressive(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement
             .accessibility_label("Range")
             .kind(kind)
             .selection(ButtonGroupSelection::Single(Some(0)))
-            .items(["Day", "Week", "Month"].map(ButtonGroupItem::new))
+            .items(["Day", "Week", "Month"].map(SegmentItem::new))
     };
     let action = |id: &'static str, label: &'static str, icon| {
         Button::new(id)

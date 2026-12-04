@@ -24,7 +24,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Customize, LayoutDirection,
-    MotionTokens, RoleOverride, State, StateStyle, StyleSheet, StyledExt as _,
+    MotionTokens, RoleOverride, SegmentItem, State, StateStyle, StyleSheet, StyledExt as _,
     measure::measure,
     roving::{self, Arrows, Slot},
 };
@@ -295,36 +295,6 @@ impl ButtonGroupMotion {
     }
 }
 
-/// One item: its label (its text and accessible name) and an optional icon before it.
-pub struct ButtonGroupItem {
-    label: SharedString,
-    icon: Option<AnyElement>,
-    disabled: bool,
-}
-
-impl ButtonGroupItem {
-    /// An enabled item.
-    pub fn new(label: impl Into<SharedString>) -> Self {
-        Self {
-            label: label.into(),
-            icon: None,
-            disabled: false,
-        }
-    }
-
-    /// Shows `icon` before the label.
-    pub fn icon(mut self, icon: impl IntoElement) -> Self {
-        self.icon = Some(icon.into_any_element());
-        self
-    }
-
-    /// Sets whether the item ignores input and is skipped by the arrow keys.
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-}
-
 /// A button group: [`Button`]s in a row, [`ButtonGroupKind::Standard`] (apart, a pressed one growing into its
 /// neighbours) or [`ButtonGroupKind::Connected`] (joined). Items are actions or toggles ([`ButtonGroupSelection`]);
 /// the selection is the app's, changed in [`ButtonGroup::on_select`].
@@ -340,7 +310,7 @@ pub struct ButtonGroup {
     motion: Option<Customize<ButtonGroupMotion>>,
     kind: ButtonGroupKind,
     selection: ButtonGroupSelection,
-    items: Vec<ButtonGroupItem>,
+    items: Vec<SegmentItem>,
     variant: ButtonVariant,
     size: ControlSize,
     accessibility_label: Option<SharedString>,
@@ -377,14 +347,14 @@ impl ButtonGroup {
         self
     }
 
-    /// Adds an item.
-    pub fn item(mut self, item: ButtonGroupItem) -> Self {
+    /// Adds an item: a [`SegmentItem`], the item a [`SegmentedControl`](crate::SegmentedControl) takes too.
+    pub fn item(mut self, item: SegmentItem) -> Self {
         self.items.push(item);
         self
     }
 
     /// Adds items.
-    pub fn items(mut self, items: impl IntoIterator<Item = ButtonGroupItem>) -> Self {
+    pub fn items(mut self, items: impl IntoIterator<Item = SegmentItem>) -> Self {
         self.items.extend(items);
         self
     }
@@ -547,8 +517,12 @@ impl RenderOnce for ButtonGroup {
                     .disabled(item.disabled)
                     .role(RoleOverride::Role(item_role))
                     .accessibility_label(item.label.clone())
-                    .label(item.label)
                     .when_some(item.icon, |b, icon| b.icon(icon))
+                    // The item's own content replaces its label text; the label stays its name.
+                    .map(|b| match item.content {
+                        Some(content) => b.child(content),
+                        None => b.label(item.label),
+                    })
                     .map(|b| match toggles {
                         true => b.toggled(chosen),
                         false => b,

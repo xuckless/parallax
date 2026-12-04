@@ -8,9 +8,14 @@ look styles them through the theme ([widgets-styling.md](widgets-styling.md)). P
 ```rust
 ButtonGroup::new("range").accessibility_label("Range")
     .selection(ButtonGroupSelection::Single(Some(0)))
-    .items(["Day", "Week", "Month"].map(ButtonGroupItem::new))
+    .items(["Day", "Week", "Month"].map(SegmentItem::new))
     .on_select(|ix, _, cx| choose(ix, cx))
 ```
+
+Button group or [segmented control](widgets-tabs.md)? Both take `SegmentItem`s (a label, an optional icon or own
+content, disabled). Pick `ButtonGroup` for separate or joined buttons that are actions, one choice or many toggles
+(Material's button groups); pick `SegmentedControl` for exactly one choice of a few shown as one track with a sliding
+thumb you can drag (iOS's segmented control).
 
 Each item is a [`Button`](widgets-button.md). Two kinds, one table (`ButtonGroupKind::layout`):
 

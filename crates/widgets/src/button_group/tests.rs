@@ -16,10 +16,12 @@ use crate::{
     test_support::{init_with_theme, redraw_with_sheet},
 };
 
-/// Day, Week, Month (the `disabled` indices; Month at first), the app keeping the selection `selection` builds.
+/// Day, Week, Month (the `disabled` indices; Month at first; Day with its own content when `content`), the app
+/// keeping the selection `selection` builds.
 struct Harness {
     selection: ButtonGroupSelection,
     disabled: Vec<usize>,
+    content: bool,
     kind: ButtonGroupKind,
     picks: Rc<RefCell<Vec<usize>>>,
     sheet: StyleSheet<ButtonGroupPart>,
@@ -37,7 +39,13 @@ impl Render for Harness {
                     .into_iter()
                     .enumerate()
                     .map(|(ix, label)| {
-                        ButtonGroupItem::new(label).disabled(self.disabled.contains(&ix))
+                        let item = SegmentItem::new(label).disabled(self.disabled.contains(&ix));
+                        match self.content && ix == 0 {
+                            true => item.content(
+                                div().debug_selector(|| "day-content".into()).size(px(12.)),
+                            ),
+                            false => item,
+                        }
                     }),
             )
             .on_select(move |ix, _, _| picks.borrow_mut().push(ix));
@@ -66,6 +74,7 @@ fn open(
         move |_, _| Harness {
             selection,
             disabled: vec![2],
+            content: false,
             kind,
             picks,
             sheet,
@@ -308,6 +317,27 @@ fn the_tree_is_a_toolbar_or_a_radio_group(cx: &mut TestAppContext) {
             assert_eq!(tree.node(id).role(), role, "{name} {id}");
             assert_eq!(tree.node(id).toggled(), toggled, "{name} {id}");
         }
+    }
+}
+
+/// A [`SegmentItem`]'s content takes the place of its label text; the label stays its name. (name, content, drawn)
+#[gpui::test]
+fn an_items_content_replaces_its_text(cx: &mut TestAppContext) {
+    let rows = [("label text", false, false), ("own content", true, true)];
+    for (name, content, drawn) in rows {
+        let (cx, _, view) = open(
+            cx,
+            ButtonGroupSelection::None,
+            ButtonGroupKind::Standard,
+            StyleSheet::default(),
+        );
+        view.update(cx, |h, cx| {
+            h.content = content;
+            cx.notify();
+        });
+        settle(cx);
+        assert_eq!(cx.debug_bounds("day-content").is_some(), drawn, "{name}");
+        assert_eq!(Tree::last(cx).node("g-0").label(), Some("Day"), "{name}");
     }
 }
 
