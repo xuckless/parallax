@@ -130,6 +130,7 @@ pub(crate) struct MorphFrame {
 /// The determinate indicator at `progress` (0..=1) over `morph_count` morphs: adjust the active morph index according
 /// to the progress, and rotate counterclockwise.
 pub(crate) fn determinate_frame(progress: f32, morph_count: usize) -> MorphFrame {
+    debug_assert!(morph_count > 0, "a morph sequence holds at least one morph");
     let count = morph_count as f32;
     let active_morph_index = ((count * progress) as usize).min(morph_count - 1);
     // Prevents a zero when the progress is one and we are at the last shape morph.
@@ -148,6 +149,7 @@ pub(crate) fn determinate_frame(progress: f32, morph_count: usize) -> MorphFrame
 /// spring takes the morph from 0 to 1; once it ends (sooner), the next morph starts at 0 a quarter turn on, which
 /// draws the same shape. It rotates clockwise: the morph's quarter turn, the quarter turns so far, the global turn.
 pub(crate) fn indeterminate_frame(elapsed: Duration, morph_count: usize) -> MorphFrame {
+    debug_assert!(morph_count > 0, "a morph sequence holds at least one morph");
     let interval = Duration::from_millis(MORPH_INTERVAL_MILLIS);
     let step = (elapsed.as_millis() / interval.as_millis()) as usize;
     let into_step = elapsed.saturating_sub(interval * step as u32);
@@ -171,17 +173,21 @@ pub(crate) fn indeterminate_frame(elapsed: Duration, morph_count: usize) -> Morp
     }
 }
 
-/// The morph's spring as GPUI's physical spring (mass 1, damping `2ζ√k`).
+/// The morph spring's damping coefficient at mass 1: `2ζ√k`.
+fn morph_damping() -> f64 {
+    2. * MORPH_DAMPING_RATIO * MORPH_STIFFNESS.sqrt()
+}
+
+/// The morph's spring as GPUI's physical spring (mass 1).
 fn morph_spring() -> SpringConfig {
-    let damping = 2. * MORPH_DAMPING_RATIO * MORPH_STIFFNESS.sqrt();
-    SpringConfig::new(MORPH_STIFFNESS as f32, damping as f32, 1.)
+    SpringConfig::new(MORPH_STIFFNESS as f32, morph_damping() as f32, 1.)
 }
 
 /// When Compose ends the spring from 0 to 1 and snaps it to 1: `estimateAnimationDurationSeconds` with the initial
 /// displacement and velocity over the visibility threshold and a delta of 1. The spring is under-damped, so this is
 /// `estimateUnderDamped`: the envelope of x(t) = c*e^(r*t)*cos(...) falling to delta.
 fn morph_settle_seconds() -> f64 {
-    let damping_coefficient = 2.0 * MORPH_DAMPING_RATIO * MORPH_STIFFNESS.sqrt();
+    let damping_coefficient = morph_damping();
     // Compute the roots of the polynomial [a]x^2+[b]x+[c]=0, here complex.
     let partial_root = damping_coefficient * damping_coefficient - 4.0 * MORPH_STIFFNESS;
     let first_root_real = -damping_coefficient * 0.5;

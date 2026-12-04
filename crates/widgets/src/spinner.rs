@@ -40,7 +40,6 @@ use parallax_motion::{
 use crate::{
     ActiveTheme as _, Customize, StyleSheet, StyledExt as _,
     animate::{Tracked, cycle, looping},
-    shapes::Cubic,
     theme_feedback::{FeedbackMotionTokens, SpinnerLook, SpinnerTokens},
 };
 use loading::{
@@ -250,26 +249,6 @@ fn arc_points(
             )
         })
         .collect()
-}
-
-/// Fills the closed outline of `cubics` (window coordinates), as `pathFromCubics` draws a morph.
-fn fill(cubics: &[Cubic], color: Hsla, window: &mut Window) {
-    let at = |p: Point<f32>| point(px(p.x), px(p.y));
-    let mut path = PathBuilder::fill();
-    for (index, cubic) in cubics.iter().enumerate() {
-        if index == 0 {
-            path.move_to(at(cubic.anchor0()));
-        }
-        path.cubic_bezier_to(
-            at(cubic.anchor1()),
-            at(cubic.control0()),
-            at(cubic.control1()),
-        );
-    }
-    path.close();
-    if let Ok(path) = path.build() {
-        window.paint_path(path, color);
-    }
 }
 
 fn stroke(points: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Window) {
@@ -500,18 +479,30 @@ impl RenderOnce for Spinner {
                 Frame::Morph(sequence, frame) => {
                     let (centre, side) =
                         (bounds.center(), bounds.size.width.min(bounds.size.height));
-                    let cubics = sequence.morphs[frame.morph].as_cubics(frame.progress);
-                    fill(
-                        &place(
-                            &cubics,
-                            f32::from(side),
-                            sequence.scale_factor,
-                            frame.rotation,
-                            point(f32::from(centre.x), f32::from(centre.y)),
-                        ),
-                        indicator,
-                        window,
+                    let cubics = place(
+                        &sequence.morphs[frame.morph].as_cubics(frame.progress),
+                        f32::from(side),
+                        sequence.scale_factor,
+                        frame.rotation,
+                        point(f32::from(centre.x), f32::from(centre.y)),
                     );
+                    // Fills the closed outline, as `pathFromCubics` draws a morph.
+                    let at = |p: Point<f32>| point(px(p.x), px(p.y));
+                    let mut path = PathBuilder::fill();
+                    for (index, cubic) in cubics.iter().enumerate() {
+                        if index == 0 {
+                            path.move_to(at(cubic.anchor0()));
+                        }
+                        path.cubic_bezier_to(
+                            at(cubic.anchor1()),
+                            at(cubic.control0()),
+                            at(cubic.control1()),
+                        );
+                    }
+                    path.close();
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, indicator);
+                    }
                 }
             }),
         );
