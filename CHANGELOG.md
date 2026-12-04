@@ -25,6 +25,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
   time, snapping on a spring by Flutter's `PageScrollPhysics`, Left/Right/Home/End, dots following the position;
   `theme.styles.carousel`.
+- `parallax-presets`: every look but the neutral one styles the six widgets above from its own colours and radius;
+  Donux draws the expander row as a boxed-list row.
 
 ### Changed
 

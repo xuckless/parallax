@@ -6,7 +6,8 @@
 
 use parallax::gpui::{Styled, px};
 use parallax::widgets::{
-    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ListPart, ListStyle, MenuPart,
+    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ExpanderPart, LevelBarPart, ListPart,
+    ListStyle, MenuPart,
     PopoverPart, Presentation, ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart,
     State, TabsPart, ThemeStyles, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
 };
@@ -102,5 +103,16 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
     s.app_bar = s.app_bar.part(parallax::widgets::AppBarPart::Bar, |s| {
         s.border_b_1().border_color(p.headerbar_shade.hsla())
     });
+    // The parity widgets (level bar, banner, expander row, spin button, split button, carousel) from the tokens, then
+    // what the docs say: an expander row is a boxed-list row (radius 12, the card colour).
+    let mut s = crate::derived::rows(s, colors, px(6.));
+    s.expander = s
+        .expander
+        .part(ExpanderPart::Header, |s| s.rounded(px(12.))) // measure
+        .part(ExpanderPart::Content, |s| s.bg(p.card_bg.hsla()));
+    // measure: the discrete level bar's block radius.
+    s.level_bar = s
+        .level_bar
+        .part(LevelBarPart::Empty, |s| s.rounded(px(3.)));
     s
 }
