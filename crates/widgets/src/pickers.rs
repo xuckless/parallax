@@ -46,6 +46,8 @@ pub struct PickerBase {
     pub detail_lag_time: f32,
     /// Least contrast for non-text parts (WCAG 1.4.11 non-text contrast 3:1).
     pub contrast: f32,
+    /// Least contrast for text (WCAG 1.4.3 text 4.5:1).
+    pub text_contrast: f32,
 }
 
 impl PickerBase {
@@ -63,6 +65,7 @@ impl PickerBase {
         stretch_max: 0.12,
         detail_lag_time: 0.1,
         contrast: 3.,
+        text_contrast: 4.5,
     };
 }
 

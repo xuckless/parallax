@@ -153,6 +153,9 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
         rule("frame", "size constant across phases (width)", 7. * m.cell, "7 · cell", "Owner rule (the Button): a widget never changes size when its state or phase changes; the box is sized once, six rows for any month.", When::Always, Measure::Width("frame")),
         rule("frame", "size constant across phases (height)", m.header_h + m.weekday_h + 6. * m.cell, "header + weekday + 6 · cell", "As the width: months of four, five or six weeks all sit in the same six rows.", When::Always, Measure::Height("frame")),
+        rule("colour", "weekday letters", b.text_contrast, "mix(muted, foreground, t) at the least t where contrast on the surface ≥ 4.5", "WCAG 1.4.3 text 4.5:1 in light and dark: the muted role mixed toward the foreground just until it reads on the calendar's own surface (the page, or the date picker's card), per theme; quieter than a day number, never black.", When::Spec, Measure::None),
+        rule("colour", "day numbers", b.text_contrast, "foreground on the surface; today: primary; the selected: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles (the foreground measures 18:1 light and 14:1 dark); days outside the bounds use the muted role (WCAG exempts inactive).", When::Spec, Measure::None),
+        rule("grids", "the days leave with their grid", 0., "the weekday row, title and numbers fade on the zoom spring; a leaving grid is gone at 80% of it", "Nothing of the day view remains over the month or year grid: the weekday letters go with the days and return when zooming in; exits about 20% faster than entrances (Encouraged #1).", When::Spec, Measure::None),
         rule("grids", "month and year cells", 0., "4 columns of floor_even(7·cell / 4) = 76, centred (2 px margin each side); month rows 2·cell = 88, year rows cell = 44", "Tapping the title zooms out, as Material, iOS and React Aria do: days to months to a page of 24 years. Every cell is a full 44 px target in height and ≥ 76 in width; the grids fill the same 264 px body, so the box never changes size (owner rule, the Button).", When::Spec, Measure::None),
         rule("grids", "zoom morph", 0., "lvl is a spring (0 days, 1 months, 2 years); each grid fades by its weight max(0, 1 − |lvl − l|); the indicator's centre and size are the weighted mean of its place in each grid", "Encouraged #20 and morph over teleport: the day disc travels and grows into the month capsule (cell width − 2·inset by 36) and then the year capsule; the grids share no geometry, so they crossfade (#18) while it travels. The capsule is the disc stretched: the real shape of a wide cell's selection.", When::Spec, Measure::None),
         rule("grids", "keys", 0., "Page Up/Down: month / year / 24 years; with Shift: year / ten years / 24 years; arrows move the cursor; M and Y zoom out, Enter or Escape zoom in", "React Aria's calendar (Page = month, Shift+Page = year); keyboard works on every grid.", When::Spec, Measure::None),
@@ -593,6 +596,12 @@ impl Subject for CalendarModel {
         let slot = |rest: Role, near: f32, shown: f32| Colour::Slot { rest, ground, near, shown, placeholder: None };
         let lv = self.lvl.x.clamp(0., 2.);
         let weight = |l: usize| (1. - (lv - l as f32).abs()).max(0.);
+        // How visible a grid's text is: its weight while it arrives, and a fifth sooner while it leaves (exits about
+        // 20% faster, Encouraged #1), so nothing of the days remains over the months or years.
+        let visible = |l: usize| {
+            let w = weight(l);
+            if l == self.level.index() { w } else { ((w - 0.2) / 0.8).clamp(0., 1.) }
+        };
         for (name, icon, x) in [
             ("prev", "chevron-left", ox),
             ("next", "chevron-right", ox + grid_w - head),
@@ -603,7 +612,7 @@ impl Subject for CalendarModel {
         let views = [self.view.x, self.vm.x, self.vy.x];
         let title_views = [self.title.x, self.vm.x, self.vy.x];
         for l in 0..3 {
-            if weight(l) <= 0. {
+            if visible(l) <= 0. {
                 continue;
             }
             for page in pages(title_views[l]) {
@@ -627,7 +636,7 @@ impl Subject for CalendarModel {
                         Look::Text {
                             text,
                             size: m.title_font,
-                            colour: slot(Role::Foreground, 0., weight(l)),
+                            colour: slot(Role::Foreground, 0., visible(l)),
                             centred: true,
                         },
                     )
@@ -635,7 +644,10 @@ impl Subject for CalendarModel {
                 );
             }
         }
-        for (i, label) in WEEKDAYS.iter().enumerate() {
+        // The weekday letters belong to the days: they leave with the day grid. Quieter than the numbers: derived from
+        // the muted role to 4.5:1 on the surface (WCAG 1.4.3), never plain black or a fixed grey.
+        let weekday = Colour::Slot { rest: Role::Foreground, ground, near: 0., shown: visible(0), placeholder: Some(m.base.text_contrast) };
+        for (i, label) in WEEKDAYS.iter().enumerate().filter(|_| visible(0) > 0.) {
             out.push(Draw::new(
                 "weekday",
                 rect(ox + i as f32 * cell, oy + head, cell, wd_h),
@@ -643,7 +655,7 @@ impl Subject for CalendarModel {
                 Look::Text {
                     text: (*label).into(),
                     size: m.font,
-                    colour: slot(Role::Foreground, 0., weight(0)),
+                    colour: weekday,
                     centred: true,
                 },
             ));
@@ -657,7 +669,7 @@ impl Subject for CalendarModel {
         let (year, month0) = (self.shown.div_euclid(12), self.shown.rem_euclid(12));
         let mut first_cell = None;
         for l in 0..3 {
-            let w = weight(l);
+            let w = visible(l);
             if w <= 0. {
                 continue;
             }
