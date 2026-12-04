@@ -23,4 +23,6 @@ token (default off), a part variant, the one place the widget reads it, and a co
 | G27 pill | `parts.pill` | `ListPart`, `MenuPart`, `SelectPart` `::SelectionPill` | names only |
 | G28 arrows | `parts.scrollbar_arrows` | `ScrollbarPart::{ArrowStart, ArrowEnd}` | names only |
 
+Glass behaviours (G13, G15 to G18) are in [widgets-glass.md](widgets-glass.md).
+
 "Names only": the token and part exist and a theme can set them; the widget does not read them yet.

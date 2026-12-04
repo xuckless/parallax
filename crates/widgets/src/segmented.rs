@@ -11,13 +11,15 @@ use gpui::{
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
     RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
     StyleRefinement, Styled, Toggled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase,
-    Window, accesskit, canvas, div, prelude::FluentBuilder as _,
+    Window, accesskit, canvas, div, point, prelude::FluentBuilder as _,
 };
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, Material, MotionTokens, State, StyleSheet,
+    StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    glow,
     indicator::Indicator,
     part_style::{apply_part, ring_and_press},
     pointer::press_by_touch,
@@ -303,9 +305,10 @@ impl RenderOnce for SegmentedControl {
         let theme = cx.theme();
         let (colors, size, nav, radius) = (theme.colors, theme.size, theme.size.nav, theme.radius);
         let metrics = size.control(ControlSize::Medium);
-        let (label_role, thumb_material) = (
+        let (label_role, thumb_material, glass) = (
             theme.text.control(ControlSize::Medium),
             theme.material.control,
+            theme.material.glass,
         );
         let parts = &theme.styles.segmented.then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
@@ -359,6 +362,7 @@ impl RenderOnce for SegmentedControl {
                 shown.map(|ix| ix + 1),
                 motion.thumb,
                 reduce_motion,
+                glass.stretch,
                 window,
                 cx,
             );
@@ -453,6 +457,22 @@ impl RenderOnce for SegmentedControl {
             })
             .collect();
 
+        // G13: the thumb, when it is glass, lights where a press lands on the control.
+        let light = glow::track(SharedString::from(format!("{}-glow", self.id)), window, cx);
+        let thumb_material = match (thumb_material, thumb) {
+            (Material::Backdrop(thumb_glass), Some(bounds)) if glass.glow => {
+                let now = cx.background_executor().now();
+                light.update(cx, |light, _| {
+                    let origin = track.bounds().origin;
+                    light.place(Bounds::new(
+                        point(origin.x + bounds.origin.x, origin.y + bounds.origin.y),
+                        bounds.size,
+                    ));
+                    Material::Backdrop(light.light(thumb_glass, now, window))
+                })
+            }
+            (material, _) => material,
+        };
         let thumb = thumb.map(|bounds| {
             div()
                 .debug_selector(|| "segmented-thumb".into())
@@ -610,8 +630,7 @@ impl RenderOnce for SegmentedControl {
             .then_some(State::Disabled)
             .into_iter()
             .collect();
-        let track_view = div()
-            .id("track")
+        let track_view = glow::listen(div().id("track"), &light)
             .relative()
             .flex()
             // Right to left: the first segment sits at the right, as UIKit mirrors it.

@@ -16,6 +16,15 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
 
+- parallax-widgets glass behaviours (docs/widgets-glass.md): `GlassTokens` on `MaterialTokens::glass` (merge radius,
+  glow, morph, sheet material at the largest detent, scroll-edge fade, indicator stretch; every default keeps today's
+  drawing) and `GlassGroup`, a container whose glass children merge. A button, toggle or segmented thumb whose part
+  styles give it a backdrop lights from within at the press point with the owner's tap and held curves; popovers and
+  menus morph out of their trigger, a bottom sheet blends its material between detents, an app bar's blur fades toward
+  its scroll edge, and the tabs' and segmented control's indicator stretches by its velocity, each when the look sets
+  its token. Frames are asked for only while light or motion shows.
+- parallax-motion `arrive` (docs/motion-arrive.md): `Arrive::frame(k, origin)` and `settle(k)`, glass swelling in by its
+  optics instead of fading, from the owner's glass shader.
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.

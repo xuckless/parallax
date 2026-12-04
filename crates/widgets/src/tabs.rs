@@ -253,6 +253,7 @@ impl RenderOnce for Tabs {
         let label_role = theme.text.control(ControlSize::Medium);
         let parts = &theme.styles.tabs.then(&self.parts);
         let reduce_motion = theme.motion.reduce_motion;
+        let glass_stretch = theme.material.glass.stretch;
         let motion = TabsMotion::from_theme(&theme.motion);
         let motion = match self.motion {
             Some(build) => build(motion),
@@ -299,6 +300,7 @@ impl RenderOnce for Tabs {
                 self.selected,
                 motion.indicator,
                 reduce_motion,
+                glass_stretch,
                 window,
                 cx,
             );

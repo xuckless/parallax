@@ -55,8 +55,10 @@ use parallax_motion::{
 
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, FocusTrapElement as _,
-    LayoutDirection, MotionTokens, Placement, Root, RootPlugin, State, StyleSheet, StyledExt as _,
+    LayoutDirection, Material, MotionTokens, Placement, Root, RootPlugin, State, StyleSheet,
+    StyledExt as _,
     actions::{Cancel, Confirm},
+    glass::detent_material,
     measure::measure,
     pointer::press_by_touch,
     theme_text::Typeset as _,
@@ -1629,6 +1631,7 @@ impl LayerView {
             Presentation::Sheet(_) => theme.material.sheet,
         };
         let (scrim, shadow) = (theme.material.scrim, theme.shadow.lg.clone());
+        let sheet_full = theme.material.glass.sheet_full;
         let body_metrics = size.control(ControlSize::Medium);
         let (title_role, body_role, scale) =
             (theme.text.title, theme.text.body, cx.text_scale_factor());
@@ -1645,6 +1648,17 @@ impl LayerView {
         let extent = snaps.last().copied().unwrap_or_default();
         let bottom = edge == Some(Placement::Bottom);
         let height = extent * reveal.clamp(0., 1.);
+        // G16: a bottom sheet with a material for its largest detent (`GlassTokens::sheet_full`) blends from the
+        // partial detents' material to it as the sheet is dragged up; the table is one row per detent.
+        let surface = match (bottom, sheet_full) {
+            (true, Some(full)) if snaps.len() > 1 => {
+                let rows: Vec<Material> = (1..=snaps.len())
+                    .map(|detent| if detent == snaps.len() { full } else { surface })
+                    .collect();
+                detent_material(&rows, &snaps, height)
+            }
+            (true, _) | (false, _) => surface,
+        };
         let dimmed = if bottom {
             dim(height, &snaps, dialog.largest_undimmed_detent)
         } else {

@@ -84,6 +84,11 @@ parallax-gpui (patch 0150, material.rs) includes the parameter rows of the owner
 (third_party/owner-glass/PORTED.md).
 
 
+parallax-widgets (glow.rs, glass.rs) and parallax-motion (arrive.rs) include the tap and held-touch light curves, the
+merge radius, the slider stretch rule and the `arrive` and `settle` functions of the owner's glass shader (private)
+@ 8bba8d9, the Parallax owner's own code, contributed under the Apache License 2.0
+(third_party/owner-glass/PORTED.md).
+
 parallax-gpui-wgpu (patch 0151, shaders_material.wgsl and wgpu_renderer/backdrop.rs) includes the glass shader and
 blur pyramid of the owner's glass shader (private) @ 8bba8d9, the Parallax owner's own code, contributed under the
 Apache License 2.0 (third_party/owner-glass/PORTED.md).

@@ -25,6 +25,7 @@ use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, LayoutDirection, MotionTokens, State,
     StyleSheet, StyledExt as _, ThemeStyles,
     a11y_disabled::A11yDisabledExt as _,
+    glow::glow_surface,
     part_style::{Pointer, PointerStyle, apply_part, bare},
     theme_text::Typeset as _,
 };
@@ -117,6 +118,13 @@ impl Look {
             pointer,
             Some(TOGGLE_GROUP.into()),
         )
+    }
+}
+
+impl Look {
+    /// The backdrop `part`'s styles give it in the states active now, for the glow (G13).
+    pub(crate) fn backdrop(&self, part: TogglePart) -> Option<gpui::Backdrop> {
+        self.parts.resolve(part, &self.active).backdrop
     }
 }
 
@@ -400,8 +408,21 @@ impl ToggleCore {
         let (colors, size) = (theme.colors, theme.size);
         let metrics = size.control(self.size);
         let label_role = theme.text.control(self.size);
+        let (radius, glow_on) = (theme.radius.md, theme.material.glass.glow);
         let reversed = row_reversed(self.label_side, LayoutDirection::global(cx).is_rtl());
         let disabled = self.disabled;
+        // G13: an indicator the part styles make glass lights where a press lands (docs/widgets-glass.md).
+        let indicator = look.part(TogglePart::Indicator, indicator.flex_none());
+        let indicator = match glow_on && !disabled {
+            true => glow_surface(
+                indicator,
+                (self.id.clone(), "glow"),
+                look.backdrop(TogglePart::Indicator),
+                window,
+                cx,
+            ),
+            false => indicator,
+        };
         let label = (!self.children.is_empty()).then(|| {
             look.part(
                 TogglePart::Label,
@@ -424,7 +445,7 @@ impl ToggleCore {
             .min_h(size.min_touch_target)
             .border(size.focus_ring_width)
             .border_color(transparent_black())
-            .rounded(theme.radius.md)
+            .rounded(radius)
             .focus_visible(move |style| style.border_color(colors.ring))
             .text_color(if disabled {
                 colors.muted_foreground
@@ -456,7 +477,7 @@ impl ToggleCore {
                     this.on_click(move |event, window, cx| on_activate(event, window, cx))
                 },
             )
-            .child(look.part(TogglePart::Indicator, indicator.flex_none()))
+            .child(indicator)
             .children(label)
             .refine_style(&self.style)
             .a11y_disabled(disabled)

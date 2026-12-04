@@ -56,6 +56,7 @@ use crate::{
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
+    glass::morph_material,
     layout_direction::Mirror,
     logical_anchor,
     positioner::window_margin,
@@ -1517,6 +1518,18 @@ fn render_level(
         .then(&menu.parts);
     let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
     let (surface, shadow) = (theme.material.menu, theme.shadow.md.clone());
+    // G15: a look that morphs grows a trigger's top menu out of the trigger as the reveal runs (`bounds` and the
+    // trigger's are as last laid out; a menu opened at a point has no trigger to grow from).
+    let trigger = menu.trigger.get();
+    let placed = level
+        .as_ref()
+        .map(|(_, _, bounds, .., entered, _)| (bounds.get(), *entered));
+    let surface = match (theme.material.glass.morph, depth, placed) {
+        (true, 0, Some((content, entered))) if trigger.size.width > px(0.) => {
+            morph_material(surface, trigger, content, radius.md, reveal * entered)
+        }
+        (true, _, _) | (false, _, _) => surface,
+    };
     let metrics = size.control(ControlSize::Medium);
     let (body, scale) = (theme.text.body, cx.text_scale_factor());
     let rtl = LayoutDirection::global(cx).is_rtl();

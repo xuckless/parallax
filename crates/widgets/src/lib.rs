@@ -87,6 +87,8 @@ pub mod virtual_list;
 // Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
 // (docs/widgets-navigation.md).
 pub mod app_bar;
+pub mod glass;
+mod glow;
 mod indicator;
 mod ink;
 mod roving;
@@ -124,6 +126,7 @@ pub use dialog::{
 };
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
+pub use glass::{GlassGroup, GlassTokens};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;

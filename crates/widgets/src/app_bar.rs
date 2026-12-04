@@ -15,6 +15,7 @@ use parallax_motion::{Motion, Transition, navigator::Navigator};
 use crate::{
     ActiveTheme as _, Button, ButtonVariant, Customize, LayoutDirection, MotionTokens, State,
     StyleSheet, StyledExt as _,
+    glass::scroll_edge_material,
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
@@ -112,6 +113,8 @@ struct AppBarState {
     link: ScrollLink,
     tint: Motion<Hsla>,
     tint_target: Hsla,
+    /// How far content is scrolled under the bar, 0 to 1: what G17's blur fade follows (`motion.tint`'s transition).
+    under: Motion<f32>,
     title: Motion<f32>,
     title_target: f32,
 }
@@ -319,8 +322,12 @@ impl RenderOnce for AppBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (colors, size, nav) = (theme.colors, theme.size, theme.size.nav);
-        let (title_role, large_role, bar_material) =
-            (theme.text.title, theme.text.display, theme.material.bar);
+        let (title_role, large_role, bar_material, edge_fade) = (
+            theme.text.title,
+            theme.text.display,
+            theme.material.bar,
+            theme.material.glass.edge_fade,
+        );
         let parts = theme
             .styles
             .app_bar
@@ -367,18 +374,28 @@ impl RenderOnce for AppBar {
                     },
                     tint: Motion::new(tint).with_reduce_motion(reduce_motion),
                     tint_target: tint,
+                    under: Motion::new(
+                        if layout(bar_height, large_height, px(0.), offset).scrolled_under {
+                            1.
+                        } else {
+                            0.
+                        },
+                    )
+                    .with_reduce_motion(reduce_motion),
                     title: Motion::new(title).with_reduce_motion(reduce_motion),
                     title_target: title,
                 }
             },
         );
-        let (layout, tint, title_opacity) = state.update(cx, |state, cx| {
+        let (layout, tint, title_opacity, under) = state.update(cx, |state, cx| {
             state.link = state.link.step(self.behavior, offset, limit);
             let layout = layout(bar_height, large_height, state.link.collapsed, offset);
             let (tint, title) = looks(layout);
             if state.tint_target != tint {
                 state.tint_target = tint;
                 state.tint.to(tint, motion.tint.clone());
+                let under = if layout.scrolled_under { 1. } else { 0. };
+                state.under.to(under, motion.tint.clone());
             }
             if state.title_target != title {
                 state.title_target = title;
@@ -388,6 +405,7 @@ impl RenderOnce for AppBar {
                 layout,
                 state.tint.sample(window, cx),
                 state.title.sample(window, cx),
+                state.under.sample(window, cx),
             )
         });
 
@@ -526,7 +544,13 @@ impl RenderOnce for AppBar {
             .pl(safe.left)
             .pr(safe.right)
             .h(safe.top + layout.bar + layout.large)
-            .material(bar_material)
+            .material(scroll_edge_material(
+                bar_material,
+                safe.top + layout.bar + layout.large,
+                true,
+                edge_fade,
+                under,
+            ))
             .bg(tint)
             .text_color(colors.foreground)
             // A bar `EnterAlways` has hidden keeps no line behind.

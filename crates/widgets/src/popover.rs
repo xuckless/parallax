@@ -10,13 +10,13 @@
 //! A popover: a trigger and an anchored, non-modal dialog it opens. Enter and Space on the trigger toggle it, a
 //! press outside or Escape closes it and gives focus back to the trigger. See docs/widgets-overlays.md.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, App, Context, DismissEvent, ElementId, EventEmitter, FocusHandle,
+    Anchor, AnyElement, App, Bounds, Context, DismissEvent, ElementId, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement as _,
-    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Subscription, Window, div, prelude::FluentBuilder as _,
+    Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use parallax_motion::{Motion, Transition};
 
@@ -24,6 +24,7 @@ use crate::{
     ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, Popup,
     ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm},
+    glass::morph_material,
     popup::OnPosition,
     theme_tokens::MaterialExt as _,
 };
@@ -108,7 +109,13 @@ pub struct PopoverState {
     reveal: Motion<f32>,
     /// The transitions, as the last render built them.
     motion: PopoverMotion,
+    /// Where the positioner last put the trigger and the content, in window coordinates: what a look that morphs
+    /// the surface out of its trigger grows from (G15, `GlassTokens::morph`).
+    placed: Rc<Cell<Option<Placed>>>,
 }
+
+/// A popover's trigger and content bounds, in window coordinates.
+type Placed = (Bounds<Pixels>, Bounds<Pixels>);
 
 impl PopoverState {
     /// A popover's state, open at once when `default_open` (shown without animating in).
@@ -125,6 +132,7 @@ impl PopoverState {
             reveal: Motion::new(if default_open { 1. } else { 0. })
                 .with_reduce_motion(reduce_motion),
             motion: PopoverMotion::from_theme(&cx.theme().motion),
+            placed: Rc::default(),
         }
     }
 
@@ -543,6 +551,15 @@ impl RenderOnce for Popover {
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
         let (surface, shadow) = (theme.material.popover, theme.shadow.md.clone());
+        // G15: a look that morphs grows the glass out of the trigger as the reveal runs.
+        let surface = match (theme.material.glass.morph, state.read(cx).placed.get()) {
+            (true, Some((trigger, content))) => {
+                morph_material(surface, trigger, content, radius.md, reveal)
+            }
+            (false, _) | (true, None) => surface,
+        };
+        let placed = state.read(cx).placed.clone();
+        let on_position = self.on_position;
         let Some(trigger) = self.trigger else {
             return div().id("empty").into_any_element();
         };
@@ -552,8 +569,11 @@ impl RenderOnce for Popover {
             .anchor(self.anchor)
             .offset(self.offset.unwrap_or(size.overlay_offset))
             .when_some(self.boundary, |this, boundary| this.boundary(boundary))
-            .when_some(self.on_position, |this, callback| {
-                this.on_position(callback)
+            .on_position(move |position, trigger| {
+                placed.set(Some((trigger, position.bounds)));
+                if let Some(callback) = &on_position {
+                    callback(position, trigger);
+                }
             })
             .key_context(CONTEXT)
             .on_action({
