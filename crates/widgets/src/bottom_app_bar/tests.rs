@@ -1,7 +1,7 @@
 //! The bottom app bar's rows: actions from the start and the button at the end, its toolbar node, the bottom safe
 //! area, and the styling contract.
 
-use gpui::{TestAppContext, accesskit::Role as A11yRole, px};
+use gpui::{Edges, TestAppContext, WindowInsets, accesskit::Role as A11yRole, px};
 
 use super::*;
 use crate::test_support::{a11y_node, open_still, redraw_with_sheet};
@@ -97,5 +97,31 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
             Some(height),
             "{name}"
         );
+    }
+}
+
+/// The safe area sits below the sheet's height, as Compose pads outside its 80: a `Root h(80)` row keeps the bar 80
+/// and the whole element grows by the inset. (name, bottom inset, element height, bar height)
+#[gpui::test]
+fn the_safe_area_sits_below_the_bar(cx: &mut TestAppContext) {
+    let rows = [("no inset", 0., 80., 80.), ("a 24 inset", 24., 104., 80.)];
+    for (name, inset, outer, row) in rows {
+        let cx = open_still(cx, || bar(true).into_any_element());
+        cx.simulate_insets_change(WindowInsets {
+            safe_area: Edges {
+                bottom: px(inset),
+                ..Edges::default()
+            },
+            ..WindowInsets::default()
+        });
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            bottom_app_bar: s
+                .bottom_app_bar
+                .part(BottomAppBarPart::Root, |s| s.h(px(80.))),
+            ..s
+        });
+        let mut height = |selector| cx.debug_bounds(selector).map(|b| b.size.height);
+        assert_eq!(height("bottom-app-bar"), Some(px(outer)), "{name}: element");
+        assert_eq!(height("bottom-app-bar-row"), Some(px(row)), "{name}: bar");
     }
 }
