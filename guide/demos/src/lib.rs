@@ -10,6 +10,10 @@ use parallax::prelude::*;
 /// The docs site's live-demo host: the id → demo table and the web bundle's `mount` (docs/docs-site.md).
 pub mod host;
 
+/// The local widget gallery's demos (docs/site.md, `scripts/gallery-preview.sh`): never deployed.
+#[cfg(feature = "gallery")]
+pub mod gallery;
+
 #[rustfmt::skip]
 pub fn demo_button(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::*};
