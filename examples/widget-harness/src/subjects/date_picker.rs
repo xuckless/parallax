@@ -2,7 +2,7 @@
 
 use jiff::civil::date;
 use parallax::gpui::{App, Window};
-use parallax::widgets::calendar::elastic::CalendarInput as Cal;
+use parallax::widgets::calendar::elastic::{CalendarInput as Cal, Level};
 use parallax::widgets::date_picker::elastic::{
     DatePickerInput as In, DatePickerMetrics, DatePickerModel, DatePickerTuning,
 };
@@ -20,6 +20,14 @@ fn path(name: &str) -> Path<In> {
         "pick" => vec![(0.1, In::Open(true)), (1.0, In::Calendar(Cal::Select(date(2026, 12, 22))))],
         "next-month" => vec![(0.1, In::Open(true)), (1.0, In::Calendar(Cal::Month(1)))],
         "type" => vec![(0.1, In::Field(Fld::Focus(true))), (0.4, In::Field(Fld::Step(1)))],
+        "pick-year" => vec![
+            (0.1, In::Open(true)),
+            (1.0, In::Calendar(Cal::Show(Level::Months))),
+            (1.8, In::Calendar(Cal::Show(Level::Years))),
+            (2.7, In::Calendar(Cal::Jump(2014 * 12 + 11, Level::Months))),
+            (3.5, In::Calendar(Cal::Jump(2014 * 12 + 2, Level::Days))),
+            (4.3, In::Calendar(Cal::Select(date(2014, 3, 12)))),
+        ],
         _ => Vec::new(),
     }
 }
@@ -36,6 +44,7 @@ pub fn new(_window: &mut Window, cx: &mut App) -> Box<dyn DynSubject> {
                 ("pick", "Pick a day"),
                 ("next-month", "Next month"),
                 ("type", "Step the field"),
+                ("pick-year", "Pick a past year"),
             ],
             fresh: || DatePickerModel::new(DatePickerTuning::default(), 0.),
             path,
