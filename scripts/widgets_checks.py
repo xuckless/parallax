@@ -20,6 +20,7 @@ ROLES), name, a text field's value and a toggle's state; the host test checks ev
 """
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -238,7 +239,7 @@ KEYS = {
 # text and numbers. A character without a code fails its row.
 EVDEV_CHARS = {char: row + i for keys, row in [("1234567890", 2), ("qwertyuiop", 16), ("asdfghjkl", 30),
                                                 ("zxcvbnm", 44)]
-               for i, char in enumerate(keys)}
+               for i, char in enumerate(keys)} | {" ": 57}
 # Characters typed with Shift held (US layout), their key's evdev code. Add a character as a row.
 EVDEV_SHIFTED = {"@": 3}
 # How long one tool call may take, seconds: a hung tool (a UI Automation call into a busy app) fails its row instead
@@ -597,6 +598,17 @@ def uia_os_window(windows, locator):
     return found[0] if found else None
 
 
+# appium-adb lib/tools/keyboard-commands.ts `inputText` @ afeb7e91f6e78b59d1dae5d1da9fea7115777059 (Apache-2.0, see
+# third_party/appium/PORTED.md): the device shell's special characters escaped, a space as `%s` (`input text` reads
+# its argument as one word), the whole in '' quotes.
+ADB_INPUT_ESCAPE = re.compile(r"""[()<>|;&*\\~^"'$`]""")
+
+
+def adb_input_text(text):
+    """The argument `adb shell input text` types `text` from."""
+    return "''" + ADB_INPUT_ESCAPE.sub(lambda m: "\\" + m.group(0), text).replace(" ", "%s") + "''"
+
+
 class Android:
     """An Android emulator with the demo installed: ANDROID_SERIAL, WIDGETS_COMPONENT (package/activity), ADB.
     Nodes are found by resource id, which parallax-android sets to the author id (Flutter's identifier). A node's
@@ -721,7 +733,10 @@ class Android:
         self.adb("shell", "input", *(["keycombination"] if len(codes) > 1 else ["keyevent"]), *codes)
 
     def type(self, text):
-        self.adb("shell", "input", "text", text)
+        # One `input text` types the whole run as one batch of key events: a type-ahead's letters and spaces land
+        # inside its search window, which separate adb calls (each 0.3-1 s) overrun.
+        if text:
+            self.adb("shell", "input", "text", adb_input_text(text))
 
 
 class Idb:
@@ -1504,6 +1519,13 @@ IDB_RETRY_ROWS = [
     ("another error is not retried", ["SpringBoard is not running on the simulator", None], 1,
      "SpringBoard is not running"),
 ]
+# appium-adb's `inputText` escaping: (name, text, the `input text` argument). To extend: a row.
+ADB_TEXT_ROWS = [
+    ("letters pass through", "new", "''new''"),
+    ("a space is %s", "new y", "''new%sy''"),
+    ("shell characters are escaped", "a&b (c)", "''a\\&b%s\\(c\\)''"),
+    ("quotes and a backslash are escaped", "it's \\", "''it\\'s%s\\\\''"),
+]
 # The pointer verbs a backend drives or names a WHY_NOT row for. To extend: the verb.
 POINTER_VERBS = ("right-click", "hold")
 
@@ -1532,6 +1554,11 @@ def self_test():
         ok = (got or None) == want and (got_error or "").startswith(error or "")
         failed += not ok
         print(f"{'pass' if ok else 'FAIL'} [{name}]: {got!r}, error {got_error!r}")
+    for name, text, want in ADB_TEXT_ROWS:
+        got = adb_input_text(text)
+        ok = got == want
+        failed += not ok
+        print(f"{'pass' if ok else 'FAIL'} [{name}]: {text!r} → {got!r}")
     for name, locator, want in UIA_OS_ROWS:
         found = uia_os_window(UIA_DESKTOP, locator)
         ok = (found or {}).get("hwnd") == want

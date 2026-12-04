@@ -29,7 +29,7 @@ of [examples/widgets](examples-widgets.md):
 | `["click", id]` | a left mouse click at the node's centre |
 | `["tap", id]` | a finger down and up at the node's centre |
 | `["key", "enter"]` | a key pressed and released (GPUI's syntax: `enter`, `space`, `tab`, `shift-tab`, `escape`, `backspace`, `f6`) |
-| `["type", "ada"]` | lower-case text typed into the focused control |
+| `["type", "ada"]` | lower-case text and spaces typed into the focused control as one batch (one `input text`, one Playwright `keyboard.type`): a type-ahead run goes in one step, inside its 500 ms window |
 | `["settle"]` | wait for running motion to finish (an overlay's close fade): 1 s of frames on the host, 1 s on a target; put it after an input that closes something before asserting `"present": false` |
 | `["a11y", id, "Click"]`, `["a11y", id, "SetValue", {"value": "ada"}]`, `["a11y", id, "CustomAction", {"label": "Archive"}]` | a screen reader's AccessKit action (a custom action: AT-SPI action by name, the web's labelled button) |
 | `["shot", "rest"]` | Gate 10's screenshot ([presets-checks.md](presets-checks.md)): on a target a stable capture (shot-diff, Playwright's rule) and the nodes' bounds; on the host the window must stop asking for frames within 1 s |
