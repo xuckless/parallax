@@ -2290,6 +2290,55 @@ pub fn parallax_widgets::split_button::SplitButton::on_open_change(self, impl co
 pub fn parallax_widgets::split_button::SplitButton::open(self, bool) -> Self
 pub fn parallax_widgets::split_button::SplitButton::part(self, parallax_widgets::menu::MenuPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
 pub fn parallax_widgets::split_button::SplitButton::part_state(self, parallax_widgets::menu::MenuPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub mod parallax_widgets::navigation_drawer
+#[non_exhaustive] pub enum parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::Divider
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::Headline
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::Item
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::ItemBadge
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::ItemIcon
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::ItemIndicator
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::ItemLabel
+pub parallax_widgets::navigation_drawer::NavigationDrawerPart::Root
+impl core::clone::Clone for parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::navigation_drawer::NavigationDrawerPart
+impl core::cmp::PartialEq for parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::navigation_drawer::NavigationDrawerPart
+impl core::marker::StructuralPartialEq for parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub struct parallax_widgets::navigation_drawer::NavigationDrawer
+impl parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::divider(self) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::headline(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::item(self, parallax_widgets::navigation_drawer::NavigationDrawerItem) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::navigation_drawer::NavigationDrawerItem>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::selected(self, impl core::convert::Into<core::option::Option<usize>>) -> Self
+impl parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::part(self, parallax_widgets::navigation_drawer::NavigationDrawerPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::part_state(self, parallax_widgets::navigation_drawer::NavigationDrawerPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::navigation_drawer::NavigationDrawer
+pub type parallax_widgets::navigation_drawer::NavigationDrawer::Element = gpui::view::ViewElement<parallax_widgets::navigation_drawer::NavigationDrawer>
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::elements::div::InteractiveElement for parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::navigation_drawer::NavigationDrawer
+impl gpui::styled::Styled for parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::style(&mut self) -> &mut gpui::style::StyleRefinement
+pub struct parallax_widgets::navigation_drawer::NavigationDrawerItem
+impl parallax_widgets::navigation_drawer::NavigationDrawerItem
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::badge(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::disabled(self, bool) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::icon(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub mod parallax_widgets::part_tokens
 #[non_exhaustive] pub enum parallax_widgets::part_tokens::InkKind
 pub parallax_widgets::part_tokens::InkKind::None
@@ -3074,6 +3123,39 @@ pub fn gpui::elements::uniform_list::UniformListScrollHandle::offset(&self) -> g
 pub fn gpui::elements::uniform_list::UniformListScrollHandle::set_offset(&self, gpui::geometry::Point<gpui::geometry::Pixels>)
 pub fn gpui::elements::uniform_list::UniformListScrollHandle::start_drag(&self)
 pub fn gpui::elements::uniform_list::UniformListScrollHandle::viewport_bounds(&self) -> gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub mod parallax_widgets::search_bar
+#[non_exhaustive] pub enum parallax_widgets::search_bar::SearchBarPart
+pub parallax_widgets::search_bar::SearchBarPart::Input
+pub parallax_widgets::search_bar::SearchBarPart::Leading
+pub parallax_widgets::search_bar::SearchBarPart::Root
+pub parallax_widgets::search_bar::SearchBarPart::Trailing
+impl core::clone::Clone for parallax_widgets::search_bar::SearchBarPart
+pub fn parallax_widgets::search_bar::SearchBarPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::search_bar::SearchBarPart
+impl core::cmp::PartialEq for parallax_widgets::search_bar::SearchBarPart
+pub fn parallax_widgets::search_bar::SearchBarPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::search_bar::SearchBarPart
+pub fn parallax_widgets::search_bar::SearchBarPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::search_bar::SearchBarPart
+impl core::marker::StructuralPartialEq for parallax_widgets::search_bar::SearchBarPart
+pub struct parallax_widgets::search_bar::SearchBar
+impl parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::leading(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::new(impl core::convert::Into<gpui_shared_string::SharedString>, &gpui::app::entity_map::Entity<parallax_widgets::text_field::TextField>) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::on_submit(self, impl core::ops::function::Fn(gpui_shared_string::SharedString, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::trailing(self, impl gpui::element::IntoElement) -> Self
+impl parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::part(self, parallax_widgets::search_bar::SearchBarPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::part_state(self, parallax_widgets::search_bar::SearchBarPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::search_bar::SearchBar
+pub type parallax_widgets::search_bar::SearchBar::Element = gpui::view::ViewElement<parallax_widgets::search_bar::SearchBar>
+pub fn parallax_widgets::search_bar::SearchBar::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::search_bar::SearchBar::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::style(&mut self) -> &mut gpui::style::StyleRefinement
 pub mod parallax_widgets::segmented
 #[non_exhaustive] pub enum parallax_widgets::segmented::SegmentedPart
 pub parallax_widgets::segmented::SegmentedPart::Icon
@@ -6237,6 +6319,24 @@ impl core::fmt::Debug for parallax_widgets::menu::MenuPart
 pub fn parallax_widgets::menu::MenuPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::menu::MenuPart
 impl core::marker::StructuralPartialEq for parallax_widgets::menu::MenuPart
+#[non_exhaustive] pub enum parallax_widgets::NavigationDrawerPart
+pub parallax_widgets::NavigationDrawerPart::Divider
+pub parallax_widgets::NavigationDrawerPart::Headline
+pub parallax_widgets::NavigationDrawerPart::Item
+pub parallax_widgets::NavigationDrawerPart::ItemBadge
+pub parallax_widgets::NavigationDrawerPart::ItemIcon
+pub parallax_widgets::NavigationDrawerPart::ItemIndicator
+pub parallax_widgets::NavigationDrawerPart::ItemLabel
+pub parallax_widgets::NavigationDrawerPart::Root
+impl core::clone::Clone for parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::navigation_drawer::NavigationDrawerPart
+impl core::cmp::PartialEq for parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::navigation_drawer::NavigationDrawerPart
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::navigation_drawer::NavigationDrawerPart
+impl core::marker::StructuralPartialEq for parallax_widgets::navigation_drawer::NavigationDrawerPart
 pub enum parallax_widgets::Panel
 pub parallax_widgets::Panel::Popover
 pub parallax_widgets::Panel::Sheet
@@ -6493,6 +6593,20 @@ impl core::fmt::Debug for parallax_widgets::scrollbar::Scrollbars
 pub fn parallax_widgets::scrollbar::Scrollbars::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::scrollbar::Scrollbars
 impl core::marker::StructuralPartialEq for parallax_widgets::scrollbar::Scrollbars
+#[non_exhaustive] pub enum parallax_widgets::SearchBarPart
+pub parallax_widgets::SearchBarPart::Input
+pub parallax_widgets::SearchBarPart::Leading
+pub parallax_widgets::SearchBarPart::Root
+pub parallax_widgets::SearchBarPart::Trailing
+impl core::clone::Clone for parallax_widgets::search_bar::SearchBarPart
+pub fn parallax_widgets::search_bar::SearchBarPart::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::search_bar::SearchBarPart
+impl core::cmp::PartialEq for parallax_widgets::search_bar::SearchBarPart
+pub fn parallax_widgets::search_bar::SearchBarPart::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::search_bar::SearchBarPart
+pub fn parallax_widgets::search_bar::SearchBarPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::search_bar::SearchBarPart
+impl core::marker::StructuralPartialEq for parallax_widgets::search_bar::SearchBarPart
 pub enum parallax_widgets::Segment
 pub parallax_widgets::Segment::Day
 pub parallax_widgets::Segment::Hour
@@ -8448,6 +8562,36 @@ impl core::fmt::Debug for parallax_widgets::theme_tokens::NavMetrics
 pub fn parallax_widgets::theme_tokens::NavMetrics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::theme_tokens::NavMetrics
 impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::NavMetrics
+pub struct parallax_widgets::NavigationDrawer
+impl parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::divider(self) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::headline(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::item(self, parallax_widgets::navigation_drawer::NavigationDrawerItem) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::items(self, impl core::iter::traits::collect::IntoIterator<Item = parallax_widgets::navigation_drawer::NavigationDrawerItem>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::on_select(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::selected(self, impl core::convert::Into<core::option::Option<usize>>) -> Self
+impl parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::part(self, parallax_widgets::navigation_drawer::NavigationDrawerPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::part_state(self, parallax_widgets::navigation_drawer::NavigationDrawerPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::navigation_drawer::NavigationDrawer
+pub type parallax_widgets::navigation_drawer::NavigationDrawer::Element = gpui::view::ViewElement<parallax_widgets::navigation_drawer::NavigationDrawer>
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::elements::div::InteractiveElement for parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::navigation_drawer::NavigationDrawer
+impl gpui::styled::Styled for parallax_widgets::navigation_drawer::NavigationDrawer
+pub fn parallax_widgets::navigation_drawer::NavigationDrawer::style(&mut self) -> &mut gpui::style::StyleRefinement
+pub struct parallax_widgets::NavigationDrawerItem
+impl parallax_widgets::navigation_drawer::NavigationDrawerItem
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::badge(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::disabled(self, bool) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::icon(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::navigation_drawer::NavigationDrawerItem::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 #[non_exhaustive] pub struct parallax_widgets::PartTokens
 pub parallax_widgets::PartTokens::arrow: parallax_widgets::part_tokens::ArrowTokens
 pub parallax_widgets::PartTokens::check: parallax_widgets::part_tokens::CheckDraw
@@ -8854,6 +8998,24 @@ pub fn parallax_widgets::scrollbar::ScrollbarMotion::hide(self, impl core::conve
 pub fn parallax_widgets::scrollbar::ScrollbarMotion::show(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::scrollbar::ScrollbarMotion
 pub fn parallax_widgets::scrollbar::ScrollbarMotion::clone(&self) -> Self
+pub struct parallax_widgets::SearchBar
+impl parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::leading(self, impl gpui::element::IntoElement) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::new(impl core::convert::Into<gpui_shared_string::SharedString>, &gpui::app::entity_map::Entity<parallax_widgets::text_field::TextField>) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::on_submit(self, impl core::ops::function::Fn(gpui_shared_string::SharedString, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::trailing(self, impl gpui::element::IntoElement) -> Self
+impl parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::part(self, parallax_widgets::search_bar::SearchBarPart, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+pub fn parallax_widgets::search_bar::SearchBar::part_state(self, parallax_widgets::search_bar::SearchBarPart, parallax_widgets::state_style::State, impl core::ops::function::FnOnce(parallax_widgets::state_style::StateStyle) -> parallax_widgets::state_style::StateStyle) -> Self
+impl gpui::element::IntoElement for parallax_widgets::search_bar::SearchBar
+pub type parallax_widgets::search_bar::SearchBar::Element = gpui::view::ViewElement<parallax_widgets::search_bar::SearchBar>
+pub fn parallax_widgets::search_bar::SearchBar::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::search_bar::SearchBar::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::search_bar::SearchBar
+pub fn parallax_widgets::search_bar::SearchBar::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::SegmentCell
 pub parallax_widgets::SegmentCell::disabled: bool
 pub parallax_widgets::SegmentCell::segment: parallax_widgets::time_field::Segment
@@ -9586,11 +9748,13 @@ pub parallax_widgets::ThemeStyles::floating_toolbar: parallax_widgets::state_sty
 pub parallax_widgets::ThemeStyles::level_bar: parallax_widgets::state_style::StyleSheet<parallax_widgets::level_bar::LevelBarPart>
 pub parallax_widgets::ThemeStyles::list: parallax_widgets::VariantSheet<parallax_widgets::list::ListStyle, parallax_widgets::list::ListPart>
 pub parallax_widgets::ThemeStyles::menu: parallax_widgets::state_style::StyleSheet<parallax_widgets::menu::MenuPart>
+pub parallax_widgets::ThemeStyles::navigation_drawer: parallax_widgets::state_style::StyleSheet<parallax_widgets::navigation_drawer::NavigationDrawerPart>
 pub parallax_widgets::ThemeStyles::popover: parallax_widgets::state_style::StyleSheet<parallax_widgets::popover::PopoverPart>
 pub parallax_widgets::ThemeStyles::progress: parallax_widgets::state_style::StyleSheet<parallax_widgets::progress::ProgressPart>
 pub parallax_widgets::ThemeStyles::radio: parallax_widgets::state_style::StyleSheet<parallax_widgets::TogglePart>
 pub parallax_widgets::ThemeStyles::scroll_view: parallax_widgets::state_style::StyleSheet<parallax_widgets::scroll_view::ScrollViewPart>
 pub parallax_widgets::ThemeStyles::scrollbar: parallax_widgets::state_style::StyleSheet<parallax_widgets::scrollbar::ScrollbarPart>
+pub parallax_widgets::ThemeStyles::search_bar: parallax_widgets::state_style::StyleSheet<parallax_widgets::search_bar::SearchBarPart>
 pub parallax_widgets::ThemeStyles::segmented: parallax_widgets::state_style::StyleSheet<parallax_widgets::segmented::SegmentedPart>
 pub parallax_widgets::ThemeStyles::select: parallax_widgets::state_style::StyleSheet<parallax_widgets::select_list::SelectPart>
 pub parallax_widgets::ThemeStyles::skeleton: parallax_widgets::state_style::StyleSheet<parallax_widgets::skeleton::SkeletonPart>

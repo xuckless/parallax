@@ -113,6 +113,8 @@ pub struct ThemeStyles {
     pub list: VariantSheet<ListStyle, ListPart>,
     /// Menus: [`DropdownMenu`](crate::DropdownMenu) and [`ContextMenu`](crate::ContextMenu).
     pub menu: StyleSheet<MenuPart>,
+    /// [`NavigationDrawer`](crate::NavigationDrawer).
+    pub navigation_drawer: StyleSheet<crate::NavigationDrawerPart>,
     /// [`Popover`](crate::Popover).
     pub popover: StyleSheet<PopoverPart>,
     /// [`ProgressBar`](crate::ProgressBar).
@@ -123,6 +125,8 @@ pub struct ThemeStyles {
     pub scroll_view: StyleSheet<ScrollViewPart>,
     /// [`Scrollbar`](crate::Scrollbar).
     pub scrollbar: StyleSheet<ScrollbarPart>,
+    /// [`SearchBar`](crate::SearchBar).
+    pub search_bar: StyleSheet<crate::SearchBarPart>,
     /// [`SegmentedControl`](crate::SegmentedControl).
     pub segmented: StyleSheet<SegmentedPart>,
     /// [`Select`](crate::Select).

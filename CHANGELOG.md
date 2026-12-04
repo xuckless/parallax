@@ -44,6 +44,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   minute toggles, AM/PM, a clock face picked by tap (minutes round to five) or drag, a 24-hour inner ring, the hour
   pick moving on to the minutes, arrow, Page Up/Down and Enter keys, a slider node per mode; `theme.styles.time_dial`.
 - `examples/widgets`: the Catalogue's `time` page, the dial at 09:30 on a 12-hour clock (`m3-time`).
+- `parallax-widgets`: `NavigationDrawer` and `NavigationDrawerItem` (Material 3's navigation drawer content):
+  destinations with icon, label and badge text, section headlines and dividers, the selected pill, Up/Down/Home/End
+  moving focus and Enter/Space selecting, a navigation landmark of tabs; shown modally in a start-edge `Dialog`
+  sheet; `theme.styles.navigation_drawer`.
+- `parallax-widgets`: `SearchBar` (Material 3's search bar): a pill around the app's `TextField` (drawn borderless),
+  a drawn magnifier that focuses it, trailing elements, `on_submit` with the query, the field read as a search box;
+  `theme.styles.search_bar`. No suggestions view yet.
 - `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
   default, keeps `open` and `close`).
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
