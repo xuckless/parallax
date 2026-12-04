@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 log = "0.4"
 parallax = { path = "../crates/parallax" }
+# The looks on the presets page (src/presets.rs).
+parallax-presets = { path = "../plugins/presets" }
 web-time = "1.1"
 
 [target.'cfg(target_family = "wasm")'.dependencies]

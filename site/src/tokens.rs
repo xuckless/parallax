@@ -26,35 +26,23 @@ pub const FONT_SANS: &str = "Geist";
 /// Monospace family for the Rust code sample (embedded Geist Mono TTF).
 pub const FONT_MONO: &str = "Geist Mono";
 
-/// Repository, documentation, crates, license & sponsor URLs.
+/// Links the pages open. To add one: a constant.
 pub const GITHUB_URL: &str = "https://github.com/xuckless/parallax";
 pub const SPONSORS_URL: &str = "https://github.com/sponsors/xuckless";
-pub const ISSUES_URL: &str = "https://github.com/xuckless/parallax/issues";
-pub const DISCUSSIONS_URL: &str = "https://github.com/xuckless/parallax/discussions";
 pub const DOCS_URL: &str = "https://github.com/xuckless/parallax/blob/main/docs/README.md";
 pub const GETTING_STARTED_URL: &str =
     "https://github.com/xuckless/parallax/blob/main/docs/getting-started.md";
-pub const NEW_APP_URL: &str = "https://github.com/xuckless/parallax/blob/main/docs/new-app.md";
-pub const TOUCH_DOCS_URL: &str =
-    "https://github.com/xuckless/parallax/blob/main/docs/touch-and-mouse.md";
-pub const PLATFORM_FEEL_URL: &str =
-    "https://github.com/xuckless/parallax/blob/main/docs/platform-feel.md";
-pub const NATIVE_VIEWS_URL: &str =
-    "https://github.com/xuckless/parallax/blob/main/docs/native-views-guide.md";
-pub const PLUGINS_URL: &str = "https://github.com/xuckless/parallax/blob/main/docs/plugins.md";
-pub const API_STABILITY_URL: &str =
-    "https://github.com/xuckless/parallax/blob/main/docs/api-stability.md";
-pub const CREDITS_URL: &str = "https://github.com/xuckless/parallax/blob/main/docs/credits.md";
 pub const LICENSE_URL: &str = "https://github.com/xuckless/parallax/blob/main/LICENSE";
-pub const NOTICE_URL: &str = "https://github.com/xuckless/parallax/blob/main/NOTICE";
 pub const CHANGELOG_URL: &str = "https://github.com/xuckless/parallax/blob/main/CHANGELOG.md";
-pub const ROADMAP_URL: &str = "https://github.com/xuckless/parallax/blob/main/ROADMAP.md";
 pub const CRATES_URL: &str = "https://crates.io/crates/parallax";
-pub const CRATES_CLI_URL: &str = "https://crates.io/crates/cargo-parallax";
-pub const CRATES_WIDGETS_URL: &str = "https://crates.io/crates/parallax-widgets";
-pub const CRATES_MOTION_URL: &str = "https://crates.io/crates/parallax-motion";
-pub const CRATES_NATIVE_UI_URL: &str = "https://crates.io/crates/parallax-native-ui";
-pub const VERSION_BADGE: &str = "v0.4.1 · Apache 2.0";
+/// The docs section, built next to the site (`/parallax/docs/`).
+pub const DOCS_PAGE: &str = "docs/";
+/// What AI agents read first (`/parallax/skill.md`).
+pub const SKILL_PAGE: &str = "skill.md";
+/// The line that points AI agents at it, shown on every page.
+pub const SKILL_LINE: &str = "AI agents: read SKILL.md first — /parallax/skill.md";
+/// The presets page, next to the homepage (site/web/presets.html).
+pub const PRESETS_PAGE: &str = "presets.html";
 
 /// Responsive breakpoint matching `@container px (max-width: 820px)`.
 pub const NARROW_WIDTH: f32 = 820.0;

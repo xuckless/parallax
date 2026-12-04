@@ -1,321 +1,303 @@
-//! Parallax product homepage, built with Parallax itself.
-//! Visual system inspired by `xuckless/the-wallpaper-project/src/parallax`,
-//! powered by virtual heavy-inertia scrolling (`crate::scroll::VirtualScroll`).
+//! Parallax's homepage, built with Parallax itself, after the owner's design: one stack of planes the visitor moves
+//! through (heavy virtual scroll), things that strike like tubes, and movement that leaves ghosts.
+//!
+//! Frames: the page asks for an animation frame only while something moves ([`SiteView::busy`]); at rest it sleeps
+//! on one timer until the next scheduled change (the hero's idle event or hold, the code tabs' auto-cycle, an idle
+//! twitch), so an idle page costs no CPU.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
 
 use web_time::Instant;
 
 use parallax::gpui::{
-    AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    Role, ScrollEvent, TouchEvent, TouchPhase, Window, bounds, canvas, div, fill, point,
-    prelude::*, px, size,
+    AnyElement, Bounds, ContentMask, Context, Div, FocusHandle, FontWeight, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Role, ScrollEvent, Task, Toggled,
+    TouchEvent, TouchPhase, Window, bounds, canvas, div, fill, point, prelude::*, px, size,
 };
+use parallax::motion::Curve;
 
-use crate::brand::{mark_element, paint_wordmark, sheared_bar_element, wordmark_element};
-use crate::flicker::{TubeState, tempo_for};
+use crate::brand::{mark_element, paint_sheared_bar, paint_wordmark, sheared_bar_element};
+use crate::flicker::{Rng, TubeState, tempo_for};
+use crate::fx::{
+    AFTERIMAGE_MS, Band, EASE_ENTER, EASE_MOVE, ECHO_LAG_MS, FLIGHT_MS, Tear, afterimage_level,
+    approach, echo_brightness, flight_at,
+};
 use crate::hero::{HeroLayout, HeroMode, HeroState, paint_z_labels};
-use crate::logos::{heart_icon, logo_element, star_icon};
+use crate::logos::logo_element;
 use crate::scroll::VirtualScroll;
 use crate::tokens::{
-    API_STABILITY_URL, ASH, BLACK, CARBON, CHANGELOG_URL, CRATES_CLI_URL, CRATES_MOTION_URL,
-    CRATES_NATIVE_UI_URL, CRATES_URL, CRATES_WIDGETS_URL, CREDITS_URL, DISCUSSIONS_URL, DOCS_URL,
-    FONT_MONO, FONT_SANS, GETTING_STARTED_URL, GITHUB_URL, GRAPHITE, ISSUES_URL, LICENSE_URL,
-    NARROW_WIDTH, NATIVE_VIEWS_URL, NAV_HEIGHT, NEW_APP_URL, NOTICE_URL, PLATFORM_FEEL_URL,
-    PLUGINS_URL, ROADMAP_URL, SPONSORS_URL, STEEL, TICKER_HEIGHT, TOUCH_DOCS_URL, VERSION_BADGE,
-    WHITE, colour, colour_alpha,
+    ASH, BLACK, CARBON, CHANGELOG_URL, CRATES_URL, DOCS_PAGE, DOCS_URL, FONT_MONO, FONT_SANS,
+    GETTING_STARTED_URL, GITHUB_URL, GRAPHITE, LICENSE_URL, NARROW_WIDTH, NAV_HEIGHT, PRESETS_PAGE,
+    SKILL_LINE, SKILL_PAGE, SPONSORS_URL, STEEL, TICKER_HEIGHT, WHITE, colour, colour_alpha,
 };
-use crate::ui::{echo_heading, outlined_text, px_btn, viewpoints_stack_canvas};
+use crate::ui::{
+    HeadingFx, StackView, echo_heading, outlined_text, paint_label, px_btn, viewpoints_stack_canvas,
+};
 
-const NAV_ITEMS: &[(&str, &str)] = &[
-    ("platforms", "Platforms"),
-    ("architecture", "Architecture"),
-    ("code", "Code"),
-    ("capabilities", "Capabilities"),
-    ("start", "Start"),
-];
-
-const TICKER_ITEMS: &[&str] = &[
-    "Desktop",
-    "iOS 17+",
-    "Android 9+",
-    "WebAssembly",
-    "Touch",
-    "parallax-widgets",
-    "parallax-motion",
-    "AccessKit",
-    "cargo-parallax",
-    "Apache 2.0",
-];
-
-struct PlatformRow {
-    name: &'static str,
-    logos: &'static [&'static str],
-    sub: &'static str,
-    cmd: &'static str,
-    text: &'static str,
+/// The page's planes, top to bottom. To add a section: a variant here, a row in [`SECTIONS`], a render arm.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Sec {
+    Hero,
+    Platforms,
+    Viewpoints,
+    Code,
+    Features,
+    Motion,
+    Start,
+    Foot,
 }
 
-const PLATFORMS: &[PlatformRow] = &[
-    PlatformRow {
-        name: "Desktop",
-        logos: &["apple", "windows", "linux"],
-        sub: "macOS 12+, Windows 10+, Linux",
-        cmd: "cargo parallax run macos | windows | linux",
-        text: "Upstream GPUI renderers plus gated touch and pen input (Wayland, X11, WM_POINTER, Sidecar).",
-    },
-    PlatformRow {
-        name: "iOS",
-        logos: &["apple"],
-        sub: "iOS 17+ · iPhone, iPad",
-        cmd: "cargo parallax run ios",
-        text: "Upstream Metal renderer (gpui_apple), CoreText, UITextInteraction and parallax-ios AccessKit.",
-    },
-    PlatformRow {
-        name: "Android",
-        logos: &["android"],
-        sub: "Android 9+ · API 28–35",
-        cmd: "cargo parallax run android",
-        text: "Full backend on gpui_wgpu (Vulkan with GL fallback), Flutter's ported IME/touch and native colour emoji.",
-    },
-    PlatformRow {
-        name: "Web",
-        logos: &["wasm"],
-        sub: "WebAssembly · Chromium & Firefox",
-        cmd: "cargo parallax run web",
-        text: "gpui_web on WebGPU with WebGL2 fallback, plus parallax-web's AccessKit semantics DOM.",
-    },
-    PlatformRow {
-        name: "Touch",
-        logos: &["touch"],
-        sub: "Touchscreen laptops & tablets",
-        cmd: ".on_touch(...) opt-out · Flutter velocity parity",
-        text: "First-class desktop touch always compiled in. Touch acts as a mouse by default; opt out per element.",
-    },
+/// Every section in page order with its nav label (empty: not in the nav). To add one: a row.
+const SECTIONS: [(Sec, &str); 8] = [
+    (Sec::Hero, ""),
+    (Sec::Platforms, "Platforms"),
+    (Sec::Viewpoints, "How it works"),
+    (Sec::Code, "Code"),
+    (Sec::Features, "Features"),
+    (Sec::Motion, "Motion"),
+    (Sec::Start, ""),
+    (Sec::Foot, ""),
+];
+const N: usize = SECTIONS.len();
+
+/// Nav tubes: the brand, the section links, Docs and GitHub.
+const NAV_TUBES: usize = NAV_LINKS.len() + 3;
+
+/// The nav's links: its sections, then Docs and GitHub.
+const NAV_LINKS: [Sec; 5] = [
+    Sec::Platforms,
+    Sec::Viewpoints,
+    Sec::Code,
+    Sec::Features,
+    Sec::Motion,
 ];
 
-const LAYERS: &[(&str, &str)] = &[
+const TICKER: [&str; 8] = [
+    "Desktop",
+    "iOS",
+    "Android",
+    "Web",
+    "Touch",
+    "Apache 2.0",
+    "Rust",
+    "GPUI",
+];
+
+/// Platform rows: (name, subtitle, text). Platform logos show in the hero only (owner decision).
+const PLATFORMS: [(&str, &str, &str); 5] = [
+    (
+        "Desktop",
+        "macOS, Windows, Linux",
+        "GPUI's home ground, upstream as it ships, plus touch and pen input.",
+    ),
+    (
+        "iOS",
+        "iPhone, iPad · iOS 17+",
+        "Upstream's Metal renderer, gpui_apple, with an AccessKit adapter.",
+    ),
+    (
+        "Android",
+        "Phones, tablets · Android 9+",
+        "A new backend on gpui_wgpu: Vulkan, with a GL fallback.",
+    ),
+    (
+        "Web",
+        "WebAssembly",
+        "gpui_web on WebGPU, with a WebGL2 fallback and a semantics DOM for screen readers.",
+    ),
+    (
+        "Touch",
+        "Touchscreen laptops",
+        "Desktop touch, added as small, gated patches and always compiled in.",
+    ),
+];
+
+const LAYERS: [(&str, &str); 4] = [
     (
         "Your app",
-        "Depend on `parallax = \"0.4\"` only (`use parallax::prelude::*`). Plain GPUI views, zero platform conditionals.",
+        "Plain GPUI views and elements on one crate, parallax. No platform code.",
     ),
     (
-        "Parallax crates",
-        "Add-on crates for every gap: parallax-widgets, parallax-motion, parallax-android, parallax-ios, parallax-web, parallax-native-ui.",
+        "GPUI",
+        "Upstream wherever it already works: desktop, iOS, gestures, the web.",
     ),
     (
-        "Patched GPUI",
-        "Our published `parallax-gpui*` fork rebuilt from upstream snapshots: desktop touch, Flutter scroll/velocity maths, native views, AccessKit hooks.",
+        "Parallax",
+        "Add-on crates for the gaps: Android, desktop touch, accessibility adapters, widgets, motion, looks and build tooling.",
     ),
     (
-        "Upstream renderers",
-        "Zero hand-written GPU backends. Metal (gpui_apple), Vulkan/GL (gpui_wgpu), Direct3D 11 and WebGPU/WebGL2 (gpui_web).",
+        "Renderers",
+        "Upstream only. Metal, Vulkan and WebGPU, with GL and WebGL2 to fall back on.",
     ),
 ];
 
-struct TargetTab {
-    tab: &'static str,
-    runs: &'static str,
-    cmd: &'static str,
-    detail: &'static str,
-    w: f32,
-    h: f32,
-}
-
-const TARGET_TABS: &[TargetTab] = &[
-    TargetTab {
-        tab: "Android",
-        runs: "Android 9+ · Vulkan / GL",
-        cmd: "cargo parallax run android",
-        detail: "Generates Gradle project, packs .so + Flutter Java glue, deploys to emulator or device.",
-        w: 156.0,
-        h: 292.0,
-    },
-    TargetTab {
-        tab: "iOS",
-        runs: "iOS 17+ · Metal",
-        cmd: "cargo parallax run ios",
-        detail: "Generates Xcode project, builds arm64/sim binary, launches Simulator or signed device.",
-        w: 156.0,
-        h: 292.0,
-    },
-    TargetTab {
-        tab: "Desktop",
-        runs: "macOS, Windows, Linux + touch",
-        cmd: "cargo parallax run",
-        detail: "Runs natively with desktop touch, AccessKit, and real .app / native binary packaging.",
-        w: 420.0,
-        h: 256.0,
-    },
-    TargetTab {
-        tab: "Web",
-        runs: "WebAssembly · WebGPU / WebGL2",
-        cmd: "cargo parallax run web --release",
-        detail: "Compiles wasm32 cdylib, runs wasm-bindgen + wasm-opt, serves static dist with semantics DOM.",
-        w: 336.0,
-        h: 236.0,
-    },
+/// Device tabs: (tab, where it runs, frame width, frame height).
+const DEVICES: [(&str, &str, f32, f32); 3] = [
+    ("Phone", "iOS, Android", 150.0, 296.0),
+    ("Laptop", "macOS, Windows, Linux, touch", 420.0, 262.0),
+    ("Browser", "Web, WebAssembly", 330.0, 236.0),
 ];
+const TAB_W: f32 = 86.0;
+const TAB_GAP: f32 = 28.0;
 
-const REAL_CODE_SAMPLE: &str = r#"use parallax::prelude::*;
+const CODE: &str = r#"use parallax::prelude::*;
 
-struct Counter { count: usize }
+struct Hello;
 
-impl Render for Counter {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Render for Hello {
+    fn render(
+        &mut self,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
-            .size_full().flex().flex_col().items_center().justify_center().gap(px(16.))
-            .child(format!("Count: {}", self.count))
-            .child(
-                Button::new("inc").label("Add one")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.count += 1;
-                        cx.notify();
-                    })),
-            )
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child("Hello, World!")
     }
 }
 
 pub fn launch(cx: &mut App) {
-    parallax::widgets::init(cx);
     cx.activate(true);
 }
 
 pub fn open_window(cx: &mut App) {
     let _ = cx.open_window(WindowOptions::default(), |_, cx| {
-        cx.new(|_| Counter { count: 0 })
+        cx.new(|_| Hello)
     });
 }
 
-// One crate, every target:
-parallax::android_main!(launch, open_window);
-// main.rs: parallax::run(|cx| { launch(cx); open_window(cx); });"#;
+parallax::android_main!(launch, open_window);"#;
 
-struct Capability {
-    num: &'static str,
-    title: &'static str,
-    crate_name: &'static str,
-    summary: &'static str,
-    bullets: &'static [&'static str],
-}
-
-const CAPABILITIES: &[Capability] = &[
-    Capability {
-        num: "01",
-        title: "One CLI for every target",
-        crate_name: "cargo-parallax + parallax.toml",
-        summary: "Declarative app config in parallax.toml. Generates Xcode and Gradle projects, compiles wasm32 with wasm-opt, and streams device logs.",
-        bullets: &[
-            "cargo install cargo-parallax --version \"^0.4\"",
-            "cargo parallax run [android | ios | web | macos | windows | linux]",
-            "cargo parallax build --release  (signed .aab, .ipa, .app, or static web dist)",
-            "cargo parallax new --plugin <name>  (scaffold Rust + Java/Swift plugins)",
-        ],
-    },
-    Capability {
-        num: "02",
-        title: "Widgets & motion",
-        crate_name: "parallax-widgets · parallax-motion",
-        summary: "Behaviour-only everyday widgets with theme as data and OS look presets, paired with retargetable springs, chains, Navigator page stack, and hero flights.",
-        bullets: &[
-            "Theme as data: zero fixed Material/Cupertino lock-in; swap tokens or OS presets",
-            "TextField with mobile IME, autofill hints, secure input, and selection handles",
-            "Retargetable spring drivers, implicit & layout transitions, reduce-motion aware",
-            "Per-platform Navigator page transitions and system Back key handling",
-        ],
-    },
-    Capability {
-        num: "03",
-        title: "Native views & OS UI",
-        crate_name: "NativeView · parallax-native-ui",
-        summary: "Embed real OS views (WebView2, WKWebView, Android WebView, Wayland subsurfaces, HTML iframes) directly inside GPUI in paint order — plus native OS dialogs.",
-        bullets: &[
-            "Renderer-cut holes on Metal, DirectComposition, Vulkan/GL and Web",
-            "Native alerts, action sheets, context menus, date/time/colour/file/photo pickers",
-            "Share sheets on Android, iOS, macOS, Windows and Web",
-            "Plugin architecture: new capabilities ship as crates on the `parallax` facade",
-        ],
-    },
-    Capability {
-        num: "04",
-        title: "Accessibility & platform feel",
-        crate_name: "AccessKit · parallax-platform",
-        summary: "Every target exposes a live accessibility tree and applies Flutter's per-platform touch slop, scroll physics, overscroll, and haptics automatically.",
-        bullets: &[
-            "AccessKit on macOS, Windows, Linux, iOS (parallax-ios) and Android",
-            "Web semantics DOM (parallax-web) — live on this very page right now",
-            "Native text scale factor (Dynamic Type, Android font scale, GNOME, browser)",
-            "Override gesture tuning anytime with parallax::set_gesture_tuning(cx, ...)",
-        ],
-    },
+/// Feature blocks: (label, title, text). Claims follow docs/ (presets, material, hdr, native-ui, widgets, motion).
+const FEATURES: [(&str, &str, &str); 8] = [
+    (
+        "parallax-presets",
+        "Five looks",
+        "Liquid27, Laptop Liquid27, Doors11, Matter and Donux: glass for phones and laptops, a layered acrylic desktop, a tonal Material-style look and a flat GNOME-style desktop, each a theme given as data over the same widgets. Change the look, keep the app.",
+    ),
+    (
+        "Backdrop materials",
+        "Glass",
+        "Glass and frost drawn from what is behind, one shader with a row of parameters per look. Presses glow, popovers grow from their trigger, groups melt into one. It steps down to blur or a solid tint on weaker GPUs, slow frames and reduced transparency.",
+    ),
+    (
+        "Brighter than white",
+        "HDR",
+        "Opt a window into a float surface and fills can pass SDR white: EDR on Apple, extended sRGB on Vulkan and WebGPU, scRGB on Direct3D 11. HDR images are tone mapped to the display. GL and WebGL2 stay SDR.",
+    ),
+    (
+        "parallax-native-ui",
+        "Native UI",
+        "The OS's own alerts, action sheets, menus, date pickers and share sheets: one call each, the same on every OS.",
+    ),
+    (
+        "parallax-widgets",
+        "Widgets",
+        "Buttons, toggles, sliders, fields, selects, menus, tabs, lists, dialogs, sheets and toasts. No fixed look: every part is stylable and the theme is data.",
+    ),
+    (
+        "parallax-motion",
+        "Motion",
+        "Retargetable springs and curves, chains, hero flights and a page stack with each platform's transitions and back.",
+    ),
+    (
+        "AccessKit",
+        "Accessibility",
+        "A live accessibility tree on every target, and a semantics DOM on the web: the headings and links on this page are real to a screen reader.",
+    ),
+    (
+        "cargo-parallax",
+        "One CLI",
+        "parallax.toml in; Xcode and Gradle projects, packages and a static web build out. cargo parallax run android, ios, web or your desktop.",
+    ),
 ];
 
-const QUICKSTART_TOML: &str = r#"[dependencies]
-parallax = "0.4"
+const GHOST_WORDS: [&str; 5] = ["Desktop", "iOS", "Android", "Web", "Touch"];
+const ECHO_CHOICES: [usize; 3] = [2, 4, 6];
 
-# parallax.toml
-[app]
-name = "My App"
-id = "com.example.myapp"
-icon = "icon.svg""#;
+const FINE_PRINT: &str = "Apple, Android, Windows, Linux and WebAssembly marks belong to their owners; shown to name the platforms Parallax runs on; no affiliation or endorsement.";
 
-const QUICKSTART_SH: &str = r#"# 1. Install the CLI
-cargo install cargo-parallax --version "^0.4"
+/// Footer links: (label, url). To add one: a row.
+const FOOT_LINKS: [(&str, &str); 6] = [
+    ("Docs", DOCS_URL),
+    ("Getting started", GETTING_STARTED_URL),
+    ("crates.io", CRATES_URL),
+    ("Changelog", CHANGELOG_URL),
+    ("Licence", LICENSE_URL),
+    ("Sponsor", SPONSORS_URL),
+];
 
-# 2. Run on desktop, mobile, or the web
-cargo parallax run
-cargo parallax run android
-cargo parallax run ios
-cargo parallax run web --release"#;
+/// The code tabs cycle on their own every 3.4 s until a visitor picks one.
+const DEV_AUTO_MS: f32 = 3400.0;
+/// Device frames resize in 420 ms; their two echoes start 60 and 120 ms later.
+const DEV_MOVE_MS: f32 = 420.0;
+/// Tab bar underline slides; echoes 55 and 110 ms later.
+const SLIDE_MS: f32 = 260.0;
 
-/// Section Y-ranges (virtual layout bands) for scrolling, culling, and reveal triggers.
-#[derive(Clone, Copy)]
-struct SectionBands {
-    hero_h: f32,
-    platforms_y: f32,
-    arch_y: f32,
-    code_y: f32,
-    caps_y: f32,
-    start_y: f32,
-    foot_y: f32,
-    total_h: f32,
+/// What an idle twitch can land on: a lit, on-screen tube.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Twitchable {
+    Nav(usize),
+    HeroLine(usize),
+    Heading(Sec),
+    Platform(usize),
+    FootWord,
 }
 
-impl SectionBands {
-    fn compute(vw: f32, vh: f32, narrow: bool) -> Self {
-        let hero_h = vh.max(580.0);
-        let top_pad = (vw * 0.11).clamp(80.0, 150.0);
-        let platforms_h = if narrow { 1120.0 } else { 960.0 } + top_pad;
-        let arch_h = if narrow { 1040.0 } else { 780.0 } + top_pad;
-        let code_h = if narrow { 1180.0 } else { 820.0 } + top_pad;
-        let caps_h = if narrow { 1120.0 } else { 880.0 } + top_pad;
-        let start_h = if narrow { 720.0 } else { 580.0 } + top_pad;
-        let foot_h = (vw.min(1440.0) / 6.88) + if narrow { 760.0 } else { 560.0 } + top_pad;
+/// Section heights, measured as each lays out (estimates until then).
+type Heights = Rc<[Cell<f32>; N]>;
 
-        let platforms_y = hero_h;
-        let arch_y = platforms_y + platforms_h;
-        let code_y = arch_y + arch_h;
-        let caps_y = code_y + code_h;
-        let start_y = caps_y + caps_h;
-        let foot_y = start_y + start_h;
-        let total_h = foot_y + foot_h;
+/// A measured box in window coordinates: (left, top, width, height).
+type Measured = Rc<Cell<[f32; 4]>>;
 
-        Self {
-            hero_h,
-            platforms_y,
-            arch_y,
-            code_y,
-            caps_y,
-            start_y,
-            foot_y,
-            total_h,
-        }
-    }
-}
-
+/// The code section's device frames resizing: from, to, when, and which tab the underline leaves.
 #[derive(Clone, Copy)]
-struct AfterimageState {
-    old_text: &'static str,
+struct DevMove {
+    from: (f32, f32),
+    to: (f32, f32),
+    from_tab: usize,
     start_ms: f32,
-    dur_ms: f32,
+}
+
+/// A replaced line still glowing as phosphor.
+#[derive(Clone, Copy)]
+struct Afterimage {
+    text: &'static str,
+    start_ms: f32,
+}
+
+/// The Ghosting demo's state.
+struct Ghost {
+    /// Which side the bar rests on (0 left, 1 right) and its flight: (from, to as 0..1 of the room, start).
+    side: usize,
+    flight: Option<(f32, f32, f32)>,
+    echoes: usize,
+    menu_open: bool,
+    word: usize,
+    afterimage: Option<Afterimage>,
+    tear: Option<Tear>,
+}
+
+/// The Flicker demo's state: one tube per wordmark letter.
+struct FlickerDemo {
+    letters: [TubeState; 8],
+    tear: Option<Tear>,
+    colour: bool,
+    toggled_ms: f32,
+}
+
+/// The Parallax demo's depth slider: value, where its knobs slide from, and drag state.
+struct Depth {
+    value: f32,
+    from: (f32, f32),
+    dragging: bool,
+    track: Measured,
+    focus: FocusHandle,
 }
 
 /// Main Parallax product homepage view.
@@ -324,263 +306,542 @@ pub struct SiteView {
     started_at: Instant,
     last_frame: Instant,
     now_ms: f32,
+    /// Time that passed while something moved: drives the ticker, which stands still at rest.
+    active_ms: f32,
+    was_busy: bool,
+    wake: Option<(f32, Task<()>)>,
+    seeds: u32,
 
-    // Virtual heavy-inertia scrolling + touch drag state
     vscroll: VirtualScroll,
     touch_last_y: Option<f32>,
     ptr_raw: [f32; 2],
     ptr_soft: [f32; 2],
+    heights: Heights,
+    ticker_w: Measured,
 
-    // Nav & menu
-    nav_tubes: [TubeState; 7],
-    nav_menu_open: bool,
+    nav_tubes: [TubeState; NAV_TUBES],
+    menu_open: bool,
 
-    // Hero
     hero: HeroState,
     hero_lit: bool,
     hero_tubes: [TubeState; 5],
+    /// One strike per section (heading, lede, body); `None` until it first scrolls into view.
+    section_tubes: [Option<[TubeState; 3]>; N],
+    tears: [Option<Tear>; N],
+    idle: Option<(Twitchable, TubeState)>,
+    next_idle_ms: f32,
+    idle_rng: Rng,
 
-    // Section reveal states (platforms, arch, code, caps, start, foot)
-    section_lit: [bool; 6],
-    section_tubes: [TubeState; 6],
+    hovered_plat: Option<(usize, TubeState)>,
+    hot_layer: (usize, TubeState),
 
-    // Platforms hover
-    hovered_plat: Option<usize>,
+    dev: usize,
+    dev_auto: bool,
+    dev_switch_ms: f32,
+    dev_move: DevMove,
+    runs_after: Option<Afterimage>,
+    runs_blink: TubeState,
 
-    // Architecture active layer
-    hot_layer: usize,
-
-    // Code target showcase
-    target_idx: usize,
-    target_auto: bool,
-    target_last_switch_ms: f32,
-    dev_w: [f32; 3],
-    dev_h: [f32; 3],
-    target_afterimage: Option<AfterimageState>,
-
-    // Capabilities interactive pillar + live 3D depth preview
-    active_cap: usize,
-    preview_hero: HeroState,
-    preview_depth: f32,
-    preview_ptr: [f32; 2],
-    slider_dragging: bool,
-    slider_knob: [f32; 3],
+    flicker: FlickerDemo,
+    demo_hero: HeroState,
+    depth: Depth,
+    demo_stage: Measured,
+    demo_ptr: [f32; 2],
+    ghost: Ghost,
 }
 
 impl SiteView {
-    pub fn new(tube: u32, reduced_motion: bool) -> Self {
+    pub fn new(tube: u32, reduced: bool, cx: &mut Context<Self>) -> Self {
         let now = Instant::now();
         let nav_tubes = std::array::from_fn(|i| {
-            TubeState::strike(&format!("nav{i}"), 0.0, 120.0 + i as f32 * 75.0, 1.0, true)
+            TubeState::strike(
+                &format!("nav{i}"),
+                0.0,
+                150.0 + i as f32 * 90.0,
+                1.0,
+                true,
+                reduced,
+            )
         });
-        let hero_tubes = std::array::from_fn(|i| {
-            TubeState::strike(&format!("hero{i}"), 1e9, i as f32 * 85.0, 1.0, true)
-        });
-        let section_tubes =
-            std::array::from_fn(|i| TubeState::strike(&format!("sec{i}"), 1e9, 0.0, 1.0, true));
-        let initial_tab = &TARGET_TABS[2];
+        let rest = (DEVICES[1].2, DEVICES[1].3);
         Self {
             tube,
             started_at: now,
             last_frame: now,
             now_ms: 0.0,
+            active_ms: 0.0,
+            was_busy: true,
+            wake: None,
+            seeds: 0,
             vscroll: VirtualScroll::default(),
             touch_last_y: None,
             ptr_raw: [0.0, 0.0],
             ptr_soft: [0.0, 0.0],
+            heights: Rc::new(std::array::from_fn(|_| Cell::new(900.0))),
+            ticker_w: Rc::new(Cell::new([0.0; 4])),
             nav_tubes,
-            nav_menu_open: false,
-            hero: HeroState::new(HeroMode::Intro, tube, 6_500.0, reduced_motion),
-            hero_lit: reduced_motion,
-            hero_tubes,
-            section_lit: [reduced_motion; 6],
-            section_tubes,
+            menu_open: false,
+            hero: HeroState::new(HeroMode::Intro, tube, 14_000.0, reduced),
+            hero_lit: reduced,
+            hero_tubes: std::array::from_fn(|_| match reduced {
+                true => TubeState::lit(),
+                false => TubeState::dark(),
+            }),
+            section_tubes: std::array::from_fn(|_| None),
+            tears: std::array::from_fn(|_| None),
+            idle: None,
+            next_idle_ms: 6000.0,
+            idle_rng: Rng::seeded("idle"),
             hovered_plat: None,
-            hot_layer: 0,
-            target_idx: 2,
-            target_auto: true,
-            target_last_switch_ms: 0.0,
-            dev_w: [initial_tab.w; 3],
-            dev_h: [initial_tab.h; 3],
-            target_afterimage: None,
-            active_cap: 0,
-            preview_hero: HeroState::new(HeroMode::Locked, tube, 0.0, reduced_motion),
-            preview_depth: 160.0,
-            preview_ptr: [0.0, 0.0],
-            slider_dragging: false,
-            slider_knob: [0.5; 3],
+            hot_layer: (0, TubeState::lit()),
+            dev: 1,
+            dev_auto: true,
+            dev_switch_ms: 0.0,
+            dev_move: DevMove {
+                from: rest,
+                to: rest,
+                from_tab: 1,
+                start_ms: -1e6,
+            },
+            runs_after: None,
+            runs_blink: TubeState::lit(),
+            flicker: FlickerDemo {
+                letters: std::array::from_fn(|_| TubeState::lit()),
+                tear: None,
+                colour: true,
+                toggled_ms: -1e6,
+            },
+            demo_hero: HeroState::new(HeroMode::Locked, tube, 0.0, reduced),
+            depth: Depth {
+                value: 160.0,
+                from: (160.0, -1e6),
+                dragging: false,
+                track: Rc::new(Cell::new([0.0; 4])),
+                focus: cx.focus_handle(),
+            },
+            demo_stage: Rc::new(Cell::new([0.0; 4])),
+            demo_ptr: [0.0, 0.0],
+            ghost: Ghost {
+                side: 0,
+                flight: None,
+                echoes: 2,
+                menu_open: false,
+                word: 0,
+                afterimage: None,
+                tear: None,
+            },
         }
     }
 
-    fn light_hero(&mut self) {
+    fn seed(&mut self, prefix: &str) -> String {
+        self.seeds += 1;
+        format!("{prefix}{}", self.seeds)
+    }
+
+    /// Section tops in page px, from the measured heights.
+    fn tops(&self) -> [f32; N] {
+        let mut y = 0.0;
+        std::array::from_fn(|i| {
+            let top = y;
+            y += self.heights[i].get();
+            top
+        })
+    }
+
+    fn total_h(&self) -> f32 {
+        self.heights.iter().map(Cell::get).sum()
+    }
+
+    fn visible(&self, sec: Sec, vh: f32) -> bool {
+        let i = sec as usize;
+        let top = self.tops()[i];
+        self.vscroll
+            .is_visible(top, top + self.heights[i].get(), vh, 0.0)
+    }
+
+    fn scroll_to(&mut self, sec: Sec, reduced: bool) {
+        let y = match sec {
+            Sec::Hero => 0.0,
+            _ => self.tops()[sec as usize] - 40.0,
+        };
+        self.vscroll.scroll_to(y, self.now_ms, 1400.0, reduced);
+    }
+
+    fn light_hero(&mut self, reduced: bool) {
         if self.hero_lit {
             return;
         }
         self.hero_lit = true;
+        let mut r = Rng::seeded("hero");
         for (i, tube) in self.hero_tubes.iter_mut().enumerate() {
-            *tube = TubeState::strike(&format!("hero{i}"), self.now_ms, i as f32 * 85.0, 1.0, true);
+            let delay = i as f32 * 90.0 + r.next_f32() * 220.0;
+            *tube = TubeState::strike(&format!("hero{i}"), self.now_ms, delay, 1.0, true, reduced);
+        }
+        if !reduced {
+            self.tears[0] = Some(Tear::new("h1", self.now_ms + 60.0, 2));
         }
     }
 
-    fn scroll_to_section(&mut self, id: &str, vw: f32, vh: f32, reduced_motion: bool) {
-        let bands = SectionBands::compute(vw, vh, vw < NARROW_WIDTH);
-        let target_y = match id {
-            "top" => 0.0,
-            "platforms" => bands.platforms_y - 36.0,
-            "architecture" => bands.arch_y - 36.0,
-            "code" => bands.code_y - 36.0,
-            "capabilities" => bands.caps_y - 36.0,
-            "start" => bands.start_y - 36.0,
-            _ => 0.0,
-        };
-        self.vscroll
-            .scroll_to(target_y, self.now_ms, 900.0, reduced_motion);
-    }
-
-    fn switch_target(&mut self, next: usize) {
-        if next == self.target_idx || next >= TARGET_TABS.len() {
+    fn switch_dev(&mut self, next: usize, reduced: bool) {
+        if next == self.dev {
             return;
         }
-        self.target_afterimage = Some(AfterimageState {
-            old_text: TARGET_TABS[self.target_idx].runs,
-            start_ms: self.now_ms,
-            dur_ms: 520.0,
-        });
-        self.target_idx = next;
-        self.target_last_switch_ms = self.now_ms;
+        let now = self.now_ms;
+        if !reduced {
+            self.runs_after = Some(Afterimage {
+                text: DEVICES[self.dev].1,
+                start_ms: now,
+            });
+        }
+        self.dev_move = DevMove {
+            from: self.dev_size(0, now),
+            to: (DEVICES[next].2, DEVICES[next].3),
+            from_tab: self.dev,
+            start_ms: now,
+        };
+        self.dev = next;
+        self.dev_switch_ms = now;
+        self.runs_blink = TubeState::blink(now, 0.0, reduced);
     }
 
-    fn tick(&mut self, vw: f32, vh: f32, bands: SectionBands, reduced_motion: bool) {
-        let now = Instant::now();
-        let dt_ms = (now.duration_since(self.last_frame).as_secs_f32() * 1000.0).clamp(1.0, 50.0);
-        self.last_frame = now;
-        self.now_ms = now.duration_since(self.started_at).as_secs_f32() * 1000.0;
+    /// Device frame `echo` (0 the frame, 1 and 2 its echoes) at `now`.
+    fn dev_size(&self, echo: usize, now: f32) -> (f32, f32) {
+        let m = self.dev_move;
+        let p = EASE_MOVE
+            .transform(((now - m.start_ms - echo as f32 * 60.0) / DEV_MOVE_MS).clamp(0.0, 1.0));
+        (
+            m.from.0 + (m.to.0 - m.from.0) * p,
+            m.from.1 + (m.to.1 - m.from.1) * p,
+        )
+    }
 
-        // Update virtual scroll bounds and advance damped scroll simulation
-        self.vscroll.set_bounds(bands.total_h, vh);
-        self.vscroll.tick(dt_ms, self.now_ms, reduced_motion);
-
-        // Skip hero intro if visitor starts scrolling early
-        if self.vscroll.current > 30.0 && self.hero.skip() {
-            self.light_hero();
+    fn set_depth(&mut self, value: f32) {
+        let v = ((value / 4.0).round() * 4.0).clamp(0.0, 320.0);
+        if v != self.depth.value {
+            self.depth.from = (self.depth.value, self.now_ms);
+            self.depth.value = v;
         }
+    }
 
-        // Smooth pointer
-        self.ptr_soft[0] += (self.ptr_raw[0] - self.ptr_soft[0]) * 0.08;
-        self.ptr_soft[1] += (self.ptr_raw[1] - self.ptr_soft[1]) * 0.08;
-
-        // Only tick heavy 3D canvases when their bands are near the viewport
-        if self.vscroll.is_visible(0.0, bands.hero_h, vh, 240.0) {
-            let scroll_prog = self.vscroll.current / vh.max(1.0);
-            if self
-                .hero
-                .tick(dt_ms, self.ptr_soft, scroll_prog, vw, reduced_motion)
-            {
-                self.light_hero();
-            }
+    fn drag_depth(&mut self, x: f32) {
+        let [l, _, w, _] = self.depth.track.get();
+        if w > 0.0 {
+            self.set_depth((x - l) / w * 320.0);
         }
-        if self
-            .vscroll
-            .is_visible(bands.caps_y, bands.start_y, vh, 240.0)
-        {
-            self.preview_hero.tick(
-                dt_ms,
-                [self.preview_ptr[0] * 2.2, self.preview_ptr[1] * 2.0],
-                0.0,
-                vw * 0.45,
-                reduced_motion,
+    }
+
+    /// The depth knob (echo 0) and its two echoes as 0..1: they catch up 220 and 360 ms late; a held knob follows
+    /// the pointer exactly.
+    fn depth_knob(&self, echo: usize) -> f32 {
+        let ms = [120.0, 220.0, 360.0][echo];
+        let p = EASE_ENTER.transform(((self.now_ms - self.depth.from.1) / ms).clamp(0.0, 1.0));
+        let p = if self.depth.dragging && echo == 0 {
+            1.0
+        } else {
+            p
+        };
+        (self.depth.from.0 + (self.depth.value - self.depth.from.0) * p) / 320.0
+    }
+
+    /// Strike the demo wordmark letter by letter in a seeded shuffle.
+    fn strike_word(&mut self, reduced: bool) {
+        let seed = self.seed("s");
+        let mut r = Rng::seeded(&seed);
+        let mut order: [usize; 8] = std::array::from_fn(|i| i);
+        for i in (1..8).rev() {
+            order.swap(i, (r.next_f32() * (i + 1) as f32) as usize % (i + 1));
+        }
+        for (k, li) in order.into_iter().enumerate() {
+            let delay = k as f32 * 90.0 + r.next_f32() * 80.0;
+            self.flicker.letters[li] = TubeState::strike(
+                &format!("{seed}{li}"),
+                self.now_ms,
+                delay,
+                1.0,
+                self.flicker.colour,
+                reduced,
             );
         }
+    }
 
-        // Reveal sections as visitor scrolls into them (fast scrollers get shorter strikes)
-        let reveal_ys = [
-            bands.platforms_y + 120.0,
-            bands.arch_y + 120.0,
-            bands.code_y + 120.0,
-            bands.caps_y + 120.0,
-            bands.start_y + 120.0,
-            bands.foot_y + 80.0,
-        ];
+    /// Whether anything on the page moves now (then it asks for the next frame).
+    fn busy(&self, vh: f32, reduced: bool) -> bool {
+        let now = self.now_ms;
+        let tubes = self
+            .nav_tubes
+            .iter()
+            .chain(self.hero_tubes.iter())
+            .chain(self.section_tubes.iter().flatten().flatten())
+            .chain(self.flicker.letters.iter())
+            .chain([&self.runs_blink, &self.hot_layer.1])
+            .chain(self.hovered_plat.iter().map(|(_, t)| t))
+            .chain(self.idle.iter().map(|(_, t)| t))
+            .any(|t| t.is_running(now));
+        let tears = self
+            .tears
+            .iter()
+            .chain([&self.flicker.tear, &self.ghost.tear])
+            .flatten()
+            .any(|t| t.is_running(now));
+        let ghost =
+            self.ghost.flight.is_some_and(|(.., s)| {
+                now - s < FLIGHT_MS + ECHO_LAG_MS * self.ghost.echoes as f32
+            }) || self
+                .ghost
+                .afterimage
+                .is_some_and(|a| now - a.start_ms < 700.0);
+        let code = now - self.dev_move.start_ms < DEV_MOVE_MS + 120.0
+            || self
+                .runs_after
+                .is_some_and(|a| now - a.start_ms < AFTERIMAGE_MS);
+        let controls = now - self.depth.from.1 < 360.0 || now - self.flicker.toggled_ms < 400.0;
+        let pointer = (self.ptr_raw[0] - self.ptr_soft[0]).abs()
+            + (self.ptr_raw[1] - self.ptr_soft[1]).abs()
+            > 1e-3;
+        let hero = self.visible(Sec::Hero, vh) && !self.hero.settled();
+        let demo = self.visible(Sec::Motion, vh) && !self.demo_hero.settled();
+        tubes
+            || tears
+            || ghost
+            || code
+            || controls
+            || (pointer && !reduced)
+            || hero
+            || demo
+            || !self.vscroll.at_rest()
+    }
+
+    /// Advance every clock to now.
+    fn tick(&mut self, vw: f32, vh: f32, reduced: bool) {
+        let now = Instant::now();
+        let real_dt = now.duration_since(self.last_frame).as_secs_f32() * 1000.0;
+        // A page that slept on a timer catches its clocks up in one step; a moving one moves at most 50 ms a frame.
+        let dt = match self.was_busy {
+            true => real_dt.clamp(1.0, 50.0),
+            false => real_dt.clamp(1.0, 60_000.0),
+        };
+        self.last_frame = now;
+        self.now_ms = now.duration_since(self.started_at).as_secs_f32() * 1000.0;
+        if self.was_busy {
+            self.active_ms += dt;
+        }
+        let step = dt.min(50.0);
+
+        self.vscroll.set_bounds(self.total_h(), vh);
+        self.vscroll.tick(step, self.now_ms, reduced);
+        if self.vscroll.current > 30.0 && self.hero.skip() {
+            self.light_hero(reduced);
+        }
+        for k in 0..2 {
+            self.ptr_soft[k] = approach(self.ptr_soft[k], self.ptr_raw[k], 0.08, step);
+        }
+
+        if self.visible(Sec::Hero, vh) {
+            let sp = self.vscroll.current / vh.max(1.0);
+            if self.hero.tick(dt, self.ptr_soft, sp, vw, reduced) {
+                self.light_hero(reduced);
+            }
+        }
+        if self.visible(Sec::Motion, vh) {
+            let p = self.demo_ptr;
+            self.demo_hero
+                .tick(step, [p[0] * 2.2, p[1] * 2.0], 0.0, vw * 0.45, reduced);
+        }
+
+        // Sections stay dark until they first scroll into view; fast scrollers get shorter strikes.
+        let tops = self.tops();
         let tempo = tempo_for(self.vscroll.velocity.abs());
-        for (i, &ry) in reveal_ys.iter().enumerate() {
-            if !self.section_lit[i] && self.vscroll.current + vh >= ry {
-                self.section_lit[i] = true;
-                self.section_tubes[i] =
-                    TubeState::strike(&format!("sec{i}"), self.now_ms, 0.0, tempo, true);
+        for i in 1..N {
+            let threshold = tops[i] + (self.heights[i].get() * 0.12).min(120.0);
+            if self.section_tubes[i].is_none() && self.vscroll.current + vh >= threshold {
+                let mut r = Rng::seeded(&format!("sec{i}"));
+                let now = self.now_ms;
+                self.section_tubes[i] = Some(std::array::from_fn(|k| {
+                    let delay = (k as f32 * 60.0 + r.next_f32() * 220.0) * tempo;
+                    TubeState::strike(&format!("sec{i}{k}"), now, delay, tempo, true, reduced)
+                }));
+                if tempo > 0.5 && !reduced {
+                    self.tears[i] = Some(Tear::new(format!("h2{i}"), now + 650.0, 2));
+                }
             }
         }
 
-        // Auto-cycle target frame every 3.8s until user clicks a tab
-        if self.target_auto && self.now_ms - self.target_last_switch_ms >= 3800.0 {
-            let next = (self.target_idx + 1) % TARGET_TABS.len();
-            self.switch_target(next);
+        if self.dev_auto
+            && self.visible(Sec::Code, vh)
+            && self.now_ms - self.dev_switch_ms >= DEV_AUTO_MS
+        {
+            self.switch_dev((self.dev + 1) % DEVICES.len(), reduced);
         }
 
-        // Smooth device frame + 2 lagging echo frames
-        let target = &TARGET_TABS[self.target_idx];
-        let rates = [0.22_f32, 0.13, 0.08];
-        for i in 0..3 {
-            let k = if reduced_motion { 1.0 } else { rates[i] };
-            self.dev_w[i] += (target.w - self.dev_w[i]) * k;
-            self.dev_h[i] += (target.h - self.dev_h[i]) * k;
-        }
-
-        // Smooth depth slider knob + 2 lagging echoes
-        let sl_target = (self.preview_depth / 320.0).clamp(0.0, 1.0);
-        let sl_rates = [if self.slider_dragging { 1.0 } else { 0.30 }, 0.16, 0.09];
-        for i in 0..3 {
-            let k = if reduced_motion { 1.0 } else { sl_rates[i] };
-            self.slider_knob[i] += (sl_target - self.slider_knob[i]) * k;
+        // Idle twitches: every 4–9 s one lit, on-screen tube flickers.
+        if !reduced && self.now_ms >= self.next_idle_ms {
+            self.next_idle_ms = self.now_ms + 4000.0 + self.idle_rng.next_f32() * 5000.0;
+            let pool = self.twitchable(vh);
+            if !pool.is_empty() {
+                let pick =
+                    pool[(self.idle_rng.next_f32() * pool.len() as f32) as usize % pool.len()];
+                let seed = self.seed("tw");
+                self.idle = Some((pick, TubeState::twitch(&seed, self.now_ms, reduced)));
+            }
         }
     }
 
-    fn section_alpha(&self, idx: usize) -> (f32, Option<u32>) {
-        if !self.section_lit[idx] {
-            return (0.0, None);
+    /// The lit tubes on screen an idle twitch may pick.
+    fn twitchable(&self, vh: f32) -> Vec<Twitchable> {
+        let mut pool: Vec<Twitchable> = (0..NAV_TUBES).map(Twitchable::Nav).collect();
+        if self.hero_lit && self.visible(Sec::Hero, vh) {
+            pool.extend([Twitchable::HeroLine(0), Twitchable::HeroLine(1)]);
         }
-        let (a, tint) = self.section_tubes[idx].eval(self.now_ms);
-        (a, if tint { Some(self.tube) } else { None })
+        for (sec, _) in SECTIONS.iter().skip(1) {
+            if self.section_tubes[*sec as usize].is_some() && self.visible(*sec, vh) {
+                pool.push(match sec {
+                    Sec::Foot => Twitchable::FootWord,
+                    _ => Twitchable::Heading(*sec),
+                });
+                if *sec == Sec::Platforms {
+                    pool.extend((0..PLATFORMS.len()).map(Twitchable::Platform));
+                }
+            }
+        }
+        pool
+    }
+
+    fn idle_level(&self, target: Twitchable) -> f32 {
+        match &self.idle {
+            Some((t, tube)) if *t == target => tube.eval(self.now_ms).0,
+            _ => 1.0,
+        }
+    }
+
+    /// When the page next has to wake, in ms from now (none: only input wakes it).
+    fn next_wake(&self, vh: f32, reduced: bool) -> Option<f32> {
+        let mut wakes: Vec<f32> = Vec::new();
+        if self.visible(Sec::Hero, vh) {
+            wakes.extend(self.hero.wake_in(reduced));
+        }
+        if self.dev_auto && self.visible(Sec::Code, vh) {
+            wakes.push(self.dev_switch_ms + DEV_AUTO_MS - self.now_ms);
+        }
+        if !reduced {
+            wakes.push(self.next_idle_ms - self.now_ms);
+        }
+        wakes.into_iter().map(|w| w.max(1.0)).reduce(f32::min)
+    }
+
+    fn schedule_wake(&mut self, ms: f32, cx: &mut Context<Self>) {
+        let at = self.now_ms + ms;
+        if self
+            .wake
+            .as_ref()
+            .is_some_and(|(when, _)| (when - at).abs() < 5.0)
+        {
+            return;
+        }
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(ms as u64))
+                .await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        });
+        self.wake = Some((at, task));
+    }
+
+    fn section_level(&self, sec: Sec, k: usize) -> (f32, Option<u32>) {
+        match &self.section_tubes[sec as usize] {
+            None => (0.0, None),
+            Some(tubes) => {
+                let (a, tint) = tubes[k].eval(self.now_ms);
+                (a, tint.then_some(self.tube))
+            }
+        }
+    }
+
+    fn tear_bands(&self, i: usize) -> Vec<Band> {
+        self.tears[i]
+            .as_ref()
+            .map(|t| t.bands_at(self.now_ms))
+            .unwrap_or_default()
+    }
+
+    fn heading(&self, sec: Sec, lines: &[&'static str], vw: f32, vy: f32) -> AnyElement {
+        let (alpha, tint) = self.section_level(sec, 0);
+        let alpha = alpha * self.idle_level(Twitchable::Heading(sec));
+        let bands = self.tear_bands(sec as usize);
+        echo_heading(
+            ("h2", sec as usize),
+            lines,
+            (vw * 0.084).clamp(34.0, 124.0),
+            2,
+            HeadingFx {
+                motion: (self.ptr_soft[0], vy),
+                alpha,
+                tint,
+                tear: &bands,
+                tube: self.tube,
+            },
+        )
+    }
+
+    fn lede(&self, sec: Sec, text: &'static str, vw: f32) -> Div {
+        let (alpha, tint) = self.section_level(sec, 1);
+        let size = (vw * 0.017).clamp(18.0, 24.0);
+        div()
+            .mt(px(28.0))
+            .max_w(px(640.0))
+            .font_family(FONT_SANS)
+            .text_size(px(size))
+            .line_height(px(size * 1.25))
+            .text_color(colour_alpha(tint.unwrap_or(ASH), alpha))
+            .child(text)
+    }
+
+    /// A section's plane: at most 1440 px wide, with the design's top padding.
+    fn plane(&self, sec: Sec, vw: f32, pad: f32) -> Div {
+        div()
+            .w_full()
+            .max_w(px(1440.0))
+            .mx_auto()
+            .pt(px((vw * 0.13).clamp(96.0, 190.0)))
+            .px(px(pad))
+            .flex()
+            .flex_col()
+            .when(sec == Sec::Foot, |d| d.pb(px(40.0)))
     }
 
     fn render_hero(
         &self,
-        viewport: (f32, f32),
+        vw: f32,
         hero_h: f32,
         pad: f32,
-        narrow: bool,
-        reduced_motion: bool,
+        reduced: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (vw, vh) = viewport;
+        let narrow = vw < NARROW_WIDTH;
         let free = hero_h - NAV_HEIGHT - TICKER_HEIGHT;
-        let layout = if narrow {
-            HeroLayout {
-                cx: vw * 0.48,
-                cy: NAV_HEIGHT + free * 0.27,
-                size: (vw * 0.56).min(free * 0.34),
+        let layout = match narrow {
+            true => HeroLayout {
+                cx: vw * 0.46,
+                cy: NAV_HEIGHT + free * 0.29,
+                size: (vw * 0.6).min(free * 0.36),
                 top: NAV_HEIGHT,
                 bottom: TICKER_HEIGHT,
-            }
-        } else {
-            HeroLayout {
-                cx: vw * 0.72,
+            },
+            false => HeroLayout {
+                cx: vw * 0.71,
                 cy: NAV_HEIGHT + free * 0.47,
-                size: (free * 0.58).min(vw * 0.32),
+                size: (free * 0.6).min(vw * 0.33),
                 top: NAV_HEIGHT,
                 bottom: TICKER_HEIGHT,
-            }
+            },
         };
-
-        let scroll_prog = self.vscroll.current / vh.max(1.0);
-        let floating = self
-            .hero
-            .floating_logos(vw, hero_h, layout, scroll_prog, reduced_motion);
-        let view_entity = cx.entity().clone();
+        let sp = self.vscroll.current / hero_h.max(1.0);
+        let floating = self.hero.floating_logos(vw, hero_h, layout, sp, reduced);
+        let view = cx.entity().clone();
         let stage = div()
             .id("hero-stage")
             .absolute()
             .inset_0()
-            .size_full()
+            .aria_hidden(true)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -591,200 +852,213 @@ impl SiteView {
             .child(
                 canvas(
                     |_, _, _| (),
-                    move |stage_bounds, _, window, cx| {
-                        let labels = view_entity.read(cx).hero.paint(
-                            window,
-                            stage_bounds,
-                            layout,
-                            scroll_prog,
-                            160.0,
-                            reduced_motion,
-                        );
+                    move |b, _, window, cx| {
+                        let labels = view
+                            .read(cx)
+                            .hero
+                            .paint(window, b, layout, sp, 160.0, reduced);
                         paint_z_labels(window, cx, &labels);
                     },
                 )
                 .size_full(),
             )
             .children(floating.into_iter().map(|fl| {
+                let half = fl.size * 0.5;
                 div()
                     .absolute()
-                    .left(px(fl.cx - fl.size * 0.5))
-                    .top(px(fl.cy - fl.size * 0.5))
+                    .left(px(fl.cx - half))
+                    .top(px(fl.cy - half))
+                    .size(px(fl.size))
                     .child(logo_element(fl.id, fl.size, fl.hex, fl.alpha))
+                    .children(fl.slices.iter().map(|s| {
+                        div()
+                            .absolute()
+                            .left(px(-fl.size))
+                            .w(px(fl.size * 3.0))
+                            .top(px(half + s.y))
+                            .h(px(s.h))
+                            .overflow_hidden()
+                            .bg(colour(BLACK))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(fl.size + s.dx))
+                                    .top(px(-half - s.y))
+                                    .child(logo_element(fl.id, fl.size, s.hex, 1.0)),
+                            )
+                    }))
             }));
 
-        let h1_size = if narrow {
-            (vw * 0.084).clamp(28.0, 54.0)
-        } else {
-            (vw * 0.050).clamp(34.0, 74.0)
+        let h1_size = match narrow {
+            true => (vw * 0.086).clamp(28.0, 56.0),
+            false => (vw * 0.052).clamp(34.0, 76.0),
         };
-        let lede_size = (vw * 0.019).clamp(17.0, 26.0);
-
-        let eval = |idx: usize| -> (f32, bool) {
-            if self.hero_lit {
-                self.hero_tubes[idx].eval(self.now_ms)
-            } else {
-                (0.0, false)
-            }
+        let lede_size = (vw * 0.021).clamp(19.0, 30.0);
+        let level = |i: usize| -> (f32, bool) {
+            let (a, t) = self.hero_tubes[i].eval(self.now_ms);
+            let twitch = match i {
+                0 | 1 => self.idle_level(Twitchable::HeroLine(i)),
+                _ => 1.0,
+            };
+            (a * twitch, t)
         };
-        let (a0, t0) = eval(0);
-        let (a1, t1) = eval(1);
-        let (a2, t2) = eval(2);
-        let (a3, _) = eval(3);
-        let (a_tick, _) = eval(4);
+        let (a0, t0) = level(0);
+        let (a1, t1) = level(1);
+        let (a2, t2) = level(2);
+        let (a3, _) = level(3);
+        let (a_tick, _) = level(4);
+        let bands = self.tear_bands(0);
+        let dx = if narrow { 0.0 } else { self.ptr_soft[0] * -6.0 };
+        let dy = self.vscroll.current * 0.18 + if narrow { 0.0 } else { self.ptr_soft[1] * -4.0 };
 
-        let copy_dx = if narrow { 0.0 } else { self.ptr_soft[0] * -6.0 };
-        let copy_dy =
-            self.vscroll.current * 0.16 + if narrow { 0.0 } else { self.ptr_soft[1] * -4.0 };
-
-        let hero_copy = div()
-            .absolute()
-            .left(px(pad + copy_dx))
-            .when(narrow, |d| d.bottom(px(82.0 - copy_dy)).right(px(pad)))
-            .when(!narrow, |d| {
-                d.top(px(NAV_HEIGHT + free * 0.5 - 175.0 + copy_dy))
-                    .w(px((vw * 0.56).min(780.0)))
-            })
+        let display = |hex: u32, a: f32| {
+            div()
+                .font_family(FONT_SANS)
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_size(px(h1_size))
+                .line_height(px(h1_size * 0.94))
+                .whitespace_nowrap()
+                .text_color(colour_alpha(hex, a))
+        };
+        let h1_h = h1_size * 0.94 * 2.0;
+        let h1 = div()
+            .id("hero-h1")
+            .relative()
+            .role(Role::Heading)
+            .aria_level(1)
+            .aria_label("One GPUI app. Every platform.")
             .flex()
             .flex_col()
-            .gap(px(if narrow { 16.0 } else { 24.0 }))
-            .child(
+            .child(display(if t0 { self.tube } else { WHITE }, a0).child("ONE GPUI APP."))
+            .child(outlined_text(
+                "Every platform.",
+                h1_size,
+                false,
+                self.tube,
+                a1,
+                t1.then_some(self.tube),
+            ))
+            .children(bands.iter().map(|b| {
                 div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(sheared_bar_element(
-                        10.0,
-                        16.0,
-                        if t0 { WHITE } else { self.tube },
-                    ))
+                    .absolute()
+                    .left_0()
+                    .right(px(-60.0))
+                    .top(px(b.top * h1_h))
+                    .h(px(b.height * h1_h))
+                    .overflow_hidden()
                     .child(
-                        div()
-                            .font_family(FONT_MONO)
-                            .text_size(px(13.0))
-                            .text_color(colour_alpha(STEEL, a0))
-                            .child(VERSION_BADGE),
-                    ),
-            )
-            .child(
-                div()
-                    .id("hero-h1")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .aria_label("One GPUI app. Every platform.")
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .font_family(FONT_SANS)
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_size(px(h1_size))
-                            .line_height(px(h1_size * 0.94))
-                            .whitespace_nowrap()
-                            .text_color(colour_alpha(if t0 { self.tube } else { WHITE }, a0))
-                            .child("ONE GPUI APP."),
+                        display(if b.tube { self.tube } else { WHITE }, 1.0)
+                            .absolute()
+                            .left(px(b.dx))
+                            .top(px(-b.top * h1_h))
+                            .child(div().child("ONE GPUI APP."))
+                            .child(div().child("EVERY PLATFORM.")),
                     )
-                    .child(outlined_text(
-                        "EVERY PLATFORM.",
-                        h1_size,
-                        false,
-                        self.tube,
-                        a1,
-                        if t1 { Some(self.tube) } else { None },
-                    )),
-            )
+            }));
+
+        let copy = div()
+            .absolute()
+            .left(px(pad + dx))
+            .flex()
+            .flex_col()
+            .gap(px(if narrow { 18.0 } else { 28.0 }))
+            .when(narrow, |d| {
+                d.right(px(pad))
+                    .bottom(px(TICKER_HEIGHT + 28.0 - dy))
+            })
+            .when(!narrow, |d| {
+                d.top(px(NAV_HEIGHT + dy))
+                    .bottom(px(TICKER_HEIGHT - dy))
+                    .w(px((vw * 0.56).min(800.0)))
+                    .justify_center()
+            })
+            .child(skill_line(self.tube))
+            .child(h1)
             .child(
                 div()
-                    .max_w(px(580.0))
+                    .max_w(px(560.0))
                     .font_family(FONT_SANS)
-                    .font_weight(FontWeight::NORMAL)
                     .text_size(px(lede_size))
-                    .line_height(px(lede_size * 1.24))
+                    .line_height(px(lede_size * 1.15))
                     .text_color(colour_alpha(if t2 { self.tube } else { ASH }, a2))
-                    .child("Write a GPUI app once in Rust. Ship it to Android, iOS, the web, macOS, Windows and Linux — with Flutter's touch, scroll and text-input feel."),
+                    .child("Write it once in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web."),
             )
             .child(
                 div()
                     .flex()
                     .flex_wrap()
-                    .items_center()
-                    .gap(px(14.0))
+                    .gap(px(16.0))
                     .child(
-                        px_btn("hero-get-started", "Get started →", true, narrow, self.tube, a3)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                let vp = window.viewport_size();
-                                this.scroll_to_section(
-                                    "start",
-                                    f32::from(vp.width),
-                                    f32::from(vp.height),
-                                    cx.reduce_motion(),
-                                );
+                        px_btn("hero-start", "Get started →", (true, narrow, true), self.tube, a3)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.scroll_to(Sec::Code, cx.reduce_motion());
                                 cx.notify();
                             })),
                     )
                     .child(
-                        px_btn("hero-docs", "Documentation", false, narrow, self.tube, a3)
-                            .on_click(|_, _, cx| cx.open_url(DOCS_URL)),
-                    )
-                    .child(
-                        px_btn("hero-star", "GitHub", false, narrow, self.tube, a3)
+                        px_btn("hero-star", "Star on GitHub", (false, narrow, true), self.tube, a3)
                             .on_click(|_, _, cx| cx.open_url(GITHUB_URL)),
                     ),
             );
 
-        let ticker_shift = if reduced_motion {
-            0.0
-        } else {
-            -((self.now_ms * 0.045) % 1400.0)
+        // The ticker runs on the page's own clock, so it stands still when nothing else moves.
+        let copy_w = self.ticker_w.get()[2];
+        let shift = match (reduced, copy_w > 1.0) {
+            (false, true) => -((self.active_ms / 28_000.0 * copy_w) % copy_w),
+            _ => 0.0,
+        };
+        let items = |measure: Option<Measured>| {
+            div()
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .children(TICKER.iter().map(|label| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(28.0))
+                        .pr(px(28.0))
+                        .font_family(FONT_SANS)
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_size(px(18.0))
+                        .whitespace_nowrap()
+                        .text_color(colour_alpha(BLACK, a_tick))
+                        .child(*label)
+                        .child(div().size(px(10.0)).bg(colour_alpha(BLACK, a_tick)))
+                }))
+                .children(measure.map(measure_box))
         };
         let ticker = div()
+            .id("ticker")
             .absolute()
             .left_0()
             .right_0()
             .bottom_0()
             .h(px(TICKER_HEIGHT))
             .overflow_hidden()
+            .aria_hidden(true)
             .bg(colour_alpha(WHITE, a_tick))
             .flex()
             .items_center()
             .child(
                 div()
                     .flex()
-                    .flex_row()
-                    .items_center()
-                    .ml(px(ticker_shift))
-                    .children((0..3).flat_map(|_| {
-                        TICKER_ITEMS.iter().map(move |&label| {
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(28.0))
-                                .pr(px(28.0))
-                                .font_family(FONT_SANS)
-                                .font_weight(FontWeight::EXTRA_BOLD)
-                                .text_size(px(17.0))
-                                .text_color(colour_alpha(BLACK, a_tick))
-                                .whitespace_nowrap()
-                                .child(label)
-                                .child(
-                                    div()
-                                        .w(px(10.0))
-                                        .h(px(10.0))
-                                        .bg(colour_alpha(BLACK, a_tick)),
-                                )
-                        })
-                    })),
+                    .flex_none()
+                    .ml(px(shift))
+                    .child(items(Some(self.ticker_w.clone())))
+                    .child(items(None))
+                    .child(items(None)),
             );
 
         div()
+            .id("top")
             .relative()
             .w_full()
             .h(px(hero_h))
             .overflow_hidden()
             .child(stage)
-            .child(hero_copy)
+            .child(copy)
             .child(ticker)
             .into_any_element()
     }
@@ -792,179 +1066,138 @@ impl SiteView {
     fn render_platforms(
         &self,
         vw: f32,
+        vh: f32,
         pad: f32,
-        narrow: bool,
         vy: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (alpha, tint) = self.section_alpha(0);
-        let h2_size = (vw * 0.080).clamp(34.0, 116.0);
-        let lede_size = (vw * 0.017).clamp(18.0, 24.0);
-        let plat_size = (vw * 0.082).clamp(40.0, 116.0);
-        let top_pad = (vw * 0.11).clamp(80.0, 150.0);
-
-        div()
-            .w_full()
-            .max_w(px(1440.0))
-            .mx_auto()
-            .pt(px(top_pad))
-            .px(px(pad))
-            .flex()
-            .flex_col()
-            .child(echo_heading(
-                "sec-platforms-h2",
-                &["Every platform"],
-                h2_size,
-                (self.ptr_soft[0], vy),
-                alpha,
-                tint,
-                2,
+        let narrow = vw < NARROW_WIDTH;
+        let (alpha, tint) = self.section_level(Sec::Platforms, 2);
+        let name_size = (vw * 0.09).clamp(44.0, 132.0);
+        let top = self.tops()[Sec::Platforms as usize];
+        let h = self.heights[Sec::Platforms as usize].get();
+        let rows = PLATFORMS.iter().enumerate().map(|(i, &(name, sub, text))| {
+            let hovered = self.hovered_plat.as_ref().filter(|(p, _)| *p == i);
+            let blink = hovered.map_or(1.0, |(_, t)| t.eval(self.now_ms).0);
+            let a = alpha * blink * self.idle_level(Twitchable::Platform(i));
+            // Depth: alternate rows sit at z ±0.6 and slide against the scroll.
+            let mid = top + h * (0.35 + 0.13 * i as f32);
+            let off = mid - self.vscroll.current - vh / 2.0;
+            let z = if i % 2 == 1 { -0.6 } else { 0.6 };
+            let k = if narrow { 0.35 } else { 1.0 };
+            let shift = if off.abs() < vh {
+                off * z * -0.12 * k
+            } else {
+                0.0
+            };
+            div()
+                .id(("plat", i))
+                .flex()
+                .gap(px(if narrow { 10.0 } else { 32.0 }))
+                .when(narrow, |d| d.flex_col())
+                .when(!narrow, |d| d.flex_row().items_center())
+                .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                    this.hovered_plat = match *on {
+                        true => Some((i, TubeState::blink(this.now_ms, 0.0, cx.reduce_motion()))),
+                        false => this.hovered_plat.take().filter(|(p, _)| *p != i),
+                    };
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .when(!narrow, |d| d.w(px(vw.min(1440.0) * 0.42)))
+                        .ml(px(shift))
+                        .child(outlined_text(
+                            name,
+                            name_size,
+                            hovered.is_some(),
+                            self.tube,
+                            a,
+                            tint,
+                        )),
+                )
+                .child(
+                    div()
+                        .max_w(px(360.0))
+                        .font_family(FONT_SANS)
+                        .text_size(px(17.0))
+                        .line_height(px(17.0 * 1.45))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(colour_alpha(WHITE, alpha))
+                                .child(sub),
+                        )
+                        .child(div().text_color(colour_alpha(ASH, alpha)).child(text)),
+                )
+        });
+        self.plane(Sec::Platforms, vw, pad)
+            .child(self.heading(Sec::Platforms, &["Every platform"], vw, vy))
+            .child(self.lede(
+                Sec::Platforms,
+                "Five places to run the same app. Parallax only builds what upstream GPUI doesn't already have.",
+                vw,
             ))
             .child(
                 div()
-                    .mt(px(24.0))
-                    .max_w(px(680.0))
-                    .font_family(FONT_SANS)
-                    .text_size(px(lede_size))
-                    .line_height(px(lede_size * 1.28))
-                    .text_color(colour_alpha(ASH, alpha))
-                    .child("Six targets, one codebase, one CLI. Parallax fills only what upstream GPUI leaves out — and keeps every upstream renderer."),
-            )
-            .child(
-                div()
-                    .mt(px((vw * 0.05).clamp(40.0, 80.0)))
+                    .mt(px((vw * 0.06).clamp(48.0, 96.0)))
                     .flex()
                     .flex_col()
-                    .gap(px((vw * 0.030).clamp(24.0, 44.0)))
-                    .children(PLATFORMS.iter().enumerate().map(|(i, p)| {
-                        let hovered = self.hovered_plat == Some(i);
-                        let z_dir = if i % 2 == 1 { -1.0 } else { 1.0 };
-                        let parallax_x =
-                            ((self.vscroll.current - 900.0) * 0.025 * z_dir).clamp(-22.0, 22.0);
-                        div()
-                            .id(("plat-row", i))
-                            .flex()
-                            .when(narrow, |d| d.flex_col().gap(px(10.0)))
-                            .when(!narrow, |d| d.flex_row().items_center().gap(px(28.0)))
-                            .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
-                                if *is_hovered {
-                                    this.hovered_plat = Some(i);
-                                } else if this.hovered_plat == Some(i) {
-                                    this.hovered_plat = None;
-                                }
-                                cx.notify();
-                            }))
-                            .child(
-                                div()
-                                    .when(!narrow, |d| d.w(px(vw.min(1440.0) * 0.40)))
-                                    .pl(px(parallax_x.max(0.0)))
-                                    .child(outlined_text(
-                                        p.name,
-                                        plat_size,
-                                        hovered,
-                                        self.tube,
-                                        alpha,
-                                        tint,
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .w(px(130.0))
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(14.0))
-                                    .children(p.logos.iter().map(|&id| {
-                                        logo_element(
-                                            id,
-                                            34.0,
-                                            if hovered { self.tube } else { WHITE },
-                                            alpha,
-                                        )
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .max_w(px(460.0))
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(4.0))
-                                    .font_family(FONT_SANS)
-                                    .text_size(px(16.0))
-                                    .line_height(px(23.0))
-                                    .child(
-                                        div()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(colour_alpha(WHITE, alpha))
-                                            .child(p.sub),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_color(colour_alpha(ASH, alpha))
-                                            .child(p.text),
-                                    )
-                                    .child(
-                                        div()
-                                            .font_family(FONT_MONO)
-                                            .text_size(px(12.0))
-                                            .text_color(colour_alpha(
-                                                if hovered { self.tube } else { STEEL },
-                                                alpha,
-                                            ))
-                                            .child(p.cmd),
-                                    ),
-                            )
-                    })),
+                    .gap(px((vw * 0.034).clamp(28.0, 52.0)))
+                    .children(rows),
             )
             .into_any_element()
     }
 
-    fn render_architecture(
+    fn render_viewpoints(
         &self,
         vw: f32,
+        vh: f32,
         pad: f32,
-        narrow: bool,
         vy: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (alpha, tint) = self.section_alpha(1);
-        let h2_size = (vw * 0.080).clamp(34.0, 116.0);
-        let lede_size = (vw * 0.017).clamp(18.0, 24.0);
-        let top_pad = (vw * 0.11).clamp(80.0, 150.0);
-        let stack_h = (vw * 0.36).clamp(300.0, 460.0);
-
+        let narrow = vw < NARROW_WIDTH;
+        let (alpha, _) = self.section_level(Sec::Viewpoints, 2);
+        let hot = self.hot_layer.0;
+        let pick = |i: usize| {
+            move |this: &mut Self, reduced: bool| {
+                if this.hot_layer.0 != i {
+                    this.hot_layer = (i, TubeState::blink(this.now_ms, 0.0, reduced));
+                }
+            }
+        };
         let list =
             div()
                 .flex_1()
                 .flex()
                 .flex_col()
                 .gap(px(6.0))
-                .children(LAYERS.iter().enumerate().map(|(i, &(name, desc))| {
-                    let hot = i == self.hot_layer;
+                .children(LAYERS.iter().enumerate().map(|(i, &(name, text))| {
+                    let is_hot = i == hot;
+                    let fg = if is_hot { WHITE } else { STEEL };
+                    let (on_hover, on_click) = (pick(i), pick(i));
                     div()
                         .id(("layer", i))
                         .cursor_pointer()
                         .flex()
-                        .flex_row()
-                        .items_start()
                         .gap(px(14.0))
                         .py(px(14.0))
-                        .pl(px(if hot { 8.0 } else { 0.0 }))
-                        .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
-                            if *is_hovered && this.hot_layer != i {
-                                this.hot_layer = i;
+                        .pl(px(if is_hot { 8.0 } else { 0.0 }))
+                        .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                            if *on {
+                                on_hover(this, cx.reduce_motion());
                                 cx.notify();
                             }
                         }))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.hot_layer = i;
+                            on_click(this, cx.reduce_motion());
                             cx.notify();
                         }))
                         .child(div().pt(px(4.0)).child(sheared_bar_element(
                             12.0,
                             22.0,
-                            if hot { self.tube } else { STEEL },
+                            if is_hot { self.tube } else { fg },
                         )))
                         .child(
                             div()
@@ -973,169 +1206,165 @@ impl SiteView {
                                 .gap(px(6.0))
                                 .child(
                                     div()
+                                        .id(("layer-h3", i))
+                                        .role(Role::Heading)
+                                        .aria_level(3)
+                                        .aria_label(name)
                                         .font_family(FONT_SANS)
                                         .font_weight(FontWeight::EXTRA_BOLD)
-                                        .text_size(px(24.0))
-                                        .line_height(px(26.0))
-                                        .text_color(colour_alpha(
-                                            if hot { WHITE } else { STEEL },
-                                            alpha,
-                                        ))
+                                        .text_size(px(26.0))
+                                        .line_height(px(28.0))
+                                        .text_color(colour_alpha(fg, alpha))
                                         .child(name.to_uppercase()),
                                 )
                                 .child(
                                     div()
-                                        .max_w(px(460.0))
+                                        .max_w(px(440.0))
                                         .font_family(FONT_SANS)
-                                        .text_size(px(16.0))
-                                        .line_height(px(23.0))
-                                        .text_color(colour_alpha(
-                                            if hot { WHITE } else { STEEL },
-                                            alpha,
-                                        ))
-                                        .child(desc),
+                                        .text_size(px(17.0))
+                                        .line_height(px(24.0))
+                                        .text_color(colour_alpha(fg, alpha))
+                                        .child(text),
                                 ),
                         )
                 }));
-
-        let stack = div().flex_1().child(viewpoints_stack_canvas(
-            self.hot_layer,
-            self.ptr_soft[0],
-            self.ptr_soft[1],
-            self.tube,
-            alpha,
-            stack_h,
-        ));
-
-        div()
-            .w_full()
-            .max_w(px(1440.0))
-            .mx_auto()
-            .pt(px(top_pad))
-            .px(px(pad))
+        // The planes spread as the stack nears the middle of the screen.
+        let top = self.tops()[Sec::Viewpoints as usize];
+        let mid = top + self.heights[Sec::Viewpoints as usize].get() * 0.6;
+        let py = ((mid - self.vscroll.current - vh / 2.0) * -0.12).abs();
+        let gap = match narrow {
+            true => (150.0 - py * 1.4).max(40.0),
+            false => (250.0 - py * 2.6).max(60.0),
+        };
+        let stack =
+            div()
+                .id("stack")
+                .flex_1()
+                .w_full()
+                .aria_hidden(true)
+                .child(viewpoints_stack_canvas(
+                    StackView {
+                        hot,
+                        pointer: (self.ptr_soft[0], self.ptr_soft[1]),
+                        gap,
+                        tube: self.tube,
+                        alpha,
+                        hot_level: self.hot_layer.1.eval(self.now_ms).0,
+                    },
+                    LAYERS.map(|(n, _)| n),
+                    (vw * 0.38).clamp(300.0, 480.0),
+                ));
+        let row = div()
+            .mt(px((vw * 0.06).clamp(48.0, 96.0)))
             .flex()
-            .flex_col()
-            .child(echo_heading(
-                "sec-arch-h2",
-                &["One scene,", "many viewpoints"],
-                h2_size,
-                (self.ptr_soft[0], vy),
-                alpha,
-                tint,
-                2,
+            .gap(px(48.0));
+        let row = match narrow {
+            true => row.flex_col().child(stack).child(list),
+            false => row.items_center().child(list).child(stack),
+        };
+        self.plane(Sec::Viewpoints, vw, pad)
+            .child(self.heading(Sec::Viewpoints, &["One scene,", "many viewpoints"], vw, vy))
+            .child(self.lede(
+                Sec::Viewpoints,
+                "That's the name. Your app is the scene, and each platform is another place to stand and look at it.",
+                vw,
             ))
-            .child(
-                div()
-                    .mt(px(24.0))
-                    .max_w(px(660.0))
-                    .font_family(FONT_SANS)
-                    .text_size(px(lede_size))
-                    .line_height(px(lede_size * 1.28))
-                    .text_color(colour_alpha(ASH, alpha))
-                    .child("Port before write. Parallax builds on upstream GPUI and ports battle-tested touch, IME, and scroll physics from Flutter."),
-            )
-            .child({
-                let row = div().mt(px((vw * 0.05).clamp(40.0, 80.0))).flex();
-                if narrow {
-                    row.flex_col().gap(px(32.0)).child(stack).child(list)
-                } else {
-                    row.flex_row()
-                        .items_center()
-                        .gap(px(48.0))
-                        .child(list)
-                        .child(stack)
-                }
-            })
+            .child(row)
             .into_any_element()
     }
 
-    fn render_code(
-        &self,
-        vw: f32,
-        pad: f32,
-        narrow: bool,
-        vy: f32,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let (alpha, tint) = self.section_alpha(2);
-        let h2_size = (vw * 0.080).clamp(34.0, 116.0);
-        let lede_size = (vw * 0.017).clamp(18.0, 24.0);
-        let top_pad = (vw * 0.11).clamp(80.0, 150.0);
-
-        let code_block = div()
+    fn render_code(&self, vw: f32, pad: f32, vy: f32, cx: &mut Context<Self>) -> AnyElement {
+        let narrow = vw < NARROW_WIDTH;
+        let (alpha, _) = self.section_level(Sec::Code, 2);
+        let now = self.now_ms;
+        let code = div()
+            .id("code-sample")
+            .role(Role::Code)
+            .aria_label("A Parallax app in Rust")
             .flex_1()
             .min_w_0()
             .overflow_hidden()
-            .p(px(20.0))
-            .border_2()
-            .border_color(colour_alpha(GRAPHITE, alpha))
-            .bg(colour_alpha(BLACK, alpha))
             .font_family(FONT_MONO)
-            .text_size(px(13.0))
-            .line_height(px(22.0))
+            .text_size(px(if narrow { 12.0 } else { 14.0 }))
+            .line_height(px(if narrow { 20.0 } else { 24.0 }))
             .text_color(colour_alpha(ASH, alpha))
-            .children(REAL_CODE_SAMPLE.lines().map(|line| {
+            .children(CODE.lines().map(|l| {
                 div()
-                    .overflow_hidden()
-                    .child(if line.is_empty() { " " } else { line })
+                    .whitespace_nowrap()
+                    .child(if l.is_empty() { " " } else { l })
             }));
 
-        let tabs = div().flex().flex_row().flex_wrap().gap(px(24.0)).children(
-            TARGET_TABS.iter().enumerate().map(|(i, t)| {
-                let selected = i == self.target_idx;
+        // The underline slides; its two echoes arrive 55 and 110 ms late.
+        let bar = |echo: usize, hex: u32| {
+            let p = EASE_MOVE.transform(
+                ((now - self.dev_switch_ms - echo as f32 * 55.0) / SLIDE_MS).clamp(0.0, 1.0),
+            );
+            let from = self.dev_move.from_tab as f32;
+            let x = (from + (self.dev as f32 - from) * p) * (TAB_W + TAB_GAP);
+            div()
+                .absolute()
+                .bottom_0()
+                .left(px(x))
+                .w(px(TAB_W))
+                .h(px(2.0))
+                .bg(colour_alpha(hex, alpha))
+        };
+        let tabs = div()
+            .id("dev-tabs")
+            .relative()
+            .role(Role::TabList)
+            .aria_label("Devices")
+            .flex()
+            .gap(px(TAB_GAP))
+            .children(DEVICES.iter().enumerate().map(|(i, &(tab, ..))| {
+                let on = i == self.dev;
                 div()
-                    .id(("target-tab", i))
+                    .id(("dev-tab", i))
                     .role(Role::Tab)
+                    .aria_label(tab)
+                    .aria_selected(on)
                     .cursor_pointer()
+                    .w(px(TAB_W))
                     .min_h(px(44.0))
                     .flex()
-                    .flex_col()
-                    .justify_center()
-                    .border_b_2()
-                    .border_color(colour_alpha(if selected { WHITE } else { BLACK }, alpha))
+                    .items_center()
                     .font_family(FONT_SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(15.0))
-                    .text_color(colour_alpha(if selected { WHITE } else { STEEL }, alpha))
+                    .text_color(colour_alpha(if on { WHITE } else { STEEL }, alpha))
                     .hover(|s| s.text_color(colour(self.tube)))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.target_auto = false;
-                        this.switch_target(i);
+                        this.dev_auto = false;
+                        this.switch_dev(i, cx.reduce_motion());
                         cx.notify();
                     }))
-                    .child(t.tab)
-            }),
-        );
+                    .child(tab)
+            }))
+            .child(bar(2, GRAPHITE))
+            .child(bar(1, STEEL))
+            .child(bar(0, WHITE));
 
-        let max_dev_w = if narrow {
-            (vw - pad * 2.0 - 24.0).max(200.0)
-        } else {
-            420.0
+        let max_w = match narrow {
+            true => (vw - pad * 2.0 - 18.0).max(200.0),
+            false => 420.0,
         };
-        let w0 = self.dev_w[0].min(max_dev_w);
-        let h0 = self.dev_h[0];
-        let w1 = self.dev_w[1].min(max_dev_w);
-        let h1 = self.dev_h[1];
-        let w2 = self.dev_w[2].min(max_dev_w);
-        let h2 = self.dev_h[2];
-
-        let chrome = match self.target_idx {
-            0 | 1 => div()
+        let frame = |echo: usize, hex: u32| {
+            let (w, h) = self.dev_size(echo, now);
+            let off = [0.0, 8.0, 16.0][echo];
+            div()
                 .absolute()
-                .top(px(12.0))
-                .left(px(w0 * 0.5 - 20.0))
-                .w(px(40.0))
-                .h(px(2.0))
-                .bg(colour_alpha(WHITE, alpha))
-                .into_any_element(),
-            2 => div()
-                .absolute()
-                .left(px(-16.0))
-                .right(px(-16.0))
-                .bottom(px(-14.0))
-                .h(px(2.0))
-                .bg(colour_alpha(WHITE, alpha))
-                .into_any_element(),
+                .left(px(off))
+                .top(px(off))
+                .w(px(w.min(max_w)))
+                .h(px(h))
+                .border_2()
+                .border_color(colour_alpha(hex, alpha))
+        };
+        let w0 = self.dev_size(0, now).0.min(max_w);
+        let line = || div().absolute().h(px(2.0)).bg(colour_alpha(WHITE, alpha));
+        let chrome = match self.dev {
+            0 => line().top(px(12.0)).left(px(w0 * 0.5 - 20.0)).w(px(40.0)),
+            1 => line().left(px(-28.0)).right(px(-28.0)).bottom(px(-14.0)),
             _ => div()
                 .absolute()
                 .top_0()
@@ -1143,603 +1372,800 @@ impl SiteView {
                 .right_0()
                 .h(px(28.0))
                 .border_b_2()
-                .border_color(colour_alpha(WHITE, alpha))
-                .into_any_element(),
+                .border_color(colour_alpha(WHITE, alpha)),
         };
-
-        let active_target = &TARGET_TABS[self.target_idx];
-        let dev_frame = div()
+        let device = div()
+            .id("device")
             .relative()
             .w_full()
-            .h(px(312.0))
+            .h(px(320.0))
+            .aria_hidden(true)
+            .child(frame(2, GRAPHITE))
+            .child(frame(1, STEEL))
             .child(
-                div()
-                    .absolute()
-                    .left(px(16.0))
-                    .top(px(16.0))
-                    .w(px(w2))
-                    .h(px(h2))
-                    .border_2()
-                    .border_color(colour_alpha(GRAPHITE, alpha)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(px(8.0))
-                    .top(px(8.0))
-                    .w(px(w1))
-                    .h(px(h1))
-                    .border_2()
-                    .border_color(colour_alpha(STEEL, alpha)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .w(px(w0))
-                    .h(px(h0))
-                    .border_2()
-                    .border_color(colour_alpha(WHITE, alpha))
+                frame(0, WHITE)
                     .bg(colour_alpha(BLACK, alpha))
                     .flex()
-                    .flex_col()
                     .items_center()
                     .justify_center()
-                    .gap(px(10.0))
-                    .child(chrome)
-                    .child(
-                        div()
-                            .font_family(FONT_SANS)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.0))
-                            .text_color(colour_alpha(WHITE, alpha))
-                            .child("Count: 0"),
-                    )
-                    .child(
-                        div()
-                            .px(px(12.0))
-                            .py(px(6.0))
-                            .border_2()
-                            .border_color(colour_alpha(self.tube, alpha))
-                            .font_family(FONT_SANS)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(12.0))
-                            .text_color(colour_alpha(WHITE, alpha))
-                            .child("Add one"),
-                    ),
-            );
-
-        let after_el = self.target_afterimage.and_then(|ai| {
-            let p = (self.now_ms - ai.start_ms) / ai.dur_ms;
-            if (0.0..1.0).contains(&p) {
-                Some(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .font_family(FONT_SANS)
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_size(px(13.0))
-                        .text_color(colour_alpha(STEEL, (1.0 - p) * 0.5))
-                        .child(ai.old_text),
-                )
-            } else {
-                None
-            }
-        });
-
-        let target_col = div()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .flex()
-            .flex_col()
-            .gap(px(20.0))
-            .child(tabs)
-            .child(dev_frame)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .relative()
-                            .font_family(FONT_SANS)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(13.0))
-                            .text_color(colour_alpha(STEEL, alpha))
-                            .children(after_el)
-                            .child(active_target.runs),
-                    )
-                    .child(
-                        div()
-                            .font_family(FONT_MONO)
-                            .text_size(px(13.0))
-                            .text_color(colour_alpha(self.tube, alpha))
-                            .child(format!("$ {}", active_target.cmd)),
-                    )
-                    .child(
-                        div()
-                            .max_w(px(420.0))
-                            .font_family(FONT_SANS)
-                            .text_size(px(14.0))
-                            .line_height(px(20.0))
-                            .text_color(colour_alpha(ASH, alpha))
-                            .child(active_target.detail),
-                    ),
-            );
-
-        div()
-            .w_full()
-            .max_w(px(1440.0))
-            .mx_auto()
-            .pt(px(top_pad))
-            .px(px(pad))
-            .flex()
-            .flex_col()
-            .child(echo_heading(
-                "sec-code-h2",
-                &["Write it once"],
-                h2_size,
-                (self.ptr_soft[0], vy),
-                alpha,
-                tint,
-                2,
-            ))
-            .child(
-                div()
-                    .mt(px(24.0))
-                    .max_w(px(660.0))
-                    .font_family(FONT_SANS)
-                    .text_size(px(lede_size))
-                    .line_height(px(lede_size * 1.28))
-                    .text_color(colour_alpha(ASH, alpha))
-                    .child("One facade crate (`parallax = \"0.4\"`) re-exports GPUI, widgets, motion, and every platform entry point. Platform feel is applied automatically before your code runs."),
-            )
-            .child(
-                div()
-                    .mt(px((vw * 0.05).clamp(40.0, 80.0)))
-                    .flex()
-                    .when(narrow, |d| d.flex_col().gap(px(32.0)))
-                    .when(!narrow, |d| d.flex_row().items_start().gap(px(44.0)))
-                    .child(code_block)
-                    .child(target_col),
-            )
-            .into_any_element()
-    }
-
-    fn render_capabilities(
-        &self,
-        vw: f32,
-        pad: f32,
-        narrow: bool,
-        vy: f32,
-        reduced_motion: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let (alpha, tint) = self.section_alpha(3);
-        let h2_size = (vw * 0.080).clamp(34.0, 116.0);
-        let lede_size = (vw * 0.017).clamp(18.0, 24.0);
-        let top_pad = (vw * 0.11).clamp(80.0, 150.0);
-        let cap = &CAPABILITIES[self.active_cap];
-
-        let selector = div().flex().flex_row().flex_wrap().gap(px(12.0)).children(
-            CAPABILITIES.iter().enumerate().map(|(i, c)| {
-                let active = i == self.active_cap;
-                div()
-                    .id(("cap-tab", i))
-                    .role(Role::Tab)
-                    .cursor_pointer()
-                    .min_h(px(44.0))
-                    .px(px(18.0))
-                    .border_2()
-                    .border_color(colour_alpha(
-                        if active { self.tube } else { GRAPHITE },
-                        alpha,
-                    ))
-                    .bg(colour_alpha(if active { WHITE } else { BLACK }, alpha))
-                    .text_color(colour_alpha(if active { BLACK } else { WHITE }, alpha))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
                     .font_family(FONT_SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(15.0))
-                    .hover(|s| s.border_color(colour(self.tube)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.active_cap = i;
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .font_family(FONT_MONO)
-                            .text_size(px(12.0))
-                            .text_color(colour_alpha(if active { BLACK } else { STEEL }, alpha))
-                            .child(c.num),
-                    )
-                    .child(c.title)
-            }),
-        );
-
-        let detail_card = div()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .p(px(28.0))
-            .border_2()
-            .border_color(colour_alpha(WHITE, alpha))
-            .bg(colour_alpha(BLACK, alpha))
-            .flex()
-            .flex_col()
-            .gap(px(18.0))
-            .child(
-                div()
-                    .font_family(FONT_MONO)
-                    .text_size(px(13.0))
-                    .text_color(colour_alpha(self.tube, alpha))
-                    .child(cap.crate_name),
-            )
-            .child(
-                div()
-                    .id("cap-title-h3")
-                    .role(Role::Heading)
-                    .aria_level(3)
-                    .font_family(FONT_SANS)
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .text_size(px(if narrow { 26.0 } else { 32.0 }))
-                    .line_height(px(if narrow { 28.0 } else { 34.0 }))
                     .text_color(colour_alpha(WHITE, alpha))
-                    .child(cap.title.to_uppercase()),
-            )
+                    .child(chrome)
+                    .child("Hello, World!"),
+            );
+        let after = self.runs_after.map(|a| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .text_color(colour_alpha(
+                    STEEL,
+                    afterimage_level(now - a.start_ms, AFTERIMAGE_MS),
+                ))
+                .child(a.text)
+        });
+        let runs = div()
+            .relative()
+            .font_family(FONT_SANS)
+            .font_weight(FontWeight::MEDIUM)
+            .text_size(px(13.0))
+            .children(after)
             .child(
                 div()
-                    .font_family(FONT_SANS)
-                    .text_size(px(16.0))
-                    .line_height(px(24.0))
-                    .text_color(colour_alpha(ASH, alpha))
-                    .child(cap.summary),
-            )
-            .child(div().pt(px(8.0)).flex().flex_col().gap(px(10.0)).children(
-                cap.bullets.iter().map(|&b| {
-                    div()
-                        .min_w_0()
-                        .flex()
-                        .flex_row()
-                        .items_start()
-                        .gap(px(12.0))
-                        .child(
-                            div()
-                                .pt(px(4.0))
-                                .child(sheared_bar_element(8.0, 14.0, self.tube)),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .font_family(if self.active_cap == 0 {
-                                    FONT_MONO
-                                } else {
-                                    FONT_SANS
-                                })
-                                .text_size(px(if self.active_cap == 0 { 13.0 } else { 15.0 }))
-                                .line_height(px(21.0))
-                                .text_color(colour_alpha(WHITE, alpha))
-                                .child(b),
-                        )
-                }),
-            ));
-
-        // Interactive live 3D depth preview (built in GPUI canvas + custom depth slider)
-        let p_depth = self.preview_depth;
-        let view_entity = cx.entity().clone();
-        let slider_w = if narrow {
-            (vw - pad * 2.0).clamp(180.0, 280.0)
-        } else {
-            280.0
-        };
-        let live_stage = div()
+                    .relative()
+                    .text_color(colour_alpha(STEEL, alpha * self.runs_blink.eval(now).0))
+                    .child(DEVICES[self.dev].1),
+            );
+        let devs = div()
             .flex_1()
             .min_w_0()
-            .overflow_hidden()
             .flex()
             .flex_col()
-            .gap(px(14.0))
-            .child(
-                div()
-                    .id("cap-3d-stage")
-                    .w_full()
-                    .h(px(320.0))
-                    .border_2()
-                    .border_color(colour_alpha(GRAPHITE, alpha))
-                    .cursor_crosshair()
-                    .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, window, _| {
-                        let vp = window.viewport_size();
-                        let x = ((f32::from(e.position.x) / f32::from(vp.width).max(1.0)) * 2.0
-                            - 1.0)
-                            .clamp(-1.0, 1.0);
-                        let y = ((f32::from(e.position.y) / f32::from(vp.height).max(1.0)) * 2.0
-                            - 1.0)
-                            .clamp(-1.0, 1.0);
-                        this.preview_ptr = [x, y];
-                    }))
-                    .child(
-                        canvas(
-                            |_, _, _| (),
-                            move |stage_b, _, window, cx| {
-                                let w = f32::from(stage_b.size.width);
-                                let h = f32::from(stage_b.size.height);
-                                let layout = HeroLayout {
-                                    cx: w * 0.44,
-                                    cy: h * 0.50,
-                                    size: (h * 0.68).min(w * 0.48),
-                                    top: 0.0,
-                                    bottom: 0.0,
-                                };
-                                let labels = view_entity.read(cx).preview_hero.paint(
-                                    window,
-                                    stage_b,
-                                    layout,
-                                    0.0,
-                                    p_depth,
-                                    reduced_motion,
-                                );
-                                paint_z_labels(window, cx, &labels);
-                            },
-                        )
-                        .size_full(),
-                    ),
-            )
-            .child(
+            .gap(px(28.0))
+            .child(tabs)
+            .child(device)
+            .child(runs);
+        let row = div()
+            .mt(px((vw * 0.06).clamp(48.0, 96.0)))
+            .flex()
+            .gap(px(48.0));
+        let row = match narrow {
+            true => row.flex_col().child(code).child(devs),
+            false => row.items_start().child(code).child(devs),
+        };
+        self.plane(Sec::Code, vw, pad)
+            .child(self.heading(Sec::Code, &["Write it once"], vw, vy))
+            .child(self.lede(
+                Sec::Code,
+                "This is plain GPUI through one crate. Nothing in the view names a platform.",
+                vw,
+            ))
+            .child(row)
+            .into_any_element()
+    }
+
+    fn render_features(&self, vw: f32, pad: f32, vy: f32) -> AnyElement {
+        let narrow = vw < NARROW_WIDTH;
+        let (alpha, _) = self.section_level(Sec::Features, 2);
+        let blocks = FEATURES
+            .iter()
+            .enumerate()
+            .map(|(i, &(label, title, text))| {
                 div()
                     .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .font_family(FONT_MONO)
-                    .text_size(px(12.0))
-                    .text_color(colour_alpha(STEEL, alpha))
-                    .child("LIVE GPUI CANVAS · MOVE POINTER TO ORBIT")
-                    .child(format!("Z-GAP {}px", self.preview_depth.round() as i32)),
-            )
-            .child(
-                div()
-                    .id("cap-depth-slider")
-                    .role(Role::Slider)
-                    .aria_label("Depth between copies")
-                    .relative()
-                    .w(px(slider_w))
-                    .h(px(36.0))
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                            this.slider_dragging = true;
-                            let vp_w = f32::from(window.viewport_size().width);
-                            let base_x = if vp_w < NARROW_WIDTH {
-                                pad
-                            } else {
-                                vp_w * 0.52
-                            };
-                            let rel =
-                                ((f32::from(e.position.x) - base_x) / slider_w).clamp(0.0, 1.0);
-                            this.preview_depth = ((rel * 320.0) / 4.0).round() * 4.0;
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, window, cx| {
-                        if this.slider_dragging {
-                            let vp_w = f32::from(window.viewport_size().width);
-                            let base_x = if vp_w < NARROW_WIDTH {
-                                pad
-                            } else {
-                                vp_w * 0.52
-                            };
-                            let rel =
-                                ((f32::from(e.position.x) - base_x) / slider_w).clamp(0.0, 1.0);
-                            this.preview_depth = ((rel * 320.0) / 4.0).round() * 4.0;
-                            cx.notify();
-                        }
-                    }))
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.slider_dragging = false;
-                            cx.notify();
-                        }),
-                    )
+                    .gap(px(18.0))
+                    .w(parallax::gpui::relative(if narrow { 1.0 } else { 0.46 }))
+                    .child(div().pt(px(24.0)).child(sheared_bar_element(
+                        12.0,
+                        22.0,
+                        if i < 3 { self.tube } else { STEEL },
+                    )))
                     .child(
                         div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .top(px(17.0))
-                            .h(px(2.0))
-                            .bg(colour_alpha(WHITE, alpha)),
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .font_family(FONT_SANS)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(13.0))
+                                    .text_color(colour_alpha(STEEL, alpha))
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .id(("feature-h3", i))
+                                    .role(Role::Heading)
+                                    .aria_level(3)
+                                    .aria_label(title)
+                                    .font_family(FONT_SANS)
+                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                    .text_size(px(30.0))
+                                    .line_height(px(30.0))
+                                    .text_color(colour_alpha(WHITE, alpha))
+                                    .child(title.to_uppercase()),
+                            )
+                            .child(
+                                div()
+                                    .max_w(px(520.0))
+                                    .font_family(FONT_SANS)
+                                    .text_size(px(17.0))
+                                    .line_height(px(24.0))
+                                    .text_color(colour_alpha(ASH, alpha))
+                                    .child(text),
+                            ),
                     )
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(8.0))
-                            .left(px(self.slider_knob[2] * (slider_w - 18.0)))
-                            .w(px(18.0))
-                            .h(px(18.0))
-                            .bg(colour_alpha(GRAPHITE, alpha)),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(8.0))
-                            .left(px(self.slider_knob[1] * (slider_w - 18.0)))
-                            .w(px(18.0))
-                            .h(px(18.0))
-                            .bg(colour_alpha(STEEL, alpha)),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(8.0))
-                            .left(px(self.slider_knob[0] * (slider_w - 18.0)))
-                            .w(px(18.0))
-                            .h(px(18.0))
-                            .bg(colour_alpha(WHITE, alpha)),
-                    ),
-            );
-
-        div()
-            .w_full()
-            .max_w(px(1440.0))
-            .mx_auto()
-            .overflow_hidden()
-            .pt(px(top_pad))
-            .px(px(pad))
-            .flex()
-            .flex_col()
-            .child(echo_heading(
-                "sec-caps-h2",
-                &["What's in", "the box"],
-                h2_size,
-                (self.ptr_soft[0], vy),
-                alpha,
-                tint,
-                2,
+            });
+        self.plane(Sec::Features, vw, pad)
+            .child(self.heading(Sec::Features, &["What's in", "the box"], vw, vy))
+            .child(self.lede(
+                Sec::Features,
+                "The 0.6 line brings five looks over one set of widgets, glass and HDR.",
+                vw,
             ))
             .child(
                 div()
-                    .mt(px(24.0))
-                    .max_w(px(680.0))
-                    .font_family(FONT_SANS)
-                    .text_size(px(lede_size))
-                    .line_height(px(lede_size * 1.28))
-                    .text_color(colour_alpha(ASH, alpha))
-                    .child("Everything needed to ship a real cross-platform GPUI app — from mobile builds and native OS dialogs to accessibility and motion. Even this page is compiled with Parallax."),
-            )
-            .child(div().mt(px(36.0)).child(selector))
-            .child(
-                div()
-                    .w_full()
-                    .mt(px(28.0))
+                    .mt(px((vw * 0.06).clamp(48.0, 96.0)))
                     .flex()
-                    .when(narrow, |d| d.flex_col().gap(px(28.0)))
-                    .when(!narrow, |d| d.flex_row().items_start().gap(px(36.0)))
-                    .child(detail_card)
-                    .child(live_stage),
+                    .flex_wrap()
+                    .justify_between()
+                    .gap_y(px(56.0))
+                    .children(blocks),
+            )
+            .child(
+                div().mt(px(64.0)).flex().child(
+                    px_btn(
+                        "presets-link",
+                        "Meet the presets →",
+                        (true, narrow, true),
+                        self.tube,
+                        alpha,
+                    )
+                    .on_click(|_, _, cx| cx.open_url(PRESETS_PAGE)),
+                ),
             )
             .into_any_element()
     }
 
-    fn render_start(
+    fn quirk(
+        &self,
+        (title, text): (&'static str, &'static str),
+        narrow: bool,
+        controls: Div,
+        demo: AnyElement,
+        alpha: f32,
+    ) -> Div {
+        let copy = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(22.0))
+            .child(
+                div()
+                    .id(SharedId::from(title))
+                    .role(Role::Heading)
+                    .aria_level(3)
+                    .aria_label(title)
+                    .font_family(FONT_SANS)
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_size(px(if narrow { 34.0 } else { 56.0 }))
+                    .line_height(px(if narrow { 34.0 } else { 54.0 }))
+                    .text_color(colour_alpha(WHITE, alpha))
+                    .child(title.to_uppercase()),
+            )
+            .child(
+                div()
+                    .max_w(px(460.0))
+                    .font_family(FONT_SANS)
+                    .text_size(px(17.0))
+                    .line_height(px(24.0))
+                    .text_color(colour_alpha(ASH, alpha))
+                    .child(text),
+            )
+            .child(controls);
+        let row = div()
+            .mt(px(if narrow { 64.0 } else { 120.0 }))
+            .flex()
+            .gap(px(48.0));
+        match narrow {
+            true => row.flex_col().child(copy).child(demo),
+            false => row
+                .items_center()
+                .child(copy)
+                .child(div().flex_1().child(demo)),
+        }
+    }
+
+    fn render_motion(
         &self,
         vw: f32,
         pad: f32,
-        narrow: bool,
         vy: f32,
+        reduced: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (alpha, tint) = self.section_alpha(4);
-        let h2_size = (vw * 0.080).clamp(34.0, 116.0);
-        let lede_size = (vw * 0.017).clamp(18.0, 24.0);
-        let top_pad = (vw * 0.11).clamp(80.0, 150.0);
-
-        let code_box = |title: &'static str, body: &'static str| {
-            div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .p(px(20.0))
-                .border_2()
-                .border_color(colour_alpha(GRAPHITE, alpha))
-                .bg(colour_alpha(BLACK, alpha))
-                .flex()
-                .flex_col()
-                .gap(px(12.0))
-                .child(
-                    div()
-                        .font_family(FONT_MONO)
-                        .text_size(px(12.0))
-                        .text_color(colour_alpha(self.tube, alpha))
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .font_family(FONT_MONO)
-                        .text_size(px(13.0))
-                        .line_height(px(22.0))
-                        .text_color(colour_alpha(ASH, alpha))
-                        .children(body.lines().map(|l| {
-                            div()
-                                .overflow_hidden()
-                                .child(if l.is_empty() { " " } else { l })
-                        })),
-                )
+        let narrow = vw < NARROW_WIDTH;
+        let (alpha, _) = self.section_level(Sec::Motion, 2);
+        let now = self.now_ms;
+        let tube = self.tube;
+        let small = |id: &'static str, label: &'static str| {
+            px_btn(id, label, (false, true, false), tube, alpha)
         };
+        let demo_h = (vw * 0.30).clamp(200.0, 400.0);
 
-        div()
-            .w_full()
-            .max_w(px(1440.0))
-            .mx_auto()
-            .pt(px(top_pad))
-            .px(px(pad))
+        // Flicker: the wordmark, one tube per letter.
+        let letters: [(f32, u32); 8] = std::array::from_fn(|i| {
+            let (a, tint) = self.flicker.letters[i].eval(now);
+            (a * alpha, if tint { tube } else { WHITE })
+        });
+        let word_bands = self
+            .flicker
+            .tear
+            .as_ref()
+            .map(|t| t.bands_at(now))
+            .unwrap_or_default();
+        let word = canvas(
+            |_, _, _| (),
+            move |b, _, window, _| {
+                let w = f32::from(b.size.width) * 0.88;
+                let h = w / 6.88;
+                let wb = bounds(
+                    point(
+                        b.origin.x + (b.size.width - px(w)) / 2.0,
+                        b.origin.y + (b.size.height - px(h)) / 2.0,
+                    ),
+                    size(px(w), px(h)),
+                );
+                paint_wordmark(window, wb, (0.0, 0.0), letters);
+                for band in &word_bands {
+                    let y = f32::from(wb.origin.y) + band.top * h;
+                    let clip = bounds(
+                        point(b.origin.x, px(y)),
+                        size(b.size.width, px(band.height * h)),
+                    );
+                    let hex = if band.tube { tube } else { WHITE };
+                    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+                        paint_wordmark(window, wb, (band.dx, 0.0), letters.map(|(a, _)| (a, hex)));
+                    });
+                }
+            },
+        )
+        .w_full()
+        .h(px(demo_h))
+        .into_any_element();
+        let flicker_controls = div()
             .flex()
             .flex_col()
-            .child(echo_heading(
-                "sec-start-h2",
-                &["Ship it", "everywhere"],
-                h2_size,
-                (self.ptr_soft[0], vy),
+            .items_start()
+            .gap(px(18.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(12.0))
+                    .child(
+                        small("q-strike", "Strike").on_click(cx.listener(|this, _, _, cx| {
+                            this.strike_word(cx.reduce_motion());
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        small("q-twitch", "Twitch").on_click(cx.listener(|this, _, _, cx| {
+                            let reduced = cx.reduce_motion();
+                            for _ in 0..2 {
+                                let i = (this.idle_rng.next_f32() * 8.0) as usize % 8;
+                                let seed = this.seed("t");
+                                this.flicker.letters[i] =
+                                    TubeState::twitch(&seed, this.now_ms, reduced);
+                            }
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        small("q-cut", "Cut").on_click(cx.listener(|this, _, _, cx| {
+                            let (now, reduced) = (this.now_ms, cx.reduce_motion());
+                            this.flicker.letters =
+                                std::array::from_fn(|_| TubeState::cut(now, reduced));
+                            cx.notify();
+                        })),
+                    )
+                    .child(small("q-restrike", "Restrike").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let (now, reduced) = (this.now_ms, cx.reduce_motion());
+                            this.flicker.letters =
+                                std::array::from_fn(|_| TubeState::restrike(now, reduced));
+                            if !reduced {
+                                let seed = this.seed("r");
+                                this.flicker.tear = Some(Tear::new(seed, now, 2));
+                            }
+                            cx.notify();
+                        },
+                    ))),
+            )
+            .child(self.switch(alpha, cx));
+
+        // Parallax: the locked mark, the pointer as the camera, the depth between its copies on a slider.
+        let view = cx.entity().clone();
+        let depth = self.depth.value;
+        let stage_box = self.demo_stage.clone();
+        let parallax_demo = div()
+            .id("q-stage")
+            .relative()
+            .w_full()
+            .h(px((vw * 0.34).clamp(260.0, 460.0)))
+            .cursor_crosshair()
+            .aria_hidden(true)
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                let [l, t, w, h] = this.demo_stage.get();
+                if w > 0.0 && h > 0.0 {
+                    this.demo_ptr = [
+                        ((f32::from(e.position.x) - l) / w * 2.0 - 1.0).clamp(-1.0, 1.0),
+                        ((f32::from(e.position.y) - t) / h * 2.0 - 1.0).clamp(-1.0, 1.0),
+                    ];
+                    cx.notify();
+                }
+            }))
+            .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                if !*on {
+                    this.demo_ptr = [0.0, 0.0];
+                    cx.notify();
+                }
+            }))
+            .child(
+                canvas(
+                    move |b, _, _| stage_box.set(box_of(b)),
+                    move |b, _, window, cx| {
+                        let w = f32::from(b.size.width);
+                        let h = f32::from(b.size.height);
+                        let layout = HeroLayout {
+                            cx: w * 0.36,
+                            cy: h * 0.48,
+                            size: (h * 0.74).min(w * 0.44),
+                            top: 0.0,
+                            bottom: 0.0,
+                        };
+                        let labels = view
+                            .read(cx)
+                            .demo_hero
+                            .paint(window, b, layout, 0.0, depth, reduced);
+                        paint_z_labels(window, cx, &labels);
+                    },
+                )
+                .size_full(),
+            );
+
+        // Ghosting: a bar that flies with echoes, a word that leaves an afterimage, a stage that tears.
+        let ghost = &self.ghost;
+        let (flight, echoes, side, after) =
+            (ghost.flight, ghost.echoes, ghost.side, ghost.afterimage);
+        let word_now = GHOST_WORDS[ghost.word % GHOST_WORDS.len()];
+        let ghost_bands = ghost
+            .tear
+            .as_ref()
+            .map(|t| t.bands_at(now))
+            .unwrap_or_default();
+        let ghost_stage = canvas(
+            |_, _, _| (),
+            move |b, _, window, cx| {
+                let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+                let (ox, oy) = (f32::from(b.origin.x), f32::from(b.origin.y));
+                let (bw, bh) = (72.0, 150.0);
+                let left = w * 0.06;
+                let room = (w - bw - left * 2.0).max(0.0);
+                let at = |lag: f32| match flight {
+                    Some((from, to, start)) => flight_at(now - start - lag, from * room, to * room),
+                    None => (side as f32 * room, 0.0),
+                };
+                let font = (w * 0.09).clamp(30.0, 60.0);
+                let bar_at = |x: f32, y: f32, dx: f32| {
+                    bounds(
+                        point(px(ox + left + x + dx), px(oy + h / 2.0 - bh / 2.0 + y)),
+                        size(px(bw), px(bh)),
+                    )
+                };
+                let word_at = |text: &str, dx: f32| {
+                    point(
+                        px(ox + w * 0.94 - font * text.len() as f32 * 0.66 + dx),
+                        px(oy + h * 0.92 - font),
+                    )
+                };
+                let paint = |window: &mut Window,
+                             cx: &mut parallax::gpui::App,
+                             dx: f32,
+                             hex: Option<u32>| {
+                    let (x0, y0) = at(0.0);
+                    for i in (1..=echoes).rev() {
+                        let (x, y) = at(i as f32 * ECHO_LAG_MS);
+                        if (x - x0).abs() + (y - y0).abs() < 0.5 {
+                            continue;
+                        }
+                        let grey = parallax::gpui::hsla(0.0, 0.0, echo_brightness(i), 1.0);
+                        paint_sheared_bar(window, bar_at(x, y, dx), hex.map_or(grey, colour));
+                    }
+                    let fg = hex.unwrap_or(WHITE);
+                    paint_sheared_bar(window, bar_at(x0, y0, dx), colour(fg));
+                    if let Some(a) = after {
+                        let level = afterimage_level(now - a.start_ms, 700.0);
+                        if level > 0.0 {
+                            let text = a.text.to_uppercase();
+                            let at2 = word_at(&text, dx);
+                            paint_label(
+                                window,
+                                cx,
+                                at2,
+                                text.into(),
+                                (font, FontWeight::EXTRA_BOLD),
+                                fg,
+                                level,
+                            );
+                        }
+                    }
+                    let text = word_now.to_uppercase();
+                    let at1 = word_at(&text, dx);
+                    paint_label(
+                        window,
+                        cx,
+                        at1,
+                        text.into(),
+                        (font, FontWeight::EXTRA_BOLD),
+                        fg,
+                        alpha,
+                    );
+                };
+                paint(window, cx, 0.0, None);
+                for band in &ghost_bands {
+                    let clip = bounds(
+                        point(b.origin.x, px(oy + band.top * h)),
+                        size(b.size.width, px(band.height * h)),
+                    );
+                    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+                        window.paint_quad(fill(clip, colour(BLACK)));
+                        paint(
+                            window,
+                            cx,
+                            band.dx,
+                            Some(if band.tube { tube } else { WHITE }),
+                        );
+                    });
+                }
+            },
+        )
+        .w_full()
+        .h(px(demo_h))
+        .into_any_element();
+        let ghost_controls = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(18.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(12.0))
+                    .child(
+                        small("q-echo", "Echo").on_click(cx.listener(|this, _, _, cx| {
+                            let (from, to) = match this.ghost.side {
+                                0 => (0.0, 1.0),
+                                _ => (1.0, 0.0),
+                            };
+                            this.ghost.side ^= 1;
+                            this.ghost.flight = Some((from, to, this.now_ms));
+                            cx.notify();
+                        })),
+                    )
+                    .child(small("q-after", "Afterimage").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if !cx.reduce_motion() {
+                                this.ghost.afterimage = Some(Afterimage {
+                                    text: GHOST_WORDS[this.ghost.word % GHOST_WORDS.len()],
+                                    start_ms: this.now_ms,
+                                });
+                            }
+                            this.ghost.word += 1;
+                            cx.notify();
+                        },
+                    )))
+                    .child(
+                        small("q-slice", "Slice").on_click(cx.listener(|this, _, _, cx| {
+                            if !cx.reduce_motion() {
+                                let seed = this.seed("g");
+                                this.ghost.tear = Some(Tear::new(seed, this.now_ms, 3));
+                            }
+                            cx.notify();
+                        })),
+                    ),
+            )
+            .child(self.echo_menu(alpha, cx));
+
+        self.plane(Sec::Motion, vw, pad)
+            .child(self.heading(Sec::Motion, &["Three quirks"], vw, vy))
+            .child(self.lede(
+                Sec::Motion,
+                "Everything on this page moves with the same three habits. Try each one.",
+                vw,
+            ))
+            .child(self.quirk(
+                ("Flicker", "Nothing fades in. A tube strikes: off, a blink, a dim warm-up, then on. It strikes in colour and locks to its own value."),
+                narrow,
+                flicker_controls,
+                word,
                 alpha,
-                tint,
-                2,
+            ))
+            .child(self.quirk(
+                ("Parallax", "The pointer and the scroll are the camera. Near things move more than far things, and far things are darker. Move over the mark."),
+                narrow,
+                self.depth_slider(alpha, cx),
+                parallax_demo.into_any_element(),
+                alpha,
+            ))
+            .child(self.quirk(
+                ("Ghosting", "Movement leaves evidence. Moving things drag darker copies that catch up late, replaced content lingers as phosphor, and impacts tear a few bands sideways."),
+                narrow,
+                ghost_controls,
+                ghost_stage,
+                alpha,
+            ))
+            .into_any_element()
+    }
+
+    /// "Strike in colour": a square switch whose knob slides with two echoes behind it.
+    fn switch(&self, alpha: f32, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.flicker.colour;
+        let knob = |echo: usize, hex: u32| {
+            let p = EASE_MOVE.transform(
+                ((self.now_ms - self.flicker.toggled_ms - echo as f32 * 55.0) / 200.0)
+                    .clamp(0.0, 1.0),
+            );
+            let p = if on { p } else { 1.0 - p };
+            div()
+                .absolute()
+                .left(px(3.0 + 26.0 * p))
+                .top(px(3.0))
+                .size(px(20.0))
+                .bg(colour_alpha(hex, alpha))
+        };
+        div()
+            .id("q-colour")
+            .role(Role::Switch)
+            .aria_label("Strike in colour")
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .cursor_pointer()
+            .min_h(px(44.0))
+            .flex()
+            .items_center()
+            .gap(px(14.0))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.flicker.colour = !this.flicker.colour;
+                this.flicker.toggled_ms = this.now_ms;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .relative()
+                    .w(px(56.0))
+                    .h(px(30.0))
+                    .border_2()
+                    .border_color(colour_alpha(WHITE, alpha))
+                    .child(knob(2, GRAPHITE))
+                    .child(knob(1, if on { STEEL } else { GRAPHITE }))
+                    .child(knob(0, if on { WHITE } else { STEEL })),
+            )
+            .child(
+                div()
+                    .font_family(FONT_SANS)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(15.0))
+                    .text_color(colour_alpha(WHITE, alpha))
+                    .child("Strike in colour"),
+            )
+            .into_any_element()
+    }
+
+    /// "Depth between copies": a square knob with two echoes; arrows step it by 4 (Shift: 40).
+    fn depth_slider(&self, alpha: f32, cx: &mut Context<Self>) -> Div {
+        let track = self.depth.track.clone();
+        let knob = |echo: usize, hex: u32| {
+            div()
+                .absolute()
+                .top(px(12.0))
+                .left(parallax::gpui::relative(self.depth_knob(echo)))
+                .ml(px(-10.0))
+                .size(px(20.0))
+                .bg(colour_alpha(hex, alpha))
+        };
+        div()
+            .w(px(320.0))
+            .max_w_full()
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .font_family(FONT_SANS)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(px(13.0))
+                    .text_color(colour_alpha(STEEL, alpha))
+                    .child("Depth between copies")
+                    .child(format!("{}", self.depth.value as i32)),
+            )
+            .child(
+                div()
+                    .id("q-depth")
+                    .role(Role::Slider)
+                    .aria_label("Depth between copies")
+                    .aria_numeric_value(f64::from(self.depth.value))
+                    .aria_min_numeric_value(0.0)
+                    .aria_max_numeric_value(320.0)
+                    .aria_numeric_value_step(4.0)
+                    .track_focus(&self.depth.focus)
+                    .relative()
+                    .h(px(44.0))
+                    .mx(px(10.0))
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                            window.focus(&this.depth.focus, cx);
+                            this.depth.dragging = true;
+                            this.drag_depth(f32::from(e.position.x));
+                            cx.notify();
+                        }),
+                    )
+                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                        let step = if e.keystroke.modifiers.shift {
+                            40.0
+                        } else {
+                            4.0
+                        };
+                        let d = match e.keystroke.key.as_str() {
+                            "right" | "up" => step,
+                            "left" | "down" => -step,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        this.set_depth(this.depth.value + d);
+                        cx.notify();
+                    }))
+                    .child(measure_box(track))
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(-10.0))
+                            .right(px(-10.0))
+                            .top(px(21.0))
+                            .h(px(2.0))
+                            .bg(colour_alpha(WHITE, alpha)),
+                    )
+                    .child(knob(2, GRAPHITE))
+                    .child(knob(1, STEEL))
+                    .child(knob(0, WHITE)),
+            )
+    }
+
+    /// "Echoes: 2": a dropdown of 2, 4 or 6.
+    fn echo_menu(&self, alpha: f32, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.ghost.menu_open;
+        let tube = self.tube;
+        div()
+            .relative()
+            .child(
+                div()
+                    .id("q-echoes")
+                    .role(Role::ComboBox)
+                    .aria_label(format!("Echoes: {}", self.ghost.echoes))
+                    .aria_expanded(open)
+                    .cursor_pointer()
+                    .min_h(px(44.0))
+                    .px(px(16.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .border_2()
+                    .border_color(colour_alpha(WHITE, alpha))
+                    .font_family(FONT_SANS)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(15.0))
+                    .text_color(colour_alpha(WHITE, alpha))
+                    .hover(move |s| s.text_color(colour(tube)).border_color(colour(tube)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.ghost.menu_open = !this.ghost.menu_open;
+                        cx.notify();
+                    }))
+                    .child(format!("Echoes: {}", self.ghost.echoes))
+                    .child(if open { "▴" } else { "▾" }),
+            )
+            .when(open, |d| {
+                d.child(
+                    div()
+                        .id("q-echoes-menu")
+                        .role(Role::Menu)
+                        .absolute()
+                        .top(px(52.0))
+                        .left_0()
+                        .min_w(px(140.0))
+                        .border_2()
+                        .border_color(colour(WHITE))
+                        .bg(colour(BLACK))
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                            this.ghost.menu_open = false;
+                            cx.notify();
+                        }))
+                        .children(ECHO_CHOICES.iter().map(|&n| {
+                            let on = n == self.ghost.echoes;
+                            div()
+                                .id(("echo-opt", n))
+                                .role(Role::MenuItemRadio)
+                                .aria_label(format!("{n} echoes"))
+                                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                                .cursor_pointer()
+                                .min_h(px(44.0))
+                                .px(px(18.0))
+                                .flex()
+                                .items_center()
+                                .font_family(FONT_SANS)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_size(px(15.0))
+                                .bg(colour(if on { WHITE } else { BLACK }))
+                                .text_color(colour(if on { BLACK } else { WHITE }))
+                                .hover(|s| s.bg(colour(WHITE)).text_color(colour(BLACK)))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.ghost.echoes = n;
+                                    this.ghost.menu_open = false;
+                                    cx.notify();
+                                }))
+                                .child(format!("{n}"))
+                        })),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn render_start(&self, vw: f32, pad: f32, vy: f32, cx: &mut Context<Self>) -> AnyElement {
+        let narrow = vw < NARROW_WIDTH;
+        let (alpha, _) = self.section_level(Sec::Start, 2);
+        self.plane(Sec::Start, vw, pad)
+            .child(self.heading(Sec::Start, &["Ship it", "everywhere"], vw, vy))
+            .child(self.lede(
+                Sec::Start,
+                "Parallax is open source under Apache 2.0. It adds to GPUI as crates and keeps upstream's renderers.",
+                vw,
             ))
             .child(
                 div()
-                    .mt(px(24.0))
-                    .max_w(px(660.0))
-                    .font_family(FONT_SANS)
-                    .text_size(px(lede_size))
-                    .line_height(px(lede_size * 1.28))
+                    .id("install")
+                    .role(Role::Code)
+                    .aria_label("cargo install cargo-parallax, then cargo parallax run android")
+                    .mt(px(36.0))
+                    .font_family(FONT_MONO)
+                    .text_size(px(if narrow { 13.0 } else { 15.0 }))
+                    .line_height(px(26.0))
                     .text_color(colour_alpha(ASH, alpha))
-                    .child("Open source under Apache 2.0. Add `parallax = \"0.4\"` from crates.io and run on every target with `cargo parallax`."),
+                    .child(div().child("cargo install cargo-parallax"))
+                    .child(div().child("cargo parallax run android")),
             )
             .child(
                 div()
                     .mt(px(36.0))
                     .flex()
-                    .when(narrow, |d| d.flex_col().gap(px(20.0)))
-                    .when(!narrow, |d| d.flex_row().gap(px(24.0)))
-                    .child(code_box("CARGO.TOML + PARALLAX.TOML", QUICKSTART_TOML))
-                    .child(code_box("TERMINAL", QUICKSTART_SH)),
-            )
-            .child(
-                div()
-                    .mt(px(32.0))
-                    .flex()
                     .flex_wrap()
-                    .gap(px(14.0))
+                    .gap(px(16.0))
                     .child(
-                        px_btn("cta-guide", "Getting started →", true, narrow, self.tube, alpha)
+                        px_btn("start-star", "Star on GitHub", (true, narrow, true), self.tube, alpha)
+                            .on_click(|_, _, cx| cx.open_url(GITHUB_URL)),
+                    )
+                    .child(
+                        px_btn("start-docs", "Read the docs", (false, narrow, true), self.tube, alpha)
                             .on_click(|_, _, cx| cx.open_url(GETTING_STARTED_URL)),
                     )
                     .child(
-                        px_btn("cta-crates", "crates.io", false, narrow, self.tube, alpha)
-                            .on_click(|_, _, cx| cx.open_url(CRATES_URL)),
-                    )
-                    .child(
-                        px_btn("cta-roadmap", "Roadmap", false, narrow, self.tube, alpha)
-                            .on_click(|_, _, cx| cx.open_url(ROADMAP_URL)),
-                    )
-                    .child(
-                        px_btn("cta-top", "Back to top", false, narrow, self.tube, alpha)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let vp = window.viewport_size();
-                                this.scroll_to_section(
-                                    "top",
-                                    f32::from(vp.width),
-                                    f32::from(vp.height),
-                                    cx.reduce_motion(),
-                                );
+                        px_btn("start-top", "Back to top", (false, narrow, true), self.tube, alpha)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.scroll_to(Sec::Hero, cx.reduce_motion());
                                 cx.notify();
                             })),
                     ),
@@ -1747,314 +2173,102 @@ impl SiteView {
             .into_any_element()
     }
 
-    fn render_footer(
-        &self,
-        vw: f32,
-        pad: f32,
-        narrow: bool,
-        vy: f32,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let (alpha, tint) = self.section_alpha(5);
-        let top_pad = (vw * 0.11).clamp(80.0, 150.0);
+    fn render_footer(&self, vw: f32, pad: f32, vy: f32) -> AnyElement {
+        let (alpha, tint) = self.section_level(Sec::Foot, 0);
+        let (body, _) = self.section_level(Sec::Foot, 2);
+        let alpha = alpha * self.idle_level(Twitchable::FootWord);
         let word_w = (vw.min(1440.0) - pad * 2.0).max(240.0);
-        let word_h = word_w / 6.88;
+        let cq = vw * 0.011;
         let mx = self.ptr_soft[0];
-        let cqw = vw * 0.011;
-        let g1_off = (cqw - mx * 8.0, cqw + vy);
-        let g2_off = (cqw * 2.0 - mx * 16.0, cqw * 2.0 + vy * 2.0);
-        let front_hex = tint.unwrap_or(WHITE);
-
-        let foot_word = canvas(
+        let g1 = (cq - mx * 8.0, cq + vy);
+        let g2 = (cq * 2.0 - mx * 16.0, cq * 2.0 + vy * 2.0);
+        let front = tint.unwrap_or(WHITE);
+        let word = canvas(
             |_, _, _| (),
             move |b, _, window, _| {
-                if alpha <= 0.001 {
-                    return;
-                }
-                paint_wordmark(window, b, g2_off, [(alpha, GRAPHITE); 8]);
-                paint_wordmark(window, b, g1_off, [(alpha, STEEL); 8]);
-                paint_wordmark(window, b, (0.0, 0.0), [(alpha, front_hex); 8]);
+                paint_wordmark(window, b, g2, [(alpha, GRAPHITE); 8]);
+                paint_wordmark(window, b, g1, [(alpha, STEEL); 8]);
+                paint_wordmark(window, b, (0.0, 0.0), [(alpha, front); 8]);
             },
         )
         .w_full()
-        .h(px(word_h));
-
+        .h(px(word_w / 6.88));
         let tube = self.tube;
-        let ext_link = move |id: &'static str, label: &'static str, url: &'static str| {
+        let link = |id: (&'static str, usize), label: &'static str, url: &'static str| {
             div()
                 .id(id)
                 .role(Role::Link)
+                .aria_label(label)
                 .cursor_pointer()
-                .py(px(3.0))
-                .font_family(FONT_SANS)
-                .text_size(px(14.0))
-                .text_color(colour_alpha(ASH, alpha))
+                .min_h(px(44.0))
+                .flex()
+                .items_center()
+                .text_color(colour_alpha(WHITE, body))
                 .hover(move |s| s.text_color(colour(tube)))
                 .on_click(move |_, _, cx| cx.open_url(url))
                 .child(label)
         };
-
-        let anchor_link = |id: &'static str,
-                           label: &'static str,
-                           section: &'static str,
-                           cx: &mut Context<Self>| {
-            div()
-                .id(id)
-                .role(Role::Link)
-                .cursor_pointer()
-                .py(px(3.0))
-                .font_family(FONT_SANS)
-                .text_size(px(14.0))
-                .text_color(colour_alpha(ASH, alpha))
-                .hover(move |s| s.text_color(colour(tube)))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    let vp = window.viewport_size();
-                    this.scroll_to_section(
-                        section,
-                        f32::from(vp.width),
-                        f32::from(vp.height),
-                        cx.reduce_motion(),
-                    );
-                    cx.notify();
-                }))
-                .child(label)
-        };
-
-        let col_heading = |title: &'static str| {
-            div()
-                .pb(px(10.0))
-                .font_family(FONT_MONO)
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_size(px(12.0))
-                .text_color(colour_alpha(WHITE, alpha))
-                .child(title)
-        };
-
-        let col_project = div()
-            .flex_1()
-            .min_w(px(140.0))
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(col_heading("PROJECT"))
-            .child(anchor_link("fl-top", "Overview", "top", cx))
-            .child(anchor_link("fl-plats", "Platforms", "platforms", cx))
-            .child(anchor_link("fl-arch", "Architecture", "architecture", cx))
-            .child(anchor_link("fl-caps", "Capabilities", "capabilities", cx))
-            .child(ext_link("fl-road", "Roadmap", ROADMAP_URL))
-            .child(ext_link("fl-chg", "Changelog", CHANGELOG_URL));
-
-        let col_docs = div()
-            .flex_1()
-            .min_w(px(140.0))
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(col_heading("DOCUMENTATION"))
-            .child(ext_link("fl-gs", "Getting Started", GETTING_STARTED_URL))
-            .child(ext_link("fl-new", "New App Guide", NEW_APP_URL))
-            .child(ext_link("fl-touch", "Touch & Mouse", TOUCH_DOCS_URL))
-            .child(ext_link("fl-feel", "Platform Feel", PLATFORM_FEEL_URL))
-            .child(ext_link("fl-nv", "Native Views", NATIVE_VIEWS_URL))
-            .child(ext_link("fl-plug", "Plugins", PLUGINS_URL));
-
-        let col_crates = div()
-            .flex_1()
-            .min_w(px(140.0))
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(col_heading("CRATES & TOOLS"))
-            .child(ext_link("fl-c-px", "parallax", CRATES_URL))
-            .child(ext_link("fl-c-cli", "cargo-parallax", CRATES_CLI_URL))
-            .child(ext_link("fl-c-wid", "parallax-widgets", CRATES_WIDGETS_URL))
-            .child(ext_link("fl-c-mot", "parallax-motion", CRATES_MOTION_URL))
-            .child(ext_link(
-                "fl-c-nui",
-                "parallax-native-ui",
-                CRATES_NATIVE_UI_URL,
-            ))
-            .child(ext_link("fl-api", "API Stability", API_STABILITY_URL));
-
-        let col_legal = div()
-            .flex_1()
-            .min_w(px(140.0))
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(col_heading("LEGAL & COMMUNITY"))
-            .child(ext_link("fl-lic", "Apache-2.0 License", LICENSE_URL))
-            .child(ext_link("fl-not", "Third-Party NOTICE", NOTICE_URL))
-            .child(ext_link("fl-cred", "Credits & Ports", CREDITS_URL))
-            .child(ext_link("fl-iss", "GitHub Issues", ISSUES_URL))
-            .child(ext_link("fl-disc", "Discussions", DISCUSSIONS_URL))
-            .child(ext_link("fl-spon", "Sponsor Parallax", SPONSORS_URL));
-
-        let sponsor_bar = div()
-            .mt(px(36.0 + cqw * 2.0))
-            .pb(px(28.0))
-            .border_b_2()
-            .border_color(colour_alpha(GRAPHITE, alpha))
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap(px(16.0))
+        self.plane(Sec::Foot, vw, pad)
             .child(
                 div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        div()
-                            .id("foot-sponsor-btn")
-                            .role(Role::Link)
-                            .cursor_pointer()
-                            .min_h(px(44.0))
-                            .px(px(20.0))
-                            .border_2()
-                            .border_color(colour_alpha(self.tube, alpha))
-                            .bg(colour_alpha(self.tube, alpha))
-                            .text_color(colour_alpha(BLACK, alpha))
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(8.0))
-                            .font_family(FONT_SANS)
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_size(px(14.0))
-                            .hover(|s| s.bg(colour(WHITE)).border_color(colour(WHITE)))
-                            .on_click(|_, _, cx| cx.open_url(SPONSORS_URL))
-                            .child(heart_icon(15.0, BLACK, alpha))
-                            .child("SPONSOR ON GITHUB"),
-                    )
-                    .child(
-                        div()
-                            .id("foot-star-btn")
-                            .role(Role::Link)
-                            .cursor_pointer()
-                            .min_h(px(44.0))
-                            .px(px(18.0))
-                            .border_2()
-                            .border_color(colour_alpha(WHITE, alpha))
-                            .bg(colour_alpha(BLACK, alpha))
-                            .text_color(colour_alpha(WHITE, alpha))
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(8.0))
-                            .font_family(FONT_SANS)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.0))
-                            .hover(|s| {
-                                s.border_color(colour(self.tube))
-                                    .text_color(colour(self.tube))
-                            })
-                            .on_click(|_, _, cx| cx.open_url(GITHUB_URL))
-                            .child(star_icon(15.0, WHITE, alpha))
-                            .child("Star on GitHub"),
-                    )
-                    .child(
-                        px_btn(
-                            "foot-docs-btn",
-                            "Read the Docs",
-                            false,
-                            true,
-                            self.tube,
-                            alpha,
-                        )
-                        .on_click(|_, _, cx| cx.open_url(DOCS_URL)),
-                    ),
+                    .id("foot-word")
+                    .role(Role::Image)
+                    .aria_label("Parallax")
+                    .child(word),
             )
             .child(
                 div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(
-                        div()
-                            .px(px(10.0))
-                            .py(px(6.0))
-                            .border_2()
-                            .border_color(colour_alpha(GRAPHITE, alpha))
-                            .font_family(FONT_MONO)
-                            .text_size(px(12.0))
-                            .text_color(colour_alpha(ASH, alpha))
-                            .child("APACHE-2.0"),
-                    )
-                    .child(
-                        div()
-                            .px(px(10.0))
-                            .py(px(6.0))
-                            .border_2()
-                            .border_color(colour_alpha(GRAPHITE, alpha))
-                            .font_family(FONT_MONO)
-                            .text_size(px(12.0))
-                            .text_color(colour_alpha(STEEL, alpha))
-                            .child("v0.4.1 · BUILT WITH PARALLAX"),
-                    ),
-            );
-
-        let columns = div()
-            .mt(px(32.0))
-            .pb(px(32.0))
-            .border_b_2()
-            .border_color(colour_alpha(CARBON, alpha))
-            .flex()
-            .flex_wrap()
-            .gap(px(if narrow { 28.0 } else { 40.0 }))
-            .child(col_project)
-            .child(col_docs)
-            .child(col_crates)
-            .child(col_legal);
-
-        div()
-            .w_full()
-            .max_w(px(1440.0))
-            .mx_auto()
-            .overflow_hidden()
-            .pt(px(top_pad))
-            .pb(px(64.0))
-            .px(px(pad))
-            .flex()
-            .flex_col()
-            .child(foot_word)
-            .child(sponsor_bar)
-            .child(columns)
-            .child(
-                div()
-                    .mt(px(24.0))
+                    .mt(px(36.0 + cq * 2.0))
                     .flex()
                     .flex_wrap()
                     .justify_between()
                     .gap(px(12.0))
-                    .font_family(FONT_MONO)
-                    .text_size(px(12.0))
-                    .text_color(colour_alpha(STEEL, alpha))
-                    .child("© 2026 Syed Ali (xuckless) · Apache-2.0 · Ported code under BSD-3-Clause / MIT / OFL-1.1 (see NOTICE)")
-                    .child("github.com/xuckless/parallax"),
+                    .font_family(FONT_SANS)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(15.0))
+                    .child(
+                        div()
+                            .id("foot-nav")
+                            .role(Role::Navigation)
+                            .aria_label("Footer")
+                            .flex()
+                            .flex_wrap()
+                            .gap_x(px(28.0))
+                            .children(
+                                FOOT_LINKS
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, &(label, url))| link(("foot", i), label, url)),
+                            ),
+                    )
+                    .child(link(
+                        ("foot-gh", 0),
+                        "github.com/xuckless/parallax",
+                        GITHUB_URL,
+                    )),
             )
             .child(
                 div()
-                    .mt(px(18.0))
-                    .max_w(px(960.0))
+                    .mt(px(28.0))
+                    .max_w(px(900.0))
                     .font_family(FONT_SANS)
                     .text_size(px(12.0))
                     .line_height(px(18.0))
-                    .text_color(colour_alpha(STEEL, alpha))
-                    .child("Apple, the Apple logo, iPhone, iPad and macOS are trademarks of Apple Inc. Android is a trademark of Google LLC. Windows is a trademark of the Microsoft group of companies. Linux is the registered trademark of Linus Torvalds, and Tux was drawn by Larry Ewing. WebAssembly, GPUI and all other names and logos belong to their owners. They appear here only to name the platforms Parallax targets. Parallax is an independent open-source project, not affiliated with, sponsored by or endorsed by Zed Industries, Google, Apple or Microsoft."),
+                    .text_color(colour_alpha(STEEL, body))
+                    .child(FINE_PRINT),
             )
             .into_any_element()
     }
 
     fn render_nav(&self, pad: f32, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
-        let (a_brand, t_brand) = self.nav_tubes[0].eval(self.now_ms);
-        let brand_hex = if t_brand { self.tube } else { WHITE };
-
+        let level = |i: usize| {
+            let (a, tint) = self.nav_tubes[i].eval(self.now_ms);
+            (
+                a * self.idle_level(Twitchable::Nav(i)),
+                if tint { self.tube } else { WHITE },
+            )
+        };
+        let (a_brand, brand_hex) = level(0);
         let brand = div()
             .id("nav-brand")
             .role(Role::Link)
@@ -2062,117 +2276,103 @@ impl SiteView {
             .cursor_pointer()
             .min_h(px(44.0))
             .flex()
-            .flex_row()
             .items_center()
             .gap(px(14.0))
-            .on_click(cx.listener(|this, _, window, cx| {
-                let vp = window.viewport_size();
-                this.scroll_to_section(
-                    "top",
-                    f32::from(vp.width),
-                    f32::from(vp.height),
-                    cx.reduce_motion(),
-                );
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.scroll_to(Sec::Hero, cx.reduce_motion());
                 cx.notify();
             }))
             .child(mark_element(
                 30.0,
                 a_brand,
-                if t_brand { Some(self.tube) } else { None },
+                (brand_hex != WHITE).then_some(brand_hex),
             ))
-            .child(wordmark_element(17.0, brand_hex, a_brand));
-
-        let desktop_nav = div()
+            .child(crate::brand::wordmark_element(17.0, brand_hex, a_brand));
+        let tube = self.tube;
+        let link = |i: usize, label: &'static str| {
+            let (a, hex) = level(i + 1);
+            div()
+                .id(("nav", i))
+                .role(Role::Link)
+                .aria_label(label)
+                .cursor_pointer()
+                .min_h(px(44.0))
+                .flex()
+                .items_center()
+                .font_family(FONT_SANS)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(15.0))
+                .text_color(colour_alpha(hex, a))
+                .hover(move |s| s.text_color(colour(tube)))
+                .child(label)
+        };
+        let label_of = |sec: Sec| SECTIONS[sec as usize].1;
+        let desktop = div()
+            .id("nav-main")
+            .role(Role::Navigation)
+            .aria_label("Main")
             .flex()
-            .flex_row()
             .items_center()
-            .gap(px(32.0))
-            .children(NAV_ITEMS.iter().enumerate().map(|(i, &(id, label))| {
-                let (a, tint) = self.nav_tubes[i + 1].eval(self.now_ms);
-                let hex = if tint { self.tube } else { WHITE };
-                div()
-                    .id(("nav-link", i))
-                    .role(Role::Link)
-                    .cursor_pointer()
-                    .min_h(px(44.0))
-                    .flex()
-                    .items_center()
-                    .font_family(FONT_SANS)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(15.0))
-                    .text_color(colour_alpha(hex, a))
-                    .hover(|s| s.text_color(colour(self.tube)))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        let vp = window.viewport_size();
-                        this.scroll_to_section(
-                            id,
-                            f32::from(vp.width),
-                            f32::from(vp.height),
-                            cx.reduce_motion(),
-                        );
-                        cx.notify();
-                    }))
-                    .child(label)
+            .gap(px(40.0))
+            .children(NAV_LINKS.iter().enumerate().map(|(i, &sec)| {
+                link(i, label_of(sec)).on_click(cx.listener(move |this, _, _, cx| {
+                    this.scroll_to(sec, cx.reduce_motion());
+                    cx.notify();
+                }))
             }))
-            .child({
-                let (a, tint) = self.nav_tubes[6].eval(self.now_ms);
-                let hex = if tint { self.tube } else { WHITE };
-                div()
-                    .id("nav-gh")
-                    .role(Role::Link)
-                    .cursor_pointer()
-                    .min_h(px(44.0))
-                    .flex()
-                    .items_center()
-                    .font_family(FONT_SANS)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(15.0))
-                    .text_color(colour_alpha(hex, a))
-                    .hover(|s| s.text_color(colour(self.tube)))
-                    .on_click(|_, _, cx| cx.open_url(GITHUB_URL))
-                    .child("GitHub")
-            });
-
-        let mobile_nav = div()
+            .child(link(NAV_LINKS.len(), "Docs").on_click(|_, _, cx| cx.open_url(DOCS_PAGE)))
+            .child(
+                link(NAV_LINKS.len() + 1, "GitHub").on_click(|_, _, cx| cx.open_url(GITHUB_URL)),
+            );
+        let mobile = div()
             .relative()
             .child(
                 div()
-                    .id("nav-menu-btn")
+                    .id("nav-menu")
+                    .role(Role::Button)
+                    .aria_label("Menu")
+                    .aria_expanded(self.menu_open)
                     .cursor_pointer()
                     .min_h(px(44.0))
                     .px(px(16.0))
                     .border_2()
                     .border_color(colour(WHITE))
-                    .bg(colour(BLACK))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(10.0))
                     .font_family(FONT_SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(15.0))
                     .text_color(colour(WHITE))
+                    .hover(move |s| s.text_color(colour(tube)).border_color(colour(tube)))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.nav_menu_open = !this.nav_menu_open;
+                        this.menu_open = !this.menu_open;
                         cx.notify();
                     }))
                     .child("Menu")
-                    .child(if self.nav_menu_open { "▲" } else { "▼" }),
+                    .child(if self.menu_open { "▴" } else { "▾" }),
             )
-            .when(self.nav_menu_open, |d| {
+            .when(self.menu_open, |d| {
                 d.child(
                     div()
+                        .id("nav-menu-list")
+                        .role(Role::Menu)
                         .absolute()
                         .right_0()
                         .top(px(52.0))
-                        .min_w(px(180.0))
+                        .min_w(px(200.0))
                         .bg(colour(BLACK))
                         .border_2()
                         .border_color(colour(WHITE))
-                        .flex()
-                        .flex_col()
-                        .children(NAV_ITEMS.iter().enumerate().map(|(i, &(id, label))| {
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                            this.menu_open = false;
+                            cx.notify();
+                        }))
+                        .children(NAV_LINKS.iter().enumerate().map(|(i, &sec)| {
                             div()
-                                .id(("mob-nav", i))
+                                .id(("menu", i))
+                                .role(Role::MenuItem)
+                                .aria_label(label_of(sec))
                                 .cursor_pointer()
                                 .min_h(px(44.0))
                                 .px(px(18.0))
@@ -2183,22 +2383,33 @@ impl SiteView {
                                 .text_size(px(15.0))
                                 .text_color(colour(WHITE))
                                 .hover(|s| s.bg(colour(WHITE)).text_color(colour(BLACK)))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.nav_menu_open = false;
-                                    let vp = window.viewport_size();
-                                    this.scroll_to_section(
-                                        id,
-                                        f32::from(vp.width),
-                                        f32::from(vp.height),
-                                        cx.reduce_motion(),
-                                    );
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.menu_open = false;
+                                    this.scroll_to(sec, cx.reduce_motion());
                                     cx.notify();
                                 }))
-                                .child(label)
-                        })),
+                                .child(label_of(sec))
+                        }))
+                        .child(
+                            div()
+                                .id("menu-docs")
+                                .role(Role::MenuItem)
+                                .aria_label("Docs")
+                                .cursor_pointer()
+                                .min_h(px(44.0))
+                                .px(px(18.0))
+                                .flex()
+                                .items_center()
+                                .font_family(FONT_SANS)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_size(px(15.0))
+                                .text_color(colour(WHITE))
+                                .hover(|s| s.bg(colour(WHITE)).text_color(colour(BLACK)))
+                                .on_click(|_, _, cx| cx.open_url(DOCS_PAGE))
+                                .child("Docs"),
+                        ),
                 )
             });
-
         div()
             .absolute()
             .top_0()
@@ -2210,17 +2421,52 @@ impl SiteView {
             .border_b_2()
             .border_color(colour(WHITE))
             .flex()
-            .flex_row()
             .items_center()
             .justify_between()
             .child(brand)
-            .child(if narrow {
-                mobile_nav.into_any_element()
-            } else {
-                desktop_nav.into_any_element()
+            .child(match narrow {
+                true => mobile.into_any_element(),
+                false => desktop.into_any_element(),
             })
             .into_any_element()
     }
+}
+
+type SharedId = parallax::gpui::SharedString;
+
+/// The line that points AI agents at SKILL.md: always lit, in the tube colour, a link.
+pub fn skill_line(tube: u32) -> impl IntoElement {
+    div()
+        .id("skill-line")
+        .role(Role::Link)
+        .aria_label(SKILL_LINE)
+        .cursor_pointer()
+        .min_h(px(32.0))
+        .flex()
+        .items_center()
+        .font_family(FONT_MONO)
+        .text_size(px(13.0))
+        .text_color(colour(tube))
+        .hover(|s| s.text_color(colour(WHITE)))
+        .on_click(|_, _, cx| cx.open_url(SKILL_PAGE))
+        .child(SKILL_LINE)
+}
+
+/// A box in window coordinates.
+fn box_of(b: Bounds<Pixels>) -> [f32; 4] {
+    [
+        f32::from(b.origin.x),
+        f32::from(b.origin.y),
+        f32::from(b.size.width),
+        f32::from(b.size.height),
+    ]
+}
+
+/// An invisible layer over its parent that records the parent's box as it lays out.
+fn measure_box(cell: Measured) -> impl IntoElement {
+    canvas(move |b, _, _| cell.set(box_of(b)), |_, _, _, _| {})
+        .absolute()
+        .inset_0()
 }
 
 impl Render for SiteView {
@@ -2230,30 +2476,42 @@ impl Render for SiteView {
         let vh = f32::from(vp.height).max(480.0);
         let narrow = vw < NARROW_WIDTH;
         let pad = (vw * 0.044).clamp(20.0, 64.0);
-        let reduced_motion = cx.reduce_motion();
-        let bands = SectionBands::compute(vw, vh, narrow);
+        let reduced = cx.reduce_motion();
+        let hero_h = vh.max(560.0);
+        self.heights[0].set(hero_h);
 
-        self.tick(vw, vh, bands, reduced_motion);
-        window.request_animation_frame();
+        self.tick(vw, vh, reduced);
+        let busy = self.busy(vh, reduced);
+        self.was_busy = busy;
+        match busy {
+            true => {
+                self.wake = None;
+                window.request_animation_frame();
+            }
+            false => {
+                if let Some(ms) = self.next_wake(vh, reduced) {
+                    self.schedule_wake(ms, cx);
+                }
+            }
+        }
 
-        let vy = (self.vscroll.velocity * 14.0).clamp(-26.0, 26.0);
+        let vy = match reduced {
+            true => 0.0,
+            false => (self.vscroll.velocity * 14.0).clamp(-26.0, 26.0),
+        };
         let rule_offset = -(self.vscroll.current * 0.15) % 24.0;
-
-        // Farthest parallax plane: 1px carbon ruled lines every 24px.
-        let ruled_bg = canvas(
+        // The farthest plane: 1px carbon rules every 24px, sliding at 0.15 of the scroll.
+        let ruled = canvas(
             |_, _, _| (),
             move |b, _, window, _| {
-                let w = f32::from(b.size.width);
-                let h = f32::from(b.size.height);
-                let ox = f32::from(b.origin.x);
-                let oy = f32::from(b.origin.y);
-                let line_col = colour(CARBON);
+                let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+                let (ox, oy) = (f32::from(b.origin.x), f32::from(b.origin.y));
                 let mut y = rule_offset;
                 while y < h {
                     if y >= 0.0 {
                         window.paint_quad(fill(
                             bounds(point(px(ox), px(oy + y)), size(px(w), px(1.0))),
-                            line_col,
+                            colour(CARBON),
                         ));
                     }
                     y += 24.0;
@@ -2261,44 +2519,47 @@ impl Render for SiteView {
             },
         )
         .absolute()
-        .inset_0()
-        .size_full();
+        .inset_0();
 
-        // Virtualized right-edge 2px progress rail showing scroll position.
-        let scroll_prog = self.vscroll.progress();
-        let rail_h = (vh - NAV_HEIGHT).max(1.0);
-        let thumb_h = (rail_h * (vh / bands.total_h.max(1.0))).clamp(32.0, rail_h);
-        let thumb_y = NAV_HEIGHT + scroll_prog * (rail_h - thumb_h);
-
-        let scroll_rail = div()
-            .absolute()
-            .top(px(thumb_y))
-            .right(px(2.0))
-            .w(px(3.0))
-            .h(px(thumb_h))
-            .bg(colour_alpha(
-                if self.vscroll.velocity.abs() > 0.05 {
-                    self.tube
-                } else {
-                    STEEL
-                },
-                0.85,
-            ));
-
-        // Virtual scroll viewport: wheel/touch/keyboard drive `self.vscroll`,
-        // which smoothly translates the content stack and culls far-off heavy canvases.
-        let virtual_content = div()
+        let heights = self.heights.clone();
+        let measured = move |i: usize, el: AnyElement| {
+            let cell = heights.clone();
+            div().relative().w_full().child(el).child(
+                canvas(
+                    move |b, window, _| {
+                        let h = f32::from(b.size.height);
+                        if (cell[i].get() - h).abs() > 0.5 {
+                            cell[i].set(h);
+                            window.request_animation_frame();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
+        };
+        let sections = [
+            self.render_hero(vw, hero_h, pad, reduced, cx),
+            self.render_platforms(vw, vh, pad, vy, cx),
+            self.render_viewpoints(vw, vh, pad, vy, cx),
+            self.render_code(vw, pad, vy, cx),
+            self.render_features(vw, pad, vy),
+            self.render_motion(vw, pad, vy, reduced, cx),
+            self.render_start(vw, pad, vy, cx),
+            self.render_footer(vw, pad, vy),
+        ];
+        let content = div()
             .w_full()
             .mt(self.vscroll.offset_px())
             .flex()
             .flex_col()
-            .child(self.render_hero((vw, vh), bands.hero_h, pad, narrow, reduced_motion, cx))
-            .child(self.render_platforms(vw, pad, narrow, vy, cx))
-            .child(self.render_architecture(vw, pad, narrow, vy, cx))
-            .child(self.render_code(vw, pad, narrow, vy, cx))
-            .child(self.render_capabilities(vw, pad, narrow, vy, reduced_motion, cx))
-            .child(self.render_start(vw, pad, narrow, vy, cx))
-            .child(self.render_footer(vw, pad, narrow, vy, cx));
+            .children(
+                sections
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, s)| measured(i, s)),
+            );
 
         div()
             .id("px-root")
@@ -2335,32 +2596,37 @@ impl Render for SiteView {
                     "pageup" => this.vscroll.scroll_by(-vh * 0.8, reduced),
                     "home" => this.vscroll.scroll_to(0.0, this.now_ms, 600.0, reduced),
                     "end" => {
-                        this.vscroll
-                            .scroll_to(this.vscroll.max_scroll, this.now_ms, 600.0, reduced)
+                        let end = this.vscroll.max_scroll;
+                        this.vscroll.scroll_to(end, this.now_ms, 600.0, reduced)
                     }
                     _ => return,
                 }
                 cx.notify();
             }))
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, window, _| {
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, window, cx| {
                 let vp = window.viewport_size();
-                this.ptr_raw[0] = ((f32::from(e.position.x) / f32::from(vp.width).max(1.0)) * 2.0
-                    - 1.0)
-                    .clamp(-1.0, 1.0);
-                this.ptr_raw[1] = ((f32::from(e.position.y) / f32::from(vp.height).max(1.0)) * 2.0
-                    - 1.0)
-                    .clamp(-1.0, 1.0);
+                this.ptr_raw = [
+                    ((f32::from(e.position.x) / f32::from(vp.width).max(1.0)) * 2.0 - 1.0)
+                        .clamp(-1.0, 1.0),
+                    ((f32::from(e.position.y) / f32::from(vp.height).max(1.0)) * 2.0 - 1.0)
+                        .clamp(-1.0, 1.0),
+                ];
+                if this.depth.dragging {
+                    this.drag_depth(f32::from(e.position.x));
+                }
+                if !cx.reduce_motion() || this.depth.dragging {
+                    cx.notify();
+                }
             }))
-            .child(ruled_bg)
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .overflow_hidden()
-                    .child(virtual_content),
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.depth.dragging = false;
+                    cx.notify();
+                }),
             )
-            .child(scroll_rail)
+            .child(ruled)
+            .child(div().absolute().inset_0().overflow_hidden().child(content))
             .child(self.render_nav(pad, narrow, cx))
     }
 }

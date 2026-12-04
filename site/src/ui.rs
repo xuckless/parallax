@@ -1,43 +1,36 @@
 //! Square, constructed Parallax UI building blocks:
 //! - `px_btn`: 2px border button that lifts (-4,-4) on hover with two depth shadows (tube + graphite).
-//! - `echo_heading`: Geist 800 uppercase display heading with 2 scroll/pointer-reactive echo copies.
-//! - `outlined_display`: Simulated outlined display text (white stroke effect over black fill).
-//! - `viewpoints_stack`: 3D isometric depth planes canvas (`Z-00`, `Z-160`, `Z-320`, `Z-480`).
+//! - `echo_heading`: Geist 800 uppercase display heading with two echo copies and its tear bands.
+//! - `outlined_text`: outlined display text (white stroke over a ground-coloured fill).
+//! - `viewpoints_stack_canvas`: the four depth planes of "One scene, many viewpoints".
 
 use parallax::gpui::{
-    AnyElement, BoxShadow, Div, ElementId, FontWeight, Role, SharedString, Stateful, canvas, div,
-    point, prelude::*, px,
+    AnyElement, App, BoxShadow, Div, ElementId, Font, FontFeatures, FontStyle, FontWeight, Role,
+    SharedString, Stateful, TextAlign, TextRun, Window, canvas, div, point, prelude::*, px,
 };
 
 use crate::brand::{paint_poly, paint_poly_stroke};
-use crate::tokens::{BLACK, FONT_SANS, GRAPHITE, STEEL, WHITE, colour, colour_alpha};
+use crate::fx::Band;
+use crate::tokens::{ASH, BLACK, FONT_SANS, GRAPHITE, STEEL, WHITE, colour, colour_alpha};
 
 /// Hover shadow for `.px-btn`: 4px tube + 8px graphite hard offset shadows.
-pub fn btn_hover_shadows(tube: u32) -> Vec<BoxShadow> {
-    vec![
-        BoxShadow {
-            color: colour(tube),
-            offset: point(px(4.0), px(4.0)),
+fn btn_hover_shadows(tube: u32) -> Vec<BoxShadow> {
+    [(tube, 4.0), (GRAPHITE, 8.0)]
+        .map(|(hex, d)| BoxShadow {
+            color: colour(hex),
+            offset: point(px(d), px(d)),
             blur_radius: px(0.0),
             spread_radius: px(0.0),
             inset: false,
-        },
-        BoxShadow {
-            color: colour(GRAPHITE),
-            offset: point(px(8.0), px(8.0)),
-            blur_radius: px(0.0),
-            spread_radius: px(0.0),
-            inset: false,
-        },
-    ]
+        })
+        .to_vec()
 }
 
-/// Square 2px-bordered Parallax button (`.px-btn`, `.px-solid`, `.px-small`).
+/// Square 2px-bordered Parallax button (`.px-btn`, `.px-solid`, `.px-small`). `link` gives it the link role.
 pub fn px_btn(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    solid: bool,
-    small: bool,
+    (solid, small, link): (bool, bool, bool),
     tube: u32,
     alpha: f32,
 ) -> Stateful<Div> {
@@ -50,16 +43,17 @@ pub fn px_btn(
     let (py_px, px_px, fs) = if small {
         (12.0, 18.0, 15.0)
     } else {
-        (20.0, 30.0, 16.0)
+        (18.0, 28.0, 16.0)
     };
     let shadows = btn_hover_shadows(tube);
     let visible = alpha > 0.01;
     div()
         .id(id)
-        .role(Role::Button)
+        .role(if link { Role::Link } else { Role::Button })
         .aria_label(label_str.clone())
         .when(visible, |d| d.cursor_pointer())
         .flex()
+        .flex_none()
         .items_center()
         .justify_center()
         .min_h(px(44.0))
@@ -73,6 +67,7 @@ pub fn px_btn(
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(fs))
         .line_height(px(fs))
+        .whitespace_nowrap()
         .when(visible, move |d| {
             d.hover(move |style| {
                 style
@@ -86,24 +81,30 @@ pub fn px_btn(
         .child(label_str)
 }
 
-/// Display heading with two depth echoes (`#8A8A8A`, `#3D3D3D`) trailing by pointer & scroll velocity.
+/// What an `echo_heading` shows besides its text: pointer/scroll motion for the echoes, its strike, tear and twitch.
+pub struct HeadingFx<'a> {
+    /// Pointer x (-1..1) and scroll velocity offset (px): the echoes trail by them.
+    pub motion: (f32, f32),
+    pub alpha: f32,
+    pub tint: Option<u32>,
+    pub tear: &'a [Band],
+    pub tube: u32,
+}
+
+/// Display heading with two depth echoes (`#8A8A8A`, `#3D3D3D`) trailing by pointer and scroll velocity, and the
+/// bands of a tear over it (the first in the tube colour).
 pub fn echo_heading(
     id: impl Into<ElementId>,
     lines: &[&'static str],
     font_size: f32,
-    motion: (f32, f32),
-    alpha: f32,
-    tint: Option<u32>,
     level: usize,
+    fx: HeadingFx,
 ) -> AnyElement {
-    let (mx, vy) = motion;
-    let e1_x = font_size * 0.045 - mx * 3.0;
-    let e1_y = font_size * 0.045 + vy;
-    let e2_x = font_size * 0.09 - mx * 6.0;
-    let e2_y = font_size * 0.09 + vy * 2.0;
+    let (mx, vy) = fx.motion;
     let lh = font_size * 0.94;
-    let main_hex = tint.unwrap_or(WHITE);
+    let height = lh * lines.len() as f32;
     let text_joined = lines.join(" ");
+    let alpha = fx.alpha;
 
     let render_lines = |hex: u32, a: f32| {
         div()
@@ -113,9 +114,35 @@ pub fn echo_heading(
             .font_weight(FontWeight::EXTRA_BOLD)
             .text_size(px(font_size))
             .line_height(px(lh))
+            .whitespace_nowrap()
             .text_color(colour_alpha(hex, a))
             .children(lines.iter().map(|l| div().child(l.to_uppercase())))
     };
+    // Echo offsets: (.045em, .09em) at rest, trailing further by pointer and scroll speed. Far echo first.
+    let echoes =
+        [(0.09, 6.0, 2.0, GRAPHITE), (0.045, 3.0, 1.0, STEEL)].map(|(em, mxk, vyk, hex)| {
+            div()
+                .absolute()
+                .left(px(font_size * em - mx * mxk))
+                .top(px(font_size * em + vy * vyk))
+                .child(render_lines(hex, alpha))
+        });
+    let bands = fx.tear.iter().map(|b| {
+        div()
+            .absolute()
+            .left_0()
+            .right(px(-60.0))
+            .top(px(b.top * height))
+            .h(px(b.height * height))
+            .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .left(px(b.dx))
+                    .top(px(-b.top * height))
+                    .child(render_lines(if b.tube { fx.tube } else { WHITE }, alpha)),
+            )
+    });
 
     div()
         .id(id)
@@ -123,29 +150,18 @@ pub fn echo_heading(
         .role(Role::Heading)
         .aria_level(level)
         .aria_label(text_joined)
-        // Far echo (#3D3D3D)
+        .children(echoes)
         .child(
             div()
-                .absolute()
-                .left(px(e2_x))
-                .top(px(e2_y))
-                .child(render_lines(GRAPHITE, alpha)),
+                .relative()
+                .child(render_lines(fx.tint.unwrap_or(WHITE), alpha)),
         )
-        // Mid echo (#8A8A8A)
-        .child(
-            div()
-                .absolute()
-                .left(px(e1_x))
-                .top(px(e1_y))
-                .child(render_lines(STEEL, alpha)),
-        )
-        // Front face
-        .child(div().relative().child(render_lines(main_hex, alpha)))
+        .children(bands)
         .into_any_element()
 }
 
-/// Outlined display text: draws 8-direction white stroke copies behind a black fill
-/// (matching `-webkit-text-stroke: 4px #FFF; color: #000; paint-order: stroke fill`).
+/// Outlined display text: 8-direction stroke copies behind a black fill (`-webkit-text-stroke` with
+/// `paint-order: stroke fill`). `filled_hover` draws it filled white with the tube and graphite echoes instead.
 pub fn outlined_text(
     text: &str,
     font_size: f32,
@@ -156,7 +172,7 @@ pub fn outlined_text(
 ) -> AnyElement {
     let upper = text.to_uppercase();
     let lh = font_size * 0.94;
-    let stroke_r = (font_size * 0.025).clamp(1.5, 3.0);
+    let stroke_r = (font_size * 0.028).clamp(1.5, 3.5);
     let stroke_hex = tint.unwrap_or(WHITE);
 
     let text_div = |hex: u32, a: f32| {
@@ -191,24 +207,15 @@ pub fn outlined_text(
             .into_any_element();
     }
 
-    let offsets = [
-        (-stroke_r, 0.0),
-        (stroke_r, 0.0),
-        (0.0, -stroke_r),
-        (0.0, stroke_r),
-        (-stroke_r * 0.7, -stroke_r * 0.7),
-        (stroke_r * 0.7, -stroke_r * 0.7),
-        (-stroke_r * 0.7, stroke_r * 0.7),
-        (stroke_r * 0.7, stroke_r * 0.7),
-    ];
-
+    // Sixteen directions keep the stroke even on round letters.
     let mut container = div().relative();
-    for (dx, dy) in offsets {
+    for k in 0..16 {
+        let a = k as f32 * std::f32::consts::TAU / 16.0;
         container = container.child(
             div()
                 .absolute()
-                .left(px(dx))
-                .top(px(dy))
+                .left(px(a.cos() * stroke_r))
+                .top(px(a.sin() * stroke_r))
                 .child(text_div(stroke_hex, alpha)),
         );
     }
@@ -217,72 +224,105 @@ pub fn outlined_text(
         .into_any_element()
 }
 
-/// 3D isometric stack of the 4 architecture planes (`Your app`, `GPUI`, `Parallax`, `Renderers`).
-pub fn viewpoints_stack_canvas(
-    hot: usize,
-    mx: f32,
-    my: f32,
-    tube: u32,
+/// Paint one line of Geist at `at` (top-left), `size` px, weight `weight`, colour `hex` at `alpha`.
+pub fn paint_label(
+    window: &mut Window,
+    cx: &mut App,
+    at: parallax::gpui::Point<parallax::gpui::Pixels>,
+    text: SharedString,
+    (size, weight): (f32, FontWeight),
+    hex: u32,
     alpha: f32,
+) {
+    let run = TextRun {
+        len: text.len(),
+        font: Font {
+            family: FONT_SANS.into(),
+            features: FontFeatures::default(),
+            fallbacks: None,
+            weight,
+            style: FontStyle::Normal,
+        },
+        color: colour_alpha(hex, alpha),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let shaped = window
+        .text_system()
+        .shape_line(text, px(size), &[run], None);
+    let _ = shaped.paint(at, px(size * 1.2), TextAlign::Left, None, window, cx);
+}
+
+/// The four depth planes (Your app, GPUI, Parallax, Renderers) at Z-00, Z-160, Z-320, Z-480: near is white, far is
+/// darker, the hot one in the tube colour and lifted 70 px. `gap` is the depth between planes (px).
+pub struct StackView {
+    pub hot: usize,
+    pub pointer: (f32, f32),
+    pub gap: f32,
+    pub tube: u32,
+    pub alpha: f32,
+    pub hot_level: f32,
+}
+
+pub fn viewpoints_stack_canvas(
+    v: StackView,
+    names: [&'static str; 4],
     height_px: f32,
 ) -> AnyElement {
-    let labels = ["YOUR APP", "GPUI", "PARALLAX", "RENDERERS"];
-    let plane_colors = [WHITE, 0xD4D4D4, STEEL, GRAPHITE];
-
+    // Near to far, one value per plane. To add a plane: a name and a value.
+    const VALUES: [u32; 4] = [WHITE, ASH, STEEL, GRAPHITE];
     canvas(
         |_, _, _| (),
-        move |bounds, _, window, _| {
-            if alpha <= 0.001 {
+        move |bounds, _, window, cx| {
+            if v.alpha <= 0.001 {
                 return;
             }
             let w = f32::from(bounds.size.width);
             let h = f32::from(bounds.size.height);
-            let ox = f32::from(bounds.origin.x) + w * 0.42;
-            let oy = f32::from(bounds.origin.y) + h * 0.50;
-            let pw = (w * 0.46).clamp(110.0, 220.0);
-            let ph = (h * 0.62).clamp(150.0, 260.0);
-            let yaw = (-34.0 + mx * 10.0).to_radians();
-            let pitch = (8.0 - my * 6.0).to_radians();
-            let d = 1100.0;
-            let gap = (w * 0.22).clamp(72.0, 140.0);
-
+            let ox = f32::from(bounds.origin.x) + w * 0.40;
+            let oy = f32::from(bounds.origin.y) + h * 0.48;
+            let pw = (w * 0.46).clamp(120.0, 260.0);
+            let ph = (h * 0.60).clamp(150.0, 290.0);
+            let yaw = (-34.0 + v.pointer.0 * 10.0_f32).to_radians();
+            let pitch = (8.0 - v.pointer.1 * 6.0_f32).to_radians();
+            let d = 1400.0;
             let project = |x: f32, y: f32, z: f32| {
-                let cy = yaw.cos();
-                let sy = yaw.sin();
-                let cp = pitch.cos();
-                let sn = pitch.sin();
-                let x1 = x * cy + z * sy;
-                let z1 = -x * sy + z * cy;
-                let y1 = y * cp - z1 * sn;
-                let z2 = y * sn + z1 * cp;
+                let x1 = x * yaw.cos() + z * yaw.sin();
+                let z1 = -x * yaw.sin() + z * yaw.cos();
+                let y1 = y * pitch.cos() - z1 * pitch.sin();
+                let z2 = y * pitch.sin() + z1 * pitch.cos();
                 let f = d / (d - z2).max(1.0);
                 point(px(ox + x1 * f), px(oy + y1 * f))
             };
-
-            // Paint back-to-front so nearer planes occlude farther ones.
+            // Back to front, so nearer planes cover farther ones.
             for i in (0..4).rev() {
-                let is_hot = i == hot;
-                let z = -(i as f32) * gap + if is_hot { 52.0 } else { 0.0 };
-                let hw = pw * 0.5;
-                let hh = ph * 0.5;
+                let hot = i == v.hot;
+                let z = -(i as f32) * v.gap + if hot { 70.0 } else { 0.0 };
+                let (hw, hh) = (pw * 0.5, ph * 0.5);
                 let pts = [
                     project(-hw, -hh, z),
                     project(hw, -hh, z),
                     project(hw, hh, z),
                     project(-hw, hh, z),
                 ];
-                let border_hex = if is_hot { tube } else { plane_colors[i] };
-                paint_poly(window, &pts, colour_alpha(BLACK, alpha));
-                paint_poly_stroke(window, &pts, 2.0, colour_alpha(border_hex, alpha));
-
-                // Inner depth tick bar along the right edge to echo the vertical label.
-                let tick_pts = [
-                    project(hw - 14.0, -hh + 14.0, z),
-                    project(hw - 10.0, -hh + 14.0, z),
-                    project(hw - 10.0, -hh + 14.0 + (labels[i].len() as f32 * 8.0), z),
-                    project(hw - 14.0, -hh + 14.0 + (labels[i].len() as f32 * 8.0), z),
-                ];
-                paint_poly(window, &tick_pts, colour_alpha(border_hex, alpha * 0.85));
+                let a = if hot { v.alpha * v.hot_level } else { v.alpha };
+                let hex = if hot { v.tube } else { VALUES[i] };
+                paint_poly(window, &pts, colour_alpha(BLACK, v.alpha));
+                paint_poly_stroke(window, &pts, 2.0, colour_alpha(hex, a));
+                let name_at = project(-hw + 14.0, -hh + 12.0, z);
+                paint_label(
+                    window,
+                    cx,
+                    name_at,
+                    names[i].to_uppercase().into(),
+                    (15.0, FontWeight::EXTRA_BOLD),
+                    hex,
+                    a,
+                );
+                let z_at = project(-hw + 14.0, hh - 28.0, z);
+                let label: SharedString = format!("Z-{:02}", i * 160).into();
+                paint_label(window, cx, z_at, label, (13.0, FontWeight::MEDIUM), hex, a);
             }
         },
     )
