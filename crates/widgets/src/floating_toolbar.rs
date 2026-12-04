@@ -32,8 +32,6 @@ use crate::{
 const THICKNESS: Pixels = px(64.);
 /// Padding inside the pill (`ContainerLeadingSpace`, `ContainerTrailingSpace`).
 const PADDING: Pixels = px(8.);
-/// Between buttons (`ContainerBetweenSpace`).
-const BETWEEN: Pixels = px(4.);
 /// Between the toolbar and the FAB (`FloatingToolbarFabTokens.BetweenSpace`).
 const FAB_GAP: Pixels = px(8.);
 /// The FAB's side expanded and collapsed (`FabSizeRange`: the baseline FAB to the medium one).
@@ -274,7 +272,8 @@ impl RenderOnce for FloatingToolbar {
             .flex()
             .flex_none()
             .items_center()
-            .gap(BETWEEN)
+            // No gap: Compose's content row is `Arrangement.Center`, buttons touching (`ContainerBetweenSpace` is
+            // unused; measured 160 = 8 + 3 x 48 + 8 on the API 35 emulator).
             .p(PADDING)
             .map(|this| match (horizontal, rtl) {
                 (true, false) => this.flex_row(),
