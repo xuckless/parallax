@@ -1,0 +1,535 @@
+Subject: HDR core: per-fill brightness, the dynamic range opt-in, the window's headroom
+
+What: a fill (`Background`) gets a `brightness` (linear light, 1.0 by default) that takes the slot repr(C) kept as
+padding, so the GPU layout is unchanged; every renderer's `prepare_background` (Metal, wgpu WGSL and WebGL, D3D11
+HLSL) scales the fill by it, the opaque-quad pass included. `WindowOptions::dynamic_range` (`DynamicRange::Standard`
+by default, or `High`) opts a window into a float surface; `Window::hdr_headroom()` says how far past SDR white it
+can show now (`PlatformWindow::hdr_headroom`, 1.0 unless a backend reports more). The test platform reports
+`DynamicRange::headroom` of its window's range and a display headroom tests set (`TestWindow::set_display_headroom`).
+
+Why: colours brighter than white (HDR highlights, glows) for Parallax's looks; GPUI's `Hsla` stops at 1. SDR stays
+the default and brightness 1 is an exact no-op in every shader, so existing windows draw bit for bit as before.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-apple/src/shaders.metal b/gpui-pre-apple/src/shaders.metal
+index 0575768..8f42a83 100644
+--- a/gpui-pre-apple/src/shaders.metal
++++ b/gpui-pre-apple/src/shaders.metal
+@@ -468,7 +468,7 @@ vertex OpaqueQuadFragmentInput opaque_quad_vertex(
+       to_device_position_impl(clipped.position, viewport_size);
+   device_position.z = quad_depth(quad_id, *depth_scale);
+   return OpaqueQuadFragmentInput{device_position,
+-                                 hsla_to_rgba(quad.background.solid)};
++                                 prepare_background(quad.background).color0};
+ }
+ 
+ fragment float4 opaque_quad_fragment(OpaqueQuadFragmentInput input
+@@ -1229,10 +1229,17 @@ PreparedBackground prepare_background(Background background) {
+   PreparedBackground prepared;
+   prepared.tag = background.tag;
+   prepared.color1 = float4(0.0);
++  // The fill's brightness scales linear light; the colours here are gamma
++  // encoded (2.2, as srgb_to_linear), so the encoded scale is its 1/2.2 power.
++  // Exactly 1 at SDR, so SDR output is bit for bit as before.
++  float encoded_brightness = background.brightness == 1.0
++      ? 1.0 : pow(background.brightness, 1.0 / 2.2);
+ 
+   if (background.tag == 1u) {
+     prepared.color0 = hsla_to_rgba(background.colors[0].color);
+     prepared.color1 = hsla_to_rgba(background.colors[1].color);
++    prepared.color0.rgb *= encoded_brightness;
++    prepared.color1.rgb *= encoded_brightness;
+     // Interpolating in Oklab means converting the endpoints once rather
+     // than at every stop evaluation.
+     if (background.color_space == 1u) {
+@@ -1241,6 +1248,7 @@ PreparedBackground prepare_background(Background background) {
+     }
+   } else {
+     prepared.color0 = hsla_to_rgba(background.solid);
++    prepared.color0.rgb *= encoded_brightness;
+   }
+ 
+   return prepared;
+diff --git a/gpui-pre-apple/vendor/gpui/src/color.rs b/gpui-pre-apple/vendor/gpui/src/color.rs
+index 3bd893f..af080b8 100644
+--- a/gpui-pre-apple/vendor/gpui/src/color.rs
++++ b/gpui-pre-apple/vendor/gpui/src/color.rs
+@@ -782,8 +782,14 @@ pub struct Background {
+     pub(crate) solid: Hsla,
+     pub(crate) gradient_angle_or_pattern_height: f32,
+     pub(crate) colors: [LinearColorStop; 2],
+-    /// Padding for alignment for repr(C) layout.
+-    pad: u32,
++    /// How many times SDR white's light the fill gives (1.0 = as its colours say). It takes the slot repr(C)
++    /// kept as padding, so the GPU layout is unchanged. See [`Background::brightness`].
++    #[serde(default = "sdr_brightness")]
++    pub(crate) brightness: f32,
++}
++
++fn sdr_brightness() -> f32 {
++    1.0
+ }
+ 
+ impl std::fmt::Debug for Background {
+@@ -818,7 +824,7 @@ impl Default for Background {
+             color_space: ColorSpace::default(),
+             gradient_angle_or_pattern_height: 0.0,
+             colors: [LinearColorStop::default(), LinearColorStop::default()],
+-            pad: 0,
++            brightness: sdr_brightness(),
+         }
+     }
+ }
+diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
+index 2863436..033ddcb 100644
+--- a/gpui-pre-wgpu/src/shaders.wgsl
++++ b/gpui-pre-wgpu/src/shaders.wgsl
+@@ -150,7 +150,8 @@ struct Background {
+     solid: Hsla,
+     gradient_angle_or_pattern_height: f32,
+     colors: array<LinearColorStop, 2>,
+-    pad: u32,
++    // How many times SDR white's light (1 = as the colours say).
++    brightness: f32,
+ }
+ 
+ struct AtlasTextureId {
+@@ -410,6 +411,9 @@ fn prepare_background(background: Background) -> PreparedBackground {
+         // interpolation space once avoids converting at every stop evaluation.
+         result.color0 = hsla_to_rgba(background.colors[0].color);
+         result.color1 = hsla_to_rgba(background.colors[1].color);
++        // The fill's brightness scales linear light (1 at SDR, an exact no-op).
++        result.color0 = vec4<f32>(result.color0.rgb * background.brightness, result.color0.a);
++        result.color1 = vec4<f32>(result.color1.rgb * background.brightness, result.color1.a);
+         if (background.color_space == 0u) {
+             result.color0 = linear_to_srgba(result.color0);
+             result.color1 = linear_to_srgba(result.color1);
+@@ -418,7 +422,8 @@ fn prepare_background(background: Background) -> PreparedBackground {
+             result.color1 = linear_srgb_to_oklab(result.color1);
+         }
+     } else {
+-        result.color0 = hsla_to_rgba(background.solid);
++        let solid = hsla_to_rgba(background.solid);
++        result.color0 = vec4<f32>(solid.rgb * background.brightness, solid.a);
+     }
+ 
+     return result;
+@@ -985,7 +990,7 @@ fn vs_opaque_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
+     let clipped = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask);
+     out.position = to_device_position_impl(clipped.position);
+     out.position.z = quad_depth(quad_id);
+-    out.color = blend_color(hsla_to_rgba(quad.background.solid), 1.0);
++    out.color = blend_color(prepare_background(quad.background).color0, 1.0);
+     return out;
+ }
+ 
+diff --git a/gpui-pre-wgpu/src/shaders_webgl.wgsl b/gpui-pre-wgpu/src/shaders_webgl.wgsl
+index 66f9595..ba940d4 100644
+--- a/gpui-pre-wgpu/src/shaders_webgl.wgsl
++++ b/gpui-pre-wgpu/src/shaders_webgl.wgsl
+@@ -106,7 +106,7 @@ fn read_background(cursor: ptr<function, InstanceCursor>) -> Background {
+             read_color_stop(cursor),
+             read_color_stop(cursor),
+         ),
+-        read_word(cursor),
++        read_f32(cursor),
+     );
+ }
+ 
+@@ -182,7 +182,7 @@ fn load_quad(instance_id: u32) -> Quad {
+                     values6.z,
+                 ),
+             ),
+-            texel6.w,
++            values6.w,
+         ),
+         Hsla(values7.x, values7.y, values7.z, values7.w),
+         Corners(values8.x, values8.y, values8.z, values8.w),
+diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
+index 8dd96ae..e9b285a 100644
+--- a/gpui-pre-windows/src/shaders.hlsl
++++ b/gpui-pre-windows/src/shaders.hlsl
+@@ -67,7 +67,8 @@ struct Background {
+     Hsla solid;
+     float gradient_angle_or_pattern_height;
+     LinearColorStop colors[2];
+-    uint pad;
++    // How many times SDR white's light (1 = as the colours say).
++    float brightness;
+ };
+ 
+ struct PreparedBackground {
+@@ -318,10 +319,17 @@ PreparedBackground prepare_background(Background background) {
+     PreparedBackground output;
+     output.tag = background.tag;
+     output.color1 = float4(0.0, 0.0, 0.0, 0.0);
++    // The fill's brightness scales linear light; these colours are gamma
++    // encoded (2.2, as srgb_to_linear), so the encoded scale is its 1/2.2 power.
++    // Exactly 1 at SDR, so SDR output is bit for bit as before.
++    float encoded_brightness = background.brightness == 1.0
++        ? 1.0 : pow(background.brightness, 1.0 / 2.2);
+ 
+     if (background.tag == 1) {
+         output.color0 = hsla_to_rgba(background.colors[0].color);
+         output.color1 = hsla_to_rgba(background.colors[1].color);
++        output.color0.rgb *= encoded_brightness;
++        output.color1.rgb *= encoded_brightness;
+         // Interpolating in Oklab means converting the endpoints once rather
+         // than at every stop evaluation.
+         if (background.color_space == 1) {
+@@ -330,6 +338,7 @@ PreparedBackground prepare_background(Background background) {
+         }
+     } else {
+         output.color0 = hsla_to_rgba(background.solid);
++        output.color0.rgb *= encoded_brightness;
+     }
+ 
+     return output;
+@@ -864,7 +873,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
+ 
+     output.position = to_device_position_impl(vertex.position);
+     output.position.z = quad_depth(quad_id);
+-    output.color = hsla_to_rgba(quad.background.solid);
++    output.color = prepare_background(quad.background).color0;
+     return output;
+ }
+ 
+diff --git a/gpui-pre/src/color.rs b/gpui-pre/src/color.rs
+index 3bd893f..535f274 100644
+--- a/gpui-pre/src/color.rs
++++ b/gpui-pre/src/color.rs
+@@ -782,8 +782,14 @@ pub struct Background {
+     pub(crate) solid: Hsla,
+     pub(crate) gradient_angle_or_pattern_height: f32,
+     pub(crate) colors: [LinearColorStop; 2],
+-    /// Padding for alignment for repr(C) layout.
+-    pad: u32,
++    /// How many times SDR white's light the fill gives (1.0 = as its colours say). It takes the slot repr(C)
++    /// kept as padding, so the GPU layout is unchanged. See [`Background::brightness`].
++    #[serde(default = "sdr_brightness")]
++    pub(crate) brightness: f32,
++}
++
++fn sdr_brightness() -> f32 {
++    1.0
+ }
+ 
+ impl std::fmt::Debug for Background {
+@@ -818,7 +824,7 @@ impl Default for Background {
+             color_space: ColorSpace::default(),
+             gradient_angle_or_pattern_height: 0.0,
+             colors: [LinearColorStop::default(), LinearColorStop::default()],
+-            pad: 0,
++            brightness: sdr_brightness(),
+         }
+     }
+ }
+@@ -925,6 +931,15 @@ impl Background {
+         self
+     }
+ 
++    /// Scales the fill's light by `brightness` (linear light; 1.0, the default, leaves it as is), so it can be
++    /// brighter than white. A window with [`crate::DynamicRange::High`] shows it up to
++    /// [`crate::Window::hdr_headroom`]; an SDR window clamps it at white. Below 1 dims the fill; negative counts
++    /// as 0.
++    pub fn brightness(mut self, brightness: f32) -> Self {
++        self.brightness = brightness.max(0.0);
++        self
++    }
++
+     /// Returns a new background color with the same hue, saturation, and lightness, but with a modified alpha value.
+     pub fn opacity(&self, factor: f32) -> Self {
+         let mut background = *self;
+diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+index b6a2d12..33383a9 100644
+--- a/gpui-pre/src/gpui.rs
++++ b/gpui-pre/src/gpui.rs
+@@ -37,6 +37,7 @@ mod element;
+ mod elements;
+ mod executor;
+ mod geometry;
++mod hdr;
+ mod gestures;
+ mod global;
+ mod input;
+@@ -135,6 +136,7 @@ pub use element::*;
+ pub use elements::*;
+ pub use executor::*;
+ pub use geometry::*;
++pub use hdr::*;
+ pub use gestures::*;
+ pub use global::*;
+ pub use gpui_macros::{
+diff --git a/gpui-pre/src/hdr.rs b/gpui-pre/src/hdr.rs
+new file mode 100644
+index 0000000..90cf864
+--- /dev/null
++++ b/gpui-pre/src/hdr.rs
+@@ -0,0 +1,146 @@
++//! High dynamic range windows: the opt-in and the headroom a window can show.
++//!
++//! A window draws standard range (SDR) unless its [`crate::WindowOptions::dynamic_range`] is
++//! [`DynamicRange::High`]. Then a renderer that supports it draws to a float surface, and fills with a
++//! [`crate::Background::brightness`] above 1 show brighter than white, up to [`Window::hdr_headroom`].
++//! See Parallax's docs/hdr.md.
++
++use crate::Window;
++
++/// The range of brightness a window draws. Standard is the default, so existing windows don't change.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
++pub enum DynamicRange {
++    /// An 8-bit surface: colours stop at white.
++    #[default]
++    Standard,
++    /// A float surface where the renderer and the display support one: brightness above 1 shows, up to the
++    /// display's headroom. Elsewhere the window draws as [`DynamicRange::Standard`].
++    High,
++}
++
++impl DynamicRange {
++    /// The headroom a window of this range shows on a display that reports `display_headroom` (1.0 = SDR).
++    pub fn headroom(self, display_headroom: f32) -> f32 {
++        match self {
++            DynamicRange::Standard => 1.0,
++            // A display can report below 1 (or NaN) while it switches modes; a window never shows less than SDR.
++            DynamicRange::High => display_headroom.max(1.0),
++        }
++    }
++}
++
++impl Window {
++    /// How many times brighter than SDR white this window can show right now: 1.0 for an SDR window, display or
++    /// renderer. It follows the display (moving screens, brightness changes), so read it when painting.
++    pub fn hdr_headroom(&self) -> f32 {
++        self.platform_window.hdr_headroom()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::DynamicRange;
++    use crate::{AppContext as _, Empty, WindowOptions};
++
++    #[crate::test]
++    fn a_window_reports_its_headroom(cx: &mut crate::TestAppContext) {
++        // (name, range, display headroom, window headroom)
++        let rows = [
++            (
++                "an SDR window on an EDR display",
++                DynamicRange::Standard,
++                4.0,
++                1.0,
++            ),
++            (
++                "an HDR window on an SDR display",
++                DynamicRange::High,
++                1.0,
++                1.0,
++            ),
++            (
++                "an HDR window on an EDR display",
++                DynamicRange::High,
++                4.0,
++                4.0,
++            ),
++        ];
++        for (name, dynamic_range, display, expected) in rows {
++            let options = WindowOptions {
++                dynamic_range,
++                ..Default::default()
++            };
++            let window = cx
++                .update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Empty)))
++                .unwrap();
++            cx.test_window(window.into()).set_display_headroom(display);
++            let headroom = window
++                .update(cx, |_, window, _| window.hdr_headroom())
++                .unwrap();
++            assert_eq!(headroom, expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn brightness_rows() {
++        use crate::{Background, white};
++        // (name, fill, brightness the GPU gets)
++        let rows = [
++            ("a fill is SDR by default", Background::from(white()), 1.0),
++            (
++                "brightness 2",
++                Background::from(white()).brightness(2.0),
++                2.0,
++            ),
++            (
++                "negative counts as 0",
++                Background::from(white()).brightness(-1.0),
++                0.0,
++            ),
++            (
++                "opacity keeps it",
++                Background::from(white()).brightness(3.0).opacity(0.5),
++                3.0,
++            ),
++        ];
++        for (name, fill, expected) in rows {
++            assert_eq!(fill.brightness, expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn headroom_rows() {
++        // (name, range, display headroom, headroom)
++        let rows = [
++            (
++                "standard on an SDR display",
++                DynamicRange::Standard,
++                1.0,
++                1.0,
++            ),
++            (
++                "standard on an EDR display",
++                DynamicRange::Standard,
++                4.0,
++                1.0,
++            ),
++            ("high on an SDR display", DynamicRange::High, 1.0, 1.0),
++            ("high on an EDR display", DynamicRange::High, 4.0, 4.0),
++            (
++                "high while the display reports below SDR",
++                DynamicRange::High,
++                0.5,
++                1.0,
++            ),
++            (
++                "high while the display reports NaN",
++                DynamicRange::High,
++                f32::NAN,
++                1.0,
++            ),
++        ];
++        for (name, range, display, expected) in rows {
++            assert_eq!(range.headroom(display), expected, "{name}");
++        }
++    }
++}
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+index 3fe6ce6..ca66a0f 100644
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -1572,6 +1572,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+         GpuTier::None
+     }
+ 
++    /// How many times brighter than SDR white the window shows now ([`crate::DynamicRange::headroom`] of its
++    /// [`WindowParams::dynamic_range`] and its display). A renderer without a float surface stays at 1.0.
++    fn hdr_headroom(&self) -> f32 {
++        1.0
++    }
++
+     fn update_ime_position(&self, _bounds: Bounds<Pixels>);
+ 
+     // Mobile platform methods.
+@@ -3025,6 +3031,9 @@ pub struct WindowOptions {
+ 
+     /// Whether to render the window using the Display P3 color space on macOS.
+     pub use_display_p3: bool,
++
++    /// Standard (the default) or high dynamic range: see [`crate::DynamicRange`].
++    pub dynamic_range: crate::DynamicRange,
+ }
+ 
+ /// The variables that can be configured when creating a new window
+@@ -3094,6 +3103,9 @@ pub struct WindowParams {
+     #[cfg(target_os = "macos")]
+     pub use_display_p3: bool,
+ 
++    /// Standard or high dynamic range ([`WindowOptions::dynamic_range`]).
++    pub dynamic_range: crate::DynamicRange,
++
+     /// The tuning the window's gesture recognizer runs with ([`crate::App::gesture_tuning`]).
+     /// A backend that mirrors a recognizer rule, such as the web's tap slop, reads it here.
+     pub gesture_tuning: GestureTuning,
+@@ -3162,6 +3174,7 @@ impl Default for WindowOptions {
+             window_decorations: None,
+             tabbing_identifier: None,
+             use_display_p3: false,
++            dynamic_range: crate::DynamicRange::Standard,
+         }
+     }
+ }
+diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+index 55c36af..610d92b 100644
+--- a/gpui-pre/src/platform/test/window.rs
++++ b/gpui-pre/src/platform/test/window.rs
+@@ -6,7 +6,7 @@ use crate::{
+     TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
+     WindowBounds, WindowControlArea, WindowInsets, WindowParams, WindowVisibility,
+ };
+-use crate::{GpuTier, PaintBackdrop, PaintCustomMaterial};
++use crate::{DynamicRange, GpuTier, PaintBackdrop, PaintCustomMaterial};
+ use gpui_util::ResultExt as _;
+ #[cfg(any(test, feature = "test-support"))]
+ use image::RgbaImage;
+@@ -73,6 +73,8 @@ pub(crate) struct TestWindowState {
+     start_external_drag_result: bool,
+     pub(crate) a11y: super::a11y::TestA11y,
+     gpu_tier: GpuTier,
++    dynamic_range: DynamicRange,
++    display_headroom: f32,
+     backdrops: Vec<PaintBackdrop>,
+     custom_materials: Vec<PaintCustomMaterial>,
+ }
+@@ -142,6 +144,8 @@ impl TestWindow {
+             virtual_keyboard_requests: 0,
+             haptics: Vec::new(),
+             gpu_tier: GpuTier::None,
++            dynamic_range: params.dynamic_range,
++            display_headroom: 1.0,
+             backdrops: Vec::new(),
+             custom_materials: Vec::new(),
+             virtual_keyboard_dismissals: 0,
+@@ -265,6 +269,11 @@ impl TestWindow {
+         self.0.lock().gpu_tier = gpu_tier;
+     }
+ 
++    /// Makes the window's display report `headroom` (1.0 = SDR, the default), as an EDR or HDR display would.
++    pub fn set_display_headroom(&self, headroom: f32) {
++        self.0.lock().display_headroom = headroom;
++    }
++
+     /// The backdrop materials in the last frame drawn, in drawing order. Solid ones are quads, so never here.
+     pub fn backdrops(&self) -> Vec<PaintBackdrop> {
+         self.0.lock().backdrops.clone()
+@@ -849,6 +858,11 @@ impl PlatformWindow for TestWindow {
+         self.0.lock().gpu_tier
+     }
+ 
++    fn hdr_headroom(&self) -> f32 {
++        let state = self.0.lock();
++        state.dynamic_range.headroom(state.display_headroom)
++    }
++
+     fn window_decorations(&self) -> Decorations {
+         self.0.lock().decorations
+     }
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index e369d11..377f8b9 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -2013,6 +2013,7 @@ impl Window {
+             tabbing_identifier,
+             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+             use_display_p3,
++            dynamic_range,
+         } = options;
+ 
+         let initial_window_title = titlebar
+@@ -2059,6 +2060,7 @@ impl Window {
+                 tabbing_identifier,
+                 #[cfg(target_os = "macos")]
+                 use_display_p3,
++                dynamic_range,
+                 gesture_tuning,
+             },
+         )?;
