@@ -10,7 +10,12 @@
     {"name": "menu", "page": "menu", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-menu"], ["shot", "menu"]]},
     {"name": "sheet", "page": "sheet", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-sheet"], ["shot", "sheet"]]},
     {"name": "date", "page": "date", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-date"], ["shot", "date"]]},
-    {"name": "time", "page": "time", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-time"], ["shot", "time"]]}
+    {"name": "time", "page": "time", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-time"], ["shot", "time"]]},
+    {"name": "expressive", "page": "expressive", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-expressive"], ["shot", "expressive"]]},
+    {"name": "rail", "page": "rail", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-rail"], ["shot", "rail"]]},
+    {"name": "carousel", "page": "carousel", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-carousel"], ["shot", "carousel"]]},
+    {"name": "drawer", "page": "drawer", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-drawer"], ["shot", "drawer"]]},
+    {"name": "search", "page": "search", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-search"], ["shot", "search"]]}
   ],
   "crops": [
     {"id": "gallery-button-primary", "widget": "button", "variant": "primary", "state": "rest"},
@@ -69,6 +74,14 @@
     {"id": "m3-menu-item-1", "widget": "menu-item", "state": "rest", "shot": "menu"},
     {"id": "m3-sheet", "widget": "sheet", "state": "open", "shot": "sheet"},
     {"id": "m3-date", "widget": "calendar", "state": "rest", "shot": "date"},
-    {"id": "m3-time", "widget": "time-dial", "state": "rest", "shot": "time"}
+    {"id": "m3-time", "widget": "time-dial", "state": "rest", "shot": "time"},
+    {"id": "m3-button-group", "widget": "button-group", "state": "standard", "shot": "expressive"},
+    {"id": "m3-button-group-connected", "widget": "button-group", "state": "connected", "shot": "expressive"},
+    {"id": "m3-split-button", "widget": "split-button", "state": "rest", "shot": "expressive"},
+    {"id": "m3-floating-toolbar", "widget": "floating-toolbar", "state": "expanded", "shot": "expressive"},
+    {"id": "m3-wide-rail", "widget": "tab-bar", "state": "wide-rail", "shot": "rail"},
+    {"id": "m3-carousel", "widget": "carousel", "state": "rest", "shot": "carousel"},
+    {"id": "m3-drawer", "widget": "navigation-drawer", "state": "rest", "shot": "drawer"},
+    {"id": "m3-search", "widget": "search-bar", "state": "rest", "shot": "search"}
   ]
 }

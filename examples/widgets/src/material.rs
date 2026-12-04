@@ -9,12 +9,12 @@ use parallax::gpui::{
 };
 use parallax::widgets::{
     ActiveTheme, AppBar, Badge, BadgeContent, BottomAppBar, Button, ButtonGroup, ButtonGroupItem,
-    ButtonGroupKind, ButtonGroupSelection, ButtonVariant, Calendar, CalendarState, Card,
-    ControlSize, Dialog, DropdownMenu, Expansion, FloatingToolbar, HourCycle, List, ListRow,
-    ListSection, MenuBuilder, MenuItem, Modals, NavigationDrawer, NavigationDrawerItem, Placement,
-    SearchBar, SegmentItem, SegmentedControl, Slider, SliderState, SliderValue, Spinner,
-    SpinnerLook, TabBar, TabBarItem, TabBarLayout, TabItem, Tabs, TimeDial, TimeDialState, Toast,
-    ToastIcon, ToastTimeout, Toasts,
+    ButtonGroupKind, ButtonGroupSelection, ButtonVariant, Calendar, CalendarState, Card, Carousel,
+    CarouselState, ControlSize, Dialog, DropdownMenu, Expansion, FloatingToolbar, HourCycle, List,
+    ListRow, ListSection, MenuBuilder, MenuItem, Modals, NavigationDrawer, NavigationDrawerItem,
+    Placement, SearchBar, SegmentItem, SegmentedControl, Slider, SliderState, SliderValue, Spinner,
+    SpinnerLook, SplitButton, TabBar, TabBarItem, TabBarLayout, TabItem, Tabs, TimeDial,
+    TimeDialState, Toast, ToastIcon, ToastTimeout, Toasts,
     jiff::civil::{date, time},
     text_field,
 };
@@ -29,7 +29,7 @@ struct Page {
 }
 
 /// The pages, in the reference app's order. To add one: a row, and its page in Catalogue.kt and gallery.json.
-const PAGES: [Page; 14] = [
+const PAGES: [Page; 15] = [
     Page {
         name: "actions",
         draw: actions,
@@ -91,6 +91,11 @@ const PAGES: [Page; 14] = [
         open: None,
     },
     Page {
+        name: "carousel",
+        draw: carousel,
+        open: None,
+    },
+    Page {
         name: "drawer",
         draw: drawer,
         open: None,
@@ -102,7 +107,7 @@ const PAGES: [Page; 14] = [
     },
 ];
 
-/// The Material catalogue's state: the page shown, the fields, sliders, calendar and time dial its pages draw,
+/// The Material catalogue's state: the page shown, the fields, sliders, calendar, time dial and carousel its pages draw,
 /// the drawer's selected destination and the search bar's field.
 pub struct Material {
     page: usize,
@@ -110,6 +115,7 @@ pub struct Material {
     sliders: [Entity<SliderState>; 3],
     calendar: Entity<CalendarState>,
     time: Entity<TimeDialState>,
+    carousel: Entity<CarouselState>,
     drawer: usize,
     search: Entity<text_field::TextField>,
 }
@@ -165,6 +171,7 @@ impl Material {
             sliders,
             calendar,
             time,
+            carousel: cx.new(CarouselState::new),
             drawer: 0,
             search,
         }
@@ -592,8 +599,8 @@ fn time_page(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement 
         .into_any_element()
 }
 
-/// The navigation drawer's content, inline (a modal one is this in a start-edge sheet): a headline and three
-/// destinations, Inbox with a badge.
+/// The navigation drawer's content, inline (a modal one is this in a start-edge sheet): a headline and the
+/// reference's three destinations.
 fn drawer(c: &Material, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let select = cx.listener(|demo, index: &usize, _, cx| {
         demo.screens.material.drawer = *index;
@@ -605,18 +612,8 @@ fn drawer(c: &Material, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
         .selected(c.drawer)
         .headline("Mail")
         .items(
-            [
-                ("Inbox", "✉", Some("24")),
-                ("Outbox", "➤", None),
-                ("Favorites", "♥", None),
-            ]
-            .map(|(label, icon, badge)| {
-                let item = NavigationDrawerItem::new(label).icon(glyph(icon));
-                match badge {
-                    Some(badge) => item.badge(badge),
-                    None => item,
-                }
-            }),
+            [("Home", "⌂"), ("Search", "⌕"), ("Settings", "⚙")]
+                .map(|(label, icon)| NavigationDrawerItem::new(label).icon(glyph(icon))),
         )
         .on_select(move |index, window, cx| select(&index, window, cx))
         .into_any_element()
@@ -631,6 +628,24 @@ fn search(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
             SearchBar::new("m3-search-bar", &c.search)
                 .accessibility_label("Search")
                 .on_submit(|query, _, _| log::info!("widgets: search for {query}")),
+        )
+        .into_any_element()
+}
+
+/// A carousel of five cards 205 high and 8 apart, as the reference's multi-browse carousel.
+fn carousel(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    node("m3-carousel")
+        .role(Role::Group)
+        .child(
+            Carousel::new("m3-carousel-pages", &c.carousel)
+                .accessibility_label("Items")
+                .spacing(px(8.))
+                .children((0..5).map(|i| {
+                    Card::new(("m3-carousel-card", i as usize))
+                        .accessibility_id(format!("m3-carousel-{i}"))
+                        .h(px(205.))
+                        .child(format!("Item {i}"))
+                })),
         )
         .into_any_element()
 }
@@ -714,10 +729,17 @@ fn expressive(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement
                 .accessibility_label("Actions")
                 .expansion(Expansion::Expanded)
                 .buttons([
-                    action("m3-floating-toolbar-0", "Edit", "✎"),
-                    action("m3-floating-toolbar-1", "Share", "⇪"),
-                    action("m3-floating-toolbar-2", "Delete", "✕"),
+                    action("m3-floating-toolbar-0", "Favorite", "♥"),
+                    action("m3-floating-toolbar-1", "Star", "★"),
+                    action("m3-floating-toolbar-2", "Settings", "⚙"),
                 ]),
+        )
+        .child(
+            node("m3-split-button").role(Role::Group).flex().child(
+                SplitButton::new("m3-split")
+                    .label("Save")
+                    .items(["Save as", "Save all"].map(MenuItem::new)),
+            ),
         )
         .into_any_element()
 }
