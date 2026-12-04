@@ -19,7 +19,24 @@ export function rng(seed) {
 }
 
 /** Hard cuts: every keyframe holds its value until the next one. */
+// Modified (photosensitivity, WCAG 2.3.1; docs/site.md): nothing whose area could pass the general flash threshold may
+// flash more than three times in a second. The threshold is a quarter of a 10° field, 341 × 256 CSS px at 1024 × 768:
+// 21,824 px². Rows: (largest area in px², most level swings in one sequence). A sequence over its row's swings becomes
+// a ramp (off, dim, on), which never flashes. To change the rule: a row.
+const SWINGS = [[21824 / 4, Infinity], [21824, 6], [Infinity, 2]];
+const RAMP = [[0, 60], [DIM, 90]];
+
+/** `segs`, or a ramp when an element of `area` px² may not swing that often (SWINGS). Canvases call it with a shape's area. */
+export function capSegs(segs, area) {
+  const most = SWINGS.find(([largest]) => area <= largest)[1];
+  let swings = 0, level = 1;
+  for (const [o] of [...segs, [1]]) if (o !== level) { swings++; level = o; }
+  return swings > most ? RAMP : segs;
+}
+
 function play(el, segs, delay = 0, extra) {
+  const box = el.getBoundingClientRect(); // Modified: the cap above, by the element's area
+  segs = capSegs(segs, box.width * box.height); // Modified
   const total = segs.reduce((a, s) => a + s[1], 0) || 1;
   let t = 0;
   const frames = segs.map(([o, ms], i) => {

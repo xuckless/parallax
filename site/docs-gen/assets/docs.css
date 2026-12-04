@@ -39,9 +39,8 @@ a:hover { text-decoration-color: var(--tube); }
 /* Motion: one language for the homepage and the docs (docs/site.md). Tubes strike through hard cuts between off, dim
    (28%) and on, tinted in the tube colour until they lock; moving things leave echoes. Only opacity and transform
    animate. To add an effect: a keyframe here and its reduced-motion twin at the end of this file. */
-@keyframes px-strike {
-  0% { opacity: 0; } 8% { opacity: 1; color: var(--tube); } 16% { opacity: 0; } 30% { opacity: .28; color: var(--tube); }
-  52% { opacity: 0; } 60% { opacity: 1; color: var(--tube); } 72% { opacity: .28; } 84%, 100% { opacity: 1; } }
+/* Strikes and blinks swing at most four times (two flashes), within WCAG 2.3.1 at any size (docs/site.md). */
+@keyframes px-strike { 0% { opacity: 0; } 10% { opacity: 1; color: var(--tube); } 22% { opacity: 0; } 40% { opacity: .28; color: var(--tube); } 70%, 100% { opacity: 1; } }
 @keyframes px-blink { 0% { opacity: 0; } 11% { opacity: 1; } 31% { opacity: 0; } 53% { opacity: .28; } 75%, 100% { opacity: 1; } }
 /* A live canvas settles in: no strike, the demo is content. */
 @keyframes px-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

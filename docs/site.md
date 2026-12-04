@@ -32,8 +32,14 @@ striking on as they first scroll into view (shorter when scrolling fast) and idl
 - **Native scroll (deviation, owner rule).** The design ran a heavy smooth-scroll library; the site scrolls natively
   (it made phone scrolling janky). The driver reads the page's own scroll (two `// Modified` lines in fx.js), and
   section strikes still shorten with scroll speed.
-- **Reduced motion, photosensitivity.** As the design says: the hero starts locked, strikes are 200 ms fades,
-  echoes, slices and twitches are off; impact bands are thin, two frames, once per lock; nothing flashes full screen.
+- **Reduced motion.** As the design says: the hero starts locked, strikes are 200 ms fades, echoes, slices and
+  twitches are off, and the hero and scroll loops sleep (they draw only when something moves).
+- **Photosensitivity (deviation: WCAG 2.3.1).** Nothing large enough to pass the general flash threshold (21,824 px²)
+  flashes more than three times in a second: flicker.js's `SWINGS` table caps a strike's swings by the element's
+  area, and anything over its row gets a ramp (off, dim, on) instead, so the ticker and the footer wordmark only
+  fade in (the wordmark is out of the idle twitches too). The design flickered at any size. The impact bands are two
+  full-width bands up to 9 px tall, shown twice for 45 ms (90 ms in all) at every lock: about every 20 s while the
+  hero is on screen, one flash each time.
 - **Without script** every tube shows (the dark state needs the `px-js` class the page sets first).
 
 ## Islands

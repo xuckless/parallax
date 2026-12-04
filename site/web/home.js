@@ -7,7 +7,7 @@ import { hero } from "./px/hero.js";
 import { appearanceToggles, page } from "./px/page.js";
 import { islands } from "./docs/islands.js";
 
-const { drv, tube, tint } = page("h1 [data-tube], h2[data-tube], .home-top [data-tube], .plat-name, .foot-word [data-tube]");
+const { drv, tube, tint } = page("h1 [data-tube], h2[data-tube], .home-top [data-tube], .plat-name");
 
 // The hero copy stays dark until the mark locks.
 const top = document.querySelector(".hero");

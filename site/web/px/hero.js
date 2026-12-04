@@ -5,7 +5,7 @@
  * camera swings round to show the outlined copies standing behind it.
  * Also used locked (no intro) for the Parallax demo.
  */
-import { DIM, levelAt, rng, strikeSegs } from "./flicker.js";
+import { DIM, capSegs, levelAt, rng, strikeSegs } from "./flicker.js";
 import { BARS, VALUES } from "./brand.js";
 import { LOGOS } from "./logos.js";
 
@@ -268,7 +268,7 @@ export function hero(target, o) {
         if (p <= 0 || (local >= 0 && local < 110)) {
           // Still a logo. It strikes on in the tube colour, and tears as it lets go.
           const ms = t - 120 - i * 110;
-          const lit = phase === "in" ? levelAt(inSegs[i], ms) : 1;
+          const lit = phase === "in" ? levelAt(capSegs(inSegs[i], size * size), ms) : 1; // Modified: flash cap (flicker.js)
           if (!lit) continue;
           ctx.globalAlpha = lit;
           const at = glyph(i, phase === "in" && ms < total(inSegs[i]) ? o.tube : VALUES[near]);
