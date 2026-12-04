@@ -21,6 +21,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::{ring_overlay, ring_style};
 use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
     Selectable, State, StyleSheet,
@@ -526,6 +527,16 @@ impl RenderOnce for Button {
             .provided_focus_handle
             .clone()
             .unwrap_or_else(|| state.read(cx).focus_handle.clone());
+        // G21: the ring's animated overlay, when the look asks for one.
+        let overlay = ring_overlay(
+            (self.id.clone(), "ring"),
+            &focus_handle,
+            radius.md,
+            true,
+            window,
+            cx,
+        );
+        let ring_look = ring_style(cx.theme(), overlay.is_some());
         let hovered = enabled && state.read(cx).hovered;
         let morph = cx.theme().parts.press_morph;
         let surface_radius = press_morph::radius(
@@ -628,11 +639,7 @@ impl RenderOnce for Button {
             &pressed,
             Some(GROUP.into()),
         );
-        let focus_ring = [(
-            State::FocusVisible,
-            Pointer::FocusVisible,
-            StyleRefinement::default().border_color(colors.ring),
-        )];
+        let focus_ring = [(State::FocusVisible, Pointer::FocusVisible, ring_look)];
 
         self.base
             .group(GROUP)
@@ -715,6 +722,8 @@ impl RenderOnce for Button {
                 }
             })
             .child(visual)
+            .when(overlay.is_some(), |this| this.relative())
+            .children(overlay)
             .map(|this| apply_part(&parts, ButtonPart::Root, this, &states, &focus_ring, None))
             .a11y_disabled(activity == Activity::Disabled)
     }

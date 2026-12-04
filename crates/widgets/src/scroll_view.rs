@@ -22,6 +22,7 @@ use crate::{
     ActiveTheme as _, Customize, MotionTokens, ScrollbarAxis, Scrollbars, State, StyleSheet,
     StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
+    part_draw::ring_style,
     part_style::{apply_pointer, ring_and_press},
     refresh::{RefreshEffect, RefreshInput, RefreshState},
     theme_lists::RefreshRule,
@@ -635,7 +636,8 @@ impl RenderOnce for ScrollView {
             .then(&self.parts);
         let theme = cx.theme();
         let rule = theme.lists.refresh.rule();
-        let (colors, size) = (theme.colors, theme.size);
+        let size = theme.size;
+        let ring_look = ring_style(theme, false);
         let spinner_size = theme.lists.spinner_size;
         let reduce = theme.motion.reduce_motion.resolve(cx.reduce_motion());
         let motion = ScrollViewMotion::from_theme(&theme.motion);
@@ -729,7 +731,7 @@ impl RenderOnce for ScrollView {
                             &self.parts,
                             ScrollViewPart::Root,
                             this,
-                            &ring_and_press(colors.ring, None),
+                            &ring_and_press(ring_look.clone(), None),
                             None,
                         )
                     })

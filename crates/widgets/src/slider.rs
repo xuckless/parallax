@@ -33,6 +33,7 @@ use gpui::{
     prelude::FluentBuilder as _, px, relative,
 };
 
+use crate::part_draw::ring_band;
 use crate::{
     ActiveTheme as _, ControlSize, Customize, LayoutDirection, MotionTokens, State, StyleSheet,
     ValueMapping,
@@ -1297,7 +1298,7 @@ impl RenderOnce for Slider {
         };
         let cross = (t.slider_track - t.slider_thumb) / 2.;
         let half = -(along / 2.);
-        let ring = size.focus_ring_width;
+        let (outset, ring) = ring_band(cx.theme().parts.ring, size.focus_ring_width);
         let thumbs = Thumb::of(value).iter().map(|&thumb| {
             let at = match thumb {
                 Thumb::Start => at[0],
@@ -1392,10 +1393,10 @@ impl RenderOnce for Slider {
                         div()
                             .debug_selector(|| "slider-focus-ring".into())
                             .absolute()
-                            .top(-ring * 2.)
-                            .left(-ring * 2.)
-                            .right(-ring * 2.)
-                            .bottom(-ring * 2.)
+                            .top(-outset)
+                            .left(-outset)
+                            .right(-outset)
+                            .bottom(-outset)
                             .rounded(radius)
                             .border(ring)
                             .border_color(colors.ring),

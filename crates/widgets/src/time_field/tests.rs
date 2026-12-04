@@ -787,3 +787,101 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         assert_eq!(bounds.size.width, px(width), "{name}");
     }
 }
+
+/// G22: the stepper part. The default look has no buttons; with `parts.stepper` each field has an Increment and a
+/// Decrement button (a11y: buttons that click and step), and a click steps the segment typing goes to, leaving the
+/// segment as it was. (name, stepper on, buttons in the tree)
+#[gpui::test]
+fn the_stepper_steps_the_selected_segment(cx: &mut TestAppContext) {
+    for (name, on, buttons) in [("default: none", false, 0), ("stepper", true, 2)] {
+        let (view, cx) = fields(cx);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.stepper.enabled = on;
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        let nodes = tree(cx);
+        let found = |label: &str| {
+            nodes
+                .values()
+                .filter(|n| n.role() == A11yRole::Button && n.label() == Some(label))
+                .count()
+        };
+        assert_eq!(
+            (found("Increment"), found("Decrement")),
+            (buttons, buttons),
+            "{name}"
+        );
+        for (label, own) in [
+            ("Increment", A11yAction::Increment),
+            ("Decrement", A11yAction::Decrement),
+        ] {
+            let button = nodes
+                .values()
+                .find(|n| n.role() == A11yRole::Button && n.label() == Some(label));
+            if let Some(button) = button {
+                for action in [A11yAction::Click, own] {
+                    assert!(
+                        button.supports_action(action),
+                        "{name}: {label} offers {action:?}"
+                    );
+                }
+            }
+        }
+        if !on {
+            assert!(cx.debug_bounds("start-stepper-1").is_none(), "{name}");
+            continue;
+        }
+        // Select the minute, then step: up twice, down once.
+        let at = cx.debug_bounds("segment-minute").expect("minute").center();
+        cx.simulate_click(at, Modifiers::default());
+        draw(cx);
+        for (selector, minute) in [
+            ("start-stepper-1", 1),
+            ("start-stepper-1", 2),
+            ("start-stepper--1", 1),
+        ] {
+            let at = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(at, Modifiers::default());
+            draw(cx);
+            assert_eq!(
+                view.read_with(cx, |v, cx| v.time.read(cx).time(cx)),
+                hms(0, minute, 0),
+                "{name}: {selector}"
+            );
+        }
+        assert_eq!(
+            view.read_with(cx, |v, cx| v.time.read(cx).selected_segment(cx)),
+            Segment::Minute,
+            "{name}: the selection stays"
+        );
+        // The date field has its own stepper, which steps its selected segment.
+        let at = cx.debug_bounds("segment-day").expect("day").center();
+        cx.simulate_click(at, Modifiers::default());
+        draw(cx);
+        assert!(
+            cx.debug_bounds("due-stepper-1").is_some(),
+            "{name}: the date field too"
+        );
+    }
+}
+
+/// G22: the part takes its style (the sheet's width on the stepper box).
+#[gpui::test]
+fn the_stepper_part_takes_its_style(cx: &mut TestAppContext) {
+    let (_, cx) = fields(cx);
+    cx.update(|window, cx| {
+        let mut theme = cx.theme().clone();
+        theme.parts.stepper.enabled = true;
+        theme.styles.time_field = theme
+            .styles
+            .time_field
+            .clone()
+            .part(FieldPart::Stepper, |s| s.w(px(30.)));
+        theme.set(cx);
+        window.draw(cx).clear(cx);
+    });
+    let stepper = cx.debug_bounds("start-stepper").expect("the stepper");
+    assert_eq!(stepper.size.width, px(30.));
+}

@@ -36,6 +36,7 @@ use crate::{
     ActiveTheme as _, Customize, LayoutDirection, MotionTokens, Slider, SliderEvent, SliderPart,
     SliderState, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
+    part_draw::{ring_band, ring_style},
     part_style::{Pointer, PointerStyle, apply_part, bare, ring_and_press},
     roving::{self, Arrows, Slot},
     slider::snap_to_step,
@@ -955,6 +956,7 @@ impl RenderOnce for ColorPicker {
             .update(cx, |state, cx| state.sync_parts(editing, window, cx));
         let theme = cx.theme();
         let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let ring_look = ring_style(theme, false);
         let tokens = theme.color_picker;
         let track = theme.size.toggle(crate::ControlSize::Medium).slider_track;
         let reduce_motion = theme.motion.reduce_motion;
@@ -1010,7 +1012,7 @@ impl RenderOnce for ColorPicker {
                 .filter_map(|(on, state)| on.then_some(*state))
                 .collect()
         };
-        let ring = size.focus_ring_width;
+        let (outset, ring) = ring_band(cx.theme().parts.ring, size.focus_ring_width);
         let thumb = div()
             .id("color-area-thumb")
             .debug_selector(|| "color-area-thumb".into())
@@ -1033,10 +1035,10 @@ impl RenderOnce for ColorPicker {
                 this.child(
                     div()
                         .absolute()
-                        .top(-ring * 2.)
-                        .left(-ring * 2.)
-                        .right(-ring * 2.)
-                        .bottom(-ring * 2.)
+                        .top(-outset)
+                        .left(-outset)
+                        .right(-outset)
+                        .bottom(-outset)
                         .rounded(radius.full)
                         .border(ring)
                         .border_color(colors.ring),
@@ -1303,7 +1305,7 @@ impl RenderOnce for ColorPicker {
         let stop = roving::tab_stop(&slots);
         let swatch_pointer: Vec<PointerStyle> = match disabled {
             true => Vec::new(),
-            false => ring_and_press(colors.ring, None)
+            false => ring_and_press(ring_look.clone(), None)
                 .into_iter()
                 .chain([bare(State::Hovered, Pointer::Hover)])
                 .collect(),

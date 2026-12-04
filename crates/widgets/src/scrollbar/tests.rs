@@ -54,6 +54,7 @@ fn bar_geometry_keeps_the_least_thumb_and_needs_overflow() {
             px(16.),
             false,
             px(48.),
+            px(0.),
         );
         assert_eq!(geometry.map(|geometry| geometry.length), length, "{name}");
     }
@@ -382,5 +383,89 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         });
         let thumb = cx.debug_bounds("scrollbar-thumb").expect("the thumb");
         assert_eq!(thumb.size.width, width, "{name}");
+    }
+}
+
+/// G28: a click on an arrow scrolls one line toward its end, clamped. (name, offset, toward start, extent, offset after)
+#[test]
+fn an_arrow_click_scrolls_a_line() {
+    let rows = [
+        ("down from the top", 0., false, 400., -40.),
+        ("up from the top stays", 0., true, 400., 0.),
+        ("up from 100", -100., true, 400., -60.),
+        ("down clamps at the end", -380., false, 400., -400.),
+        ("up clamps at the start", -20., true, 400., 0.),
+    ];
+    for (name, offset, toward_start, extent, after) in rows {
+        let got = line_toward(px(offset), toward_start, px(extent));
+        assert_eq!(got, px(after), "{name}");
+    }
+}
+
+/// G28: the arrow parts. The default look has no arrows; with `parts.scrollbar_arrows` they show while the pointer is
+/// over the view, take their part style, and a click scrolls a line. (name, arrow size, hovered, start arrow height)
+#[gpui::test]
+fn arrows_show_on_hover_and_take_their_part_style(cx: &mut TestAppContext) {
+    struct Arrowed(ScrollHandle);
+    impl Render for Arrowed {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .relative()
+                .size(px(100.))
+                .child(
+                    div()
+                        .id("scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.0)
+                        .child(div().w_full().h(px(500.))),
+                )
+                .child(
+                    Scrollbar::new("bar", &self.0)
+                        .mode(ScrollbarMode::Always)
+                        .part(ScrollbarPart::ArrowStart, |s| s.w(px(10.))),
+                )
+        }
+    }
+    let rows = [
+        ("default: none", 0., true, None),
+        ("size, not hovered", 16., false, None),
+        (
+            "size, hovered; the app's width wins",
+            16.,
+            true,
+            Some((16., 10.)),
+        ),
+    ];
+    for (name, arrow, hovered, drawn) in rows {
+        cx.update(init_with_theme);
+        cx.update(|cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.scrollbar_arrows.size = px(arrow);
+            theme.set(cx);
+        });
+        let handle = ScrollHandle::new();
+        let (_, cx) = cx.add_window_view({
+            let handle = handle.clone();
+            move |_, _| Arrowed(handle)
+        });
+        draw(cx);
+        if hovered {
+            cx.simulate_mouse_move(point(px(50.), px(50.)), None, Modifiers::default());
+        }
+        draw(cx);
+        draw(cx);
+        let start = cx
+            .debug_bounds("scrollbar-arrow-true")
+            .map(|b| (f32::from(b.size.height), f32::from(b.size.width)));
+        assert_eq!(start, drawn, "{name}");
+        if drawn.is_some() {
+            click(cx, 95., 92.);
+            assert_eq!(
+                handle.offset().y,
+                px(-40.),
+                "{name}: the end arrow scrolls a line"
+            );
+        }
     }
 }

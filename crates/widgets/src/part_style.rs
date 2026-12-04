@@ -2,7 +2,7 @@
 //! states GPUI tracks while painting (hover, press, keyboard focus) as GPUI's own hover, active and focus-visible
 //! styles, on the element or on a named ancestor group (docs/widgets-styling.md).
 
-use gpui::{Hsla, SharedString, StatefulInteractiveElement, StyleRefinement, Styled};
+use gpui::{SharedString, StatefulInteractiveElement, StyleRefinement, Styled};
 
 use crate::{State, StyleSheet};
 
@@ -25,14 +25,13 @@ pub(crate) fn bare(state: State, pointer: Pointer) -> PointerStyle {
     (state, pointer, StyleRefinement::default())
 }
 
-/// A control's usual paint-time rows: the theme's `ring` colour on keyboard focus, and `pressed` (the theme's press
-/// look) while it takes input, or no press row for `None`.
-pub(crate) fn ring_and_press(ring: Hsla, pressed: Option<StyleRefinement>) -> Vec<PointerStyle> {
-    let ring = (
-        State::FocusVisible,
-        Pointer::FocusVisible,
-        StyleRefinement::default().border_color(ring),
-    );
+/// A control's usual paint-time rows: the theme's focus ring (`part_draw::ring_style`) on keyboard focus, and `pressed`
+/// (the theme's press look) while it takes input, or no press row for `None`.
+pub(crate) fn ring_and_press(
+    ring: StyleRefinement,
+    pressed: Option<StyleRefinement>,
+) -> Vec<PointerStyle> {
+    let ring = (State::FocusVisible, Pointer::FocusVisible, ring);
     std::iter::once(ring)
         .chain(pressed.map(|pressed| (State::Pressed, Pointer::Press, pressed)))
         .collect()

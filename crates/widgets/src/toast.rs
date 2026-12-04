@@ -44,6 +44,7 @@ use crate::{
     animate::Tracked,
     logical_anchor,
     measure::measure,
+    part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
     pointer::{hover_by_touch, press_by_touch},
     positioner::window_margin,
@@ -1491,7 +1492,7 @@ fn render_toast(
                 ToastPart::Surface,
                 this,
                 &layout.states,
-                &ring_and_press(theme.colors.ring, None),
+                &ring_and_press(ring_style(&theme, false), None),
                 None,
             )
         });

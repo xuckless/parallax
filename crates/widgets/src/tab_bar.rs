@@ -21,6 +21,7 @@ use crate::{
     ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     ink::pressable,
+    part_draw::{ring_overlay, ring_style},
     part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
@@ -351,8 +352,16 @@ impl RenderOnce for TabBar {
                 .into_iter()
                 .flatten()
                 .collect();
+                let overlay = ring_overlay(
+                    gpui::ElementId::Name(format!("{}-ring-{ix}", self.id).into()),
+                    &handles[ix],
+                    radius.md,
+                    true,
+                    window,
+                    cx,
+                );
                 let pointer = ring_and_press(
-                    colors.ring,
+                    ring_style(cx.theme(), overlay.is_some()),
                     (!item.disabled).then(|| StyleRefinement::default().opacity(0.7)),
                 );
                 let handle = handles[ix].clone();
@@ -454,6 +463,8 @@ impl RenderOnce for TabBar {
                     })
                     .child(icon)
                     .child(label)
+                    .when(overlay.is_some(), |this| this.relative())
+                    .children(overlay)
                     .map(|this| {
                         pressable(
                             this,
