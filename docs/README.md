@@ -25,6 +25,7 @@ For app developers, start here:
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [presets.md](presets.md) | `parallax-presets`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |
 | [presets-matter.md](presets-matter.md) | The Matter look: colour scheme from a seed (HCT), the role map, type ramp, sizes, parts and motion, and where each value comes from. |
+| [presets-matter-expressive.md](presets-matter-expressive.md) | Matter for the Expressive and navigation pieces (button group, split button, floating toolbar, loading indicator, wide rail, carousel, search bar, drawer, bottom app bar, snackbar, time dial), each value measured. |
 | [presets-liquid27.md](presets-liquid27.md) | The liquid27 look (iOS 27): its colour, type, size, material, part and motion groups, the glass rows, what waits for the glass-behaviour lanes. |
 | [presets-laptop-liquid27.md](presets-laptop-liquid27.md) | The laptop-liquid27 look: palette, sizes, glass rows, parts, the sidebar's OS backdrop, tests. |
 | [presets-doors11.md](presets-doors11.md) | The Doors11 look (Windows 11): sources, token mapping, acrylic and Mica, the wrapper helpers, what is measured. |
