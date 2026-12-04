@@ -3739,7 +3739,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-atspi-common"
-version = "0.19.1-parallax.gpui.0.3.16.0.zed.20261203.4.g0ad6d70"
+version = "0.19.1-parallax.gpui.0.3.16.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3751,7 +3751,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-macos"
-version = "0.26.3-parallax.gpui.0.3.16.0.zed.20261203.4.g0ad6d70"
+version = "0.26.3-parallax.gpui.0.3.16.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3763,7 +3763,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-unix"
-version = "0.22.1-parallax.gpui.0.3.16.0.zed.20261203.4.g0ad6d70"
+version = "0.22.1-parallax.gpui.0.3.16.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "async-channel",
@@ -3779,7 +3779,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-windows"
-version = "0.34.0-parallax.gpui.0.3.16.0.zed.20261203.4.g0ad6d70"
+version = "0.34.0-parallax.gpui.0.3.16.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3825,7 +3825,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3895,7 +3895,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-apple"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "async-task",
@@ -3933,7 +3933,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-bench-metrics"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "criterion",
@@ -3943,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-derive-refineable"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3952,7 +3952,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-http-client"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3969,7 +3969,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-ios"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3990,7 +3990,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-linux"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4032,7 +4032,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macos"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4070,7 +4070,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macros"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "heck 0.5.0",
  "proc-macro-crate",
@@ -4081,7 +4081,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-platform"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -4096,14 +4096,14 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-refineable"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "parallax-gpui-derive-refineable",
 ]
 
 [[package]]
 name = "parallax-gpui-scheduler"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "async-task",
  "backtrace",
@@ -4117,7 +4117,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-shared-string"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "schemars",
  "serde",
@@ -4126,7 +4126,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-sum-tree"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "heapless",
  "rayon",
@@ -4134,7 +4134,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-util"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "log",
@@ -4144,7 +4144,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-web"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4172,7 +4172,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-wgpu"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -4199,7 +4199,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-windows"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -7976,16 +7976,16 @@ dependencies = [
 
 [[patch.unused]]
 name = "parallax-gpui-collections"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 
 [[patch.unused]]
 name = "parallax-gpui-zlog"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 
 [[patch.unused]]
 name = "parallax-gpui-ztracing"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"
 
 [[patch.unused]]
 name = "parallax-gpui-ztracing-macro"
-version = "0.3.16-parallax.0.zed.20261203.4.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.5.g0ad6d70"

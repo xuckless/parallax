@@ -14,4 +14,4 @@ parallax-presets = "0.4"
 let theme = parallax_presets::Look::Matter.theme(Appearance::Dark, &behaviour);
 ```
 
-Licence: Apache-2.0.
+Licence: Apache-2.0 AND MIT (laptop-liquid27 ports values from macos_ui: LICENSE-MACOS-UI).
