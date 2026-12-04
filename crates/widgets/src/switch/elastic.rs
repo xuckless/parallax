@@ -64,7 +64,7 @@ impl SwitchBase {
     pub const DEFAULT: Self = Self {
         u: 2.,
         target: 44.,
-        phi: 1.618_034,
+        phi: std::f32::consts::GOLDEN_RATIO,
         line: std::f32::consts::SQRT_2,
         font: 14.,
         settle_zeta: 1.,
@@ -454,8 +454,24 @@ pub fn geometry(m: &SwitchMetrics, t: &SwitchTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-        rule("motion", "settle spring", t.settle.0, "k = ω²", "From settle ζ and time.", When::Spec, Measure::None),
-        rule("motion", "settle damping", t.settle.1, "c = 2ζω", "From settle ζ and time.", When::Spec, Measure::None),
+        rule(
+            "motion",
+            "settle spring",
+            t.settle.0,
+            "k = ω²",
+            "From settle ζ and time.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "settle damping",
+            t.settle.1,
+            "c = 2ζω",
+            "From settle ζ and time.",
+            When::Spec,
+            Measure::None,
+        ),
         rule(
             "motion",
             "stretch max",
@@ -483,9 +499,33 @@ pub fn geometry(m: &SwitchMetrics, t: &SwitchTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-        rule("motion", "stretch spring", t.stretch_spring.0, "k = ω², ω = 4/(ζ·t)", "From stretch ζ and time.", When::Spec, Measure::None),
-        rule("motion", "stretch damping", t.stretch_spring.1, "c = 2ζω", "From stretch ζ and time.", When::Spec, Measure::None),
-        rule("motion", "press", t.press, "press_w / knob_d", "The press width as a stretch.", When::Spec, Measure::None),
+        rule(
+            "motion",
+            "stretch spring",
+            t.stretch_spring.0,
+            "k = ω², ω = 4/(ζ·t)",
+            "From stretch ζ and time.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "stretch damping",
+            t.stretch_spring.1,
+            "c = 2ζω",
+            "From stretch ζ and time.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "press",
+            t.press,
+            "press_w / knob_d",
+            "The press width as a stretch.",
+            When::Spec,
+            Measure::None,
+        ),
         rule(
             "motion",
             "release squash",
@@ -495,7 +535,15 @@ pub fn geometry(m: &SwitchMetrics, t: &SwitchTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-        rule("motion", "squash kick", t.release_squash, "v0 for the 4% peak", "From release squash and the stretch spring.", When::Spec, Measure::None),
+        rule(
+            "motion",
+            "squash kick",
+            t.release_squash,
+            "v0 for the 4% peak",
+            "From release squash and the stretch spring.",
+            When::Spec,
+            Measure::None,
+        ),
         rule(
             "motion",
             "colour lag",
@@ -505,7 +553,15 @@ pub fn geometry(m: &SwitchMetrics, t: &SwitchTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-        rule("motion", "colour follow", t.detail.0, "k = (2/lag)²", "From colour lag.", When::Spec, Measure::None),
+        rule(
+            "motion",
+            "colour follow",
+            t.detail.0,
+            "k = (2/lag)²",
+            "From colour lag.",
+            When::Spec,
+            Measure::None,
+        ),
         rule(
             "motion",
             "drag slop",
@@ -689,7 +745,12 @@ impl SwitchModel {
                 };
             }
             (Hold::Held { .. }, SwitchInput::Press(_)) => {}
-            (Hold::Held { was, press, grip, .. }, SwitchInput::Move(raw)) => {
+            (
+                Hold::Held {
+                    was, press, grip, ..
+                },
+                SwitchInput::Move(raw),
+            ) => {
                 let grip = match grip {
                     Grip::Waiting if (raw - press).abs() > self.tuning.slop => Grip::Dragging {
                         from_x: self.x.x,
@@ -791,11 +852,7 @@ impl SwitchModel {
             self.velocity = 0.;
         }
         let speed = 1. + (self.velocity.abs() / tuning.stretch_speed).min(tuning.stretch_max);
-        let stretch = if held {
-            speed.max(tuning.press)
-        } else {
-            speed
-        };
+        let stretch = if held { speed.max(tuning.press) } else { speed };
         let (k, c) = tuning.stretch_spring;
         spring_step(&mut self.stretch, stretch, k, c, dt);
         let (k, c) = tuning.detail;
@@ -842,7 +899,8 @@ pub fn switch_parts(model: &SwitchModel, frame: &Frame) -> Vec<Part> {
     let kw = dev(kd * model.stretch.x).min(tw - 2. * inset);
     let travel = tw - 2. * inset - kw;
     let knob = left + inset + dev(model.fraction() * travel);
-    let row = dev(m.label_row * s);
+    // Even, so the label's box centres on the track's whole-pixel centre line.
+    let row = even(m.label_row * s);
     let ring = dev((m.ring_gap + m.ring_w) * s);
     vec![
         Part {
@@ -852,7 +910,12 @@ pub fn switch_parts(model: &SwitchModel, frame: &Frame) -> Vec<Part> {
         },
         Part {
             name: "ring",
-            bounds: rect(left - ring, cy - th / 2. - ring, tw + 2. * ring, th + 2. * ring),
+            bounds: rect(
+                left - ring,
+                cy - th / 2. - ring,
+                tw + 2. * ring,
+                th + 2. * ring,
+            ),
             opacity: if frame.ring { 1. } else { 0. },
         },
         Part {
@@ -1002,12 +1065,15 @@ impl ElasticSwitchState {
         cx.notify();
     }
 
-    fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    /// Handles `event`; true when it was the switch's key.
+    fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         // Key → action, as a native switch: Space and Enter toggle.
-        if matches!(event.keystroke.key.as_str(), "space" | "enter") {
+        let toggles = matches!(event.keystroke.key.as_str(), "space" | "enter");
+        if toggles {
             let on = !self.on();
             self.input(SwitchInput::Set(on), cx);
         }
+        toggles
     }
 }
 
@@ -1102,7 +1168,11 @@ impl RenderOnce for ElasticSwitch {
             .aria_disabled(disabled)
             .w(px(width))
             .h(px(metrics.height))
-            .on_key_down(move |event, _, cx| key_state.update(cx, |s, cx| s.key(event, cx)))
+            .on_key_down(move |event, _, cx| {
+                if key_state.update(cx, |s, cx| s.key(event, cx)) {
+                    cx.stop_propagation();
+                }
+            })
             .child(
                 canvas(
                     move |bounds, window, _| {
@@ -1118,10 +1188,12 @@ impl RenderOnce for ElasticSwitch {
                             underline: None,
                             strikethrough: None,
                         };
-                        let label_line =
-                            window
-                                .text_system()
-                                .shape_line(label.clone(), px(metrics.font), &[run], None);
+                        let label_line = window.text_system().shape_line(
+                            label.clone(),
+                            px(metrics.font),
+                            &[run],
+                            None,
+                        );
                         let travel = metrics.travel();
                         if paint_state.read(cx).model.width != travel {
                             paint_state.update(cx, |s, cx| s.input(SwitchInput::Width(travel), cx));
@@ -1153,10 +1225,14 @@ impl RenderOnce for ElasticSwitch {
                             };
                             // Part → how it is drawn. A new part adds a row.
                             match part.name {
-                                "track" => window
-                                    .paint_quad(fill(mix(paints.track.0, paints.track.1, tint))),
-                                "knob" => window
-                                    .paint_quad(fill(mix(paints.knob.0, paints.knob.1, tint))),
+                                "track" => window.paint_quad(fill(mix(
+                                    paints.track.0,
+                                    paints.track.1,
+                                    tint,
+                                ))),
+                                "knob" => {
+                                    window.paint_quad(fill(mix(paints.knob.0, paints.knob.1, tint)))
+                                }
                                 "ring" => window.paint_quad(gpui::quad(
                                     b,
                                     gpui::Corners::all(radius),
