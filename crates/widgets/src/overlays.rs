@@ -16,7 +16,7 @@ use std::fmt::Debug;
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Role, ScrollEvent, SharedString,
+    ParentElement as _, Pixels, Point, RenderOnce, Role, ScrollEvent, SharedString,
     StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas, div, point,
     px, size,
 };
@@ -387,16 +387,13 @@ pub fn overlap(a: f32, b: f32, c: f32, d: f32) -> f32 {
 
 // ───────────────────────────── icons ─────────────────────────────
 
-/// An icon: stroke segments `[x1, y1, x2, y2]` in a 24 × 24 box (an SVG path of straight runs). Consecutive
-/// segments that meet are drawn as one joined path. Two icons with the same number of segments morph.
-pub type Glyph = &'static [[f32; 4]];
-
-/// Blends two glyphs with as many segments (a morph on one skeleton); `t` 0 gives `a`, 1 gives `b`.
-pub fn morph(a: Glyph, b: Glyph, t: f32) -> Vec<[f32; 4]> {
-    a.iter()
-        .zip(b)
-        .map(|(p, q)| [0, 1, 2, 3].map(|i| lerp(p[i], q[i], t)))
-        .collect()
+/// An icon of parallax-icons: one by name, or a morph between a pair of [`parallax_icons::MORPHS`] at `t`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum IconSpec {
+    /// The icon called this in the theme's set.
+    Name(&'static str),
+    /// Between two icons of a morph pair, 0 the first, 1 the second.
+    Morph(&'static str, &'static str, f32),
 }
 
 // ───────────────────────────── drawn pieces ─────────────────────────────
@@ -447,6 +444,8 @@ pub enum Tone {
     OnAccent,
     /// The focus ring.
     Ring,
+    /// Text on the page behind (contrast-checked).
+    PageText,
     /// Menu swatch `i`.
     Swatch(u8),
 }
@@ -458,8 +457,10 @@ pub enum Look {
     Fill(f32, Tone, Option<(Tone, f32)>),
     /// Text in the box's origin, font size in logical px.
     Text(SharedString, f32, Tone, Option<(Tone, f32)>),
-    /// An icon's segments, in the box.
-    Icon(Vec<[f32; 4]>, Tone, Option<(Tone, f32)>),
+    /// An icon of parallax-icons in the box.
+    Icon(IconSpec, Tone, Option<(Tone, f32)>),
+    /// Nothing is drawn: a hit area only (a press target never paints over what is under it).
+    Area,
     /// A focus ring: corner radius in device px.
     Ring(f32),
 }
@@ -525,11 +526,16 @@ impl Piece {
     pub fn icon(
         name: &'static str,
         b: Bounds<f32>,
-        segs: Vec<[f32; 4]>,
+        spec: IconSpec,
         tone: Tone,
         opacity: f32,
     ) -> Self {
-        Self::new(name, b, opacity, Look::Icon(segs, tone, None))
+        Self::new(name, b, opacity, Look::Icon(spec, tone, None))
+    }
+
+    /// A press target that paints nothing.
+    pub fn area(name: &'static str, b: Bounds<f32>, opacity: f32) -> Self {
+        Self::new(name, b, opacity, Look::Area)
     }
 
     /// A focus ring around `b`.
@@ -555,7 +561,7 @@ impl Piece {
             Look::Fill(_, _, m) | Look::Text(_, _, _, m) | Look::Icon(_, _, m) => {
                 *m = Some((to, t));
             }
-            Look::Ring(_) => {}
+            Look::Ring(_) | Look::Area => {}
         }
         self
     }
@@ -1132,14 +1138,46 @@ impl OverlayModel {
         let now = self.time;
         let (w, h) = self.kind().frame();
         // The screen the widget sits on: panels and bars read against it, not against the harness stage.
+        let screen = match self.kind() {
+            OverlayKind::Drawer | OverlayKind::FloatingToolbar => Tone::Surface,
+            OverlayKind::Popover
+            | OverlayKind::Menu
+            | OverlayKind::Dialog
+            | OverlayKind::Tabs
+            | OverlayKind::TabBar
+            | OverlayKind::AppBar
+            | OverlayKind::BottomAppBar => Tone::Page,
+        };
         let mut out = vec![Piece::fill(
             "screen",
             frame.rect(0., 0., w, h),
             0.,
-            Tone::Page,
+            screen,
             1.,
         )];
         out.extend(each!(&self.body, m => m.parts(now, frame)));
+        let hint = match self.kind() {
+            OverlayKind::Popover => Some("Click the button"),
+            OverlayKind::Menu => Some("Click the button, hover the rows"),
+            OverlayKind::AppBar => Some("Scroll here"),
+            OverlayKind::Dialog
+            | OverlayKind::Tabs
+            | OverlayKind::TabBar
+            | OverlayKind::BottomAppBar
+            | OverlayKind::Drawer
+            | OverlayKind::FloatingToolbar => None,
+        };
+        if let Some(text) = hint {
+            let size = 12.;
+            out.push(Piece::text(
+                "hint",
+                frame.centred(w / 2., h - 14., text, size, 16.),
+                &SharedString::from(text),
+                size,
+                Tone::PageText,
+                1.,
+            ));
+        }
         out
     }
 
@@ -1270,7 +1308,7 @@ impl OverlayModel {
 /// The theme's roles, with the contrast the widgets promise (WCAG 1.4.3 text, 1.4.11 UI) checked once.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
-    roles: [(Tone, Hsla); 14],
+    roles: [(Tone, Hsla); 15],
     swatches: [Hsla; 4],
 }
 
@@ -1343,6 +1381,10 @@ impl Palette {
                 ),
             ),
             (Tone::Ring, ring),
+            (
+                Tone::PageText,
+                best(c.background, t, &[c.foreground, c.muted_foreground]),
+            ),
         ];
         let swatches = [c.primary, c.danger, ring, c.muted_foreground];
         match disabled {
@@ -1475,26 +1517,33 @@ pub fn paint_pieces(
                         log::warn!("overlay text: {error}");
                     }
                 }
-                Look::Icon(segs, tone, to) => {
-                    let unit = f32::from(b.size.width) / 24.;
-                    let at = |x: f32, y: f32| {
-                        point(b.origin.x + px(unit * x), b.origin.y + px(unit * y))
+                Look::Icon(spec, tone, to) => {
+                    let theme = cx
+                        .try_global::<parallax_icons::IconTheme>()
+                        .cloned()
+                        .unwrap_or_default();
+                    let paths = match spec {
+                        IconSpec::Name(name) => theme.set.get(name).cloned(),
+                        IconSpec::Morph(a, b2, t) => parallax_icons::MORPHS
+                            .iter()
+                            .find_map(|p| p.at_named(a, b2, *t))
+                            .and_then(Result::ok),
                     };
-                    let mut path = PathBuilder::stroke(px(dev(unit * 24. * s / 12.) / s));
-                    let mut end: Option<(f32, f32)> = None;
-                    for [x1, y1, x2, y2] in segs {
-                        let joined =
-                            end.is_some_and(|(x, y)| (x - x1).abs() + (y - y1).abs() < 1e-3);
-                        if !joined {
-                            path.move_to(at(*x1, *y1));
-                        }
-                        path.line_to(at(*x2, *y2));
-                        end = Some((*x2, *y2));
-                    }
-                    if let Ok(path) = path.build() {
-                        window.paint_path(path, palette.color(*tone, *to, o));
+                    let style = parallax_icons::IconStyle {
+                        size: b.size.width,
+                        ..theme.style
+                    };
+                    if let Some(paths) = paths {
+                        parallax_icons::paint_paths(
+                            &paths,
+                            b,
+                            &style,
+                            palette.color(*tone, *to, o),
+                            window,
+                        );
                     }
                 }
+                Look::Area => {}
             }
         }
     });
@@ -1535,8 +1584,16 @@ impl OverlayState {
     pub fn new(kind: OverlayKind, cx: &mut Context<Self>) -> Self {
         let clock = Clock::Live(web_time::Instant::now());
         let shown = kind == OverlayKind::BottomAppBar;
+        let mut model = OverlayModel::new(kind, shown, clock.now());
+        // Popover and menu open once on page load, so the widget is plainly there (owner: no proper visible widget).
+        if matches!(kind, OverlayKind::Popover | OverlayKind::Menu) {
+            model.apply(Timed {
+                t: clock.now(),
+                input: Input::Open(true),
+            });
+        }
         Self {
-            model: OverlayModel::new(kind, shown, clock.now()),
+            model,
             clock,
             journal: None,
             disabled: false,
@@ -1776,7 +1833,7 @@ impl RenderOnce for ElasticOverlay {
                             moves.update(cx, |s, cx| {
                                 if s.held {
                                     s.input(Input::Move(along(event.position)), cx);
-                                } else if kind == OverlayKind::Menu {
+                                } else if matches!(kind, OverlayKind::Menu | OverlayKind::Drawer) {
                                     let over = hit_box_move.is_hovered(window);
                                     let item = match hit_move(event.position) {
                                         Some(Hit::Item(i)) if over => Some(i),

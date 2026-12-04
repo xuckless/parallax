@@ -7,14 +7,18 @@
 //! The generic tab bar: a bottom bar of icon-and-label destinations and one capsule that travels and stretches to the
 //! selected one.
 
-use crate::icons::overlays::{BOOKMARK, HOME, SEARCH, USER};
 use crate::overlays::{
-    Frame, Glyph, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone, Travel,
-    When, grown, overlap, row,
+    Frame, Hit, IconSpec, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
+    Travel, When, grown, overlap, row,
 };
 use crate::slider::elastic::even_const;
 
-const ICONS: [Glyph; 4] = [HOME, SEARCH, BOOKMARK, USER];
+const ICONS: [IconSpec; 4] = [
+    IconSpec::Name("home"),
+    IconSpec::Name("search"),
+    IconSpec::Name("bookmark"),
+    IconSpec::Name("user"),
+];
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`TabBarMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,11 +226,9 @@ impl Motion for TabBarModel {
         )];
         for i in 0..m.items {
             out.push(
-                Piece::fill(
+                Piece::area(
                     "column",
                     f.rect(i as f32 * m.col_w, 0., m.col_w, m.bar_h),
-                    0.,
-                    Tone::Surface,
                     1.,
                 )
                 .hit(Hit::Item(i)),
@@ -248,7 +250,7 @@ impl Motion for TabBarModel {
                 Piece::icon(
                     "icon",
                     f.about(cx, ind_c, m.icon, m.icon),
-                    ICONS[i % ICONS.len()].to_vec(),
+                    ICONS[i % ICONS.len()],
                     Tone::Muted,
                     1.,
                 )

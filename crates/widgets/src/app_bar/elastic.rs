@@ -9,10 +9,9 @@
 
 use parallax_motion::touch_physics::SpringState;
 
-use crate::icons::overlays::{BACK, MENU, MORE, SEARCH};
 use crate::overlays::{
-    Curve, Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone, Tween,
-    When, at_rest, follow, grown, lerp, morph, row, spring_for,
+    Curve, Frame, Hit, IconSpec, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
+    Tween, When, at_rest, follow, grown, lerp, row, spring_for,
 };
 use crate::slider::elastic::even_const;
 
@@ -260,29 +259,27 @@ impl Motion for AppBarModel {
             ("action-1", search, 1),
             ("action-2", more, 2),
         ] {
-            out.push(
-                Piece::fill(name, b, m.base.target * s / 2., Tone::Surface, 1.).hit(Hit::Item(i)),
-            );
+            out.push(Piece::area(name, b, 1.).hit(Hit::Item(i)));
         }
         let glyph_at = |cx: f32| f.about(cx, c, m.icon, m.icon);
         out.push(Piece::icon(
             "nav-icon",
             glyph_at(m.pad + m.base.target / 2.),
-            morph(MENU, BACK, self.back.at(now).clamp(0., 1.)),
+            IconSpec::Morph("menu", "arrow-left", self.back.at(now).clamp(0., 1.)),
             Tone::Text,
             1.,
         ));
         out.push(Piece::icon(
             "search-icon",
             glyph_at(m.frame_w - m.pad - m.base.target * 1.5),
-            SEARCH.to_vec(),
+            IconSpec::Name("search"),
             Tone::Text,
             1.,
         ));
         out.push(Piece::icon(
             "more-icon",
             glyph_at(m.frame_w - m.pad - m.base.target / 2.),
-            MORE.to_vec(),
+            IconSpec::Name("more-horizontal"),
             Tone::Text,
             1.,
         ));

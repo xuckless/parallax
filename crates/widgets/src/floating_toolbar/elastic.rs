@@ -6,14 +6,18 @@
 //! The generic floating toolbar: a capsule of tools that rises into place; one circle travels and stretches to the
 //! selected tool.
 
-use crate::icons::overlays::{BOLD, ITALIC, LINK, MORE};
 use crate::overlays::{
-    Frame, Glyph, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    Frame, Hit, IconSpec, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, Travel, When, grown, moved, overlap, row,
 };
 use crate::slider::elastic::even_const;
 
-const ICONS: [Glyph; 4] = [BOLD, ITALIC, LINK, MORE];
+const ICONS: [IconSpec; 4] = [
+    IconSpec::Name("bold"),
+    IconSpec::Name("italic"),
+    IconSpec::Name("link"),
+    IconSpec::Name("more-horizontal"),
+];
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`ToolbarMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -262,7 +266,7 @@ impl Motion for ToolbarModel {
             let (ia, ib) = Self::span(m, i);
             let cx = bl + ia + t / 2.;
             let hit = moved(&f.about(cx, cy, t, t), 0., lift);
-            out.push(Piece::fill("tool", hit, t * s / 2., Tone::Surface, e).hit(Hit::Item(i)));
+            out.push(Piece::area("tool", hit, e).hit(Hit::Item(i)));
             rings.push(hit);
             let up = moved(
                 &f.about(cx, cy, m.icon, m.icon),
@@ -270,7 +274,7 @@ impl Motion for ToolbarModel {
                 lift - f.len(2. * m.base.u * (1. - r)),
             );
             out.push(
-                Piece::icon("icon", up, ICONS[i % ICONS.len()].to_vec(), Tone::Muted, r)
+                Piece::icon("icon", up, ICONS[i % ICONS.len()], Tone::Muted, r)
                     .blend(Tone::OnPrimary, overlap(ia, ib, a, b)),
             );
         }

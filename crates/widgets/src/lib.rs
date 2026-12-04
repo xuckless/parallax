@@ -43,7 +43,6 @@ pub mod part_tokens;
 mod pointer;
 mod press_track;
 pub mod radio;
-pub mod icons;
 pub mod overlays;
 pub mod slider;
 pub mod spin_button;

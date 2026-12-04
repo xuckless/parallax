@@ -10,14 +10,21 @@
 
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
-use crate::icons::overlays::{BACK, DRAFT, INBOX, MENU, SEND, TRASH};
 use crate::overlays::{
-    Frame, Glyph, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
-    Travel, When, at_rest, banded, grown, morph, overlap, row, spring_for,
+    Curve, Frame, Hit, IconSpec, Input, Key, Lift, MAX_ROWS, Measure, Motion, OverlayBase, Piece,
+    Rule, Side, Tone, Travel, Tween, When, at_rest, banded, grown, overlap, row, spring_for,
 };
 use crate::slider::elastic::even_const;
 
-const ICONS: [Glyph; 4] = [INBOX, SEND, DRAFT, TRASH];
+/// How far the hover box mixes surface toward primary (solid colour).
+const HOVER_MIX: f32 = 0.14;
+
+const ICONS: [IconSpec; 4] = [
+    IconSpec::Name("mail"),
+    IconSpec::Name("send"),
+    IconSpec::Name("file"),
+    IconSpec::Name("trash"),
+];
 
 /// Sizes, logical px; every default derives from [`OverlayBase`] ([`DrawerMetrics::derive`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,6 +88,11 @@ impl DrawerMetrics {
     /// Where the first destination starts: 12u + title + 8u = 66.
     pub const fn items_top(&self) -> f32 {
         12. * self.base.u + self.title_row() + 8. * self.base.u
+    }
+
+    /// The destination box's radius, concentric with the panel's corner: panel radius minus the inset (4).
+    pub const fn item_r(&self) -> f32 {
+        self.panel_r - self.inset
     }
 
     /// The widget's box.
@@ -181,6 +193,8 @@ pub struct DrawerModel {
     pub ind: Travel,
     /// Keyboard focus.
     pub focus: usize,
+    /// Each destination's hover mix, 0..1 (a solid mix of primary into the surface).
+    pub hov: [Tween; MAX_ROWS],
 }
 
 impl DrawerModel {
@@ -202,6 +216,7 @@ impl DrawerModel {
             chosen: 0,
             ind: Travel::at(a, b),
             focus: 0,
+            hov: [Tween::rest(0.); MAX_ROWS],
         }
     }
 
@@ -293,8 +308,19 @@ impl Motion for DrawerModel {
                     self.target_open = true;
                 }
             }
-            (Input::Key(Key::TabNext | Key::TabPrev), _)
-            | (Input::Hover(_) | Input::Scroll(_), _) => {}
+            (Input::Key(Key::TabNext | Key::TabPrev), _) | (Input::Scroll(_), _) => {}
+            (Input::Hover(h), _) => {
+                let fade = self.metrics.base.fade;
+                for (i, v) in self.hov.iter_mut().enumerate().take(n) {
+                    v.go(
+                        now,
+                        f32::from(u8::from(h == Some(i))),
+                        0.,
+                        fade,
+                        Curve::Ease,
+                    );
+                }
+            }
         }
     }
 
@@ -339,6 +365,7 @@ impl Motion for DrawerModel {
             || !at_rest(&self.x, self.home())
             || self.velocity != 0.
             || self.ind.moving(now)
+            || self.hov.iter().any(|v| !v.done(now))
     }
 
     fn open(&self) -> bool {
@@ -358,19 +385,17 @@ impl Motion for DrawerModel {
         let t = m.base.target;
         let trigger = f.about(m.pad + t / 2., m.pad + t / 2., t, t);
         let mut out = vec![
-            Piece::fill("trigger", trigger, t * s / 2., Tone::Page, 1.).hit(Hit::Trigger),
+            Piece::area("trigger", trigger, 1.).hit(Hit::Trigger),
             Piece::icon(
                 "trigger-icon",
                 f.about(m.pad + t / 2., m.pad + t / 2., m.icon, m.icon),
-                morph(MENU, BACK, frac),
+                IconSpec::Morph("menu", "arrow-left", frac),
                 Tone::Text,
                 1.,
             ),
-            Piece::fill(
+            Piece::area(
                 "edge",
                 f.rect(0., m.pad + t, m.edge, m.frame_h - m.pad - t),
-                0.,
-                Tone::Page,
                 1.,
             )
             .hit(Hit::Edge),
@@ -409,12 +434,27 @@ impl Motion for DrawerModel {
             Tone::Text,
             (frac * 2.).min(1.),
         ));
+        let panel_on = f32::from(u8::from(x * s >= 1.));
+        for i in 0..m.items {
+            let (ia, _) = Self::span(m, i);
+            let k = self.hov[i].at(now).clamp(0., 1.);
+            out.push(
+                Piece::fill(
+                    "item-hover",
+                    f.rect(left + m.inset, ia, m.panel_w - 2. * m.inset, t),
+                    m.item_r() * s,
+                    Tone::Surface,
+                    f32::from(u8::from(k > 0.)) * panel_on,
+                )
+                .blend(Tone::Primary, HOVER_MIX * k),
+            );
+        }
         let (a, b) = self.ind.edges(now);
         let iw = m.panel_w - 2. * m.inset;
         out.push(Piece::fill(
             "indicator",
             f.rect(left + m.inset, a, iw, b - a),
-            t * s / 2.,
+            m.item_r() * s,
             Tone::Primary,
             f32::from(u8::from(x * s >= 1.)),
         ));
@@ -424,7 +464,7 @@ impl Motion for DrawerModel {
             let r = ((frac - 0.2 - i as f32 * 0.1) / 0.4).clamp(0., 1.);
             let (ia, ib) = Self::span(m, i);
             let hit = f.rect(left + m.inset, ia, iw, t);
-            out.push(Piece::fill("item", hit, t * s / 2., Tone::Surface, r).hit(Hit::Item(i)));
+            out.push(Piece::area("item", hit, r).hit(Hit::Item(i)));
             rings.push(hit);
             let covered = overlap(ia, ib, a, b);
             let c = ia + t / 2.;
@@ -434,7 +474,7 @@ impl Motion for DrawerModel {
                 Piece::icon(
                     "item-icon",
                     down(f.about(ix + m.icon / 2., c, m.icon, m.icon)),
-                    ICONS[i % ICONS.len()].to_vec(),
+                    ICONS[i % ICONS.len()],
                     Tone::Muted,
                     r,
                 )
@@ -462,7 +502,7 @@ impl Motion for DrawerModel {
         let ring = f.len(2. * m.base.u + m.ring_w);
         out.push(Piece::ring(
             grown(&rings[self.focus.min(m.items - 1)], ring),
-            t * s / 2. + ring,
+            m.item_r() * s + ring,
             f.ring && frac >= 0.99,
         ));
         out
@@ -521,9 +561,9 @@ impl Motion for DrawerModel {
             row(
                 "indicator",
                 "indicator radius",
-                b.target / 2.,
-                "T / 2",
-                "Real capsule; Avoid #1 allows it.",
+                m.item_r(),
+                "panel_r - inset = 4",
+                "Concentric with the panel's corner (owner: concentric radii), the same for the hover box.",
                 When::RestAtMax,
                 Measure::Radius("indicator"),
             ),
