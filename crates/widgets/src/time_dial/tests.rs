@@ -495,15 +495,15 @@ fn the_hand_turns_on_flutters_duration() {
         }),
     ];
     for (name, theme) in rows {
-        let Transition::Timing(timing) = TimeDialMotion::from_theme(&theme).hand else {
-            panic!("{name}: a timed turn");
+        let turn = match TimeDialMotion::from_theme(&theme).hand {
+            Transition::Timing(timing) => Some((timing.duration, timing.curve.transform(0.5))),
+            Transition::Spring(_) => None,
         };
-        assert_eq!(timing.duration, Duration::from_millis(200), "{name}");
-        let mid = timing.curve.transform(0.5);
-        assert!(
-            (mid - Curves::FAST_OUT_SLOW_IN.transform(0.5)).abs() < 1e-6,
-            "{name}: {mid}"
+        let flutter = (
+            Duration::from_millis(200),
+            Curves::FAST_OUT_SLOW_IN.transform(0.5),
         );
+        assert_eq!(turn, Some(flutter), "{name}");
     }
 }
 
