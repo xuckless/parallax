@@ -274,10 +274,9 @@ impl RenderOnce for Expander {
                     .part(ButtonPart::Surface, |s| s.justify_start())
                     .then(&parts.forward(ExpanderPart::Header, ButtonPart::Surface)),
             )
-            .when(state != Disclosure::Off, |button| {
-                button.when_some(send(DisclosureEvent::Toggle), |button, toggle| {
-                    button.on_click(move |_, window, cx| toggle(window, cx))
-                })
+            .disabled(state == Disclosure::Off)
+            .when_some(send(DisclosureEvent::Toggle), |button, toggle| {
+                button.on_click(move |_, window, cx| toggle(window, cx))
             })
             .child(
                 div()
