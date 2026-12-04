@@ -109,6 +109,11 @@ shaders_material.wgsl, material.metal, material.hlsl) include the smooth union o
 light and the morph of the owner's glass shader (private) @ 8bba8d9, the Parallax owner's own code, contributed under
 the Apache License 2.0 (third_party/owner-glass/PORTED.md).
 
+parallax-gpui includes code ported from libultrahdr (https://github.com/google/libultrahdr) @ 979c537, its
+gain map, transfer function and gamut maths (patch 0162, hdr_image/gainmap_math.rs, decode.rs), licensed under
+the Apache License 2.0 or the MIT License, used under the Apache License 2.0 (third_party/libultrahdr/LICENSE,
+third_party/libultrahdr/PORTED.md). Copyright 2022 The Android Open Source Project.
+
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache
 License 2.0. Copyright the winit contributors.

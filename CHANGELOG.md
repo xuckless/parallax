@@ -42,6 +42,11 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   masks, crop scaling for iOS, Windows and macOS, `--ref swiftui|winui|gtk` and `--test`.
 - CI rows: the Windows accent changed live under the widgets demo (`scripts/system-colors-windows-check.sh`) and the
   motion demo's Glass screen on WebGL2 in Firefox (`scripts/web-glass-check.sh`).
+- HDR images (fork patch 0162, docs/hdr-images.md): decoding finds HDR files by their bytes (a PNG with a PQ, HLG or
+  linear `cICP`, an AVIF, a JPEG with an Ultra HDR gain map, OpenEXR, Radiance HDR) and `img()` paints them tone
+  mapped to the window's headroom: highlights past white on an HDR window, rolled off onto white on an SDR one.
+  AVIF now decodes (SDR too). New: `HdrImage` (`from_linear`, `render`, `size`), `RenderImage::from_hdr` and
+  `hdr()`, `HeadroomStep`, `tone_map` (the BT.2390 EETF). 8-bit images keep today's atlas.
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
