@@ -17,9 +17,20 @@ macro_rules! subjects {
 }
 
 // The registry: one line per widget.
+pub mod overlay_kind;
+
 subjects! {
     slider,
     switch,
+    popover,
+    menu,
+    dialog,
+    tabs,
+    tab_bar,
+    app_bar,
+    bottom_app_bar,
+    navigation_drawer,
+    floating_toolbar,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
@@ -35,7 +46,12 @@ pub fn text_width(window: &Window, font: &parallax::gpui::Font, text: &str, size
     f32::from(
         window
             .text_system()
-            .shape_line(text.to_string().into(), parallax::gpui::px(size), &[run], None)
+            .shape_line(
+                text.to_string().into(),
+                parallax::gpui::px(size),
+                &[run],
+                None,
+            )
             .width,
     )
 }

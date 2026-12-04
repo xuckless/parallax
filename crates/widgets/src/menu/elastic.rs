@@ -1,0 +1,589 @@
+// Ported from the owner's design: overlays.tsx `Floating kind="menu"` and overlays.css `.ur-o-menu`,
+// `.ur-o-surface > button[role=menuitemradio]` (a 220 px surface, 6 px padding, 14 px radius, rows of 40 px and 9 px
+// radius arriving 40 ms later and 30 ms apart, a swatch and a tick, the trigger's label swapped by overlapping
+// layers, its chevron turned). Changed ("calmer"): rows are T = 44 tall with the radius 8 that makes the owner's 14
+// concentric (8 + 6); the hover highlight is ONE shape that travels between rows with its leading edge first
+// (Encouraged #20) instead of a background that switches per row; the chevron morphs on one skeleton; the surface
+// grows out of the trigger. Added: fixed-step clock, whole-pixel edges, keyboard roving, focus ring, derived sizes.
+
+//! The generic menu: a trigger and a surface of rows. One highlight travels between rows; rows stagger in.
+
+use crate::icons::overlays::{CHECK, CHEVRON_DOWN, CHEVRON_UP};
+use crate::overlays::{
+    Curve, Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning,
+    Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, morph, moved, row,
+};
+use crate::slider::elastic::even_const;
+
+/// Sizes, logical px; every default derives from [`OverlayBase`] ([`MenuMetrics::derive`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuMetrics {
+    /// The base numbers.
+    pub base: OverlayBase,
+    /// Widget width: 300.
+    pub frame_w: f32,
+    /// Rows: 4 (Hick's law: far under 7).
+    pub items: usize,
+    /// Trigger width: even(3T) = 132.
+    pub anchor_w: f32,
+    /// Trigger corner radius: 6u = 12.
+    pub anchor_r: f32,
+    /// Gap trigger to surface: 4u = 8.
+    pub gap: f32,
+    /// Surface width: 220 (the owner's 220).
+    pub panel_w: f32,
+    /// Surface padding: 3u = 6 (the owner's 6).
+    pub pad: f32,
+    /// Row height: T = 44.
+    pub row_h: f32,
+    /// Row corner radius: 4u = 8.
+    pub row_r: f32,
+    /// Swatch diameter and its inset in the row: 6u = 12.
+    pub swatch: f32,
+    /// Tick and chevron box: 8u = 16.
+    pub glyph: f32,
+    /// Focus ring width: u.
+    pub ring_w: f32,
+}
+
+impl MenuMetrics {
+    /// Every size from `b`.
+    pub const fn derive(b: OverlayBase) -> Self {
+        Self {
+            base: b,
+            frame_w: 300.,
+            items: 4,
+            anchor_w: even_const(3. * b.target),
+            anchor_r: 6. * b.u,
+            gap: 4. * b.u,
+            panel_w: 220.,
+            pad: 3. * b.u,
+            row_h: b.target,
+            row_r: 4. * b.u,
+            swatch: 6. * b.u,
+            glyph: 8. * b.u,
+            ring_w: b.u,
+        }
+    }
+
+    /// The owner's design.
+    pub const DESIGN: Self = Self::derive(OverlayBase::DEFAULT);
+
+    /// Surface height: 2·pad + rows·T = 188.
+    pub fn panel_h(&self) -> f32 {
+        2. * self.pad + self.items as f32 * self.row_h
+    }
+
+    /// Surface corner radius: row radius + padding (concentric) = 14.
+    pub fn panel_r(&self) -> f32 {
+        self.row_r + self.pad
+    }
+
+    /// The widget's box.
+    pub fn frame(&self) -> (f32, f32) {
+        (self.frame_w, self.base.target + self.gap + self.panel_h())
+    }
+}
+
+impl Default for MenuMetrics {
+    fn default() -> Self {
+        Self::DESIGN
+    }
+}
+
+/// The feel: presence times; the highlight's timings come from the base.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuTuning {
+    /// How the surface and its rows come and go.
+    pub presence: PresenceTuning,
+}
+
+impl MenuTuning {
+    /// The feel from `m`.
+    pub const fn derive(m: &MenuMetrics) -> Self {
+        Self {
+            presence: PresenceTuning::surface(&m.base),
+        }
+    }
+}
+
+/// `theme.parts.menu`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuTokens {
+    /// Sizes.
+    pub metrics: MenuMetrics,
+    /// The feel.
+    pub tuning: MenuTuning,
+}
+
+impl Default for MenuTokens {
+    fn default() -> Self {
+        Self {
+            metrics: MenuMetrics::DESIGN,
+            tuning: MenuTuning::derive(&MenuMetrics::DESIGN),
+        }
+    }
+}
+
+/// Where keyboard focus is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Focus {
+    /// On the trigger.
+    Trigger,
+    /// On row `i`.
+    Row(usize),
+}
+
+/// The menu's state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuModel {
+    /// Sizes.
+    pub metrics: MenuMetrics,
+    /// Feel.
+    pub tuning: MenuTuning,
+    /// Open or closed, and the progress.
+    pub presence: Presence,
+    /// The chosen row.
+    pub chosen: usize,
+    /// Each row's tick (and the trigger's label layer): 1 on the chosen row.
+    pub ticks: [Tween; 8],
+    /// The lit row, from the pointer or the keys.
+    pub lit: Option<usize>,
+    /// The highlight's top and bottom edges, px from the surface's top.
+    pub light: Travel,
+    /// The highlight's visibility.
+    pub shown: Tween,
+    /// Keyboard focus.
+    pub focus: Focus,
+}
+
+impl MenuModel {
+    /// At rest, open or closed.
+    pub fn new(open: bool) -> Self {
+        let t = MenuTokens::default();
+        let mut ticks = [Tween::rest(0.); 8];
+        ticks[0] = Tween::rest(1.);
+        Self {
+            metrics: t.metrics,
+            tuning: t.tuning,
+            presence: Presence::new(open),
+            chosen: 0,
+            ticks,
+            lit: None,
+            light: Travel::at(0., 0.),
+            shown: Tween::rest(0.),
+            focus: Focus::Trigger,
+        }
+    }
+
+    fn open_to(&mut self, now: f64, open: bool) {
+        self.presence.set(now, open, &self.tuning.presence);
+        if !open {
+            self.lit = None;
+            self.focus = Focus::Trigger;
+            self.shown
+                .go(now, 0., 0., self.metrics.base.fade, Curve::Ease);
+        }
+    }
+
+    fn light_row(&mut self, now: f64, i: Option<usize>) {
+        let m = self.metrics;
+        self.lit = i;
+        match i {
+            Some(i) => {
+                let (a, b) = (m.pad + i as f32 * m.row_h, m.pad + (i + 1) as f32 * m.row_h);
+                if self.shown.to == 0. && self.shown.done(now) {
+                    self.light.set(a, b);
+                } else {
+                    self.light.go(now, a, b, &m.base);
+                }
+                self.shown.go(now, 1., 0., m.base.fade, Curve::Ease);
+            }
+            None => self.shown.go(now, 0., 0., m.base.fade, Curve::Ease),
+        }
+    }
+
+    fn pick(&mut self, now: f64, i: usize) {
+        let i = i.min(self.metrics.items - 1);
+        let fade = self.metrics.base.fade;
+        self.ticks[self.chosen].go(now, 0., 0., fade, Curve::Ease);
+        self.chosen = i;
+        self.ticks[i].go(now, 1., 0., fade, Curve::Ease);
+        self.open_to(now, false);
+    }
+}
+
+impl Motion for MenuModel {
+    fn apply(&mut self, now: f64, input: Input) {
+        let n = self.metrics.items;
+        let open = self.presence.open;
+        match (input, open) {
+            (Input::Open(o), _) => self.open_to(now, o),
+            (Input::Pick(i), _) => self.pick(now, i),
+            (Input::Hover(i), true) if self.lit != i => self.light_row(now, i),
+            (Input::Hover(_), true | false) => {}
+            (Input::Key(Key::Escape), _) => self.open_to(now, false),
+            (Input::Key(Key::Activate), false) | (Input::Key(Key::Next | Key::Prev), false) => {
+                self.open_to(now, true);
+                self.focus = Focus::Row(self.chosen);
+                self.light_row(now, Some(self.chosen));
+            }
+            (Input::Key(Key::Activate), true) => match self.focus {
+                Focus::Row(i) => self.pick(now, i),
+                Focus::Trigger => self.open_to(now, false),
+            },
+            (Input::Key(key @ (Key::Next | Key::Prev | Key::First | Key::Last)), true) => {
+                let at = self.lit.unwrap_or(self.chosen);
+                let to = match key {
+                    Key::First => 0,
+                    Key::Last => n - 1,
+                    Key::Next => (at + 1) % n,
+                    Key::Prev | Key::Escape | Key::Activate | Key::TabNext | Key::TabPrev => {
+                        (at + n - 1) % n
+                    }
+                };
+                self.focus = Focus::Row(to);
+                self.light_row(now, Some(to));
+            }
+            (Input::Key(Key::First | Key::Last | Key::TabNext | Key::TabPrev), false)
+            | (Input::Key(Key::TabNext | Key::TabPrev), true)
+            | (Input::Scroll(_) | Input::Press(_) | Input::Move(_) | Input::Release, _) => {}
+        }
+    }
+
+    fn moving(&self, now: f64) -> bool {
+        self.presence.moving(now)
+            || self.light.moving(now)
+            || !self.shown.done(now)
+            || self.ticks.iter().any(|t| !t.done(now))
+    }
+
+    fn open(&self) -> bool {
+        self.presence.open
+    }
+
+    fn chosen(&self) -> usize {
+        self.chosen
+    }
+
+    fn parts(&self, now: f64, f: &Frame) -> Vec<Piece> {
+        let m = &self.metrics;
+        let s = f.scale;
+        let e = self.presence.e(now);
+        let size = m.base.font;
+        let rh = m.base.row();
+        let ax = (m.frame_w - m.anchor_w) / 2.;
+        let anchor = f.rect(ax, 0., m.anchor_w, m.base.target);
+        let (pl, pt) = ((m.frame_w - m.panel_w) / 2., m.base.target + m.gap);
+        let full = f.rect(pl, pt, m.panel_w, m.panel_h());
+        let panel = grow(&anchor, &full, e);
+        let cy = m.base.target / 2.;
+        let mut out = vec![
+            Piece::fill("anchor", anchor, m.anchor_r * s, Tone::Secondary, 1.).hit(Hit::Trigger),
+        ];
+        let items = &f.content.items;
+        let name = |i: usize| items.get(i).cloned().unwrap_or_default();
+        for i in 0..m.items {
+            let t = self.ticks[i].at(now).clamp(0., 1.);
+            out.push(Piece::fill(
+                "anchor-swatch",
+                f.about(ax + 2. * m.swatch, cy, m.swatch, m.swatch),
+                m.swatch * s / 2.,
+                Tone::Swatch(i as u8),
+                t,
+            ));
+            let label = name(i);
+            out.push(Piece::text(
+                "anchor-label",
+                f.line(ax + 2. * m.swatch + m.swatch, cy, &label, size, rh),
+                &label,
+                size,
+                Tone::OnSecondary,
+                t,
+            ));
+        }
+        let chev = morph(CHEVRON_DOWN, CHEVRON_UP, e);
+        out.push(Piece::icon(
+            "anchor-chevron",
+            f.about(ax + m.anchor_w - m.glyph, cy, m.glyph, m.glyph),
+            chev,
+            Tone::OnSecondary,
+            1.,
+        ));
+        out.push(
+            Piece::fill(
+                "panel",
+                panel,
+                lerp(m.anchor_r, m.panel_r(), e) * s,
+                Tone::Surface,
+                f32::from(u8::from(panel.size.height >= 2.)),
+            )
+            .hit(Hit::Panel),
+        );
+        for i in 0..m.items {
+            let r = self.presence.row(i, now);
+            let top = pt + m.pad + i as f32 * m.row_h;
+            out.push(
+                Piece::fill(
+                    "row",
+                    f.rect(pl + m.pad, top, m.panel_w - 2. * m.pad, m.row_h),
+                    m.row_r * s,
+                    Tone::Surface,
+                    r,
+                )
+                .hit(Hit::Item(i)),
+            );
+        }
+        let (la, lb) = self.light.edges(now);
+        let lit = f.rect(pl + m.pad, pt + la, m.panel_w - 2. * m.pad, lb - la);
+        let shown = self.shown.at(now).clamp(0., 1.) * e;
+        out.push(Piece::fill("hover", lit, m.row_r * s, Tone::Accent, shown));
+        let rise = |r: f32| f.len(2. * m.base.u * (1. - r));
+        let on_light = |i: usize| -> f32 {
+            let top = pt + m.pad + i as f32 * m.row_h;
+            let (a, b) = (top - pt, top - pt + m.row_h);
+            crate::overlays::overlap(a, b, la, lb) * shown
+        };
+        for i in 0..m.items {
+            let r = self.presence.row(i, now);
+            let ry = pt + m.pad + i as f32 * m.row_h;
+            let c = ry + m.row_h / 2.;
+            let lx = pl + m.pad + m.swatch;
+            let up = |b: gpui::Bounds<f32>| moved(&b, 0., -rise(r));
+            out.push(Piece::fill(
+                "row-swatch",
+                up(f.about(lx + m.swatch / 2., c, m.swatch, m.swatch)),
+                m.swatch * s / 2.,
+                Tone::Swatch(i as u8),
+                r,
+            ));
+            let label = name(i);
+            out.push(
+                Piece::text(
+                    "row-label",
+                    up(f.line(lx + m.swatch + 2. * m.base.u * 2., c, &label, size, rh)),
+                    &label,
+                    size,
+                    Tone::Text,
+                    r,
+                )
+                .blend(Tone::OnAccent, on_light(i)),
+            );
+            let t = self.ticks[i].at(now).clamp(0., 1.) * r;
+            out.push(
+                Piece::icon(
+                    "row-tick",
+                    up(f.about(
+                        pl + m.panel_w - m.pad - m.swatch - m.glyph / 2.,
+                        c,
+                        m.glyph,
+                        m.glyph,
+                    )),
+                    CHECK.to_vec(),
+                    Tone::Text,
+                    t,
+                )
+                .blend(Tone::OnAccent, on_light(i)),
+            );
+        }
+        let ring = f.len(2. * m.base.u + m.ring_w);
+        let (target, radius) = match self.focus {
+            Focus::Trigger => (anchor, m.anchor_r),
+            Focus::Row(_) => (lit, m.row_r),
+        };
+        out.push(Piece::ring(
+            grown(&target, ring),
+            radius * s + ring,
+            f.ring && (self.focus == Focus::Trigger || shown > 0.99),
+        ));
+        out
+    }
+
+    fn rules(&self) -> Vec<Rule> {
+        let m = &self.metrics;
+        let t = &self.tuning.presence;
+        let b = &m.base;
+        vec![
+            row(
+                "base",
+                "u (grid unit)",
+                b.u,
+                "u = 2",
+                "Pixel grid: an even unit.",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "base",
+                "target",
+                b.target,
+                "T = 44",
+                "Fitts / HIG 44 pt; the row is the target.",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "anchor",
+                "trigger width",
+                m.anchor_w,
+                "even(3T) = 132",
+                "Three targets wide.",
+                When::Always,
+                Measure::Width("anchor"),
+            ),
+            row(
+                "anchor",
+                "trigger height (constant across phases)",
+                b.target,
+                "T",
+                "A widget never changes size with its state: the trigger is one box for every label and every open phase.",
+                When::Always,
+                Measure::Height("anchor"),
+            ),
+            row(
+                "anchor",
+                "chevron slot centre (constant)",
+                0.,
+                "chevron centre − trigger centre = 0",
+                "Icons live in one fixed slot and morph inside it; its centre never moves (0.5 px).",
+                When::Always,
+                Measure::Distance(("anchor", Side::CentreY), ("anchor-chevron", Side::CentreY)),
+            ),
+            row(
+                "row",
+                "row height (constant)",
+                m.row_h,
+                "T",
+                "A row never resizes on hover, select or open; the highlight travels over it.",
+                When::Always,
+                Measure::Height("row"),
+            ),
+            row(
+                "panel",
+                "surface width",
+                m.panel_w,
+                "owner 220",
+                "The owner's 220 px menu.",
+                When::RestAtMax,
+                Measure::Width("panel"),
+            ),
+            row(
+                "panel",
+                "surface height",
+                m.panel_h(),
+                "2·pad + rows·T = 188",
+                "Rows of one target plus the owner's 6 px padding (Hick: 4 rows).",
+                When::RestAtMax,
+                Measure::Height("panel"),
+            ),
+            row(
+                "panel",
+                "gap to trigger",
+                m.gap,
+                "4u = 8",
+                "The owner's 8 px.",
+                When::RestAtMax,
+                Measure::Distance(("anchor", Side::Bottom), ("panel", Side::Top)),
+            ),
+            row(
+                "panel",
+                "centred on trigger",
+                0.,
+                "centre − centre = 0",
+                "Hangs from the trigger's centre line (the owner's left: 50%).",
+                When::RestAtMax,
+                Measure::Distance(("anchor", Side::CentreX), ("panel", Side::CentreX)),
+            ),
+            row(
+                "panel",
+                "surface radius",
+                m.panel_r(),
+                "row_r + pad = 14",
+                "Concentric radii: outer = inner + inset (the owner's 14 is exactly this with its 9 px rows rounded to 8).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "row",
+                "row radius",
+                m.row_r,
+                "4u = 8",
+                "Concentric with the surface (14 − 6).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "hover",
+                "highlight height",
+                m.row_h,
+                "T",
+                "One highlight the height of a row; it travels, it is never redrawn per row.",
+                When::Rest,
+                Measure::Height("hover"),
+            ),
+            row(
+                "hover",
+                "highlight width",
+                m.panel_w - 2. * m.pad,
+                "panel_w − 2·pad = 208",
+                "Flush to the padding on both sides.",
+                When::Rest,
+                Measure::Width("hover"),
+            ),
+            row(
+                "hover",
+                "inset left",
+                m.pad,
+                "pad",
+                "Equal padding on both sides.",
+                When::Rest,
+                Measure::Distance(("panel", Side::Left), ("hover", Side::Left)),
+            ),
+            row(
+                "motion",
+                "enter",
+                t.enter,
+                ".2 s",
+                "Encouraged #1: ease-out entrance (the owner's .2 s).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "motion",
+                "exit",
+                t.exit,
+                "enter × .8",
+                "Exits about 20% faster (the owner's .16 s).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "motion",
+                "row delay / stagger",
+                t.delay,
+                "40 ms + 30 ms · row",
+                "Overlap: the owner's 40 ms beat and 30 ms stagger.",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "motion",
+                "highlight leading edge",
+                b.lead,
+                ".26 s",
+                "Encouraged #20: the shared indicator's leading edge moves first (the owner's tab indicator, .26 s).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "motion",
+                "highlight trailing edge",
+                b.trail,
+                ".3 s after .06 s",
+                "The trailing edge follows a beat later, so the highlight stretches (the owner's .3 s / .06 s).",
+                When::Spec,
+                Measure::None,
+            ),
+        ]
+    }
+}

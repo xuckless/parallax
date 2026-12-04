@@ -944,3 +944,6 @@ impl Render for TabStacks {
 
 #[cfg(test)]
 mod tests;
+
+/// The generic (neutral) version: the owner's overlay motion, every number a derived field.
+pub mod elastic;

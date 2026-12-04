@@ -40,6 +40,24 @@ pub struct PartTokens {
     pub elastic_slider: crate::slider::elastic::ElasticSliderTokens,
     /// The elastic switch's sizes and feel (every number a field, derived by default).
     pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
+    /// The generic popover's sizes and feel (every number a field, derived by default).
+    pub popover: crate::popover::elastic::PopoverTokens,
+    /// The generic menu's sizes and feel.
+    pub menu: crate::menu::elastic::MenuTokens,
+    /// The generic dialog's sizes and feel.
+    pub dialog: crate::dialog::elastic::DialogTokens,
+    /// The generic tabs's sizes and feel.
+    pub tabs: crate::tabs::elastic::TabsTokens,
+    /// The generic tab bar's sizes and feel.
+    pub tab_bar: crate::tab_bar::elastic::TabBarTokens,
+    /// The generic app bar's sizes and feel.
+    pub app_bar: crate::app_bar::elastic::AppBarTokens,
+    /// The generic bottom app bar's sizes and feel.
+    pub bottom_app_bar: crate::bottom_app_bar::elastic::BottomAppBarTokens,
+    /// The generic navigation drawer's sizes and feel.
+    pub drawer: crate::navigation_drawer::elastic::DrawerTokens,
+    /// The generic floating toolbar's sizes and feel.
+    pub floating_toolbar: crate::floating_toolbar::elastic::ToolbarTokens,
 }
 
 /// How a press shows on a part (G1).
