@@ -54,6 +54,16 @@ fn it_is_a_status_and_its_button_clicks(cx: &mut TestAppContext) {
     });
     let node = a11y_node(cx, A11yRole::Status, "Offline");
     assert_eq!(node.live(), Some(Live::Polite));
+    let update = cx.a11y_tree_updates().pop().expect("a tree update");
+    let named = update
+        .nodes
+        .iter()
+        .filter(|(_, n)| {
+            !n.is_hidden() && (n.label() == Some("Offline") || n.value() == Some("Offline"))
+        })
+        .count();
+    assert_eq!(named, 1, "the title is read once, as the strip's name");
+    a11y_node(cx, A11yRole::Button, "Retry");
     let strip = cx.debug_bounds("banner-strip").expect("strip");
     let button = cx.debug_bounds("banner-button").expect("button");
     assert!(

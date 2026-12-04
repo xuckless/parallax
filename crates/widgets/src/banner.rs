@@ -181,6 +181,7 @@ impl RenderOnce for Banner {
                 .debug_selector(|| "banner-button".into())
                 .variant(self.button_variant)
                 .size(ControlSize::Small)
+                .accessibility_label(label.clone())
                 .label(label)
                 .parts(parts.forward(BannerPart::Button, ButtonPart::Surface))
                 .when_some(self.on_button, |button, handler| {
