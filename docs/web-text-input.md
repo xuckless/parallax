@@ -76,7 +76,5 @@ Verified 2026-11-27: Chromium 158 and Firefox 142, desktop and mobile, every che
 Linux build needs Ubuntu's libraries and fails to open an EGL display on Fedora, and its macOS build runs no
 animation frames over ssh (pixl-mac has no GUI session for the agent; `safaridriver` is not enabled). The owner
 runs `… desktop webkit` in a GUI session on the Mac. Owed on a phone: the swap focuses the new element after the tap's
-events, and iOS Safari may not raise its keyboard for a focus outside a user gesture. Firefox rewrites `autocapitalize="off"` as its synonym `none`,
-so the check reads the IDL value.
-
-Firefox with touch, Backspace (the Wave 22 item behind patch 0157, Flutter's `FirefoxTextEditingStrategy.placeElement`): CI `essentials web` (run 47214321320, job 144640050152) passes `text-field/touch/tap, type, Backspace` and `color picker/touch/tap the hex field, Backspace` on Chromium and Firefox with touch, so there is no failure to fix and no patch 0157.
+events, and iOS Safari may not raise its keyboard for a focus outside a user gesture. Firefox rewrites
+`autocapitalize="off"` as its synonym `none`, so the check reads the IDL value. Firefox with touch, Backspace (the Wave 22 item behind patch 0157, Flutter's `FirefoxTextEditingStrategy.placeElement`): CI `essentials web` (run 47214321320, job 144640050152) passes `text-field/touch/tap, type, Backspace` and `color picker/touch/tap the hex field, Backspace` on Chromium and Firefox with touch, so there is no failure to fix and no patch 0157.

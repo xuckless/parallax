@@ -1485,7 +1485,9 @@ UIA_DESKTOP = [
      "items": [{"id": None, "role": "MenuItem", "name": "Copy"}]},
     {"hwnd": 4, "class": "#32770", "name": "Open", "mine": True,
      "items": [{"id": "1148", "role": "Edit", "name": "File name:"}, {"id": None, "role": "ComboBox", "value": "Text"}]},
-    {"hwnd": 5, "class": "ApplicationFrameWindow", "name": "", "mine": False, "items": []},
+    # Explorer's own nameless frame window, up before any share, and the share window, which has the focus.
+    {"hwnd": 6, "class": "ApplicationFrameWindow", "name": "", "mine": False, "foreground": False, "items": []},
+    {"hwnd": 5, "class": "ApplicationFrameWindow", "name": "", "mine": False, "foreground": True, "items": []},
 ]
 UIA_OS_ROWS = [
     ("an alert by its text", "alert:Delete the file?", 2),
