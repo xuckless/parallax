@@ -1101,6 +1101,7 @@ pub struct ElasticButton {
     state: Entity<ElasticButtonState>,
     labels: [SharedString; 3],
     icon: Option<Icon>,
+    glyph: Option<&'static str>,
     layout: Layout,
     variant: Variant,
     metrics: Option<ButtonMetrics>,
@@ -1116,6 +1117,7 @@ impl ElasticButton {
             state: state.clone(),
             labels: [label.clone(), label.clone(), label],
             icon: None,
+            glyph: None,
             layout: Layout::Leading,
             variant: Variant::Primary,
             metrics: None,
@@ -1152,6 +1154,15 @@ impl ElasticButton {
     /// Only an icon; the label names it for assistive tech.
     pub fn icon_only(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self.layout = Layout::IconOnly;
+        self
+    }
+
+    /// Only the `parallax-icons` icon `name` (such as `info`), drawn in the icon slot in place of the morphing icon
+    /// skeleton; the label names it for assistive tech.
+    pub fn icon_only_named(mut self, name: &'static str) -> Self {
+        self.icon = Some(Icon::Dot);
+        self.glyph = Some(name);
         self.layout = Layout::IconOnly;
         self
     }
@@ -1261,7 +1272,7 @@ impl RenderOnce for ElasticButton {
             shape(&self.labels[1], window),
             shape(&self.labels[2], window),
         ];
-        let layout = self.layout;
+        let (layout, glyph) = (self.layout, self.glyph);
         let icon_only = layout == Layout::IconOnly;
         let label_widths = lines
             .each_ref()
@@ -1366,6 +1377,13 @@ impl RenderOnce for ElasticButton {
                                         paints.ring,
                                         gpui::BorderStyle::Solid,
                                     ));
+                                }
+                                "icon" if glyph.is_some() => {
+                                    let color = Hsla {
+                                        a: paints.label.a * part.opacity,
+                                        ..paints.label
+                                    };
+                                    crate::feedback::paint_named(window, cx, glyph.unwrap_or_default(), &part.bounds, s, color);
                                 }
                                 "icon" => {
                                     let sk = model.skeleton();
