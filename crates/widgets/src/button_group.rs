@@ -77,6 +77,7 @@ impl ButtonGroupKind {
 
 /// What the items choose: nothing (actions), one, or any number.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ButtonGroupSelection {
     /// Plain actions: a toolbar of buttons.
     None,
