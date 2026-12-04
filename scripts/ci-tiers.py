@@ -97,6 +97,9 @@ DEVICE_JOBS = {
     # Gate 10's parity against the reference apps (docs/presets-checks.md): its own paths, and every full run
     # (nightly, main, tags), never through the cascade: a reference app's run is slow.
     "presets": "presets",
+    "presets-winui": "presets",  # the other reference apps build on their own OS (refapps/, docs/refapps.md)
+    "presets-swiftui": "presets",
+    "presets-gtk": "presets",
 }
 
 # Refs and events that always run every tier: where merges and releases are decided.
@@ -160,6 +163,7 @@ EVERY_PLUGIN = sorted(DEMO)
 ALL = sorted(DEVICE_JOBS)
 # What a core change runs on a pull request: every device job but the full-run-only presets job.
 CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "presets")
+PRESETS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "presets")
 NATIVE_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:native-ui")
 ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier in ("essentials", "plugin:native-ui"))
 NONE = []
@@ -191,8 +195,8 @@ TESTS = [
     ("release branch runs all", ["docs/ci.md"], ("push", "refs/heads/release/0.4"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("tag runs all", [], ("push", "refs/tags/v0.4.0"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("shot-diff is essentials", ["crates/shot-diff/src/lib.rs"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
-    ("a reference app runs presets", ["refapps/compose/build.gradle"], PR, dict(core=False, essentials=False, docs=True, devices=["presets"], plugins=[])),
-    ("the presets driver runs presets", ["scripts/presets-checks.py"], PR, dict(core=False, essentials=False, devices=["presets"])),
+    ("a reference app runs presets", ["refapps/compose/build.gradle"], PR, dict(core=False, essentials=False, docs=True, devices=PRESETS, plugins=[])),
+    ("the presets driver runs presets", ["scripts/presets-checks.py"], PR, dict(core=False, essentials=False, devices=PRESETS)),
     ("a presets push skips devices", ["refapps/compose/build.gradle"], PUSH, dict(core=False, essentials=False, devices=NONE)),
     ("nightly runs all", [], ("schedule", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("manual run runs all", ["docs/ci.md"], ("workflow_dispatch", "refs/heads/x"), dict(core=True, essentials=True, docs=True, devices=ALL)),

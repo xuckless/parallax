@@ -810,6 +810,7 @@ jobs:
         run: scripts/motion-idle-check.sh x11
       # The checks' engine on a fake backend (widgets-checks.py's STABLE_ROWS) and the macOS OS-UI rules (AX_OS_ROWS).
       - run: python3 -I scripts/widgets-checks.py --test
+      - run: python3 -I scripts/presets-checks.py --test
       # Gate 10 level 2: the widgets Gallery rendered headless on lavapipe against its committed goldens
       # (docs/presets-checks.md).
       - if: ${{ !cancelled() }}
@@ -1102,6 +1103,52 @@ jobs:
         with:
           name: presets-android
           path: target/widgets-checks/android/presets/report-*.json
+
+  # The other reference apps (refapps/, docs/refapps.md) build on their own OS's runner, each for the look it stands
+  # for. Build only for now: their parity runs join the presets jobs when the looks land (docs/presets-checks.md).
+  presets-winui:
+    name: presets winui build
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'presets-winui')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v5.0.0
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build refapps/winui/Gallery.csproj -c Release -p:Platform=x64 -o target/refapps/winui
+      - run: python3 -I scripts/presets-checks.py --test
+
+  presets-swiftui:
+    name: presets swiftui build
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'presets-swiftui')
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          xcodebuild -project refapps/swiftui/Gallery.xcodeproj -scheme Gallery -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath target/refapps/swiftui-ios \
+            CODE_SIGNING_ALLOWED=NO build -quiet
+          xcodebuild -project refapps/swiftui/Gallery.xcodeproj -scheme Gallery -sdk macosx \
+            -destination "generic/platform=macOS" -derivedDataPath target/refapps/swiftui-macos \
+            CODE_SIGNING_ALLOWED=NO build -quiet
+
+  presets-gtk:
+    name: presets gtk build
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.devices), 'presets-gtk')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
+      - run: cargo build --manifest-path refapps/gtk/Cargo.toml --target-dir target/refapps/gtk
+      - run: python3 -I scripts/presets-checks.py --test
 
   # parallax-native-ui's checks per target (docs/native-ui-checks.md): plugins/native-ui/example/checks/expected.json
   # through widgets-checks.sh --app native-ui, each row on the targets whose route it names (the OS UI found by the

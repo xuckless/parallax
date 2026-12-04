@@ -7,7 +7,7 @@
 #        scripts/presets-checks.sh [--device <id>] [--port <base>] [--browser chromium] <target> [option…]
 #          the Gallery on a target (wayland, android, web: widgets-checks.sh sets each up), shot by
 #          examples/widgets/a11y/gallery.json's rows and measured per widget crop (presets-checks.py, level 3).
-#          Options: --runs N (noise floor: N shots of each app), --ref compose (also the reference app, refapps/;
+#          Options: --runs N (noise floor: N shots of each app), --ref compose|swiftui|winui|gtk (also the reference app, refapps/;
 #          Android), --look <name>, --appearance light|dark.
 # Needs: what widgets-checks.sh needs for the target; --ref compose: ANDROID_HOME and Java 17+ (Gradle's wrapper
 #        from crates/cli/templates/android). Output: target/widgets-checks/<target>/presets/ (numbers in
@@ -31,12 +31,52 @@ fi
 # Leading flags go to widgets-checks.sh; after the target, the options go to presets-checks.py.
 flags=()
 while [[ ${1:-} == --* ]]; do flags+=("$1" "${2:?$1 takes a value}"); shift 2; done
-target=${1:?usage: scripts/presets-checks.sh host [--bless] | [flags] <target> [--runs N] [--ref compose]}
+target=${1:?usage: scripts/presets-checks.sh host [--bless] | [flags] <target> [--runs N] [--ref compose|swiftui|winui|gtk]}
 shift
 options=("$@")
 
+# The reference app named by --ref (refapps/, docs/refapps.md), built for the target; presets-checks.py finds it
+# through REFAPP_BIN (a binary it starts) or the app id it installs under. To add one: a case here, a REFAPPS row there.
+ref=''
+for ((i = 0; i < ${#options[@]}; i++)); do [[ ${options[i]} != --ref ]] || ref=${options[i + 1]:-}; done
+case $ref in
+  swiftui)
+    # Xcode builds one project for the iOS simulator and for macOS (refapps/swiftui); needs a Mac.
+    case $target in
+      ios)
+        simulator=${device:-}
+        for ((i = 0; i < ${#flags[@]}; i += 2)); do [[ ${flags[i]} != --device ]] || simulator=${flags[i + 1]}; done
+        udid=${simulator:?--device <simulator udid> is needed to install the SwiftUI app}
+        xcodebuild -project refapps/swiftui/Gallery.xcodeproj -scheme Gallery -sdk iphonesimulator \
+          -destination "generic/platform=iOS Simulator" -derivedDataPath "$repo/target/refapps/swiftui-ios" \
+          CODE_SIGNING_ALLOWED=NO build -quiet
+        xcrun simctl boot "$udid" 2>/dev/null || true
+        xcrun simctl bootstatus "$udid" >/dev/null
+        xcrun simctl install "$udid" "$repo/target/refapps/swiftui-ios/Build/Products/Debug-iphonesimulator/Gallery.app"
+        ;;
+      macos)
+        xcodebuild -project refapps/swiftui/Gallery.xcodeproj -scheme Gallery -sdk macosx \
+          -destination "generic/platform=macOS" -derivedDataPath "$repo/target/refapps/swiftui-macos" \
+          CODE_SIGNING_ALLOWED=NO build -quiet
+        export REFAPP_BIN=$repo/target/refapps/swiftui-macos/Build/Products/Debug/Gallery.app/Contents/MacOS/Gallery
+        ;;
+      *) echo "presets-checks: --ref swiftui runs on ios or macos, not $target" >&2; exit 2 ;;
+    esac
+    ;;
+  winui)
+    # dotnet builds the unpackaged WinUI 3 app (refapps/winui); Windows only (Git Bash).
+    dotnet build refapps/winui/Gallery.csproj -c Release -p:Platform=x64 -o "$repo/target/refapps/winui" -v quiet
+    export REFAPP_BIN=$(cygpath -w "$repo/target/refapps/winui/Gallery.exe")
+    ;;
+  gtk)
+    # cargo builds the GTK 4 + libadwaita app (refapps/gtk, its own workspace: needs libgtk-4-dev, libadwaita-1-dev).
+    cargo build --quiet --manifest-path refapps/gtk/Cargo.toml --target-dir "$repo/target/refapps/gtk"
+    export REFAPP_BIN=$repo/target/refapps/gtk/debug/refapp-gtk
+    ;;
+esac
+
 # The Compose reference app (refapps/compose), built where Gradle may write and installed on the emulator.
-if [[ " ${options[*]} " == *" --ref compose "* ]]; then
+if [[ $ref == compose ]]; then
   build=$repo/target/refapps/compose
   rm -rf "$build" && mkdir -p "$build/gradle/wrapper"
   cp -r refapps/compose/. "$build/"
