@@ -11,10 +11,10 @@ use super::colors::hsla as color;
 use material_colors::scheme::Scheme;
 use parallax::gpui::{Styled, px};
 use parallax::widgets::{
-    BottomAppBarPart, ButtonPart, ButtonVariant, CardPart, CarouselPart, ColorTokens, DialogPart,
-    MenuPart, Presentation, ProgressPart, SegmentedPart, SliderPart, SplitButtonPart, State,
-    StateStyle, TabBarPart, TabsPart, ThemeStyles, TimeDialPart, ToastPart, TogglePart,
-    TooltipPart, text_field::TextFieldPart,
+    BottomAppBarPart, ButtonGroupPart, ButtonPart, ButtonVariant, CardPart, CarouselPart,
+    ColorTokens, DialogPart, FloatingToolbarPart, MenuPart, Presentation, ProgressPart,
+    SegmentedPart, SliderPart, SplitButtonPart, State, StateStyle, TabBarPart, TabsPart,
+    ThemeStyles, TimeDialPart, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
 };
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
@@ -281,6 +281,22 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
             s.bg(color(scheme.primary_container))
                 .text_color(color(scheme.on_primary_container))
         });
+    // ButtonGroup items (ToggleButton): at rest SurfaceContainer with an OnSurfaceVariant label (measured F3EDF7 /
+    // 211F26), selected Primary / OnPrimary (6750A4 / D0BCFF). FloatingToolbar: a SurfaceContainer pill (160 x 64,
+    // measured F3EDF7 / 211F26).
+    s.button_group = s
+        .button_group
+        .part(ButtonGroupPart::Item, |s| {
+            s.bg(color(scheme.surface_container))
+                .text_color(color(scheme.on_surface_variant))
+        })
+        .part_state(ButtonGroupPart::Item, State::Selected, |s| {
+            s.bg(color(scheme.primary))
+                .text_color(color(scheme.on_primary))
+        });
+    s.floating_toolbar = s.floating_toolbar.part(FloatingToolbarPart::Root, |s| {
+        s.bg(color(scheme.surface_container))
+    });
     // BottomAppBar (AppBar.kt @ 5086ec67): 80 high on SurfaceContainer (measured F3EDF7 / 211F26), 4 in at the start,
     // top and end; the floating action button 12 from the end and 8 from the top.
     s.bottom_app_bar = s
