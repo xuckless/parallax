@@ -99,6 +99,11 @@ microsoft/microsoft-ui-xaml (https://github.com/microsoft/microsoft-ui-xaml) @ d
 the MIT License (LICENSE-WINUI in parallax-gpui-windows, third_party/winui/LICENSE). Copyright (c)
 Microsoft Corporation.
 
+parallax-gpui, parallax-gpui-wgpu, parallax-gpui-apple and parallax-gpui-windows (patch 0158: material.rs,
+shaders_material.wgsl, material.metal, material.hlsl) include the smooth union of panes, the tap and held-touch
+light and the morph of the owner's glass shader (private) @ 8bba8d9, the Parallax owner's own code, contributed under
+the Apache License 2.0 (third_party/owner-glass/PORTED.md).
+
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache
 License 2.0. Copyright the winit contributors.
