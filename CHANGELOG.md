@@ -11,6 +11,9 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
 
+- `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
+  `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
+  `--look` takes its names.
 - Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
   frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
   `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes

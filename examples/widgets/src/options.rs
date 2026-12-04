@@ -6,11 +6,8 @@
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{Appearance, Theme};
 
-/// How a look builds its theme for an appearance and the target's behaviour row.
-type BuildTheme = fn(Appearance, &Behaviour) -> Theme;
-
-/// A look: its `--look` name and the theme it builds. parallax-presets' looks join in Wave 23. To add a look: a row.
-pub const LOOKS: [(&str, BuildTheme); 1] = [("neutral", Theme::neutral)];
+/// The looks and their `--look` names: parallax-presets' table (to add a look, add a row there).
+pub use parallax_presets::LOOKS;
 
 /// `--appearance` names. To add one: a row.
 pub const APPEARANCES: [(&str, Appearance); 2] =
@@ -26,7 +23,7 @@ pub struct Options {
 impl Options {
     /// The look's theme in `appearance` (the theme switch keeps the look and changes the appearance).
     pub fn theme(&self, appearance: Appearance, behaviour: &Behaviour) -> Theme {
-        (LOOKS[self.look].1)(appearance, behaviour)
+        LOOKS[self.look].1.theme(appearance, behaviour)
     }
 }
 
@@ -101,7 +98,9 @@ mod tests {
         (
             "an unknown look",
             &["--look", "glossy"],
-            Err("--look glossy: not one of neutral"),
+            Err(
+                "--look glossy: not one of neutral, matter, liquid27, laptop-liquid27, doors11, donux",
+            ),
         ),
         (
             "an unknown appearance",
