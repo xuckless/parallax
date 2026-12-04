@@ -18,7 +18,8 @@ them as the usage text; change both together.
 | `build macos … [--notarize <keychain profile>] [--dry-run]` | Notarize, staple and check the Developer ID bundle (and dmg); `--dry-run` prints the steps | [cli-macos-signing.md](cli-macos-signing.md) |
 | `run\|build linux\|windows [--release]` | `cargo run` / `cargo build` of the app crate | [cli-desktop.md](cli-desktop.md) |
 | `run\|build [--release]` | No target: this machine's desktop | [cli-desktop.md](cli-desktop.md) |
-| `new --plugin <name>` | A plugin crate in `./<name>`: lib on the facade, Java and Swift, example app, CI | [plugins.md](plugins.md) |
+| `new --plugin <name>` | A plugin crate in `./<name>`: lib on the facade, Java and Swift, example app, CI; `new` without `--plugin` points at the app's five files instead of generating them | [plugins.md](plugins.md), [new-app.md](new-app.md) |
+| `--help`, `-h`, `help` | Prints the usage text and exits 0 | this page |
 | `run <target> … -- <app args>` | The app's own arguments: desktop `cargo run -- …`, macOS and iOS process arguments, web the URL's query, Android `--name value` pairs as the Intent's string extras | each target's doc |
 
 ## Source

@@ -19,10 +19,15 @@ screen reader for every fallback item (a test checks it).
 | `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled; `checked:<text>` that, with a check mark), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows); `a \| b` is either (the UI differs per OS version) |
 | `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each; on Windows `click:<label>` clicks it by mouse; on an iPad `menubar:<label>` shows the menu bar (a swipe down) and presses that item |
 | `back` | the system back (Android) |
-| `hold` `<id>` | a long press on our node (a context menu: Android, iOS) |
-| `right-click` | a right click on a node (Windows: touch-inject) |
+| `hold` `<id>` | a touch held `HOLD_SECONDS` (1 s, past the 500 ms long press) on our node: Linux, Windows, Android, iOS, Chromium |
+| `right-click` `<id>` | a right click on our node: Linux, Windows, macOS, the web's mouse |
 | `result` `<line>` | the status node reads the line; `result-prefix` `<start>` where the OS names the rest (a photo picker's copy) |
 
+The pointer verbs come from the drivers too: `hold` is WebDriverAgent's `touchAndHold` (idb's tap with
+`--duration`) and uiautomator2's `longClick` (`input swipe` that stays put); on Windows, Linux and Chromium a touch
+frame held that long. `right-click` is appium-mac2-driver's `rightClick` (CGEvents), Playwright's right-button click,
+Weston's `BTN_RIGHT`, touch-inject's right button. A backend without one says why in `WHY_NOT` (Android's `input` and
+idb have no mouse button; GPUI's long press is touch only, so macOS has no `hold`; Playwright's Firefox only taps).
 The OS verbs are one `STEPS` row each in [widgets-checks.py](../scripts/widgets-checks.py), a method per backend.
 Their rules are ported, not written ([appium ledger](../third_party/appium/PORTED.md)): Android's from Appium's
 uiautomator2 `AlertHelpers.java` (title `.+:id/(alertTitle|alert_title|custom)$`, buttons `android:id/button<n>`,

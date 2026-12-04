@@ -1291,7 +1291,9 @@ pub(crate) fn render_segments(
             })
             .aria_min_numeric_value(f64::from(min))
             .aria_max_numeric_value(f64::from(max))
-            .when(segment == editor.segment, |this| {
+            // Only while the field itself has focus: GPUI honours a claim under any focused ancestor, so a group
+            // around this field and a calendar would otherwise get two claims in one frame.
+            .when(focused && segment == editor.segment, |this| {
                 this.aria_active_descendant()
             })
             .aria_invalid(look.invalid)

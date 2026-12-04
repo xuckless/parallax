@@ -34,7 +34,20 @@ FIND_SECONDS = {"atspi": 10, "uia": 10, "web": 10, "android": 30, "idb": 30, "ax
 # How long a step waits between two reads, seconds: at least a frame apart, so a moving node reads as moving (a web
 # read takes milliseconds; Playwright's check compares two animation frames).
 FIND_INTERVAL = 0.5
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# How long a `hold` step keeps its finger down, per backend that has one, seconds: past the long-press timeout (GPUI's
+# and Flutter's kLongPressTimeout, 500 ms; Android's ViewConfiguration, 400-500 ms, which uiautomator2's longClick
+# holds by default), with room for a slow CI frame. To extend: a row for the backend that gains `hold`.
+HOLD_SECONDS = {"atspi": 1.0, "uia": 1.0, "android": 1.0, "idb": 1.0, "web": 1.0}
+# Why a backend has no method for a pointer verb, printed as the row's `skip` (a missing verb without a row here
+# prints "no <verb> on <api>"). To extend: a row naming what the driver lacks.
+WHY_NOT = {
+    "android": {"right-click": "adb's `input` sends no mouse button (uiautomator2 injects a BUTTON_SECONDARY "
+                               "MotionEvent through UiAutomation, which needs its instrumentation server)"},
+    "idb": {"right-click": "idb's HID input has no mouse buttons, and XCUITest's rightClick is macOS only"},
+    "ax": {"hold": "GPUI's long press comes only from touch; a mouse held down (mac2's press) raises nothing"},
+    "web": {"hold": "Playwright's Firefox touchscreen only taps (Chromium holds through CDP)"},
+}
+REPO =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 # Backend → the target name a table's `routes` use (plugins/native-ui/example/checks/expected.json).
 TARGETS = {"atspi": "linux", "uia": "windows", "android": "android", "idb": "ios", "web": "web", "ax": "macos"}
@@ -301,8 +314,14 @@ class Atspi:
     def click(self, x, y):
         self.input(f"50 pointer:{x}:{y}", "50 button:down", "50 button:up")
 
+    def right_click(self, x, y):
+        self.input(f"50 pointer:{x}:{y}", "50 button:down:right", "50 button:up:right")
+
     def tap(self, x, y):
         self.input(f"50 0:{x}:{y}", "50 0:up")
+
+    def hold(self, x, y):
+        self.input(f"{int(HOLD_SECONDS[self.api] * 1000)} 0:{x}:{y}", "50 0:up")
 
     def key(self, name):
         codes = KEYS[name][self.keys]
@@ -403,6 +422,11 @@ class Uia:
 
     def tap(self, x, y):
         self.inject(self.pid, "touch", f"50 0:{x}:{y}", "0 0:up")
+
+    def hold(self, x, y):
+        """A touch held still, then lifted: the W3C actions' down, pause, up that NovaWindows plays
+        (lib/commands/actions.ts), on touch-inject's touch frames, as NovaWindows rejects a touch pointer."""
+        self.inject(self.pid, "touch", f"{int(HOLD_SECONDS[self.api] * 1000)} 0:{x}:{y}", "0 0:up")
 
     def key(self, name):
         self.inject(self.pid, "key", *map(str, KEYS[name][self.keys]))
@@ -683,8 +707,10 @@ class Android:
             time.sleep(FIND_INTERVAL)
 
     def hold(self, x, y):
-        """A long press (a second, past Android's and GPUI's long-press timeouts): `input swipe` that stays put."""
-        self.adb("shell", "input", "touchscreen", "swipe", *(str(int(v)) for v in (x, y, x, y)), "1000")
+        """A long press: uiautomator2's GestureController.longClick (a pointer paused at the point for the duration,
+        third_party/appium/PORTED.md) as `input swipe` that stays put."""
+        self.adb("shell", "input", "touchscreen", "swipe", *(str(int(v)) for v in (x, y, x, y)),
+                 str(int(HOLD_SECONDS[self.api] * 1000)))
 
     def back(self):
         self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -728,9 +754,21 @@ class Idb:
         kind = next((d.get("deviceTypeIdentifier", "") for ds in devices for d in ds
                      if d["udid"] == os.environ["IOS_UDID"]), "")
         self.browser = "ipad" if ".iPad" in kind else None
+    # The words idb ends an error with when the read may be run again (FBSimulatorAX AccessibilityError.swift: the
+    # accessibility service did not answer in time, or SpringBoard just restarted; "Retrying is safe").
+    RETRY_READ = "retry the read"
 
     def idb(self, *args):
-        return run([*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]])
+        """idb's answer; a read idb says to retry runs once more (the first read after a launch can outwait the
+        simulator's 10 s accessibility timeout). WebDriverAgent has no such retry to port: XCTest retries its own
+        snapshot requests."""
+        command = [*env_list("IDB"), *args, "--udid", os.environ["IOS_UDID"]]
+        try:
+            return run(command)
+        except RuntimeError as error:
+            if self.RETRY_READ not in str(error):
+                raise
+            return run(command)
 
     def launch(self):
         udid, bundle = os.environ["IOS_UDID"], os.environ["WIDGETS_BUNDLE"]
@@ -799,10 +837,11 @@ class Idb:
     # press held for a duration at a point), as idb's `ui tap --duration`: a second, as Android's hold. No `back`:
     # UIKit's screen-edge recognizer never starts on idb's synthetic touches (Wave 22), so the edge swipe is an owner
     # check.
-    HOLD_SECONDS = 1.0
 
     def hold(self, x, y):
-        self.idb("ui", "tap", str(int(x)), str(int(y)), "--duration", str(self.HOLD_SECONDS))
+        """WebDriverAgent's touchAndHold (FBElementCommands.m: a press at the point for the duration, ledger row) as
+        idb's tap with a duration."""
+        self.idb("ui", "tap", str(int(x)), str(int(y)), "--duration", str(HOLD_SECONDS[self.api]))
 
     # WebDriverAgent's FBAlert.m @ 02cb92f0e93c8b021443bcbb8eeb80932c113220 (BSD-3-Clause, third_party/appium):
     # an alert or sheet anywhere on screen (the app's, or a system one: idb's describe-all is the whole screen);
@@ -915,9 +954,9 @@ class Web:
     def __init__(self):
         browser = os.environ["WIDGETS_BROWSER"]
         if browser == "firefox":
-            self.tap = None
+            self.tap = self.hold = None
         if browser == "firefox-touch":
-            self.click, self.open_verb = None, "tap"
+            self.click, self.right_click, self.hold, self.open_verb = None, None, None, "tap"
         # The engine: a table's `routes` may name `web-<browser>` where a probe answers apart (navigator.share), and
         # a row's `browsers` limits it to engines.
         self.browser = browser.split(":")[0].removesuffix("-touch")
@@ -954,8 +993,14 @@ class Web:
     def click(self, x, y):
         self.call("click", x, y)
 
+    def right_click(self, x, y):
+        self.call("right-click", x, y)
+
     def tap(self, x, y):
         self.call("tap", x, y)
+
+    def hold(self, x, y):
+        self.call("hold", x, y, int(HOLD_SECONDS[self.api] * 1000))
 
     def key(self, name):
         self.call("key", KEYS[name][self.keys])
@@ -1053,6 +1098,9 @@ class Ax:
     def click(self, x, y):
         self.tool("click", x, y)
 
+    def right_click(self, x, y):
+        self.tool("right-click", x, y)
+
     def key(self, name):
         self.tool("key", *KEYS[name][self.keys])
 
@@ -1087,7 +1135,7 @@ def unsupported(backend, step):
         method = STEPS[verb][0]
         return None if method is None or getattr(backend, method, None) else f"no {verb} on {backend.api}"
     if getattr(backend, verb.replace("-", "_"), None) is None:
-        return f"no {verb} on {backend.api}"
+        return WHY_NOT.get(backend.api, {}).get(verb, f"no {verb} on {backend.api}")
     if verb == "key" and backend.keys not in KEYS[args[0]]:
         return f"no {args[0]} key on {backend.api}"
     if verb == "a11y" and args[1] not in backend.a11y_verbs:
@@ -1423,8 +1471,26 @@ UIA_OS_ROWS = [
 ]
 
 
+# Idb.idb's retry rows: (name, what each run does in turn: an error's text or None for an answer, how many runs, the
+# error the caller gets or None). To extend: a row.
+IDB_RETRY_ROWS = [
+    ("an answer is read once", [None], 1, None),
+    ("the query timeout is read again", [
+        "The simulator's accessibility service did not answer within the query's 10.0s timeout, 10.0s into the read; "
+        "retry the read.", None], 2, None),
+    ("a SpringBoard restart is read again", [
+        "SpringBoard restarted 1.0 seconds ago. The simulator's accessibility service still answers for the SpringBoard "
+        "that exited (pid 9) until it refreshes, which takes a few seconds; retry the read.", None], 2, None),
+    ("a second timeout fails the read", ["retry the read.", "retry the read."], 2, "retry the read."),
+    ("another error is not retried", ["SpringBoard is not running on the simulator", None], 1,
+     "SpringBoard is not running"),
+]
+# The pointer verbs a backend drives or names a WHY_NOT row for. To extend: the verb.
+POINTER_VERBS = ("right-click", "hold")
+
+
 def self_test():
-    global FIND_INTERVAL
+    global FIND_INTERVAL, run
     FIND_SECONDS["fake"], FIND_INTERVAL = 0.05, 0.001
     failed = 0
     for name, frames, clicks, error in STABLE_ROWS:
@@ -1452,12 +1518,38 @@ def self_test():
         ok = (found or {}).get("hwnd") == want
         failed += not ok
         print(f"{'pass' if ok else 'FAIL'} [{name}]: {locator} found window {(found or {}).get("hwnd")}")
+    os.environ.setdefault("IOS_UDID", "test")
+    real_run = run
+    for name, outcomes, runs, error in IDB_RETRY_ROWS:
+        calls = []
+
+        def run(command, **_kwargs):
+            calls.append(command)
+            if outcomes[len(calls) - 1]:
+                raise RuntimeError(f"{shlex.join(command)}: {outcomes[len(calls) - 1]}")
+            return "[]"
+        try:
+            Idb().idb("ui", "describe-all")
+            got = None
+        except RuntimeError as e:
+            got = str(e)
+        ok = len(calls) == runs and (got == error or (got is not None and error is not None and error in got))
+        failed += not ok
+        print(f"{'pass' if ok else 'FAIL'} [{name}]: {len(calls)} runs, error {got!r}")
+    run = real_run
     # Every backend has its per-backend rows (a backend added without one fails its first step with a KeyError).
-    for table_name, table in [("FIND_SECONDS", FIND_SECONDS), ("TARGETS", TARGETS)]:
-        missing = sorted(set(BACKENDS) - set(table))
+    holds = [name for name, backend in BACKENDS.items() if getattr(backend, "hold", None)]
+    for table_name, want, table in [("FIND_SECONDS", BACKENDS, FIND_SECONDS), ("TARGETS", BACKENDS, TARGETS),
+                                    ("HOLD_SECONDS (with hold)", holds, HOLD_SECONDS)]:
+        missing = sorted(set(want) - set(table))
         failed += bool(missing)
         print(f"{'FAIL' if missing else 'pass'} [every backend has a {table_name} row]: missing {missing}")
-    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + 2
+    # A backend without a pointer verb says why (WHY_NOT), so its rows' skips name what is missing.
+    silent = [(name, verb) for name, backend in BACKENDS.items() for verb in POINTER_VERBS
+              if not getattr(backend, verb.replace("-", "_"), None) and verb not in WHY_NOT.get(backend.api, {})]
+    failed += bool(silent)
+    print(f"{'FAIL' if silent else 'pass'} [every backend drives each pointer verb or says why not]: {silent}")
+    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + len(IDB_RETRY_ROWS) + 4
     print(f"{total - failed}/{total} rows pass")
     sys.exit(1 if failed else 0)
 

@@ -11,6 +11,9 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
 
+- `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
+  `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
+  `--look` takes its names.
 - Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
   frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
   `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes
@@ -142,6 +145,25 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 - `NavMetrics::{title_font_size, large_title_font_size, item_label_font_size}` are gone: set `theme.text.title`,
   `theme.text.display` and `theme.text.caption`.
 - `BadgeTokens::font_size` is gone: set `theme.text.caption_small`.
+### Changed
+
+- GPUI fork patch 0138: `TouchDragKind::Vertical` (Flutter's vertical drag recognizer), and outside a one-axis
+  scroll container GPUI's touch pan waits for the pan slop (36 px) while an element competes for the drag, as
+  Flutter's arena does; alone it still starts at the touch slop. A `TouchDragKind::Pan` drag (a text field on a touch
+  desktop) now wins a slow drag outside a list. Migration: a `match` on `TouchDragKind` needs a `Vertical` arm.
+- Check harness (`scripts/widgets-checks.py`, dev-only): `hold` and `right-click` on every backend that can drive
+  them (ported from WebDriverAgent, uiautomator2, appium-mac2-driver and Playwright), context-menu rows for iOS, Windows
+  and macOS, and an idb read that says "retry the read" runs once more.
+
+### Fixed
+
+- parallax-widgets: a vertical `Slider` follows a touch drag (it competed as a pan, which GPUI's pan always beat),
+  in a vertical list too.
+- parallax-widgets: a `Calendar` and a `TimeField` under one focused ancestor no longer panic in debug builds with a
+  screen reader on; each claims the active descendant only while it has focus itself.
+- cargo-parallax: `cargo parallax --help` (`-h`, `help`) prints the usage and exits 0; `new` without `--plugin`
+  points at docs/new-app.md.
+- parallax-motion: `Preset`'s doc example compiles (`Duration`, the facade path).
 
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 
