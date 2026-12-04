@@ -59,9 +59,9 @@ new=c42b1c
 palette=$(python3 -I -c "import sys; print((sys.argv[1] + 'ff') * 8)" "$new")
 abgr=$(python3 -I -c "import sys; c = sys.argv[1]; print(int('ff' + c[4:6] + c[2:4] + c[0:2], 16))" "$new")
 key='HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Accent'
-MSYS2_ARG_CONV_EXCL='*' reg add "$key" //v AccentPalette //t REG_BINARY //d "$palette" //f
-MSYS2_ARG_CONV_EXCL='*' reg add "$key" //v AccentColorMenu //t REG_DWORD //d "$abgr" //f
-MSYS2_ARG_CONV_EXCL='*' reg add 'HKCU\SOFTWARE\Microsoft\Windows\DWM' //v AccentColor //t REG_DWORD //d "$abgr" //f
+MSYS2_ARG_CONV_EXCL='*' reg add "$key" /v AccentPalette /t REG_BINARY /d "$palette" /f
+MSYS2_ARG_CONV_EXCL='*' reg add "$key" /v AccentColorMenu /t REG_DWORD /d "$abgr" /f
+MSYS2_ARG_CONV_EXCL='*' reg add 'HKCU\SOFTWARE\Microsoft\Windows\DWM' /v AccentColor /t REG_DWORD /d "$abgr" /f
 broadcast='Add-Type -Namespace W -Name N -MemberDefinition "[DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);"
 $r = [IntPtr]::Zero
 [W.N]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, "ImmersiveColorSet", 2, 5000, [ref]$r) | Out-Null'
