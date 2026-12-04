@@ -604,8 +604,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
+      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
       # Playwright 1.56 knows no Ubuntu 26.04 (ubuntu-latest): it takes its 24.04 Firefox build and that build's
       # system packages, which 26.04 still has.
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
@@ -939,8 +940,9 @@ jobs:
     # About 20 minutes (run 47233302935): a 3-minute release build, then 195 rows at about 3.8 s each.
     timeout-minutes: 45
     env: &essentials-web-env
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
+      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
       # As gate5-web: Playwright 1.56's 24.04 Firefox build on ubuntu-latest.
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
@@ -1304,8 +1306,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      PLAYWRIGHT_DIR: ${{ github.workspace }}/target/playwright
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/target/playwright/browsers
+      # Outside target/: the Rust cache restored there after this install does not keep node_modules.
+      PLAYWRIGHT_DIR: ${{ github.workspace }}/../playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright/browsers
       PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
     steps:
       - uses: actions/checkout@v7.0.1
