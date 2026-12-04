@@ -43,13 +43,11 @@ body.home-page::before { content: ""; position: fixed; inset: -24px 0 0; z-index
 /* Echoes: two hard copies one and two values darker; they trail further while the page moves. */
 .echo-text { text-shadow: calc(.045em + var(--mx) * -3px) calc(.045em + var(--vy)) 0 var(--steel), calc(.09em + var(--mx) * -6px) calc(.09em + var(--vy) * 2) 0 var(--graphite); }
 
-/* Buttons: hover lifts the plane and shows the two behind it (docs.css .echo, at this size). */
+/* Buttons lift on their echoes (class="echo", docs.css). */
 .btns { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 36px 0 0; }
 .btn { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 20px 30px; border: 2px solid var(--white); background: var(--black); color: var(--white);
-  font: 600 16px/1 var(--sans); text-decoration: none; white-space: nowrap; cursor: pointer; transition: translate 180ms var(--out), scale 180ms var(--out); }
+  font: 600 16px/1 var(--sans); text-decoration: none; white-space: nowrap; cursor: pointer; }
 .btn.solid { background: var(--white); color: var(--black); }
-.btn:hover, .btn:focus-visible { translate: -4px -4px; box-shadow: var(--echoes); }
-.btn:active { translate: 0 0; box-shadow: none; scale: .97; transition-duration: 70ms; }
 
 /* Hero: the canvas stage (px/hero.js) fills it; the copy sits left, the mark right. */
 .hero { position: relative; height: calc(100svh - 72px); min-height: 560px; overflow: hidden; }
@@ -114,10 +112,10 @@ section[id] { scroll-margin-top: 72px; }
 .runs-live { position: sticky; top: 96px; display: flex; flex-direction: column; gap: 14px; }
 .island-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
 .island-bar label { display: inline-flex; align-items: center; gap: 10px; color: var(--steel); font-size: 13px; font-weight: 500; }
-.island-bar select, .toggle { min-height: 44px; padding: 0 14px; background: var(--black); color: var(--white); border: 2px solid var(--white); font: 600 15px var(--sans); cursor: pointer; transition: translate 180ms var(--out); }
+.island-bar select, .toggle { min-height: 44px; padding: 0 14px; background: var(--black); color: var(--white); border: 2px solid var(--white); font: 600 15px var(--sans); cursor: pointer; }
+.toggle { --lift: -2px -2px; --lifted: var(--echoes-sm); }
 .island-bar select:hover, .toggle:hover { border-color: var(--tube); }
 .toggle:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--white); color: var(--black); }
-.toggle:hover, .toggle:focus-visible { translate: -2px -2px; box-shadow: 2px 2px 0 var(--tube), 4px 4px 0 var(--graphite); }
 
 /* What's in the box: one tabbed island, then the rest as HTML. */
 .box { display: flex; flex-direction: column; gap: 16px; margin-top: clamp(48px, 6vw, 96px); }

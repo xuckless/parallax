@@ -122,7 +122,7 @@ fn code_block(code: &str, info: &str, syntaxes: &SyntaxSet) -> Result<String> {
     let (lang, demo) = fence(info);
     let mut html = format!(
         "<div class=\"code\"><pre><code class=\"language-{}\">{}</code></pre>\
-         <button class=\"copy\" type=\"button\" aria-label=\"Copy code\">Copy</button></div>\n",
+         <button class=\"copy echo\" type=\"button\" aria-label=\"Copy code\">Copy</button></div>\n",
         escape(lang),
         highlight(code, lang, syntaxes)?
     );
@@ -135,7 +135,7 @@ fn code_block(code: &str, info: &str, syntaxes: &SyntaxSet) -> Result<String> {
         html.push_str(&format!(
             "<figure class=\"demo\"><figcaption>This code creates:</figcaption>\
              <parallax-island id=\"demo-{id}\" demo=\"{id}\" style=\"height:{height}px\">\
-             <button class=\"demo-idle\" type=\"button\">Run the live demo</button></parallax-island></figure>\n"
+             <button class=\"demo-idle echo\" type=\"button\">Run the live demo</button></parallax-island></figure>\n"
         ));
     }
     Ok(html)
@@ -395,7 +395,7 @@ mod tests {
             (
                 "highlighted code with copy",
                 "# Hi\n\n```rust\nlet x = 1;\n```\n",
-                Some(&["class=\"hl-keyword", "class=\"copy\""]),
+                Some(&["class=\"hl-keyword", "class=\"copy echo\""]),
             ),
             (
                 "demo with the default height",
