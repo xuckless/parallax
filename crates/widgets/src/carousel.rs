@@ -16,7 +16,7 @@
 //! showing the position. See docs/widgets-expander-carousel.md.
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, ParentElement,
     Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
     Styled, TouchDragEvent, TouchDragKind, TouchDragStart, TouchPhase, Window, canvas, div,
