@@ -56,6 +56,7 @@ PATHS = [
     # Gate 10's device parity: the reference apps and their driver (docs/presets-checks.md).
     ("refapps/*", "presets"),
     ("scripts/presets-checks*", "presets"),
+    ("scripts/gtk-ref*", "presets"),
     ("scripts/motion-idle-check*", "essentials"),
     ("scripts/web-back-check.mjs", "essentials"),
     ("scripts/semver-check.sh", "essentials"),
@@ -225,6 +226,7 @@ TESTS = [
     ("tag runs all", [], ("push", "refs/tags/v0.4.0"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("shot-diff is essentials", ["crates/shot-diff/src/lib.rs"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
     ("a reference app runs presets", ["refapps/compose/build.gradle"], PR, dict(core=False, essentials=False, docs=True, devices=PRESETS, plugins=[])),
+    ("the GTK measuring scripts run presets", ["scripts/gtk-ref.sh"], PR, dict(core=False, essentials=False, docs=True, devices=PRESETS, plugins=[])),
     ("the presets driver runs presets", ["scripts/presets-checks.py"], PR, dict(core=False, essentials=False, devices=PRESETS)),
     ("a presets push skips devices", ["refapps/compose/build.gradle"], PUSH, dict(core=False, essentials=False, devices=NONE)),
     ("nightly runs all", [], ("schedule", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL)),

@@ -465,6 +465,9 @@ pub struct MotionTokens {
     pub open: Transition,
     /// A popup, popover or dialog going away.
     pub close: Transition,
+    /// A dialog's or sheet's appearing and going away, where it differs from a popup's: GNOME springs its dialogs but
+    /// reveals popovers on a timed curve. `None`: dialogs use `open` and `close` like every popup.
+    pub dialog: Option<Transition>,
     /// A bottom sheet settling at a detent after a drag or `Modals::snap_to`, from the release velocity.
     pub sheet: Transition,
     /// A control's colour following the pointer.
@@ -503,6 +506,7 @@ impl MotionTokens {
         MotionTokens {
             open: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             close: Timing::new(Duration::from_millis(100), Curves::EASE_IN).into(),
+            dialog: None,
             // A critically damped spring that never overshoots, as UIKit's sheet and gorhom's
             // (`overshootClamping`) settle; it keeps the release velocity.
             sheet: Spring {

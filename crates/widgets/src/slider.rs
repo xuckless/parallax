@@ -623,7 +623,7 @@ fn is_step(step: f32) -> bool {
 /// React Aria's `roundToStepPrecision`: `value` rounded to one decimal more than `step` has, which sheds the binary
 /// noise a sum of steps picks up (0.1 + 0.2). Rust prints an `f32` without exponents, so React Aria's `1e-7` branch
 /// has no counterpart.
-fn round_to_step_precision(value: f64, step: f32) -> f64 {
+pub(crate) fn round_to_step_precision(value: f64, step: f32) -> f64 {
     let text = step.to_string();
     let precision = text.find('.').map_or(0, |point| text.len() - point);
     if precision == 0 {
@@ -633,16 +633,39 @@ fn round_to_step_precision(value: f64, step: f32) -> f64 {
     (value * pow).round() / pow
 }
 
-/// `value` on the nearest step counted from `min`, kept inside the range and rounded to the step's precision. A step
-/// that is not a positive finite number leaves the value continuous.
-pub(crate) fn snap_to_step(value: f32, min: f32, max: f32, step: f32) -> f32 {
-    if !is_step(step) {
-        return value;
+/// React Aria's `snapValueToStep`: `value` on the nearest step counted from `min`, rounded to the step's precision.
+/// Below `min` it is `min`; past `max` it takes the last whole step under `max` (so an off-grid `max` is never
+/// reached). A `max` under `min` counts as `min`. A step that is not a positive finite number only clamps.
+pub(crate) fn snap_value_to_step(value: f64, min: f64, max: f64, step: f64) -> f64 {
+    let max = max.max(min);
+    if !(step > 0. && step.is_finite()) {
+        return value.max(min).min(max);
     }
-    let snapped = (min + ((value - min) / step).round() * step)
-        .min(max)
-        .max(min);
-    round_to_step_precision(f64::from(snapped), step) as f32
+    let round = |value: f64| round_to_step_precision(value, step as f32);
+    let remainder = (value - min) % step;
+    let snapped = round(match remainder.abs() * 2. >= step {
+        true => value + remainder.signum() * (step - remainder.abs()),
+        false => value - remainder,
+    });
+    let snapped = match (snapped < min, snapped > max) {
+        (true, _) => min,
+        (false, true) => min + round((max - min) / step).floor() * step,
+        (false, false) => snapped,
+    };
+    round(snapped)
+}
+
+/// A slider's snap: [`snap_value_to_step`] with no upper limit, then clamped to `max`. Deliberately not React Aria's
+/// max rule: gpui-base's `dragging_snaps_from_min` (ported as a test row) has a thumb dragged to the track's end reach
+/// an off-grid `max`.
+pub(crate) fn snap_to_step(value: f32, min: f32, max: f32, step: f32) -> f32 {
+    let snapped = snap_value_to_step(
+        f64::from(value),
+        f64::from(min),
+        f64::INFINITY,
+        f64::from(step),
+    );
+    (snapped as f32).min(max)
 }
 
 /// Whether `value` can be stepped inside `min..=max`: not for a NaN value or bound, a `min` above `max`, or a range

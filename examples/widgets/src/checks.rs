@@ -298,3 +298,57 @@ fn every_gallery_shot_row_rests(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// Donux against GNOME 51 (docs/presets-donux.md): (page, id, width, height) of the GTK reference app's node under the
+/// same id, measured by scripts/gtk-ref.sh (GTK 4.24.2, libadwaita 1.10.0); `None` where the size follows the text,
+/// which differs between fonts. Each must match within 1 px. Only nodes whose bounds are what is drawn: a control's
+/// node also holds the platform's touch target (48 on Linux, the behaviour table), so control heights (and a banner's or toast's, which
+/// hold buttons) are held by parallax-presets' `sizes_are_the_measured_values` instead. To add a row: measure the id with scripts/gtk-ref.sh.
+const GNOME_SIZES: [(&str, &str, Option<f32>, Option<f32>); 7] = [
+    ("ranges", "ranges-progress", None, Some(8.)),
+    ("ranges", "ranges-level-high", None, Some(8.)),
+    ("ranges", "ranges-level-discrete", None, Some(8.)),
+    ("header", "header-bar", None, Some(46.)),
+    ("rows", "rows-title", None, Some(54.)),
+    ("rows", "rows-action", None, Some(54.)),
+    ("alert", "alert", Some(300.), None),
+];
+
+#[parallax::gpui::test]
+fn donux_matches_gnomes_sizes(cx: &mut TestAppContext) {
+    let row = *behaviour(Some(Target::Linux)).expect("every target has a behaviour row");
+    let mut failed = Vec::new();
+    for (page, id, width, height) in GNOME_SIZES {
+        let options = crate::options::parse(&["--look", "donux", "--page", page])
+            .expect("donux and the page are rows");
+        cx.update(|cx| {
+            launch(cx);
+            options.theme(Appearance::Light, &row).set(cx);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let demo = cx.new(|cx| Demo::new(row, options, window, cx));
+            Root::new(demo, window, cx)
+        });
+        cx.update(|window, _| window.activate_window());
+        cx.simulate_a11y_activation();
+        run(cx, &serde_json::json!(["settle"]));
+        let tree = Tree::last(cx);
+        if !tree.has(id) {
+            failed.push(format!("{page}: no node {id}"));
+            continue;
+        }
+        let got = tree.bounds(id).size;
+        for (axis, want, have) in [("width", width, got.width), ("height", height, got.height)] {
+            if let Some(want) = want
+                && (f32::from(have) - want).abs() > 1.
+            {
+                failed.push(format!("{page} {id} {axis}: {have:?}, GNOME {want}"));
+            }
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "Donux differs from GNOME 51:\n{}",
+        failed.join("\n")
+    );
+}

@@ -1188,12 +1188,15 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.devices), 'presets-gtk')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Ubuntu's GTK and libadwaita are older than the reference app needs (GTK 4.20, libadwaita 1.9): the job runs in
+    # its Containerfile's Fedora 45 (docs/refapps.md), building the image in the job.
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
-      - run: cargo build --manifest-path refapps/gtk/Cargo.toml --target-dir target/refapps/gtk
+      - run: podman build -q -t localhost/parallax-gtk-ref:45 -f refapps/gtk/Containerfile refapps/gtk
+      # Builds the app, then measures the Gallery page in light and dark under a headless mutter in the container.
+      - run: scripts/gtk-ref.sh measure gallery && test -s target/gtk-ref/measure/gallery-light.json && test -s target/gtk-ref/measure/gallery-dark.json
+      # The measure script needs Pillow: it runs in the same container, which has it.
+      - run: podman run --rm -v "$PWD":/src:z -w /src localhost/parallax-gtk-ref:45 python3 -I scripts/gtk-ref-measure.py measure gallery
       - run: python3 -I scripts/presets-checks.py --test
 
   # parallax-native-ui's checks per target (docs/native-ui-checks.md): plugins/native-ui/example/checks/expected.json
