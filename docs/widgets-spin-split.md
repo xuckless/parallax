@@ -57,3 +57,7 @@ the menu is open.
 | Parts | States it sets | Motion |
 |---|---|---|
 | `Main`, `Arrow` (each forwarded to its button's `Surface`), `Separator`, `Joint` (the joined corners only) | the buttons' own (`Hovered`, `Pressed`, `FocusVisible`, `Disabled`; `Selected` on the open arrow) | the buttons' and the menu's |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

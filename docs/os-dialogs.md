@@ -77,3 +77,7 @@ Table rows in the fork, run by [patch-test.sh](../scripts/patch-test.sh) ([patch
 `suggested_names_become_export_sources`, `menus_become_the_menu_bar`, `keys_become_key_inputs`,
 `bindings_become_shortcuts` and `menu_tags_find_their_actions` (`ios-pure`). The UIKit side is checked on the iOS
 simulator (alert answer, open and save, the iPad menu bar).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

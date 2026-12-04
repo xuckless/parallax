@@ -60,3 +60,7 @@ image-picker, which ship no Android tests). Host: `cargo test -p parallax-native
 Device: `scripts/widgets-checks.sh --app native-ui android` runs the table's `android` rows
 ([native-ui-checks.md](native-ui-checks.md)) after pushing `picked.txt` and `picked.png` to Download.
 Results per API level: [gate-9.md](gate-9.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

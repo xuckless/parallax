@@ -38,3 +38,7 @@ producer paced to 60 frames/s instead made it up to 34 px ([hosting](native-view
 Shown to fail on a broken example: with the surface's producer drawing nothing, the frames/s row and every moving-slot
 row fail (12 of 12 frames without the view); with the Views' Z not set, the `view` stack row fails (red on top); with
 Back not routed to GPUI, the Back row fails (the Activity takes it).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -66,3 +66,7 @@ NVIDIA Chromium shows WebGPU canvases black and GPUI falls back to WebGL2 ([web-
 Safari; an iframe's cross-origin process lagging its slot by a frame after a resize (filled by `set_background`); a
 browser check for the wheel tick after GPUI's content scrolls a view under a still pointer (table rows only: the
 example has no scrolling GPUI content).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

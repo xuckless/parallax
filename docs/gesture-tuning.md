@@ -28,3 +28,7 @@ the new slop.
 On GPUI's test platform, run by [`scripts/patch-test.sh`](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)):
 0014 `app_gesture_tuning_overrides_the_platform_for_new_windows` (window.rs, one row per override: a touch of a given
 travel taps or pans), 0019 `open_window_takes_a_new_gesture_tuning` (window.rs, one row per retune).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

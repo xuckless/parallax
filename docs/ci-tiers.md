@@ -66,3 +66,7 @@ publish hook: on `main`, `scripts/ci-docs-publish.sh` runs once it exists (a sit
   job split to run in parallel (essentials-web-chromium, -firefox) is one row per job.
 - `scripts/ci-tiers.py --test` runs the rows of `TESTS` (one per path class and full ref, with a `demo` plugin) and
   checks ci.yml's device jobs against `DEVICE_JOBS`; the `changes` job runs it first. Add a row with every new path row.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -22,3 +22,7 @@ descendant as focused. Android, iOS and web code: [crates/android](../crates/and
 [crates/web](../crates/web/src/semantics/roles.rs) (`ARIA_STATES`). Can't express: has popup, autocomplete, busy
 and controls on iOS (UIAccessibility has no such trait); autocomplete, busy and controls on Android; required on
 Android below API 36; `aria-modal` on a web node that is not a dialog. iOS has no tab-bar trait on tab lists yet.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

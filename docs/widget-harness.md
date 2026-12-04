@@ -32,3 +32,7 @@ Run: `cargo run -p widget-harness` (flags: `--report` runs every scripted motion
   (`theme.parts.elastic_slider`, `theme.parts.elastic_switch`) and an instance's `.metrics(..)` / `.tuning(..)` win.
   The justify panel shows a value set away from its derived default as "override (derived: X)"; the alignment
   rules still check it.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

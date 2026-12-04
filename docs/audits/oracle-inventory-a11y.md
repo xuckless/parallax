@@ -22,3 +22,7 @@ Not counted: the other `web_ui/test/engine/semantics/*` files (60 KB: tappable, 
 which are MAPPED in the same way as `semantics_test.dart`; read them when `parallax-web` starts.
 
 Area total: 6 rows, 523 cases; EASY 0, MAPPED 3, HARD 3 (rows); ~183 cases salvageable, none until an adapter exists.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

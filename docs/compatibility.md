@@ -6,7 +6,7 @@ exact `parallax-gpui*` pin and one Rust toolchain. Rules: [api-stability.md](api
 
 | Line | Fork `parallax-gpui*` | Zed commit (gpui-pre) | Rust | Min iOS | Min Android |
 |---|---|---|---|---|---|
-| 0.6.x | `0.3.16-parallax.0.zed.20261203.5.g0ad6d70` | `0ad6d70` (2026-12-03) | 1.100.0 | 17 | API 28 |
+| 0.6.x | `0.3.16-parallax.0.zed.20261203.8.g0ad6d70` (0.6.2: `.7`) | `0ad6d70` (2026-12-03) | 1.100.0 | 17 | API 28 |
 | 0.4.x | `0.3.16-parallax.0.zed.20261203.3.g0ad6d70` (0.4.0: `.1`) | `0ad6d70` (2026-12-03) | 1.100.0 | 17 | API 28 |
 | 0.3.x | `0.3.15-parallax.0.zed.20261128.5.gec7624f` | `ec7624f` (2026-11-28) | 1.100.0 | 17 | API 28 |
 | 0.2.x | `0.3.15-parallax.0.zed.20261128.3.gec7624f` | `ec7624f` (2026-11-28) | 1.100.0 | 17 | API 28 |
@@ -28,3 +28,7 @@ releases are in [CHANGELOG.md](../CHANGELOG.md).
 Every release adds or updates its line's row in the same commit as the version bump. `cargo parallax new --plugin`
 writes the newest line and its toolchain into a new plugin ([new.rs](../crates/cli/src/new.rs) `LINE`, `TOOLCHAIN`; a
 test keeps `TOOLCHAIN` equal to rust-toolchain.toml).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

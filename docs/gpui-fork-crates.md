@@ -67,3 +67,7 @@ scripts/publish-fork.sh --published                             # 0 all on crate
   fails on `main` and `v*` tags; exit 2 (error) always fails. The list is `PUBLISHED_LIBS` in `ci.yml`.
 
 So publish the fork crates first, then land the pin bump or Parallax release that needs them.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -57,3 +57,7 @@ window test that swaps two rows and checks the painted rect passes between them,
 
 The hero lane's rect maths: `Lerp for Bounds<Pixels>` ([lerp.rs](../crates/motion/src/curves/lerp.rs)) and
 `Motion<Bounds<Pixels>>`; `LayoutTransition::plan` + `Steps` if a flight wants a Reanimated preset.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

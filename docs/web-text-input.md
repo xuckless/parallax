@@ -78,3 +78,7 @@ animation frames over ssh (pixl-mac has no GUI session for the agent; `safaridri
 runs `… desktop webkit` in a GUI session on the Mac. Owed on a phone: the swap focuses the new element after the tap's
 events, and iOS Safari may not raise its keyboard for a focus outside a user gesture. Firefox rewrites
 `autocapitalize="off"` as its synonym `none`, so the check reads the IDL value. Firefox with touch, Backspace (the Wave 22 item behind patch 0157, Flutter's `FirefoxTextEditingStrategy.placeElement`): CI `essentials web` (run 47214321320, job 144640050152) passes `text-field/touch/tap, type, Backspace` and `color picker/touch/tap the hex field, Backspace` on Chromium and Firefox with touch, so there is no failure to fix and no patch 0157.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

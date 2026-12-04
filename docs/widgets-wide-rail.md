@@ -36,3 +36,7 @@ Keyboard, tree and selection are the tab bar's: a vertical tab list, Up and Down
 | Expanded width growing to the widest item (to 360) | measure policy | `minExtendedWidth` | — | — | not ported: fixed 220 |
 | Modal expanded rail over content | `ModalWideNavigationRail` | — | — | — | not ported |
 | Arrangement (centre, bottom) | `arrangement` | `groupAlignment` | — | — | not ported: top |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -70,3 +70,7 @@ Setters: `form_tests`, `relations::tests`, `modal::tests` ([patch-test.sh](patch
 Windows `properties` (CI), Android `form_states_reach_the_node_info`, web `aria_states` and the text field rows
 ([web-a11y.md](web-a11y.md)); custom actions: `custom_actions*` rows (macOS only built). Owed by ear: VoiceOver,
 Narrator/NVDA, Orca, TalkBack on a combobox, an invalid required field, a modal dialog and a row's custom actions.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

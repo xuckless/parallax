@@ -64,3 +64,7 @@ maps over an HDR base, gain map metadata only in ISO 21496-1 binary form (no XMP
   shares the atlas code path (cross-compiled with clippy; run on Windows at the end phase).
 - By eye (owner, EDR Mac or iPad): an Ultra HDR photo in a `High` window shows brighter highlights than in a
   `Standard` one, and both look natural.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

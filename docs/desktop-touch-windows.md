@@ -78,3 +78,7 @@ The glue is compile-checked by CI's `windows` row ([ci.md](ci.md)) and driven wi
 A new pointer type is a row in `DEVICES`; a new flag rule a row in `SAMPLES` (first match wins); another mouse
 message Windows promotes a row in `PROMOTED_MOUSE_MESSAGES`. When winit's next stable tag ships, diff its
 `WM_POINTER` arms and port the fixes.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -64,3 +64,7 @@ Java only when they change, and the background as a colour int (the rules are th
 renderer moves to Vulkan (host `cargo test -p parallax-android`). Robolectric ([android-tests.md](android-tests.md)):
 `NativeViewTouchDispatcherTest`, one row per gesture and wheel rule per touch mode; `NativeViewsTest`, focus,
 stacking, clip and accessibility-importance rows.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

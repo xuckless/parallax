@@ -65,3 +65,7 @@ label=disable` on SELinux hosts. Its `/tmp` is its own, with a `/tmp/.X11-unix` 
 stay in the container, and the shared network namespace makes it skip every display the desktop holds (their abstract
 sockets are taken). CI:
 the `native-ui-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)). Results: [gate-9.md](gate-9.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

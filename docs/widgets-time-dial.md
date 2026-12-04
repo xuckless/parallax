@@ -68,3 +68,7 @@ size. The labels under the selector are clipped to its box (GPUI clips to rectan
 Tests ([tests.rs](../crates/widgets/src/time_dial/tests.rs)): time_picker_test.dart's dial taps, drags and rounding,
 its hour and minute increment and decrement cases as rows; angles, rings, radii, the dot between labels, the keys; the
 dial driven by clicks, a drag, keys and its toggles; its nodes; the styling contract.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

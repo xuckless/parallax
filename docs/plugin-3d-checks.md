@@ -54,3 +54,7 @@ display", the GPU process exits), and ANGLE's SwiftShader alone gives WebGPU an 
 
 CI: `plugin 3d` (clippy, tests, Android clippy, wasm check), the device jobs `parallax-3d-linux` and
 `parallax-3d-web`, and the build jobs `parallax-3d-windows-build` and `parallax-3d-apple-build` ([ci.md](ci.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

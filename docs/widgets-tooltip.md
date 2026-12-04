@@ -65,3 +65,7 @@ Styling contract: [widgets-styling.md](widgets-styling.md).
 `cargo test -p parallax-widgets tooltip`: gpui-base's placement, delay and grace/switch rows, touch (tap never, long
 press does), keyboard focus, Escape and the accessibility tree on GPUI's test platform; wrap, removed trigger, moving
 trigger, hoverable, per-trigger delay, root style and motion override rows.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -75,3 +75,7 @@ the pure history; and GPUI test-platform runs of the shell (back key, results, m
 replace and back swipes.
 [tests/back_shell.rs](../crates/motion/src/navigator/tests/back_shell.rs): the edge drag's table, navigators drawn
 together and hidden, a key press beside a sidebar, `Back` propagating from the first route.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

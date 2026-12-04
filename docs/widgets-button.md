@@ -26,3 +26,7 @@ the visible box is a square of the control's height (an icon button).
 | No hover after a tap | — | no hover on touch | `useHover` | present |
 | OS text scale | — | `textScaler` | `allowFontScaling` | present |
 | Tooltip shortcut, ButtonGroup, DropdownButton, long press, link variants | yes | some | some | deferred: separate widgets or part styles; long press via GPUI gestures later |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

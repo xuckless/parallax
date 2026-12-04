@@ -77,3 +77,7 @@ screen reader on GPUI's test platform (`cargo test -p native-view`). It is the o
 AT-SPI reads it on Wayland (a11y-checks.sh `native-view-graft`), uiautomator on Android (`native-view-graft.tsv`).
 
 WebView2's loader and bindings are credited in the example's [README.md](../examples/native-view/README.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

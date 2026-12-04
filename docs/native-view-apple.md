@@ -73,3 +73,7 @@ scripts/apple-native-view-checks.sh "iPhone 17"    # iOS simulator on pixl-mac, 
 Its checks: [native-view-apple-checks.md](native-view-apple-checks.md). Upstream's macOS examples build from the
 fork crate (patch [0065](../patches/0065-macos-native-view-examples.patch)):
 `cargo run --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui --example native_view`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

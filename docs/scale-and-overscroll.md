@@ -57,3 +57,7 @@ Two patches wire them: the scale recognizer into touch dispatch next to the upst
 (patch 0016: claims as the arena, results to `on_pinch`; [pinch.md](pinch.md)); patch 0017 drives the bouncing
 physics and the indicators from `div`'s scroll containers, chosen per target from the platform behaviour table
 ([overscroll.md](overscroll.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

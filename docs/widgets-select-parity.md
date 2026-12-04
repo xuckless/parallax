@@ -36,3 +36,7 @@ whether Parallax has it; a deferred row says why. Source for each gap: the Wave 
 | Native mobile picker (wheel, tray) | — | `CupertinoPicker` | `Tray` | — | deferred: Phase 9 real OS UI |
 | Programmatic open/close, open-change event | — | `MenuController` | yes | yes | deferred: niche, `is_open` is public |
 | Inline autocomplete | — | — | no | n/a | deferred: list autocomplete suffices |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

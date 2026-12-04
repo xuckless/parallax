@@ -68,3 +68,7 @@ they have no motion. Slot: `render_segment(|cell: SegmentCell, …| …)` draws 
 
 Owner checks: TalkBack / VoiceOver by ear, soft-keyboard Backspace on an empty segment (Android, iOS).
 Tests: `cargo test -p parallax-widgets -- time_field`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -56,3 +56,7 @@ fn demo_card_avatar(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
 Reference: [lists](../docs/widgets-lists.md), [card and avatar](../docs/widgets-card-avatar.md).
 
 Next: [Navigation](widgets-navigation.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

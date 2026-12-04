@@ -60,3 +60,7 @@ widgets ([presets-donux.md](presets-donux.md)). Overlay pages (alert, sheet, toa
 As hello ([examples-run.md](examples-run.md)), from `examples/widgets`: `cargo run -p widgets` or `cargo parallax
 run [linux|macos|windows|web|android|ios]`. Logs (`widgets: window open`, `widgets: screen <tab>`): stderr on
 desktop and iOS, logcat tag `parallax` on Android, the console on the web.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

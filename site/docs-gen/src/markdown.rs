@@ -178,6 +178,10 @@ enum Inside<'a> {
     },
 }
 
+/// Where a page's footer starts (scripts/docs-stamp.sh writes it): a rule, then the "Last updated" lines. The page
+/// renders it as its own small `.stamp` block, not as part of the article's flow.
+const STAMP: &str = "\n---\n*Last updated:";
+
 /// Renders `markdown`. `svg` reads a local `.svg` image (path as the page wrote it) for inlining.
 pub fn render(
     markdown: &str,
@@ -185,6 +189,10 @@ pub fn render(
     svg: &dyn Fn(&str) -> Result<String>,
 ) -> Result<Page> {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
+    let (markdown, stamp) = match markdown.find(STAMP) {
+        Some(at) => (&markdown[..at + 1], Some(markdown[at + "\n---\n".len()..].trim())),
+        None => (markdown, None),
+    };
     let mut out: Vec<Event> = Vec::new();
     let mut inside = Inside::Body;
     let mut title = String::new();
@@ -293,6 +301,11 @@ pub fn render(
     }
     let mut html = String::new();
     pulldown_cmark::html::push_html(&mut html, out.into_iter());
+    if let Some(stamp) = stamp {
+        html.push_str("<div class=\"stamp\">");
+        pulldown_cmark::html::push_html(&mut html, Parser::new(stamp));
+        html.push_str("</div>\n");
+    }
     Ok(Page {
         html,
         title,

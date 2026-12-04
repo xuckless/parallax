@@ -65,3 +65,7 @@ styling contract), [swipe.rs](../crates/widgets/src/swipe.rs) (release rule rows
 [reorder.rs](../crates/widgets/src/reorder.rs) and [list/reorder_tests.rs](../crates/widgets/src/list/reorder_tests.rs)
 (landing rows, drags by mouse and finger, keys, custom actions, the landing motion). Demo: the Lists screen
 ([examples-widgets.md](examples-widgets.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

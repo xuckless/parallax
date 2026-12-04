@@ -1,0 +1,42 @@
+# Icons
+
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
+> Next release: `parallax-icons` is on its way and is not in 0.6.2. Check `api/parallax.txt` for `parallax::icons`.
+
+About 100 everyday icons are built in as `parallax::icons`: Lucide's drawings, stored as SVG path data on a 24 grid
+and stroked by GPUI at any size.
+
+```rust
+use parallax::icons::icon;
+icon("search").size(px(20.)).color(theme.colors.primary)
+```
+
+With no colour an icon takes the text colour in effect. An unknown name draws nothing and logs a warning, never a
+box. The look's numbers are fields of `IconStyle`: `size` (16, 20 or 24), `stroke` (2 at the 24 grid, scaled with
+size), `cap`, `join`, `color`. Precedence: the instance, then `theme.parts.icons`, then the default; the box and
+stroke land on whole device pixels, so lines stay crisp.
+
+## Override and add
+
+The theme holds the set, an `IconSet`; replace a built-in or add a name with path data or an SVG:
+
+```rust
+theme.parts.icons.set = theme.parts.icons.set
+    .with("search", &["M11 4a7 7 0 1 0 0 14"])        // path data on the 24 grid
+    .with_svg("logo", include_str!("logo.svg"))?;     // a 24 x 24 SVG of strokes
+```
+
+`with_svg` reads `<path>`, `<circle>`, `<ellipse>`, `<rect>`, `<line>`, `<polyline>` and `<polygon>`; another
+`viewBox` is refused.
+
+## Morph
+
+Paired icons share one skeleton, so `Icon::morph("plus", "x", t)` blends them instead of jumping: plus and x, menu
+and x, chevron down and up, arrow and check, play and pause. Under reduce motion pass `t` as 0 or 1.
+
+Next: [Theming](theming.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

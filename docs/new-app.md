@@ -71,3 +71,7 @@ cargo parallax build android       # or run android, ios, web: each target's pag
 Next: a widget ([widgets.md](widgets.md), one page per widget), motion ([motion.md](motion.md),
 [motion-chains.md](motion-chains.md)), touch ([touch-and-mouse.md](touch-and-mouse.md)). A complete app with
 text fields, gestures and a screen-reader screen: [examples/hello](../examples/hello/src/lib.rs).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

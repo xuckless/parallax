@@ -35,6 +35,22 @@ GlassGroup::new().merge(px(9.)).child(first).child(second)
 
 Glass behaviours a look can switch on: a glow where you press, morphing popovers, sheet detents, edge fades.
 
+## Shape, shadow and light
+
+`BackdropMaterial::glass()` is clean: a flat sheet with a bright edge (a 0 bezel). Three more fields make it a
+pane you can place:
+
+- `shadow`: the soft shadow glass casts around its edge, dropped a little below it (0 is none, about 0.22 a pane's).
+- `light_x`, `light_y`: where the light comes from, per material; every edge facing it brightens.
+- `shape`: glass cut from a drawn shape instead of a rounded rectangle.
+
+```rust
+let shape = Arc::new(BackdropShape::from_coverage(w, h, &alpha));   // once; alpha is a w x h coverage mask
+window.paint_backdrop_shape(bounds, BackdropMaterial { shadow: 0.22, ..BackdropMaterial::glass() }, shape);
+```
+
+The Linux, Windows and web renderers draw all three; Metal reads them in a later release.
+
 ## Your own shader
 
 ```rust
@@ -49,3 +65,7 @@ Reference: [material](../docs/material.md), [shaders](../docs/material-shaders.m
 [widgets glass](../docs/widgets-glass.md).
 
 Next: [HDR](hdr.md). Up: [Looks](looks.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

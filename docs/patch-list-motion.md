@@ -51,3 +51,8 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0166](../patches/0166-web-window-focus.patch) | Web window focus: the last window clicked, IME-focused or activated; a window opens focused only when none is; refreshes deferred out of GPUI updates (`window_focus.rs`) ([web-islands.md](web-islands.md)) |
 | [0167](../patches/0167-web-native-view-window-ids.patch) | Web native views: DOM ids `gpui-native-view-<window>-<n>`, the layer kept before its canvas when the app moves it ([web-islands.md](web-islands.md)) |
 | [0168](../patches/0168-app-updating-window.patch) | `App::updating_window()`: the window being drawn or updated, so parallax-widgets reads a per-window theme ([site-islands.md](site-islands.md)) |
+| [0169](../patches/0169-glass-shape-shadow-light.patch) | Glass cut from a drawn shape, with shadow and light: `BackdropMaterial::{shadow, light_x, light_y, shape}`, `BackdropShape::from_coverage`, `Window::paint_backdrop_shape`; `glass()` drops its bezel to 0; wgpu only, Metal and HLSL carry the row ([material.md](material.md)) |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

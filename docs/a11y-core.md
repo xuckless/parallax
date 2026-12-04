@@ -76,3 +76,7 @@ Host tests drive a test window through 0073's test screen reader (`cx.simulate_a
 `simulate_a11y_action`, `a11y_tree_updates()`): `announce::tests`, `scroll::tests`, `set_value::tests`, `native_view::a11y::tests`
 (which play the updates through `accesskit_consumer`, as every adapter does), `form_tests`, `relations::tests`, `modal::tests` run with [patch-test.sh](patch-tests.md); `text_field_a11y::tests` with `cargo test -p parallax-ext`.
 `Window::debug_a11y_tree_json` shows `live`, `modal`, the scroll keys and `tree_id`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

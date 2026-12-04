@@ -48,3 +48,7 @@ window (`cargo parallax run linux` in `examples/native-view`). X11 has no native
 | `linker 'cc' not found` | `build-essential` / `gcc` |
 | The window opens but stays empty, or `no adapter` / `Vulkan` errors in the log | install your GPU's Vulkan driver (`vulkaninfo` should list it) |
 | Nothing opens over ssh or in a container | it needs a Wayland or X11 display: `WAYLAND_DISPLAY` or `DISPLAY` set |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

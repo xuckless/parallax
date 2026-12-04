@@ -67,3 +67,7 @@ GPUI.
   the hitbox behaviour per mode. A focused native view that is dropped hands focus back (0051's
   `focused_native_view_sent`); iOS also hands the keyboard back itself when the view goes (0064).
 - Both run in [scripts/patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

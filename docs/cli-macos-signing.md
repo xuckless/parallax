@@ -53,3 +53,7 @@ them into the commands below, `run` executes or prints them. Every row of `plan_
 `cargo test -p cargo-parallax`: `macos_sign::plan_table`, `nested_code_table`, `submission_table`,
 `macos::parse_flags_table`, `config::parse_table`'s `[macos]` signing rows. CI's gate5-macos job builds hello ad-hoc
 and runs a Developer ID `--notarize --dry-run` with a placeholder identity. Real notarization is an owner check.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

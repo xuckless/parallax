@@ -78,3 +78,7 @@ locale.
 - Han glyphs follow the app locale, not a per-run language (GPUI text has none).
 - Not read: OEM `/product/etc/fonts_customization.xml`, updatable fonts in `/data/fonts`.
 - cosmic-text's `FontSystem` keeps the launch locale (it cannot change one); harmless while its table is empty.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

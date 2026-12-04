@@ -37,3 +37,7 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
 - **Limit:** web pens arrive on the mouse path ([events.rs](../upstream/gpui-pre-web/src/events.rs) treats only
   `pointerType == "touch"` as a touch), so they read as `Mouse`. Fixing that needs a device field on mouse events,
   which means ~95 struct literals across every backend. That is why 0003 is a per-dispatch query, not a field.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -72,3 +72,7 @@ area.
    `gpui/src/window.rs` takes offsets in 13 patches: keep logic out of it.
 6. **Line up with Zed's shapes.** Give 0039's OS display hook Zed's getter plus change-callback form (as
    `text_scale_factor`), and consider reading text scale on our targets.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

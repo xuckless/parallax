@@ -33,7 +33,8 @@ highlights code into `hl-*` classes that docs.css colours. [page.rs](../site/doc
 title, description (the first paragraph outside a quote), canonical URL, `rel=alternate` links to SKILL.md, the
 page's Markdown and llms files, the `ai-agent-instructions` meta tag, the nav (guide sections, then "For AI agents"
 and "API on docs.rs" rows from its `AGENT_FILES` and `CRATES` tables), prev/next and the footer with the platform
-marks' fine print. Every page must carry the guide's `> **AI agents: read SKILL.md first**` line; docs.css draws it
+marks' fine print. A page's footer (the rule and two "Last updated" lines [docs-stamp.sh](../scripts/docs-stamp.sh) writes) renders as a small muted `.stamp` block
+under the article ([markdown.rs](../site/docs-gen/src/markdown.rs) `STAMP`). Every page must carry the guide's `> **AI agents: read SKILL.md first**` line; docs.css draws it
 as a quiet line under the title. On phones the nav hides behind Menu (an SVG icon): one `closed`/`open` state in
 docs.js, toggled by the button and closed by a tap outside, Escape or a picked link, with `aria-expanded` in step.
 
@@ -58,3 +59,7 @@ blinks or lifts.
 
 Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_wgpu's "device lost" for the
 dropped probe device; with a working WebGPU or none at all, a page logs no errors.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

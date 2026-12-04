@@ -44,3 +44,7 @@ Also in the crate: `ScrollView`, `Scrollbar`, `Skeleton`, `Badge`, `DateField`, 
 API: [docs.rs/parallax-widgets](https://docs.rs/parallax-widgets), [api/parallax-widgets.txt](../api/parallax-widgets.txt).
 
 Next: [Theming](theming.md), [Buttons](widgets-buttons.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

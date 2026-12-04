@@ -30,3 +30,7 @@
 | Spell check, autocorrect underline, inline completion | — | native, gpui-kit (spelling) | the platform's IME corrects; no GPUI spelling hook |
 | Rich text, code editing, search | — | gpui-kit editor | not a form field (Zed's editor is GPL) |
 | Number, OTP, search inputs | — | gpui-kit | separate widgets, later phase |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

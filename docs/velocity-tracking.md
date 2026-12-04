@@ -63,3 +63,7 @@ for the assertion rows. It also reported a velocity from two samples, where Flut
 
 [flutter-diff.sh](../scripts/flutter-diff.sh) lists changes to each ledger row ([flutter.md](flutter.md)). Carry a
 change into the patch, keeping Flutter's names, and add a test row for any new Flutter test case.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

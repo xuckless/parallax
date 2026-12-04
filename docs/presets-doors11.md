@@ -42,3 +42,7 @@ The accent ramp (no file holds `SystemAccentColor*`: lightness steps of the defa
 ramp), a critical button's text in high contrast, the 17 px pressed knob width, small and large metrics,
 the flyout shadow, navigation sizes. Tests: [tests.rs](../plugins/presets/src/doors11/tests.rs) (AA contrast per
 appearance and contrast, sheets resolve, acrylic rows, Mica).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

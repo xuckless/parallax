@@ -63,3 +63,7 @@ and API 28 emulators: all colour; API 28 shows tofu for emoji newer than its fon
 - A glyph no layout produced (no cluster id) falls back to swash: blank on COLRv1.
 - App-added colour fonts are not routed (only fonts.xml emoji faces); swash draws them if it can.
 - The cluster table grows with the distinct emoji shown and is never trimmed.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

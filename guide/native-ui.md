@@ -44,3 +44,7 @@ Reference: [docs/native-ui.md](../docs/native-ui.md), [plugins](../docs/plugins.
 Write your own: `cargo parallax new --plugin <name>`.
 
 Next: [Platforms](platforms.md). Up: [The facade](facade.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

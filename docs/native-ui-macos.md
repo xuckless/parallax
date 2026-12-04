@@ -44,3 +44,7 @@ table tests run on every host. The example's `"backends": ["ax"]` rows run throu
 [widgets_checks.py](../scripts/widgets_checks.py)'s `Ax` backend ([native-ui-checks.md](native-ui-checks.md)). It
 needs a logged-in GUI session with Accessibility access for the terminal, so on pixl-mac over ssh they are owner
 checks.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -59,3 +59,7 @@ The `native-view` example shows an OS-native view through GPUI's hole, one crate
 
 The `motion` example is the motion library's demo and Gate 7's no-idle-frames app:
 [examples-motion.md](examples-motion.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

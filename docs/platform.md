@@ -73,3 +73,7 @@ Per-target behaviour (slops, scroll physics, haptics) is a second table in the s
 
 A new Parallax backend: make its crate a target-only dependency, set its row to `Status::Parallax`, and add its
 `cfg_select!` arm to `current_platform`'s `Status::Parallax` branch.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

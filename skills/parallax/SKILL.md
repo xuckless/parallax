@@ -26,6 +26,46 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
 9. **Web** needs embedded fonts (`cx.text_system().add_fonts`).
 10. **Do not invent API.** Check the exact public API in `api/*.txt` (repo) or on docs.rs before using a name.
 
+## Hackable generic widgets
+
+The neutral looks are a brand baseline, not a fixed style. The generic slider (`ElasticSlider`) and switch
+(`ElasticSwitch`) expose every number as a named field with a derived default, so restyle by data, never by forking:
+
+- Three structs per widget: a base (grid unit `u`, touch target, golden ratio, spring damping and settle times), the
+  metrics derived from it (sizes in px) and the tuning (springs, stretch, slop).
+  `SwitchMetrics::derive(SwitchBase { target: 48., ..SwitchBase::DEFAULT })` re-derives every size, with ends flush,
+  centred and on whole device pixels.
+- Precedence: instance (`.metrics(..)`, `.tuning(..)`) over theme (`theme.parts.elastic_switch`,
+  `theme.parts.elastic_slider`) over the derived default. Change a base to move everything; set one field to move one.
+- Read [hackable-widgets.md](../../docs/hackable-widgets.md) for the field list; check the exact names in
+  `api/parallax-widgets.txt` before using one.
+
+## Icons (landing in the next release)
+
+`parallax-icons` is built in as `parallax::icons`: about 100 everyday icons (Lucide's drawings, SVG path data on a 24
+grid) drawn by GPUI. `icon("search").size(px(20.)).color(c)`; with no colour it takes the text colour. Look numbers
+(size, stroke, caps, colour) are fields of `IconStyle`: instance over `theme.parts.icons` over the default. Override or
+add icons by data on the theme's set: `set.with("name", &["M11 4a7 7 0 1 0 0 14"])` for path data, or
+`set.with_svg("logo", svg_text)` for a 24 x 24 SVG. `Icon::morph("plus", "x", t)` interpolates paired icons. An unknown
+name draws nothing and logs a warning. Not in the current release: check `api/*.txt` for `parallax::icons` first.
+
+## Web islands (websites)
+
+For a website, write HTML and CSS, and use Parallax only where interaction or rendering matters: embed
+`<parallax-island demo="id" data-look="matter" data-appearance="dark" style="display:block; height:160px">poster
+</parallax-island>` with `islands.js`. Each island is its own GPUI window on its own canvas, mounted as it nears the
+viewport and asleep out of view; the page keeps its native scroll, SEO and accessibility. Settings:
+`<meta name="parallax-islands" content="margin=120px, live=8">` (most live windows; past it the oldest goes back to its
+poster). `touch="demo"` lets the view keep every touch. Always give the element a height and a poster. A Parallax app
+that is the whole page is the other case: [getting-started-web.md](../../docs/getting-started-web.md). Guide:
+[web-islands-guide.md](../../docs/web-islands-guide.md).
+
+## Checking a widget (contributors)
+
+`cargo run -p widget-harness` (flags `--switch`, `--glass`) shows a generic widget on a blueprint canvas with rulers, a
+loupe, part bounds, a scrubbable motion timeline and an alignment report that checks every number, overrides included.
+Use it to judge a widget's pixels and motion, not a screenshot. [widget-harness.md](../../docs/widget-harness.md).
+
 ## Find things
 
 - Exact public API: `api/parallax.txt`, `api/parallax-widgets.txt`, `api/parallax-motion.txt`,
@@ -56,10 +96,13 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Tabs, SegmentedControl, TabBar, AppBar | [widgets-navigation](../../guide/widgets-navigation.md) |
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |
-| Theme, tokens, StyleSheet, parts | [theming](../../guide/theming.md) |
+| Hackable generic slider and switch | [widgets-hackable](../../guide/widgets-hackable.md) |
+| Icons (next release) | [icons](../../guide/icons.md) |
+| Web islands in your own HTML site | [islands](../../guide/islands.md) |
+| Theme, tokens, StyleSheet, parts, per-window theme | [theming](../../guide/theming.md) |
 | Looks: Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux | [looks](../../guide/looks.md) |
 | Motion: springs, curves, chains, navigator, arrive | [motion](../../guide/motion.md) |
-| Glass and backdrop materials, custom WGSL | [glass](../../guide/glass.md) |
+| Glass and backdrop materials, shape, shadow and light, custom WGSL | [glass](../../guide/glass.md) |
 | HDR windows and images | [hdr](../../guide/hdr.md) |
 | Native OS UI plugin | [native-ui](../../guide/native-ui.md) |
 | Accessibility | [accessibility](../../guide/accessibility.md) |
@@ -79,3 +122,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 
 Each guide page that shows a widget has a runnable snippet: a block marked `rust demo=<id>` with the signature
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

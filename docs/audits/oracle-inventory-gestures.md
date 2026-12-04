@@ -48,3 +48,7 @@ Not listed (no GPUI equivalent, 0 salvage): `debug`, `events`, `hit_test`, `poin
 `gesture_binding*`, `force_press`, `transformed_*` tests in [packages/flutter/test/gestures](https://github.com/flutter/flutter/tree/3.50.1/packages/flutter/test/gestures).
 
 Area total: 22 files, 304 cases; EASY 2 files, MAPPED 10, HARD 10; ~75 cases salvageable.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

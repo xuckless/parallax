@@ -9,7 +9,8 @@ contract: [widgets-styling.md](widgets-styling.md).
 **The generic slider is [`ElasticSlider`](../crates/widgets/src/slider/elastic.rs)** (owner, 2026-12-04): the knob
 follows the finger, rubber-bands past the ends and stretches with speed; every size and timing is a row of its
 `GEOMETRY` table (formula and reason), shown and checked live by the [widget harness](widget-harness.md). The OS
-looks keep `Slider` below.
+looks keep `Slider` below. Its sizes and feel are fields (`ElasticMetrics`, `ElasticTuning`; theme
+`theme.parts.elastic_slider`; instance `.metrics(..)` / `.tuning(..)` win): [hackable-widgets.md](hackable-widgets.md).
 
 ```rust
 let volume = cx.new(|_| SliderState::new().min(0.).max(10.).step(1.).default_value(5.));   // (2., 8.) for a range
@@ -65,3 +66,7 @@ leaves the Tab order; `track_focus(&handle)` lets the app focus the end thumb.
 precision rows, Flutter's thumb-selector rows, coincident drags (mouse, touch), start events, value text and thumb
 names through the test platform's screen reader (patch 0073), reverse, tab stop, focus handle, focus-visible ring,
 and the styling contract rows.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -69,3 +69,7 @@ hello's `touch_selects_by_the_android_row` drives the field with touches through
 
 A drag after a double tap (Flutter's consecutive tap count on the drag), `eagerVictoryOnDrag: false`, winning by
 default when no pan competes, and drag-update throttling.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

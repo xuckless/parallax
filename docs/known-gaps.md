@@ -47,3 +47,7 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
   Windows only, not X11, Wayland or the web.
 - No real phones: releases are emulator- and simulator-verified. Gate 1's keyboard runs used `google_apis` images;
   Play images (Gboard as users get it) for API 28, 33 and 35 are still to install.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

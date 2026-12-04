@@ -74,3 +74,7 @@ commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Workflow).
 | 2026-12-03 | zed `0ad6d70` | The X11 refresh timer (`start_refresh_loop`) ticks at the display rate while a window is visible, idle or not; macOS pauses its display link and Wayland its frame loop. Patch 0133 parks it. |
 | 2026-12-03 | zed `0ad6d70`, wgpu 30.0.2 | On a GLES 3.1 device that has storage buffers but not `DownlevelFlags::BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED` (the Android emulator's ANGLE on SwiftShader), `gpui_wgpu`'s `path_tiles` pipeline fails validation every frame: `PathTile` is 56 bytes and the storage transport binds `array<PathTile>`. Paths didn't draw there. Patch 0151's backdrop records avoid it by reading 16-byte texels, and patch 0151 sends such devices through the texture transport WebGL2 uses (`texture_instance_data` in `wgpu_context.rs`), so paths draw. |
 | 2026-12-03 | wgpu 30.0.2 | wgpu's GL backend reports surface usages `RENDER_ATTACHMENT` only (no `COPY_SRC`), so a backdrop on GL and WebGL2 draws its frame off screen and blits it (patch 0151). A headless Android emulator (no display) starts only with `-gpu swangle_indirect` (`-gpu host` needs X11). |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

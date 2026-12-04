@@ -69,3 +69,7 @@ clipped on the left at 2, clipped away), `frames_stack_views_in_paint_order_over
 `sources_stay_inside_the_buffer` (a resize's smaller buffer included) run in [scripts/patch-test.sh](../scripts/patch-test.sh);
 rounding and the inset in core's `native_view_placement::tests`; the input rules in [native-view.md](native-view.md#tests).
 The live checks: [native-view-wayland-checks.md](native-view-wayland-checks.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -43,3 +43,7 @@ It stops with an error on a malformed row, a tag that is not a stable Flutter ta
 
 GitHub's "latest release" for flutter/flutter is a 2024 beta, not the newest stable, so the script picks the
 highest `X.Y.Z` tag instead.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

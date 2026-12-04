@@ -22,7 +22,7 @@ theme.set(cx);
 | `size`, `radius`, `shadow` | control sizes, touch target minimum, corner radii, elevations |
 | `motion` | open, close, hover, toggle transitions; timed or spring; `reduce_motion` |
 | `material` (`MaterialTokens`) | what each surface is made of: `Solid` or `Backdrop` ([Glass](glass.md)) |
-| `parts` (`PartTokens`) | optional extras a look adds: ripple, press morph, rings, arrows |
+| `parts` (`PartTokens`) | optional extras a look adds: ripple, press morph, rings, arrows; every number of the generic slider and switch ([hackable widgets](widgets-hackable.md)) |
 | `styles` | the theme sheet: part and state styles per widget |
 
 ## Restyle one widget
@@ -47,7 +47,21 @@ self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| The
 
 Keep the returned subscription while following; drop it for a fixed choice.
 
+## A theme for one window
+
+A window may have a theme of its own over the app's; widgets drawn in it read that one first. A web page of
+[islands](islands.md) uses this so each island shows its own look.
+
+```rust
+theme.set_for_window(window.window_handle().window_id(), cx);   // this window only
+Theme::clear_for_window(window_id, cx);                          // back to the app's theme
+```
+
 Reference: [theme](../docs/widgets-theme.md), [styling](../docs/widgets-styling.md),
 [type and material](../docs/widgets-type-and-material.md), [parts](../docs/widgets-parts.md).
 
 Next: [Looks](looks.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

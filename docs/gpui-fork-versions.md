@@ -43,3 +43,7 @@ carry the rev, crates.io rejects versions that differ only in it.
 - **Content drift:** `FORK_REVISION` also records a sha256 of `upstream/UPSTREAM` + the sorted patches. Change either
   without a bump and `fork-crates.sh` fails, so a published version never gets new content. `bump` records the hash.
 - **A patch upstream fixed:** delete it at the next sync ([upstream.md](upstream.md#when-a-patch-stops-applying)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

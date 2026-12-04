@@ -64,3 +64,7 @@ the action, whose click sends AccessKit `CustomAction` ([widgets-a11y-actions.md
   hello at scales 1 and 2, and the native-view example. Firefox is not covered: the script reads Chromium's
   accessibility tree over CDP.
 - Owed by the owner: VoiceOver with Safari (macOS, iPad), NVDA with Chrome, TalkBack with Chrome on the emulator.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

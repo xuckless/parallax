@@ -53,3 +53,7 @@ The steps are in `/Users/Shared/parallax/w17-desktop-macos/CHECK.md` on the owne
 Terminal once, run `scripts/a11y-checks.sh --record macos` to write `scripts/a11y-expected/ax/`, then VoiceOver
 through upstream's example and `native-view` (the view read in order). ssh has no Accessibility (TCC) grant, so
 agents only build there.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

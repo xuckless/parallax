@@ -27,3 +27,7 @@ let text = settle(k);                                         // opacity, blur a
   [widgets-glass.md](widgets-glass.md) instead; arrive suits what has no anchor: a glass `Toast` and a centred glass `Dialog` arrive by it
   ([widgets-glass.md](widgets-glass.md)), with frames only while their presence moves.
 - Dropped from the source: the pane's own centre and size (the element's bounds take them).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

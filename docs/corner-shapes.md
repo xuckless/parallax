@@ -59,3 +59,7 @@ more than any difference between the shapes.
 
 Golden rows ([material-goldens.md](material-goldens.md)): `continuous-glass`, `continuous-quad` (an even and an
 uneven border), `continuous-shadow` (blurred, sharp and inset). `material_shader::tests::the_uniforms_carry_the_corner_shape`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -15,3 +15,7 @@ up with the last frame's: a new key enters; a missing key keeps its last builder
 (after the child it followed); when that chain completes its `Life` goes `Exiting` → `Exited` and one frame is
 asked for, which drops it; a key that comes back enters again. Without `exiting` a child goes at once. Like framer's
 `AnimatePresence`; siblings jump when it goes (a layout transition smooths that).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

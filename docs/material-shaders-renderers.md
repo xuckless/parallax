@@ -36,3 +36,7 @@ waited on, 300 frames; materials 600×120 device px; 2026-12-03):
 | moving stripes (base) | 0.384 | |
 | + 1 gradient reading a moving backdrop (capture, 6 levels, pass split) | 0.749 | +0.365 |
 | + 10 gradients in one batch, moving backdrop (one capture) | 0.777 | +0.393 |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

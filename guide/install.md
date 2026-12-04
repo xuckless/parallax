@@ -67,3 +67,7 @@ cargo parallax run            # this machine's desktop; add android, ios or web
 ```
 
 Next: [The facade and its tiers](facade.md), [Widgets](widgets.md), [Platforms](platforms.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

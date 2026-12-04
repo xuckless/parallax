@@ -40,3 +40,7 @@ Flutter's `UndoHistory` ([undo.rs](../crates/widgets/src/text_field/undo.rs)): c
 composing text is not history except on Android (Gboard composes whole words; the behaviour table's `composing_undo`), where the composing range is
 dropped; selection-only changes are no step; `set_text` is one. Undo during an open 500 ms window restores the
 value before it.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -49,3 +49,7 @@ regular glass over colour stripes: blur about 12 pt sigma, saturation 1.8. `IOS`
 - The pushed page and a menu's own open are not measured: parallax-motion's table and the alert's spring stand in.
 - Contrast: the OS's own pairings (white on the tint, the secondary label) sit between 3:1 and 4.5:1; the tests hold
   them to 3.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

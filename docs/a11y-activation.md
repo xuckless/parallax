@@ -26,3 +26,7 @@ One level rule: `aria_level(1)` is an h1 (ARIA); AccessKit stores it as 0 ([patc
 and an adapter that speaks a level adds 1 (web `<h1>`, UIA `HeadingLevel`). Android, iOS and AT-SPI have no level
 API, only "heading"; each platform's tests pin AccessKit's 0 as the first level.
 
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

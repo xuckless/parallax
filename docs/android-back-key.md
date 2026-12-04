@@ -25,3 +25,7 @@ upstream's `on_back_gesture` tested `hitbox.is_hovered`, which is false while th
 modality hides hover), and a back gesture does not change the modality, so no element could claim a back press until
 the next touch. The patch hit-tests the gesture's own position regardless of modality; its window test has a row per
 preceding input (key press, touch).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

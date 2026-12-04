@@ -55,3 +55,7 @@ truth](../AGENTS.md#flutter-is-the-second-source-of-truth); the ledger rows are 
   event with `log::debug!`, below the `Info` level `on_load` sets, so raise that locally to see them.
 - Tests: `cargo test -p parallax-android` (one named row per packet case in `pointer::tests::touches`) and
   `scripts/java-test.sh` (Flutter's `AndroidTouchProcessorTest` on Robolectric, [android-tests.md](android-tests.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

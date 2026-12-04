@@ -58,3 +58,7 @@ bits (clamped, the nearest step) and its hex text; parallax-native-ui's OS picke
 `cargo test -p parallax-widgets color_picker`: gpui-base's hex rows, React Aria's HSB conversions, area keys and value
 text as tables; keys, mouse drag, touch, screen reader, typing, swatches, disabled and the styling rows through the
 test platform. The demo's Colour screen rows run on every target ([widgets-checks.md](widgets-checks.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

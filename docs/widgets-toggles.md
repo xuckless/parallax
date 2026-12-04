@@ -13,6 +13,10 @@ RadioGroup::new("size").accessibility_label("Size").selected_index(Some(ix)).on_
     .radios([Radio::new("s").child("Small"), …])
 ```
 
+**The generic switch is [`ElasticSwitch`](../crates/widgets/src/switch/elastic.rs)** (owner, 2026-12-04): the knob
+travels, stretches with speed and follows a dragging finger; `SwitchMetrics` / `SwitchTuning` hold every number
+(`theme.parts.elastic_switch`, [hackable-widgets.md](hackable-widgets.md)). The OS looks keep `Switch`.
+
 Every value is the app's: a control reports the next one (`on_change`) and the app renders it back.
 
 ## Input (WAI-ARIA Authoring Practices)
@@ -62,3 +66,7 @@ press are GPUI's group styles, so they land on top of the other states while the
 `cargo test -p parallax-widgets` (filter `switch`, `checkbox`, `radio`, `toggle_control`): gpui-base's tests as
 named rows, keys, disabled, RTL rows and label sides, sizes, drags (mouse and touch), group selection, styling
 contract rows (root, part, part × state, motion), and the accessibility tree through the test platform (patch 0073).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -54,3 +54,7 @@ lamp, layers, drawn shapes.
   `morph-half`, `morph-1`, `group-merge`, drawn by wgpu. Metal (pixl-mac, M2 Pro) matches every row: mean ΔE
   0.18–0.23, worst pixel 1.45. Direct3D 11 draws the same rows in CI's windows row.
 - GPU time of a group of 4 against 4 separate panes: [material-wgpu.md](material-wgpu.md#numbers).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

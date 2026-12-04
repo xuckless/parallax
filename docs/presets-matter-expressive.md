@@ -22,3 +22,7 @@ Same rule: measured on the API 35 emulator from the Compose reference app's Mate
 
 The loading page has no image crop: the endless shape never sits still in either app, so it is checked by the
 numbers above. Parity results and what is not matched are in [presets-matter.md](presets-matter.md#parity).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

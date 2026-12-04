@@ -63,3 +63,7 @@ that place nothing write no style; the shields are rebuilt only when GPUI's hitb
 [patch-test.sh](../scripts/patch-test.sh)'s `web-pure` crate ([patch-tests.md](patch-tests.md));
 `native_view_occluders_are_the_hitboxes_painted_over_it` with GPUI's tests. In a browser:
 [native-view-web-checks.md](native-view-web-checks.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

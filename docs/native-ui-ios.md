@@ -44,3 +44,7 @@ Rows with `"backends": ["idb"]` in the [check table](../plugins/native-ui/exampl
 `scripts/widgets-checks.sh --app native-ui --device <simulator> ios` ([native-ui-checks.md](native-ui-checks.md)).
 The share sheet, colour picker and photo picker are remote views that idb's dump does not show; their runs are
 recorded by hand in [gate-9.md](gate-9.md), the photo pick after `xcrun simctl addmedia <udid> <image>`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

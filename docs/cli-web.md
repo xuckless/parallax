@@ -66,3 +66,7 @@ each `name=value` percent-encoded on both sides of its first `=` (`run web -- of
 Table tests in web.rs (flags, routes, MIME types, URLs, site files and templates, wasm-bindgen versions) and
 config.rs (`[web]` rows). In a browser: [web-checks.mjs](../scripts/web-checks.mjs) against the served page
 ([examples-run.md](examples-run.md#web), [native-view-web-checks.md](native-view-web-checks.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

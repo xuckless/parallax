@@ -71,3 +71,7 @@ switch); the other autofill cases (Flutter's autofill groups and contexts). Affi
 AGENTS.md caps iOS text-input fixes at about 800 lines before they move to a crate. Changed lines today (added +
 removed, tables and the oracle file not counted): 0005's iOS part 1, 0027 126, 0029 170, 0030 17, 0036 101, 0037 27,
 0038 199 (641). 0028 is the test table (about 1,020 lines, 971 of them the oracle file).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

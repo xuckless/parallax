@@ -26,3 +26,7 @@ token (default off), a part variant, the one place the widget reads it, and a co
 Glass behaviours (G13, G15 to G18) are in [widgets-glass.md](widgets-glass.md).
 
 Rows marked done are wired and has a contract row in [parts_contract.rs](../crates/widgets/src/parts_contract.rs) or its widget's tests; rows G8, G9, G21-G23, G27, G28 are still names only (the token and part exist and a theme can set them; the widget does not read them yet).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

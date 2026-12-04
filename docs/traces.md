@@ -73,3 +73,7 @@ A gesture: a row in the script's `gestures` table and in `GESTURES`, then record
 its `<platform>_setup` and `_launch` in the script, and either its own `_log / _screenshot / _scale` and one function
 per verb, or a `<driver>_frames` sink for the shared frame builders (a `drivers` row when it shares another's, as
 wayland and x11 share weston's); then its folder name in `PLATFORMS`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -65,3 +65,7 @@ The iOS and web mappings are exhaustive matches, compile-checked on their target
 [hello](examples.md#hello): long-press the box. Its tooltip claims the press and the platform plays the row's haptic;
 the app has no haptic code. On the Android emulator, `adb shell dumpsys vibrator_manager` lists it under the
 vibrations played (`LONG_PRESS`, from the decor view).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

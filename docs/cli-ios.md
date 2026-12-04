@@ -71,3 +71,7 @@ Ported from Flutter's `packages/flutter_tools/templates/app/ios.tmpl` @ 3.50.1 (
 | Rust iOS targets | `rustup target add aarch64-apple-ios-sim aarch64-apple-ios` |
 | An iOS simulator runtime | Xcode → Settings → Components |
 | For `--device`: `ios.team`, a paired, unlocked device, the team's account in Xcode | First run: trust the developer on the device (Settings → General → VPN & Device Management) |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

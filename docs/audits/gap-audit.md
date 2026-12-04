@@ -69,3 +69,7 @@ since `simctl` has no input, and the web example was not run. Re-check every row
 - Phase 6 iOS: a whole adapter (`accesskit_ios`), not "gaps as patches". It exceeds the 200-line patch limit and needs objc2 0.5 next to 0.6. Owner decision.
 - Phase 6 Android: `accesskit_android` 0.9.1 needs AccessKit 0.25; upstream pins 0.24, so use 0.7.x or bump upstream. Fix the Upstream note.
 - Upstream notes, add: the vendored `gpui-pre-ios` example does not build (uses `gpui_platform`, not a dev-dependency); macOS, Windows and Linux AccessKit adapters exist.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

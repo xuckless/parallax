@@ -46,3 +46,7 @@ the 11 trait cases find a gap, not a bug.
 | [widgets/editable_text_test.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/widgets/editable_text_test.dart), [text_selection_test.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/widgets/text_selection_test.dart), [magnifier_test.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/widgets/magnifier_test.dart) | 772 KB / 396 | HARD: widget tests. Behaviour reference only for Phase 4 selection handles, magnifier, toolbar |
 
 Area total: 11 rows / 16 files, 919 cases; EASY 2, MAPPED 5, HARD 4 (rows); ~208 cases salvageable (54 iOS, 50 web, 103 Android port, 1 iOS keys).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

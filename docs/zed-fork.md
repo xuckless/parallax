@@ -37,3 +37,7 @@ Two things carry the same patches. This branch is Zed's layout and crate names (
 manifests): it exists so upstream PRs can be cut from it, and apps can't `[patch]` onto it. Apps get the patches
 from the published [`parallax-gpui*` fork crates](gpui-fork-crates.md) instead, built from `upstream/` + `patches/`
 in crates.io's `gpui-pre` layout (rule 11). Both are rebuilt at every sync and whenever a patch changes.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

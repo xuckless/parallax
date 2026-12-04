@@ -58,3 +58,7 @@ cargo test -p hello a11y
 
 The rows check AccessKit's `TreeUpdate`, not `Window::debug_a11y_tree_json`: the JSON dump leaves out
 `author_id` and `modal`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

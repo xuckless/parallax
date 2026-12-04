@@ -36,3 +36,7 @@ iOS checks need macOS with Xcode: `cargo check --workspace --target aarch64-appl
 desktop session: `scripts/record-traces.sh windows && scripts/windows-touch-checks.sh`. Linux touch needs Weston's
 build dependencies: `WESTON_SCALE=2 scripts/record-traces.sh wayland`, then `wayland` and `x11` at scale 1, each
 followed by `cargo test -p parallax-platform --test trace_replay` ([traces-desktop.md](traces-desktop.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

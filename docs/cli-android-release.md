@@ -71,3 +71,7 @@ java -jar bundletool.jar install-apks --apks=app.apks
 
 `apksigner verify --print-certs` shows an APK's signer, `keytool -printcert -jarfile` a bundle's. CI's `release-signing`
 job does all of this with a throwaway key ([ci.md](ci.md)); hello's release APKs pass [android-smoke.md](android-smoke.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

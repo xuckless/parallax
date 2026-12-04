@@ -33,3 +33,7 @@ only the application element: once on pixl-mac, twice in `gate5 ios` on `ce4f5b2
 
 **Verdict:** every automated criterion passes. 0.2.0 may ship once the owner's runs pass, or ship and record them
 as owed, which is the owner's call.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

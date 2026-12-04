@@ -57,3 +57,7 @@ uses `index` and `assets`.
 | `web.background … is not a CSS hex colour` | `#rgb` or `#rrggbb` |
 | `web.assets file … has the name of a file cargo parallax writes` | rename it; for your own page use `web.index` |
 | A blank window, console says `this window may show nothing` | WebGPU draws nothing there and WebGL2 failed too: [web-webgpu.md](web-webgpu.md) lists the browser setups |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -47,3 +47,7 @@ publishing a new fork version: [gpui-fork-crates.md](gpui-fork-crates.md).
 
 One row per patch: [patch-list.md](patch-list.md) (0001–0046), [patch-list-native-a11y.md](patch-list-native-a11y.md) (0047–0095)
 and [patch-list-motion.md](patch-list-motion.md) (0096 on).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

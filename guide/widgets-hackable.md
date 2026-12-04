@@ -1,0 +1,48 @@
+# Hackable widgets
+
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
+The generic widgets are a brand baseline: restyle them to the last pixel without forking. Today that is the elastic
+slider (`ElasticSlider`) and switch (`ElasticSwitch`); the OS looks keep `Slider` and `Switch`.
+
+- **Every number is a named field**: sizes, times, springs, contrast.
+- **Every default is derived** from a few base numbers: the grid unit `u` (2 px), the touch target (44), the golden
+  ratio, and each spring's damping ratio and settling time.
+- **Change a base and everything follows**: derive again; ends stay flush, parts centred, sizes on whole pixels.
+
+| Layer | Slider / switch | Holds |
+|---|---|---|
+| Base | `ElasticBase` / `SwitchBase` | `u`, `target`, `phi`, `font`, `settle_zeta`, `settle_time`, `stretch_max`, `squash` |
+| Metrics | `ElasticMetrics` / `SwitchMetrics` | sizes in px: `track`, `thumb`, `bubble` / `track_h`, `track_w`, `inset`, `press_w` |
+| Tuning | `ElasticTuning` / `SwitchTuning` | the feel: `settle`, `stretch_spring`, `stretch_speed`, `release_squash`, `slop` |
+
+## Precedence: instance, then theme, then derived
+
+```rust
+// App-wide, in the theme.
+let m = SwitchMetrics::derive(SwitchBase { target: 48., ..SwitchBase::DEFAULT });
+theme.parts.elastic_switch = ElasticSwitchTokens { metrics: m, tuning: SwitchTuning::derive(&m) };
+theme.set(cx);
+
+// One instance wins over the theme.
+ElasticSwitch::new(&state).metrics(SwitchMetrics { track_h: 32., ..m })
+    .tuning(SwitchTuning { stretch_max: 0.2, ..SwitchTuning::derive(&m) })
+```
+
+The slider is the same: `theme.parts.elastic_slider`, `ElasticSlider::metrics(..)` and `.tuning(..)`. Setting one
+field moves one number; changing the base moves every number that hangs off it.
+
+## Try it
+
+- Taller target: `target: 56.` makes the switch row 56 high, its track 34 by 56, the knob and travel follow.
+- Calmer slider: `settle_time: 0.45, stretch_max: 0.06` on `ElasticBase`, then derive metrics and tuning.
+- The dev [widget harness](../docs/widget-harness.md) shows every field and marks an override as
+  "override (derived: X)", and still checks the alignment rules on your numbers.
+
+Reference: [hackable widgets](../docs/hackable-widgets.md), [theme](../docs/widgets-theme.md).
+
+Next: [Theming](theming.md). Up: [Widgets](widgets.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

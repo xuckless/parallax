@@ -55,3 +55,7 @@ state; a frame only interpolates the matched curves, places them and fills one p
 
 The catalogue's `loading` page (`m3-loading`, `m3-loading-contained`) draws both against the Compose reference app's
 `LoadingPage` ([presets-checks.md](presets-checks.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

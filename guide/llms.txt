@@ -14,6 +14,7 @@
 - [Install and first app](https://xuckless.github.io/parallax/docs/install.html): toolchain, `cargo-parallax`, the five files of an app
 - [The facade and its three tiers](https://xuckless.github.io/parallax/docs/facade.html): Core, Essentials, Plugins
 - [Platforms](https://xuckless.github.io/parallax/docs/platforms.html): `cargo parallax run` and `build` per target
+- [Web islands](https://xuckless.github.io/parallax/docs/islands.html): live Parallax views inside your own HTML site
 
 ## Widgets
 
@@ -28,6 +29,8 @@
 - [Navigation](https://xuckless.github.io/parallax/docs/widgets-navigation.html): Tabs, TabBar, AppBar
 - [Dates and time](https://xuckless.github.io/parallax/docs/widgets-dates.html)
 - [Colour picker](https://xuckless.github.io/parallax/docs/widgets-color.html)
+- [Hackable widgets](https://xuckless.github.io/parallax/docs/widgets-hackable.html): the generic slider and switch, every number a field
+- [Icons](https://xuckless.github.io/parallax/docs/icons.html): built-in icons by name, override by SVG path (next release)
 
 ## Look and feel
 

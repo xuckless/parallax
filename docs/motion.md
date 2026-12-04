@@ -27,3 +27,7 @@ Rules every module keeps:
   [Flutter](../third_party/flutter/PORTED.md), [Reanimated](../third_party/reanimated/PORTED.md),
   [flutter_animate](../third_party/flutter_animate/PORTED.md).
 - **One error enum**, `parallax::motion::Error`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -216,6 +216,7 @@ Hard rules:
 - **Say why and how to use it.** What a script or table does, how to run or extend it, what it must never do.
   Don't narrate the code line by line.
 - **Docs change with the code.** A change that alters behaviour, a script, a table or a command updates its doc in the same commit.
+- **Every doc keeps its footer** (last-updated date, audited version, issue link). A change to a doc updates its date; the release audit updates the version with [`scripts/docs-stamp.sh`](scripts/docs-stamp.sh) `<version>`, which also stamps a doc that has none.
 
 ## Workflow
 

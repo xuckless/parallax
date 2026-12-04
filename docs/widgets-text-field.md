@@ -74,3 +74,7 @@ boundaries), [tests/behaviour.rs](../crates/widgets/src/text_field/tests/behavio
 invalid, secure, blink, touch height, scroll into view above the keyboard, multi-line rows, styles and motion),
 `undo::tests` (Flutter's undo cases) and `blink_cursor::tests` (gpui-base's). The demo's Text field screen and its
 check rows: [widgets-checks.md](widgets-checks.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -76,3 +76,7 @@ adb shell input tap 540 1200; adb exec-out screencap -p > shot.png; adb emu kill
 ```
 
 Toolchain: NDK 27.1, build-tools 35.0.1, `android-35` platform, a JDK with `javac` (the system one is a JRE only).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

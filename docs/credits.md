@@ -53,3 +53,7 @@ Crates with ported code are `Apache-2.0 AND BSD-3-Clause` (or name the MIT term)
 beside their own: `LICENSE-FLUTTER`, `LICENSE-CHROMIUM`, `LICENSE-REACT-NATIVE`, `LICENSE-EXPO`, `LICENSE-FLUTTER-WEBSITE`, `LICENSE-WINUI`. Which crate
 carries which is in [NOTICE](../NOTICE). "Flutter" and Google marks never appear in a crate or product name; Parallax
 is not affiliated with or endorsed by Google or the Flutter project.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -15,3 +15,7 @@ what is deferred.
 | Initial focus choice | `autofocus` | `autofocus` | `onOpenAutoFocus` | n/a | deferred: first control, close button last |
 | Default OK/Cancel footer, element title | yes | `AlertDialog` | n/a | paper | deferred: compose two Buttons; `.header(el)` slot |
 | Handle to close a non-top dialog, non-modal dialog | `DialogHandle`, `overlay_interactive` | routes | `isNonModal` | n/a | deferred (sheets: undimmed detents) |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

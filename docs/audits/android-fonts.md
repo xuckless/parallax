@@ -78,3 +78,7 @@ thread at startup: measure, then lead decides caching/deferral. (3) OEM XML quir
 - [ ] Verify emoji detection for `NotoColorEmojiLegacy`; patch `check_is_known_emoji_font` if needed.
 - [ ] Measure font-db startup time on a low-end device; record in [upstream-notes.md](../upstream-notes.md).
 - [ ] Example screen: Latin, CJK (ja/zh), RTL, Indic, emoji; smoke on API 28, 33, 35 emulators.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

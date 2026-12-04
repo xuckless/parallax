@@ -57,3 +57,7 @@ autofill service (`adb shell settings put secure autofill_service <component>`; 
 account, so a small test service that returns one dataset for `emailAddress` is the quickest check), tap the field:
 the service's suggestion appears under it, and picking it fills the field. `adb shell dumpsys autofill` shows the session and the virtual child's hints. The calls and IME edits
 log lengths and ranges, never text. Tests: `cargo test -p parallax-android text_input`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -47,3 +47,7 @@ which the platform may retune. One scroll container can pick its own overscroll 
 
 Platform behaviour never hides in a `cfg` or a `Default`: every value is a row you can read, each with its Flutter
 source ([AGENTS.md](../AGENTS.md), "No hidden behaviour"). To change or add a row: [behaviour.md](behaviour.md#extending).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

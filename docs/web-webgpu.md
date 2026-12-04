@@ -47,3 +47,7 @@ to initialize vulkan surface"), so screenshots there are not usable.
   message among them, and the window opens on WebGPU.
 - Owed to the owner: a short look at examples/native-view in a headed Chromium with the flags in the table's first row,
   which should now log the fallback and draw with WebGL2.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

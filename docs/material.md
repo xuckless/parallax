@@ -17,7 +17,10 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
 - `BackdropMaterial` is `#[non_exhaustive]`. Build one with a `const fn` constructor: `glass()` (the house finish),
   `clear()` (glass without frost or milk) or `frosted(radius)` (blur only). Change fields with the `const fn` setter of
   the same name. Lengths (`bezel`, `depth`, `gap`, `frost`) are logical pixels. `fallback` is what the Solid tier
-  draws.
+  draws. `glass()` has a 0 bezel: a flat sheet with a bright edge, not a lens.
+- Patch 0169 adds `shadow` (soft shadow around the edge, 0 = none), `light_x`/`light_y` (where the light comes from,
+  per material) and `shape`: `Window::paint_backdrop_shape(bounds, material, shape)` cuts glass from a drawn
+  `BackdropShape::from_coverage(w, h, alpha)` signed distance field. Metal and HLSL carry the row but do not read it yet.
 - `Backdrop::Custom(CustomMaterial)` draws the app's own shader instead ([material-shaders.md](material-shaders.md)).
 - `Window::paint_backdrop(bounds, radii, corner_shape, backdrop)` paints one directly. The element's opacity
   multiplies `opacity` and the fallback colour.
@@ -75,3 +78,7 @@ Add a row for each new input. The table's tests are in `material.rs` (`the_tier_
 
 `Primitive` and `PrimitiveBatch` are now `#[non_exhaustive]`. New `Style` and `Quad` fields make this a Tier B break
 in 0.6.0 ([api-stability.md](api-stability.md)). After it, new materials, kinds and tiers are additions.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

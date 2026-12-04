@@ -66,3 +66,7 @@ constructor and every configuration change; the window's appearance changes only
   listener, API 34) tells the window's appearance observers. Robolectric: `SystemColorsTest.watchContrast_rows`.
 
 Ledgers: [third_party/react-native/PORTED.md](../third_party/react-native/PORTED.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

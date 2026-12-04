@@ -20,3 +20,7 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-03 | zed `0ad6d70` | `use gpui::*` brings in gpui's `test` attribute macro, which shadows the built-in `#[test]` in that module: import gpui's names one by one in code with plain tests (as [backdrop-demo.rs](../scripts/backdrop-demo.rs) does). |
 | 2026-12-04 | zed `0ad6d70`, wgpu 30.0.2 | gpui_web allows one window per page (`WebWindowError::AlreadyOpen`), and GPUI asks for frames whatever a window's visibility; browsers don't throttle a canvas scrolled out of view, so a live animation off screen ran at 60 rAF/s. wgpu-hal's WebGL2 surface presents through the adapter's own GL context, so a second canvas can't share a WebGL2 device. Patches 0164–0167 ([web-islands.md](web-islands.md)). |
 | 2026-12-04 | zed `0ad6d70` | gpui_web's `wheel` listener on the canvas is non-passive and calls `preventDefault` on every wheel event, so the page cannot scroll with the wheel while the pointer is over a GPUI canvas, even where the window does not scroll. Kept as upstream for islands (a demo that scrolls needs it); a page shows islands short enough to scroll past. |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
