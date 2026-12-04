@@ -44,6 +44,9 @@ PATHS = [
     ("skills/*", "docs"),
     ("site/docs-gen/*", "docs"),
     ("scripts/docs-site.sh", "docs"),
+    # The homepage and the local presets page (docs/site.md), and the preview script that serves them with the gallery.
+    ("site/web/*", "docs"),
+    ("scripts/gallery-preview.sh", "docs"),
     ("api/*", "essentials"),
     ("crates/motion/*", "essentials"),
     ("crates/widgets/*", "essentials"),
@@ -198,6 +201,7 @@ NONE = []
 TESTS = [
     ("docs only", ["docs/ci.md", "ROADMAP.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("guide demos and docs-gen are docs", ["guide/demos/src/lib.rs", "site/docs-gen/src/main.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
+    ("site pages and the gallery preview are docs", ["site/web/home.js", "scripts/gallery-preview.sh"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("crate readme is docs", ["crates/widgets/README.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),
     ("upstream markdown is core", ["upstream/gpui-pre-zlog/README.md"], PR, dict(core=True, essentials=True, devices=CORE)),
     ("accesskit copy is core", ["third_party/accesskit/upstream/accesskit_unix/CHANGELOG.md"], PR, dict(core=True, essentials=True, devices=CORE)),

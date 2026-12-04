@@ -1540,6 +1540,7 @@ jobs:
       - run: scripts/apply-patches.sh
       - run: cargo test -p guide-demos -p docs-gen
       - run: cargo check -p guide-demos --target wasm32-unknown-unknown
+      - run: cargo check -p guide-demos --features gallery --target wasm32-unknown-unknown
       - run: cargo run -p docs-gen -- --guide guide --skill skills/parallax/SKILL.md --out target/docs-site --site-url https://xuckless.github.io/parallax/
 
   # One required check per tier (docs/ci-tiers.md): it passes when every job of the tier passed or was not needed
