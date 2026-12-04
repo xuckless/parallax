@@ -30,7 +30,8 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 4. **Fork crates first**, when the fork version changed: `scripts/publish-fork.sh --dry-run`, then
    `scripts/publish-fork.sh` ([gpui-fork-crates.md](gpui-fork-crates.md)); `--published` exits 0 once all are up.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
-   `parallax-platform`, `parallax-ext`, `parallax-widgets`, `parallax`, the plugins (`parallax-native-ui`), then
+   `parallax-platform`, `parallax-ext`, `parallax-widgets`, `parallax`, the plugins (`parallax-native-ui`,
+   `parallax-presets`), then
    `cargo-parallax`
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
 6. **Tag and branch**: tag `v0.N.x` on the release commit and push it; a new line also pushes `release/0.N`.

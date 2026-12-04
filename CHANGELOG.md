@@ -1,18 +1,19 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, and from 0.4.1 the plugin `parallax-native-ui`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, and from 0.5.0 the plugin `parallax-presets`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
+The Phase 10 line: OS looks (`parallax-presets`: Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop
+materials and glass behaviours, continuous corners, HDR output and images, widget parts and the Gate 10
+harness. A breaking line: see docs/migrations/0.5.md.
+
 Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
-
-### Fixed
-
-- Fork patch 0159: an `aria_active_descendant` claim is honored only when the focused node is the claimant's nearest
-  focusable ancestor (a nested focusable element owns its own claims).
 
 ### Added
 
@@ -192,9 +193,18 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   share_plus's rule) and Windows (the app's name), and `Dismissed` when the chooser or window closes without one.
 - macOS alerts (fork patch 0136): the first non-cancel answer is NSAlert's default button (Return), the cancel
   keeps Escape, whatever their order; the action sheet's menu is headed by its title.
+- GPUI fork patch 0138: `TouchDragKind::Vertical` (Flutter's vertical drag recognizer), and outside a one-axis
+  scroll container GPUI's touch pan waits for the pan slop (36 px) while an element competes for the drag, as
+  Flutter's arena does; alone it still starts at the touch slop. A `TouchDragKind::Pan` drag (a text field on a touch
+  desktop) now wins a slow drag outside a list. Migration: a `match` on `TouchDragKind` needs a `Vertical` arm.
+- Check harness (`scripts/widgets-checks.py`, dev-only): `hold` and `right-click` on every backend that can drive
+  them (ported from WebDriverAgent, uiautomator2, appium-mac2-driver and Playwright), context-menu rows for iOS, Windows
+  and macOS, and an idb read that says "retry the read" runs once more.
 
 ### Fixed
 
+- Fork patch 0159: an `aria_active_descendant` claim is honored only when the focused node is the claimant's nearest
+  focusable ancestor (a nested focusable element owns its own claims).
 - Check harness (`scripts/widgets-checks.py`, dev-only): the Windows `share` locator matches the focused window of another
   process, not explorer's always-present `ApplicationFrameWindow` (the share row sent Escape to the app); the iPad menu
   bar item is found by sweeping the bar's strip for the item's label, not at the 11-inch iPad's position; Windows
@@ -207,6 +217,13 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   material's uniforms (wgpu failed validation on a backdrop reused after one; fork patch 0156).
 - wgpu on GL devices whose buffer bindings must be 16-byte multiples (the Android emulator's GLES): paths draw again;
   such a device carries instance data in a texture, as WebGL2 does (fork patch 0151).
+- parallax-widgets: a vertical `Slider` follows a touch drag (it competed as a pan, which GPUI's pan always beat),
+  in a vertical list too.
+- parallax-widgets: a `Calendar` and a `TimeField` under one focused ancestor no longer panic in debug builds with a
+  screen reader on; each claims the active descendant only while it has focus itself.
+- cargo-parallax: `cargo parallax --help` (`-h`, `help`) prints the usage and exits 0; `new` without `--plugin`
+  points at docs/new-app.md.
+- parallax-motion: `Preset`'s doc example compiles (`Duration`, the facade path).
 
 ### Migration
 
@@ -227,6 +244,11 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - `PaintBackdrop` gains `group: BackdropGroup` (`BackdropGroup::NONE` for none) and `Style` gains `backdrop_group`
   (`backdrop_group: None`); `BackdropMaterial` gains glow, morph and mask fields (build it with its constructors).
   `PaintBackdrop` is 248 bytes (fork patch 0158).
+- `WindowOptions` and `WindowParams` gain `dynamic_range` (`DynamicRange::Standard` in a literal); `MetalRenderer::new`,
+  `from_layer` and `metal_renderer::new_renderer` take a `DynamicRange` (fork patch 0160). `WgpuSurfaceConfig` gains
+  `dynamic_range` (fork patch 0161). `RenderImageParams` gains `headroom` (`HeadroomStep::SDR`) and
+  `AtlasTextureKind` gains `PolychromeHdr` (fork patch 0162).
+- `TouchDragKind` gains `Vertical`: a `match` on it needs the arm (fork patch 0138).
 
 **Parallax API (Tier A)**
 
@@ -236,25 +258,6 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - `NavMetrics::{title_font_size, large_title_font_size, item_label_font_size}` are gone: set `theme.text.title`,
   `theme.text.display` and `theme.text.caption`.
 - `BadgeTokens::font_size` is gone: set `theme.text.caption_small`.
-### Changed
-
-- GPUI fork patch 0138: `TouchDragKind::Vertical` (Flutter's vertical drag recognizer), and outside a one-axis
-  scroll container GPUI's touch pan waits for the pan slop (36 px) while an element competes for the drag, as
-  Flutter's arena does; alone it still starts at the touch slop. A `TouchDragKind::Pan` drag (a text field on a touch
-  desktop) now wins a slow drag outside a list. Migration: a `match` on `TouchDragKind` needs a `Vertical` arm.
-- Check harness (`scripts/widgets-checks.py`, dev-only): `hold` and `right-click` on every backend that can drive
-  them (ported from WebDriverAgent, uiautomator2, appium-mac2-driver and Playwright), context-menu rows for iOS, Windows
-  and macOS, and an idb read that says "retry the read" runs once more.
-
-### Fixed
-
-- parallax-widgets: a vertical `Slider` follows a touch drag (it competed as a pan, which GPUI's pan always beat),
-  in a vertical list too.
-- parallax-widgets: a `Calendar` and a `TimeField` under one focused ancestor no longer panic in debug builds with a
-  screen reader on; each claims the active descendant only while it has focus itself.
-- cargo-parallax: `cargo parallax --help` (`-h`, `help`) prints the usage and exits 0; `new` without `--plugin`
-  points at docs/new-app.md.
-- parallax-motion: `Preset`'s doc example compiles (`Duration`, the facade path).
 
 ## [0.4.1] - 2026-12-03 — Gate 9: native OS UI
 

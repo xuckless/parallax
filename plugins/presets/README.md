@@ -6,12 +6,21 @@ Matter, liquid27, laptop-liquid27, Doors11 and Donux, plus the neutral theme. It
 
 ```toml
 [dependencies]
-parallax = "0.4"
-parallax-presets = "0.4"
+parallax = "0.5"
+parallax-presets = "0.5"
 ```
 
 ```rust
 let theme = parallax_presets::Look::Matter.theme(Appearance::Dark, &behaviour);
 ```
 
-Licence: Apache-2.0 AND MIT (laptop-liquid27 ports values from macos_ui: LICENSE-MACOS-UI).
+## Compatibility
+
+| parallax-presets | parallax | Rust |
+|---|---|---|
+| 0.5.x | 0.5.x | 1.100.0 |
+
+## Licence
+
+Apache-2.0 AND BSD-3-Clause AND MIT: values ported from Flutter (LICENSE-FLUTTER), Framework7 (LICENSE-FRAMEWORK7),
+macos_ui (LICENSE-MACOS-UI), microsoft-ui-xaml (LICENSE-WINUI) and fluent_ui (LICENSE-FLUENT-UI); see NOTICE.

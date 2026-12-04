@@ -7,8 +7,8 @@ keeps the plugin contract (docs/plugins.md): it depends on the `parallax` facade
 
 ```toml
 [dependencies]
-parallax = "0.4"
-parallax-native-ui = "0.4"
+parallax = "0.5"
+parallax-native-ui = "0.5"
 ```
 
 ```rust
@@ -25,6 +25,7 @@ What each OS shows: `parallax_native_ui::route(item)` and docs/native-ui-routes.
 
 | parallax-native-ui | parallax | Rust |
 |---|---|---|
+| 0.5.x | 0.5.x | 1.100.0 |
 | 0.4.x | 0.4.x | 1.100.0 |
 
 ## Licence
