@@ -99,37 +99,50 @@ index 969ac3b..41f2162 100644
      /// opens there (Flutter's `placeElement`). Not mid-composition (Flutter's
      /// `updateElementPlacement`: moving a composing element disturbs the IME),
 diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
-index 6ce8953..8d3cd61 100644
+index 6ce8953..ad8aa72 100644
 --- a/gpui-pre-wgpu/src/shaders.wgsl
 +++ b/gpui-pre-wgpu/src/shaders.wgsl
-@@ -446,15 +446,18 @@ fn prepare_background(background: Background) -> PreparedBackground {
+@@ -442,6 +442,22 @@ struct PreparedBackground {
+     tag: u32,
+ }
+ 
++// The fill's brightness scales linear light exactly (patch 0161). Whatever the names here say, these colours reach
++// the surface as they are, encoded, and an extended sRGB surface (or the scRGB decode pass) decodes them with the
++// sRGB curve, mirrored below 0 and continued above 1: so they are decoded with it, scaled and encoded again.
++// Brightness 1 leaves them untouched, so SDR output is bit for bit as before.
++fn brighten(encoded: vec3<f32>, brightness: f32) -> vec3<f32> {
++    if (brightness == 1.0) {
++        return encoded;
++    }
++    let magnitude = abs(encoded);
++    let decoded = select(pow((magnitude + 0.055) / 1.055, vec3<f32>(2.4)), magnitude / 12.92, magnitude < vec3<f32>(0.04045));
++    let light = sign(encoded) * decoded * brightness;
++    let lit = abs(light);
++    let encoded_light = select(1.055 * pow(lit, vec3<f32>(1.0 / 2.4)) - 0.055, lit * 12.92, lit < vec3<f32>(0.0031308));
++    return sign(light) * encoded_light;
++}
++
+ fn prepare_background(background: Background) -> PreparedBackground {
      var result: PreparedBackground;
      result.tag = background.tag;
-     result.color1 = vec4<f32>(0.0);
-+    // The fill's brightness scales linear light. Whatever the names here say, these colours reach the surface as
-+    // they are, so gamma encoded (2.2, as srgb_to_linear in Metal's and HLSL's prepare_background): the encoded scale
-+    // is its 1/2.2 power, as there (patch 0161). Exactly 1 at SDR, so SDR output is bit for bit as before.
-+    let encoded_brightness = select(pow(background.brightness, 1.0 / 2.2), 1.0, background.brightness == 1.0);
- 
-     if (background.tag == 1u) {
-         // `hsla_to_rgba` returns linear sRGB. Converting the endpoints to the
+@@ -452,9 +468,8 @@ fn prepare_background(background: Background) -> PreparedBackground {
          // interpolation space once avoids converting at every stop evaluation.
          result.color0 = hsla_to_rgba(background.colors[0].color);
          result.color1 = hsla_to_rgba(background.colors[1].color);
 -        // The fill's brightness scales linear light (1 at SDR, an exact no-op).
 -        result.color0 = vec4<f32>(result.color0.rgb * background.brightness, result.color0.a);
 -        result.color1 = vec4<f32>(result.color1.rgb * background.brightness, result.color1.a);
-+        result.color0 = vec4<f32>(result.color0.rgb * encoded_brightness, result.color0.a);
-+        result.color1 = vec4<f32>(result.color1.rgb * encoded_brightness, result.color1.a);
++        result.color0 = vec4<f32>(brighten(result.color0.rgb, background.brightness), result.color0.a);
++        result.color1 = vec4<f32>(brighten(result.color1.rgb, background.brightness), result.color1.a);
          if (background.color_space == 0u) {
              result.color0 = linear_to_srgba(result.color0);
              result.color1 = linear_to_srgba(result.color1);
-@@ -464,7 +467,7 @@ fn prepare_background(background: Background) -> PreparedBackground {
+@@ -464,7 +479,7 @@ fn prepare_background(background: Background) -> PreparedBackground {
          }
      } else {
          let solid = hsla_to_rgba(background.solid);
 -        result.color0 = vec4<f32>(solid.rgb * background.brightness, solid.a);
-+        result.color0 = vec4<f32>(solid.rgb * encoded_brightness, solid.a);
++        result.color0 = vec4<f32>(brighten(solid.rgb, background.brightness), solid.a);
      }
  
      return result;
@@ -172,20 +185,34 @@ index 0000000..1740c10
 +    return vec4<f32>(extended_srgb_to_linear(color.rgb), color.a);
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
-index 87b59db..56803cc 100644
+index 87b59db..9d251cd 100644
 --- a/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/gpui-pre-wgpu/src/wgpu_context.rs
-@@ -673,7 +673,7 @@ impl WgpuContext {
+@@ -672,19 +672,9 @@ impl WgpuContext {
+         let (device, queue, dual_source_blending, color_atlas_texture_format) =
              Self::create_device(adapter).await?;
          // Test with the configuration the renderer will use, so that it doesn't need to
-         // configure the surface a second time.
+-        // configure the surface a second time.
 -        let (surface_config, _, _) =
-+        let (surface_config, _, _, _) =
-             WgpuRenderer::surface_configuration(surface, adapter, &device, config)?;
-         let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-         let out_of_memory_scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+-            WgpuRenderer::surface_configuration(surface, adapter, &device, config)?;
+-        let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+-        let out_of_memory_scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+-
+-        surface.configure(&device, &surface_config);
+-
+-        let out_of_memory_error = out_of_memory_scope.pop().await;
+-        let error = error_scope.pop().await.or(out_of_memory_error);
+-        if let Some(e) = error {
+-            anyhow::bail!("surface configuration failed: {e}");
+-        }
++        // configure the surface a second time. A float surface that fails falls back to a
++        // standard one on this adapter rather than rejecting it (patch 0161).
++        WgpuRenderer::configure_surface(surface, adapter, &device, config).await?;
+ 
+         Ok((
+             device,
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 6954c68..61f3b76 100644
+index 6954c68..c20bacb 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -20,6 +20,8 @@ use std::sync::Arc;
@@ -278,7 +305,7 @@ index 6954c68..61f3b76 100644
              width: clamped_width.max(1),
              height: clamped_height.max(1),
              present_mode: config
-@@ -529,7 +552,12 @@ impl WgpuRenderer {
+@@ -529,7 +552,53 @@ impl WgpuRenderer {
              view_formats: vec![],
          };
  
@@ -289,19 +316,90 @@ index 6954c68..61f3b76 100644
 +            opaque_alpha_mode,
 +            output,
 +        ))
++    }
++
++    /// Configures `surface` for `config` inside error scopes and returns what [`Self::surface_configuration`]
++    /// chose. A float surface the driver refuses (its capabilities list one it can't configure, as on some hybrid
++    /// GPUs) falls back to the `Standard` configuration on the same device, so a high range window keeps its adapter.
++    #[cfg(not(target_family = "wasm"))]
++    pub(crate) async fn configure_surface(
++        surface: &wgpu::Surface<'_>,
++        adapter: &wgpu::Adapter,
++        device: &wgpu::Device,
++        config: &WgpuSurfaceConfig,
++    ) -> anyhow::Result<(
++        wgpu::SurfaceConfiguration,
++        wgpu::CompositeAlphaMode,
++        wgpu::CompositeAlphaMode,
++        SurfaceOutput,
++    )> {
++        let standard = WgpuSurfaceConfig {
++            dynamic_range: gpui::DynamicRange::Standard,
++            ..*config
++        };
++        for config in [config, &standard] {
++            let chosen = Self::surface_configuration(surface, adapter, device, config)?;
++            let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
++            let out_of_memory_scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
++            surface.configure(device, &chosen.0);
++            let out_of_memory_error = out_of_memory_scope.pop().await;
++            match (error_scope.pop().await.or(out_of_memory_error), chosen.3) {
++                (None, _) => return Ok(chosen),
++                (Some(e), SurfaceOutput::Standard) => {
++                    anyhow::bail!("surface configuration failed: {e}")
++                }
++                (
++                    Some(e),
++                    output @ (SurfaceOutput::ExtendedSrgb | SurfaceOutput::ExtendedLinear),
++                ) => {
++                    log::warn!("a {output:?} surface failed to configure, drawing Standard: {e}")
++                }
++            }
++        }
++        anyhow::bail!("surface configuration failed")
      }
  
      fn new_internal(
-@@ -541,7 +569,7 @@ impl WgpuRenderer {
+@@ -541,13 +610,31 @@ impl WgpuRenderer {
          compositor_gpu: Option<CompositorGpuHint>,
          atlas: Arc<WgpuAtlas>,
      ) -> anyhow::Result<Self> {
 -        let (surface_config, transparent_alpha_mode, opaque_alpha_mode) =
+-            Self::surface_configuration(&surface, &context.adapter, &context.device, &config)?;
+-        // Adapter selection configures the surface with this same configuration when it
+-        // creates the context, so only configure it here when that did not happen.
+-        if !surface_configured {
+-            surface.configure(&context.device, &surface_config);
+-        }
++        // Adapter selection configures the surface with this same configuration when it creates the context, so a
++        // standard surface is only configured here when that did not happen. A float one is configured again
++        // here, since selection may have fallen back from it (patch 0161).
++        #[cfg(not(target_family = "wasm"))]
 +        let (surface_config, transparent_alpha_mode, opaque_alpha_mode, output) =
-             Self::surface_configuration(&surface, &context.adapter, &context.device, &config)?;
-         // Adapter selection configures the surface with this same configuration when it
-         // creates the context, so only configure it here when that did not happen.
-@@ -559,6 +587,8 @@ impl WgpuRenderer {
++            match (surface_configured, config.dynamic_range) {
++                (true, gpui::DynamicRange::Standard) => Self::surface_configuration(
++                    &surface,
++                    &context.adapter,
++                    &context.device,
++                    &config,
++                )?,
++                (false, _) | (true, gpui::DynamicRange::High) => gpui::block_on(
++                    Self::configure_surface(&surface, &context.adapter, &context.device, &config),
++                )?,
++            };
++        #[cfg(target_family = "wasm")]
++        let (surface_config, transparent_alpha_mode, opaque_alpha_mode, output) = {
++            let chosen =
++                Self::surface_configuration(&surface, &context.adapter, &context.device, &config)?;
++            if !surface_configured {
++                surface.configure(&context.device, &chosen.0);
++            }
++            chosen
++        };
+ 
+         let surface_format = surface_config.format;
+         let alpha_mode = surface_config.alpha_mode;
+@@ -559,6 +646,8 @@ impl WgpuRenderer {
              compositor_gpu,
              state: RendererState::Ready { surface, core },
              surface_config,
@@ -310,7 +408,7 @@ index 6954c68..61f3b76 100644
              atlas,
              transparent_alpha_mode,
              opaque_alpha_mode,
-@@ -1184,6 +1214,28 @@ impl WgpuRenderer {
+@@ -1184,6 +1273,28 @@ impl WgpuRenderer {
          self.core()?.gpu_timer.as_ref()?.take()
      }
  
@@ -339,7 +437,7 @@ index 6954c68..61f3b76 100644
      pub fn gpu_specs(&self) -> Option<GpuSpecs> {
          let adapter_info = &self.core()?.adapter_info;
          Some(GpuSpecs {
-@@ -1289,8 +1341,11 @@ impl WgpuRenderer {
+@@ -1289,8 +1400,11 @@ impl WgpuRenderer {
                  .surface_config
                  .usage
                  .contains(wgpu::TextureUsages::COPY_SRC),
@@ -352,7 +450,7 @@ index 6954c68..61f3b76 100644
              log::error!("{error:#}");
              return false;
          }
-@@ -1430,6 +1485,8 @@ impl WgpuRendererCore {
+@@ -1430,6 +1544,8 @@ impl WgpuRendererCore {
              dual_source_blending,
              transient_attachments: context.supports_transient_attachments(),
              adapter_info: context.adapter.get_info(),
@@ -361,7 +459,7 @@ index 6954c68..61f3b76 100644
              depth_texture: None,
              native_view_hole_inset: ScaledPixels(0.),
              backdrops: backdrop::BackdropRenderer::default(),
-@@ -1477,6 +1534,37 @@ impl WgpuRendererCore {
+@@ -1477,6 +1593,37 @@ impl WgpuRendererCore {
          &mut self.resources
      }
  
@@ -399,7 +497,7 @@ index 6954c68..61f3b76 100644
      fn render_frame(
          &mut self,
          scene: &Scene,
-@@ -1800,6 +1888,9 @@ impl WgpuRendererCore {
+@@ -1800,6 +1947,9 @@ impl WgpuRendererCore {
              }
          }
          self.backdrops.blit(&mut encoder, target.view);
@@ -409,7 +507,7 @@ index 6954c68..61f3b76 100644
          if let Some(timer) = &mut self.gpu_timer {
              timer.end(&mut encoder);
          }
-@@ -2466,6 +2557,7 @@ impl WgpuRenderer {
+@@ -2466,6 +2616,7 @@ impl WgpuRenderer {
              },
              transparent: self.surface_config.alpha_mode != wgpu::CompositeAlphaMode::Opaque,
              preferred_present_mode: Some(self.surface_config.present_mode),
@@ -417,7 +515,7 @@ index 6954c68..61f3b76 100644
          };
  
          let surface = if needs_new_context {
-@@ -2555,6 +2647,8 @@ pub struct WgpuHeadlessRenderer {
+@@ -2555,6 +2706,8 @@ pub struct WgpuHeadlessRenderer {
      /// Whether backdrops copy from the render target, as from a copyable surface. Tests clear it to draw the
      /// frames off screen, as on a surface that can't be copied.
      copyable: bool,
@@ -426,7 +524,7 @@ index 6954c68..61f3b76 100644
  }
  
  #[cfg(all(
-@@ -2563,7 +2657,21 @@ pub struct WgpuHeadlessRenderer {
+@@ -2563,7 +2716,21 @@ pub struct WgpuHeadlessRenderer {
  ))]
  impl WgpuHeadlessRenderer {
      pub fn new() -> anyhow::Result<Self> {
@@ -449,7 +547,7 @@ index 6954c68..61f3b76 100644
          // The device may be shared with earlier renderers; observe only errors raised from
          // here on, including any while this renderer builds its pipelines.
          let observed_error_generation = context.errors().current_generation();
-@@ -2571,7 +2679,7 @@ impl WgpuHeadlessRenderer {
+@@ -2571,7 +2738,7 @@ impl WgpuHeadlessRenderer {
          let core = WgpuRendererCore::new(
              &context,
              atlas,
@@ -458,7 +556,7 @@ index 6954c68..61f3b76 100644
              wgpu::CompositeAlphaMode::Opaque,
          );
  
-@@ -2581,6 +2689,7 @@ impl WgpuHeadlessRenderer {
+@@ -2581,6 +2748,7 @@ impl WgpuHeadlessRenderer {
              render_target: None,
              observed_error_generation,
              copyable: true,
@@ -466,7 +564,7 @@ index 6954c68..61f3b76 100644
          })
      }
  
-@@ -2658,23 +2767,73 @@ impl WgpuHeadlessRenderer {
+@@ -2658,23 +2826,73 @@ impl WgpuHeadlessRenderer {
              texture: &render_target.texture,
              view: &render_target.view,
              copyable: self.copyable,
@@ -542,7 +640,7 @@ index 6954c68..61f3b76 100644
              .ok_or_else(|| anyhow::anyhow!("Headless render target row size overflowed"))?;
          let padded_bytes_per_row = bytes_per_row
              .checked_next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-@@ -2764,15 +2923,25 @@ impl WgpuHeadlessRenderer {
+@@ -2764,15 +2982,25 @@ impl WgpuHeadlessRenderer {
          }
          drop(mapped_data);
          readback_buffer.unmap();
@@ -576,7 +674,7 @@ index 6954c68..61f3b76 100644
      }
  }
  
-@@ -2909,6 +3078,7 @@ mod tests {
+@@ -2909,6 +3137,7 @@ mod tests {
  
      mod backdrop;
      mod custom_material;
@@ -584,7 +682,7 @@ index 6954c68..61f3b76 100644
      mod native_view_hole;
      use gpui::{
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
-@@ -3219,7 +3389,8 @@ mod tests {
+@@ -3219,7 +3448,8 @@ mod tests {
                  19.0_f32.to_bits(),
                  20.0_f32.to_bits(),
                  21.0_f32.to_bits(),
@@ -979,7 +1077,7 @@ index 0000000..a19e40d
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs
 new file mode 100644
-index 0000000..25473d4
+index 0000000..da92a5d
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs
 @@ -0,0 +1,94 @@
@@ -991,7 +1089,7 @@ index 0000000..25473d4
 +#[cfg(target_os = "linux")]
 +#[test]
 +fn brightness_reads_past_white_on_float_targets() -> anyhow::Result<()> {
-+    // Brightness 2 is encoded as 2^(1/2.2) = 1.370; a linear surface decodes that with the sRGB curve to 2.06.
++    // Brightness 2 is encoded with the sRGB curve as 1.353; a linear surface decodes that back to exactly 2.
 +    // (row name, output, fill brightness, fill lightness, red channel read back (low, high)). Add a row per rule.
 +    let rows = [
 +        (
@@ -1013,7 +1111,7 @@ index 0000000..25473d4
 +            SurfaceOutput::ExtendedSrgb,
 +            2.0,
 +            1.0,
-+            (1.365, 1.375),
++            (1.348, 1.358),
 +        ),
 +        (
 +            "extended sRGB draws brightness 1 as white",
@@ -1027,7 +1125,7 @@ index 0000000..25473d4
 +            SurfaceOutput::ExtendedLinear,
 +            2.0,
 +            1.0,
-+            (2.04, 2.08),
++            (1.99, 2.01),
 +        ),
 +        (
 +            "scRGB decodes white to 1",

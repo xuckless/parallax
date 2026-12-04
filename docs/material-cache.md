@@ -10,7 +10,7 @@ what every renderer captures ([wgpu](material-wgpu.md), [Metal](material-metal.m
 | Step | Rule |
 |---|---|
 | readers | each backdrop, and each custom material whose shader reads the backdrop: drawn area (bounds ∩ mask) grown by its reach, clipped to the frame |
-| regions | every reader alone, then the pair that saves the most merges into the earlier capture, until none saves (`merge_spans`) |
+| regions | every reader alone, then the pair that saves the most merges into the earlier capture, until none saves (`merge_spans`); past `MERGE_CAP` (32) readers, each batch's readers first join by their cell of a 4 × 4 grid over the frame in one pass, and more than 32 spans skip the pairwise search, so a frame weighs at most 32³ / 2 pairs (`many_panes_plan_under_a_bounded_cost`: 200 panes) |
 | saving | `merge_saving`: both areas + `REGION_COST` (128²) + `SPLIT_COST` (512²) when the later one is its batch's only capture, minus the union's area; never across a capture that missed something drawn under the later one |
 | key | every primitive drawn under the region's rect before its capture (bytes without draw order), an earlier reader with its own region's key, the rect, the renderer's frame key; a transformed sprite counts everywhere; a video surface leaves no key |
 | draws | each reading batch draws one run of consecutive elements per region, from that region's pyramid; a batch with no capture of its own doesn't split the pass |
@@ -33,11 +33,15 @@ once warm. Rows: `the_cache_reuses_by_key_within_its_budget`, `recycling_picks_a
 judges their mean GPU time: over 24 ms is slow (one tier down, Full → Blur → Solid), under 12 ms is good. It steps
 back up after `patience` good windows in a row; patience starts at 2 and doubles at each step down, up to 64, so a
 tier that doesn't fit is retried ever more rarely. `govern(state, verdict)` is the whole transition table
-(`the_governor_steps_by_its_table`). A tier change refreshes the window.
+(`the_governor_steps_by_its_table`). A tier change refreshes the window. Only frames that drew glass (a backdrop, or
+a custom material that reads it, at any tier) count, so slow frames without glass never lower it.
 
 `PlatformWindow::gpu_frame_time()` feeds it: wgpu with timestamp queries where the adapter has them (none on GL and
 WebGL2, whose windows keep their tier), Metal from each command buffer's GPU start and end, Direct3D 11 with
 timestamp queries. Each reads a ring without waiting.
+
+Metal can't capture from a drawable the layer vended before it turned readable (`framebufferOnly`): such a region
+draws nothing that frame, and `PlatformWindow::needs_redraw` asks the window for the next one.
 
 ## Numbers
 

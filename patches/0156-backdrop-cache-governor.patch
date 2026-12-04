@@ -59,7 +59,7 @@ index 617ca83..ddbca71 100644
      "dispatch2",
      "MTLAllocation",
 diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
-index b69415e..6cec68e 100644
+index b69415e..8711099 100644
 --- a/gpui-pre-apple/src/metal_backdrop.rs
 +++ b/gpui-pre-apple/src/metal_backdrop.rs
 @@ -14,12 +14,20 @@
@@ -422,7 +422,7 @@ index b69415e..6cec68e 100644
          })
      }
  }
-@@ -376,58 +194,83 @@ pub(super) fn quads_below(quads: &[Quad], read: Option<DrawOrder>) -> usize {
+@@ -376,58 +194,89 @@ pub(super) fn quads_below(quads: &[Quad], read: Option<DrawOrder>) -> usize {
      }
  }
  
@@ -481,6 +481,12 @@ index b69415e..6cec68e 100644
 -    /// encoder the frame goes on with. Unless nothing under the batch changed since the last frame, that ends
 -    /// `encoder`'s pass, captures and blurs what it drew under the batch, and resumes in a new pass. Either way the
 -    /// opaque prepass of the next segment (`quads`) runs first.
++    /// Whether the last frame skipped a region (its drawable was vended before the layer turned readable), so
++    /// the window draws another frame to show it.
++    pub fn needs_redraw(&self) -> bool {
++        (self.backdrops.regions.iter()).any(|region| region.action == Action::Skip)
++    }
++
 +    /// How long the GPU took for the latest frame it finished since the last call, for the window's frame-time
 +    /// governor (patch 0156).
 +    pub fn gpu_frame_time(&self) -> Option<std::time::Duration> {
@@ -545,7 +551,7 @@ index b69415e..6cec68e 100644
          scene: &Scene,
          instance_bindings: &InstanceBindings,
          encoder: Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>,
-@@ -438,34 +281,28 @@ impl MetalRenderer {
+@@ -438,34 +287,28 @@ impl MetalRenderer {
          quads: Range<usize>,
          depth: f64,
      ) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>> {
@@ -597,7 +603,7 @@ index b69415e..6cec68e 100644
                      command_buffer,
                      target,
                      &depth_texture,
-@@ -477,78 +314,106 @@ impl MetalRenderer {
+@@ -477,78 +320,106 @@ impl MetalRenderer {
                          blue: 0.,
                          alpha: 0.,
                      },
@@ -748,7 +754,7 @@ index b69415e..6cec68e 100644
                  &pyramid.texture,
                  0,
                  0,
-@@ -558,20 +423,19 @@ impl MetalRenderer {
+@@ -558,20 +429,19 @@ impl MetalRenderer {
          blit.endEncoding();
  
          // The captured part of a level: half the one above, rounded up.
@@ -774,7 +780,7 @@ index b69415e..6cec68e 100644
              attachment.setLoadAction(MTLLoadAction::DontCare);
              attachment.setStoreAction(MTLStoreAction::Store);
              let encoder = command_buffer
-@@ -590,7 +454,7 @@ impl MetalRenderer {
+@@ -590,7 +460,7 @@ impl MetalRenderer {
              // SAFETY: the view of the level above matches the shader's source slot; one triangle covers the viewport.
              unsafe {
                  encoder.setFragmentTexture_atIndex(
@@ -783,7 +789,7 @@ index b69415e..6cec68e 100644
                      BackdropInputIndex::Source as usize,
                  );
                  encoder.setFragmentBytes_length_atIndex(
-@@ -602,18 +466,6 @@ impl MetalRenderer {
+@@ -602,18 +472,6 @@ impl MetalRenderer {
              }
              encoder.endEncoding();
          }
@@ -802,7 +808,7 @@ index b69415e..6cec68e 100644
          Ok(())
      }
  }
-@@ -633,42 +485,6 @@ fn prelude_capture(uniforms: &BackdropUniforms) -> [f32; 8] {
+@@ -633,42 +491,6 @@ fn prelude_capture(uniforms: &BackdropUniforms) -> [f32; 8] {
      ]
  }
  
@@ -845,7 +851,7 @@ index b69415e..6cec68e 100644
  /// The whole target, at depths `znear` to `zfar`.
  fn viewport(target: Size<DevicePixels>, znear: f64, zfar: f64) -> MTLViewport {
      MTLViewport {
-@@ -681,16 +497,16 @@ fn viewport(target: Size<DevicePixels>, znear: f64, zfar: f64) -> MTLViewport {
+@@ -681,16 +503,16 @@ fn viewport(target: Size<DevicePixels>, znear: f64, zfar: f64) -> MTLViewport {
      }
  }
  
@@ -866,7 +872,7 @@ index b69415e..6cec68e 100644
      unsafe {
          encoder.setVertexBuffer_offset_atIndex(
              Some(&instances.buffer),
-@@ -708,7 +524,7 @@ fn draw_materials(
+@@ -708,7 +530,7 @@ fn draw_materials(
              BackdropInputIndex::Uniforms as usize,
          );
          encoder.setFragmentTexture_atIndex(
@@ -875,7 +881,7 @@ index b69415e..6cec68e 100644
              BackdropInputIndex::Pyramid as usize,
          );
          encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-@@ -721,15 +537,16 @@ fn draw_materials(
+@@ -721,15 +543,16 @@ fn draw_materials(
      }
  }
  
@@ -1383,13 +1389,17 @@ index 514b858..b4587d8 100644
                  _ => {}
              }
 diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index 4e19e61..b9ec118 100644
+index 4e19e61..61cd470 100644
 --- a/gpui-pre-ios/src/ios/window.rs
 +++ b/gpui-pre-ios/src/ios/window.rs
-@@ -1449,6 +1449,10 @@ impl PlatformWindow for IosWindow {
+@@ -1449,6 +1449,14 @@ impl PlatformWindow for IosWindow {
          self.renderer.lock().gpu_tier()
      }
  
++    fn needs_redraw(&self) -> bool {
++        self.renderer.lock().needs_redraw()
++    }
++
 +    fn gpu_frame_time(&self) -> Option<std::time::Duration> {
 +        self.renderer.lock().gpu_frame_time()
 +    }
@@ -1428,13 +1438,17 @@ index e6d20ef..945fdd6 100644
          // Volume 0% means don't increase or decrease from system volume
          let _ = self.0.xcb.bell(0);
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index 7efed21..ff21977 100644
+index 7efed21..8ccd71c 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
-@@ -2355,6 +2355,10 @@ impl PlatformWindow for MacWindow {
+@@ -2355,6 +2355,14 @@ impl PlatformWindow for MacWindow {
          self.0.lock().renderer.gpu_tier()
      }
  
++    fn needs_redraw(&self) -> bool {
++        self.0.lock().renderer.needs_redraw()
++    }
++
 +    fn gpu_frame_time(&self) -> Option<std::time::Duration> {
 +        self.0.lock().renderer.gpu_frame_time()
 +    }
@@ -3773,7 +3787,7 @@ index cdc5ef9..09c1272 100644
 -    }
  }
 diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index 8ff2f31..50c0f23 100644
+index 8ff2f31..ba1d18a 100644
 --- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 @@ -3,14 +3,16 @@
@@ -3934,7 +3948,32 @@ index 8ff2f31..50c0f23 100644
      fn new(device: &ID3D11Device, size: [u32; 2]) -> Result<Self> {
          let desc = D3D11_TEXTURE2D_DESC {
              Width: size[0],
-@@ -182,7 +213,6 @@ impl Pyramid {
+@@ -141,6 +172,7 @@ impl Pyramid {
+             MiscFlags: 0,
+         };
+         let mut texture = None;
++        // SAFETY: the device is live, `desc` and the out-pointer outlive the call, and no initial data is passed.
+         unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture))? };
+         let texture = texture.context("creating a backdrop pyramid")?;
+         let mut targets: [Option<ID3D11RenderTargetView>; MIPS] = Default::default();
+@@ -155,6 +187,8 @@ impl Pyramid {
+                     },
+                 },
+             };
++            // SAFETY: the device and texture are live; the view descriptors name a mip the texture has (`MIPS`
++            // levels), and they and the out-pointers outlive the calls.
+             unsafe {
+                 device.CreateRenderTargetView(
+                     &texture,
+@@ -169,6 +203,7 @@ impl Pyramid {
+             }
+         }
+         let mut all_levels = None;
++        // SAFETY: as above; the view covers the texture's `MIPS` levels.
+         unsafe {
+             device.CreateShaderResourceView(
+                 &texture,
+@@ -182,7 +217,6 @@ impl Pyramid {
              targets,
              levels,
              all_levels,
@@ -3942,7 +3981,7 @@ index 8ff2f31..50c0f23 100644
          })
      }
  }
-@@ -200,137 +230,17 @@ fn level_view_desc(most_detailed: u32, count: u32) -> D3D11_SHADER_RESOURCE_VIEW
+@@ -200,145 +234,27 @@ fn level_view_desc(most_detailed: u32, count: u32) -> D3D11_SHADER_RESOURCE_VIEW
      }
  }
  
@@ -4088,7 +4127,17 @@ index 8ff2f31..50c0f23 100644
  impl DirectXRenderer {
      /// What this renderer's device draws of a backdrop material.
      pub(crate) fn gpu_tier(&self) -> GpuTier {
-@@ -349,194 +259,194 @@ impl DirectXRenderer {
+         let Some(devices) = self.devices.as_ref() else {
+             return GpuTier::None;
+         };
++        // SAFETY: the device and adapter are live; neither call takes a pointer of ours.
+         let feature_level_11 =
+             unsafe { devices.device.GetFeatureLevel() }.0 >= D3D_FEATURE_LEVEL_11_0.0;
++        // SAFETY: as above; `GetDesc1` returns the descriptor by value.
+         let software = unsafe { devices.adapter.GetDesc1() }.is_ok_and(|desc| {
+             backdrop_plan::software_adapter(
+                 desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0,
+@@ -349,194 +265,201 @@ impl DirectXRenderer {
          backdrop_plan::gpu_tier(feature_level_11, software)
      }
  
@@ -4137,6 +4186,7 @@ index 8ff2f31..50c0f23 100644
 +            MaxDepth: depth,
 +            ..resources.viewport
 +        };
++        // SAFETY: the context and the views bound are live; Direct3D keeps its own references to them.
 +        unsafe {
 +            context.OMSetRenderTargets(
 +                Some(slice::from_ref(&resources.render_target_view)),
@@ -4160,6 +4210,7 @@ index 8ff2f31..50c0f23 100644
 +            .params
 +            .as_ref()
 +            .context("backdrop params missing")?;
++        // SAFETY: the context and the constant buffer are live; Direct3D keeps its own reference.
 +        unsafe {
 +            context.PSSetConstantBuffers(2, Some(slice::from_ref(&pipelines.params)));
 +        }
@@ -4293,6 +4344,9 @@ index 8ff2f31..50c0f23 100644
 +            bottom: rect.y + rect.height,
 +            back: 1,
 +        };
++        // SAFETY: the context, pyramid and render target are live and of one format; `copied` lies inside the
++        // render target (the region is clipped to the frame) and fits the pyramid's level 0 (sized from it). The
++        // state set after is live objects only, which Direct3D keeps references to.
          unsafe {
 +            context.CopySubresourceRegion(
 +                &pyramid.texture,
@@ -4344,6 +4398,8 @@ index 8ff2f31..50c0f23 100644
 +                MinDepth: 0.,
 +                MaxDepth: 1.,
              };
++            // SAFETY: the context and the pyramid's views are live; level `level` is written while level `read` is
++            // read, never one view bound both ways, and the read slot is unbound after the draw.
              unsafe {
 -                context.CopySubresourceRegion(
 -                    &pyramid.texture,
@@ -4575,10 +4631,10 @@ index 1c7a79b..e74cca0 100644
  }
 diff --git a/gpui-pre-windows/src/directx_renderer/gpu_timer.rs b/gpui-pre-windows/src/directx_renderer/gpu_timer.rs
 new file mode 100644
-index 0000000..6d8324a
+index 0000000..ffafff0
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/gpu_timer.rs
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,139 @@
 +//! GPU time per frame on Direct3D 11, for the window's frame-time governor (patch 0156): timestamp queries around
 +//! each frame's work in a ring of three, read a frame or more later without waiting on the GPU
 +//! (`D3D11_ASYNC_GETDATA_DONOTFLUSH`). docs/material-cache.md.
@@ -4612,6 +4668,7 @@ index 0000000..6d8324a
 +    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
 +        let query = |kind| -> Result<ID3D11Query> {
 +            let mut query = None;
++            // SAFETY: the device is live; the descriptor and the out-pointer outlive the call.
 +            unsafe {
 +                device.CreateQuery(
 +                    &D3D11_QUERY_DESC {
@@ -4645,6 +4702,7 @@ index 0000000..6d8324a
 +        if frame.pending.get() {
 +            return;
 +        }
++        // SAFETY: the context and this slot's queries are live; the slot isn't pending, so its queries are free.
 +        unsafe {
 +            context.Begin(&frame.disjoint);
 +            context.End(&frame.start);
@@ -4658,6 +4716,7 @@ index 0000000..6d8324a
 +            return;
 +        };
 +        let frame = &self.ring[slot];
++        // SAFETY: the context and the queries `begin` started are live.
 +        unsafe {
 +            context.End(&frame.end);
 +            context.End(&frame.disjoint);
@@ -4732,10 +4791,10 @@ index de7b0f0..98aafd3 100644
          let caret_position = POINT {
 diff --git a/gpui-pre/src/backdrop_plan.rs b/gpui-pre/src/backdrop_plan.rs
 new file mode 100644
-index 0000000..e1f780d
+index 0000000..b5e8a15
 --- /dev/null
 +++ b/gpui-pre/src/backdrop_plan.rs
-@@ -0,0 +1,1330 @@
+@@ -0,0 +1,1415 @@
 +//! Planning a frame's backdrop captures and keeping their blur pyramids (patch 0156), for the renderers: wgpu,
 +//! Metal and Direct3D 11 all capture the rects this plans and reuse pyramids by its keys. docs/material-cache.md.
 +//!
@@ -4769,6 +4828,11 @@ index 0000000..e1f780d
 +pub const SPLIT_COST: f32 = 512. * 512.;
 +/// The bytes of pyramids a window keeps beyond those its last frame drew from (LRU by bytes).
 +pub const PYRAMID_CACHE_BUDGET: u64 = 32 << 20;
++/// The most spans [`merge_spans`] weighs pairwise (its search is cubic). A frame with more readers first joins
++/// each batch's readers by their cell of a [`MERGE_GRID`] × [`MERGE_GRID`] grid over the frame, in one pass.
++pub const MERGE_CAP: usize = 32;
++/// Cells per side of the grid that buckets a frame's readers when there are more than [`MERGE_CAP`].
++pub const MERGE_GRID: usize = 4;
 +
 +/// A rectangle of whole device pixels.
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -4917,19 +4981,25 @@ index 0000000..e1f780d
 +
 +/// Groups `spans` (sorted by batch) into captures: merges the pair that saves the most ([`merge_saving`]), into
 +/// the earlier one, until no merge saves anything. Each of `members` names its span and follows the merges. The
-+/// spans stay sorted by batch.
-+pub fn merge_spans(spans: &mut Vec<Span>, members: &mut [usize]) {
++/// spans stay sorted by batch. Returns the pairs it weighed: under [`MERGE_CAP`]³ / 2, since it leaves more spans
++/// than [`MERGE_CAP`] as they are ([`BackdropPlan::plan`] buckets its readers so there rarely are).
++pub fn merge_spans(spans: &mut Vec<Span>, members: &mut [usize]) -> usize {
++    let mut weighed = 0;
++    if spans.len() > MERGE_CAP {
++        return weighed;
++    }
 +    loop {
++        // Sorted by batch, so a span is its batch's only one when neither neighbour shares its batch.
 +        let alone = |spans: &[Span], index: usize| {
-+            spans
-+                .iter()
-+                .filter(|span| span.batch == spans[index].batch)
-+                .count()
-+                == 1
++            let shares =
++                |other: Option<&Span>| other.is_some_and(|o| o.batch == spans[index].batch);
++            !shares(index.checked_sub(1).and_then(|i| spans.get(i)))
++                && !shares(spans.get(index + 1))
 +        };
 +        let mut best: Option<(f32, usize, usize)> = None;
 +        for earlier in 0..spans.len() {
 +            for later in earlier + 1..spans.len() {
++                weighed += 1;
 +                let saving = merge_saving(spans[earlier], spans[later], alone(spans, later));
 +                if let Some(saving) = saving
 +                    && best.is_none_or(|(best, ..)| saving > best)
@@ -4939,7 +5009,7 @@ index 0000000..e1f780d
 +            }
 +        }
 +        let Some((_, earlier, later)) = best else {
-+            return;
++            return weighed;
 +        };
 +        let merged = spans.remove(later);
 +        let span = &mut spans[earlier];
@@ -5019,6 +5089,8 @@ index 0000000..e1f780d
 +    spans: Vec<Span>,
 +    /// Each reader's span, then region.
 +    members: Vec<usize>,
++    /// The pairs [`merge_spans`] weighed in the last plan: its work, bounded by [`MERGE_CAP`].
++    weighed: usize,
 +    keys: Vec<Keying>,
 +    paths: PathScratch,
 +}
@@ -5044,6 +5116,7 @@ index 0000000..e1f780d
 +        self.spans.clear();
 +        self.members.clear();
 +        self.keys.clear();
++        self.weighed = 0;
 +        if scene.backdrops.is_empty() && scene.custom_materials.is_empty() {
 +            return;
 +        }
@@ -5079,41 +5152,72 @@ index 0000000..e1f780d
 +        // What was drawn under each reader since which capture.
 +        let readers = &mut self.readers;
 +        walk(scene, screen, &mut self.paths, |seen_from, bounds, _| {
-+            for planned in readers.iter_mut() {
-+                if planned.reader.batch >= seen_from && planned.reader.reach.intersects(&bounds) {
++            // Readers are by batch: those drawn before `seen_from` captured already.
++            let start = readers.partition_point(|planned| planned.reader.batch < seen_from);
++            for planned in &mut readers[start..] {
++                if planned.reader.reach.intersects(&bounds) {
 +                    planned.reader.last_touch = seen_from;
 +                }
 +            }
 +        });
 +
-+        // Regions: each reader alone, then merged while merging saves; in order of capture.
-+        self.spans
-+            .extend(self.readers.iter().map(|planned| planned.reader));
-+        self.members.extend(0..self.readers.len());
-+        merge_spans(&mut self.spans, &mut self.members);
-+        for (index, span) in self.spans.iter().enumerate() {
-+            let levels = self
-+                .readers
-+                .iter()
-+                .zip(&self.members)
-+                .filter(|(_, region)| **region == index)
-+                .map(|(planned, _)| planned.levels)
-+                .max()
-+                .unwrap_or(0);
++        // Regions: each reader alone, then merged while merging saves; in order of capture. Past MERGE_CAP
++        // readers, first each batch's readers whose centres share a cell of a MERGE_GRID² grid join, in one pass.
++        let bucketed = self.readers.len() > MERGE_CAP;
++        let mut cells = [usize::MAX; MERGE_GRID * MERGE_GRID];
++        let cell_of = |at: f32, extent: f32| {
++            (at / extent.max(1.) * MERGE_GRID as f32).clamp(0., MERGE_GRID as f32 - 1.) as usize
++        };
++        for planned in &self.readers {
++            let span = planned.reader;
++            if self
++                .spans
++                .last()
++                .is_some_and(|last| last.batch != span.batch)
++            {
++                cells = [usize::MAX; MERGE_GRID * MERGE_GRID];
++            }
++            let centre = span.reach.center();
++            let cell = &mut cells[cell_of(centre.y.0, screen.size.height.0) * MERGE_GRID
++                + cell_of(centre.x.0, screen.size.width.0)];
++            match self.spans.get_mut(*cell) {
++                Some(joined) if bucketed => {
++                    joined.reach = joined.reach.union(&span.reach);
++                    joined.last_touch = joined.last_touch.max(span.last_touch);
++                    self.members.push(*cell);
++                }
++                _ => {
++                    *cell = self.spans.len();
++                    self.members.push(self.spans.len());
++                    self.spans.push(span);
++                }
++            }
++        }
++        self.weighed = merge_spans(&mut self.spans, &mut self.members);
++        self.regions.extend(self.spans.iter().map(|span| Region {
++            rect: PixelRect::default(),
++            levels: 0,
++            batch: span.batch,
++            key: None,
++        }));
++        for (planned, &region) in self.readers.iter().zip(&self.members) {
++            let levels = &mut self.regions[region].levels;
++            *levels = (*levels).max(planned.levels);
++        }
++        for (region, span) in self.regions.iter_mut().zip(&self.spans) {
 +            // Every reader's reach is on screen, so their union is.
-+            let rect = capture_rect(span.reach, frame, levels).unwrap_or_default();
++            region.rect = capture_rect(span.reach, frame, region.levels).unwrap_or_default();
 +            let mut hasher = FxHasher::default();
-+            for word in [rect.x, rect.y, rect.width, rect.height] {
++            for word in [
++                region.rect.x,
++                region.rect.y,
++                region.rect.width,
++                region.rect.height,
++            ] {
 +                hasher.write_u32(word);
 +            }
 +            hasher.write_u64(frame_key);
 +            self.keys.push(Keying::Hashing(hasher));
-+            self.regions.push(Region {
-+                rect,
-+                levels,
-+                batch: span.batch,
-+                key: None,
-+            });
 +        }
 +
 +        // Each region's key: everything drawn under it before its capture, a reader by its bytes and its own
@@ -5136,15 +5240,14 @@ index 0000000..e1f780d
 +                }
 +                let reader_key = match drawn {
 +                    Drawn::Reader(element, _) => {
++                        // Readers are in drawing order: by batch, then element.
 +                        let reading = seen_from - 1;
-+                        match readers
-+                            .iter()
-+                            .zip(members)
-+                            .find(|(p, _)| p.reader.batch == reading && p.element == element)
++                        let reader = (reading, element);
++                        match readers.binary_search_by_key(&reader, |p| (p.reader.batch, p.element))
 +                        {
-+                            Some((_, region)) => Some(regions[*region].key),
++                            Ok(index) => Some(regions[members[index]].key),
 +                            // Off screen: draws nothing.
-+                            None => return,
++                            Err(_) => return,
 +                        }
 +                    }
 +                    Drawn::Bytes(_) | Drawn::Unknown => None,
@@ -5847,6 +5950,47 @@ index 0000000..e1f780d
 +    }
 +
 +    #[test]
++    fn many_panes_plan_under_a_bounded_cost() {
++        use Paint::*;
++        // A 20 × 10 grid of small panes over the frame, `pane(i)` the i-th.
++        let pane = |i: usize| at((i % 20) as f32 * 20., (i / 20) as f32 * 30., 16., 24.);
++        let mut interleaved = Vec::new();
++        for i in 0..200 {
++            interleaved.extend([Quad(pane(i)), Glass(pane(i))]);
++        }
++        // (name, paints, at most this many regions). Planning weighs at most MERGE_CAP³ / 2 pairs, where merging
++        // every pair of 200 spans each round weighed about 200⁴ / 8 (200 million).
++        let rows = [
++            (
++                "200 panes in one batch: one pass into grid cells",
++                (0..200).map(|i| Glass(pane(i))).collect::<Vec<_>>(),
++                MERGE_GRID * MERGE_GRID,
++            ),
++            (
++                "200 panes each over a quad of its own: 200 batches, no pairwise search",
++                interleaved,
++                200,
++            ),
++        ];
++        let mut plan = BackdropPlan::default();
++        for (name, paints, max_regions) in rows {
++            plan.plan(&scene(&paints), FRAME, 0);
++            assert!(
++                plan.weighed <= MERGE_CAP.pow(3) / 2,
++                "{name}: {} pairs",
++                plan.weighed
++            );
++            assert!(
++                plan.regions.len() <= max_regions,
++                "{name}: {} regions",
++                plan.regions.len()
++            );
++            let drawn: usize = plan.runs.iter().map(|run| run.elements.len()).sum();
++            assert_eq!(drawn, 200, "{name}: every pane draws");
++        }
++    }
++
++    #[test]
 +    fn a_region_keeps_its_key_while_nothing_under_it_changes() {
 +        use Paint::*;
 +        let pane = Glass(at(100., 100., 60., 40.));
@@ -6080,7 +6224,7 @@ index b6a2d12..a42ce4f 100644
  mod color;
  mod element;
 diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
-index d73c385..0416eb4 100644
+index d73c385..418716c 100644
 --- a/gpui-pre/src/material.rs
 +++ b/gpui-pre/src/material.rs
 @@ -10,6 +10,7 @@ use crate::{
@@ -6375,7 +6519,7 @@ index d73c385..0416eb4 100644
          }
      }
  
-@@ -531,6 +789,42 @@ mod tests {
+@@ -531,6 +789,77 @@ mod tests {
          }
      }
  
@@ -6383,25 +6527,60 @@ index d73c385..0416eb4 100644
 +    fn the_window_steps_its_tier_by_its_gpu_frame_time(cx: &mut crate::TestAppContext) {
 +        use MaterialTier::*;
 +        let ms = Duration::from_millis;
-+        // (name, the renderer's GPU time per frame, frames drawn, the tier after them).
++        /// A window that draws no glass.
++        struct Plain;
++        impl crate::Render for Plain {
++            fn render(
++                &mut self,
++                _: &mut crate::Window,
++                _: &mut crate::Context<Self>,
++            ) -> impl crate::IntoElement {
++                crate::div()
++            }
++        }
++        // (name, whether the window shows glass, the renderer's GPU time per frame, frames drawn, the tier after
++        // them). A frame judges the one drawn before it, so the first judges nothing.
 +        let rows = [
-+            ("frames within budget keep the glass", Some(ms(5)), 45, Full),
-+            ("a slow window of frames draws blur", Some(ms(40)), 45, Blur),
-+            ("two slow windows draw solid", Some(ms(40)), 90, Solid),
++            (
++                "frames within budget keep the glass",
++                true,
++                Some(ms(5)),
++                46,
++                Full,
++            ),
++            (
++                "a slow window of frames draws blur",
++                true,
++                Some(ms(40)),
++                46,
++                Blur,
++            ),
++            ("two slow windows draw solid", true, Some(ms(40)), 91, Solid),
 +            (
 +                "a renderer that can't time frames keeps the glass",
++                true,
 +                None,
 +                90,
 +                Full,
 +            ),
++            (
++                "slow frames without glass don't judge it",
++                false,
++                Some(ms(40)),
++                90,
++                Full,
++            ),
 +        ];
-+        for (name, gpu_time, frames, expected) in rows {
-+            let window = cx.add_window(|_, _| Glass(1.));
-+            cx.test_window(window.into()).set_gpu_tier(GpuTier::High);
-+            cx.test_window(window.into()).set_gpu_frame_time(gpu_time);
++        for (name, glass, gpu_time, frames, expected) in rows {
++            let window: crate::AnyWindowHandle = match glass {
++                true => cx.add_window(|_, _| Glass(1.)).into(),
++                false => cx.add_window(|_, _| Plain).into(),
++            };
++            cx.test_window(window).set_gpu_tier(GpuTier::High);
++            cx.test_window(window).set_gpu_frame_time(gpu_time);
 +            // Every frame drawn and presented, unthrottled, as the display asks for them.
 +            for _ in 0..frames {
-+                cx.test_window(window.into())
++                cx.test_window(window)
 +                    .simulate_frame_request(crate::RequestFrameOptions {
 +                        force_render: true,
 +                        require_presentation: true,
@@ -6419,13 +6598,19 @@ index d73c385..0416eb4 100644
      fn a_painted_backdrop_is_in_device_pixels_at_the_element_opacity(
          cx: &mut crate::TestAppContext,
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 3fe6ce6..07ee900 100644
+index 3fe6ce6..96c4663 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
-@@ -1572,6 +1572,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1572,6 +1572,18 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          GpuTier::None
      }
  
++    /// Whether the frame just drawn left part of itself for the next one (Metal's backdrops on a drawable vended
++    /// before the layer could be read), so the window draws again.
++    fn needs_redraw(&self) -> bool {
++        false
++    }
++
 +    /// How long the GPU took for the latest frame it finished since the last call, for the window's frame-time
 +    /// governor ([`crate::MaterialGovernor`]). `None` when no frame finished since, or the renderer can't time them.
 +    fn gpu_frame_time(&self) -> Option<std::time::Duration> {
@@ -6480,7 +6665,7 @@ index 55c36af..7ba10e9 100644
          self.0.lock().decorations
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 84155b1..23dd04e 100644
+index 84155b1..466f8cb 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -1528,6 +1528,8 @@ pub struct Window {
@@ -6500,12 +6685,22 @@ index 84155b1..23dd04e 100644
              opened_at: Instant::now(),
              next_frame_callbacks,
              next_hitbox_id: HitboxId(0),
-@@ -4477,11 +4480,20 @@ impl Window {
+@@ -4477,11 +4480,30 @@ impl Window {
          {
              self.platform_window.end_composition();
          }
 -        self.material_tier = crate::tier(
-+        if let Some(gpu_time) = self.platform_window.gpu_frame_time() {
++        // Only frames that drew glass (at any tier, so a lowered tier can step back up) judge it: a slow frame
++        // without any says nothing about what glass costs.
++        let scene = &self.rendered_frame.scene;
++        let drew_glass = !scene.backdrops.is_empty()
++            || scene.custom_materials.iter().any(|material| {
++                (scene.material_shaders.get(material.material.shader))
++                    .is_some_and(|shader| shader.reads_backdrop)
++            });
++        if let Some(gpu_time) = self.platform_window.gpu_frame_time()
++            && drew_glass
++        {
 +            self.material_governor.record(gpu_time);
 +        }
 +        let material_tier = crate::tier(
@@ -6522,3 +6717,13 @@ index 84155b1..23dd04e 100644
          self.invalidate_entities();
          cx.entities.clear_accessed();
          debug_assert!(self.rendered_entity_stack.is_empty());
+@@ -4687,6 +4709,9 @@ impl Window {
+             self.scene_animation_interval.get().is_some(),
+         );
+         self.needs_present.set(false);
++        if self.platform_window.needs_redraw() {
++            self.invalidator.set_dirty(true);
++        }
+         profiling::finish_frame!();
+     }
+ 

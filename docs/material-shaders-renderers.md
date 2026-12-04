@@ -9,7 +9,7 @@ How the backends draw the app's material shaders ([material-shaders.md](material
 |---|---|---|---|---|
 | wgpu (Vulkan, GL, WebGPU, WebGL2) | the joined WGSL | (shader, format, alpha mode), validation error caught | patch 0151's capture step and pyramid | `custom_materials_draw_their_shader_or_their_fallback`, `custom_materials_read_the_backdrop` (lavapipe) |
 | Metal | naga `msl-out` (MSL 2.0) | (shader, pixel format), `newLibraryWithSource` | patch 0152's capture and pyramid | `custom_materials_draw_their_shader_or_their_fallback`, `custom_materials_read_the_backdrop` (pixl-mac) |
-| Direct3D 11 | naga `hlsl-out` (SM 5.0) | (shader, format), `D3DCompile` `vs_5_0`/`ps_5_0` | patch 0153's capture and pyramid | `custom_materials_draw_on_direct3d` (WARP, CI) |
+| Direct3D 11 | naga `hlsl-out` (SM 5.0) | (shader, format), `D3DCompile` at the device's feature level (`vs_5_0`/`ps_5_0`; `vs_4_1`/`ps_4_1` on 10_1, so the fallback still draws there) | patch 0153's capture and pyramid | `custom_materials_draw_on_direct3d` (WARP, CI) |
 
 `MATERIAL_BINDINGS` is the one table of where the module's three resources (uniforms, pyramid, capture rect) sit on
 each backend; HLSL's (b4, b5, t8) sit above the registers GPUI's own shaders use. Shaders read the pyramid with

@@ -33,7 +33,7 @@ index ad928bd..0e1fec7 100644
 +  return float4(saturate(c), cov * opacity);
  }
 diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
-index 8979f72..2d7954f 100644
+index 8d1c835..7821ebc 100644
 --- a/gpui-pre-apple/src/metal_backdrop.rs
 +++ b/gpui-pre-apple/src/metal_backdrop.rs
 @@ -150,29 +150,36 @@ pub(super) struct Backdrops {
@@ -77,7 +77,7 @@ index 8979f72..2d7954f 100644
          })
      }
  }
-@@ -244,7 +251,7 @@ impl MetalRenderer {
+@@ -250,7 +257,7 @@ impl MetalRenderer {
                  Acquired::Reuse(entry) => (entry, Action::Reuse),
                  Acquired::Capture(entry) => (entry, Action::Capture),
                  Acquired::Allocate(extent) => {
@@ -86,7 +86,7 @@ index 8979f72..2d7954f 100644
                      (
                          backdrops.pyramids.insert(pyramid, extent, region),
                          Action::Capture,
-@@ -366,7 +373,7 @@ impl MetalRenderer {
+@@ -372,7 +379,7 @@ impl MetalRenderer {
                          scene,
                          *shader,
                          range.start + run.elements.start..range.start + run.elements.end,
@@ -95,7 +95,7 @@ index 8979f72..2d7954f 100644
                          [viewport_size.width.0 as f32, viewport_size.height.0 as f32],
                          capture
                              .as_ref()
-@@ -405,7 +412,7 @@ impl MetalRenderer {
+@@ -411,7 +418,7 @@ impl MetalRenderer {
              .blitCommandEncoder()
              .context("creating backdrop blit encoder")?;
          // SAFETY: rect lies inside the target (the plan clips it) and the pyramid holds its size at level 0 (the
@@ -104,7 +104,7 @@ index 8979f72..2d7954f 100644
          // retains them).
          unsafe {
              blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
-@@ -541,6 +548,7 @@ fn draw_materials(
+@@ -547,6 +554,7 @@ fn draw_materials(
  fn new_pyramid(
      device: &ProtocolObject<dyn MTLDevice>,
      (width, height): (u32, u32),
@@ -112,7 +112,7 @@ index 8979f72..2d7954f 100644
  ) -> Result<Pyramid> {
      let descriptor = MTLTextureDescriptor::new();
      // SAFETY: the size is positive (whole granules) and the level count fits it.
-@@ -549,7 +557,7 @@ fn new_pyramid(
+@@ -555,7 +563,7 @@ fn new_pyramid(
          descriptor.setHeight(height as usize);
          descriptor.setMipmapLevelCount(MAX_LEVELS as usize + 1);
      }
@@ -121,7 +121,7 @@ index 8979f72..2d7954f 100644
      descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
      descriptor.setStorageMode(MTLStorageMode::Private);
      let texture = device
-@@ -560,7 +568,7 @@ fn new_pyramid(
+@@ -566,7 +574,7 @@ fn new_pyramid(
              // SAFETY: the level exists (the texture has MAX_LEVELS + 1) and the view keeps its format and type.
              unsafe {
                  texture.newTextureViewWithPixelFormat_textureType_levels_slices(
@@ -130,7 +130,7 @@ index 8979f72..2d7954f 100644
                      MTLTextureType::Type2D,
                      NSRange::new(level, 1),
                      NSRange::new(0, 1),
-@@ -575,6 +583,7 @@ fn new_pyramid(
+@@ -581,6 +589,7 @@ fn new_pyramid(
  fn build_downsample_pipeline(
      device: &ProtocolObject<dyn MTLDevice>,
      library: &ProtocolObject<dyn MTLLibrary>,
@@ -138,7 +138,7 @@ index 8979f72..2d7954f 100644
  ) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
      let function = |name: &str| {
          library
-@@ -586,8 +595,7 @@ fn build_downsample_pipeline(
+@@ -592,8 +601,7 @@ fn build_downsample_pipeline(
      descriptor.setVertexFunction(Some(&*function("backdrop_fullscreen_vertex")?));
      descriptor.setFragmentFunction(Some(&*function("backdrop_downsample_fragment")?));
      // SAFETY: Index zero is within the pipeline's color attachment array.
@@ -362,10 +362,10 @@ index 0000000..085d528
 +mod tests;
 diff --git a/gpui-pre-apple/src/metal_hdr_tests.rs b/gpui-pre-apple/src/metal_hdr_tests.rs
 new file mode 100644
-index 0000000..4363b98
+index 0000000..2ac8733
 --- /dev/null
 +++ b/gpui-pre-apple/src/metal_hdr_tests.rs
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,195 @@
 +use super::*;
 +use gpui::{
 +    Background, Bounds, ContentMask, Corners, DevicePixels, DynamicRange, Quad, ScaledPixels,
@@ -476,12 +476,13 @@ index 0000000..4363b98
 +    }
 +}
 +
-+/// A fill's brightness on each surface: above 1 survives a float surface (gamma encoded: 2× light is 2^(1/2.2)),
++/// A fill's brightness on each surface: above 1 survives a float surface (sRGB encoded: 2× light is 1.353),
 +/// clamps at white on SDR, and brightness 1 draws the same on both.
 +#[test]
 +fn brightness_rows() {
 +    let bright_white = |brightness| Background::from(white()).brightness(brightness);
-+    let encoded = |brightness: f32| brightness.powf(1. / 2.2);
++    // The sRGB curve above its linear toe, which every brightness here is past.
++    let encoded = |brightness: f32| 1.055 * brightness.powf(1. / 2.4) - 0.055;
 +    let grey = Background::from(hsla(0., 0., 0.5, 1.));
 +    let gradient = linear_gradient(
 +        90.,
@@ -553,7 +554,7 @@ index 0000000..4363b98
 +    for (name, range, fill, corner, expected) in rows {
 +        let red = red_at_centre(range, fill, corner);
 +        println!("{name}: {red}");
-+        // 0.015: a gradient dithers its alpha by up to 1.5/255, which scales 1.37 by as much.
++        // 0.015: a gradient dithers its alpha by up to 1.5/255, which scales 1.35 by as much.
 +        assert!(
 +            (red - expected).abs() <= 0.015,
 +            "{name}: read {red}, expected {expected}"
@@ -969,7 +970,7 @@ index 78de5fb..c54a481 100644
          Ok(())
      }
 diff --git a/gpui-pre-apple/src/shaders.metal b/gpui-pre-apple/src/shaders.metal
-index 0eadc9a..82a1c5e 100644
+index 0eadc9a..53834a4 100644
 --- a/gpui-pre-apple/src/shaders.metal
 +++ b/gpui-pre-apple/src/shaders.metal
 @@ -482,7 +482,7 @@ vertex OpaqueQuadFragmentInput opaque_quad_vertex(
@@ -981,29 +982,45 @@ index 0eadc9a..82a1c5e 100644
  }
  
  fragment float4 opaque_quad_fragment(OpaqueQuadFragmentInput input
-@@ -1281,10 +1281,17 @@ PreparedBackground prepare_background(Background background) {
+@@ -1277,6 +1277,24 @@ float4 over(float4 below, float4 above) {
+   return float4(premultiplied / (alpha == 0.0 ? 1.0 : alpha), alpha);
+ }
+ 
++// The fill's brightness scales linear light exactly: the colours here reach
++// the surface encoded, and an extended sRGB surface decodes them with the sRGB
++// curve (mirrored below 0, continued above 1), so they are decoded with it,
++// scaled and encoded again. Brightness 1 leaves them untouched, so SDR output
++// is bit for bit as before.
++float3 brighten(float3 encoded, float brightness) {
++  if (brightness == 1.0) {
++    return encoded;
++  }
++  float3 magnitude = abs(encoded);
++  float3 light = sign(encoded) * brightness *
++                 select(pow((magnitude + 0.055) / 1.055, float3(2.4)),
++                        magnitude / 12.92, magnitude < 0.04045);
++  magnitude = abs(light);
++  return sign(light) * select(1.055 * pow(magnitude, float3(1.0 / 2.4)) - 0.055,
++                              magnitude * 12.92, magnitude < 0.0031308);
++}
++
+ PreparedBackground prepare_background(Background background) {
    PreparedBackground prepared;
    prepared.tag = background.tag;
-   prepared.color1 = float4(0.0);
-+  // The fill's brightness scales linear light; the colours here are gamma
-+  // encoded (2.2, as srgb_to_linear), so the encoded scale is its 1/2.2 power.
-+  // Exactly 1 at SDR, so SDR output is bit for bit as before.
-+  float encoded_brightness = background.brightness == 1.0
-+      ? 1.0 : pow(background.brightness, 1.0 / 2.2);
- 
+@@ -1285,6 +1303,8 @@ PreparedBackground prepare_background(Background background) {
    if (background.tag == 1u) {
      prepared.color0 = hsla_to_rgba(background.colors[0].color);
      prepared.color1 = hsla_to_rgba(background.colors[1].color);
-+    prepared.color0.rgb *= encoded_brightness;
-+    prepared.color1.rgb *= encoded_brightness;
++    prepared.color0.rgb = brighten(prepared.color0.rgb, background.brightness);
++    prepared.color1.rgb = brighten(prepared.color1.rgb, background.brightness);
      // Interpolating in Oklab means converting the endpoints once rather
      // than at every stop evaluation.
      if (background.color_space == 1u) {
-@@ -1293,6 +1300,7 @@ PreparedBackground prepare_background(Background background) {
+@@ -1293,6 +1313,7 @@ PreparedBackground prepare_background(Background background) {
      }
    } else {
      prepared.color0 = hsla_to_rgba(background.solid);
-+    prepared.color0.rgb *= encoded_brightness;
++    prepared.color0.rgb = brighten(prepared.color0.rgb, background.brightness);
    }
  
    return prepared;
@@ -1038,7 +1055,7 @@ index 3bd893f..af080b8 100644
      }
  }
 diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index b9ec118..a4cd6ac 100644
+index 61cd470..1e3eb36 100644
 --- a/gpui-pre-ios/src/ios/window.rs
 +++ b/gpui-pre-ios/src/ios/window.rs
 @@ -436,7 +436,7 @@ impl IosWindow {
@@ -1058,7 +1075,7 @@ index b9ec118..a4cd6ac 100644
          )?;
          let pixel_w = (screen_bounds_cg.size.width * scale) as i32;
          let pixel_h = (screen_bounds_cg.size.height * scale) as i32;
-@@ -1453,6 +1454,12 @@ impl PlatformWindow for IosWindow {
+@@ -1457,6 +1458,12 @@ impl PlatformWindow for IosWindow {
          self.renderer.lock().gpu_frame_time()
      }
  
@@ -1072,7 +1089,7 @@ index b9ec118..a4cd6ac 100644
          // iOS handles IME positioning automatically
      }
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index ff21977..577ffd9 100644
+index 8ccd71c..145e36c 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
 @@ -1046,6 +1046,7 @@ impl MacWindow {
@@ -1093,7 +1110,7 @@ index ff21977..577ffd9 100644
              let allows_automatic_window_tabbing = tabbing_identifier.is_some();
              if allows_automatic_window_tabbing {
                  let () = msg_send![class!(NSWindow), setAllowsAutomaticWindowTabbing: Bool::YES];
-@@ -2359,6 +2361,21 @@ impl PlatformWindow for MacWindow {
+@@ -2363,6 +2365,21 @@ impl PlatformWindow for MacWindow {
          self.0.lock().renderer.gpu_frame_time()
      }
  
@@ -1207,7 +1224,7 @@ index 815bb64..6b278f5 100644
 +    return float4(saturate(c), cov * m.surface.w);
  }
 diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
-index dde7e83..5bcd502 100644
+index dde7e83..be0698a 100644
 --- a/gpui-pre-windows/src/shaders.hlsl
 +++ b/gpui-pre-windows/src/shaders.hlsl
 @@ -67,7 +67,8 @@ struct Background {
@@ -1220,33 +1237,48 @@ index dde7e83..5bcd502 100644
  };
  
  struct PreparedBackground {
-@@ -353,10 +354,17 @@ PreparedBackground prepare_background(Background background) {
+@@ -349,6 +350,23 @@ float quad_sdf(float2 pt, Bounds bounds, Corners corner_radii, uint corner_shape
+     return corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ }
+ 
++// The fill's brightness scales linear light exactly: these colours reach the
++// frame encoded, and the scRGB decode pass decodes them with the sRGB curve
++// (mirrored below 0, continued above 1, as extended_srgb_to_linear), so they
++// are decoded with it, scaled and encoded again. Brightness 1 leaves them
++// untouched, so SDR output is bit for bit as before.
++float3 brighten(float3 encoded, float brightness) {
++    if (brightness == 1.0) {
++        return encoded;
++    }
++    float3 magnitude = abs(encoded);
++    float3 light = sign(encoded) * brightness *
++        (magnitude < 0.04045 ? magnitude / 12.92 : pow((magnitude + 0.055) / 1.055, 2.4));
++    magnitude = abs(light);
++    return sign(light) *
++        (magnitude < 0.0031308 ? magnitude * 12.92 : 1.055 * pow(magnitude, 1.0 / 2.4) - 0.055);
++}
++
+ PreparedBackground prepare_background(Background background) {
      PreparedBackground output;
      output.tag = background.tag;
-     output.color1 = float4(0.0, 0.0, 0.0, 0.0);
-+    // The fill's brightness scales linear light; these colours are gamma
-+    // encoded (2.2, as srgb_to_linear), so the encoded scale is its 1/2.2 power.
-+    // Exactly 1 at SDR, so SDR output is bit for bit as before.
-+    float encoded_brightness = background.brightness == 1.0
-+        ? 1.0 : pow(background.brightness, 1.0 / 2.2);
- 
+@@ -357,6 +375,8 @@ PreparedBackground prepare_background(Background background) {
      if (background.tag == 1) {
          output.color0 = hsla_to_rgba(background.colors[0].color);
          output.color1 = hsla_to_rgba(background.colors[1].color);
-+        output.color0.rgb *= encoded_brightness;
-+        output.color1.rgb *= encoded_brightness;
++        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
++        output.color1.rgb = brighten(output.color1.rgb, background.brightness);
          // Interpolating in Oklab means converting the endpoints once rather
          // than at every stop evaluation.
          if (background.color_space == 1) {
-@@ -365,6 +373,7 @@ PreparedBackground prepare_background(Background background) {
+@@ -365,6 +385,7 @@ PreparedBackground prepare_background(Background background) {
          }
      } else {
          output.color0 = hsla_to_rgba(background.solid);
-+        output.color0.rgb *= encoded_brightness;
++        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
      }
  
      return output;
-@@ -907,7 +916,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
+@@ -907,7 +928,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
  
      output.position = to_device_position_impl(vertex.position);
      output.position.z = quad_depth(quad_id);
@@ -1474,10 +1506,10 @@ index 0000000..90cf864
 +    }
 +}
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 07ee900..7607822 100644
+index 96c4663..1e9a775 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
-@@ -1578,6 +1578,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+@@ -1584,6 +1584,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          None
      }
  
@@ -1490,7 +1522,7 @@ index 07ee900..7607822 100644
      fn update_ime_position(&self, _bounds: Bounds<Pixels>);
  
      // Mobile platform methods.
-@@ -3031,6 +3037,9 @@ pub struct WindowOptions {
+@@ -3037,6 +3043,9 @@ pub struct WindowOptions {
  
      /// Whether to render the window using the Display P3 color space on macOS.
      pub use_display_p3: bool,
@@ -1500,7 +1532,7 @@ index 07ee900..7607822 100644
  }
  
  /// The variables that can be configured when creating a new window
-@@ -3100,6 +3109,9 @@ pub struct WindowParams {
+@@ -3106,6 +3115,9 @@ pub struct WindowParams {
      #[cfg(target_os = "macos")]
      pub use_display_p3: bool,
  
@@ -1510,7 +1542,7 @@ index 07ee900..7607822 100644
      /// The tuning the window's gesture recognizer runs with ([`crate::App::gesture_tuning`]).
      /// A backend that mirrors a recognizer rule, such as the web's tap slop, reads it here.
      pub gesture_tuning: GestureTuning,
-@@ -3168,6 +3180,7 @@ impl Default for WindowOptions {
+@@ -3174,6 +3186,7 @@ impl Default for WindowOptions {
              window_decorations: None,
              tabbing_identifier: None,
              use_display_p3: false,
@@ -1574,7 +1606,7 @@ index 7ba10e9..2fb59c2 100644
          self.0.lock().decorations
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 08c5871..a98be4b 100644
+index 8bff0a7..ab878e1 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -2019,6 +2019,7 @@ impl Window {

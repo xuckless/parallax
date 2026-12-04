@@ -1875,16 +1875,17 @@ index 1dd9278..cdc5ef9 100644
      let left = reach.origin.x.0.clamp(0., width).floor() as u32;
 diff --git a/gpui-pre-windows/src/directx_renderer/custom_material.rs b/gpui-pre-windows/src/directx_renderer/custom_material.rs
 new file mode 100644
-index 0000000..6f733d4
+index 0000000..84e85a1
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/custom_material.rs
-@@ -0,0 +1,425 @@
+@@ -0,0 +1,443 @@
 +//! Custom materials on Direct3D 11: the app's material shaders, translated to HLSL (shader model 5.0) by naga at
-+//! registration (`MaterialShader::hlsl`), compiled here with `D3DCompile` once per (shader, format) and kept.
++//! registration (`MaterialShader::hlsl`), compiled here with `D3DCompile` once per (shader, format) and kept, at
++//! the shader model the device's feature level runs (4.1 on 10_1, [`TARGETS`]).
 +//!
 +//! One draw per material, its uniforms in a dynamic constant buffer at the registers `gpui::MATERIAL_BINDINGS`
-+//! names, which no other pipeline uses. A shader that fails to compile (a device below feature level 11_0 can't
-+//! run shader model 5.0), or that the scene's registry doesn't know, draws the registry's fallback material (its
++//! names, which no other pipeline uses. A shader that fails to compile (one that needs shader model 5.0 on a
++//! 10_1 device), or that the scene's registry doesn't know, draws the registry's fallback material (its
 +//! fallback colour in its shape), and is logged once. A shader that reads the backdrop binds the built-in
 +//! material's pyramid; without one it draws the fallback. See docs/material-shaders.md.
 +
@@ -1896,7 +1897,10 @@ index 0000000..6f733d4
 +use std::{ops::Range, slice};
 +use windows::{
 +    Win32::Graphics::{
-+        Direct3D::{D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, Fxc::D3DCompile, ID3DBlob},
++        Direct3D::{
++            D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0,
++            D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, Fxc::D3DCompile, ID3DBlob,
++        },
 +        Direct3D11::*,
 +        Dxgi::Common::DXGI_FORMAT,
 +    },
@@ -2095,10 +2099,24 @@ index 0000000..6f733d4
 +    }
 +}
 +
++/// The shader model each feature level runs, as (lowest feature level, vertex target, pixel target), highest first.
++/// naga writes shader model 5.0; a 10_1 device compiles the same source as 4.1, which most materials (and the
++/// fallback) fit. Add a row for another level.
++const TARGETS: [(D3D_FEATURE_LEVEL, &str, &str); 2] = [
++    (D3D_FEATURE_LEVEL_11_0, "vs_5_0", "ps_5_0"),
++    (D3D_FEATURE_LEVEL_10_1, "vs_4_1", "ps_4_1"),
++];
++
 +fn compile(device: &ID3D11Device, shader: &MaterialShader) -> Result<Shaders> {
 +    let hlsl = &shader.hlsl;
-+    let vertex = compile_stage(&hlsl.source, &hlsl.vertex, "vs_5_0")?;
-+    let fragment = compile_stage(&hlsl.source, &hlsl.fragment, "ps_5_0")?;
++    // SAFETY: the device is live; `GetFeatureLevel` takes no pointers.
++    let level = unsafe { device.GetFeatureLevel() };
++    let (_, vertex, fragment) = TARGETS
++        .into_iter()
++        .find(|(lowest, _, _)| level.0 >= lowest.0)
++        .context("a feature level below 10_1")?;
++    let vertex = compile_stage(&hlsl.source, &hlsl.vertex, vertex)?;
++    let fragment = compile_stage(&hlsl.source, &hlsl.fragment, fragment)?;
 +    let mut vertex_shader = None;
 +    let mut fragment_shader = None;
 +    // SAFETY: the blobs hold the bytecode `D3DCompile` produced, alive for the calls.

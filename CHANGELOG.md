@@ -7,6 +7,24 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Fixed
+
+- Backdrop planning (fork patch 0156) weighs at most 32³ / 2 region pairs a frame: past 32 readers it buckets each
+  batch's readers by a 4 × 4 grid first (200 panes no longer cost O(n⁴) on the main thread).
+- The material governor (0156) judges only frames that drew glass, so slow frames without glass no longer lower the
+  tier. Metal draws another frame when a region was skipped on a drawable vended before the layer turned readable
+  (new `PlatformWindow::needs_redraw`, default `false`).
+- HDR images (0162) are tone mapped on the background executor: the nearest tile the window holds (the SDR rendition
+  at worst) paints until the new one is made. HDR tiles stay while unpainted within the idle-tile budget. An Ultra
+  HDR photo's gain map turns with its EXIF orientation and is sampled per axis.
+- `Background::brightness` scales linear light exactly on every backend (0160, 0161): the colour is decoded with the
+  sRGB curve, scaled and encoded again (2.0 was 2.06 times white before).
+- wgpu (0161): a float surface the driver refuses falls back to `Standard` on the same adapter instead of rejecting
+  it; a second window's surface is configured in error scopes.
+- Direct3D 11 (0163): HDR display levels are read again on a monitor change, `WM_DISPLAYCHANGE` and
+  `WM_SETTINGCHANGE`, and `hdr_headroom()` returns them cached. Custom materials (0154) compile as shader model 4.1
+  on feature level 10_1, so their fallback draws there.
+
 ## [0.5.0] - 2026-12-04
 
 The Phase 10 line: OS looks (`parallax-presets`: Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop

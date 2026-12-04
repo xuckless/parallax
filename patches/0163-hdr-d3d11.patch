@@ -40,7 +40,7 @@ index 275a890..e0f7962 100644
  
          let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
 diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index c745276..22b7dc9 100644
+index c745276..8ef16dc 100644
 --- a/gpui-pre-windows/src/directx_renderer.rs
 +++ b/gpui-pre-windows/src/directx_renderer.rs
 @@ -28,6 +28,9 @@ mod backdrop_plan;
@@ -140,15 +140,15 @@ index c745276..22b7dc9 100644
 +    }
 +
 +    /// How many times SDR white the window shows ([`PlatformWindow::hdr_headroom`]): 1 for a standard swap chain
-+    /// or an SDR output, else the display's peak over its SDR white level. Reads the display again, and the frames
-+    /// after decode with what it read.
++    /// or an SDR output, else the display's peak over its SDR white level, as last read ([`Self::refresh_display`]).
 +    pub(crate) fn hdr_headroom(&self) -> f32 {
-+        self.refresh_display();
 +        self.output.headroom(self.display.get())
 +    }
 +
-+    /// Reads the window's display levels again; only an scRGB window needs them.
-+    fn refresh_display(&self) {
++    /// Reads the window's display levels again, for the headroom and the SDR white the frames decode with; only an
++    /// scRGB window needs them. The window calls it when it moves to another monitor and when the displays or the
++    /// system settings change (HDR on or off, the SDR brightness slider).
++    pub(crate) fn refresh_display(&self) {
 +        match (self.output, &self.devices) {
 +            (hdr_plan::Output::Scrgb, Some(devices)) => self.display.set(hdr_display::display_levels(
 +                &devices.dxgi_factory,
@@ -427,7 +427,7 @@ index c745276..22b7dc9 100644
          }
      }
 diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index 50c0f23..6e78103 100644
+index ba1d18a..759ea5f 100644
 --- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 @@ -71,7 +71,7 @@ struct BackdropParams {
@@ -486,7 +486,7 @@ index 50c0f23..6e78103 100644
              SampleDesc: DXGI_SAMPLE_DESC {
                  Count: 1,
                  Quality: 0,
-@@ -178,7 +182,7 @@ impl Pyramid {
+@@ -179,7 +183,7 @@ impl Pyramid {
          let mut levels: [Option<ID3D11ShaderResourceView>; MIPS] = Default::default();
          for mip in 0..MIPS {
              let target_desc = D3D11_RENDER_TARGET_VIEW_DESC {
@@ -495,7 +495,7 @@ index 50c0f23..6e78103 100644
                  ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2D,
                  Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 {
                      Texture2D: D3D11_TEX2D_RTV {
-@@ -194,7 +198,7 @@ impl Pyramid {
+@@ -197,7 +201,7 @@ impl Pyramid {
                  )?;
                  device.CreateShaderResourceView(
                      &texture,
@@ -504,7 +504,7 @@ index 50c0f23..6e78103 100644
                      Some(&mut levels[mip]),
                  )?;
              }
-@@ -203,7 +207,7 @@ impl Pyramid {
+@@ -207,7 +211,7 @@ impl Pyramid {
          unsafe {
              device.CreateShaderResourceView(
                  &texture,
@@ -513,7 +513,7 @@ index 50c0f23..6e78103 100644
                  Some(&mut all_levels),
              )?
          };
-@@ -217,9 +221,9 @@ impl Pyramid {
+@@ -221,9 +225,9 @@ impl Pyramid {
      }
  }
  
@@ -525,7 +525,7 @@ index 50c0f23..6e78103 100644
          ViewDimension: D3D_SRV_DIMENSION_TEXTURE2D,
          Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
              Texture2D: D3D11_TEX2D_SRV {
-@@ -337,7 +341,7 @@ impl DirectXRenderer {
+@@ -345,7 +349,7 @@ impl DirectXRenderer {
                          scene,
                          *shader,
                          range.start + run.elements.start..range.start + run.elements.end,
@@ -534,7 +534,7 @@ index 50c0f23..6e78103 100644
                          [resources.viewport.Width, resources.viewport.Height],
                          pyramid.all_levels.as_ref().map(|view| (view, params)),
                      )?
-@@ -363,7 +367,7 @@ impl DirectXRenderer {
+@@ -371,7 +375,7 @@ impl DirectXRenderer {
              scene,
              shader,
              range,
@@ -1191,11 +1191,36 @@ index 017f5ed..997bc45 100644
          };
          let (_, render_target_view) = create_render_target_and_its_view(&swap_chain, &devices.device)?;
          // SAFETY: the view is of this swap chain's current back buffer, on GPUI's device and context.
+diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
+index daed885..f81c67a 100644
+--- a/gpui-pre-windows/src/events.rs
++++ b/gpui-pre-windows/src/events.rs
+@@ -1195,6 +1195,8 @@ impl WindowsWindowInner {
+         let this = self.clone();
+         self.executor
+             .spawn(async move {
++                // Another monitor, or HDR turned on or off: an HDR window reads its display levels again.
++                this.state.renderer.borrow().refresh_display();
+                 if let Some(mut callback) = this.state.callbacks.display_changed.take() {
+                     callback();
+                     this.state.callbacks.display_changed.set(Some(callback));
+@@ -1456,6 +1458,11 @@ impl WindowsWindowInner {
+         wparam: WPARAM,
+         lparam: LPARAM,
+     ) -> Option<isize> {
++        // The SDR brightness slider moves an HDR window's SDR white. A draw in progress (a message pumped mid-draw)
++        // holds the renderer: the next settings change reads the levels then.
++        if let Ok(renderer) = self.state.renderer.try_borrow() {
++            renderer.refresh_display();
++        }
+         if wparam.0 != 0 {
+             self.state.click_state.system_update(wparam.0);
+             self.state.border_offset.update(handle).log_err();
 diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
-index 5bcd502..cfa8c41 100644
+index be0698a..ee1d089 100644
 --- a/gpui-pre-windows/src/shaders.hlsl
 +++ b/gpui-pre-windows/src/shaders.hlsl
-@@ -1464,3 +1464,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {
+@@ -1476,3 +1476,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {
  }
  
  #include "material.hlsl"

@@ -70,21 +70,44 @@ def main():
          HERE / "pq.avif"],
         check=True,
     )
+    # A quarter-size map: no boost on the left, the full GainMapMax (2 stops) on the right.
+    gain_map_jpeg(HERE / "gain-map.jpg", f"{WIDTH}x{HEIGHT}", ["8x8", "xc:black", "8x8", "xc:white", "+append"])
+    # The same light stored as a portrait with EXIF orientation 6 (turn 90° clockwise to show), as phones store
+    # photos: boost on top, which turns to the right. The map is 8 × 32, so after turning, its x and y scales
+    # differ (2 and 4).
+    gain_map_jpeg(
+        HERE / "gain-map-rotated.jpg", f"{HEIGHT}x{WIDTH}", ["8x16", "xc:white", "8x16", "xc:black", "-append"], 6
+    )
+
+
+def gain_map_jpeg(path, base_size, map_halves, orientation=None):
+    """Writes an Ultra HDR JPEG: a white base of `base_size` (with an EXIF `orientation`, if given) and a gain map
+    of two halves (magick's `-size` and colour for each, then how they join)."""
     with tempfile.TemporaryDirectory() as tmp:
         base, gain_map = Path(tmp) / "base.jpg", Path(tmp) / "map.jpg"
-        subprocess.run(["magick", "-size", f"{WIDTH}x{HEIGHT}", "xc:white", "-quality", "95", base], check=True)
-        # A quarter-size map: no boost on the left, the full GainMapMax (2 stops) on the right.
+        subprocess.run(["magick", "-size", base_size, "xc:white", "-quality", "95", base], check=True)
+        size_a, colour_a, size_b, colour_b, join = map_halves
         subprocess.run(
-            ["magick", "-size", "8x8", "xc:black", "-size", "8x8", "xc:white", "+append", "-colorspace", "Gray",
+            ["magick", "-size", size_a, colour_a, "-size", size_b, colour_b, join, "-colorspace", "Gray",
              "-quality", "95", gain_map],
             check=True,
         )
-        primary = with_xmp(base.read_bytes(), xmp('hdrgm:Version="1.0"'))
+        primary = base.read_bytes()
+        if orientation is not None:
+            primary = with_exif_orientation(primary, orientation)
+        primary = with_xmp(primary, xmp('hdrgm:Version="1.0"'))
         metadata = (
             'hdrgm:Version="1.0" hdrgm:GainMapMin="0" hdrgm:GainMapMax="2" hdrgm:Gamma="1" hdrgm:OffsetSDR="0" '
             'hdrgm:OffsetHDR="0" hdrgm:HDRCapacityMin="0" hdrgm:HDRCapacityMax="2" hdrgm:BaseRenditionIsHDR="False"'
         )
-        (HERE / "gain-map.jpg").write_bytes(primary + with_xmp(gain_map.read_bytes(), xmp(metadata)))
+        path.write_bytes(primary + with_xmp(gain_map.read_bytes(), xmp(metadata)))
+
+
+def with_exif_orientation(jpeg, orientation):
+    """Inserts an EXIF APP1 segment holding only an Orientation tag (0x0112, one SHORT) right after the SOI."""
+    tiff = b"MM\0\x2a" + struct.pack(">I", 8) + struct.pack(">HHHIHHI", 1, 0x0112, 3, 1, orientation, 0, 0)
+    payload = b"Exif\0\0" + tiff
+    return jpeg[:2] + b"\xff\xe1" + struct.pack(">H", len(payload) + 2) + payload + jpeg[2:]
 
 
 if __name__ == "__main__":

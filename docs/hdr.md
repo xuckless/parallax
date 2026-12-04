@@ -17,7 +17,7 @@ div().bg(solid_background(white()).brightness(2.0))
 let headroom = window.hdr_headroom();
 ```
 
-- **`Background::brightness(f32)`** scales the fill's *linear* light: 2.0 is twice white's luminance. It works on
+- **`Background::brightness(f32)`** scales the fill's *linear* light exactly: 2.0 is twice white's luminance. It works on
   solids, gradients and patterns, in the quad and path passes. The default is 1.0, which changes nothing. Values
   below 1 dim the fill, and a negative value counts as 0. An SDR window clamps the fill at white.
 - **`WindowOptions::dynamic_range`** is `Standard` (the default) or `High`. Where the renderer has no float surface
@@ -36,7 +36,15 @@ let headroom = window.hdr_headroom();
 | Test platform | — | — | `TestWindow::set_display_headroom` |
 
 - **Blending is unchanged.** Extended sRGB is gamma encoded like the SDR surface, so GPUI keeps blending in gamma
-  space. Every backend's shaders scale the encoded colour by `brightness^(1/2.2)` (GPUI's 2.2 gamma).
+  space. Every backend's shaders (`brighten` in `prepare_background`) decode the colour with the sRGB curve the float
+  surface (or the scRGB pass) decodes with, mirrored below 0 and continued above 1, scale it and encode it again, so
+  linear light is exactly `brightness` times; at 1 the colour is untouched.
+- **A float surface that fails falls back.** wgpu configures a `High` window's surface in error scopes; a driver
+  that lists a float surface it then refuses gets the `Standard` one on the same adapter (adapter selection never
+  rejects the adapter for it), and a second window's surface is configured in scopes too.
+- **Direct3D 11 reads the display when it changes**: at creation, on a move to another monitor, on
+  `WM_DISPLAYCHANGE` (HDR on or off) and on `WM_SETTINGCHANGE` (the SDR brightness slider). `hdr_headroom()` and the
+  SDR white every frame decodes with return those cached levels.
 - **Linear surfaces decode at the end** (patches 0161, 0163). scRGB (D3D11, and wgpu where extended sRGB is not listed) wants
   linear light, so GPUI draws the frame encoded into a float texture as everywhere else and one full-target pass
   decodes it (extended sRGB curve, premultiplied alpha divided out and back). Text gamma correction
@@ -58,11 +66,11 @@ let headroom = window.hdr_headroom();
   [material-metal.md](material-metal.md):
   `cargo test -p parallax-gpui-apple --features test-support,objc2-core-video/CVBase --lib -- metal_hdr backdrop custom_material`.
   `metal_hdr::tests::brightness_rows` reads fills back from a float target (`render_scene_to_rgba_f32`) and from an
-  SDR one: brightness 2 reads 2^(1/2.2) ≈ 1.37 on the float target and 1.0 on SDR. `golden_rows` and
+  SDR one: brightness 2 reads 1.353 (the sRGB curve's encoding of 2) on the float target and 1.0 on SDR. `golden_rows` and
   `custom_materials_read_the_backdrop` run on both surfaces.
 - wgpu rows on Linux (lavapipe or a GPU): `scripts/patch-test.sh hdr` adds
   `brightness_reads_past_white_on_float_targets` (headless `WgpuHeadlessRenderer::new_with_range`,
-  `render_scene_to_rgba_f32`: 1.37 on extended sRGB, ≈ 2.06 after the scRGB decode, 1.0 on SDR), `surface_output_rows`,
+  `render_scene_to_rgba_f32`: 1.353 on extended sRGB, 2.0 after the scRGB decode, 1.0 on SDR), `surface_output_rows`,
   `headroom_rows`; D3D11's `hdr_plan::tests` run on the host in the same script. Android: `cargo test -p parallax-android hdr`.
 - By eye (owner): a Windows HDR display, a Wayland compositor with colour management, an Android 14+ HDR phone and
   Chromium on an HDR display, as for EDR below.
