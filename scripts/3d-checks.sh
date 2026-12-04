@@ -3,11 +3,13 @@
 # wayland: runs plugins/3d/example in a private headless GNOME Shell, as scripts/wayland-native-view-checks.sh does (its own D-Bus session, runtime dir and settings), reads the
 # Shell's screenshots back with scripts/pixels.py, and asserts on pixels and on what the example logged: the 3D shows
 # at its element's size with no gap, the cube is drawn and turns, 3D frames keep pace with GPUI's, and a viewport
-# resized every frame stays in step. The app renders with Mesa lavapipe (CLIENT_ICD=host keeps the host's driver).
+# resized every frame stays in step. The app renders with Mesa lavapipe and software GL (CLIENT_ICD=host keeps the
+# host's drivers).
 # Logs and screenshots land in target/3d-checks/<scale>/.
 # web: builds the example with this workspace's cargo-parallax, serves it, and runs scripts/3d-web-check.mjs (the same
-# checks) in a headless Chromium twice: on WebGL2 (Chromium's defaults) and on WebGPU (--enable-unsafe-webgpu
-# --use-angle=gl, docs/web-webgpu.md). Logs and screenshots land in target/3d-checks/web-<backend>/.
+# checks) in a headless Chromium twice: on WebGL2 (Chromium's defaults) and on WebGPU, with SwiftShader as Chromium's
+# Vulkan, which needs no display or GPU (a CI runner; docs/plugin-3d-checks.md). Logs and screenshots land in
+# target/3d-checks/web-<backend>/.
 #
 # Usage: scripts/3d-checks.sh [wayland] [scale...]   (default: 1 1.25)
 #        scripts/3d-checks.sh web                    (CHROMIUM names the browser; default chromium-browser)
@@ -76,6 +78,10 @@ EOF
     lvp=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | grep -v i686 | head -1 || true)
     [[ -n $lvp ]] || { echo "FAIL [$scale]: no Mesa lavapipe ICD in /usr/share/vulkan/icd.d"; exit 1; }
     export VK_ICD_FILENAMES=$lvp
+    # GL in software too: GPUI's own window renderer probes Vulkan and GL (gpui_wgpu's WgpuContext::instance), and
+    # without a DRM device (a CI runner) Mesa's EGL fails eglInitialize ("DRI2: failed to get driver name") and wgpu
+    # logs it as an error. The 3D itself is on Vulkan only (src/host/wayland.rs).
+    export LIBGL_ALWAYS_SOFTWARE=1
   fi
 
   # Still: the cube turns in the viewport under the div.
@@ -156,7 +162,7 @@ if [[ ${1:-} == web ]]; then
   trap 'kill $server 2>/dev/null || true' EXIT
   failed=0
   # backend → Chromium flags. To check another backend, add a row.
-  for row in "webgl:" "webgpu:--enable-unsafe-webgpu --use-angle=gl"; do
+  for row in "webgl:" "webgpu:--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader"; do
     backend=${row%%:*} flags=${row#*:}
     work=$out/web-$backend
     rm -rf "$work"
