@@ -50,6 +50,9 @@ use gpui::{
 };
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::{
+    Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill,
+};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, POPUP_PRIORITY, Placement, Popup, Positioner, Selectable as _,
@@ -914,6 +917,8 @@ pub struct MenuState {
     motion: MenuMotion,
     /// This render's part styles, shared with the rows (which build app elements while the state is read).
     parts: Rc<StyleSheet<MenuPart>>,
+    /// Where the menu landed against its trigger or point, for the grow from the anchor (G9).
+    anchored: AnchoredCell,
 }
 
 impl MenuState {
@@ -929,6 +934,7 @@ impl MenuState {
             reveal: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
             motion: MenuMotion::from_theme(&cx.theme().motion),
             parts: Rc::default(),
+            anchored: AnchoredCell::default(),
         }
     }
 
@@ -1433,6 +1439,12 @@ fn render_menu(
         );
     }
     let root = render_level(state, 0, label, accessibility_id, reveal, open, window, cx)?;
+    let root = grow_from_anchor(
+        root,
+        cx.theme().parts.menu_open,
+        reveal,
+        &state.read(cx).anchored,
+    );
     Some(
         div()
             .flex()
@@ -1600,6 +1612,8 @@ fn render_level(
             Some(build) => build(window, cx),
             None => item.label.clone().into_any_element(),
         };
+        // G27: the pill on a checked row's leading edge.
+        let pill = cx.theme().parts.pill.enabled && item.kind.checked() == Some(true);
         div()
             .id(("menu-item", index))
             .debug_selector(|| format!("menu-item:{}", item.label))
@@ -1677,6 +1691,12 @@ fn render_level(
                 )
             })
             .refine_style(&style(row_part))
+            .when(pill, |this| {
+                this.relative().child(selection_pill(
+                    colors.primary,
+                    &style(MenuPart::SelectionPill),
+                ))
+            })
             .when(open && choosable, |this| {
                 let (hover_state, move_state, click_state) =
                     (state.clone(), state.clone(), state.clone());
@@ -1957,6 +1977,7 @@ impl RenderOnce for DropdownMenu {
                 })
         });
         let trigger_bounds = state.read(cx).trigger.clone();
+        let state_anchored = state.read(cx).anchored.clone();
         let (down, up) = (state.clone(), state);
         let trigger = div().children(trigger).child(
             canvas(
@@ -1968,9 +1989,11 @@ impl RenderOnce for DropdownMenu {
             .top_0()
             .left_0(),
         );
+        let anchored = state_anchored;
         Popup::new(self.id, trigger)
             .anchor(self.anchor)
             .offset(offset)
+            .on_position(record_anchor(&anchored, None))
             .key_context(BUTTON_CONTEXT)
             .on_action(move |_: &SelectDown, window, cx| {
                 down.update(cx, |state, cx| {
@@ -2054,6 +2077,7 @@ impl RenderOnce for ContextMenu {
         };
         let margin = cx.theme().size.overlay_margin;
         let anchor = logical_anchor(Anchor::TopLeft, direction);
+        let anchored = state.read(cx).anchored.clone();
         let (mouse, keyboard, touch) = (state.clone(), state.clone(), state);
         div()
             .id(self.id)
@@ -2118,6 +2142,12 @@ impl RenderOnce for ContextMenu {
                     this.child(
                         deferred(
                             Positioner::corner(anchor, point)
+                                .on_position(move |position| {
+                                    anchored.set(Some(Anchored::new(
+                                        position,
+                                        Bounds::new(point, gpui::Size::default()),
+                                    )))
+                                })
                                 .margin(margin)
                                 .occlude()
                                 .child(room_cap(content, window, cx)),

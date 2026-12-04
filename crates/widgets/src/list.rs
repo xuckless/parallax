@@ -24,6 +24,7 @@ use gpui::{
 };
 use parallax_motion::{Motion, Release, Transition};
 
+use crate::part_draw::selection_pill;
 use crate::{
     ActiveTheme as _, ContextMenu, Customize, LayoutDirection, MenuItem, MotionTokens, State,
     StyleSheet, StyledExt as _,
@@ -990,6 +991,7 @@ impl ListRow {
     fn render_row(mut self, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = cx.theme();
         let (colors, size, lists) = (theme.colors, theme.size, theme.lists);
+        let pill = theme.parts.pill.enabled;
         let reduce_motion = theme.motion.reduce_motion;
         let direction = LayoutDirection::global(cx);
         let rtl = direction.is_rtl();
@@ -1314,6 +1316,13 @@ impl ListRow {
                     lists.row_gap,
                 )
             }))
+            // G27: the pill on the selected row's leading edge.
+            .when(selected && pill, |this| {
+                this.child(selection_pill(
+                    colors.primary,
+                    &resolve(ListPart::SelectionPill),
+                ))
+            })
             .children(separator);
         let surface = apply_part(
             &parts,

@@ -1888,3 +1888,35 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(_: &mut TestAppContext
         );
     }
 }
+
+/// G27 and G9: with `parts.pill` the checked row shows the pill (and only it); with `parts.menu_open` the menu still
+/// lays out at full size while it grows from its anchor. (name, pill on, grows, pills drawn)
+#[gpui::test]
+fn a_checked_row_shows_the_pill_and_the_menu_grows_from_its_anchor(cx: &mut TestAppContext) {
+    use crate::part_tokens::{MenuOpen, MenuOrigin};
+    let rows = [
+        ("default look", false, false, 0),
+        ("pill", true, false, 1),
+        ("grows from the anchor", false, true, 0),
+        ("both", true, true, 1),
+    ];
+    for (name, pill, grows, pills) in rows {
+        let cx = scene(cx, |_, _| {
+            div().child(long_menu(Some(1))).into_any_element()
+        });
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.pill.enabled = pill;
+            theme.parts.menu_open = MenuOpen {
+                origin: if grows { MenuOrigin::Anchor } else { MenuOrigin::None },
+                start_scale: 0.8,
+            };
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        click(cx, "long-button");
+        let menu = bounds_of(cx, "menu-level-0");
+        assert!(menu.size.height > px(100.), "{name}: laid out at full size");
+        assert_eq!(cx.debug_bounds("selection-pill").is_some(), pills > 0, "{name}");
+    }
+}

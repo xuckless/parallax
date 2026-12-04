@@ -623,3 +623,65 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         );
     }
 }
+
+/// G23: the arrow part. The default look draws none and keeps the gap; with `parts.arrow` it is drawn above the panel,
+/// pointing at the trigger, widens the gap by its size, and takes its part style. (name, arrow size, app row on the
+/// arrow) → the arrow's (width, height), panel top past the usual gap
+#[gpui::test]
+fn the_arrow_points_at_the_trigger_and_takes_its_part(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    let size = cx.update(|cx| cx.theme().size);
+    type Row = (&'static str, f32, fn(Popover) -> Popover, Option<(f32, f32)>);
+    let rows: [Row; 3] = [
+        ("default: none", 0., |p| p, None),
+        ("arrow 8", 8., |p| p, Some((16., 8.))),
+        (
+            "the app's width wins",
+            8.,
+            |p| p.part(PopoverPart::Arrow, |s| s.w(px(24.))),
+            Some((24., 8.)),
+        ),
+    ];
+    for (name, arrow, build, drawn) in rows {
+        cx.update(|cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.arrow.size = px(arrow);
+            theme.set(cx);
+        });
+        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build });
+        settle(cx);
+        let found = cx
+            .debug_bounds("popover-arrow")
+            .map(|b| (f32::from(b.size.width), f32::from(b.size.height)));
+        assert_eq!(found, drawn, "{name}");
+        let panel = cx.debug_bounds("panel").expect("the popover opens");
+        assert_eq!(
+            panel.top(),
+            px(40.) + size.overlay_padding + size.overlay_offset + size.border_width + px(arrow),
+            "{name}: the gap grows by the arrow"
+        );
+        if let Some(bounds) = cx.debug_bounds("popover-arrow") {
+            assert!(bounds.bottom() <= panel.top(), "{name}: above the panel");
+        }
+    }
+}
+
+/// G9: a popover that grows from its anchor still opens and shows its content. (origin) → drawn
+#[gpui::test]
+fn a_popover_grows_from_the_anchor_and_lands_at_full_size(cx: &mut TestAppContext) {
+    cx.update(init_with_theme);
+    for origin in [crate::part_tokens::MenuOrigin::None, crate::part_tokens::MenuOrigin::Anchor] {
+        cx.update(|cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.menu_open = crate::part_tokens::MenuOpen { origin, start_scale: 0.8 };
+            theme.set(cx);
+        });
+        let (_, cx) = cx.add_window_view(move |_, _| StyledPopover { build: |p| p });
+        draw(cx);
+        draw(cx);
+        assert!(cx.debug_bounds("panel").is_some(), "{origin:?}: opening");
+        settle(cx);
+        let panel = cx.debug_bounds("panel").expect("the popover opens");
+        assert_eq!(panel.size.width, px(50.), "{origin:?}: layout is not scaled");
+    }
+}

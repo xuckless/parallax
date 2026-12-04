@@ -24,6 +24,7 @@ use gpui::{
 
 use parallax_motion::{Motion, Transition};
 
+use crate::part_draw::{AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
     LayoutDirection, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
@@ -455,6 +456,8 @@ pub(crate) struct ListSurface {
     pub loading: bool,
     /// The trigger's width as last laid out: the list is as wide unless the widget sets a width.
     pub trigger_width: Rc<Cell<Pixels>>,
+    /// Where the list landed against its trigger, for the grow from the anchor (G9).
+    pub anchored: AnchoredCell,
 }
 
 impl ListSurface {
@@ -469,6 +472,7 @@ impl ListSurface {
             scroll_to: None,
             loading: false,
             trigger_width: Rc::default(),
+            anchored: AnchoredCell::default(),
         }
     }
 
@@ -775,9 +779,11 @@ pub(crate) fn anchored_list<S: ListOwner>(
             .top_0()
             .left_0()
         });
+    let anchored = read.surface().anchored.clone();
     let popup = Popup::new("popup", trigger)
         .anchor(Anchor::TopLeft)
-        .offset(size.overlay_offset);
+        .offset(size.overlay_offset)
+        .on_position(record_anchor(&anchored, None));
     if !read.surface().is_shown() {
         return popup;
     }
@@ -832,6 +838,7 @@ pub(crate) fn anchored_list<S: ListOwner>(
                 .collect();
             let theme = cx.theme();
             let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+            let pill = theme.parts.pill.enabled;
             let row = |divider: bool| {
                 div()
                     .flex()
@@ -963,6 +970,13 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                 )
                             })
                             .child(div().flex_1().min_w_0().child(content))
+                            // G27: the pill on the chosen row's leading edge.
+                            .when(pill && chosen, |this| {
+                                this.relative().child(selection_pill(
+                                    colors.primary,
+                                    &styles.resolve(SelectPart::SelectionPill, &states),
+                                ))
+                            })
                             .when(chosen, |this| {
                                 this.child(
                                     div()
@@ -1049,7 +1063,12 @@ pub(crate) fn anchored_list<S: ListOwner>(
             &scroll,
             crate::ScrollbarAxis::Vertical,
         ));
-    popup.content(list)
+    popup.content(grow_from_anchor(
+        list.into_any_element(),
+        cx.theme().parts.menu_open,
+        opacity,
+        &anchored,
+    ))
 }
 
 #[cfg(test)]

@@ -974,3 +974,35 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         assert_eq!((bounds.x1 - bounds.x0) / 2., width, "{name}");
     }
 }
+
+/// G27 and G9: with `parts.pill` the chosen option shows the pill; with `parts.menu_open` the list grows from its anchor
+/// and still lays out at full size. (name, pill on, grows)
+#[gpui::test]
+fn the_chosen_option_shows_the_pill_and_the_list_grows_from_its_anchor(cx: &mut TestAppContext) {
+    use crate::part_tokens::{MenuOpen, MenuOrigin};
+    let rows = [
+        ("default look", false, false),
+        ("pill", true, false),
+        ("grows", false, true),
+        ("both", true, true),
+    ];
+    for (name, pill, grows) in rows {
+        let (cx, _) = harness(cx, fruits(), false);
+        cx.update(|window, cx| {
+            let mut theme = cx.theme().clone();
+            theme.parts.pill.enabled = pill;
+            theme.parts.menu_open = MenuOpen {
+                origin: if grows { MenuOrigin::Anchor } else { MenuOrigin::None },
+                start_scale: 0.8,
+            };
+            theme.set(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_a11y_activation();
+        press(cx, "down");
+        settle(cx);
+        let option = node_center(&tree(cx), "Banana");
+        assert!(option.y > px(0.), "{name}: the list is laid out");
+        assert_eq!(cx.debug_bounds("selection-pill").is_some(), pill, "{name}");
+    }
+}
