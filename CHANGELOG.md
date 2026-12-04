@@ -20,14 +20,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
   (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
 - `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
-  React Aria's number field stepping, GTK's wrap and digits, the spin button keys and node;
-  `theme.styles.spin_button`.
+  React Aria's number field stepping (from the typed text, to the last whole step under an off-grid maximum), GTK's
+  wrap and digits, the spin button keys, the spin button node on the focused entry; `theme.styles.spin_button`.
 - `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
-  time, snapping on a spring by Flutter's `PageScrollPhysics`, Left/Right/Home/End, dots following the position;
-  `theme.styles.carousel`.
+  time, snapping on a spring by Flutter's `PageScrollPhysics`, a mouse drag past a 2 px slop, Left/Right/Home/End,
+  pages out of view at rest not built (no tab stops), dots following the position; `theme.styles.carousel`.
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
-- `parallax-presets`: every look but the neutral one styles the six widgets above from its own colours and radius;
-  Donux draws the expander row as a boxed-list row.
+- `parallax-presets`: every look but the neutral one gives the split button's separator its border colour and the
+  carousel its control corners (the other new widgets take their defaults and the look's button sheet); Donux draws
+  the expander row as a boxed-list row.
 
 ### Changed
 
