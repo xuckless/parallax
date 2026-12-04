@@ -66,7 +66,7 @@ impl Look {
 
 impl Look {
     /// [`Look::theme`] with the OS's live colours (`observe_system_colors`): Matter seeds its scheme from the accent
-    /// and follows the contrast setting; the other looks do not read them yet.
+    /// and follows the contrast setting; Donux takes the portal's accent and the contrast setting; the other looks do not read them yet.
     pub fn theme_dynamic(
         self,
         appearance: Appearance,
@@ -75,7 +75,8 @@ impl Look {
     ) -> Theme {
         match self {
             Look::Matter => matter::theme_dynamic(appearance, behaviour, system),
-            Look::Neutral | Look::Liquid27 | Look::LaptopLiquid27 | Look::Doors11 | Look::Donux => {
+            Look::Donux => donux::theme_dynamic(appearance, behaviour, system),
+            Look::Neutral | Look::Liquid27 | Look::LaptopLiquid27 | Look::Doors11 => {
                 self.theme(appearance, behaviour)
             }
         }

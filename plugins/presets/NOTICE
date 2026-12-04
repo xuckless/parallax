@@ -11,3 +11,8 @@ Matter ports token values (sizes, shapes, type scale, motion scheme springs and 
 and `MotionScheme.kt` @ 76990c62), licensed under the Apache License 2.0 (third_party/androidx/LICENSE). Copyright The Android Open
 Source Project. Its colour schemes come from the `material-colors` crate (https://github.com/Aiving/material-colors, a port of
 Google's material-color-utilities, Apache License 2.0), used as a dependency.
+
+Donux reads colour values, opacity levels and class names from libadwaita's published documentation
+(https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/) as facts. libadwaita is LGPL-2.1+; none of its code or
+stylesheet is used (third_party/libadwaita/PORTED.md). The default font it names, Adwaita Sans (SIL OFL 1.1, GNOME), is
+named in the type ramp, not shipped.

@@ -16,6 +16,9 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
 
+- `Look::Donux` (docs/presets-donux.md): GNOME's look as solid theme data: libadwaita's published colours (light, dark, high contrast), the
+  nine accents (`Look::theme_dynamic` takes the portal's), Adwaita Sans with fallbacks, radii, sheets and ease-out-cubic motion. Values
+  without a public source are `// measure:` constants.
 - `Look::Matter` (docs/presets-matter.md): Android's newest look, Material 3 Expressive, as theme data: an HCT colour scheme from a seed
   (the OS accent through `Look::theme_dynamic`, else the baseline seed), Compose's type ramp, sizes, shapes, parts and motion scheme.
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and

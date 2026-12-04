@@ -1,0 +1,16 @@
+# Facts read from libadwaita's public documentation
+
+libadwaita ([GNOME/libadwaita](https://gitlab.gnome.org/GNOME/libadwaita)) is LGPL-2.1+. Parallax reads only its published
+documentation, as facts (colour values, variable names, opacity levels, style-class names). It copies no stylesheet,
+SCSS or code, and ports nothing: no licence file ships. GNOME's HIG (CC-BY-SA) is reference only. `yaru.dart` and
+`gtk-flutter` libadwaita (MPL-2.0) are reference only and were not read for values.
+
+| Source (fetched 2026-12-04, Adw 1.11.alpha pages, `doc/main/`) | Parallax path | What was taken |
+|---|---|---|
+| `css-variables.html` | `plugins/presets/src/donux.rs` (`LIGHT`, `DARK`, `ACCENTS`, `BORDER_OPACITY`, `DIM_OPACITY`, `WINDOW_RADIUS`), `sheets.rs` | UI colours per appearance (window, view, header bar, sidebar, card, dialog, popover, destructive, active toggle), the nine accent colours with their standalone colours, the opacity helpers (regular and high contrast), `--window-radius` 15, the `@insensitive_bg_color` rule |
+| `style-classes.html` | `donux.rs`, `sheets.rs` | class names (`suggested-action`, `destructive-action`, `flat`, `pill`, `boxed-list`, `card`, `osd`, `linked`), toolbar 6 px margins, `.frame` 1 px border |
+| `class.Spinner.html` | `donux.rs` | spinner 16 to 64 px |
+| `enum.Easing.html` | `donux.rs` | the `EASE_OUT_CUBIC` easing exists |
+| adwaita-fonts `README.md` @ `301f8351` (GNOME/adwaita-fonts) | `donux.rs` (`BODY_PX`) | the default interface font is Adwaita Sans 11; the font is OFL-1.1 (Inter-derived) and ~0.9 MB per style, so it is named, not bundled |
+
+Sizes, heights, durations and state colours the docs do not give are `// measure:` constants in `donux.rs`.
