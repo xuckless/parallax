@@ -5,9 +5,10 @@ screen-reader API. widgets-checks.sh sets the target up (builds, starts the comp
 browser) and runs this; the same table runs on GPUI's test platform in `cargo test -p widgets`
 (examples/widgets/src/checks.rs).
 
-Usage: widgets-checks.py [--table <json>] <backend> [check…]   backend: atspi, uia, android, idb, web, ax (a BACKENDS row)
+Usage: widgets-checks.py [--table <json>] [--ci] <backend> [check…]   backend: atspi, uia, android, idb, web, ax (a BACKENDS row)
        --table: another app's table, e.g. plugins/native-ui/example/checks/expected.json (docs/native-ui-checks.md):
        its rows name an `item` and a `route`, and run only where `routes[item][target]` is that route
+       --ci: a CI runner: the checks CI_ROWS names print skip
        widgets-checks.py --test                 run the engine's own rows (STABLE_ROWS) on a fake backend
   check: run only rows whose "widget/input/name" contains it. Each backend reads its setup from the environment
   (the class says which variables). Output: one line per screen and check, `pass`, `FAIL …` or `skip …` (a step the
@@ -177,6 +178,18 @@ PLATFORM_ROWS = {
         # run shows which keyboard it was, and a floating pad has no hide key to tap.
         "time-field/touch/tap AM/PM twice": "iPadOS's software keyboard, when the simulator shows one, takes the "
                                             "next tap outside it, which UIKit keeps from the field",
+    },
+}
+
+# Checks a CI runner's device cannot reach, by API and check name, with why: they print `skip` under `--ci` and run
+# everywhere else (an owner's simulator or device). Each needs the failing run's evidence; delete it once CI reaches it.
+CI_ROWS = {
+    "idb": {
+        # CI's iPad Pro 13-inch (M5), iOS 26.4.1: after the swipe down from the top edge and the sweep along the strip
+        # (`show_menu_bar`, `os_button`), the top 60 points hold only SpringBoard's DockFolderViewService, no menu bar
+        # (runs 47222251838 and 47248386393).
+        "app-menus/os/the iPad menu bar (patch 0131): the app menu's New":
+            "the CI iPad simulator shows no menu bar to idb (only DockFolderViewService along the top)",
     },
 }
 
@@ -1179,9 +1192,11 @@ def unsupported(backend, step):
 
 
 class Run:
-    def __init__(self, backend, table):
+    def __init__(self, backend, table, ci=False):
         self.backend = backend
         self.table = table
+        # A CI runner: CI_ROWS's checks skip.
+        self.ci = ci
         self.trail = []
         # The table's names and roles by id, from every row (a `nodes` row wins): an `expect` row without them is
         # read with them.
@@ -1354,6 +1369,7 @@ class Run:
                 e["id"] for e in row.get("expect", []) if e.get("present", True)]
             why = why or next((gaps[i] for i in ids if i in gaps), None)
             why = why or PLATFORM_ROWS.get(self.backend.api, {}).get(name)
+            why = why or (self.ci and CI_ROWS.get(self.backend.api, {}).get(name))
             if why:
                 print(f"skip [{name}]: {why}", flush=True)
                 continue
@@ -1609,6 +1625,8 @@ def main(argv):
         self_test()
     if argv[1:2] == ["--table"]:
         EXPECTED, argv = os.path.abspath(argv[2]), argv[:1] + argv[3:]
+    ci = argv[1:2] == ["--ci"]
+    argv = argv[:1] + argv[1 + ci:]
     if len(argv) < 2 or argv[1] not in BACKENDS:
         sys.exit(__doc__)
     os.makedirs(OUT, exist_ok=True)
@@ -1616,7 +1634,7 @@ def main(argv):
     # table's `°` as `Â°` and printed the app's `°` as a byte the CI log shows as U+FFFD.
     sys.stdout.reconfigure(encoding="utf-8")
     with open(EXPECTED, encoding="utf-8") as table:
-        checks = Run(BACKENDS[argv[1]](), json.load(table))
+        checks = Run(BACKENDS[argv[1]](), json.load(table), ci)
     try:
         checks.screens(argv[2:])
         checks.checks(argv[2:])

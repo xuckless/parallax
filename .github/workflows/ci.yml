@@ -1288,7 +1288,7 @@ jobs:
       - run: |
           brew install facebook/fb/idb-companion
           python3 -m venv "$RUNNER_TEMP/idb" && "$RUNNER_TEMP/idb/bin/pip" install --quiet fb-idb
-          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --app native-ui --device "$SIMULATOR" ios
+          IDB="$RUNNER_TEMP/idb/bin/idb" scripts/widgets-checks.sh --ci --app native-ui --device "$SIMULATOR" ios
       - if: always()
         run: xcrun simctl shutdown all
       - if: always()
