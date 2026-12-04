@@ -12,7 +12,7 @@ edition.workspace = true
 # (BSD-3-Clause, LICENSE-FLUTTER-ANIMATE) and Flutter's bottom sheet, switch, slider, dropdown menu open-on-tap rules,
 # text editing (undo history, shortcuts), pull to refresh, full swipe, dismissible, snack bar and indicators
 # (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
-license = "Apache-2.0 AND BSD-3-Clause AND MIT"
+license = "Apache-2.0 AND BSD-3-Clause AND ISC AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["gpui", "widgets", "ui", "theme", "accessibility"]
@@ -24,6 +24,7 @@ workspace = true
 [dependencies]
 gpui.workspace = true
 parallax-ext.workspace = true
+parallax-icons.workspace = true
 parallax-motion.workspace = true
 parallax-platform.workspace = true
 thiserror.workspace = true

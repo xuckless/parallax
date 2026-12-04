@@ -56,6 +56,8 @@ pub struct PartTokens {
     pub elastic_toast: crate::toast::elastic::ElasticToastTokens,
     /// The generic tooltip (feedback lane).
     pub elastic_tooltip: crate::tooltip::elastic::ElasticTooltipTokens,
+    /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
+    pub icons: parallax_icons::IconTheme,
 }
 
 /// How a press shows on a part (G1).

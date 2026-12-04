@@ -32,6 +32,7 @@ subjects! {
     banner,
     toast,
     tooltip,
+    icons,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
