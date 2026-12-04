@@ -21,6 +21,7 @@ For app developers, start here:
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
+| [presets-doors11.md](presets-doors11.md) | The Doors11 look (Windows 11): sources, token mapping, acrylic and Mica, the wrapper helpers, what is measured. |
 | [presets.md](presets.md) | `parallax-presets`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |
 | [native-ui.md](native-ui.md) | `parallax-native-ui`, the native OS UI plugin: one call per item (alert, sheets, menus, menu bar, date, share, files, photos, colour), its errors, routes, the one-presentation slot and the widget fallbacks |
 | [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |

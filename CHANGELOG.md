@@ -10,6 +10,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
+- `parallax-presets`: the Doors11 look (Windows 11): `doors11::theme_with`, `on_mica`, `elevation_border`, `text_field_sides`; see [presets-doors11.md](docs/presets-doors11.md).
 
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
