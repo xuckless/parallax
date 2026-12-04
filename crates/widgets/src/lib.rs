@@ -55,6 +55,7 @@ pub mod color_picker;
 pub mod calendar;
 pub mod date_field;
 pub mod date_picker;
+pub mod time_dial;
 pub mod time_field;
 
 // Select and combobox (docs/widgets-select.md).
@@ -208,6 +209,9 @@ pub use theme_text::{TextTokens, TypeStyle};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
     MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, TabBarShape, ToggleMetrics,
+};
+pub use time_dial::{
+    DialMode, TimeDial, TimeDialEvent, TimeDialLabel, TimeDialMotion, TimeDialPart, TimeDialState,
 };
 pub use time_field::{
     DateOrder, FieldPart, HourCycle, Segment, SegmentCell, SegmentLabel, TimeField, TimeFieldEvent,

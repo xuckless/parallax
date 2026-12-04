@@ -1,0 +1,632 @@
+//! Flutter's dial maths as rows (time_picker_test.dart's taps and drags, its increment and decrement cases), the
+//! keys, the dial driven by clicks, a drag, keys and its toggles, its nodes, and the styling contract's rows.
+
+use std::{cell::RefCell, rc::Rc};
+
+use gpui::{
+    AppContext as _, Modifiers, MouseButton, TestAppContext, VisualTestContext,
+    accesskit::{Role as A11yRole, Toggled},
+    point, size,
+};
+use jiff::civil::time;
+
+use super::*;
+use crate::test_support::{init_with_theme, redraw_with_sheet};
+
+/// `_handleTapUp` / `_handlePanUpdate` at `offset` from the centre of Flutter's M3 dial (256 wide).
+fn pick(offset: (f64, f64), round: bool, selected: Time, mode: DialMode, cycle: HourCycle) -> Time {
+    let (theta, radius) = theta_for_pan(offset, 256., round, selected, mode, cycle);
+    time_for_theta(theta, round, radius, selected, mode, cycle)
+}
+
+/// time_picker_test.dart's dial taps and drags (from 7:00, 50 px off the centre), and the 24-hour rings. (name,
+/// offset, tap, selected, mode, cycle, picked)
+#[test]
+fn taps_and_drags_pick_flutters_values() {
+    use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    let seven = time(7, 0, 0, 0);
+    let six = time(6, 0, 0, 0);
+    let rows = [
+        (
+            "tap-select an hour: 12",
+            (0., -50.),
+            true,
+            seven,
+            Hour,
+            H12,
+            time(0, 0, 0, 0),
+        ),
+        (
+            "tap-select an hour: 3",
+            (50., 0.),
+            true,
+            seven,
+            Hour,
+            H12,
+            time(3, 0, 0, 0),
+        ),
+        (
+            "tap-select an hour: 6",
+            (0., 50.),
+            true,
+            seven,
+            Hour,
+            H12,
+            six,
+        ),
+        (
+            "tap-select an hour: 9",
+            (-50., 0.),
+            true,
+            seven,
+            Hour,
+            H12,
+            time(9, 0, 0, 0),
+        ),
+        (
+            "a PM hour keeps its period",
+            (50., 0.),
+            true,
+            time(19, 0, 0, 0),
+            Hour,
+            H12,
+            time(15, 0, 0, 0),
+        ),
+        (
+            "tap-select switches from hour to minute",
+            (-50., 0.),
+            true,
+            six,
+            Minute,
+            H12,
+            time(6, 45, 0, 0),
+        ),
+        (
+            "tap-select rounds down to nearest 5 minute increment",
+            (-50., -5.),
+            true,
+            six,
+            Minute,
+            H12,
+            time(6, 45, 0, 0),
+        ),
+        (
+            "tap-select rounds up to nearest 5 minute increment",
+            (-50., -15.),
+            true,
+            six,
+            Minute,
+            H12,
+            time(6, 50, 0, 0),
+        ),
+        (
+            "drag-select switches from hour to minute",
+            (50., 0.),
+            false,
+            time(9, 0, 0, 0),
+            Minute,
+            H12,
+            time(9, 15, 0, 0),
+        ),
+        (
+            "a drag does not round",
+            (-50., -5.),
+            false,
+            six,
+            Minute,
+            H12,
+            time(6, 46, 0, 0),
+        ),
+        (
+            "24 h outer ring: 00",
+            (0., -100.),
+            true,
+            seven,
+            Hour,
+            H23,
+            time(0, 0, 0, 0),
+        ),
+        (
+            "24 h inner ring: 12",
+            (0., -50.),
+            true,
+            seven,
+            Hour,
+            H23,
+            time(12, 0, 0, 0),
+        ),
+        (
+            "24 h inner ring: 15",
+            (50., 0.),
+            true,
+            seven,
+            Hour,
+            H23,
+            time(15, 0, 0, 0),
+        ),
+        (
+            "24 h outer ring: 3",
+            (100., 0.),
+            true,
+            time(19, 0, 0, 0),
+            Hour,
+            H23,
+            time(3, 0, 0, 0),
+        ),
+    ];
+    for (name, offset, tap, selected, mode, cycle, picked) in rows {
+        assert_eq!(pick(offset, tap, selected, mode, cycle), picked, "{name}");
+    }
+}
+
+/// `_getThetaForTime` and `_getRadiusForTime`. (name, time, mode, cycle, theta, radius)
+#[test]
+fn a_time_has_flutters_angle_and_ring() {
+    use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    let rows = [
+        ("12 at the top", time(0, 0, 0, 0), Hour, H12, PI / 2., 1.),
+        ("3 at the right", time(3, 0, 0, 0), Hour, H12, 0., 1.),
+        (
+            "6 at the bottom",
+            time(6, 0, 0, 0),
+            Hour,
+            H12,
+            3. * PI / 2.,
+            1.,
+        ),
+        ("9 at the left", time(9, 0, 0, 0), Hour, H12, PI, 1.),
+        ("15 as 3", time(15, 0, 0, 0), Hour, H12, 0., 1.),
+        ("15 on the inner ring", time(15, 0, 0, 0), Hour, H23, 0., 0.),
+        (
+            "11 on the outer ring",
+            time(11, 0, 0, 0),
+            Hour,
+            H23,
+            PI / 2. + TWO_PI / 12.,
+            1.,
+        ),
+        (
+            "15 minutes at the right",
+            time(9, 15, 0, 0),
+            Minute,
+            H23,
+            0.,
+            1.,
+        ),
+        (
+            "30 minutes at the bottom",
+            time(21, 30, 0, 0),
+            Minute,
+            H23,
+            3. * PI / 2.,
+            1.,
+        ),
+    ];
+    for (name, at, mode, cycle, theta, radius) in rows {
+        assert!(
+            (theta_for_time(at, mode) - theta).abs() < 1e-9,
+            "{name}: theta"
+        );
+        assert_eq!(radius_for_time(at, mode, cycle), radius, "{name}: radius");
+    }
+}
+
+/// time_picker_test.dart's 'can increment and decrement hours' and '… minutes': the toggles' steps keep the period
+/// and the hour; `_togglePeriod`. (name, time, mode, cycle, by, next)
+#[test]
+fn steps_wrap_as_flutters_toggles_do() {
+    use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    let rows = [
+        (
+            "11 up: 12",
+            time(11, 0, 0, 0),
+            Hour,
+            H12,
+            1,
+            time(0, 0, 0, 0),
+        ),
+        (
+            "12 up: 1, still AM",
+            time(0, 0, 0, 0),
+            Hour,
+            H12,
+            1,
+            time(1, 0, 0, 0),
+        ),
+        (
+            "1 down: 12",
+            time(1, 0, 0, 0),
+            Hour,
+            H12,
+            -1,
+            time(0, 0, 0, 0),
+        ),
+        (
+            "11 PM up: 12 PM",
+            time(23, 0, 0, 0),
+            Hour,
+            H12,
+            1,
+            time(12, 0, 0, 0),
+        ),
+        (
+            "23 up: 00",
+            time(23, 0, 0, 0),
+            Hour,
+            H23,
+            1,
+            time(0, 0, 0, 0),
+        ),
+        (
+            "00 up: 01",
+            time(0, 0, 0, 0),
+            Hour,
+            H23,
+            1,
+            time(1, 0, 0, 0),
+        ),
+        (
+            "01 down: 00",
+            time(1, 0, 0, 0),
+            Hour,
+            H23,
+            -1,
+            time(0, 0, 0, 0),
+        ),
+        (
+            "00 down: 23",
+            time(0, 0, 0, 0),
+            Hour,
+            H23,
+            -1,
+            time(23, 0, 0, 0),
+        ),
+        (
+            "58 up: 59",
+            time(11, 58, 0, 0),
+            Minute,
+            H12,
+            1,
+            time(11, 59, 0, 0),
+        ),
+        (
+            "59 up: 00, same hour",
+            time(11, 59, 0, 0),
+            Minute,
+            H12,
+            1,
+            time(11, 0, 0, 0),
+        ),
+        (
+            "00 down: 59",
+            time(11, 0, 0, 0),
+            Minute,
+            H12,
+            -1,
+            time(11, 59, 0, 0),
+        ),
+    ];
+    for (name, at, mode, cycle, by, next) in rows {
+        assert_eq!(step(at, mode, cycle, by), next, "{name}");
+    }
+    let periods = [
+        ("AM to PM", time(9, 30, 0, 0), time(21, 30, 0, 0)),
+        ("PM to AM", time(12, 5, 0, 0), time(0, 5, 0, 0)),
+    ];
+    for (name, at, next) in periods {
+        assert_eq!(toggle_period(at), next, "{name}");
+    }
+}
+
+/// (name, key, mode, next)
+#[test]
+fn keys_step_page_and_move_on() {
+    use DialMode::{Hour, Minute};
+    let at = time(9, 30, 0, 0);
+    let rows = [
+        ("up: an hour", "up", Hour, Some((time(10, 30, 0, 0), Hour))),
+        (
+            "left: back a minute",
+            "left",
+            Minute,
+            Some((time(9, 29, 0, 0), Minute)),
+        ),
+        (
+            "page up: two hours",
+            "pageup",
+            Hour,
+            Some((time(11, 30, 0, 0), Hour)),
+        ),
+        (
+            "page down: fifteen minutes",
+            "pagedown",
+            Minute,
+            Some((time(9, 15, 0, 0), Minute)),
+        ),
+        (
+            "enter: on to the minutes",
+            "enter",
+            Hour,
+            Some((at, Minute)),
+        ),
+        (
+            "enter on the minutes stays",
+            "enter",
+            Minute,
+            Some((at, Minute)),
+        ),
+        ("another key", "home", Hour, None),
+    ];
+    for (name, key, mode, next) in rows {
+        assert_eq!(key_move(key, at, mode, HourCycle::H12), next, "{name}");
+    }
+}
+
+/// `_animateTo`'s start (the short way round). (name, target, value, start)
+#[test]
+fn the_hand_turns_the_short_way() {
+    let rows = [
+        ("across 0: from just under a turn", 0.1, TWO_PI - 0.1, -0.1),
+        ("across 0 the other way", TWO_PI - 0.1, 0.1, TWO_PI + 0.1),
+        ("no wrap needed", 1., 2., 2.),
+    ];
+    for (name, target, value, start) in rows {
+        let got = animation_start(target, value, value - TWO_PI, value + TWO_PI);
+        assert!((got - start).abs() < 1e-9, "{name}: {got}");
+    }
+    let radius = [
+        ("to the inner ring: jumps", 0., 1., 0.),
+        ("to the outer: jumps", 1., 0., 1.),
+    ];
+    for (name, target, value, start) in radius {
+        assert_eq!(animation_start(target, value, 0., 1.), start, "{name}");
+    }
+}
+
+/// `_DialPainter`'s radii (name, side, radius, radii) and its dot between labels (name, minute, dot).
+#[test]
+fn the_face_paints_as_flutters() {
+    let rows = [
+        ("outer handle", 256., 1., (100., 72., 100.)),
+        ("inner handle", 256., 0., (100., 72., 72.)),
+        (
+            "a small dial keeps the minimum radius",
+            100.,
+            1.,
+            (50., 22., 50.),
+        ),
+    ];
+    for (name, side, radius, expected) in rows {
+        assert_eq!(radii(side, radius), expected, "{name}");
+    }
+    let minute = |m: f64| PI / 2. - m / 60. * TWO_PI;
+    let dots = [
+        ("on a label", 30., false),
+        ("two minutes past", 32., true),
+        ("four past", 34., true),
+    ];
+    for (name, at, dot) in dots {
+        assert_eq!(shows_dot(minute(at), 12), dot, "{name}");
+    }
+}
+
+/// `_amHours`, `_twentyFourHours`, the minute markers. (name, mode, cycle, index, label)
+#[test]
+fn the_rings_hold_flutters_labels() {
+    use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    let rows = [
+        ("12-hour ring starts at 12", Hour, H12, 0, (12, false, "12")),
+        ("12-hour ring ends at 11", Hour, H12, 11, (11, false, "11")),
+        ("24-hour ring starts at 00", Hour, H23, 0, (0, false, "00")),
+        ("1 is one digit", Hour, H23, 1, (1, false, "1")),
+        ("13 on the inner ring", Hour, H23, 13, (13, true, "13")),
+        ("minutes start at 00", Minute, H12, 0, (0, false, "00")),
+        ("then 05", Minute, H12, 1, (5, false, "05")),
+    ];
+    for (name, mode, cycle, ix, (value, inner, text)) in rows {
+        assert_eq!(
+            labels(mode, cycle)[ix],
+            (value, inner, text.to_string()),
+            "{name}"
+        );
+    }
+}
+
+struct Host {
+    state: Entity<TimeDialState>,
+    /// The app's own face width, if any.
+    face: Option<Pixels>,
+}
+
+impl gpui::Render for Host {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let face = self.face;
+        div().w(px(400.)).child(
+            TimeDial::new("time", &self.state)
+                .accessibility_id("m3-time")
+                .when_some(face, |dial, width| {
+                    dial.part(TimeDialPart::Face, move |s| s.size(width))
+                }),
+        )
+    }
+}
+
+type Seen = Rc<RefCell<Vec<TimeDialEvent>>>;
+
+/// A 12-hour dial at 09:30, reporting its events; `face` is the app's own face width.
+fn harness(
+    cx: &mut TestAppContext,
+    face: Option<Pixels>,
+) -> (&mut VisualTestContext, Entity<TimeDialState>, Seen) {
+    cx.update(|cx| {
+        init_with_theme(cx);
+        cx.set_reduce_motion(true);
+    });
+    let seen = Seen::default();
+    let slot: Rc<RefCell<Option<Entity<TimeDialState>>>> = Rc::default();
+    let (_, cx) = cx.add_window_view({
+        let (seen, slot) = (seen.clone(), slot.clone());
+        move |_, cx| {
+            let state =
+                cx.new(|cx| TimeDialState::new(time(9, 30, 0, 0), cx).hour_cycle(HourCycle::H12));
+            cx.subscribe(&state, move |_, _, event: &TimeDialEvent, _| {
+                seen.borrow_mut().push(*event);
+            })
+            .detach();
+            slot.replace(Some(state.clone()));
+            Host { state, face }
+        }
+    });
+    cx.simulate_resize(size(px(400.), px(600.)));
+    cx.simulate_a11y_activation();
+    draw(cx);
+    draw(cx);
+    let state = slot.borrow().clone().expect("the state");
+    (cx, state, seen)
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_click(at, Modifiers::default());
+    draw(cx);
+}
+
+/// A tap picks the hour and moves on to the minutes; a tap rounds the minute, a drag does not; keys step; the toggles
+/// switch modes and AM/PM flips the period.
+#[gpui::test]
+fn taps_drags_keys_and_toggles_pick_the_time(cx: &mut TestAppContext) {
+    let (cx, state, seen) = harness(cx, None);
+    let face = cx.debug_bounds("time-dial-face").expect("the face");
+    assert_eq!(face.size.width, px(DIAL_SIZE), "M3's 256 dial");
+    let c = face.center();
+    let read = |cx: &mut VisualTestContext| state.read_with(cx, |s, _| (s.time(), s.mode()));
+
+    click(cx, point(c.x + px(50.), c.y));
+    assert_eq!(
+        read(cx),
+        (time(3, 30, 0, 0), DialMode::Minute),
+        "tap 3, then minutes"
+    );
+    click(cx, point(c.x - px(50.), c.y - px(5.)));
+    assert_eq!(
+        read(cx),
+        (time(3, 45, 0, 0), DialMode::Minute),
+        "tap 46: rounds to 45"
+    );
+
+    let from = point(c.x + px(50.), c.y);
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    let to = point(c.x - px(50.), c.y - px(5.));
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    draw(cx);
+    assert_eq!(
+        read(cx),
+        (time(3, 46, 0, 0), DialMode::Minute),
+        "a drag to 46 stays"
+    );
+
+    crate::button::tests::press(cx, "up");
+    assert_eq!(read(cx), (time(3, 47, 0, 0), DialMode::Minute), "up");
+
+    let hour = cx
+        .debug_bounds("time-dial-hour")
+        .expect("hour toggle")
+        .center();
+    click(cx, hour);
+    assert_eq!(read(cx), (time(3, 47, 0, 0), DialMode::Hour), "hour toggle");
+    let pm = cx.debug_bounds("time-dial-pm").expect("pm").center();
+    click(cx, pm);
+    assert_eq!(read(cx), (time(15, 47, 0, 0), DialMode::Hour), "PM");
+
+    let changes: Vec<_> = seen
+        .borrow()
+        .iter()
+        .filter_map(|event| match event {
+            TimeDialEvent::Changed(at) => Some((at.hour(), at.minute())),
+            TimeDialEvent::ModeChanged(_) => None,
+        })
+        .collect();
+    assert_eq!(
+        changes,
+        [(3, 30), (3, 45), (3, 46), (3, 47), (15, 47)],
+        "a change each pick"
+    );
+}
+
+/// The picker's group named by the time; the toggles are buttons named by their mode, pressed in it and valued by
+/// what they show; AM and PM are toggle buttons; the face is a slider in the current mode.
+#[gpui::test]
+fn its_nodes_follow_flutters_semantics(cx: &mut TestAppContext) {
+    let (cx, _, _) = harness(cx, None);
+    let update = cx.a11y_tree_updates().pop().expect("a tree update");
+    let find = |role, label: &str| {
+        update
+            .nodes
+            .iter()
+            .map(|(_, node)| node)
+            .find(|node| node.role() == role && node.label() == Some(label))
+            .cloned()
+    };
+    assert!(find(A11yRole::Group, "9:30 AM").is_some(), "the time");
+    let rows = [
+        (
+            "hour toggle",
+            A11yRole::Button,
+            "Select hours",
+            Some("9"),
+            Some(Toggled::True),
+        ),
+        (
+            "minute toggle",
+            A11yRole::Button,
+            "Select minutes",
+            Some("30"),
+            Some(Toggled::False),
+        ),
+        ("AM", A11yRole::Button, "AM", None, Some(Toggled::True)),
+        ("PM", A11yRole::Button, "PM", None, Some(Toggled::False)),
+        (
+            "the face",
+            A11yRole::Slider,
+            "Select hours",
+            Some("9"),
+            None,
+        ),
+    ];
+    for (name, role, label, value, toggled) in rows {
+        let node = find(role, label).map(|node| (node.value().map(String::from), node.toggled()));
+        assert_eq!(node, Some((value.map(String::from), toggled)), "{name}");
+    }
+    let face = find(A11yRole::Slider, "Select hours").expect("the face");
+    assert_eq!(face.numeric_value(), Some(9.), "the dial's hour");
+    assert_eq!(face.max_numeric_value(), Some(12.), "a 12-hour dial");
+}
+
+/// The styling contract: (b) a part, (e) a theme sheet row with the app's row beating it. (name, app row, face width)
+#[gpui::test]
+fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
+    let rows = [
+        ("the sheet's row", None, px(200.)),
+        ("the app's row beats it", Some(px(220.)), px(220.)),
+    ];
+    for (name, own, width) in rows {
+        let (cx, _, _) = harness(cx, own);
+        redraw_with_sheet(cx, |s| crate::ThemeStyles {
+            time_dial: s.time_dial.part(TimeDialPart::Face, |s| s.size(px(200.))),
+            ..s
+        });
+        assert_eq!(
+            cx.debug_bounds("time-dial-face").map(|b| b.size.width),
+            Some(width),
+            "{name}"
+        );
+    }
+}

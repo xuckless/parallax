@@ -9,7 +9,8 @@
     {"name": "dialog", "page": "dialog", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-dialog"], ["shot", "dialog"]]},
     {"name": "menu", "page": "menu", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-menu"], ["shot", "menu"]]},
     {"name": "sheet", "page": "sheet", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-sheet"], ["shot", "sheet"]]},
-    {"name": "date", "page": "date", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-date"], ["shot", "date"]]}
+    {"name": "date", "page": "date", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-date"], ["shot", "date"]]},
+    {"name": "time", "page": "time", "refs": ["compose"], "screen": "tab-catalogue", "steps": [["tap", "cat-time"], ["shot", "time"]]}
   ],
   "crops": [
     {"id": "gallery-button-primary", "widget": "button", "variant": "primary", "state": "rest"},
@@ -67,6 +68,7 @@
     {"id": "m3-menu-item-0", "widget": "menu-item", "state": "rest", "shot": "menu"},
     {"id": "m3-menu-item-1", "widget": "menu-item", "state": "rest", "shot": "menu"},
     {"id": "m3-sheet", "widget": "sheet", "state": "open", "shot": "sheet"},
-    {"id": "m3-date", "widget": "calendar", "state": "rest", "shot": "date"}
+    {"id": "m3-date", "widget": "calendar", "state": "rest", "shot": "date"},
+    {"id": "m3-time", "widget": "time-dial", "state": "rest", "shot": "time"}
   ]
 }

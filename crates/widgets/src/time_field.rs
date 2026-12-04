@@ -192,7 +192,7 @@ impl Segment {
     }
 
     /// PageUp / PageDown steps (React Aria's `PAGE_STEP`; AM/PM steps by one).
-    fn page_step(self) -> i32 {
+    pub(crate) fn page_step(self) -> i32 {
         match self {
             Self::Year => 5,
             Self::Month | Self::Hour => 2,

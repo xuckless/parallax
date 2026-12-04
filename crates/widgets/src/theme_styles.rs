@@ -141,6 +141,8 @@ pub struct ThemeStyles {
     pub tabs: StyleSheet<TabsPart>,
     /// [`TextField`](crate::text_field::TextField).
     pub text_field: StyleSheet<TextFieldPart>,
+    /// [`TimeDial`](crate::TimeDial).
+    pub time_dial: StyleSheet<crate::TimeDialPart>,
     /// [`TimeField`](crate::TimeField).
     pub time_field: StyleSheet<FieldPart>,
     /// [`Toast`](crate::Toast).

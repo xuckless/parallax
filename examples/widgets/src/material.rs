@@ -9,10 +9,12 @@ use parallax::gpui::{
 };
 use parallax::widgets::{
     ActiveTheme, AppBar, Badge, BadgeContent, BottomAppBar, Button, ButtonVariant, Calendar,
-    CalendarState, Card, ControlSize, Dialog, DropdownMenu, List, ListRow, ListSection,
+    CalendarState, Card, ControlSize, Dialog, DropdownMenu, HourCycle, List, ListRow, ListSection,
     MenuBuilder, MenuItem, Modals, Placement, SegmentItem, SegmentedControl, Slider, SliderState,
-    SliderValue, Spinner, SpinnerLook, TabBar, TabBarItem, TabItem, Tabs, Toast, ToastIcon,
-    ToastTimeout, Toasts, jiff::civil::date, text_field,
+    SliderValue, Spinner, SpinnerLook, TabBar, TabBarItem, TabItem, Tabs, TimeDial, TimeDialState,
+    Toast, ToastIcon, ToastTimeout, Toasts,
+    jiff::civil::{date, time},
+    text_field,
 };
 
 use crate::{Demo, node, screens::column};
@@ -25,7 +27,7 @@ struct Page {
 }
 
 /// The pages, in the reference app's order. To add one: a row, and its page in Catalogue.kt and gallery.json.
-const PAGES: [Page; 9] = [
+const PAGES: [Page; 10] = [
     Page {
         name: "actions",
         draw: actions,
@@ -71,14 +73,20 @@ const PAGES: [Page; 9] = [
         draw: date_page,
         open: None,
     },
+    Page {
+        name: "time",
+        draw: time_page,
+        open: None,
+    },
 ];
 
-/// The Material catalogue's state: the page shown, and the fields, sliders and calendar its pages draw.
+/// The Material catalogue's state: the page shown, and the fields, sliders, calendar and time dial its pages draw.
 pub struct Material {
     page: usize,
     fields: [Entity<text_field::TextField>; 4],
     sliders: [Entity<SliderState>; 3],
     calendar: Entity<CalendarState>,
+    time: Entity<TimeDialState>,
 }
 
 /// The outlined text fields: (id, value, error, disabled), as the reference app's.
@@ -122,11 +130,14 @@ impl Material {
             calendar.apply_date(date(2026, 12, 4).into());
             calendar
         });
+        let time =
+            cx.new(|cx| TimeDialState::new(time(9, 30, 0, 0), cx).hour_cycle(HourCycle::H12));
         Self {
             page: 0,
             fields,
             sliders,
             calendar,
+            time,
         }
     }
 }
@@ -542,6 +553,13 @@ fn menu(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
 fn date_page(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
     Calendar::new("m3-date", &c.calendar)
         .accessibility_id("m3-date")
+        .into_any_element()
+}
+
+/// The time picker's dial, at 09:30 on a 12-hour clock.
+fn time_page(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    TimeDial::new("m3-time", &c.time)
+        .accessibility_id("m3-time")
         .into_any_element()
 }
 
