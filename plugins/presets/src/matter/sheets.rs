@@ -36,12 +36,12 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     s.checkbox = s
         .checkbox
         .part(TogglePart::Indicator, |s| s.rounded(px(2.)));
-    // SliderTokens: handle 4 x 44, track 16 high, stop indicator 4.
+    // SliderTokens: the handle's 4 x 44 is `parts.track.thumb_width` and `slider_thumb`; it narrows to 2 pressed.
     s.slider = s
         .slider
         .part(SliderPart::Track, |s| s.rounded_full())
         .part(SliderPart::Range, |s| s.rounded_full())
-        .part(SliderPart::Thumb, |s| s.w(px(4.)).h(px(44.)).rounded_full())
+        .part(SliderPart::Thumb, |s| s.rounded_full())
         .part_state(SliderPart::Thumb, State::Pressed, |s| s.w(px(2.)));
     s.progress = s
         .progress

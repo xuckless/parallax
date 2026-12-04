@@ -165,7 +165,10 @@ fn every_widget_has_a_sheet_row() {
 fn the_look_sets_its_parts_and_sizes() {
     let [(_, t), _] = themes(Contrast::Standard);
     assert_eq!(t.parts.ink.kind, InkKind::Ripple);
-    assert_eq!(t.parts.switch_thumb.pressed, Some(px(28.)));
+    assert_eq!(
+        t.parts.switch_thumb.pressed,
+        Some(parallax::gpui::size(px(28.), px(28.)))
+    );
     assert_eq!(t.parts.menu_open.origin, MenuOrigin::Anchor);
     assert_eq!(t.parts.field.label, LabelPlacement::Floating);
     assert_eq!(t.size.control(ControlSize::Medium).height, px(40.));

@@ -334,12 +334,12 @@ fn set_radii(theme: &mut Theme) {
 /// The parts the look adds to the widgets (parity rows G5–G9, G21, G23–G28).
 fn set_parts(theme: &mut Theme) {
     let p = &mut theme.parts;
-    // G5: ToggleSwitch's template: knob 12, 14 pointer-over, 17 x 14 pressed (a stretch: only the 14 height fits a
-    // diameter; measure: the 17 width).
-    p.switch_thumb.off = Some(px(12.));
-    p.switch_thumb.on = Some(px(12.));
-    p.switch_thumb.pressed = Some(px(14.));
-    p.switch_thumb.hover = Some(px(14.));
+    // G5: ToggleSwitch's template: knob 12, 14 pointer-over, 17 x 14 pressed (a stretch; measure: the 17 width).
+    let knob = |width, height| Some(parallax::gpui::size(px(width), px(height)));
+    p.switch_thumb.off = knob(12., 12.);
+    p.switch_thumb.on = knob(12., 12.);
+    p.switch_thumb.pressed = knob(17., 14.);
+    p.switch_thumb.hover = knob(14., 14.);
     // G7 and G25: a 1 px progress track under a 3 px indicator; the slider thumb carries a 12 px accent dot.
     p.track.indicator_thickness = Some(px(3.));
     p.track.inner_thumb = Some(px(12.));

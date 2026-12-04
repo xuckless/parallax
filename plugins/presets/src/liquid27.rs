@@ -274,10 +274,10 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     // measure: the start scale (0.2 is the owner's overlays study's menu).
     theme.parts.menu_open.start_scale = 0.2;
     // Framework7's knob: 38 wide, 24 high, 1.4 times as large pressed (`toggle-ios.less`).
-    // needs: the token is one size; this is the knob's width, its height follows the track.
-    theme.parts.switch_thumb.off = Some(px(38.));
-    theme.parts.switch_thumb.on = Some(px(38.));
-    theme.parts.switch_thumb.pressed = Some(px(53.2));
+    let knob = |width| Some(parallax::gpui::size(px(width), px(24.)));
+    theme.parts.switch_thumb.off = knob(38.);
+    theme.parts.switch_thumb.on = knob(38.);
+    theme.parts.switch_thumb.pressed = knob(53.2);
     theme.motion = motion(theme.motion);
     theme.styles = styles(appearance, &p);
     theme

@@ -31,8 +31,8 @@ vertical item indicator 56 x 32, segmented 40, slider handle padding 6, dialog 2
 
 ## Needs from widgets
 
-A separate progress-bar gap token (`LinearProgressIndicatorTokens.TrackActiveSpace` is 4, the slider's 6); a non-square slider thumb size in `ToggleMetrics` (a sheet row sets 4 x 44 now); a
-"Large"-size button label role; wavy progress (LATER).
+A "Large"-size button label role; wavy progress (LATER). The progress gap (4, `parts.track.progress_gap`) and the
+4 x 44 handle (`parts.track.thumb_width`) are widget tokens now.
 
 ## Tests
 

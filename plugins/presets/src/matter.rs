@@ -158,14 +158,18 @@ fn parts(t: &mut Theme) {
     p.ink.state_layer.press = 0.10;
     // measure: the pressed corner radius per button size (Expressive: round -> square).
     p.press_morph.radius = Some(px(12.));
-    p.switch_thumb.off = Some(px(16.));
-    p.switch_thumb.on = Some(px(24.));
-    p.switch_thumb.pressed = Some(px(28.));
+    // SwitchTokens: a round thumb 16 off, 24 on, 28 pressed.
+    let round = |d| Some(parallax::gpui::size(px(d), px(d)));
+    p.switch_thumb.off = round(16.);
+    p.switch_thumb.on = round(24.);
+    p.switch_thumb.pressed = round(28.);
     p.switch_thumb.icon = true;
     p.check.draw_in = true;
-    // SliderTokens: stop indicator 4, handle padding Space75 = 6. LinearProgressIndicatorTokens TrackActiveSpace is
-    // Space50 = 4, and `track.gap` is one value: the widgets need a progress gap of its own.
+    // SliderTokens: stop indicator 4, handle padding Space75 = 6, handle 4 wide (44 high: `slider_thumb`).
+    // LinearProgressIndicatorTokens TrackActiveSpace is Space50 = 4.
     p.track.gap = px(6.);
+    p.track.progress_gap = px(4.);
+    p.track.thumb_width = Some(px(4.));
     p.track.stop_size = px(4.);
     p.track.value_label = true;
     p.field.label = LabelPlacement::Floating;
