@@ -1,28 +1,22 @@
-//! 3D in a Parallax app (docs/plugin-3d.md): a [`Viewport3d`] shows what a [`Renderer`] draws with wgpu, into a
-//! surface of its own that GPUI shows through a native-view hole (`NativeView`). The 3D never costs a GPUI frame
-//! beyond the one that asks for it, and any wgpu renderer plugs in: the built-in [`LitCube`], the app's own, or an
-//! engine (Bevy) the app drives with the device it is given.
+//! 3D in a Parallax app: a [`Viewport3d`] shows what a [`Renderer`] draws with wgpu, into a surface of its own that
+//! GPUI shows through a native-view hole (`NativeView`). The 3D never costs a GPUI frame beyond the one that asks for
+//! it, and any wgpu renderer plugs in: the built-in [`LitCube`], the app's own, or an engine (Bevy) the app drives
+//! with the device it is given.
 //!
-//! | Target | The view the 3D draws into ([`host`]) |
-//! |---|---|
-//! | Wayland | a `wl_surface` on GPUI's connection, a subsurface of the window |
-//! | Windows | a DirectComposition visual on GPUI's device, holding wgpu's DX12 swap chain |
-//! | macOS, iOS | an `NSView` / `UIView` with wgpu's `CAMetalLayer` |
-//! | Android | a `SurfaceView` (API 28+) |
-//! | Web | a `<canvas>` under GPUI's canvas (WebGPU, else WebGL2) |
-//! | X11 | none: native views need a compositor GPUI can place a surface in ([`Error::View`]) |
-//!
-//! Limits (Option 2 of the 3D plan): nothing GPUI draws shows over the 3D but opaque elements painted after it (no
-//! glass, no clip but the view's own rectangle, no translucent UI over it), and one surface per viewport.
+//! The targets, what the 3D draws into on each (X11 has none), and the limits (nothing GPUI draws shows over the 3D
+//! but opaque elements; one surface per viewport): docs/plugin-3d.md in the Parallax repository.
 
 mod cube;
 mod frame;
 mod gpu;
 mod host;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use parallax::gpui::{
-    App, AppContext, Bounds, Context, Entity, IntoElement, NativeView, ParentElement, Pixels,
-    Render, Styled, Task, Window, canvas, div,
+    App, AppContext, Bounds, Context, Entity, Hsla, IntoElement, NativeView, ParentElement, Pixels,
+    Render, SharedString, Styled, Task, Window, canvas, div,
 };
 
 pub use cube::LitCube;
@@ -31,8 +25,8 @@ pub use frame::{FrameTime, SurfaceSize};
 pub use wgpu;
 
 use frame::FrameClock;
-use gpu::{Drawn, Gpu};
-use host::Host;
+use gpu::{Drawn, Gpu, OCCLUDED_RETRY, Slot};
+use host::{Event, Host, Link};
 
 /// A 3D renderer, called on GPUI's main thread in step with GPUI's frames. Keep `device` and `queue` from
 /// [`init`](Self::init) (both are cheap handles) to make resources and submit work.
@@ -57,39 +51,64 @@ pub enum Next {
 
 /// What can go wrong; [`Viewport3d::status`] holds it, and it is logged.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     #[error("no native view on this target: {0}")]
     View(String),
-    #[error("cannot make a wgpu surface on the view: {0}")]
+    #[error("cannot draw to the view: {0}")]
     Surface(String),
+    #[error("cannot make a wgpu surface on the view: {0}")]
+    CreateSurface(#[from] wgpu::CreateSurfaceError),
+    #[error("wgpu refused the surface's configuration: {0}")]
+    Configure(#[source] wgpu::Error),
     #[error("no GPU adapter can draw to the view: {0}")]
     Adapter(#[from] wgpu::RequestAdapterError),
     #[error("cannot open the GPU device: {0}")]
     Device(#[from] wgpu::RequestDeviceError),
+    /// The device was lost (a driver reset, a GPU removed): make a new viewport to draw again.
+    #[error("the GPU device was lost: {0}")]
+    DeviceLost(String),
 }
 
 /// Where a viewport is.
+#[derive(Debug)]
 pub enum Status<'a> {
     /// Finding an adapter and opening the device.
     Starting,
     /// Drawing with this adapter.
     Running(&'a wgpu::AdapterInfo),
+    /// Showing nothing, for good: make a new viewport to try again.
     Failed(&'a Error),
 }
 
 /// A view showing a [`Renderer`]'s 3D. Make it with [`Viewport3d::new`] and add the entity as a child; it fills its
-/// parent, so size it with a wrapping div.
+/// parent, so size it with a wrapping div, and give that div any input handlers.
 pub struct Viewport3d {
-    // Fields drop in order: the wgpu surface (in `stage`) before the native view, and the view before the platform
-    // surface it shows (in `shown`).
-    stage: Stage,
-    shown: Option<Shown>,
+    view: View,
     renderer: Box<dyn Renderer>,
     clock: FrameClock,
     frames: u64,
+    /// What the app set on the view, applied again to a view made again (Windows, a new composition device).
+    look: Look,
+    paint: Paint,
+    /// Where hosts and the device send [`Event`]s; `_listen` reads them.
+    events: async_channel::Sender<Event>,
+    _listen: Task<()>,
 }
 
-/// The view GPUI shows, and the platform surface behind it. The view drops first.
+enum View {
+    /// No native view: the target has none, or attaching failed.
+    NoView(Error),
+    // Fields drop in order: the device, the wgpu surface, then the native view and the platform view behind it.
+    Attached {
+        stage: Stage,
+        /// Shared with the host: Android empties it from `surfaceDestroyed` (gpu::Slot).
+        slot: Rc<RefCell<Slot>>,
+        shown: Shown,
+    },
+}
+
+/// The view GPUI shows, and the platform view behind it. The view drops first.
 struct Shown {
     view: NativeView,
     host: Host,
@@ -104,33 +123,65 @@ enum Stage {
     Failed(Error),
 }
 
+#[derive(Default)]
+struct Look {
+    background: Option<Hsla>,
+    label: Option<SharedString>,
+}
+
+/// Whether this frame drew already: a viewport painted twice in one frame draws once, where its view shows (GPUI
+/// shows a native view where it was painted first).
+#[derive(Copy, Clone)]
+enum Paint {
+    Open,
+    Drawn,
+}
+
 impl Viewport3d {
     /// A viewport drawing with `renderer`. On a target without native views it shows nothing and its status is
     /// [`Status::Failed`].
     pub fn new(renderer: impl Renderer, window: &mut Window, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
-            let (shown, stage) = match Host::attach(window, cx) {
-                Ok((view, host)) => (Some(Shown { view, host }), Self::start(window, cx)),
-                Err(error) => {
-                    log::error!("3d: {error}");
-                    (None, Stage::Failed(error))
+            let (events, heard) = async_channel::unbounded();
+            let listen = cx.spawn_in(window, async move |this, cx| {
+                while let Ok(event) = heard.recv().await {
+                    let handled = this.update_in(cx, |this: &mut Self, window, cx| {
+                        this.hear(event, window, cx)
+                    });
+                    if handled.is_err() {
+                        return;
+                    }
                 }
-            };
+            });
+            let look = Look::default();
             Self {
-                stage,
-                shown,
+                view: Self::attach(&events, &look, window, cx),
                 renderer: Box::new(renderer),
                 clock: FrameClock::START,
                 frames: 0,
+                look,
+                paint: Paint::Open,
+                events,
+                _listen: listen,
             }
         })
     }
 
     pub fn status(&self) -> Status<'_> {
-        match &self.stage {
-            Stage::Starting { .. } => Status::Starting,
-            Stage::Running(gpu) => Status::Running(gpu.adapter_info()),
-            Stage::Failed(error) => Status::Failed(error),
+        match &self.view {
+            View::NoView(error)
+            | View::Attached {
+                stage: Stage::Failed(error),
+                ..
+            } => Status::Failed(error),
+            View::Attached {
+                stage: Stage::Starting { .. },
+                ..
+            } => Status::Starting,
+            View::Attached {
+                stage: Stage::Running(gpu),
+                ..
+            } => Status::Running(gpu.adapter_info()),
         }
     }
 
@@ -139,40 +190,112 @@ impl Viewport3d {
         self.frames
     }
 
-    /// The native view, for its accessibility label, background colour and input
-    /// (`view.clone().into_element().on_mouse_move(…)`, docs/native-view.md).
-    pub fn view(&self) -> Option<&NativeView> {
-        self.shown.as_ref().map(|shown| &shown.view)
+    /// The colour shown where the view has not caught up with its element (a frame or two while it moves or resizes):
+    /// best close to the 3D's own background. `NativeView::set_background`.
+    pub fn set_background(&mut self, color: impl Into<Hsla>, cx: &mut App) {
+        let color = color.into();
+        self.look.background = Some(color);
+        if let View::Attached { shown, .. } = &self.view {
+            shown.view.set_background(color, cx);
+        }
     }
 
-    fn start(window: &mut Window, cx: &mut Context<Self>) -> Stage {
+    /// What assistive technology calls the view. `NativeView::set_accessibility_label`.
+    pub fn set_accessibility_label(&mut self, label: impl Into<SharedString>) {
+        let label = label.into();
+        if let View::Attached { shown, .. } = &self.view {
+            shown.view.set_accessibility_label(label.clone());
+        }
+        self.look.label = Some(label);
+    }
+
+    /// The platform view attached as a `NativeView` with `look`, and its device on the way.
+    fn attach(
+        events: &async_channel::Sender<Event>,
+        look: &Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> View {
+        let slot = Rc::new(RefCell::new(Slot::Empty));
+        let link = Link {
+            slot: Rc::downgrade(&slot),
+            events: events.clone(),
+        };
+        match Host::attach(window, cx, link) {
+            Ok((view, host)) => {
+                if let Some(color) = look.background {
+                    view.set_background(color, cx);
+                }
+                if let Some(label) = &look.label {
+                    view.set_accessibility_label(label.clone());
+                }
+                View::Attached {
+                    stage: Self::start(events.clone(), window, cx),
+                    slot,
+                    shown: Shown { view, host },
+                }
+            }
+            Err(error) => {
+                log::error!("3d: {error}");
+                View::NoView(error)
+            }
+        }
+    }
+
+    /// Opens the device on the first of the host's backends that gives one, with the platform's surface when it has
+    /// one now (WebGL only makes adapters for a canvas; Android's comes once its view is laid out, as
+    /// [`Event::Surface`]).
+    fn start(
+        events: async_channel::Sender<Event>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stage {
         let task = cx.spawn_in(window, async move |this, cx| {
-            let instance = gpu::instance(host::BACKENDS).await;
-            // The surface first, where the platform has one now (WebGL only makes adapters for a canvas); Android's
-            // comes once its view is laid out, and the frames make it then (Gpu::draw).
-            let surface = this.update(cx, |this: &mut Self, _| {
-                this.shown.as_mut().and_then(|shown| {
-                    shown
+            let mut failed = Error::Surface("no wgpu backend presents on this target".into());
+            let mut started = None;
+            for backends in host::backends() {
+                let instance = gpu::instance(backends).await;
+                let made = this.update(cx, |this: &mut Self, _| match &mut this.view {
+                    View::Attached { shown, .. } => shown
                         .host
-                        .poll()
+                        .ready()
                         .then(|| shown.host.create_surface(&instance))
-                })
-            });
-            let started = match surface {
-                Ok(Some(Err(error))) => Err(error),
-                Ok(surface) => Gpu::open(instance, surface.and_then(Result::ok)).await,
-                // The viewport is gone.
-                Err(_) => return,
-            };
-            this.update(cx, |this, cx| {
-                this.stage = match started {
+                        .transpose(),
+                    View::NoView(_) => Ok(None),
+                });
+                let drawable = match made {
+                    Ok(Ok(drawable)) => drawable,
+                    Ok(Err(error)) => {
+                        failed = error;
+                        continue;
+                    }
+                    // The viewport is gone.
+                    Err(_) => return,
+                };
+                let surface = drawable.as_ref().map(|drawable| &drawable.surface);
+                match Gpu::open(instance, surface, events.clone()).await {
                     Ok(gpu) => {
+                        started = Some((gpu, drawable));
+                        break;
+                    }
+                    Err(error) => failed = error,
+                }
+            }
+            this.update(cx, |this, cx| {
+                let View::Attached { stage, slot, .. } = &mut this.view else {
+                    return;
+                };
+                *stage = match started {
+                    Some((gpu, drawable)) => {
                         log::info!("3d: drawing with {:?}", gpu.adapter_info());
+                        if let Some(drawable) = drawable {
+                            *slot.borrow_mut() = Slot::Made(drawable);
+                        }
                         Stage::Running(Box::new(gpu))
                     }
-                    Err(error) => {
-                        log::error!("3d: {error}");
-                        Stage::Failed(error)
+                    None => {
+                        log::error!("3d: {failed}");
+                        Stage::Failed(failed)
                     }
                 };
                 cx.notify();
@@ -182,9 +305,32 @@ impl Viewport3d {
         Stage::Starting { _task: task }
     }
 
+    /// event → what the viewport does.
+    fn hear(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            Event::Surface => {}
+            Event::Composition => {
+                log::info!("3d: the window's composition device changed: attaching again");
+                self.view = Self::attach(&self.events, &self.look, window, cx);
+            }
+            Event::DeviceLost(message) => {
+                let error = Error::DeviceLost(message);
+                log::error!("3d: {error}");
+                if let View::Attached { stage, .. } = &mut self.view {
+                    *stage = Stage::Failed(error);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     /// One GPUI frame paints the viewport at `bounds`: draw the 3D into the view's surface, in step.
-    fn frame(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
-        let (Stage::Running(gpu), Some(shown)) = (&mut self.stage, &mut self.shown) else {
+    fn frame(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let (Paint::Open, View::Attached { stage, slot, shown }) = (self.paint, &mut self.view)
+        else {
+            return;
+        };
+        let Stage::Running(gpu) = stage else {
             return;
         };
         // Clipped away entirely, the view is hidden; a frame presented now would show it again on Wayland.
@@ -192,20 +338,43 @@ impl Viewport3d {
             return;
         }
         // No area, nothing to draw: GPUI paints the viewport again when it has one.
-        let Some(size) = frame::surface_size(bounds.size, window.scale_factor(), gpu.max_size())
-        else {
+        let Some(size) = frame::surface_size(bounds, window.scale_factor(), gpu.max_size()) else {
             return;
         };
-        // drawn → the next frame. Waiting (no surface yet, or a skipped frame) polls again next frame.
-        match gpu.draw(&mut shown.host, size, &mut *self.renderer, &mut self.clock) {
-            Drawn::Presented(next) => {
+        self.paint = Paint::Drawn;
+        let this = cx.entity().downgrade();
+        window.on_next_frame(move |_, cx| {
+            this.update(cx, |this, _| this.paint = Paint::Open).ok();
+        });
+        let drawn = gpu.draw(
+            &mut slot.borrow_mut(),
+            &mut shown.host,
+            size,
+            &mut *self.renderer,
+            &mut self.clock,
+        );
+        // drawn → what brings the next frame. Waiting: an Event::Surface (or a paint for GPUI's own reasons).
+        match drawn {
+            Drawn::Presented(Next::Frame) => {
                 self.frames += 1;
-                match next {
-                    Next::Frame => window.request_animation_frame(),
-                    Next::Idle => self.clock = self.clock.stop(),
-                }
+                window.request_animation_frame();
             }
-            Drawn::Waiting => window.request_animation_frame(),
+            Drawn::Presented(Next::Idle) => {
+                self.frames += 1;
+                self.clock = self.clock.stop();
+            }
+            Drawn::Waiting => {}
+            Drawn::Again => window.request_animation_frame(),
+            Drawn::Later => cx
+                .spawn(async move |this, cx| {
+                    cx.background_executor().timer(OCCLUDED_RETRY).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach(),
+            Drawn::Failed(error) => {
+                log::error!("3d: {error}");
+                *stage = Stage::Failed(error);
+            }
         }
     }
 }
@@ -215,14 +384,16 @@ impl Render for Viewport3d {
         let this = cx.entity();
         let paint = canvas(
             |_, _, _| {},
-            move |bounds, (), window, cx| this.update(cx, |this, _| this.frame(bounds, window)),
+            move |bounds, (), window, cx| {
+                this.update(cx, |this, cx| this.frame(bounds, window, cx))
+            },
         )
         .absolute()
         .size_full();
-        div()
-            .relative()
-            .size_full()
-            .children(self.shown.as_ref().map(|shown| shown.view.clone()))
-            .child(paint)
+        let shown = match &self.view {
+            View::Attached { shown, .. } => Some(shown.view.clone()),
+            View::NoView(_) => None,
+        };
+        div().relative().size_full().children(shown).child(paint)
     }
 }

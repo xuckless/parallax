@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use parallax::gpui::{Pixels, Size};
+use parallax::gpui::{Bounds, Pixels};
 use web_time::Instant;
 
 /// A surface size in device pixels, both sides at least 1.
@@ -13,13 +13,15 @@ pub struct SurfaceSize {
     pub height: u32,
 }
 
-/// The surface an element of `size` logical pixels needs at `scale` device pixels per logical pixel, so the 3D is as
-/// sharp as GPUI's own drawing. Rounded as GPUI rounds element bounds to device pixels. A side past `max` (the
-/// device's largest texture) shrinks both sides by one factor, so the aspect ratio holds and the compositor scales it
-/// up. `None` when a side rounds to nothing: there is nothing to draw.
-pub fn surface_size(size: Size<Pixels>, scale: f32, max: u32) -> Option<SurfaceSize> {
-    let width = (f32::from(size.width) * scale).round();
-    let height = (f32::from(size.height) * scale).round();
+/// The surface an element at `bounds` (logical pixels) needs at `scale` device pixels per logical pixel, so the 3D is
+/// as sharp as GPUI's own drawing. Each side runs between its corners snapped to device pixels, as GPUI snaps the
+/// hole, so the surface is the hole's size. A side past `max` (the device's largest texture) shrinks both sides by
+/// one factor, so the aspect ratio holds and the compositor scales it up. `None` when a side snaps to nothing: there
+/// is nothing to draw.
+pub fn surface_size(bounds: Bounds<Pixels>, scale: f32, max: u32) -> Option<SurfaceSize> {
+    let snap = |at: Pixels| (f32::from(at) * scale).round();
+    let width = snap(bounds.right()) - snap(bounds.left());
+    let height = snap(bounds.bottom()) - snap(bounds.top());
     if width < 1. || height < 1. || max == 0 {
         return None;
     }
@@ -84,65 +86,79 @@ impl FrameClock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use parallax::gpui::{px, size};
+    use parallax::gpui::{bounds, point, px, size};
 
-    /// (name, logical size, scale, device max, expected device size)
-    type SizeRow = (&'static str, [f32; 2], f32, u32, Option<[u32; 2]>);
+    /// (name, logical bounds [x, y, width, height], scale, device max, expected device size)
+    type SizeRow = (&'static str, [f32; 4], f32, u32, Option<[u32; 2]>);
 
     #[test]
     fn surface_size_follows_the_element_and_scale() {
         let rows: &[SizeRow] = &[
-            ("scale 1", [640., 400.], 1., 8192, Some([640, 400])),
-            ("scale 2", [640., 400.], 2., 8192, Some([1280, 800])),
+            ("scale 1", [0., 0., 640., 400.], 1., 8192, Some([640, 400])),
+            ("scale 2", [0., 0., 640., 400.], 2., 8192, Some([1280, 800])),
             (
                 "fractional scale rounds",
-                [333., 201.],
+                [0., 0., 333., 201.],
                 1.25,
                 8192,
                 Some([416, 251]),
             ),
             (
                 "half a pixel rounds up",
-                [0.5, 10.],
+                [0., 0., 0.5, 10.],
                 1.,
                 8192,
                 Some([1, 10]),
             ),
-            ("zero width", [0., 400.], 2., 8192, None),
-            ("rounds to zero height", [640., 0.4], 1., 8192, None),
-            ("no device texture", [640., 400.], 1., 0, None),
+            (
+                "a side runs between its snapped corners",
+                [0.3, 0., 1.4, 10.],
+                1.,
+                8192,
+                Some([2, 10]),
+            ),
+            (
+                "an origin past half a pixel",
+                [10.5, 0.25, 4., 4.],
+                1.,
+                8192,
+                Some([4, 4]),
+            ),
+            ("zero width", [0., 0., 0., 400.], 2., 8192, None),
+            ("rounds to zero height", [0., 0., 640., 0.4], 1., 8192, None),
+            ("no device texture", [0., 0., 640., 400.], 1., 0, None),
             (
                 "wide past the limit keeps the aspect",
-                [4000., 1000.],
+                [0., 0., 4000., 1000.],
                 1.,
                 2048,
                 Some([2048, 512]),
             ),
             (
                 "tall past the limit keeps the aspect",
-                [500., 3000.],
+                [0., 0., 500., 3000.],
                 2.,
                 2048,
                 Some([341, 2048]),
             ),
             (
                 "exactly the limit",
-                [2048., 10.],
+                [0., 0., 2048., 10.],
                 1.,
                 2048,
                 Some([2048, 10]),
             ),
             (
                 "a sliver past the limit stays at least 1",
-                [100000., 1.],
+                [0., 0., 100000., 1.],
                 1.,
                 2048,
                 Some([2048, 1]),
             ),
         ];
-        for (name, [width, height], scale, max, expected) in rows {
-            let got = surface_size(size(px(*width), px(*height)), *scale, *max)
-                .map(|size| [size.width, size.height]);
+        for (name, [x, y, width, height], scale, max, expected) in rows {
+            let element = bounds(point(px(*x), px(*y)), size(px(*width), px(*height)));
+            let got = surface_size(element, *scale, *max).map(|size| [size.width, size.height]);
             assert_eq!(got, *expected, "{name}");
         }
     }

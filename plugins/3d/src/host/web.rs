@@ -1,5 +1,6 @@
 //! The web: a `<canvas>` filling the view's slot under GPUI's canvas (docs/native-view-web.md), with a WebGPU context
 //! of its own, else WebGL2. wgpu sizes its drawing buffer at each configure.
+//! Its row in docs/plugin-3d.md's targets.
 
 use std::ptr::NonNull;
 
@@ -7,15 +8,22 @@ use parallax::gpui::{App, NativeView, Window};
 use wasm_bindgen::JsCast;
 
 use crate::Error;
+use crate::host::{Drawable, Link};
 
-pub const BACKENDS: wgpu::Backends = wgpu::Backends::BROWSER_WEBGPU.union(wgpu::Backends::GL);
+/// WebGPU where the browser has it, else WebGL2: one instance decides (`gpu::instance`).
+pub fn backends() -> Vec<wgpu::Backends> {
+    vec![wgpu::Backends::BROWSER_WEBGPU | wgpu::Backends::GL]
+}
+
+/// The surface holds the canvas itself.
+pub type Keep = ();
 
 pub struct Host {
     canvas: web_sys::HtmlCanvasElement,
 }
 
 impl Host {
-    pub fn attach(window: &mut Window, cx: &mut App) -> Result<(NativeView, Self), Error> {
+    pub fn attach(window: &mut Window, cx: &mut App, _: Link) -> Result<(NativeView, Self), Error> {
         let canvas = web_sys::window()
             .and_then(|window| window.document())
             .and_then(|document| document.create_element("canvas").ok())
@@ -35,16 +43,14 @@ impl Host {
         Ok((view, Self { canvas }))
     }
 
-    pub fn poll(&mut self) -> bool {
+    pub fn ready(&mut self) -> bool {
         true
     }
 
-    pub fn create_surface(
-        &mut self,
-        instance: &wgpu::Instance,
-    ) -> Result<wgpu::Surface<'static>, Error> {
-        instance
-            .create_surface(wgpu::SurfaceTarget::Canvas(self.canvas.clone()))
-            .map_err(|error| Error::Surface(error.to_string()))
+    pub fn create_surface(&mut self, instance: &wgpu::Instance) -> Result<Drawable, Error> {
+        let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(self.canvas.clone()))?;
+        Ok(Drawable { surface, _keep: () })
     }
+
+    pub fn surface_configured(&mut self) {}
 }

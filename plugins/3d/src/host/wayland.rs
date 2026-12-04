@@ -3,7 +3,7 @@
 //! buffers. The view is never clipped by GPUI's crop: those go through `NativeViewBuffers::commit_buffer`, which a
 //! swap chain doesn't call, so the source stays the whole buffer (no protocol error is possible) and a clipped
 //! viewport shows its whole frame squeezed into the visible part (docs/plugin-3d.md, Limits). X11 and XWayland have
-//! no native views.
+//! no native views. Its row in docs/plugin-3d.md's targets.
 
 use std::ptr::NonNull;
 
@@ -18,9 +18,15 @@ use wayland_client::{
 };
 
 use crate::Error;
+use crate::host::{Drawable, Link};
 
 /// Vulkan (Mesa's WSI presents on a wl_surface). GL would need GPUI's display in the instance.
-pub const BACKENDS: wgpu::Backends = wgpu::Backends::VULKAN;
+pub fn backends() -> Vec<wgpu::Backends> {
+    vec![wgpu::Backends::VULKAN]
+}
+
+/// A wl_surface needs nothing kept beside the host, which outlives every wgpu surface on it.
+pub type Keep = ();
 
 pub struct Host {
     display: NonNull<std::ffi::c_void>,
@@ -33,7 +39,7 @@ pub struct Host {
 struct Events;
 
 impl Host {
-    pub fn attach(window: &mut Window, cx: &mut App) -> Result<(NativeView, Self), Error> {
+    pub fn attach(window: &mut Window, cx: &mut App, _: Link) -> Result<(NativeView, Self), Error> {
         let handle = window
             .display_handle()
             .map_err(|error| Error::View(error.to_string()))?;
@@ -70,31 +76,31 @@ impl Host {
         ))
     }
 
-    pub fn poll(&mut self) -> bool {
+    /// Called each frame: reads the surface's own events, which nothing needs.
+    pub fn ready(&mut self) -> bool {
         if let Err(error) = self.queue.dispatch_pending(&mut Events) {
             log::warn!("3d: the surface's events: {error}");
         }
         true
     }
 
-    pub fn create_surface(
-        &mut self,
-        instance: &wgpu::Instance,
-    ) -> Result<wgpu::Surface<'static>, Error> {
+    pub fn create_surface(&mut self, instance: &wgpu::Instance) -> Result<Drawable, Error> {
         let window = NonNull::new(self.surface.id().as_ptr().cast())
             .ok_or_else(|| Error::Surface("no wl_proxy".into()))?;
         // SAFETY: GPUI's display outlives the app, and the wl_surface outlives the wgpu surface: the viewport drops
-        // the surface (its `stage`) before the host.
-        unsafe {
+        // its surface slot before the host.
+        let surface = unsafe {
             instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
                 raw_display_handle: Some(RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
                     self.display,
                 ))),
                 raw_window_handle: RawWindowHandle::Wayland(WaylandWindowHandle::new(window)),
             })
-        }
-        .map_err(|error| Error::Surface(error.to_string()))
+        }?;
+        Ok(Drawable { surface, _keep: () })
     }
+
+    pub fn surface_configured(&mut self) {}
 }
 
 impl Drop for Host {

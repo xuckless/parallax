@@ -3867,6 +3867,7 @@ dependencies = [
 name = "parallax-3d"
 version = "0.6.0"
 dependencies = [
+ "async-channel",
  "bytemuck",
  "glam",
  "log",

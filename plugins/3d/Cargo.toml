@@ -28,6 +28,9 @@ bytemuck = { version = "1.16", features = ["derive"] }
 # The animation clock, which works in the browser too (std's Instant panics on wasm32).
 web-time = "1.1"
 raw-window-handle = "0.6"
+# Host events (an Android surface came, Windows' composition device changed, a lost device) reach the viewport on the
+# main thread through this channel; its sender is Send, as wgpu's device-lost callback needs.
+async-channel = "2"
 
 # Wayland (src/host/wayland.rs): the view's wl_surface on GPUI's own connection, on an event queue of its own.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -42,11 +45,17 @@ objc2 = "0.6"
 [target.'cfg(target_os = "android")'.dependencies]
 ndk-sys = "0.6"
 
-# The web (src/host/web.rs): a <canvas> in the view's slot.
+# The web (src/host/web.rs): a <canvas> in the view's slot. WebGL2 where the browser has no WebGPU.
 [target.'cfg(target_family = "wasm")'.dependencies]
+wgpu = { version = "30.0.1", features = ["webgl"] }
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = ["CssStyleDeclaration", "Document", "Element", "HtmlCanvasElement", "HtmlElement", "Window"] }
 
 # Windows (src/host/windows.rs): a DirectComposition visual on GPUI's device, wgpu's DX12 swap chain its content.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Graphics_DirectComposition"] }
+
+# The Android side: SurfaceWatch.java, the SurfaceView's surface callbacks (src/host/android.rs, docs/plugins.md).
+[package.metadata.parallax.android]
+java = "android/java"
+proguard = "android/proguard-rules.pro"

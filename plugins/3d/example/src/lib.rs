@@ -19,6 +19,8 @@ use web_time::Instant;
 /// The window, the viewport and the div over it, in logical pixels (the checks look for these).
 const WINDOW: [f32; 2] = [900., 600.];
 const VIEWPORT: [f32; 4] = [110., 80., 640., 400.];
+/// `--animate`'s width, as a fraction of the viewport's: middle + swing × sin(t), so 0.625 to 1.
+const SWING: [f32; 2] = [0.8125, 0.1875];
 const COVER: [f32; 4] = [24., 24., 200., 90.];
 const BACKGROUND: u32 = 0x202020;
 const COVER_COLOUR: u32 = 0x2050d0;
@@ -50,11 +52,18 @@ struct Demo {
 
 impl Demo {
     fn new(options: Options, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let [_, _, width, height] = VIEWPORT;
+        let [middle, swing] = SWING;
+        // What the checks look for (scripts/3d-checks.sh, 3d-web-check.mjs), in a window wide enough for the viewport.
+        log::info!(
+            "3d: geometry viewport {width}x{height} narrowest {} cover {COVER_COLOUR:06x} gap {GAP:06x}",
+            width * (middle - swing)
+        );
         let viewport = Viewport3d::new(LitCube::default(), window, cx);
-        if let Some(view) = viewport.read(cx).view().cloned() {
-            view.set_background(rgb(GAP), cx);
-            view.set_accessibility_label("A lit cube turning");
-        }
+        viewport.update(cx, |viewport, cx| {
+            viewport.set_background(rgb(GAP), cx);
+            viewport.set_accessibility_label("A lit cube turning");
+        });
         let gpui_frames = Rc::new(Cell::new(0));
         let counted = gpui_frames.clone();
         cx.spawn(async move |this, cx| {
@@ -102,7 +111,8 @@ impl Render for Demo {
         let width = if self.animate {
             window.request_animation_frame();
             // 400..640 on a desktop: the surface is resized every frame.
-            width * (0.8125 + 0.1875 * (self.start.elapsed().as_secs_f32() * 0.9).sin())
+            let [middle, swing] = SWING;
+            width * (middle + swing * (self.start.elapsed().as_secs_f32() * 0.9).sin())
         } else {
             width
         };
