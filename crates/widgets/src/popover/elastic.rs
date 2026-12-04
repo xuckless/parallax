@@ -9,8 +9,8 @@
 //! closes it.
 
 use crate::overlays::{
-    Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning, Rule,
-    Side, Tone, When, grow, grown, lerp, moved, row,
+    Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning,
+    Rule, Side, Tone, When, grow, grown, lerp, moved, row,
 };
 use crate::slider::elastic::even_const;
 use gpui::SharedString;
@@ -249,7 +249,8 @@ impl Motion for PopoverModel {
                 Tone::Surface,
                 f32::from(u8::from(panel.size.height >= 2.)),
             )
-            .hit(Hit::Panel),
+            .hit(Hit::Panel)
+            .lift(Lift::Md),
             text("title", inner, title_y, &content.title, Tone::Text, 0),
             text("body-1", inner, body_y[0], &line(0), Tone::Muted, 1),
             text("body-2", inner, body_y[1], &line(1), Tone::Muted, 1),
@@ -417,6 +418,33 @@ impl Motion for PopoverModel {
                 "Fitts.",
                 When::RestAtMax,
                 Measure::Height("action"),
+            ),
+            row(
+                "panel",
+                "elevation",
+                0.,
+                "theme.shadow.md",
+                "Floating (the theme gives popovers and menus `md`): depth from a shadow, never a border (Avoid #8); one step above its trigger, below a modal.",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "anchor",
+                "trigger size constant: width",
+                m.anchor_w,
+                "even(3T)",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Width("anchor"),
+            ),
+            row(
+                "action",
+                "action size constant: width",
+                m.action_w,
+                "2T",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Width("action"),
             ),
             row(
                 "motion",

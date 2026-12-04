@@ -9,7 +9,7 @@
 
 use crate::icons::overlays::{BOOKMARK, CLOSE, HOME, PLUS, SEARCH, USER};
 use crate::overlays::{
-    Curve, Frame, Glyph, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Presence,
+    Curve, Frame, Glyph, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
     PresenceTuning, Rule, Side, Tone, Tween, When, grown, lerp, morph, moved, row,
 };
 use crate::slider::elastic::even_const;
@@ -224,7 +224,11 @@ impl Motion for BottomAppBarModel {
         let fab_y = lerp(hidden_y, shown_y, e);
         let fab_cx = m.frame_w - 2. * m.fab_inset() - m.fab / 2.;
         let fab = f.about(fab_cx, fab_y + m.fab / 2., m.fab, m.fab);
-        out.push(Piece::fill("fab", fab, m.fab_r * s, Tone::Primary, 1.).hit(Hit::Item(m.items)));
+        out.push(
+            Piece::fill("fab", fab, m.fab_r * s, Tone::Primary, 1.)
+                .hit(Hit::Item(m.items))
+                .lift(Lift::Md),
+        );
         let fab_icon = morph(PLUS, CLOSE, self.fab.at(now).clamp(0., 1.));
         out.push(Piece::icon(
             "fab-icon",
@@ -337,6 +341,15 @@ impl Motion for BottomAppBarModel {
                 m.fab_r,
                 "8u = 16",
                 "Material's FAB radius.",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "fab",
+                "elevation",
+                0.,
+                "theme.shadow.md",
+                "The action button floats over the bar (theme `md`, Material's FAB level 3).",
                 When::Spec,
                 Measure::None,
             ),

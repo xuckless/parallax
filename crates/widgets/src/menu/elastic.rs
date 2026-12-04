@@ -10,8 +10,8 @@
 
 use crate::icons::overlays::{CHECK, CHEVRON_DOWN, CHEVRON_UP};
 use crate::overlays::{
-    Curve, Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning,
-    Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, morph, moved, row,
+    Curve, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, Travel, Tween, When, grow, grown, lerp, morph, moved, row,
 };
 use crate::slider::elastic::even_const;
 
@@ -318,7 +318,8 @@ impl Motion for MenuModel {
                 Tone::Surface,
                 f32::from(u8::from(panel.size.height >= 2.)),
             )
-            .hit(Hit::Panel),
+            .hit(Hit::Panel)
+            .lift(Lift::Md),
         );
         for i in 0..m.items {
             let r = self.presence.row(i, now);
@@ -538,6 +539,33 @@ impl Motion for MenuModel {
                 "Equal padding on both sides.",
                 When::Rest,
                 Measure::Distance(("panel", Side::Left), ("hover", Side::Left)),
+            ),
+            row(
+                "panel",
+                "elevation",
+                0.,
+                "theme.shadow.md",
+                "Floating (the theme gives menus `md`): depth from a shadow, never a border (Avoid #8).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "anchor",
+                "label centre constant",
+                0.,
+                "label centre − trigger centre",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Distance(("anchor", Side::CentreY), ("anchor-label", Side::CentreY)),
+            ),
+            row(
+                "anchor",
+                "trigger size constant: width",
+                m.anchor_w,
+                "even(3T)",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Width("anchor"),
             ),
             row(
                 "motion",
