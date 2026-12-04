@@ -119,6 +119,8 @@ pub struct ThemeStyles {
     pub scroll_view: StyleSheet<ScrollViewPart>,
     /// [`Scrollbar`](crate::Scrollbar).
     pub scrollbar: StyleSheet<ScrollbarPart>,
+    /// [`SearchBar`](crate::SearchBar).
+    pub search_bar: StyleSheet<crate::SearchBarPart>,
     /// [`SegmentedControl`](crate::SegmentedControl).
     pub segmented: StyleSheet<SegmentedPart>,
     /// [`Select`](crate::Select).

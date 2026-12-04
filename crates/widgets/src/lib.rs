@@ -94,8 +94,8 @@ pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
 // Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
-// (docs/widgets-navigation.md), navigation drawer
-// (docs/widgets-navigation-drawer.md).
+// (docs/widgets-navigation.md), navigation drawer and search bar (docs/widgets-navigation-drawer.md,
+// docs/widgets-search-bar.md).
 pub mod app_bar;
 pub mod glass;
 mod glow;
@@ -107,6 +107,7 @@ mod parts_contract;
 mod press_morph;
 mod roving;
 mod scroll_link;
+pub mod search_bar;
 pub mod segmented;
 pub mod tab_bar;
 pub mod tabs;
@@ -179,6 +180,7 @@ pub use scrollbar::{
     Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode, ScrollbarMotion, ScrollbarPart,
     Scrollbars,
 };
+pub use search_bar::{SearchBar, SearchBarPart};
 pub use segmented::{SegmentItem, SegmentedControl, SegmentedMotion, SegmentedPart};
 pub use select::{RenderValue, Select, SelectEvent, SelectState};
 pub use select_list::{

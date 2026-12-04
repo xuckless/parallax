@@ -32,6 +32,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   destinations with icon, label and badge text, section headlines and dividers, the selected pill, Up/Down/Home/End
   moving focus and Enter/Space selecting, a navigation landmark of tabs; shown modally in a start-edge `Dialog`
   sheet; `theme.styles.navigation_drawer`.
+- `parallax-widgets`: `SearchBar` (Material 3's search bar): a pill around the app's `TextField` (drawn borderless),
+  a drawn magnifier that focuses it, trailing elements, `on_submit` with the query, the field read as a search box;
+  `theme.styles.search_bar`. No suggestions view yet.
 - `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
   default, keeps `open` and `close`).
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
