@@ -54,6 +54,8 @@ type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 pub enum PopoverPart {
     /// The dialog panel: fill, border, radius, shadow, padding, size.
     Surface,
+    /// G23: the tail pointing at the anchor.
+    Arrow,
 }
 
 /// The transitions a popover runs; defaults from `theme.motion`. Change them with [`Popover::motion`].
