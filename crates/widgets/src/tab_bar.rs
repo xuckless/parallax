@@ -20,6 +20,7 @@ use parallax_motion::{
 use crate::{
     ActiveTheme as _, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
+    ink::pressable,
     part_style::{apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
     scroll_link::{ScrollBehavior, ScrollLink, ScrollSource},
@@ -423,7 +424,7 @@ impl RenderOnce for TabBar {
                 let on_select = on_select.clone();
                 div()
                     .id(id.clone())
-                    .accessibility_id(id)
+                    .accessibility_id(id.clone())
                     .role(Role::Tab)
                     .aria_label(item.label)
                     .when_some(item.badge_label, |this, label| this.aria_description(label))
@@ -453,6 +454,16 @@ impl RenderOnce for TabBar {
                     })
                     .child(icon)
                     .child(label)
+                    .map(|this| {
+                        pressable(
+                            this,
+                            gpui::ElementId::Name(format!("{id}-ink").into()),
+                            None,
+                            handles[ix].is_focused(window),
+                            window,
+                            cx,
+                        )
+                    })
                     .map(|this| apply_part(parts, TabBarPart::Item, this, &states, &pointer, None))
                     .a11y_disabled(item.disabled)
                     .into_any_element()

@@ -28,6 +28,7 @@ use crate::{
     A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
     LayoutDirection, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
+    ink::pressable,
     part_style::{Pointer, PointerStyle, apply_part, bare},
     roving::{self, Ends, Rule, Step},
     theme_text::Typeset as _,
@@ -954,6 +955,16 @@ pub(crate) fn anchored_list<S: ListOwner>(
                                     cx.stop_propagation();
                                     pick(at, window, cx);
                                 })
+                            })
+                            .map(|this| {
+                                pressable(
+                                    this,
+                                    ("option-ink", item_ix),
+                                    Some(is_active),
+                                    false,
+                                    window,
+                                    cx,
+                                )
                             })
                             .when_some(item.icon.clone(), |this, icon| {
                                 this.child(

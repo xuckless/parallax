@@ -19,8 +19,10 @@ use crate::{
     ActiveTheme as _, ControlSize, Customize, MotionTokens, State, StyleSheet, StyledExt as _,
     a11y_disabled::A11yDisabledExt as _,
     indicator::Indicator,
+    ink::pressable,
     part_style::{apply_part, ring_and_press},
     pointer::press_by_touch,
+    press_morph,
     roving::{self, Arrows, Slot},
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
@@ -51,6 +53,8 @@ pub enum SegmentedPart {
 pub struct SegmentedMotion {
     /// The thumb sliding to a segment (`theme.motion.indicator`).
     pub thumb: Transition,
+    /// G4: a pressed segment's corner radius morphing, with `parts.press_morph` (`theme.motion.toggle`).
+    pub press: Transition,
 }
 
 impl SegmentedMotion {
@@ -58,7 +62,14 @@ impl SegmentedMotion {
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             thumb: motion.indicator.clone(),
+            press: motion.toggle.clone(),
         }
+    }
+
+    /// A pressed segment's radius morph.
+    pub fn press(mut self, transition: impl Into<Transition>) -> Self {
+        self.press = transition.into();
+        self
     }
 
     /// The thumb's slide.
@@ -316,6 +327,8 @@ impl RenderOnce for SegmentedControl {
         };
         let scale = cx.text_scale_factor();
         let rtl = crate::LayoutDirection::global(cx).is_rtl();
+        let morph = cx.theme().parts.press_morph;
+        let press_transition = motion.press.clone();
 
         let count = self.segments.len();
         let disabled: Vec<bool> = self
@@ -395,7 +408,7 @@ impl RenderOnce for SegmentedControl {
                 };
                 div()
                     .id(id.clone())
-                    .accessibility_id(id)
+                    .accessibility_id(id.clone())
                     .role(Role::RadioButton)
                     .aria_label(segment.label.clone())
                     .aria_toggled(match selected {
@@ -412,7 +425,15 @@ impl RenderOnce for SegmentedControl {
                     .items_center()
                     .justify_center()
                     .px(metrics.padding_x / 2.)
-                    .rounded(radius.md)
+                    .rounded(press_morph::radius(
+                        gpui::ElementId::Name(format!("{id}-morph").into()),
+                        pressed_segment == Some(ix),
+                        radius.md,
+                        morph,
+                        press_transition.clone(),
+                        window,
+                        cx,
+                    ))
                     .border(size.focus_ring_width)
                     .border_color(gpui::transparent_black())
                     .gap(metrics.gap)
@@ -444,6 +465,16 @@ impl RenderOnce for SegmentedControl {
                                 .child(segment.label)
                                 .refine_style(&parts.resolve(SegmentedPart::Label, &states)),
                         ),
+                    })
+                    .map(|this| {
+                        pressable(
+                            this,
+                            gpui::ElementId::Name(format!("{id}-ink").into()),
+                            None,
+                            handles[ix].is_focused(window),
+                            window,
+                            cx,
+                        )
                     })
                     .map(|this| {
                         apply_part(parts, SegmentedPart::Segment, this, &states, &pointer, None)

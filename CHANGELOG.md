@@ -46,6 +46,10 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
   `InkRipple` and a state layer when `parts.ink` is set; wrappers `Stroke` (gradient border) and `SideBorders`
   (per-side width and colour). The other parts are names only so far.
+- parallax-widgets parts now render: press morph (`ButtonMotion::press`, `SegmentedMotion::press`), switch thumb size per
+  state (width × height) and `ThumbIcon`, check draw-in, slider and progress track gap (`progress_gap`), stop dots, value
+  label, thicker indicator, bar thumb (`track.thumb_width`) and nested thumb; ink and its state layer on segmented
+  segments, list rows, menu items, tabs, tab bar items and select options (docs/widgets-parts.md).
 - Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
   frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
   `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes

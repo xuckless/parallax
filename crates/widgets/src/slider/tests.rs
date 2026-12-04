@@ -1205,3 +1205,58 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         assert_eq!(bounds.size.height, px(height), "{row}");
     }
 }
+
+/// G7: a track cut at its thumbs. (name, range, reverse, thumbs, [(from, to, gap before, gap after, active)])
+#[test]
+fn a_track_is_cut_at_its_thumbs() {
+    /// (from, to, gap before, gap after, active)
+    type Row = (f32, f32, bool, bool, bool);
+    type Case = (&'static str, bool, bool, [f32; 2], Vec<Row>);
+    let rows: [Case; 3] = [
+        (
+            "single",
+            false,
+            false,
+            [0., 0.4],
+            vec![(0., 0.4, false, true, true), (0.4, 1., true, false, false)],
+        ),
+        (
+            "reversed",
+            false,
+            true,
+            [0., 0.4],
+            vec![(0., 0.4, false, true, false), (0.4, 1., true, false, true)],
+        ),
+        (
+            "range",
+            true,
+            false,
+            [0.2, 0.6],
+            vec![
+                (0., 0.2, false, true, false),
+                (0.2, 0.6, true, true, true),
+                (0.6, 1., true, false, false),
+            ],
+        ),
+    ];
+    for (name, range, reverse, at, expected) in rows {
+        let got: Vec<_> = track_pieces(range, reverse, at)
+            .into_iter()
+            .map(|p| (p.from, p.to, p.gap_before, p.gap_after, p.active))
+            .collect();
+        assert_eq!(got, expected, "{name}");
+    }
+}
+
+/// G7: stop indicators sit at the end the fill does not start from. (name, range, reverse, ends)
+#[test]
+fn stops_sit_at_the_unfilled_ends() {
+    let rows: [(&str, bool, bool, &[f32]); 3] = [
+        ("single", false, false, &[1.]),
+        ("reversed", false, true, &[0.]),
+        ("range", true, false, &[0., 1.]),
+    ];
+    for (name, range, reverse, ends) in rows {
+        assert_eq!(stop_ends(range, reverse), ends, "{name}");
+    }
+}

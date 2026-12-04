@@ -56,6 +56,7 @@ use crate::{
     actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     },
+    ink::pressable,
     layout_direction::Mirror,
     logical_anchor,
     positioner::window_margin,
@@ -1677,6 +1678,16 @@ fn render_level(
                 )
             })
             .refine_style(&style(row_part))
+            .map(|this| {
+                pressable(
+                    this,
+                    ("menu-item-ink", index),
+                    Some(is_highlighted && choosable),
+                    false,
+                    window,
+                    cx,
+                )
+            })
             .when(open && choosable, |this| {
                 let (hover_state, move_state, click_state) =
                     (state.clone(), state.clone(), state.clone());

@@ -549,9 +549,11 @@ impl core::marker::Copy for parallax_widgets::button::ButtonColors
 impl core::marker::StructuralPartialEq for parallax_widgets::button::ButtonColors
 #[non_exhaustive] pub struct parallax_widgets::button::ButtonMotion
 pub parallax_widgets::button::ButtonMotion::hover: parallax_motion::motion::driver::Transition
+pub parallax_widgets::button::ButtonMotion::press: parallax_motion::motion::driver::Transition
 impl parallax_widgets::button::ButtonMotion
 pub fn parallax_widgets::button::ButtonMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::button::ButtonMotion::hover(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::button::ButtonMotion::press(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::button::ButtonMotion
 pub fn parallax_widgets::button::ButtonMotion::clone(&self) -> Self
 pub mod parallax_widgets::calendar
@@ -2080,11 +2082,11 @@ pub fn parallax_widgets::part_tokens::StateLayer::fmt(&self, &mut core::fmt::For
 impl core::marker::Copy for parallax_widgets::part_tokens::StateLayer
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::StateLayer
 #[non_exhaustive] pub struct parallax_widgets::part_tokens::SwitchThumb
-pub parallax_widgets::part_tokens::SwitchThumb::hover: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::SwitchThumb::hover: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
 pub parallax_widgets::part_tokens::SwitchThumb::icon: bool
-pub parallax_widgets::part_tokens::SwitchThumb::off: core::option::Option<gpui::geometry::Pixels>
-pub parallax_widgets::part_tokens::SwitchThumb::on: core::option::Option<gpui::geometry::Pixels>
-pub parallax_widgets::part_tokens::SwitchThumb::pressed: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::SwitchThumb::off: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
+pub parallax_widgets::part_tokens::SwitchThumb::on: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
+pub parallax_widgets::part_tokens::SwitchThumb::pressed: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
 impl core::clone::Clone for parallax_widgets::part_tokens::SwitchThumb
 pub fn parallax_widgets::part_tokens::SwitchThumb::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::part_tokens::SwitchThumb
@@ -2099,7 +2101,9 @@ impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::Switch
 pub parallax_widgets::part_tokens::TrackTokens::gap: gpui::geometry::Pixels
 pub parallax_widgets::part_tokens::TrackTokens::indicator_thickness: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::part_tokens::TrackTokens::inner_thumb: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::part_tokens::TrackTokens::progress_gap: gpui::geometry::Pixels
 pub parallax_widgets::part_tokens::TrackTokens::stop_size: gpui::geometry::Pixels
+pub parallax_widgets::part_tokens::TrackTokens::thumb_width: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::part_tokens::TrackTokens::value_label: bool
 impl core::clone::Clone for parallax_widgets::part_tokens::TrackTokens
 pub fn parallax_widgets::part_tokens::TrackTokens::clone(&self) -> Self
@@ -2696,9 +2700,11 @@ impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::segme
 impl gpui::styled::Styled for parallax_widgets::segmented::SegmentedControl
 pub fn parallax_widgets::segmented::SegmentedControl::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::segmented::SegmentedMotion
+pub parallax_widgets::segmented::SegmentedMotion::press: parallax_motion::motion::driver::Transition
 pub parallax_widgets::segmented::SegmentedMotion::thumb: parallax_motion::motion::driver::Transition
 impl parallax_widgets::segmented::SegmentedMotion
 pub fn parallax_widgets::segmented::SegmentedMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::segmented::SegmentedMotion::press(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::segmented::SegmentedMotion::thumb(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::segmented::SegmentedMotion
 pub fn parallax_widgets::segmented::SegmentedMotion::clone(&self) -> Self
@@ -6356,9 +6362,11 @@ pub fn parallax_widgets::button::Button::open(self, bool) -> Self
 pub fn parallax_widgets::button::Button::selected(self, bool) -> Self
 #[non_exhaustive] pub struct parallax_widgets::ButtonMotion
 pub parallax_widgets::ButtonMotion::hover: parallax_motion::motion::driver::Transition
+pub parallax_widgets::ButtonMotion::press: parallax_motion::motion::driver::Transition
 impl parallax_widgets::button::ButtonMotion
 pub fn parallax_widgets::button::ButtonMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::button::ButtonMotion::hover(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::button::ButtonMotion::press(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::button::ButtonMotion
 pub fn parallax_widgets::button::ButtonMotion::clone(&self) -> Self
 pub struct parallax_widgets::Calendar
@@ -7707,9 +7715,11 @@ impl gpui::elements::div::StatefulInteractiveElement for parallax_widgets::segme
 impl gpui::styled::Styled for parallax_widgets::segmented::SegmentedControl
 pub fn parallax_widgets::segmented::SegmentedControl::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::SegmentedMotion
+pub parallax_widgets::SegmentedMotion::press: parallax_motion::motion::driver::Transition
 pub parallax_widgets::SegmentedMotion::thumb: parallax_motion::motion::driver::Transition
 impl parallax_widgets::segmented::SegmentedMotion
 pub fn parallax_widgets::segmented::SegmentedMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
+pub fn parallax_widgets::segmented::SegmentedMotion::press(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::segmented::SegmentedMotion::thumb(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::segmented::SegmentedMotion
 pub fn parallax_widgets::segmented::SegmentedMotion::clone(&self) -> Self
@@ -8145,11 +8155,11 @@ pub fn parallax_widgets::switch::Switch::style(&mut self) -> &mut gpui::style::S
 impl parallax_widgets::component_traits::Disableable for parallax_widgets::switch::Switch
 pub fn parallax_widgets::switch::Switch::disabled(self, bool) -> Self
 #[non_exhaustive] pub struct parallax_widgets::SwitchThumb
-pub parallax_widgets::SwitchThumb::hover: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::SwitchThumb::hover: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
 pub parallax_widgets::SwitchThumb::icon: bool
-pub parallax_widgets::SwitchThumb::off: core::option::Option<gpui::geometry::Pixels>
-pub parallax_widgets::SwitchThumb::on: core::option::Option<gpui::geometry::Pixels>
-pub parallax_widgets::SwitchThumb::pressed: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::SwitchThumb::off: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
+pub parallax_widgets::SwitchThumb::on: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
+pub parallax_widgets::SwitchThumb::pressed: core::option::Option<gpui::geometry::Size<gpui::geometry::Pixels>>
 impl core::clone::Clone for parallax_widgets::part_tokens::SwitchThumb
 pub fn parallax_widgets::part_tokens::SwitchThumb::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::part_tokens::SwitchThumb
@@ -8521,7 +8531,9 @@ pub fn parallax_widgets::tooltip::TooltipMotion::clone(&self) -> Self
 pub parallax_widgets::TrackTokens::gap: gpui::geometry::Pixels
 pub parallax_widgets::TrackTokens::indicator_thickness: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::TrackTokens::inner_thumb: core::option::Option<gpui::geometry::Pixels>
+pub parallax_widgets::TrackTokens::progress_gap: gpui::geometry::Pixels
 pub parallax_widgets::TrackTokens::stop_size: gpui::geometry::Pixels
+pub parallax_widgets::TrackTokens::thumb_width: core::option::Option<gpui::geometry::Pixels>
 pub parallax_widgets::TrackTokens::value_label: bool
 impl core::clone::Clone for parallax_widgets::part_tokens::TrackTokens
 pub fn parallax_widgets::part_tokens::TrackTokens::clone(&self) -> Self

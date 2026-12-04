@@ -89,6 +89,9 @@ pub mod virtual_list;
 pub mod app_bar;
 mod indicator;
 mod ink;
+#[cfg(test)]
+mod parts_contract;
+mod press_morph;
 mod roving;
 mod scroll_link;
 pub mod segmented;
