@@ -8,8 +8,9 @@
 // the one last clicked. With one window per island, raise MAX_LIVE and mount each into its own window here.
 
 const MAX_LIVE = 1;
-// Loads start this far before an island scrolls into view.
-const NEAR = "300px 0px";
+// Loads start this far before an island scrolls into view. Small enough that the homepage's first island, a screen
+// down, never loads with the first screen, even on a phone.
+const NEAR = "120px 0px";
 const ATTRIBUTES = ["demo", "data-demo", "data-look", "data-appearance"];
 
 const idOf = (island) => island.getAttribute("demo") ?? island.dataset.demo;
