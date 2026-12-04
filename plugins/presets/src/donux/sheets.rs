@@ -1,5 +1,5 @@
-// Measured from GNOME 51's widgets (scripts/gtk-ref.sh); values only from libadwaita 1.10.0's stylesheet where cited.
-// See third_party/libadwaita/PORTED.md.
+// Measured from GNOME 51's widgets (scripts/gtk-ref.sh). Where a source is cited: values only, read from
+// libadwaita's src/stylesheet/*.scss @ 1.10.0; LGPL, no code copied. Ledger: third_party/libadwaita/PORTED.md.
 
 //! Donux's theme sheets: shapes and surface colours per widget part, measured from GNOME 51's widgets
 //! (docs/presets-donux.md). To add a row: a `.part` or `.part_state` line in the widget's sheet.
