@@ -156,6 +156,15 @@ pub fn geometry(m: &SwipeMetrics, t: &SwipeTuning) -> Vec<Rule> {
             Measure::Distance(("action-b", Side::Right), ("viewport", Side::Right)),
         ),
         rule(
+            "actions",
+            "actions hidden at rest",
+            0.,
+            "revealed_width = 0 at rest shut",
+            "At rest nothing of the actions shows, not even an antialiased edge: they are not painted at offset 0 and are clipped to the strip the row has slid off.",
+            When::RestAtMin,
+            Measure::Width("revealed"),
+        ),
+        rule(
             "row",
             "row radius",
             m.radius,
@@ -320,6 +329,10 @@ pub fn swipe_parts(model: &SwipeModel, origin: (f32, f32), scale: f32, title_w: 
     let rowx = x + dev(model.axis.pos.x * scale);
     let right = x + w;
     let b_x = right - aw;
+    // The strip of actions the row has slid off: nothing of them exists beyond it, and at rest it is empty.
+    let shown = (right - (rowx + w)).max(0.);
+    let live = f32::from(u8::from(shown > 0.));
+
     let (cap, tw) = (even(m.font * m.cap_ratio * scale), even(title_w * scale));
     vec![
         Part {
@@ -335,11 +348,16 @@ pub fn swipe_parts(model: &SwipeModel, origin: (f32, f32), scale: f32, title_w: 
         Part {
             name: "action-a",
             bounds: rect(b_x - gap - aw, y, aw, h),
-            opacity: f32::from(u8::from(model.n > 1)),
+            opacity: live * f32::from(u8::from(model.n > 1)),
         },
         Part {
             name: "action-b",
             bounds: rect(b_x, y, aw, h),
+            opacity: live,
+        },
+        Part {
+            name: "revealed",
+            bounds: rect(right - shown, y, shown, h),
             opacity: 1.,
         },
         Part {
@@ -461,7 +479,10 @@ impl RenderOnce for ElasticSwipe {
                             for (k, name) in
                                 ["action-a", "action-b"].into_iter().enumerate().skip(2 - n)
                             {
-                                let b = parts.iter().find(|p| p.name == name).map(|p| p.bounds);
+                                let b = parts
+                                    .iter()
+                                    .find(|p| p.name == name && p.opacity > 0.)
+                                    .map(|p| p.bounds);
                                 let Some(b) = b else { continue };
                                 let fill = if dis { c.muted } else { fills[k] };
                                 fill_part(window, &b, m.radius * s, s, fill);
@@ -500,7 +521,7 @@ impl RenderOnce for ElasticSwipe {
                                 s,
                                 if dis { c.muted } else { c.surface },
                             );
-                            let t = parts[4].bounds;
+                            let t = parts[5].bounds;
                             paint_cap_centred(
                                 window,
                                 cx,

@@ -59,6 +59,16 @@ impl Spec for Swipe {
         let d = SwipeMetrics::derive(m.base, m.width);
         (sw::geometry(&m, &SwipeTuning::derive(&m)), sw::geometry(&d, &SwipeTuning::derive(&d)))
     }
+        fn applies(rule: &Rule, m: &SwipeModel) -> bool {
+        let rest = !m.moving();
+        match rule.when {
+            When::RestAtMin => rest && m.axis.pos.x == 0.,
+            When::RestAtMax => rest && m.axis.pos.x == -m.metrics.reach(m.n),
+            When::Always => true,
+            When::Rest => rest,
+            When::Shown | When::Spec => false,
+        }
+    }
     fn script(name: &str, live: &SwipeModel) -> (SwipeModel, Path<Act<SwipeIn>>) {
         let mut start = SwipeModel::new(live.metrics, 2, 0.);
         start.tuning = live.tuning;

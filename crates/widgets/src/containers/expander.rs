@@ -202,6 +202,15 @@ pub fn geometry(m: &ExpanderMetrics, t: &ExpanderTuning) -> Vec<Rule> {
             Measure::None,
         ),
         rule(
+            "sheet",
+            "corner radius constant during morph",
+            m.radius,
+            "bottom radius = 8u = 16 in every frame of open and close",
+            "The sheet's surface and the content clip are one rounded shape (radius 16) whose height animates; nothing is ever clipped square.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
             "motion",
             "close ω²",
             t.close.0,
@@ -361,7 +370,7 @@ pub fn expander_parts(
         },
         Part {
             name: "content",
-            bounds: rect(x + pad, y + head, w - 2. * pad, body),
+            bounds: rect(x, y + head, w, body),
             opacity: f32::from(u8::from(body > 0.)),
         },
     ]
@@ -535,11 +544,20 @@ impl RenderOnce for ElasticExpander {
                 div()
                     .absolute()
                     .top(px(m.header))
-                    .left(px(m.pad))
-                    .w(px(width - 2. * m.pad))
+                    .left_0()
+                    .w(px(width))
                     .h(px(body_px))
+                    // The clip is a rounded shape whose height animates: the bottom corners keep their full radius in
+                    // every frame, never a square rect.
+                    .rounded_b(px(m.radius))
                     .overflow_hidden()
-                    .child(div().h(px(content_h)).children(self.children)),
+                    .child(
+                        div()
+                            .h(px(content_h))
+                            .px(px(m.pad))
+                            .pb(px(m.pad))
+                            .children(self.children),
+                    ),
             )
             .child(ring_overlay(
                 &state,
