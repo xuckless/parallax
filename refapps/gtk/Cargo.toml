@@ -1,7 +1,7 @@
 # The GTK 4 + libadwaita reference app (docs/refapps.md): the Gallery's rows in GTK's stock widgets, each under the
 # Gallery's id as its widget name (AT-SPI's accessible id). Our own crate, Apache-2.0; gtk4-rs and libadwaita-rs are
 # MIT. Not a workspace member (an empty [workspace] below detaches it): it needs GTK's development libraries, which
-# only the presets-gtk CI job installs. Dev-only, never published.
+# only the presets-gtk CI job's Fedora 45 container (refapps/gtk/Containerfile) has. Dev-only, never published.
 [package]
 name = "refapp-gtk"
 version = "0.0.0"
@@ -12,5 +12,5 @@ publish = false
 [workspace]
 
 [dependencies]
-adw = { package = "libadwaita", version = "0.9" }
-gtk = { package = "gtk4", version = "0.11", features = ["v4_10"] }
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_9"] }
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_20"] }
