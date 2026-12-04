@@ -13,6 +13,10 @@ RadioGroup::new("size").accessibility_label("Size").selected_index(Some(ix)).on_
     .radios([Radio::new("s").child("Small"), …])
 ```
 
+**The generic switch is [`ElasticSwitch`](../crates/widgets/src/switch/elastic.rs)** (owner, 2026-12-04): the knob
+travels, stretches with speed and follows a dragging finger; `SwitchMetrics` / `SwitchTuning` hold every number
+(`theme.parts.elastic_switch`, [hackable-widgets.md](hackable-widgets.md)). The OS looks keep `Switch`.
+
 Every value is the app's: a control reports the next one (`on_change`) and the app renders it back.
 
 ## Input (WAI-ARIA Authoring Practices)

@@ -58,10 +58,9 @@ lives. A "Light / Dark / System" setting keeps the subscription for System and d
 
 ## Reduce motion
 
-Widgets animate with `parallax::motion::Motion` values made with `theme.motion.reduce_motion` (default `System`:
-follow the OS through `App::reduce_motion`). Their kind is `MotionKind::Motion`, whose row in parallax-motion's
-reduce-motion table is `Reduced::Jump` ([motion-values.md](motion-values.md#reduce-motion)): a popover opens and
-closes, and a button's hover colour changes, in one frame. `Always` and `Never` override the OS for every widget.
+Widgets animate with `Motion` values made with `theme.motion.reduce_motion` (default `System`: follow the OS through
+`App::reduce_motion`). Their kind's row in parallax-motion's reduce-motion table is `Reduced::Jump`
+([motion-values.md](motion-values.md#reduce-motion)): a popover opens and closes in one frame. `Always`/`Never` override the OS.
 
 ## Adding a token
 
@@ -73,6 +72,7 @@ read it in the widget; a new palette is a `ColorTokens` const and a row in `Them
 | Feature | gpui-kit | Flutter | React Aria / RN | Parallax |
 |---|---|---|---|---|
 | Light and dark palettes | yes | `theme` / `darkTheme` | CSS / `useColorScheme` | present |
+| A theme per window | — | nested `Theme` | CSS scopes | present: `Theme::set_for_window(window_id, cx)` over the app's, `clear_for_window` drops it (patch 0168; the islands use it, [site-islands.md](site-islands.md)) |
 | Follow the OS setting | `sync_system_appearance` | `ThemeMode.system` | `prefers-color-scheme` / `Appearance` | present (opt-in) |
 | Typography tokens | component theme | `TextTheme` | CSS | present: `theme.text` |
 | Per-widget theme styles | component theme | component themes (`ElevatedButtonTheme`, …) | MUI `styleOverrides` | present: `theme.styles` |
