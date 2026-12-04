@@ -38,6 +38,9 @@ const VARIANTS: [(&str, Variant, Layout, Option<Icon>); 7] = [
 pub struct ButtonSubject {
     state: Entity<ElasticButtonState>,
     variant: Cell<usize>,
+    /// What every frame must keep, device px, from the last parts: (box width, icon slot centre from the box's
+    /// origin). Set where the labels are measured; read by the report's checks.
+    keep: Cell<Option<(f32, (f32, f32))>>,
 }
 
 pub fn new(_window: &mut Window, cx: &mut App) -> Box<dyn DynSubject> {
@@ -67,6 +70,7 @@ pub fn new(_window: &mut Window, cx: &mut App) -> Box<dyn DynSubject> {
     Registered::boxed(ButtonSubject {
         state,
         variant: Cell::new(0),
+        keep: Cell::new(None),
     })
 }
 
@@ -168,6 +172,21 @@ impl Subject for ButtonSubject {
             x: origin.x + px((STAGE_W - shown) / 2.),
             y: origin.y,
         };
+        // The size every phase keeps: the widest label with the slot, and the slot's centre in the box.
+        let s = window.scale_factor();
+        let widest = label_widths.iter().fold(0f32, |a, b| a.max(*b));
+        let w = (bt::rest_width(&metrics, layout, widest, true) * s / 2.).round() * 2.;
+        let (h, icon) = (
+            (metrics.height * s / 2.).round() * 2.,
+            (metrics.icon * s / 2.).round() * 2.,
+        );
+        let pad = (metrics.pad * s).round();
+        let slot_x = match layout {
+            Layout::IconOnly => w / 2.,
+            Layout::Leading => pad + icon / 2.,
+            Layout::Trailing => w - pad - icon / 2.,
+        };
+        self.keep.set(Some((w, (slot_x, h / 2.))));
         bt::button_parts(
             m,
             &bt::Frame {
@@ -192,6 +211,29 @@ impl Subject for ButtonSubject {
     fn checks(&self, parts: &[Part]) -> Vec<String> {
         let find = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
         let mut out = Vec::new();
+        // The owner's review: the box keeps one width in every phase and the icon slot one centre, to 0.5 px.
+        if let (Some(keep), Some(layout_box)) = (self.keep.get(), parts.iter().find(|p| p.name == "box")) {
+            let (w, (sx, sy)) = keep;
+            let b = layout_box.bounds;
+            if (b.size.width - w).abs() >= 0.5 {
+                out.push(format!(
+                    "button width not constant across phases: {:.1} px, keeps {w:.1}",
+                    b.size.width
+                ));
+            }
+            for icon in parts.iter().filter(|p| (p.name == "icon" || p.name == "spinner") && p.opacity > 0.) {
+                let c = (
+                    icon.bounds.origin.x + icon.bounds.size.width / 2. - b.origin.x,
+                    icon.bounds.origin.y + icon.bounds.size.height / 2. - b.origin.y,
+                );
+                if (c.0 - sx).abs() >= 0.5 || (c.1 - sy).abs() >= 0.5 {
+                    out.push(format!(
+                        "icon slot centre not constant: {} at ({:.1}, {:.1}), keeps ({sx:.1}, {sy:.1})",
+                        icon.name, c.0, c.1
+                    ));
+                }
+            }
+        }
         let Some(bg) = find("bg") else {
             return out;
         };

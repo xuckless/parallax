@@ -144,7 +144,8 @@ pub struct ButtonMetrics {
     pub font: f32,
     /// Label line box: even(font · √2) = 22.
     pub label_row: f32,
-    /// Label drift on a swap: round(font / 2) = 8 (the owner's 7 on 15).
+    /// Drift on a swap: 0, so the baseline and the icon's centre never move (owner, 2026-12-04 review); the
+    /// owner's design drifts 7 px on 15, set it here to bring that back.
     pub drift: f32,
     /// Focus ring width: u = 2 (the owner's outline 2 px).
     pub ring_w: f32,
@@ -168,7 +169,7 @@ impl ButtonMetrics {
             stroke: b.u,
             font: b.font,
             label_row: even_const(b.font * b.line),
-            drift: ((b.font / 2. + 0.5) as i32) as f32,
+            drift: 0.,
             ring_w: b.u,
             ring_gap: 2. * b.u,
             pulse: even_const(b.design_pulse * k),
@@ -291,7 +292,7 @@ pub fn geometry(m: &ButtonMetrics, t: &ButtonTuning) -> Vec<Rule> {
         rule("label", "cap centred", 0., "cap_cy − bg_cy = 0 (±0.5)", "Optical centring on the cap height, not the line box: the baseline lands on a whole pixel, so within half a pixel.", When::Rest, Measure::Distance(("bg", Side::CentreY), ("label", Side::CentreY))).tol(0.5),
         rule("label", "group centred", 0., "group_cx − bg_cx = 0 (±0.5)", "Icon, gap and label centred as one group (the owner's label slot); the text's own width is fractional.", When::Rest, Measure::None),
         rule("label", "contrast", b.contrast, "label role on its fill ≥ 4.5:1, else the higher of background/foreground", "WCAG 1.4.3 text contrast. Owner's Avoid #7: states by colour role, never opacity; disabled uses the muted roles (WCAG exempts it).", When::Spec, Measure::None),
-        rule("label", "swap drift", m.drift, "round(font / 2)", "Owner's Encouraged #18 fallback (labels share no geometry): crossfade with drift, the owner's 7 px on 15. Blur not available in GPUI.", When::Spec, Measure::None),
+        rule("label", "swap drift", m.drift, "0", "Owner's review (2026-12-04): the box, the label baseline and the icon slot never move between phases; labels and icons crossfade in place (#18 fallback; GPUI has no text blur).", When::Spec, Measure::None),
         rule("ring", "focus ring offset", m.ring_gap + m.ring_w, "bg_left − ring_left = gap + width", "The owner's :focus-visible outline 2 px, offset 4 px; keyboard focus only (WCAG 2.4.7).", When::Rest, Measure::Distance(("ring", Side::Left), ("bg", Side::Left))),
         rule("ring", "focus ring radius", m.radius + m.ring_gap + m.ring_w, "radius + gap + width", "Concentric radii: the ring's corner runs parallel to the button's.", When::Spec, Measure::None),
         rule("pulse", "pulse spread", m.pulse, "even(T · 14/52)", "Owner's Encouraged #8 (pulse to confirm): the owner's 14 px spread on 52, scaled; once the tick has settled.", When::Spec, Measure::None),
@@ -873,11 +874,12 @@ pub fn button_parts(model: &ButtonModel, frame: &Frame) -> Vec<Part> {
     let ring = dev((m.ring_gap + m.ring_w) * s);
     let icon = even(m.icon * s);
     let pad = dev(m.pad * s);
-    let slot = dev(model.slot.x * (m.icon + m.gap) * s);
-    let (icon_left, label_left, label_right) = match frame.layout {
-        Layout::IconOnly => (cx - icon / 2., cx, cx),
-        Layout::Leading => (ox + pad, ox + pad + slot, ox + w - pad),
-        Layout::Trailing => (ox + w - pad - icon, ox + pad, ox + w - pad - slot),
+    // The icon slot is reserved in every phase, so nothing moves when the spinner or tick arrives.
+    let slot = dev((m.icon + m.gap) * s);
+    let (icon_left, label_left) = match frame.layout {
+        Layout::IconOnly => (cx - icon / 2., cx),
+        Layout::Leading => (ox + pad, ox + pad + slot),
+        Layout::Trailing => (ox + w - pad - icon, ox + pad),
     };
     let icon_box = rect(icon_left, cy - icon / 2., icon, icon);
     let mut parts = Vec::new();
@@ -894,6 +896,12 @@ pub fn button_parts(model: &ButtonModel, frame: &Frame) -> Vec<Part> {
             opacity: 1. - p,
         });
     }
+    // The layout box, unscaled and never drawn: the report checks it keeps one size in every phase.
+    parts.push(Part {
+        name: "box",
+        bounds: rect(ox, oy, w, h),
+        opacity: 0.,
+    });
     parts.push(Part {
         name: "bg",
         bounds: bg,
@@ -932,7 +940,8 @@ pub fn button_parts(model: &ButtonModel, frame: &Frame) -> Vec<Part> {
             continue;
         }
         let lw = dev(lw * s);
-        let left = dev((label_left + label_right) / 2. - lw / 2.);
+        // Left-aligned at one x in every phase: the label box is fixed, only its text changes.
+        let left = label_left;
         let dy = dev(slot.y.x * s);
         parts.push(Part {
             name,
@@ -1258,8 +1267,10 @@ impl RenderOnce for ElasticButton {
             .each_ref()
             .map(|l| if icon_only { 0. } else { f32::from(l.width) });
         // Each phase's slot (its icon, or the spinner and tick) and rest width.
-        let slots = [self.icon.is_some(), true, true];
-        let widths = [0, 1, 2].map(|i| rest_width(&metrics, layout, label_widths[i], slots[i]));
+        // One size for every phase: the widest label with the icon slot (owner's review, 2026-12-04).
+        let slots = [true; 3];
+        let widest = label_widths.iter().fold(0f32, |a, b| a.max(*b));
+        let widths = [rest_width(&metrics, layout, widest, true); 3];
         state.update(cx, |s, cx| {
             if s.model.rest != widths || s.model.slots != slots.map(|on| f32::from(u8::from(on))) {
                 s.input(ButtonInput::Rest(widths, slots), cx);
