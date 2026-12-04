@@ -13,8 +13,8 @@ use parallax::gpui::{Styled, px};
 use parallax::widgets::{
     BottomAppBarPart, ButtonPart, ButtonVariant, CardPart, CarouselPart, ColorTokens, DialogPart,
     MenuPart, Presentation, ProgressPart, SegmentedPart, SliderPart, SplitButtonPart, State,
-    StateStyle, TabBarPart, TabsPart, ThemeStyles, ToastPart, TogglePart, TooltipPart,
-    text_field::TextFieldPart,
+    StateStyle, TabBarPart, TabsPart, ThemeStyles, TimeDialPart, ToastPart, TogglePart,
+    TooltipPart, text_field::TextFieldPart,
 };
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
@@ -248,6 +248,39 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     s.toast = s.toast.part(ToastPart::Surface, |s| {
         s.rounded(px(4.)).bg(inverse).text_color(on_inverse)
     });
+    // TimePicker (measured: the face E6E0E9 / 36343B, SurfaceContainerHighest; the selector, hand and centre Primary,
+    // the number under the selector OnPrimary; the header's hour and minute boxes 57 digits on
+    // SurfaceContainerHighest, the selected one PrimaryContainer / OnPrimaryContainer; corners 8).
+    let primary = color(scheme.primary);
+    s.time_dial = s
+        .time_dial
+        .part(TimeDialPart::Face, |s| {
+            s.bg(color(scheme.surface_container_highest))
+        })
+        .part(TimeDialPart::Selector, |s| s.bg(primary))
+        .part(TimeDialPart::Hand, |s| s.bg(primary))
+        .part(TimeDialPart::Centre, |s| s.bg(primary))
+        .part(TimeDialPart::SelectedNumber, |s| {
+            s.text_color(color(scheme.on_primary))
+        })
+        .part(TimeDialPart::HourToggle, |s| {
+            s.rounded(px(8.))
+                .text_size(px(57.))
+                .bg(color(scheme.surface_container_highest))
+        })
+        .part(TimeDialPart::MinuteToggle, |s| {
+            s.rounded(px(8.))
+                .text_size(px(57.))
+                .bg(color(scheme.surface_container_highest))
+        })
+        .part_state(TimeDialPart::HourToggle, State::Selected, |s| {
+            s.bg(color(scheme.primary_container))
+                .text_color(color(scheme.on_primary_container))
+        })
+        .part_state(TimeDialPart::MinuteToggle, State::Selected, |s| {
+            s.bg(color(scheme.primary_container))
+                .text_color(color(scheme.on_primary_container))
+        });
     // BottomAppBar (AppBar.kt @ 5086ec67): 80 high on SurfaceContainer (measured F3EDF7 / 211F26), 4 in at the start,
     // top and end; the floating action button 12 from the end and 8 from the top.
     s.bottom_app_bar = s
