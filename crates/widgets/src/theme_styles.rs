@@ -103,6 +103,8 @@ pub struct ThemeStyles {
     pub dialog: VariantSheet<Presentation, DialogPart>,
     /// [`Expander`](crate::Expander).
     pub expander: StyleSheet<crate::ExpanderPart>,
+    /// [`FloatingToolbar`](crate::FloatingToolbar).
+    pub floating_toolbar: StyleSheet<crate::FloatingToolbarPart>,
     /// [`LevelBar`](crate::LevelBar).
     pub level_bar: StyleSheet<crate::LevelBarPart>,
     /// [`List`](crate::List), its sections and rows, by [`ListStyle`].
