@@ -1853,6 +1853,16 @@ impl RenderOnce for ElasticOverlay {
                                         s.input(input, cx);
                                     }
                                 });
+                            } else if phase.bubble()
+                                && event.button == MouseButton::Left
+                                && matches!(kind, OverlayKind::Popover | OverlayKind::Menu)
+                            {
+                                // A press outside the widget closes a floating surface.
+                                outside.update(cx, |s, cx| {
+                                    if s.model.open() {
+                                        s.input(Input::Open(false), cx);
+                                    }
+                                });
                             }
                         });
                         let moves = paint_state.clone();
