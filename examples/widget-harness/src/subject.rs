@@ -102,6 +102,8 @@ pub trait Subject: 'static {
     fn detail_x(&self, _m: &Self::Model, _parts: &[Part]) -> Option<f32> {
         None
     }
+    /// The page just came on screen: a widget that shows itself by moving (a popover opening) plays that again.
+    fn shown(&self, _cx: &mut App) {}
     /// Toggles the disabled state (X), if the widget has one.
     fn toggle_disabled(&self, _cx: &mut App) {}
     /// Whether it is disabled.
@@ -237,6 +239,7 @@ pub trait DynSubject {
     fn retune(&self, m: Model) -> Model;
     fn graphed(&self) -> (&'static str, &'static str);
     fn detail_x(&self, m: &Model, parts: &[Part]) -> Option<f32>;
+    fn shown(&self, cx: &mut App);
     fn toggle_disabled(&self, cx: &mut App);
     fn disabled(&self, cx: &App) -> bool;
     fn variants(&self) -> &'static [&'static str];
@@ -342,6 +345,9 @@ impl<S: Subject> DynSubject for Registered<S> {
     }
     fn detail_x(&self, m: &Model, parts: &[Part]) -> Option<f32> {
         Self::typed(m).and_then(|m| self.0.detail_x(m, parts))
+    }
+    fn shown(&self, cx: &mut App) {
+        self.0.shown(cx)
     }
     fn toggle_disabled(&self, cx: &mut App) {
         self.0.toggle_disabled(cx)

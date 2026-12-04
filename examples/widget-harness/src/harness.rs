@@ -1098,6 +1098,11 @@ impl Harness {
         self.page = page;
         // The new widget reports its own parts on its first paint; a subject without a hook shows none.
         self.parts.clear();
+        // Each page starts in Interact: a drawing tool left on covers the stage and eats the widget's clicks.
+        self.d.tool = Tool::Interact;
+        if let Page::Subject(_) = page {
+            self.subject().shown(cx);
+        }
         self.d.canvas = notes::load(&self.widget());
         self.d.report = None;
         self.d.reports.clear();

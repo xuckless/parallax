@@ -266,6 +266,22 @@ impl Subject for OverlaySubject {
             })
             .unwrap_or_default()
     }
+    fn shown(&self, cx: &mut App) {
+        // Popover and menu open on arrival, so each visit plays the entrance again (not once at harness start).
+        let kind = self.kind;
+        if matches!(kind, OverlayKind::Popover | OverlayKind::Menu) {
+            self.state.update(cx, |s, cx| {
+                let now = s.clock.now();
+                let mut model = OverlayModel::new(kind, false, now);
+                model.apply(Timed {
+                    t: now,
+                    input: Input::Open(true),
+                });
+                s.model = model;
+                cx.notify();
+            });
+        }
+    }
     fn time(m: &OverlayModel) -> f64 {
         m.time
     }
