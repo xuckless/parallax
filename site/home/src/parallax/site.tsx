@@ -18,11 +18,11 @@ const NAV = [
 ];
 const TICKER = ["Desktop", "iOS", "Android", "Web", "Touch", "Apache 2.0", "Rust", "GPUI"];
 const PLATFORMS = [
-  { name: "Desktop", look: "laptop-liquid27", logos: ["apple", "windows", "linux"], sub: "macOS, Windows, Linux", text: "GPUI's home ground. Upstream, as it ships." },
-  { name: "iOS", look: "liquid27", logos: ["apple"], sub: "iPhone, iPad", text: "Upstream's Metal renderer, gpui_apple." },
-  { name: "Android", look: "matter", logos: ["android"], sub: "Phones, tablets", text: "A new backend on gpui_wgpu: Vulkan, with a GL fallback." },
-  { name: "Web", look: "neutral", logos: ["wasm"], sub: "WebAssembly", text: "gpui_web on WebGPU, with a WebGL2 fallback." },
-  { name: "Touch", look: "doors11", logos: ["touch"], sub: "Touchscreen laptops", text: "Desktop touch, added as small, gated patches." },
+  { name: "Desktop", logos: ["apple", "windows", "linux"], sub: "macOS, Windows, Linux", text: "GPUI's home ground. Upstream, as it ships." },
+  { name: "iOS", logos: ["apple"], sub: "iPhone, iPad", text: "Upstream's Metal renderer, gpui_apple." },
+  { name: "Android", logos: ["android"], sub: "Phones, tablets", text: "A new backend on gpui_wgpu: Vulkan, with a GL fallback." },
+  { name: "Web", logos: ["wasm"], sub: "WebAssembly", text: "gpui_web on WebGPU, with a WebGL2 fallback." },
+  { name: "Touch", logos: ["touch"], sub: "Touchscreen laptops", text: "Desktop touch, added as small, gated patches." },
 ];
 const LAYERS = [
   { name: "Your app", text: "Plain GPUI views and elements. No platform code." },
@@ -31,9 +31,8 @@ const LAYERS = [
   { name: "Renderers", text: "Upstream only. Metal, Vulkan and WebGPU, with GL and WebGL2 to fall back on." },
 ];
 const FEATURES = [
-  { tab: "Glass", demo: "home_glass", look: "liquid27", note: "Drag the glass panel over the moving stripes: it refracts what is behind it, one shader with a row of parameters per look." },
-  { tab: "Motion", demo: "home_motion", look: "matter", note: "Fling the sheet and flick the carousel: retargetable springs, Flutter's page physics." },
-  { tab: "Widgets", demo: "home_widgets", look: "matter", note: "New in 0.6.1: the time dial, button group and floating toolbar, each a theme given as data." },
+  { tab: "Slider", demo: "generic_slider", note: "Drag, fling, pull past an end: the knob follows your finger, stretches with speed and rubber-bands home." },
+  { tab: "Glass", demo: "generic_glass", note: "Drag the lens over the page and the clean pane beside it: real refraction, no bezel." },
 ];
 const BOX = [
   { name: "Five looks", text: "Liquid27, Laptop Liquid27, Doors11, Matter and Donux: each a theme given as data over the same widgets. Change the look, keep the app." },
@@ -220,7 +219,7 @@ export function Site({ tube }: { tube: string }) {
             <p class="px-lede" data-tube="">Five places to run the same app. Parallax only builds what upstream GPUI doesn't already have.</p>
             <ul class="px-plats">
               {PLATFORMS.map((p, i) => (
-                <li class="px-plat" onPointerEnter={(e) => { blink((e.currentTarget as HTMLElement).firstElementChild!); document.getElementById("plat-island")?.setAttribute("data-look", p.look); }} onClick={() => document.getElementById("plat-island")?.setAttribute("data-look", p.look)}>
+                <li class="px-plat" onPointerEnter={(e) => blink((e.currentTarget as HTMLElement).firstElementChild!)}>
                   <span class="px-plat-name px-display" data-tube="" data-z={i % 2 ? -0.6 : 0.6}>{p.name}</span>
                   <span class="px-plat-logos" data-tube="">{p.logos.map((id) => <Logo id={id} />)}</span>
                   <span class="px-plat-text" data-tube=""><b>{p.sub}</b>{p.text}</span>
@@ -230,9 +229,9 @@ export function Site({ tube }: { tube: string }) {
             <div class="px-devs px-island" data-tube="">
               <div class="px-dev d1">
                 <i /><i />
-                <div class="px-dev-main"><parallax-island id="plat-island" demo="settings_card" data-look="liquid27" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Live card</span></parallax-island></div>
+                <div class="px-dev-main"><parallax-island id="plat-island" demo="generic_slider" data-look="neutral" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Live card</span></parallax-island></div>
               </div>
-              <p class="px-label">Point at a platform: this card is real Parallax, re-skinned in that platform's look.</p>
+              <p class="px-label">This card is real Parallax: the generic slider, the same on every platform.</p>
             </div>
           </section>
 
@@ -350,13 +349,13 @@ function Features() {
   return (
     <section class="px-section" id="features">
       <h2 class="px-display px-echo" data-tube="">What's in<br />the box</h2>
-      <p class="px-lede" data-tube="">The 0.6 line brings five looks over one set of widgets, glass, motion and HDR. Try three of them live.</p>
+      <p class="px-lede" data-tube="">The generic widgets, each derived and tuned by eye. Try them live.</p>
       <div class="px-code">
         <div class="px-devs" data-tube="">
           <Tabs items={FEATURES.map((x) => x.tab)} value={tab} onChange={setTab} />
           <div class="px-dev d1">
             <i /><i />
-            <div class="px-dev-main"><parallax-island key={f.demo} demo={f.demo} data-look={f.look} data-appearance="dark" style="display:block;width:100%;height:100%"><span>{f.tab}</span></parallax-island></div>
+            <div class="px-dev-main"><parallax-island key={f.demo} demo={f.demo} data-look="neutral" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{f.tab}</span></parallax-island></div>
           </div>
           <p class="px-label">{f.note}</p>
         </div>

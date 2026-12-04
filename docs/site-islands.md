@@ -13,9 +13,9 @@ which the page shows verbatim and a test runs) and `GALLERY` ([gallery.rs](../gu
 
 | Section | Island |
 |---|---|
-| Every platform | `settings_card`; each platform card (an HTML button) re-skins it: iOS Liquid27, Android Matter, macOS Laptop Liquid27, Windows Doors11, Linux Donux, Web neutral, Touch Matter |
-| Write it once | `hello`, with a look select and light/dark |
-| What's in the box | one island, tabs `home_glass`, `home_motion`, `home_widgets` |
+| Every platform | `generic_slider`, neutral: the homepage shows only the generic widgets (owner, 2026-12-04) |
+| Write it once | `hello`, neutral |
+| What's in the box | one island, tabs `generic_slider` and `generic_glass`, neutral (the Switch joins when the owner passes it) |
 | Hero, how it works, ship it | none |
 
 To add an island: a demo row in `SITE_DEMOS` (or `GALLERY`), then the element with its height in the page.
