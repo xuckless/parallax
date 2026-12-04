@@ -353,3 +353,4 @@ impl RenderOnce for SkeletonGroup {
 
 #[cfg(test)]
 mod tests;
+pub mod elastic; // the generic skeleton: solid roles, a calm pulse

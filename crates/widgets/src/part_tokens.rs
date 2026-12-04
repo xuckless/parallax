@@ -46,6 +46,8 @@ pub struct PartTokens {
     pub elastic_progress: crate::progress::elastic::ElasticProgressTokens,
     /// The generic level bar (feedback lane).
     pub elastic_level_bar: crate::level_bar::elastic::ElasticLevelBarTokens,
+    /// The generic skeleton (feedback lane).
+    pub elastic_skeleton: crate::skeleton::elastic::ElasticSkeletonTokens,
 }
 
 /// How a press shows on a part (G1).
