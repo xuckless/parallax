@@ -26,7 +26,9 @@ impl Spec for Carousel {
         ("drag-back", "Short drag, snaps back"),
         ("drag-slow", "Slow drag past half"),
         ("past-start", "Past the first page"),
-                ("key", "Key to next"),
+                        ("key", "Key to next"),
+        ("fling-far", "Hard fling (one page only)"),
+        ("fling-flick", "Short fast flick"),
         ("dot-1", "Click dot 2"),
         ("dot-3", "Click dot 4"),
     ];
@@ -36,6 +38,8 @@ impl Spec for Carousel {
         ("exit k", |m| m.tuning.axis.exit.0, |m, v| m.tuning.axis.exit.0 = v, 20.),
         ("exit c", |m| m.tuning.axis.exit.1, |m, v| m.tuning.axis.exit.1 = v, 1.),
         ("fling drag", |m| m.tuning.axis.drag, |m, v| m.tuning.axis.drag = v, 0.1),
+        ("fling min", |m| m.tuning.fling_min, |m, v| m.tuning.fling_min = v, 25.),
+        ("tail k", |m| m.tuning.tail.0, |m, v| m.tuning.tail.0 = v, 20.),
         ("rubber band", |m| m.tuning.axis.band, |m, v| m.tuning.axis.band = v, 4.),
     ];
     fn copy_tuning(from: &CarouselModel, to: &mut CarouselModel) {
@@ -78,6 +82,8 @@ impl Spec for Carousel {
             "drag-back" => path::drag(0.1, 0.4, (200., 80.), (170., 80.), 0.1),
             "drag-slow" => path::drag(0.1, 0.8, (260., 80.), (60., 80.), 0.1),
             "past-start" => path::drag(0.1, 0.4, (100., 80.), (260., 80.), 0.2),
+                        "fling-far" => path::drag(0.1, 0.14, (300., 80.), (20., 80.), 0.),
+            "fling-flick" => path::drag(0.1, 0.12, (200., 80.), (160., 80.), 0.),
             "key" => vec![(0.1, Act::Own(CarouselIn::Go(1)))],
             // Dot k's 44 px slot: its centre is (320 − 4·44)/2 + 44k + 22 along, 160 + 22 down.
             "dot-1" => path::tap(0.1, 0.18, (138., 182.)),

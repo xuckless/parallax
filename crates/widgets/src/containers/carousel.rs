@@ -26,6 +26,8 @@ pub struct CarouselMetrics {
     pub gap: f32,
     /// The marker's diameter: 4u = 8.
     pub dot: f32,
+    /// The active marker's width: 3 · dot = 12u = 24 (an elongated capsule; the other dots stay circles).
+    pub marker_w: f32,
     /// The distance between dot centres: T = 44, so every dot is a touch target of its own (Fitts).
     pub dot_pitch: f32,
     /// The indicator row's height: T = 44, the dots' hit targets' height.
@@ -41,6 +43,7 @@ impl CarouselMetrics {
             view_h,
             gap: 4. * b.u,
             dot: 4. * b.u,
+            marker_w: 12. * b.u,
             dot_pitch: b.target,
             dots_h: b.target,
         }
@@ -64,6 +67,10 @@ impl Default for CarouselMetrics {
 pub struct CarouselTuning {
     /// The axis: settle, fling drag, band.
     pub axis: AxisTune,
+    /// The least fling speed that turns the page, px/s: 365.
+    pub fling_min: f32,
+    /// The marker's trailing edge: a detail spring, a beat behind the leading one (Overlap).
+    pub tail: (f32, f32),
 }
 
 impl CarouselTuning {
@@ -71,6 +78,8 @@ impl CarouselTuning {
     pub fn derive(m: &CarouselMetrics) -> Self {
         Self {
             axis: AxisTune::of(&m.base),
+            fling_min: 365.,
+            tail: m.base.detail(),
         }
     }
 }
@@ -122,12 +131,39 @@ pub fn geometry(m: &CarouselMetrics, t: &CarouselTuning) -> Vec<Rule> {
         ),
         rule(
             "dots",
-            "marker diameter",
+            "marker height",
             m.dot,
             "4u = 8",
-            "A circle (a real one): the dot and the marker share one size so the marker covers its dot exactly.",
+            "The marker is as tall as the dots, so it covers its dot exactly.",
             When::Always,
+            Measure::Height("marker"),
+        ),
+        rule(
+            "dots",
+            "marker width at rest",
+            m.marker_w,
+            "3 · dot = 12u = 24",
+            "An elongated capsule marks the active page (a real capsule: Avoid #1 allows it); the other dots stay 8 px circles. Its edges are whole pixels about the dot's centre.",
+            When::Rest,
             Measure::Width("marker"),
+        ),
+        rule(
+            "motion",
+            "marker stretch",
+            t.tail.0,
+            "leading edge follows the pages, trailing edge a detail spring (0.1 s)",
+            "Morph over teleport (Overlap): the capsule stretches toward the next dot and contracts, its trailing edge a beat behind; the dot row's width never changes.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "a fling moves at most one page",
+            t.fling_min,
+            "target = start ± 1: past 1/2 page of drag or over 365 px/s",
+            "Like iOS and Android paging (Flutter PageView snapping): velocity only decides between staying and the neighbour; the carried speed is clamped so the critically damped settle never passes the page (no overshoot).",
+            When::Spec,
+            Measure::None,
         ),
         rule(
             "dots",
@@ -230,6 +266,10 @@ pub struct CarouselModel {
     pub axis: Axis,
     /// The dot a pointer went down on.
     pub dot_down: Option<usize>,
+    /// The marker's left edge along the dot row, px from the first dot's centre.
+    pub left: SpringState,
+    /// The marker's right edge.
+    pub right: SpringState,
 }
 
 impl CarouselModel {
@@ -244,6 +284,40 @@ impl CarouselModel {
             n,
             axis,
             dot_down: None,
+            left: SpringState {
+                x: -m.marker_w / 2.,
+                v: 0.,
+            },
+            right: SpringState {
+                x: m.marker_w / 2.,
+                v: 0.,
+            },
+        }
+    }
+
+    /// A finger let go: it moves at most one page from where the drag began. Past half a page of drag, or a fling over
+    /// the least speed, goes to the neighbour; the carried speed is clamped so the settle cannot pass the page.
+    fn release_paged(&mut self) {
+        let Grip::Held { from_pos, .. } = self.axis.grip else {
+            return;
+        };
+        let (pitch, tune) = (self.metrics.pitch(), self.tuning);
+        let start = (-from_pos / pitch).round() as i64;
+        let (d, v) = (self.axis.pos.x - from_pos, self.axis.vel);
+        let dir = if d.abs() > pitch / 2. {
+            -d.signum() as i64
+        } else if v.abs() > tune.fling_min {
+            -v.signum() as i64
+        } else {
+            0
+        };
+        let target = (start + dir).clamp(0, self.n.saturating_sub(1) as i64) as usize;
+        self.axis.up(&tune.axis);
+        self.go_to(target);
+        let gap = self.axis.rest.map_or(0., |r| r - self.axis.pos.x);
+        let top = tune.axis.settle.0.sqrt() * gap.abs();
+        if gap * self.axis.pos.v > 0. && self.axis.pos.v.abs() > top {
+            self.axis.pos.v = top * gap.signum();
         }
     }
 
@@ -279,6 +353,20 @@ impl Motion for CarouselModel {
         self.axis.lo = -(self.n.saturating_sub(1) as f32) * self.metrics.pitch();
         let tune = self.tuning.axis;
         self.axis.step(&tune, dt);
+        // The marker's leading edge follows the pages exactly; its trailing edge springs after it.
+        let (m, tail) = (self.metrics, self.tuning.tail);
+        let c = self.at().clamp(0., self.n.saturating_sub(1) as f32) * m.dot_pitch;
+        let (dl, dr) = (c - m.marker_w / 2., c + m.marker_w / 2.);
+        if dr >= self.right.x {
+            self.right = SpringState { x: dr, v: 0. };
+        } else {
+            spring_step(&mut self.right, dr, tail.0, tail.1, dt);
+        }
+        if dl <= self.left.x {
+            self.left = SpringState { x: dl, v: 0. };
+        } else {
+            spring_step(&mut self.left, dl, tail.0, tail.1, dt);
+        }
     }
     fn input(&mut self, input: Act<CarouselIn>) {
         let tune = self.tuning.axis;
@@ -301,14 +389,24 @@ impl Motion for CarouselModel {
             Act::Ptr(Ptr::Move(x, _)) => self.axis.moved(x),
             Act::Ptr(Ptr::Up) => match self.dot_down.take() {
                 Some(i) => self.go_to(i),
-                None => self.axis.up(&tune),
+                None => self.release_paged(),
             },
-            Act::Ptr(Ptr::Wheel(dx, dy)) => self.axis.wheel(if dx == 0. { dy } else { dx }, &tune),
+            Act::Ptr(Ptr::Wheel(dx, dy)) => {
+                // A tick turns one page from where it is; ticks while a turn runs are ignored.
+                let d = if dx == 0. { dy } else { dx };
+                if d != 0. && !(self.axis.rest.is_some() && self.axis.moving()) {
+                    self.go_to((here - d.signum() as i64).max(0) as usize);
+                }
+            }
             Act::Ptr(Ptr::Leave) => {}
         }
     }
     fn moving(&self) -> bool {
+        let m = self.metrics;
+        let c = self.at().clamp(0., self.n.saturating_sub(1) as f32) * m.dot_pitch;
         self.axis.moving()
+            || self.left.x != c - m.marker_w / 2.
+            || self.right.x != c + m.marker_w / 2.
     }
     fn held(&self) -> bool {
         matches!(self.axis.grip, Grip::Held { .. }) || self.dot_down.is_some()
@@ -344,8 +442,12 @@ pub fn carousel_parts(model: &CarouselModel, origin: (f32, f32), scale: f32) -> 
     let dots_w = even(dots_w);
     let dots_x = x + (w - dots_w) / 2.;
     let cy = y + h + row_h / 2.;
-    let dot_x = |i: f32| dots_x + (dp - dot) / 2. + dev(i * dp);
-    let marker_x = dot_x(model.at().clamp(0., model.n.saturating_sub(1) as f32));
+    // The marker's edges are the model's two springs, from the first dot's centre; each on a whole pixel.
+    let first = dots_x + dp / 2.;
+    let (ml, mr) = (
+        first + dev(model.left.x * scale),
+        first + dev(model.right.x * scale),
+    );
     vec![
         Part {
             name: "viewport",
@@ -379,7 +481,7 @@ pub fn carousel_parts(model: &CarouselModel, origin: (f32, f32), scale: f32) -> 
         },
         Part {
             name: "marker",
-            bounds: rect(marker_x, cy - dot / 2., dot, dot),
+            bounds: rect(ml, cy - dot / 2., mr - ml, dot),
             opacity: 1.,
         },
     ]
