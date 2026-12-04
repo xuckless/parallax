@@ -3,6 +3,7 @@
 mod glass_page;
 mod harness;
 mod notes;
+mod subject;
 mod timeline;
 mod twin;
 
@@ -44,8 +45,15 @@ fn main() -> Result<(), parallax::platform::Error> {
             },
             |window, cx| {
                 let h = cx.new(|cx| harness::Harness::new(false, window, cx));
-                if std::env::args().any(|a| a == "--glass") {
-                    h.update(cx, |h, cx| h.toggle_page(window, cx));
+                // --glass / --switch open on that page.
+                let page = [
+                    ("--glass", harness::Page::Glass),
+                    ("--switch", harness::Page::Switch),
+                ]
+                .into_iter()
+                .find(|(flag, _)| std::env::args().any(|a| a == *flag));
+                if let Some((_, page)) = page {
+                    h.update(cx, |h, cx| h.set_page(page, window, cx));
                 }
                 if report || shot {
                     // Lets the first frame lay the slider out, then runs every scripted motion's report.

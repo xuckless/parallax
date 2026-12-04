@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use parallax::gpui::{AppContext as _, HeadlessAppContext, Pixels, Size, WindowHandle};
-use parallax::widgets::slider::elastic::ElasticModel;
 use parallax::widgets::{Appearance, Theme};
 
-use crate::harness::{Data, Harness};
+use crate::harness::{Data, Harness, Page};
+use crate::subject::Model;
 
 #[derive(Default)]
 pub struct Twin {
@@ -18,7 +18,8 @@ impl Twin {
     pub fn render(
         &mut self,
         data: Data,
-        model: ElasticModel,
+        page: Page,
+        model: Model,
         viewport: Size<Pixels>,
         scale: f32,
     ) -> anyhow::Result<image::RgbaImage> {
@@ -59,8 +60,10 @@ impl Twin {
             handle.update(cx, |h, _, cx| {
                 // Width first, so the frozen model keeps its own position.
                 let mut model = model.clone();
-                model.width = model.width.max(1.);
-                h.show_frozen(data.clone(), model, cx);
+                if let Model::Slider(m) = &mut model {
+                    m.width = m.width.max(1.);
+                }
+                h.show_frozen(data.clone(), page, model, cx);
             })
         })?;
         // Two draws: the first lays out and lets the parts hook report, the second paints the bounds overlay from it.

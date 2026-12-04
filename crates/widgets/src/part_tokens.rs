@@ -36,6 +36,10 @@ pub struct PartTokens {
     pub pill: PillTokens,
     /// G28: scrollbar arrows.
     pub scrollbar_arrows: ScrollbarArrows,
+    /// The elastic slider's sizes and feel (every number a field, derived by default).
+    pub elastic_slider: crate::slider::elastic::ElasticSliderTokens,
+    /// The elastic switch's sizes and feel (every number a field, derived by default).
+    pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
 }
 
 /// How a press shows on a part (G1).

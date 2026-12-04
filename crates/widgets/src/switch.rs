@@ -460,5 +460,7 @@ fn drag_handlers(
         .child(touch_drag_layer(touch))
 }
 
+pub mod elastic; // the owner's toggle, calmer: the knob travels, stretches and follows a dragging finger
+
 #[cfg(test)]
 mod tests;
