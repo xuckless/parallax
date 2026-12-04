@@ -62,9 +62,7 @@ impl Look {
             Look::Donux => donux::theme(appearance, behaviour),
         }
     }
-}
 
-impl Look {
     /// [`Look::theme`] with the OS's live colours (`observe_system_colors`): Matter seeds its scheme from the accent
     /// and follows the contrast setting; Donux takes the portal's accent and the contrast setting; Doors11 takes the
     /// accent and, under high contrast, the OS's contrast colours; the other looks do not read them yet.
