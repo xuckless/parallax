@@ -7103,6 +7103,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "widget-harness"
+version = "0.6.1"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "image",
+ "jiff",
+ "log",
+ "parallax",
+ "parallax-gpui-platform",
+ "parallax-gpui-wgpu",
+ "serde",
+ "serde_json",
+ "web-time",
+]
+
+[[package]]
 name = "widgets"
 version = "0.6.1"
 dependencies = [

@@ -1,0 +1,25 @@
+[package]
+name = "widget-harness"
+description = "Dev-only: the generic widgets on a blueprint canvas with rulers, guides, a loupe, live part bounds, a motion timeline with an alignment report, and owner notes (docs/widget-harness.md). Linux desktop."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+log = "0.4"
+env_logger = "0.11"
+# test-support: the wgpu headless renderer the loupe and shot.png read pixels from (src/twin.rs).
+parallax = { path = "../../crates/parallax", features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+gpui_wgpu = { workspace = true, features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+jiff = "1.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+web-time = "1.1"
+anyhow = "1"

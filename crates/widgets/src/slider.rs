@@ -1589,5 +1589,7 @@ impl RenderOnce for Slider {
     }
 }
 
+pub mod elastic; // the owner's design, calmer: the knob follows the finger, stretches and springs home
+
 #[cfg(test)]
 mod tests;
