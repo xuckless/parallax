@@ -27,6 +27,7 @@ use crate::{
     ActiveTheme as _, Customize, DeferredPopover, GlobalState, MotionTokens, Popup,
     ResolvedPosition, Selectable, State, StyleSheet, StyledExt as _,
     actions::{Cancel, Confirm},
+    glass::morph_material,
     popup::OnPosition,
     theme_tokens::MaterialExt as _,
 };
@@ -551,6 +552,12 @@ impl RenderOnce for Popover {
         let (surface, shadow) = (theme.material.popover, theme.shadow.md.clone());
         let (arrow, menu_open) = (theme.parts.arrow.size, theme.parts.menu_open);
         let anchored = state.read(cx).anchored.clone();
+        let surface = match (theme.material.glass.morph, anchored.get()) {
+            (true, Some(placed)) => {
+                morph_material(surface, placed.target, placed.popup, radius.md, reveal)
+            }
+            (false, _) | (true, None) => surface,
+        };
         let Some(trigger) = self.trigger else {
             return div().id("empty").into_any_element();
         };

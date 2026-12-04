@@ -26,6 +26,7 @@ use crate::{
     ActiveTheme as _, ColorTokens, ControlSize, Customize, Disableable, MotionTokens, RoleOverride,
     Selectable, State, StyleSheet,
     a11y_disabled::A11yDisabledExt as _,
+    glow::glow_surface,
     ink::pressable,
     part_style::{Pointer, apply_part, bare},
     pointer::hover_by_touch,
@@ -639,6 +640,17 @@ impl RenderOnce for Button {
             &pressed,
             Some(GROUP.into()),
         );
+        // G13: a surface the part styles make glass lights where a press lands (docs/widgets-glass.md).
+        let visual = match enabled && cx.theme().material.glass.glow {
+            true => glow_surface(
+                visual,
+                (self.id.clone(), "glow"),
+                parts.resolve(ButtonPart::Surface, &states).backdrop,
+                window,
+                cx,
+            ),
+            false => visual,
+        };
         let focus_ring = [(State::FocusVisible, Pointer::FocusVisible, ring_look)];
 
         self.base

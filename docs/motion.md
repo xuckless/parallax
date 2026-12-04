@@ -15,6 +15,7 @@ upstream's `AnimationElement` uses them.
 | [`navigator`](../crates/motion/src/navigator.rs) | The page stack: Flutter's `Navigator` core, routes on `AnimationController`, back keys and gestures | [motion-navigator.md](motion-navigator.md) |
 | [`chain`](../crates/motion/src/chain.rs) | flutter_animate's chains as data (`.animate(id).fade_in().then().scale(..)`, `AnimateList`), Reanimated's entering and exiting presets, `Presence` (keeps a removed child while it exits) | [motion-chains.md](motion-chains.md) |
 | [`transitions`](../crates/motion/src/transitions.rs) | Per-platform page transitions (Cupertino, Zoom, fade forwards and upwards, predictive back) from the behaviour table | [motion-page-transitions.md](motion-page-transitions.md) |
+| [`arrive`](../crates/motion/src/arrive.rs) | Glass that materialises by its optics, not a fade: the owner's `arrive` and `settle` as pure functions of `k` | [motion-arrive.md](motion-arrive.md) |
 
 Rules every module keeps:
 

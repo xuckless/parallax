@@ -1529,6 +1529,40 @@ impl core::fmt::Debug for parallax_widgets::geometry::Placement
 pub fn parallax_widgets::geometry::Placement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::geometry::Placement
 impl core::marker::StructuralPartialEq for parallax_widgets::geometry::Placement
+pub mod parallax_widgets::glass
+pub struct parallax_widgets::glass::GlassGroup
+impl parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::merge(self, gpui::geometry::Pixels) -> Self
+pub fn parallax_widgets::glass::GlassGroup::new() -> Self
+impl core::default::Default for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::default() -> Self
+impl gpui::element::IntoElement for parallax_widgets::glass::GlassGroup
+pub type parallax_widgets::glass::GlassGroup::Element = gpui::view::ViewElement<parallax_widgets::glass::GlassGroup>
+pub fn parallax_widgets::glass::GlassGroup::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::glass::GlassGroup::into_element(self) -> Self::Element
+impl gpui::element::ParentElement for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl gpui::element::RenderOnce for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::style(&mut self) -> &mut gpui::style::StyleRefinement
+#[non_exhaustive] pub struct parallax_widgets::glass::GlassTokens
+pub parallax_widgets::glass::GlassTokens::edge_fade: f32
+pub parallax_widgets::glass::GlassTokens::glow: bool
+pub parallax_widgets::glass::GlassTokens::merge: gpui::geometry::Pixels
+pub parallax_widgets::glass::GlassTokens::morph: bool
+pub parallax_widgets::glass::GlassTokens::sheet_full: core::option::Option<parallax_widgets::theme_tokens::Material>
+pub parallax_widgets::glass::GlassTokens::stretch: f32
+impl parallax_widgets::glass::GlassTokens
+pub const parallax_widgets::glass::GlassTokens::NEUTRAL: parallax_widgets::glass::GlassTokens
+impl core::clone::Clone for parallax_widgets::glass::GlassTokens
+pub fn parallax_widgets::glass::GlassTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass::GlassTokens
+pub fn parallax_widgets::glass::GlassTokens::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::glass::GlassTokens
+pub fn parallax_widgets::glass::GlassTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass::GlassTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::glass::GlassTokens
 pub mod parallax_widgets::layout_direction
 pub enum parallax_widgets::layout_direction::LayoutDirection
 pub parallax_widgets::layout_direction::LayoutDirection::Ltr
@@ -4040,6 +4074,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::theme_tokens::Dialo
 #[non_exhaustive] pub struct parallax_widgets::theme_tokens::MaterialTokens
 pub parallax_widgets::theme_tokens::MaterialTokens::bar: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::control: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::theme_tokens::MaterialTokens::glass: parallax_widgets::glass::GlassTokens
 pub parallax_widgets::theme_tokens::MaterialTokens::menu: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::popover: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::theme_tokens::MaterialTokens::scrim: parallax_widgets::theme_tokens::Material
@@ -6995,6 +7030,39 @@ impl core::fmt::Debug for parallax_widgets::part_tokens::FieldTokens
 pub fn parallax_widgets::part_tokens::FieldTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::part_tokens::FieldTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::FieldTokens
+pub struct parallax_widgets::GlassGroup
+impl parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::merge(self, gpui::geometry::Pixels) -> Self
+pub fn parallax_widgets::glass::GlassGroup::new() -> Self
+impl core::default::Default for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::default() -> Self
+impl gpui::element::IntoElement for parallax_widgets::glass::GlassGroup
+pub type parallax_widgets::glass::GlassGroup::Element = gpui::view::ViewElement<parallax_widgets::glass::GlassGroup>
+pub fn parallax_widgets::glass::GlassGroup::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_widgets::glass::GlassGroup::into_element(self) -> Self::Element
+impl gpui::element::ParentElement for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl gpui::element::RenderOnce for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::glass::GlassGroup
+pub fn parallax_widgets::glass::GlassGroup::style(&mut self) -> &mut gpui::style::StyleRefinement
+#[non_exhaustive] pub struct parallax_widgets::GlassTokens
+pub parallax_widgets::GlassTokens::edge_fade: f32
+pub parallax_widgets::GlassTokens::glow: bool
+pub parallax_widgets::GlassTokens::merge: gpui::geometry::Pixels
+pub parallax_widgets::GlassTokens::morph: bool
+pub parallax_widgets::GlassTokens::sheet_full: core::option::Option<parallax_widgets::theme_tokens::Material>
+pub parallax_widgets::GlassTokens::stretch: f32
+impl parallax_widgets::glass::GlassTokens
+pub const parallax_widgets::glass::GlassTokens::NEUTRAL: parallax_widgets::glass::GlassTokens
+impl core::clone::Clone for parallax_widgets::glass::GlassTokens
+pub fn parallax_widgets::glass::GlassTokens::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_widgets::glass::GlassTokens
+pub fn parallax_widgets::glass::GlassTokens::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::glass::GlassTokens
+pub fn parallax_widgets::glass::GlassTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::glass::GlassTokens
+impl core::marker::StructuralPartialEq for parallax_widgets::glass::GlassTokens
 #[non_exhaustive] pub struct parallax_widgets::InkRipple
 pub parallax_widgets::InkRipple::end_extra: gpui::geometry::Pixels
 pub parallax_widgets::InkRipple::fade_in: core::time::Duration
@@ -7148,6 +7216,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::theme_lists::ListTo
 #[non_exhaustive] pub struct parallax_widgets::MaterialTokens
 pub parallax_widgets::MaterialTokens::bar: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::control: parallax_widgets::theme_tokens::Material
+pub parallax_widgets::MaterialTokens::glass: parallax_widgets::glass::GlassTokens
 pub parallax_widgets::MaterialTokens::menu: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::popover: parallax_widgets::theme_tokens::Material
 pub parallax_widgets::MaterialTokens::scrim: parallax_widgets::theme_tokens::Material

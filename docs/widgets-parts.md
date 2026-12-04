@@ -23,4 +23,6 @@ token (default off), a part variant, the one place the widget reads it, and a co
 | G27 pill | `parts.pill` | `ListPart`, `MenuPart`, `SelectPart` `::SelectionPill` | done: a 3 x 16 pill in `colors.primary` on the leading edge of the selected list row, checked menu row and chosen select option; the part restyles it. |
 | G28 arrows | `parts.scrollbar_arrows` | `ScrollbarPart::{ArrowStart, ArrowEnd}` | done: while the pointer is over the view the bar shows a triangle at each end of its track (the thumb travels between them); a click scrolls a 40 px line, clamped. |
 
+Glass behaviours (G13, G15 to G18) are in [widgets-glass.md](widgets-glass.md).
+
 Rows marked done are wired and has a contract row in [parts_contract.rs](../crates/widgets/src/parts_contract.rs) or its widget's tests; rows G8, G9, G21-G23, G27, G28 are still names only (the token and part exist and a theme can set them; the widget does not read them yet).

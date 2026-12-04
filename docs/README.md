@@ -128,6 +128,7 @@ How the code works:
 | [motion-navigator.md](motion-navigator.md) | parallax-motion's page stack (Flutter's `Navigator` core): push, pop with results, pop guards, the route lifecycle table, what pages see, accessibility and focus, what is not ported |
 | [motion-navigator-back.md](motion-navigator-back.md) | How the navigator hears back per target: back presses, system back swipes, the Cupertino edge drag, back keys, the mouse back button, the platform's back flag |
 | [motion-chains.md](motion-chains.md) | parallax-motion chains as data (flutter_animate: rows, `then`, effects, controls, `AnimateList`), Reanimated's entering and exiting presets and modifiers, `Presence` keeping a removed child while it exits, frames and reduce motion |
+| [motion-arrive.md](motion-arrive.md) | G19: glass arrives by its optics (a bead swelling from its call point, frosting over as it lands), `Arrive::frame` and `settle` as pure functions of `k`, from the owner's glass shader |
 | [motion-presence.md](motion-presence.md) | `Presence`: a removed child keeps painting while its exit chain runs, then leaves (`Exited`) |
 | [motion-page-transitions.md](motion-page-transitions.md) | Per-platform page transitions on the navigator: the behaviour-table rows, each ported Flutter transition, the frame functions and paint element, input blocking on moving routes, reduce motion, what is not ported |
 | [behaviour.md](behaviour.md) | Target → behaviour table (Flutter's `TargetPlatform` defaults): touch slop, scroll physics, tracker, overscroll, haptics, touch target; extending it |
@@ -245,6 +246,7 @@ How the code works:
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, platform back, the scrolling body, sizes, safe area and keyboard, parts and motion |
 | [widgets-dialog-parity.md](widgets-dialog-parity.md) | How `Dialog` compares with gpui-kit, Flutter, Radix / React Aria and React Native's sheets; what is deferred |
 | [widgets-sheet.md](widgets-sheet.md) | Bottom sheets: detents (fraction, height, fit content), Flutter's drag, snap and scroll hand-off, undimmed detents, keyboard modes, the adjustable grabber, parity with UIKit and gorhom |
+| [widgets-glass.md](widgets-glass.md) | Glass behaviours a look turns on (`GlassTokens`): glow from the press point, `GlassGroup` merging, morph out of the trigger, a sheet's material per detent, the scroll edge's blur mask, the indicator's stretch by velocity |
 | [widgets-lists.md](widgets-lists.md) | `List`, `ListSection`, `ListRow` (plain, grouped, inset-grouped; slots, accessories, separators), swipe actions (touch arena, full swipe, context menu), `VirtualList` (sections, sticky headers, selection, listbox keys) |
 | [widgets-lists-parity.md](widgets-lists-parity.md) | Lists, rows and swipe actions against gpui-kit, Flutter, React Aria and React Native: each feature present or deferred, with why |
 | [widgets-scroll-view.md](widgets-scroll-view.md) | `ScrollView`: keyboard scrolling, pull to refresh (`RefreshState`, Material and Cupertino rules per target), the screen reader's Refresh button |

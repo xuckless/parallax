@@ -48,6 +48,15 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - `parallax-presets`: the liquid27 look (iOS 27, docs/presets-liquid27.md): UIKit's colours, Dynamic Type, Flutter's cupertino sizes, static glass rows from the owner's glass shader (private) for bars, sheets, menus, toasts and the control lens, a theme sheet for buttons, switch, slider and segmented control, and SwiftUI-style springs. Alerts, menus and popovers use continuous corners. The crate is now `Apache-2.0 AND BSD-3-Clause AND MIT` (ships `LICENSE-FLUTTER`, `LICENSE-FRAMEWORK7`).
 - `parallax-presets`: the laptop-liquid27 look (docs/presets-laptop-liquid27.md): palette, type ramp, desktop sizes, glass rows,
   continuous corners, focus ring, popover arrow, stepper and the theme sheet; values from macos_ui (MIT, `LICENSE-MACOS-UI`).
+- parallax-widgets glass behaviours (docs/widgets-glass.md): `GlassTokens` on `MaterialTokens::glass` (merge radius,
+  glow, morph, sheet material at the largest detent, scroll-edge fade, indicator stretch; every default keeps today's
+  drawing) and `GlassGroup`, a container whose glass children merge. A button, toggle or segmented thumb whose part
+  styles give it a backdrop lights from within at the press point with the owner's tap and held curves; popovers and
+  menus morph out of their trigger, a bottom sheet blends its material between detents, an app bar's blur fades toward
+  its scroll edge, and the tabs' and segmented control's indicator stretches by its velocity, each when the look sets
+  its token. Frames are asked for only while light or motion shows.
+- parallax-motion `arrive` (docs/motion-arrive.md): `Arrive::frame(k, origin)` and `settle(k)`, glass swelling in by its
+  optics instead of fading, from the owner's glass shader.
 - parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
   and part names for ink, press morph, switch thumb, check draw-in, track gap and stops, floating label, menu origin,
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's

@@ -13,7 +13,7 @@ use std::time::Duration;
 use gpui::{BackdropMaterial, BoxShadow, Hsla, Pixels, Styled, hsla, point, px, transparent_black};
 use parallax_motion::{Curves, ReduceMotion, Spring, Timing, Transition};
 
-use crate::text_field::CursorBlink;
+use crate::{glass::GlassTokens, text_field::CursorBlink};
 
 /// Colour roles. Widgets name a role, never a colour; a preset fills every role.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -579,6 +579,9 @@ pub struct MaterialTokens {
     pub sidebar: Material,
     /// The lens over a control: a slider's thumb, a segmented control's thumb.
     pub control: Material,
+    /// What a look does with its glass besides drawing it: merging, glow, morph, sheet detents, scroll edge and
+    /// indicator stretch (docs/widgets-glass.md).
+    pub glass: GlassTokens,
 }
 
 impl MaterialTokens {
@@ -615,6 +618,7 @@ impl MaterialTokens {
             toast: Material::Solid(colors.foreground),
             sidebar: ground,
             control: ground,
+            glass: GlassTokens::NEUTRAL,
         }
     }
 }
