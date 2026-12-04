@@ -11,9 +11,10 @@ use gpui::{
 
 use super::*;
 use crate::{
+    State,
     button::tests::{press, tap},
     tabs::tests::settle,
-    test_support::{a11y_node, init_with_theme, redraw_with_sheet},
+    test_support::{init_with_theme, redraw_with_sheet},
 };
 
 /// How a test row builds the drawer.
@@ -176,8 +177,9 @@ fn clicks_and_taps_select_by_destination_index(cx: &mut TestAppContext) {
     }
 }
 
-/// A navigation landmark holding a vertical tab list; each destination a tab with its name, selection, position and
-/// badge; headlines are headings.
+/// A navigation landmark; each headline opens a group named by it holding a heading and its own vertical tab list,
+/// which holds only tabs (WAI-ARIA: a tablist owns tabs alone). Each destination is a tab with its name, selection,
+/// position over all destinations and badge.
 #[gpui::test]
 fn the_tree_is_a_navigation_landmark_of_tabs(cx: &mut TestAppContext) {
     let (cx, _, _) = open(cx, Some(1), |d| d);
@@ -201,19 +203,61 @@ fn the_tree_is_a_navigation_landmark_of_tabs(cx: &mut TestAppContext) {
         assert_eq!(item.position_in_set(), Some(position), "{id}");
     }
     assert_eq!(tree.node("nav-0").description(), Some("24"));
+
     let update = cx.a11y_tree_updates().pop().expect("a tree update");
-    let list = update
-        .nodes
-        .iter()
-        .map(|(_, node)| node)
-        .find(|node| node.role() == AxRole::TabList)
-        .expect("a tab list");
-    assert_eq!(list.orientation(), Some(Orientation::Vertical));
-    // GPUI moves the items' set size to their container, where AccessKit reads it.
-    assert_eq!(list.size_of_set(), Some(4));
-    // ARIA's level 2; AccessKit counts levels from 0 too.
-    for headline in ["Mail", "Labels"] {
-        assert_eq!(a11y_node(cx, AxRole::Heading, headline).level(), Some(1));
+    let nodes: std::collections::HashMap<_, _> = update.nodes.iter().cloned().collect();
+    let parent = |child| {
+        nodes
+            .iter()
+            .find(|(_, node)| node.children().contains(&child))
+            .map(|(id, node)| (*id, node.clone()))
+            .expect("a parent")
+    };
+    let find = |role, label: &str| {
+        nodes
+            .iter()
+            .find(|(_, node)| node.role() == role && node.label() == Some(label))
+            .map(|(id, _)| *id)
+            .expect("a node with that role and label")
+    };
+    // (section, its destinations): each list holds only its section's tabs, in a group named by the headline,
+    // beside the headline's heading (ARIA level 2; AccessKit counts levels from 0).
+    let sections = [
+        ("Mail", ["Inbox", "Outbox"]),
+        ("Labels", ["Drafts", "Trash"]),
+    ];
+    for (headline, tabs) in sections {
+        let (list_id, list) = parent(find(AxRole::Tab, tabs[0]));
+        assert_eq!(list.role(), AxRole::TabList, "{headline}");
+        assert_eq!(
+            list.orientation(),
+            Some(Orientation::Vertical),
+            "{headline}"
+        );
+        let names: Vec<_> = list
+            .children()
+            .iter()
+            .map(|child| (nodes[child].role(), nodes[child].label()))
+            .collect();
+        assert_eq!(
+            names,
+            tabs.map(|tab| (AxRole::Tab, Some(tab))),
+            "{headline}: only its tabs"
+        );
+        let (_, group) = parent(list_id);
+        assert_eq!(
+            (group.role(), group.label()),
+            (AxRole::Group, Some(headline)),
+            "{headline}: the group"
+        );
+        let heading = find(AxRole::Heading, headline);
+        assert_eq!(nodes[&heading].level(), Some(1), "{headline}");
+        assert!(
+            group.children().contains(&heading),
+            "{headline}: heading in the group"
+        );
+        // GPUI moves the items' set size to their container, where AccessKit reads it: all destinations.
+        assert_eq!(list.size_of_set(), Some(4), "{headline}");
     }
 }
 
@@ -325,5 +369,46 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
             px(width),
             "{name}"
         );
+    }
+}
+
+/// Entries to blocks: a headline opens a section, a divider stands alone, a destination joins the open section or
+/// opens one without a headline; indices count destinations only. (name, entries, blocks written as text)
+#[test]
+fn entries_group_into_sections() {
+    let item = |label: &str| Entry::Item(NavigationDrawerItem::new(label.to_string()));
+    let headline = |text: &str| Entry::Headline(text.to_string().into());
+    let rows: [(&str, Vec<Entry>, &str); 4] = [
+        ("items alone", vec![item("a"), item("b")], "[-: 0 1]"),
+        (
+            "headlines and a divider",
+            vec![
+                headline("H"),
+                item("a"),
+                Entry::Divider,
+                headline("K"),
+                item("b"),
+            ],
+            "[H: 0] | [K: 1]",
+        ),
+        (
+            "items after a divider open a section",
+            vec![item("a"), Entry::Divider, item("b")],
+            "[-: 0] | [-: 1]",
+        ),
+        ("a headline with no items", vec![headline("H")], "[H:]"),
+    ];
+    for (name, entries, expected) in rows {
+        let text: Vec<String> = blocks(entries)
+            .into_iter()
+            .map(|block| match block {
+                Block::Divider => "|".to_string(),
+                Block::Section { headline, items } => {
+                    let ixs: String = items.iter().map(|(ix, _)| format!(" {ix}")).collect();
+                    format!("[{}:{ixs}]", headline.as_deref().unwrap_or("-"))
+                }
+            })
+            .collect();
+        assert_eq!(text.join(" "), expected, "{name}");
     }
 }

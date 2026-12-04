@@ -49,7 +49,7 @@ the new tab's last focused element or first control; focus on the tab bar stays 
 | Widget | Parts | States | Motion |
 |---|---|---|---|
 | `AppBar` | `Root`, `Bar`, `Leading`, `BackButton`, `Title`, `Actions`, `LargeTitle` | `ScrolledUnder` | `tint`, `title` (`theme.motion.bar`) |
-| `BottomAppBar` ([bottom_app_bar.rs](../crates/widgets/src/bottom_app_bar.rs)): icon actions from the start, `fab` at the end, a toolbar node, the bottom safe area | `Root`, `Actions`, `Fab` | — | — |
+| `BottomAppBar` ([bottom_app_bar.rs](../crates/widgets/src/bottom_app_bar.rs)): icon actions from the start, `fab` at the end, a toolbar node, the bottom safe area below the bar (as Compose: `Root` is the bar, so a `Root h(80)` row gives 80 plus the inset; its background fills the inset too; the element's own style rows land on the outer box) | `Root`, `Actions`, `Fab` | — | — |
 | `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `indicator` (`theme.motion.indicator`): the pill grows from its centre; `rail`: a wide rail's width |
 
 Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and rail, 64 × 32 pill, 16 px badge);

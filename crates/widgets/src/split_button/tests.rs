@@ -135,3 +135,53 @@ fn an_arrow_row_beats_its_padding(cx: &mut TestAppContext) {
     let arrow = cx.debug_bounds("split-button-arrow").expect("arrow");
     assert!(arrow.size.width >= gpui::px(48.), "{:?}", arrow.size.width);
 }
+
+/// The `Joint` row rounds the joined edges in either direction: the main action's end and the arrow's start, so a
+/// look writes no physical corners. Square without a row. (name, direction, joint radius, main's rounded corners,
+/// arrow's) with corners as [top left, top right, bottom right, bottom left].
+#[test]
+fn the_joint_rounds_the_joined_edges() {
+    let rows = [
+        (
+            "left to right",
+            LayoutDirection::Ltr,
+            4.,
+            [false, true, true, false],
+            [true, false, false, true],
+        ),
+        (
+            "right to left",
+            LayoutDirection::Rtl,
+            4.,
+            [true, false, false, true],
+            [false, true, true, false],
+        ),
+        (
+            "square without a row",
+            LayoutDirection::Ltr,
+            0.,
+            [false, true, true, false],
+            [true, false, false, true],
+        ),
+    ];
+    for (name, direction, radius, main_set, arrow_set) in rows {
+        let sheet = StyleSheet::default();
+        let joint = match radius > 0. {
+            true => sheet.part(SplitButtonPart::Joint, |s| s.rounded(px(radius))),
+            false => sheet,
+        }
+        .resolve(SplitButtonPart::Joint, &[]);
+        let (main, arrow) = joined_rows(direction, &joint);
+        for (half, sheet, set) in [("main", main, main_set), ("arrow", arrow, arrow_set)] {
+            let radii = sheet.resolve(ButtonPart::Surface, &[]).corner_radii;
+            let corners = [
+                radii.top_left,
+                radii.top_right,
+                radii.bottom_right,
+                radii.bottom_left,
+            ];
+            let expected = set.map(|on| on.then_some(AbsoluteLength::from(px(radius))));
+            assert_eq!(corners, expected, "{name}: {half}");
+        }
+    }
+}

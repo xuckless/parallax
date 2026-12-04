@@ -48,6 +48,12 @@ struct SubmitRelay {
 /// field as a search box, named by [`SearchBar::accessibility_label`] (else the field's label, else its placeholder
 /// as a hint).
 ///
+/// The field is the app's, so the bar writes into it on every render, as [`crate::Combobox`] does: its host parts
+/// (borderless, unfilled, the `Input` rows) and its search-box accessibility role and name. Nothing undoes them when
+/// the bar goes away (no `Drop` side effects): a field that leaves the bar keeps them. `on_submit` runs through a
+/// relay subscribed to the field, kept per bar id and field: wrap one field in one bar, since a field wrapped in two
+/// bars calls `on_submit` twice on one Enter (once per bar).
+///
 /// ```ignore
 /// let field = cx.new(|cx| TextField::new("search", cx).placeholder("Search"));
 /// SearchBar::new("search-bar", &field).trailing(avatar).on_submit(|query, window, cx| run(query))

@@ -12,22 +12,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement, Interactivity, IntoElement, KeyDownEvent,
+    AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, KeyDownEvent,
     ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
     StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _,
-    a11y_disabled::A11yDisabledExt as _,
-    ink::pressable,
-    part_draw::{ring_overlay, ring_style},
-    part_style::{Pointer, apply_part, ring_and_press},
+    ActiveTheme as _, ControlSize, StyleSheet, StyledExt as _,
     roving::{self, Arrows, Slot},
+    tab_bar::{Destination, SelectHandler},
     theme_text::Typeset as _,
 };
-
-type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A navigation drawer's pieces, for [`NavigationDrawer::part`] and [`NavigationDrawer::part_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,17 +92,58 @@ enum Entry {
     Divider,
 }
 
+/// A block of the drawer's tree: the tab lists hold only tabs, so a headline opens a section (a group named by it,
+/// holding its heading and its own tab list) and a divider stands between blocks.
+enum Block {
+    Section {
+        headline: Option<SharedString>,
+        /// Each destination with its index among all destinations.
+        items: Vec<(usize, NavigationDrawerItem)>,
+    },
+    Divider,
+}
+
+/// The entries as blocks: a headline starts a section, a divider ends one, a destination joins the open section or
+/// starts one without a headline.
+fn blocks(entries: Vec<Entry>) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    let mut ix = 0;
+    for entry in entries {
+        match (entry, blocks.last_mut()) {
+            (Entry::Headline(text), _) => blocks.push(Block::Section {
+                headline: Some(text),
+                items: Vec::new(),
+            }),
+            (Entry::Divider, _) => blocks.push(Block::Divider),
+            (Entry::Item(item), Some(Block::Section { items, .. })) => {
+                items.push((ix, item));
+                ix += 1;
+            }
+            (Entry::Item(item), Some(Block::Divider) | None) => {
+                blocks.push(Block::Section {
+                    headline: None,
+                    items: vec![(ix, item)],
+                });
+                ix += 1;
+            }
+        }
+    }
+    blocks
+}
+
 /// A navigation drawer's content: a column of destinations, section headlines and dividers.
 ///
 /// - The selected destination is tinted and filled with a pill ([`NavigationDrawerPart::ItemIndicator`]).
 /// - A click, tap, Enter or Space on a destination calls [`NavigationDrawer::on_select`] with its index among the
 ///   destinations (headlines and dividers do not count), the selected one's too.
 /// - Keyboard: one Tab stop; Up and Down (wrapping), Home and End move focus without selecting.
-/// - Screen readers hear a navigation landmark holding a vertical tab list: each destination a tab, selected or not,
-///   "n of m", its badge as its description; headlines are headings.
+/// - Screen readers hear a navigation landmark; each headline opens a group named by it holding a heading and the
+///   section's vertical tab list, which holds only tabs (dividers sit between). Each destination is a tab, selected
+///   or not, "n of m" over all destinations, its badge as its description. The arrow keys move across every list.
 ///
 /// Each destination's node id is `<id>-<index>`; the landmark's is `<id>`. For a modal drawer, put it in a
-/// [`crate::Dialog`] opened with `.sheet(Placement::Left)` (docs/widgets-navigation-drawer.md).
+/// [`crate::Dialog`] opened with `.sheet(Placement::Left)`: a sheet's `Left` is the start edge, mirrored to the right
+/// in right-to-left layout (docs/widgets-navigation-drawer.md).
 #[derive(IntoElement)]
 pub struct NavigationDrawer {
     id: SharedString,
@@ -241,15 +277,110 @@ impl RenderOnce for NavigationDrawer {
         let stop = roving::tab_stop(&slots);
         let on_select = self.on_select;
 
-        let mut ix = 0;
-        let mut children: Vec<AnyElement> = Vec::with_capacity(self.entries.len());
-        for entry in self.entries {
-            let item = match entry {
-                Entry::Headline(text) => {
-                    children.push(
+        let row = |at: usize, item: NavigationDrawerItem, window: &mut Window, cx: &mut App| {
+            let badge = item.badge.clone();
+            let label = item.label.clone();
+            let icon = item.icon;
+            Destination {
+                id: format!("{}-{at}", self.id).into(),
+                label: item.label,
+                description: item.badge,
+                ix: at,
+                count,
+                selected: self.selected == Some(at),
+                disabled: item.disabled,
+                handle: handles[at].clone(),
+                tab_stop: stop == Some(at),
+                on_select: on_select.clone(),
+                corner: radius.full,
+                parts,
+                part: NavigationDrawerPart::Item,
+                // Hover and press over the item's own fill; the pill stays on top of both.
+                press: (!item.disabled)
+                    .then(|| StyleRefinement::default().bg(colors.secondary_hover)),
+                hover: (!item.disabled).then(|| StyleRefinement::default().bg(colors.muted)),
+            }
+            .render(window, cx, |row, states| {
+                let resolve = |part| parts.resolve(part, states);
+                let indicator = (self.selected == Some(at)).then(|| {
+                    div()
+                        .debug_selector(|| "navigation-drawer-indicator".into())
+                        .absolute()
+                        .inset_0()
+                        .rounded(radius.full)
+                        .bg(colors.secondary_active)
+                        .refine_style(&resolve(NavigationDrawerPart::ItemIndicator))
+                });
+                let icon = icon.map(|icon| {
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(size.nav.icon_size)
+                        .child(icon)
+                        .refine_style(&resolve(NavigationDrawerPart::ItemIcon))
+                });
+                let label = div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .typeset(label_role, scale)
+                    .child(label)
+                    .refine_style(&resolve(NavigationDrawerPart::ItemLabel));
+                let badge = badge.map(|badge| {
+                    div()
+                        .debug_selector(|| "navigation-drawer-badge".into())
+                        .relative()
+                        .flex_none()
+                        .typeset(label_role, scale)
+                        .child(badge)
+                        .refine_style(&resolve(NavigationDrawerPart::ItemBadge))
+                });
+                row.flex()
+                    .items_center()
+                    .gap(metrics.gap)
+                    .w_full()
+                    .min_h(metrics.height.max(size.min_touch_target))
+                    .px(metrics.padding_x)
+                    .children(indicator)
+                    .children(icon)
+                    .child(label)
+                    .children(badge)
+            })
+        };
+
+        let mut children: Vec<AnyElement> = Vec::new();
+        for (block_ix, block) in blocks(self.entries).into_iter().enumerate() {
+            let child = match block {
+                Block::Divider => div()
+                    .debug_selector(|| "navigation-drawer-divider".into())
+                    .mx(metrics.padding_x)
+                    .my(metrics.gap)
+                    .h(size.border_width.max(px(1.)))
+                    .bg(colors.border)
+                    .refine_style(&parts.resolve(NavigationDrawerPart::Divider, &[]))
+                    .into_any_element(),
+                Block::Section { headline, items } => {
+                    let rows: Vec<AnyElement> = items
+                        .into_iter()
+                        .map(|(at, item)| row(at, item, window, cx))
+                        .collect();
+                    let list = (!rows.is_empty()).then(|| {
                         div()
-                            .id(children.len())
+                            .id(ElementId::NamedInteger("list".into(), block_ix as u64))
+                            .role(Role::TabList)
+                            .aria_orientation(accesskit::Orientation::Vertical)
+                            .flex()
+                            .flex_col()
+                            .w_full()
+                            .children(rows)
+                    });
+                    let heading = headline.clone().map(|text| {
+                        div()
                             .debug_selector(|| "navigation-drawer-headline".into())
+                            .id(ElementId::NamedInteger("headline".into(), block_ix as u64))
                             .role(Role::Heading)
                             .aria_level(2)
                             .aria_label(text.clone())
@@ -261,157 +392,21 @@ impl RenderOnce for NavigationDrawer {
                             .text_color(colors.muted_foreground)
                             .child(text)
                             .refine_style(&parts.resolve(NavigationDrawerPart::Headline, &[]))
-                            .into_any_element(),
-                    );
-                    continue;
+                    });
+                    div()
+                        .id(ElementId::NamedInteger("section".into(), block_ix as u64))
+                        .when_some(headline, |this, text| {
+                            this.role(Role::Group).aria_label(text)
+                        })
+                        .flex()
+                        .flex_col()
+                        .w_full()
+                        .children(heading)
+                        .children(list)
+                        .into_any_element()
                 }
-                Entry::Divider => {
-                    children.push(
-                        div()
-                            .debug_selector(|| "navigation-drawer-divider".into())
-                            .mx(metrics.padding_x)
-                            .my(metrics.gap)
-                            .h(size.border_width.max(px(1.)))
-                            .bg(colors.border)
-                            .refine_style(&parts.resolve(NavigationDrawerPart::Divider, &[]))
-                            .into_any_element(),
-                    );
-                    continue;
-                }
-                Entry::Item(item) => item,
             };
-            let at = ix;
-            ix += 1;
-            let selected = self.selected == Some(at);
-            let id: SharedString = format!("{}-{at}", self.id).into();
-            let states: Vec<State> = [
-                selected.then_some(State::Selected),
-                item.disabled.then_some(State::Disabled),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            let resolve = |part| parts.resolve(part, &states);
-            let overlay = ring_overlay(
-                gpui::ElementId::Name(format!("{id}-ring").into()),
-                &handles[at],
-                radius.full,
-                true,
-                window,
-                cx,
-            );
-            // Hover and press over the item's own fill; the pill stays on top of both.
-            let pointer: Vec<_> = match item.disabled {
-                true => ring_and_press(ring_style(cx.theme(), overlay.is_some()), None),
-                false => ring_and_press(
-                    ring_style(cx.theme(), overlay.is_some()),
-                    Some(StyleRefinement::default().bg(colors.secondary_hover)),
-                )
-                .into_iter()
-                .chain([(
-                    State::Hovered,
-                    Pointer::Hover,
-                    StyleRefinement::default().bg(colors.muted),
-                )])
-                .collect(),
-            };
-            let handle = handles[at].clone();
-            let tracked = !item.disabled || handle.is_focused(window);
-            let ink = match (item.disabled, selected) {
-                (true, _) => colors.muted_foreground.opacity(0.5),
-                (false, true) => colors.foreground,
-                (false, false) => colors.muted_foreground,
-            };
-            let indicator = selected.then(|| {
-                div()
-                    .debug_selector(|| "navigation-drawer-indicator".into())
-                    .absolute()
-                    .inset_0()
-                    .rounded(radius.full)
-                    .bg(colors.secondary_active)
-                    .refine_style(&resolve(NavigationDrawerPart::ItemIndicator))
-            });
-            let icon = item.icon.map(|icon| {
-                div()
-                    .relative()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(size.nav.icon_size)
-                    .child(icon)
-                    .refine_style(&resolve(NavigationDrawerPart::ItemIcon))
-            });
-            let label = div()
-                .relative()
-                .flex_1()
-                .min_w_0()
-                .typeset(label_role, scale)
-                .child(item.label.clone())
-                .refine_style(&resolve(NavigationDrawerPart::ItemLabel));
-            let badge = item.badge.clone().map(|badge| {
-                div()
-                    .debug_selector(|| "navigation-drawer-badge".into())
-                    .relative()
-                    .flex_none()
-                    .typeset(label_role, scale)
-                    .child(badge)
-                    .refine_style(&resolve(NavigationDrawerPart::ItemBadge))
-            });
-            let on_select = on_select.clone();
-            let row = div()
-                .id(id.clone())
-                .accessibility_id(id.clone())
-                .role(Role::Tab)
-                .aria_label(item.label)
-                .when_some(item.badge, |this, badge| this.aria_description(badge))
-                .aria_selected(selected)
-                .aria_position_in_set(at + 1)
-                .aria_size_of_set(count)
-                .relative()
-                .flex()
-                .items_center()
-                .gap(metrics.gap)
-                .w_full()
-                .min_h(metrics.height.max(size.min_touch_target))
-                .px(metrics.padding_x)
-                .rounded(radius.full)
-                .text_color(ink)
-                .when(tracked, |this| {
-                    this.track_focus(&handle.tab_index(0).tab_stop(stop == Some(at)))
-                })
-                .when(!item.disabled, |this| {
-                    this.when_some(on_select, |this, on_select| {
-                        this.on_click(move |_, window, cx| on_select(at, window, cx))
-                    })
-                })
-                .children(indicator)
-                .children(icon)
-                .child(label)
-                .children(badge)
-                .children(overlay)
-                .map(|this| {
-                    apply_part(
-                        parts,
-                        NavigationDrawerPart::Item,
-                        this,
-                        &states,
-                        &pointer,
-                        None,
-                    )
-                })
-                .map(|this| {
-                    pressable(
-                        this,
-                        gpui::ElementId::Name(format!("{id}-ink").into()),
-                        None,
-                        handles[at].is_focused(window),
-                        window,
-                        cx,
-                    )
-                })
-                .a11y_disabled(item.disabled);
-            children.push(row.into_any_element());
+            children.push(child);
         }
 
         let key_handler = move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
@@ -429,16 +424,7 @@ impl RenderOnce for NavigationDrawer {
             .flex()
             .flex_col()
             .p(size.overlay_padding)
-            .child(
-                div()
-                    .id("list")
-                    .role(Role::TabList)
-                    .aria_orientation(accesskit::Orientation::Vertical)
-                    .flex()
-                    .flex_col()
-                    .w_full()
-                    .children(children),
-            )
+            .children(children)
             .refine_style(&parts.resolve(NavigationDrawerPart::Root, &[]))
     }
 }

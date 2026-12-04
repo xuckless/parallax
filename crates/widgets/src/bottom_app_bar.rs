@@ -18,7 +18,9 @@ use crate::{ActiveTheme as _, ControlSize, State, StyleSheet, StyledExt as _};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BottomAppBarPart {
-    /// The bar: background, height, padding (the bottom safe area is added below the height).
+    /// The bar itself: height, padding, background. It sits inside the box that pads by the bottom safe area, so a
+    /// look's `h(80)` gives an 80 bar with the inset below it, as Compose's `windowInsetsPadding` outside the 80
+    /// does. Its background also fills the inset, so the bar reads as one surface to the screen's edge.
     Root,
     /// The row of actions from the start.
     Actions,
@@ -28,6 +30,9 @@ pub enum BottomAppBarPart {
 
 /// A bottom app bar. Screen readers hear a toolbar named by its label; the actions and the button are ordinary
 /// controls in it, in reading order.
+///
+/// Two boxes: the outer one (the element's own `Styled` rows, its id and toolbar role) pads by the window's bottom
+/// safe area; the inner one is [`BottomAppBarPart::Root`], the bar of the sheet's height.
 #[derive(IntoElement)]
 pub struct BottomAppBar {
     base: Stateful<Div>,
@@ -109,39 +114,48 @@ impl RenderOnce for BottomAppBar {
             false => gpui::px(0.),
         };
         let resolve = |part| parts.resolve(part, &[] as &[State]);
+        let root = resolve(BottomAppBarPart::Root);
         self.base
             .debug_selector(|| "bottom-app-bar".into())
             .role(Role::Toolbar)
             .when_some(self.label, |this, label| this.aria_label(label))
             .w_full()
-            .flex()
-            .items_center()
-            .gap(metrics.gap)
-            .min_h(nav.app_bar_height)
-            .px(metrics.gap)
             .pb(bottom)
             .bg(theme.material.bar.background())
+            .when_some(root.background.clone(), |this, background| {
+                this.bg(background)
+            })
             .text_color(theme.colors.foreground)
-            .refine_style(&resolve(BottomAppBarPart::Root))
             .refine_style(&self.style)
             .child(
                 div()
-                    .debug_selector(|| "bottom-app-bar-actions".into())
-                    .flex_1()
+                    .debug_selector(|| "bottom-app-bar-row".into())
+                    .w_full()
                     .flex()
                     .items_center()
                     .gap(metrics.gap)
-                    .children(self.actions)
-                    .refine_style(&resolve(BottomAppBarPart::Actions)),
+                    .min_h(nav.app_bar_height)
+                    .px(metrics.gap)
+                    .refine_style(&root)
+                    .child(
+                        div()
+                            .debug_selector(|| "bottom-app-bar-actions".into())
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .gap(metrics.gap)
+                            .children(self.actions)
+                            .refine_style(&resolve(BottomAppBarPart::Actions)),
+                    )
+                    .children(self.fab.map(|fab| {
+                        div()
+                            .debug_selector(|| "bottom-app-bar-fab".into())
+                            .flex()
+                            .items_center()
+                            .child(fab)
+                            .refine_style(&resolve(BottomAppBarPart::Fab))
+                    })),
             )
-            .children(self.fab.map(|fab| {
-                div()
-                    .debug_selector(|| "bottom-app-bar-fab".into())
-                    .flex()
-                    .items_center()
-                    .child(fab)
-                    .refine_style(&resolve(BottomAppBarPart::Fab))
-            }))
     }
 }
 
