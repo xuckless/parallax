@@ -8,11 +8,11 @@ use parallax::gpui::{
     AnyElement, App, Context, Entity, Role, SharedString, Window, div, prelude::*, px,
 };
 use parallax::widgets::{
-    ActiveTheme, AppBar, Badge, BadgeContent, Button, ButtonVariant, Calendar, CalendarState, Card,
-    ControlSize, Dialog, DropdownMenu, List, ListRow, ListSection, MenuBuilder, MenuItem, Modals,
-    Placement, SegmentItem, SegmentedControl, Slider, SliderState, SliderValue, Spinner,
-    SpinnerLook, TabBar, TabBarItem, TabItem, Tabs, Toast, ToastIcon, ToastTimeout, Toasts,
-    jiff::civil::date, text_field,
+    ActiveTheme, AppBar, Badge, BadgeContent, BottomAppBar, Button, ButtonVariant, Calendar,
+    CalendarState, Card, ControlSize, Dialog, DropdownMenu, List, ListRow, ListSection,
+    MenuBuilder, MenuItem, Modals, Placement, SegmentItem, SegmentedControl, Slider, SliderState,
+    SliderValue, Spinner, SpinnerLook, TabBar, TabBarItem, TabItem, Tabs, Toast, ToastIcon,
+    ToastTimeout, Toasts, jiff::civil::date, text_field,
 };
 
 use crate::{Demo, node, screens::column};
@@ -478,6 +478,24 @@ fn bars(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
             ),
         )
         .child(
+            BottomAppBar::new("m3-bottom-app-bar")
+                .accessibility_id("m3-bottom-app-bar")
+                .label("Actions")
+                .safe_area(false)
+                .action(
+                    Button::new("m3-bottom-app-bar-0")
+                        .variant(ButtonVariant::Ghost)
+                        .accessibility_label("Search")
+                        .icon(glyph("⌕")),
+                )
+                .action(
+                    Button::new("m3-bottom-app-bar-1")
+                        .variant(ButtonVariant::Ghost)
+                        .accessibility_label("Favourite")
+                        .icon(glyph("♥︎")),
+                ),
+        )
+        .child(
             TabBar::new("m3-nav-bar")
                 .accessibility_label("Destinations")
                 .safe_area(false)
@@ -567,6 +585,7 @@ fn sheet(window: &mut Window, cx: &mut App) {
 /// The snackbar the snackbar page shows, until closed.
 fn snackbar(window: &mut Window, cx: &mut App) {
     let toast = Toast::new("Message sent")
+        .id("m3-snackbar")
         .icon(ToastIcon::None)
         .timeout(ToastTimeout::Never);
     if let Err(error) = Toasts::show(window, cx, toast) {
