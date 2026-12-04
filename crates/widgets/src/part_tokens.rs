@@ -42,6 +42,10 @@ pub struct PartTokens {
     pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
     /// The elastic checkbox's sizes and feel (every number a field, derived by default).
     pub elastic_checkbox: crate::checkbox::elastic::ElasticCheckboxTokens,
+    /// The elastic radio group's sizes and feel (every number a field, derived by default).
+    pub elastic_radio: crate::radio::elastic::ElasticRadioTokens,
+    /// The elastic segmented control's sizes and feel (every number a field, derived by default).
+    pub elastic_segmented: crate::segmented::elastic::ElasticSegmentedTokens,
 }
 
 /// How a press shows on a part (G1).

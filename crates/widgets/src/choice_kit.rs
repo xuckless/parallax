@@ -93,7 +93,7 @@ pub trait Motion: Clone + PartialEq + std::fmt::Debug + 'static {
     /// What the widget holds (emitted when it changes).
     type Value: Copy + PartialEq + std::fmt::Debug + 'static;
     /// Feel.
-    type Tuning: Copy;
+    type Tuning: Copy + std::fmt::Debug;
     /// The held value.
     fn value(&self) -> Self::Value;
     /// The clock time reached, s.
@@ -382,7 +382,7 @@ pub fn paint_text(
     }
 }
 
-/// Seconds to a spring's (stiffness, damping) with the base's enter and exit settle: `(enter, exit)`.
+/// The (stiffness, damping) of the base's settle spring, entering and leaving: `(enter, exit)`.
 pub fn settle_pair(b: &ChoiceBase) -> ((f32, f32), (f32, f32)) {
     use crate::slider::elastic::spring_for;
     (
