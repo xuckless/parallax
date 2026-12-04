@@ -232,12 +232,13 @@ pub fn render(
                 let id = slug(&text);
                 out.push(Event::Html(format!("<h{level} id=\"{id}\">").into()));
                 out.extend(events);
-                // Sections get a link to themselves (docs.css draws it as the brand's sheared bar on hover).
+                // h2 and h3 get a link to themselves (docs.css draws it as the brand's sheared bar on hover). It is a
+                // pointer convenience, hidden from screen readers and Tab, so it never joins the heading's name.
                 let anchor = match level {
-                    1 => String::new(),
-                    _ => format!(
-                        "<a class=\"anchor\" href=\"#{id}\" aria-label=\"Link to this section\"></a>"
+                    2 | 3 => format!(
+                        "<a class=\"anchor\" href=\"#{id}\" aria-hidden=\"true\" tabindex=\"-1\"></a>"
                     ),
+                    _ => String::new(),
                 };
                 out.push(Event::Html(format!("{anchor}</h{level}>\n").into()));
                 Inside::Body
@@ -387,7 +388,7 @@ mod tests {
                 Some(&[
                     "<h1 id=\"hi\">Hi</h1>",
                     "<h2 id=\"two-words\">",
-                    "<a class=\"anchor\" href=\"#two-words\" aria-label=\"Link to this section\"></a></h2>",
+                    "<a class=\"anchor\" href=\"#two-words\" aria-hidden=\"true\" tabindex=\"-1\"></a></h2>",
                     "href=\"next.html\"",
                 ]),
             ),
