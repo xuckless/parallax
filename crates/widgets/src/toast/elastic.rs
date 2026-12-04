@@ -18,13 +18,12 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
 use crate::ActiveTheme as _;
-use crate::banner::elastic::icon_of;
 use crate::feedback::{
-    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, STEP, Side, Timed, When, contrast,
-    dev, even, even_const, fill_part, first_with_contrast, frame_of, ink_on, keep_moving, mix,
-    paint_line, rect, rule, shape, spring_for,
+    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, STEP, Side, Timed, When, cap_box,
+    contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, mix, on_surface,
+    paint_cap, paint_named, rect, rule, shape, spring_for, tol_half,
 };
-use crate::icons::feedback::paint as paint_icon;
+use crate::icons::feedback::status_icon;
 use crate::theme_feedback::Status;
 
 /// The base numbers.
@@ -168,7 +167,7 @@ pub struct ElasticToastTokens {
 /// The geometry table.
 pub fn geometry(m: &ToastMetrics, t: &ToastTuning) -> Vec<Rule> {
     let g = &m.base.grid;
-    vec![
+    tol_half(vec![
         rule(
             "base",
             "u (grid unit)",
@@ -270,10 +269,10 @@ pub fn geometry(m: &ToastMetrics, t: &ToastTuning) -> Vec<Rule> {
         ),
         rule(
             "text",
-            "text centred",
+            "cap centred",
             0.,
-            "text_cy − toast_cy = 0",
-            "One centre line.",
+            "cap_cy − toast_cy = 0 (±0.5)",
+            "Optical centring on the cap height, not the line box (as the Button): the baseline lands on a whole pixel half a cap below the centre line.",
             When::Always,
             Measure::Distance(("toast", Side::CentreY), ("text", Side::CentreY)),
         ),
@@ -358,7 +357,7 @@ pub fn geometry(m: &ToastMetrics, t: &ToastTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ])
 }
 
 /// Whether `rule` holds now: the card is drawn.
@@ -545,6 +544,8 @@ impl Motion for ToastModel {
                     let to = self.width + self.metrics.margin;
                     self.phase = Phase::Fling(Eased {
                         from: self.x.x,
+                        // The finger's speed is carried into the way out.
+                        v: self.velocity,
                         to,
                         t0: t,
                         dur: tuning.exit,
@@ -563,6 +564,7 @@ impl Motion for ToastModel {
                 self.kind = kind;
                 self.swap = Eased {
                     from: 0.,
+                    v: 0.,
                     to: 1.,
                     t0: t,
                     dur: tuning.enter,
@@ -597,6 +599,8 @@ pub struct Frame {
     pub origin: Point<gpui::Pixels>,
     /// The message's width, logical px.
     pub text_width: f32,
+    /// The font's cap height at the message size, logical px.
+    pub cap: f32,
     /// Whether the focus ring shows.
     pub ring: bool,
     /// Device pixels per logical pixel.
@@ -616,9 +620,10 @@ pub fn toast_parts(model: &ToastModel, frame: &Frame) -> Vec<Part> {
     let (w, h) = (dev(m.width * s), even(m.height * s));
     let shown = f32::from(u8::from(model.visible()));
     let left = ox + dev(model.x.x * s);
-    let top = oy + dev((1. - model.rise.at(model.time)) * m.slide() * s);
+    let top = oy + dev((1. - model.rise.frac(model.time)) * m.slide() * s);
     let (row, inset) = (even(m.row * s), dev(m.inset * s));
     let ring = dev((m.ring_gap + m.ring_w) * s);
+    let (cap_top, cap_h) = cap_box(top + h / 2., frame.cap, s);
     vec![
         Part {
             name: "ring",
@@ -639,9 +644,9 @@ pub fn toast_parts(model: &ToastModel, frame: &Frame) -> Vec<Part> {
             name: "text",
             bounds: rect(
                 left + inset + row + inset,
-                top + (h - row) / 2.,
+                cap_top,
                 dev(frame.text_width * s),
-                row,
+                cap_h,
             ),
             opacity: shown,
         },
@@ -680,7 +685,7 @@ impl Paints {
         Self {
             fill,
             ink,
-            icon: first_with_contrast(&[accent, ink], fill, m.base.grid.contrast),
+            icon: on_surface(accent, fill, m.base.grid.contrast),
         }
     }
 
@@ -694,7 +699,7 @@ impl Paints {
         (
             Self::of(cx, model.was, disabled, m),
             Self::of(cx, model.kind, disabled, m),
-            model.swap.at(model.time),
+            model.swap.frac(model.time),
         )
     }
 }
@@ -806,6 +811,7 @@ impl RenderOnce for ElasticToast {
                         let frame = Frame {
                             origin: bounds.origin,
                             text_width: f32::from(line.width),
+                            cap: crate::feedback::cap_height(window, cx, metrics.base.font),
                             ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
                             scale: s,
                             metrics,
@@ -825,27 +831,24 @@ impl RenderOnce for ElasticToast {
                                 dev(metrics.radius * s),
                                 mix(was.fill, now.fill, k),
                             );
-                            let weight = dev(metrics.stroke * s);
                             if let Some(b) = get("icon") {
                                 // Both status icons share the one slot and crossfade in it.
                                 let tone = |c: Hsla, a: f32| Hsla { a: c.a * a, ..c };
                                 if k < 1. {
-                                    paint_icon(
+                                    paint_named(
                                         window,
-                                        icon_of(model.was),
-                                        b.origin,
-                                        b.size.width,
-                                        weight,
+                                        cx,
+                                        status_icon(model.was),
+                                        &b,
                                         s,
                                         tone(was.icon, 1. - k),
                                     );
                                 }
-                                paint_icon(
+                                paint_named(
                                     window,
-                                    icon_of(model.kind),
-                                    b.origin,
-                                    b.size.width,
-                                    weight,
+                                    cx,
+                                    status_icon(model.kind),
+                                    &b,
                                     s,
                                     tone(now.icon, k),
                                 );
@@ -858,7 +861,7 @@ impl RenderOnce for ElasticToast {
                                     metrics.base.font,
                                     mix(was.ink, now.ink, k),
                                 );
-                                paint_line(window, cx, &line, b.origin, b.size.height, s);
+                                paint_cap(window, cx, &line, &b, s);
                             }
                             if let Some(b) = get("ring") {
                                 let r =

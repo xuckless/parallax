@@ -16,7 +16,7 @@ use gpui::{
 use crate::ActiveTheme as _;
 use crate::feedback::{
     EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev,
-    even, even_const, fill_part, frame_of, keep_moving, mix, rect, rule, union,
+    even, even_const, fill_part, frame_of, keep_moving, mix, rect, rule, tol_half, union,
 };
 
 /// The base numbers.
@@ -139,7 +139,7 @@ pub struct ElasticSkeletonTokens {
 /// The geometry table.
 pub fn geometry(m: &SkeletonMetrics, t: &SkeletonTuning) -> Vec<Rule> {
     let g = &m.base.grid;
-    vec![
+    tol_half(vec![
         rule(
             "base",
             "u (grid unit)",
@@ -266,7 +266,7 @@ pub fn geometry(m: &SkeletonMetrics, t: &SkeletonTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ])
 }
 
 /// Whether `rule` holds now.
@@ -315,7 +315,7 @@ impl SkeletonModel {
 
     /// How much of the placeholder is shown at `t`.
     pub fn shown(&self, t: f64) -> f32 {
-        self.presence.at(t)
+        self.presence.frac(t)
     }
 
     /// The pulse's place at `t`, 0..=1: (1 − cos) / 2 over the period.

@@ -36,6 +36,7 @@ impl Widget for BadgeW {
             ("down", "10 to 9"),
             ("cap", "98 to 120 (99+)"),
             ("run", "Counting up fast"),
+            ("zero", "To 0 (shrinks out) and back"),
             ("interrupt", "Interrupted"),
         ]
     }
@@ -47,7 +48,7 @@ impl Widget for BadgeW {
     }
     fn parts(&self, m: &BadgeModel, origin: Point<Pixels>, window: &Window, cx: &App) -> Vec<Part> {
         let metrics = cx.theme().parts.elastic_badge.metrics;
-        bd::badge_parts(m, &bd::Frame { origin, slot: SLOT, scale: window.scale_factor(), metrics })
+        bd::badge_parts(m, &bd::Frame { origin, slot: SLOT, cap: parallax::widgets::feedback::cap_height(window, cx, metrics.font), scale: window.scale_factor(), metrics })
     }
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let t = cx.theme().parts.elastic_badge;
@@ -66,6 +67,7 @@ impl Widget for BadgeW {
             "down" => (10, vec![set(0.2, 9)]),
             "cap" => (98, vec![set(0.2, 120), set(1., 98)]),
             "run" => (1, (0..12).map(|i| set(0.2 + 0.08 * i as f64, 2 + i)).collect()),
+            "zero" => (2, vec![set(0.2, 0), set(1., 5)]),
             "interrupt" => (3, vec![set(0.2, 12), set(0.3, 5)]),
             _ => (3, Vec::new()),
         };
