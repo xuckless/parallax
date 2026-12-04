@@ -170,7 +170,11 @@
     {"screen": "tab-gallery", "id": "gallery-radio-a", "role": "RadioButton", "name": "First", "value": null, "states": {"toggled": "True", "selected": true, "position_in_set": 0}, "parent": "gallery-radio"},
     {"screen": "tab-gallery", "id": "gallery-radio-b", "role": "RadioButton", "name": "Second", "value": null, "states": {"toggled": "False", "selected": false, "position_in_set": 1}, "parent": "gallery-radio"},
     {"screen": "tab-gallery", "id": "gallery-slider", "role": "Slider", "name": "Level", "states": {"numeric_value": 40, "min_numeric_value": 0, "max_numeric_value": 100, "numeric_value_step": 1}, "parent": "screen-gallery"},
-    {"screen": "tab-gallery", "id": "gallery-progress", "role": "ProgressIndicator", "name": "Progress", "value": null, "states": {"numeric_value": 60, "min_numeric_value": 0, "max_numeric_value": 100, "busy": false}, "parent": "screen-gallery"}
+    {"screen": "tab-gallery", "id": "gallery-progress", "role": "ProgressIndicator", "name": "Progress", "value": null, "states": {"numeric_value": 60, "min_numeric_value": 0, "max_numeric_value": 100, "busy": false}, "parent": "screen-gallery"},
+    {"screen": "tab-catalogue", "id": "tab-catalogue", "states": {"selected": true}},
+    {"screen": "tab-catalogue", "id": "screen-catalogue", "role": "Group", "name": "Catalogue", "value": null, "states": {}, "actions": [], "parent": "window"},
+    {"screen": "tab-catalogue", "id": "cat-actions", "role": "Button", "name": "actions"},
+    {"screen": "tab-catalogue", "id": "page-actions", "role": "Group"}
   ],
   "checks": [
     {"widget": "button", "input": "mouse", "name": "click", "screen": "tab-buttons", "steps": [["click", "button-save"]], "expect": [{"id": "button-status", "name": "Saved 1 time"}], "focus": "button-save"},
