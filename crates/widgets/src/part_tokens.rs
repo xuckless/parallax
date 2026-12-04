@@ -1,6 +1,6 @@
 //! Tokens for the shared parts a look can add to the everyday widgets (parity rows G1, G4–G9, G21–G28 in the Phase 10
 //! plan): ink, press morph, switch thumb, check draw-in, track gap, floating label, menu origin, focus ring offset,
-//! popover arrow, nested thumb, selection pill, scrollbar arrows. Every default is today's look (the part absent), so
+//! popover arrow, nested thumb, selection pill, scrollbar arrows, field stepper. Every default is today's look (the part absent), so
 //! the neutral theme does not change. To add a part: a token field here (default off), a `<Widget>Part` variant, and
 //! the one place the widget reads it (docs/widgets-parts.md).
 
@@ -30,6 +30,8 @@ pub struct PartTokens {
     pub ring: RingTokens,
     /// G23: popover arrow.
     pub arrow: ArrowTokens,
+    /// G22: stepper buttons on time and date fields.
+    pub stepper: StepperTokens,
     /// G27: selection pill in rows.
     pub pill: PillTokens,
     /// G28: scrollbar arrows.
@@ -228,6 +230,15 @@ pub struct RingTokens {
 pub struct ArrowTokens {
     /// Size; zero is none.
     pub size: Pixels,
+}
+
+/// G22: up and down buttons beside a time or date field's segments (`FieldPart::Stepper`), stepping the segment typing
+/// goes to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct StepperTokens {
+    /// Whether the stepper shows.
+    pub enabled: bool,
 }
 
 /// G27: a pill behind the selected row of a list, menu or select list (`*Part::SelectionPill`).

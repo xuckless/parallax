@@ -137,7 +137,7 @@ pub use menu::{
 pub use part_tokens::{
     ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
     MenuOrigin, PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer,
-    SwitchThumb, TrackTokens,
+    StepperTokens, SwitchThumb, TrackTokens,
 };
 pub use popover::{Popover, PopoverMotion, PopoverPart, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, follow_active_item, logical_anchor};
