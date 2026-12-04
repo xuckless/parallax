@@ -26,11 +26,14 @@ if (!logs.some((line) => line.includes("window open"))) {
 }
 await page.waitForSelector("px-semantics-placeholder", { state: "attached", timeout: 20000 });
 await page.evaluate(() => document.querySelector("px-semantics-placeholder").click());
-await page.waitForSelector('[px-semantics-identifier="Glass"]', { state: "attached", timeout: 20000 });
-const tab = await page.evaluate(() => {
-  const box = document.querySelector('[px-semantics-identifier="Glass"]').getBoundingClientRect();
+// The demo's tabs carry no accessibility id (examples/motion/src/lib.rs): the Glass tab is found by its role and
+// accessible name, as web-back-check.mjs finds the Pages tab.
+const glassTab = '[role="tab"][aria-label="Glass"]';
+await page.waitForSelector(glassTab, { state: "attached", timeout: 20000 });
+const tab = await page.evaluate((selector) => {
+  const box = document.querySelector(selector).getBoundingClientRect();
   return [box.left + box.width / 2, box.top + box.height / 2];
-});
+}, glassTab);
 await page.mouse.move(...tab);
 await page.mouse.click(...tab, { delay: 50 });
 await sleep(1500); // the frames that capture and blur the stripes
