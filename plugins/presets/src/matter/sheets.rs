@@ -12,9 +12,10 @@ use material_colors::scheme::Scheme;
 use parallax::gpui::{Styled, px};
 use parallax::widgets::{
     BottomAppBarPart, ButtonGroupPart, ButtonPart, ButtonVariant, CardPart, CarouselPart,
-    ColorTokens, DialogPart, FloatingToolbarPart, MenuPart, Presentation, ProgressPart,
-    SegmentedPart, SliderPart, SplitButtonPart, State, StateStyle, TabBarPart, TabsPart,
-    ThemeStyles, TimeDialPart, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
+    ColorTokens, DialogPart, FloatingToolbarPart, MenuPart, NavigationDrawerPart, Presentation,
+    ProgressPart, SearchBarPart, SegmentedPart, SliderPart, SplitButtonPart, State, StateStyle,
+    TabBarPart, TabsPart, ThemeStyles, TimeDialPart, ToastPart, TogglePart, TooltipPart,
+    text_field::TextFieldPart,
 };
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
@@ -296,6 +297,25 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
         });
     s.floating_toolbar = s.floating_toolbar.part(FloatingToolbarPart::Root, |s| {
         s.bg(color(scheme.surface_container))
+    });
+    // ModalDrawerSheet: 360 wide on SurfaceContainerLow (measured F7F2FA / 1D1B20); items 56 high, 12 in from each
+    // side, the selected pill SecondaryContainer and Full (measured E8DEF8 / 4A4458, 28). DockedSearchBar: 56 high
+    // on SurfaceContainerHigh, Full (measured ECE6F0 / 2B2930, 28).
+    s.navigation_drawer = s
+        .navigation_drawer
+        .part(NavigationDrawerPart::Root, |s| {
+            s.w(px(360.))
+                .px(px(12.))
+                .bg(color(scheme.surface_container_low))
+        })
+        .part(NavigationDrawerPart::Item, |s| s.h(px(56.)))
+        .part(NavigationDrawerPart::ItemIndicator, |s| {
+            s.rounded_full().bg(color(scheme.secondary_container))
+        });
+    s.search_bar = s.search_bar.part(SearchBarPart::Root, |s| {
+        s.h(px(56.))
+            .rounded_full()
+            .bg(color(scheme.surface_container_high))
     });
     // BottomAppBar (AppBar.kt @ 5086ec67): 80 high on SurfaceContainer (measured F3EDF7 / 211F26), 4 in at the start,
     // top and end; the floating action button 12 from the end and 8 from the top.
