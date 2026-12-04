@@ -133,6 +133,23 @@ impl Theme {
         })
     }
 
+    /// Makes `self` `window`'s theme, over the app's ([`Theme::set`]): widgets drawn in that window read it instead.
+    /// For pages and apps whose windows each show a different look (the docs site's islands).
+    pub fn set_for_window(self, window: gpui::WindowId, cx: &mut App) {
+        cx.default_global::<WindowThemes>().0.insert(window, self);
+        cx.refresh_windows();
+    }
+
+    /// Drops `window`'s own theme ([`Theme::set_for_window`]); it shows the app's again.
+    pub fn clear_for_window(window: gpui::WindowId, cx: &mut App) {
+        if let Some(themes) = cx.try_global::<WindowThemes>()
+            && themes.0.contains_key(&window)
+        {
+            cx.global_mut::<WindowThemes>().0.remove(&window);
+            cx.refresh_windows();
+        }
+    }
+
     /// The app's theme, or [`Error::NoTheme`] before [`Theme::set`].
     pub fn try_global(cx: &App) -> Result<&Theme, Error> {
         cx.try_global::<Theme>().ok_or(Error::NoTheme)
@@ -148,8 +165,26 @@ pub trait ActiveTheme {
 
 impl ActiveTheme for App {
     fn theme(&self) -> &Theme {
-        self.global::<Theme>()
+        let windows = self.try_global::<WindowThemes>().map(|themes| &themes.0);
+        theme_for(self.updating_window(), windows, self.global::<Theme>())
     }
+}
+
+/// Windows with a theme of their own ([`Theme::set_for_window`]).
+#[derive(Default)]
+struct WindowThemes(std::collections::HashMap<gpui::WindowId, Theme>);
+
+impl Global for WindowThemes {}
+
+/// The theme a widget reads: the window it draws in has its own, else the app's.
+fn theme_for<'a, T>(
+    window: Option<gpui::WindowId>,
+    windows: Option<&'a std::collections::HashMap<gpui::WindowId, T>>,
+    app: &'a T,
+) -> &'a T {
+    window
+        .and_then(|window| windows?.get(&window))
+        .unwrap_or(app)
 }
 
 #[cfg(test)]
@@ -157,6 +192,27 @@ mod tests {
     use parallax_platform::{Target, behaviour::behaviour};
 
     use super::*;
+
+    /// Lookup order: the drawing window's own theme, else the app's (also outside any window).
+    #[test]
+    fn window_theme_before_app_theme() {
+        let (own, other) = (gpui::WindowId::from(1), gpui::WindowId::from(2));
+        let windows = std::collections::HashMap::from([(own, "own")]);
+        let rows = [
+            (
+                "window with its own theme",
+                Some(own),
+                Some(&windows),
+                "own",
+            ),
+            ("window without one", Some(other), Some(&windows), "app"),
+            ("outside any window", None, Some(&windows), "app"),
+            ("no window themes at all", Some(own), None, "app"),
+        ];
+        for (name, window, windows, expected) in rows {
+            assert_eq!(*theme_for(window, windows, &"app"), expected, "{name}");
+        }
+    }
 
     /// The touch-target minimum comes from each target's behaviour row, never from a default.
     #[test]

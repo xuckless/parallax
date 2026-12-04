@@ -3,7 +3,8 @@
 //! element as that element nears the viewport, which opens a window whose canvas fills the element. Islands out of
 //! view sleep (gpui_web draws no frames for them) and keep their state.
 //! An element may name a look and appearance (`data-look="matter" data-appearance="light"`,
-//! [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): the host reads them.
+//! [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): every mount sets that theme for the
+//! island's window (`Theme::set_for_window`), so each island shows its own look.
 
 use parallax::gpui::{AnyElement, WindowHandle};
 use parallax::platform::behaviour::Behaviour;
@@ -286,8 +287,19 @@ mod web {
         placed
     }
 
-    /// Switches `island` to demo `id`.
+    /// Gives `island`'s window the look its element names (`data-look`, `data-appearance`; neutral and dark when
+    /// absent), then switches it to demo `id`.
     fn show_in(cx: &mut App, island: &Island, id: &str) -> Result<(), JsValue> {
+        let look = island
+            .element
+            .get_attribute("data-look")
+            .unwrap_or_else(|| "neutral".into());
+        let appearance = island.element.get_attribute("data-appearance");
+        let behaviour = parallax::platform::behaviour::current_behaviour()
+            .map_err(|error| JsValue::from(format!("guide demos: {error}")))?;
+        super::island_theme(&look, appearance.as_deref(), &behaviour)
+            .ok_or_else(|| JsValue::from(format!("guide demos: no look {look:?}")))?
+            .set_for_window(island.window.window_id(), cx);
         let host = island.host.clone();
         match island
             .window
@@ -301,6 +313,7 @@ mod web {
 
     /// Closes `island`'s window; its canvas goes with it.
     fn close(cx: &mut App, island: &Island) {
+        parallax::widgets::Theme::clear_for_window(island.window.window_id(), cx);
         if let Err(error) = island
             .window
             .update(cx, |_, window, _| window.remove_window())

@@ -16,6 +16,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (`docs/islands.js`): mounted as they come within 120 px of the viewport, at most 8 windows at once (the page's
   `<meta name="parallax-islands">` sets both), `data-look` / `data-appearance` passed through; the "Run the live
   demo" button is gone ([web-islands.md](docs/web-islands.md)).
+- parallax-widgets: `Theme::set_for_window` / `Theme::clear_for_window`: a window may have its own theme over the
+  app's, and `cx.theme()` reads the window being drawn first (fork patch 0168, `App::updating_window`, revision 7).
+  The site's islands each show their own look.
 - parallax-web: `DomIds`, `Env::for_window` and `SemanticsTextEditingStrategy::for_window`: a window's semantics
   element ids name it (`px-<window>-semantic-node-<node>`), unique on a page of many windows.
 

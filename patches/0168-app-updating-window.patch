@@ -1,0 +1,26 @@
+Subject: App::updating_window: the window being updated now
+
+What: `App::updating_window()`, the id of the innermost window under `update_window` (drawing, an event, an
+update), or `None` outside one. Read-only over the existing `window_update_stack`.
+
+Why: app-wide values (parallax-widgets' theme) can be overridden per window: many web islands on one page each show
+their own look, and widgets read the theme through `App` while their window renders.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
+--- a/gpui-pre/src/app.rs
++++ b/gpui-pre/src/app.rs
+@@ -1910,6 +1910,12 @@
+         Some((window.display_id(), window.last_window_bounds()))
+     }
+ 
++    /// The window being updated now (drawn, or handling an event or an `update_window` call), innermost first; `None`
++    /// outside any window. Lets app-wide state such as a theme be looked up per window while it renders.
++    pub fn updating_window(&self) -> Option<WindowId> {
++        self.window_update_stack.last().map(|entry| entry.window_id)
++    }
++
+     pub(crate) fn sync_window_update_entry(&mut self, window: &Window) {
+         if let Some(state) = self
+             .window_update_stack
