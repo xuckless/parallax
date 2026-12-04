@@ -22,9 +22,10 @@ built from GPUI's AccessKit tree: Flutter's web engine semantics (`lib/web_ui/li
 - **Nodes** ([node.rs](../crates/web/src/semantics/node.rs)): the one place that reads AccessKit: role → Flutter
   flags (`ROLES`), actions both ways (`ACTIONS`). [role.rs](../crates/web/src/semantics/role.rs) picks the role by
   Flutter's precedence and says what each is made of (element, ARIA role, behaviours).
-- **DOM**: `<px-semantics-host>` after the canvas, on its box, `scale(1/devicePixelRatio)` (bounds are device
-  pixels), `pointer-events: none`; one `<px-semantics id="px-semantic-node-N">` per node (Flutter's `flt-` names
-  with `px-`), the root `filter: opacity(0%)` and, as GPUI's root node has no bounds, the canvas's size; AccessKit's
+- **DOM**: `<px-semantics-host>` after the canvas (moved along when the app moves the canvas), on its box,
+  `scale(1/devicePixelRatio)` (bounds are device pixels), `pointer-events: none`; one
+  `<px-semantics id="px-<window>-semantic-node-N">` per node (Flutter's `flt-` names with `px-`; `DomIds` puts the
+  window in, as a page may hold many, [web-islands.md](web-islands.md)), the root `filter: opacity(0%)` and, as GPUI's root node has no bounds, the canvas's size; AccessKit's
   `author_id` is `px-semantics-identifier`. A grafted tree's nodes get ids mixed with their tree's index.
 
 ## Roles

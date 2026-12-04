@@ -1,7 +1,7 @@
-//! The docs site's demo host (docs/docs-site.md). The browser runs one GPUI window for the whole page; the page's
-//! loader (site/docs-gen/assets/docs.js) calls [`mount`] with a demo id and its `<parallax-demo>` element as that
-//! element scrolls into view, which moves GPUI's canvas into the element and renders that demo there. Demos keep
-//! their `use_keyed_state` state while hidden.
+//! The docs site's demo host (docs/docs-site.md, docs/web-islands.md). One GPUI app for the page, one window per
+//! island: the page's loader (site/islands/islands.js) calls [`mount`] with a demo id and its `<parallax-island>`
+//! element as that element nears the viewport, which opens a window whose canvas fills the element. Islands out of
+//! view sleep (gpui_web draws no frames for them) and keep their state.
 
 use parallax::gpui::{AnyElement, WindowHandle};
 use parallax::prelude::*;
@@ -156,7 +156,7 @@ pub fn launch(cx: &mut App) {
     }
 }
 
-/// Opens the page's window: a [`DemoHost`] in a `Root` (overlay demos need it), returned so [`mount`] can switch.
+/// Opens an island's window: a [`DemoHost`] in a `Root` (overlay demos need it), returned so [`mount`] can switch.
 pub fn open_window(cx: &mut App) -> Option<(WindowHandle<Root>, Entity<DemoHost>)> {
     let host = cx.new(|_| DemoHost::default());
     let root_host = host.clone();
@@ -181,78 +181,128 @@ mod web {
 
     use super::DemoHost;
 
-    /// A `mount` that came before the window opened: the latest one wins.
+    /// A `mount` call: demo `id` in `element`, and its promise's two ends.
     struct Mount {
         id: String,
         element: web_sys::Element,
+        resolve: js_sys::Function,
+        reject: js_sys::Function,
+    }
+
+    /// One island: a GPUI window whose canvas fills a page element.
+    struct Island {
+        element: web_sys::Element,
+        window: WindowHandle<Root>,
+        host: Entity<DemoHost>,
     }
 
     /// The page's GPUI app as `mount` sees it.
     enum Host {
-        /// GPUI is still starting (graphics, fonts): `mount` waits here.
-        Starting { pending: Option<Mount> },
-        /// The window is open and its canvas found.
-        Ready {
-            app: AsyncApp,
-            window: WindowHandle<Root>,
-            host: Entity<DemoHost>,
-            canvas: web_sys::HtmlCanvasElement,
-        },
-        /// No window (no graphics): every `mount` fails.
+        /// GPUI is still starting (graphics, fonts): mounts wait here, in order.
+        Starting { pending: Vec<Mount> },
+        /// Running: one island per mounted element.
+        Ready { app: AsyncApp, islands: Vec<Island> },
+        /// No graphics: every mount fails.
         Failed,
     }
 
     thread_local! {
-        /// Forced by the JS boundary: `mount` is a wasm export the page calls with no GPUI context, so it finds the
-        /// app here. Written by `start` once the window opens, read by each `mount`.
-        static HOST: RefCell<Host> = const { RefCell::new(Host::Starting { pending: None }) };
+        /// Forced by the JS boundary: `mount` and `unmount` are wasm exports the page calls with no GPUI context,
+        /// so they find the app here. Written by `start` once GPUI runs, read by each call.
+        static HOST: RefCell<Host> = const { RefCell::new(Host::Starting { pending: Vec::new() }) };
     }
 
-    /// Moves the canvas into the mount's element and shows its demo, with the app at hand (`cx`): `mount` borrows it
-    /// through the AsyncApp, `start` already holds it.
-    fn show(cx: &mut App, host: &Host, mount: Mount) -> Result<(), JsValue> {
-        let Host::Ready {
-            window,
-            host,
-            canvas,
-            ..
-        } = host
-        else {
-            return Err("guide demos: the window is not open".into());
+    /// Shows demo `id` in `element`'s island, opening the island (a window whose canvas moves into `element`) the
+    /// first time.
+    fn show(
+        cx: &mut App,
+        islands: &mut Vec<Island>,
+        id: &str,
+        element: &web_sys::Element,
+    ) -> Result<(), JsValue> {
+        let island = match islands.iter().position(|island| island.element == *element) {
+            Some(index) => &islands[index],
+            None => {
+                let (window, host) = super::open_window(cx)
+                    .ok_or_else(|| JsValue::from_str("guide demos: cannot open a window"))?;
+                let canvas = parallax::web::window_canvas(window.into())
+                    .ok_or_else(|| JsValue::from_str("guide demos: the window has no canvas"))?;
+                element.append_child(&canvas)?;
+                islands.push(Island {
+                    element: element.clone(),
+                    window,
+                    host,
+                });
+                &islands[islands.len() - 1]
+            }
         };
-        mount.element.append_child(canvas)?;
-        let shown = window.update(cx, |_, _, cx| {
-            host.update(cx, |host, cx| host.show(&mount.id, cx))
-        });
-        match shown {
+        let host = island.host.clone();
+        match island
+            .window
+            .update(cx, |_, _, cx| host.update(cx, |host, cx| host.show(id, cx)))
+        {
             Ok(true) => Ok(()),
-            Ok(false) => Err(format!("guide demos: no demo {:?}", mount.id).into()),
+            Ok(false) => Err(format!("guide demos: no demo {id:?}").into()),
             Err(error) => Err(format!("guide demos: {error:#}").into()),
         }
     }
 
-    /// Moves GPUI's canvas into `element` (it fills it) and shows demo `id` there.
+    /// Settles a mount's promise with `shown`.
+    fn settle(mount: &Mount, shown: Result<(), JsValue>) {
+        let settled = match shown {
+            Ok(()) => mount.resolve.call0(&JsValue::NULL),
+            Err(error) => mount.reject.call1(&JsValue::NULL, &error),
+        };
+        if let Err(error) = settled {
+            log::error!("guide demos: cannot settle a mount: {error:?}");
+        }
+    }
+
+    /// Shows demo `id` in `element`: its own GPUI window, whose canvas fills the element (docs/web-islands.md).
+    /// Mounting an element again switches its demo. Resolves once the demo shows; rejects without graphics or for
+    /// an unknown id.
     #[wasm_bindgen]
-    pub fn mount(id: String, element: web_sys::Element) -> Result<(), JsValue> {
-        let mount = Mount { id, element };
-        HOST.with_borrow_mut(|host| match host {
-            Host::Starting { pending } => {
-                *pending = Some(mount);
-                Ok(())
-            }
-            Host::Ready { app, .. } => app.clone().update(|cx| show(cx, host, mount)),
-            Host::Failed => Err("guide demos: no graphics".into()),
+    pub fn mount(id: String, element: web_sys::Element) -> js_sys::Promise {
+        js_sys::Promise::new(&mut |resolve, reject| {
+            let mount = Mount {
+                id: id.clone(),
+                element: element.clone(),
+                resolve,
+                reject,
+            };
+            HOST.with_borrow_mut(|host| match host {
+                Host::Starting { pending } => pending.push(mount),
+                Host::Ready { app, islands } => {
+                    let shown = app
+                        .clone()
+                        .update(|cx| show(cx, islands, &mount.id, &mount.element));
+                    settle(&mount, shown);
+                }
+                Host::Failed => settle(&mount, Err("guide demos: no graphics".into())),
+            });
         })
     }
 
-    /// The canvas gpui_web appended to `<body>` for the window.
-    fn window_canvas() -> Option<web_sys::HtmlCanvasElement> {
-        let document = web_sys::window()?.document()?;
-        document
-            .query_selector("body > canvas")
-            .ok()??
-            .dyn_into()
-            .ok()
+    /// Closes `element`'s island, if it has one: its window and canvas go.
+    #[wasm_bindgen]
+    pub fn unmount(element: web_sys::Element) {
+        HOST.with_borrow_mut(|host| {
+            let Host::Ready { app, islands } = host else {
+                return;
+            };
+            let Some(index) = islands.iter().position(|island| island.element == element) else {
+                return;
+            };
+            let island = islands.remove(index);
+            app.clone().update(|cx| {
+                if let Err(error) = island
+                    .window
+                    .update(cx, |_, window, _| window.remove_window())
+                {
+                    log::error!("guide demos: cannot close an island: {error:#}");
+                }
+            });
+        });
     }
 
     /// wasm-bindgen runs it when the page's loader first imports the bundle.
@@ -262,26 +312,17 @@ mod web {
         let started = parallax::run(|cx| {
             parallax::web::set_semantics_mode(cx, parallax::web::SemanticsMode::On);
             super::launch(cx);
-            let opened = super::open_window(cx).zip(window_canvas());
             let app = cx.to_async();
             HOST.with_borrow_mut(|host| {
                 let pending = match std::mem::replace(host, Host::Failed) {
                     Host::Starting { pending } => pending,
-                    Host::Ready { .. } | Host::Failed => None,
+                    Host::Ready { .. } | Host::Failed => Vec::new(),
                 };
-                if let Some(((window, demo_host), canvas)) = opened {
-                    *host = Host::Ready {
-                        app,
-                        window,
-                        host: demo_host,
-                        canvas,
-                    };
+                let mut islands = Vec::new();
+                for mount in &pending {
+                    settle(mount, show(cx, &mut islands, &mount.id, &mount.element));
                 }
-                if let Some(mount) = pending
-                    && let Err(error) = show(cx, host, mount)
-                {
-                    log::error!("{error:?}");
-                }
+                *host = Host::Ready { app, islands };
             });
         });
         if let Err(error) = started {
@@ -291,7 +332,7 @@ mod web {
 }
 
 #[cfg(target_family = "wasm")]
-pub use web::mount;
+pub use web::{mount, unmount};
 
 #[cfg(test)]
 mod tests {

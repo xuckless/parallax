@@ -7,6 +7,20 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- Web islands: the browser runs any number of GPUI windows on one page, each on its own canvas; a window out of view
+  draws no frames and reports hidden and inactive, and `active_window` follows focus (fork patch 0164, revision 6).
+  `parallax::web::window_canvas(handle)` returns a window's canvas to place in the page. The docs site's demos are
+  `<parallax-island demo="id">` elements (`docs/islands.js`), all live in view, mounted as they near it; the "Run the
+  live demo" button is gone ([web-islands.md](docs/web-islands.md)).
+
+### Changed
+
+- `parallax-gpui-web`: `WebWindowError::AlreadyOpen` and `ReopeningUnsupported` are gone (no longer possible);
+  `A11yHostWindow` gains `window`. parallax-web's semantics element ids name their window
+  (`px-<window>-semantic-node-<node>`).
+
 ## [0.6.1] - 2026-12-04
 
 A patch on the 0.6 line, additions and fixes only (`scripts/semver-check.sh` against 0.6.0: no break): Apple, GNOME

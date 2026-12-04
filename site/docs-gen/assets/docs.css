@@ -97,18 +97,10 @@ article img, article svg { max-width: 100%; height: auto; }
 /* Live demos: the page reserves each one's height, so mounting never shifts the layout. */
 .demo { margin: 0 0 24px; }
 .demo figcaption { margin: 0 0 8px; color: var(--steel); font-size: 14px; }
-parallax-demo { display: block; position: relative; overflow: hidden; background: var(--black); border: 2px solid var(--graphite); }
-parallax-demo[data-live] { border-color: var(--tube); }
-parallax-demo > canvas { position: absolute; inset: 0; }
-/* A vertical swipe over a demo scrolls the page (gpui_web sets touch-action: none on its canvas); taps and sideways
-   drags still reach the demo. Demos that scroll inside keep the finger: add their id here. */
-parallax-demo > canvas { touch-action: pan-y pinch-zoom !important; }
-parallax-demo[data-demo="virtual_list"] > canvas { touch-action: none !important; }
-.demo-idle { position: absolute; inset: 0; width: 100%; font: 500 14px var(--sans); color: var(--steel); background: var(--black); border: 0; cursor: pointer; }
-.demo-idle:hover { color: var(--white); }
-parallax-demo[data-live] > .demo-idle { display: none; }
-/* Until the first demo mounts, GPUI's canvas waits off screen instead of growing <body>. */
-body > canvas { position: fixed !important; left: -10000px; top: 0; width: 320px !important; height: 160px !important; }
+/* islands.js draws the canvas and keeps a vertical swipe for the page; this is only the frame. */
+parallax-island { display: block; position: relative; background: var(--black); border: 2px solid var(--graphite); }
+parallax-island[data-island="live"] { border-color: var(--tube); }
+parallax-island[data-island="failed"]::after { content: "This browser cannot run the live demo (needs WebGPU or WebGL2)."; position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font: 500 14px var(--sans); color: var(--steel); }
 
 /* Pager and footer */
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 48px; }
