@@ -6,6 +6,11 @@ its `ValueMapping` ([ledger](../third_party/gpui-kit/PORTED.md)), with rules fro
 [Radix](../third_party/radix/PORTED.md) ledgers). Toggles: [widgets-toggles.md](widgets-toggles.md). Styling
 contract: [widgets-styling.md](widgets-styling.md).
 
+**The generic slider is [`ElasticSlider`](../crates/widgets/src/slider/elastic.rs)** (owner, 2026-12-04): the knob
+follows the finger, rubber-bands past the ends and stretches with speed; every size and timing is a row of its
+`GEOMETRY` table (formula and reason), shown and checked live by the [widget harness](widget-harness.md). The OS
+looks keep `Slider` below.
+
 ```rust
 let volume = cx.new(|_| SliderState::new().min(0.).max(10.).step(1.).default_value(5.));   // (2., 8.) for a range
 Slider::new(&volume).accessibility_label("Volume").value_text(|v| format!("{v} of 10").into())
