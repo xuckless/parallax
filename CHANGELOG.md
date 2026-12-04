@@ -17,6 +17,13 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   window can show now. Metal draws `High` windows to an `RGBA16Float` extended sRGB EDR layer on macOS and iOS, with
   headroom from the screen. Test support: `TestWindow::set_display_headroom`,
   `MetalRenderer::new_headless_with_range` and `render_scene_to_rgba_f32`.
+- HDR on wgpu and Direct3D 11 (fork patch 0161, docs/hdr.md): `High` windows draw to `Rgba16Float` in extended sRGB
+  on Vulkan (Linux, Android), Metal-via-wgpu and WebGPU (`toneMapping: "extended"`), or to scRGB through a final
+  decode pass; Direct3D 11 to an `R16G16B16A16_FLOAT` scRGB swap chain. GL and WebGL2 stay SDR. Headroom from
+  wgpu's display info, Android's `Display.getHdrSdrRatio` (API 34+), the web's `(dynamic-range: high)` (2.0) and
+  DXGI's peak over SDR white. `WgpuSurfaceConfig` gains `dynamic_range`; test support:
+  `WgpuHeadlessRenderer::new_with_range` and `render_scene_to_rgba_f32`. wgpu's fills now scale by
+  `brightness^(1/2.2)` like Metal's and Direct3D's (patch 0160 scaled the encoded colour by `brightness`).
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
