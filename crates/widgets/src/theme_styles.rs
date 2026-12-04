@@ -81,6 +81,8 @@ pub struct ThemeStyles {
     pub banner: StyleSheet<crate::BannerPart>,
     /// [`Button`](crate::Button), by [`ButtonVariant`].
     pub button: VariantSheet<ButtonVariant, ButtonPart>,
+    /// [`ButtonGroup`](crate::ButtonGroup).
+    pub button_group: StyleSheet<crate::ButtonGroupPart>,
     /// [`Calendar`](crate::Calendar).
     pub calendar: StyleSheet<CalendarPart>,
     /// [`Card`](crate::Card).
