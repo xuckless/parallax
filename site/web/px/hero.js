@@ -113,9 +113,10 @@ export function hero(target, o) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     L = o.layout(w, h);
     dirty = true;
+    wake(); // Modified
   });
   ro.observe(target);
-  const io = new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; });
+  const io = new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; wake(); }); // Modified: wake()
   io.observe(target);
 
   function frame(dt) {
@@ -299,17 +300,20 @@ export function hero(target, o) {
     }
   }
 
+  // Modified: the loop schedules a frame only while the stage is seen in a shown tab and moving; offscreen, hidden or
+  // under reduced motion (which draws once per wake) it stops, and wake() starts it again.
   let raf = 0, last = 0;
   const tick = (now) => {
-    raf = requestAnimationFrame(tick);
+    raf = 0; // Modified
     const dt = Math.min(50, now - (last || now));
     last = now;
-    if (document.hidden || !seen || !w) return;
-    if (still && !dirty) return;
-    dirty = false;
-    frame(dt);
+    if (document.hidden || !seen || !w) { last = 0; return; } // Modified: stop, wake() resumes
+    if (!(still && !dirty)) { dirty = false; frame(dt); } // Modified
+    if (!still) raf = requestAnimationFrame(tick); // Modified
   };
-  raf = requestAnimationFrame(tick);
+  const wake = () => { if (!raf) raf = requestAnimationFrame(tick); }; // Modified
+  document.addEventListener("visibilitychange", wake); // Modified
+  wake(); // Modified
   // With reduced motion there's no intro, so the mark counts as locked from the first frame.
   if (still && o.mode === "intro") requestAnimationFrame(() => o.onLock?.());
 
@@ -320,6 +324,7 @@ export function hero(target, o) {
     },
     stop() {
       cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", wake); // Modified
       ro.disconnect(); io.disconnect();
       canvas.remove();
     },

@@ -92,12 +92,13 @@ export function driver(root, scroller, onSpeed) {
   const measure = () => {
     // Modified: the page's own scroller sits at the viewport's top whatever the scroll.
     const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
-    items = [...root.querySelectorAll             ("[data-z]")].map((el) => {
+    items = [...root.querySelectorAll("[data-z]")].map((el) => {
       el.style.setProperty("--py", "0");
       const b = el.getBoundingClientRect();
       return { el, z: +el.dataset.z, mid: b.top - top + scroller.scrollTop + b.height / 2 };
     });
     lastY = -1;
+    wake(); // Modified
   };
   const ro = new ResizeObserver(measure);
   ro.observe(scroller);
@@ -108,11 +109,15 @@ export function driver(root, scroller, onSpeed) {
     const b = root === document.documentElement ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : root.getBoundingClientRect();
     pointer.x = ((e.clientX - b.left) / b.width) * 2 - 1;
     pointer.y = ((e.clientY - b.top) / b.height) * 2 - 1;
+    wake(); // Modified
   };
   root.addEventListener("pointermove", move, { passive: true });
+  // Modified: the loop runs only while the page scrolls or the pointer moves, and stops once both have settled.
+  const scrolls = scroller === document.scrollingElement ? window : scroller; // Modified: the page scrolls on window
+  scrolls.addEventListener("scroll", wake, { passive: true }); // Modified
 
   const tick = (now) => {
-    raf = requestAnimationFrame(tick);
+    raf = 0; // Modified
     if (document.hidden) return;
     const dt = Math.max(1, now - lastT);
     lastT = now;
@@ -123,6 +128,8 @@ export function driver(root, scroller, onSpeed) {
     if (Math.abs(v) < 0.002) v = 0;
     if (inst) onSpeed?.(Math.abs(v));
     soft.x += (pointer.x - soft.x) * 0.08; soft.y += (pointer.y - soft.y) * 0.08;
+    // Modified: keep going until the scroll velocity is spent and the soft pointer has caught up.
+    if (inst || v || Math.abs(pointer.x - soft.x) + Math.abs(pointer.y - soft.y) > 0.002) raf = requestAnimationFrame(tick);
     if (still) return;
     const vars = `${sy.toFixed(1)}|${v.toFixed(3)}|${soft.x.toFixed(3)}|${soft.y.toFixed(3)}`;
     if (vars === shown) return;
@@ -140,7 +147,12 @@ export function driver(root, scroller, onSpeed) {
       }
     }
   };
-  raf = requestAnimationFrame(tick);
+  function wake() { // Modified
+    if (raf) return;
+    lastT = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+  wake(); // Modified
 
   return {
     pointer,
@@ -151,6 +163,7 @@ export function driver(root, scroller, onSpeed) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       root.removeEventListener("pointermove", move);
+      scrolls.removeEventListener("scroll", wake); // Modified
     },
   };
 }
