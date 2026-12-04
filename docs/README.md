@@ -43,7 +43,7 @@ For app developers, start here:
 | [compatibility.md](compatibility.md) | Each line's fork version, Zed commit, Rust toolchain and minimum iOS and Android |
 | [migration-template.md](migration-template.md) | The template every breaking line's `docs/migrations/0.N.md` starts from |
 | [migrations/0.4.md](migrations/0.4.md) | Moving an app or plugin from 0.3 to 0.4: one `parallax` dependency, `#[non_exhaustive]` types, renames, the GPUI sync's breaks |
-| [migrations/0.5.md](migrations/0.5.md) | Moving an app or plugin from 0.4 to 0.5: font sizes into the type ramp `theme.text`, the theme sheet, the material renderer's GPUI changes |
+| [migrations/0.6.md](migrations/0.6.md) | Moving an app or plugin from 0.4 to 0.6: font sizes into the type ramp `theme.text`, the theme sheet, the material renderer's GPUI changes |
 | [credits.md](credits.md) | What Parallax ports from Flutter, Flutter's website, Chromium, React Native, winit, page-lifecycle and GPUI Kit, what it reads as references, bundled files, the ledgers and NOTICE |
 
 How the code works:

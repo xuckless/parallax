@@ -74,4 +74,4 @@ Add a row for each new input. The table's tests are in `material.rs` (`the_tier_
 ## API rule
 
 `Primitive` and `PrimitiveBatch` are now `#[non_exhaustive]`. New `Style` and `Quad` fields make this a Tier B break
-in 0.5.0 ([api-stability.md](api-stability.md)). After it, new materials, kinds and tiers are additions.
+in 0.6.0 ([api-stability.md](api-stability.md)). After it, new materials, kinds and tiers are additions.

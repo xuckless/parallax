@@ -1,17 +1,17 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, and from 0.5.0 the plugin `parallax-presets`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, and from 0.6.0 the plugin `parallax-presets`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-04
+## [0.6.0] - 2026-12-04
 
 The Phase 10 line: OS looks (`parallax-presets`: Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop
 materials and glass behaviours, continuous corners, HDR output and images, widget parts and the Gate 10
-harness. A breaking line: see docs/migrations/0.5.md.
+harness. A breaking line (0.5.0 was never published: its changes ship here): see docs/migrations/0.6.md.
 
 Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
@@ -177,7 +177,7 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
 - parallax-widgets: `TextTokens::with_ramp(family, fallbacks, rows)` builds a type ramp from one table row per role
   (the looks use it). `MenuOpen` is `InPlace` or `FromAnchor { start_scale }` and `LabelPlacement::Floating` carries
-  `notch` (both new in 0.5.0: `MenuOrigin` and `FieldTokens::notch` are gone before any release).
+  `notch` (both new in 0.6.0: `MenuOrigin` and `FieldTokens::notch` are gone before any release).
 - parallax-widgets: every widget's text follows the OS text scale (tooltips, menus, dialogs, calendars, select
   lists, time and date fields and toggle labels did not). A dialog's title is the `title` role (17 px semibold, was
   16 px), a tab bar badge the `caption_small` role (11 px, was 10.2).
@@ -206,6 +206,12 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
 ### Fixed
 
+- `parallax-widgets`: a theme whose font family the text system lacks no longer panics. GPUI panics when neither the
+  family nor any of its own last-resort families resolves, which is every family an app did not load on the web
+  (`.SystemUIFont`, "Segoe UI Variable", the looks' own). `Root` now sets the first of the theme's fallbacks the text
+  system has, else its first family (docs/widgets-type-and-material.md).
+- `parallax-native-ui` (Windows): the share logs `native-ui: share: data requested` when the share window asks for
+  the data, so a check's dump tells a share window that never came up from one that never closed.
 - Fork patch 0159: an `aria_active_descendant` claim is honored only when the focused node is the claimant's nearest
   focusable ancestor (a nested focusable element owns its own claims).
 - Check harness (`scripts/widgets-checks.py`, dev-only): the Windows `share` locator matches the focused window of another
