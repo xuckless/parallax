@@ -1,10 +1,16 @@
-# Facts read from libadwaita's public documentation
+# Values read from libadwaita and GTK: docs, and sources at a release tag (values only)
 
-libadwaita ([GNOME/libadwaita](https://gitlab.gnome.org/GNOME/libadwaita)) is LGPL-2.1+. Parallax reads its published
-documentation and, for values only, its stylesheet and C sources at a release tag, as facts (colour values, sizes,
-radii, opacity levels, durations, spring parameters, style-class names). It copies no stylesheet, SCSS or code, and
-ports nothing: no licence file ships. GNOME's HIG (CC-BY-SA) is reference only. `yaru.dart` and
+libadwaita ([GNOME/libadwaita](https://gitlab.gnome.org/GNOME/libadwaita)) and GTK are LGPL-2.1+. What Parallax did
+with each, exactly:
+
+- **Docs only** (first table): the published API docs were read; no source file.
+- **Values only** (second table): source files were read at the release tag named, and numbers taken from them (sizes,
+  radii, opacities, durations, curves, spring parameters), checked against measurements of the running widgets.
+  LGPL, no code copied: no stylesheet, SCSS, C or structure is reproduced, and nothing is ported, so no licence file
+  ships. GNOME's HIG (CC-BY-SA) is reference only. `yaru.dart` and
 `gtk-flutter` libadwaita (MPL-2.0) are reference only and were not read for values.
+
+## Docs only
 
 | Source (fetched 2026-12-04, Adw 1.11.alpha pages, `doc/main/`) | Parallax path | What was taken |
 |---|---|---|
@@ -20,8 +26,12 @@ ports nothing: no licence file ships. GNOME's HIG (CC-BY-SA) is reference only. 
 | `class.SplitButton.html` | `crates/widgets/src/split_button.rs` | a main button joined to a dropdown arrow opening a menu, `clicked`, `dropdown-tooltip` for the arrow, the group role, the `button`, `separator`, `menubutton` nodes, the style classes it takes |
 | GTK 4.24 `class.SpinButton.html`, `class.SpinRow.html` | `crates/widgets/src/spin_button.rs` (`Range::next`'s wrap) | `wrap` goes to the opposite limit when a limit is exceeded, `digits` decimal places, a page increment, typed values checked against the range, the spin button role |
 
-| libadwaita 1.10.0 `src/stylesheet/` (`_colors.scss`, `_common.scss`, `widgets/_buttons.scss`, `_switch.scss`, `_checks.scss`, `_scale.scss`, `_level-bar.scss`, `_progress-bar.scss`, `_lists.scss`, `_header-bar.scss`, `_toolbars.scss`, `_view-switcher.scss`, `_toggle-group.scss`, `_tab-view.scss`, `_menus.scss`, `_popovers.scss`, `_dialogs.scss`, `_message-dialog.scss`, `_bottom-sheet.scss`, `_tooltip.scss`, `_scrolling.scss`, `_labels.scss`, `_window.scss`, `_misc.scss`) | `donux.rs`, `donux/sheets.rs` | values to check measurements against: radii, paddings, state opacities, focus ring alpha (50 %, 80 % high contrast), transition durations and curves |
-| libadwaita 1.10.0 `src/adw-floating-sheet.c`, `adw-bottom-sheet.c`, `adw-navigation-view.c`, `adw-carousel.c`, `adw-toast-overlay.c`, `adw-banner.c`, `adw-spring-params.c` | `donux.rs` (`motion`) | spring damping ratios and stiffnesses (0.62 / 500, 0.8 / 400, 1 / 1000), the toast's 300 ms hide |
-| GTK 4.24.2 `gtk/gtkswitch.c`, `gtkrevealer.c`, `gtkprogresstracker.c`, `gtkpopover.c` | `donux.rs` (`motion`, `parts`) | switch 100 ms ease-out-cubic, revealer 250 ms ease-out-cubic, the popover tail size |
+## Values only, read from source at a tag (LGPL, no code copied)
+
+| Source | Parallax path | What was taken |
+|---|---|---|
+| libadwaita @ `1.10.0` `src/stylesheet/` (`_colors.scss`, `_common.scss`, `widgets/_buttons.scss`, `_switch.scss`, `_checks.scss`, `_scale.scss`, `_level-bar.scss`, `_progress-bar.scss`, `_lists.scss`, `_header-bar.scss`, `_toolbars.scss`, `_view-switcher.scss`, `_toggle-group.scss`, `_tab-view.scss`, `_menus.scss`, `_popovers.scss`, `_dialogs.scss`, `_message-dialog.scss`, `_bottom-sheet.scss`, `_tooltip.scss`, `_scrolling.scss`, `_labels.scss`, `_window.scss`, `_misc.scss`) | `donux.rs`, `donux/sheets.rs` | values to check measurements against: radii, paddings, state opacities, focus ring alpha (50 %, 80 % high contrast), transition durations and curves |
+| libadwaita @ `1.10.0` `src/adw-floating-sheet.c`, `adw-bottom-sheet.c`, `adw-navigation-view.c`, `adw-carousel.c`, `adw-toast-overlay.c`, `adw-banner.c`, `adw-spring-params.c` | `donux.rs` (`motion`) | spring damping ratios and stiffnesses (0.62 / 500, 0.8 / 400, 1 / 1000), the toast's 300 ms hide |
+| GTK @ `4.24.2` `gtk/gtkswitch.c`, `gtkrevealer.c`, `gtkprogresstracker.c`, `gtkpopover.c` | `donux.rs` (`motion`, `parts`) | switch 100 ms ease-out-cubic, revealer 250 ms ease-out-cubic, the popover tail size |
 
 Every other size and colour in `donux.rs` is measured from GNOME 51's widgets ([presets-donux.md](../../docs/presets-donux.md)).
