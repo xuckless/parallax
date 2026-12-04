@@ -39,6 +39,11 @@ subjects! {
     time_field,
     time_dial,
     colour_picker,
+    text_field,
+    search_bar,
+    select,
+    select_list,
+    combobox,
 }
 
 /// The adapter every container widget's subject shares.

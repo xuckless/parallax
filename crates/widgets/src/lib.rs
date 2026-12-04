@@ -15,8 +15,8 @@ pub mod color8 {
 pub mod containers;
 pub mod focus_trap;
 pub mod geometry;
-mod global_state;
 pub mod icons;
+mod global_state;
 pub mod layout_direction;
 mod measure;
 pub mod popup;
