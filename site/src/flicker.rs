@@ -57,42 +57,6 @@ pub fn strike_segs(seed: &str, tempo: f32) -> Vec<Seg> {
     segs
 }
 
-/// A tube dying for a moment and catching again (~300 ms).
-pub fn twitch_segs(seed: &str) -> Vec<Seg> {
-    let mut r = Rng::seeded(seed);
-    let mut segs = vec![
-        (0.0, 30.0 + r.next_f32() * 40.0),
-        (1.0, 20.0 + r.next_f32() * 30.0),
-        (0.0, 40.0 + r.next_f32() * 60.0),
-    ];
-    if r.next_f32() < 0.6 {
-        segs.push((DIM, 60.0 + r.next_f32() * 90.0));
-        segs.push((0.0, 20.0 + r.next_f32() * 30.0));
-    }
-    segs
-}
-
-/// Light strike for everyday UI (hover, tabs, dropdown rows): 180 ms.
-pub const BLINK_SEGS: &[Seg] = &[
-    (0.0, 20.0),
-    (1.0, 35.0),
-    (0.0, 40.0),
-    (DIM, 40.0),
-    (1.0, 45.0),
-];
-
-/// Tube switching off: cut to dim, then dark (140 ms).
-pub const CUT_SEGS: &[Seg] = &[(1.0, 49.0), (DIM, 49.0), (0.0, 42.0)];
-
-/// Quick restrike (400 ms).
-pub const RESTRIKE_SEGS: &[Seg] = &[
-    (1.0, 30.0),
-    (0.0, 50.0),
-    (1.0, 40.0),
-    (DIM, 60.0),
-    (1.0, 220.0),
-];
-
 /// Total duration in ms of a segment list.
 pub fn total_ms(segs: &[Seg]) -> f32 {
     segs.iter().map(|s| s.1).sum()
@@ -115,12 +79,6 @@ fn hold_at(segs: &[Seg], mut ms: f32, before: f32, after: f32) -> f32 {
         ms -= dur;
     }
     after
-}
-
-/// Scroll-driven tempo: normal reading keeps 1.0, fast scrolling shortens toward 0.15.
-pub fn tempo_for(speed_px_per_ms: f32) -> f32 {
-    const FLOOR: f32 = 0.15;
-    (1.0 / (1.0 + (speed_px_per_ms - 0.3).max(0.0) * 2.0)).clamp(FLOOR, 1.0)
 }
 
 /// How a tube's level moves: hard cuts (the brand), or a plain fade (reduced motion).
@@ -165,16 +123,6 @@ impl TubeState {
         }
     }
 
-    /// Steadily on.
-    pub fn lit() -> Self {
-        Self::fade(1.0, 1.0, 0.0, 0.0)
-    }
-
-    /// Off until something strikes it.
-    pub fn dark() -> Self {
-        Self::fade(0.0, 0.0, 0.0, 0.0)
-    }
-
     /// The full strike at `now_ms + delay_ms`; with reduced motion a 200 ms fade (× tempo), untinted.
     pub fn strike(
         seed: &str,
@@ -192,38 +140,6 @@ impl TubeState {
                 (0.0, 1.0),
                 tint,
             ),
-        }
-    }
-
-    /// A tube dying for a moment and catching again; nothing with reduced motion.
-    pub fn twitch(seed: &str, now_ms: f32, reduced: bool) -> Self {
-        match reduced {
-            true => Self::lit(),
-            false => Self::cuts(twitch_segs(seed), now_ms, (1.0, 1.0), false),
-        }
-    }
-
-    /// The light everyday strike (180 ms); a 120 ms fade with reduced motion.
-    pub fn blink(now_ms: f32, delay_ms: f32, reduced: bool) -> Self {
-        match reduced {
-            true => Self::fade(0.0, 1.0, 120.0, now_ms + delay_ms),
-            false => Self::cuts(BLINK_SEGS.to_vec(), now_ms + delay_ms, (1.0, 1.0), false),
-        }
-    }
-
-    /// Switch the tube off; a 100 ms fade with reduced motion.
-    pub fn cut(now_ms: f32, reduced: bool) -> Self {
-        match reduced {
-            true => Self::fade(1.0, 0.0, 100.0, now_ms),
-            false => Self::cuts(CUT_SEGS.to_vec(), now_ms, (1.0, 0.0), false),
-        }
-    }
-
-    /// A quick restrike that lands on; nothing with reduced motion.
-    pub fn restrike(now_ms: f32, reduced: bool) -> Self {
-        match reduced {
-            true => Self::lit(),
-            false => Self::cuts(RESTRIKE_SEGS.to_vec(), now_ms, (1.0, 1.0), false),
         }
     }
 
@@ -246,11 +162,6 @@ impl TubeState {
             Wave::Fade { from, to, ms } => from + (to - from) * (t / ms.max(1e-3)).clamp(0.0, 1.0),
         };
         (level, self.tint && t >= 0.0 && t < self.duration())
-    }
-
-    /// Whether the tube still changes at or after `now_ms`.
-    pub fn is_running(&self, now_ms: f32) -> bool {
-        now_ms - self.start_ms < self.duration()
     }
 }
 
@@ -301,43 +212,6 @@ mod tests {
                 100.0,
                 (0.5, false),
             ),
-            (
-                "cut starts on",
-                TubeState::cut(0.0, false),
-                10.0,
-                (1.0, false),
-            ),
-            (
-                "cut ends dark",
-                TubeState::cut(0.0, false),
-                500.0,
-                (0.0, false),
-            ),
-            (
-                "reduced cut is a fade",
-                TubeState::cut(0.0, true),
-                50.0,
-                (0.5, false),
-            ),
-            (
-                "twitch ends on",
-                TubeState::twitch("t", 0.0, false),
-                5000.0,
-                (1.0, false),
-            ),
-            (
-                "reduced twitch stays on",
-                TubeState::twitch("t", 0.0, true),
-                10.0,
-                (1.0, false),
-            ),
-            (
-                "blink, before its delay, stays on",
-                TubeState::blink(0.0, 50.0, false),
-                10.0,
-                (1.0, false),
-            ),
-            ("dark", TubeState::dark(), 10.0, (0.0, false)),
         ];
         for (name, tube, at, want) in cases {
             let (level, tint) = tube.eval(at);
@@ -345,19 +219,6 @@ mod tests {
                 (level - want.0).abs() < 1e-4 && tint == want.1,
                 "{name}: {level} {tint}"
             );
-        }
-    }
-
-    #[test]
-    fn tempo_table() {
-        let cases = [
-            ("still", 0.0, 1.0),
-            ("slow", 0.3, 1.0),
-            ("medium", 0.8, 0.5),
-            ("very fast", 100.0, 0.15),
-        ];
-        for (name, speed, want) in cases {
-            assert!((tempo_for(speed) - want).abs() < 1e-5, "{name}");
         }
     }
 }

@@ -1,6 +1,6 @@
-# The website (site/, docs/site.md, docs/docs-site.md): the homepage, "Meet the presets" and the docs section
-# (guide pages with live demos, llms.txt, llms-full.txt, skill.md), built with Parallax itself as release web apps
-# from a clean checkout and published to GitHub Pages under /parallax/. Deploys from main only (the github-pages
+# The website (site/, docs/site.md, docs/docs-site.md): the homepage (static HTML and CSS, no wasm) and the docs
+# section (guide pages with live demos built with Parallax as a release web app, llms.txt, llms-full.txt, skill.md),
+# built from a clean checkout and published to GitHub Pages under /parallax/. Deploys from main only (the github-pages
 # environment allows the default branch); run it by hand from the Actions tab after a merge that did not touch these.
 name: Deploy GitHub Pages
 
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # The site's wasm only: one codegen unit, fat LTO and size-first optimisation shrink it (wasm-opt then runs -O).
+      # The demos' wasm only: one codegen unit, fat LTO and size-first optimisation shrink it (wasm-opt then runs -O).
       # Set here, not in the workspace profile, so no other build changes.
       CARGO_PROFILE_RELEASE_LTO: "fat"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
@@ -49,21 +49,18 @@ jobs:
           cache-key: pages
       # wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (cargo parallax checks it).
       - run: cargo install --locked wasm-bindgen-cli --version "$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "wasm-bindgen"))')"
-      - name: Build the site (release)
-        working-directory: site
+      # The whole site (docs/docs-site.md): the homepage (site/web) and llms.txt, llms-full.txt and skill.md at the
+      # root, docs/ (guide pages, the demos' wasm), all under the /parallax/ base path.
+      - name: Build the site
         run: |
           set -o pipefail
-          cargo parallax build web --release 2>&1 | tee build.log
+          scripts/docs-site.sh target/pages --release --site-url https://xuckless.github.io/parallax/ 2>&1 | tee build.log
           if grep "wasm-opt not found" build.log; then exit 1; fi
-      # The docs section (docs/docs-site.md) into the same site: docs/ (guide pages, the demos' wasm), and at the
-      # root llms.txt, llms-full.txt and skill.md (skills/parallax/SKILL.md), all under the /parallax/ base path.
-      - name: Build the docs section
-        run: scripts/docs-site.sh target/parallax/web/parallax-site --release --site-url https://xuckless.github.io/parallax/
-      - run: ls -la target/parallax/web/parallax-site target/parallax/web/parallax-site/docs
+      - run: ls -la target/pages target/pages/docs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: target/parallax/web/parallax-site
+          path: target/pages
 
   deploy:
     environment:

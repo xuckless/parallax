@@ -1,20 +1,15 @@
-//! Parallax GitHub Pages site, built with Parallax itself.
+//! "Meet the presets" (docs/site.md), built with Parallax itself. The homepage is static HTML and CSS in site/web
+//! with no wasm; this crate is the presets page only.
 
-pub mod brand;
-pub mod flicker;
-pub mod fx;
-pub mod hero;
-pub mod logos;
-pub mod presets;
-pub mod scroll;
-pub mod site;
-pub mod tokens;
-pub mod ui;
+mod brand;
+mod flicker;
+mod fx;
+mod presets;
+mod scroll;
+mod tokens;
+mod ui;
 
 use parallax::gpui::{App, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
-
-use site::SiteView;
-use tokens::DEFAULT_TUBE;
 
 /// Embedded Geist and Geist Mono fonts (OFL-1.1, see `fonts/OFL.txt`).
 const EMBEDDED_FONTS: [&[u8]; 5] = [
@@ -25,45 +20,18 @@ const EMBEDDED_FONTS: [&[u8]; 5] = [
     include_bytes!("../fonts/GeistMono-Regular.ttf"),
 ];
 
-/// The site's pages: the homepage, and "Meet the presets" (site/web/presets.html).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Page {
-    Home,
-    Presets,
-}
-
-/// The page a URL path (web) or a launch argument (desktop) names: anything ending in `presets.html` or
-/// `presets` is the presets page, the rest the homepage.
-pub fn page_for(path: &str) -> Page {
-    let path = path.trim_end_matches('/');
-    match path.ends_with("presets.html") || path.ends_with("presets") {
-        true => Page::Presets,
-        false => Page::Home,
-    }
-}
-
-/// The page and `?tube=` this run shows: the browser's location on the web, the arguments elsewhere.
-fn page_and_tube() -> (Page, u32) {
+/// The accent this run shows: `?tube=` on the web, the brand's elsewhere.
+fn tube() -> u32 {
     #[cfg(target_family = "wasm")]
-    {
-        if let Some(win) = web_sys::window() {
-            let location = win.location();
-            let page = location.pathname().map_or(Page::Home, |p| page_for(&p));
-            let tube = location
-                .search()
-                .map_or(DEFAULT_TUBE, |q| tokens::parse_tube_query(&q));
-            return (page, tube);
-        }
-    }
-    let page = std::env::args()
-        .skip(1)
-        .map(|a| page_for(&a))
-        .find(|p| *p == Page::Presets)
-        .unwrap_or(Page::Home);
-    (page, DEFAULT_TUBE)
+    let query = web_sys::window()
+        .and_then(|win| win.location().search().ok())
+        .unwrap_or_default();
+    #[cfg(not(target_family = "wasm"))]
+    let query = String::new();
+    tokens::parse_tube_query(&query)
 }
 
-/// Process-wide setup: the embedded Geist fonts, parallax-widgets (the presets page) and the web's semantics DOM.
+/// Process-wide setup: the embedded Geist fonts, parallax-widgets and the web's semantics DOM.
 pub fn launch(cx: &mut App) {
     let fonts = EMBEDDED_FONTS.iter().map(|f| (*f).into()).collect();
     if let Err(err) = cx.text_system().add_fonts(fonts) {
@@ -75,56 +43,28 @@ pub fn launch(cx: &mut App) {
     cx.activate(true);
 }
 
-/// Open the page's window.
+/// Open the presets page's window.
 pub fn open_window(cx: &mut App) {
-    let (page, tube) = page_and_tube();
-    let reduced = cx.reduce_motion();
+    let behaviour = match parallax::platform::behaviour::current_behaviour() {
+        Ok(behaviour) => behaviour,
+        Err(err) => {
+            log::error!("no behaviour row for this target: {err}");
+            return;
+        }
+    };
+    let tube = tube();
     let bounds = Bounds::centered(None, size(px(1280.0), px(820.0)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         ..Default::default()
     };
-    let opened = match page {
-        Page::Home => cx
-            .open_window(options, |_, cx| cx.new(|_| SiteView::new(tube, reduced)))
-            .map(|_| ()),
-        Page::Presets => {
-            let behaviour = match parallax::platform::behaviour::current_behaviour() {
-                Ok(behaviour) => behaviour,
-                Err(err) => {
-                    log::error!("no behaviour row for this target: {err}");
-                    return;
-                }
-            };
-            presets::PresetsView::initial_theme(&behaviour).set(cx);
-            cx.open_window(options, |window, cx| {
-                let view = cx.new(|cx| presets::PresetsView::new(behaviour, tube, window, cx));
-                cx.new(|cx| parallax::widgets::Root::new(view, window, cx))
-            })
-            .map(|_| ())
-        }
-    };
+    presets::PresetsView::initial_theme(&behaviour).set(cx);
+    let opened = cx.open_window(options, |window, cx| {
+        let view = cx.new(|cx| presets::PresetsView::new(behaviour, tube, window, cx));
+        cx.new(|cx| parallax::widgets::Root::new(view, window, cx))
+    });
     if let Err(err) = opened {
-        log::error!("cannot open the site's window: {err:#}");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn page_table() {
-        let cases = [
-            ("root", "/parallax/", Page::Home),
-            ("index", "/parallax/index.html", Page::Home),
-            ("presets page", "/parallax/presets.html", Page::Presets),
-            ("desktop argument", "presets", Page::Presets),
-            ("trailing slash", "/presets/", Page::Presets),
-        ];
-        for (name, path, want) in cases {
-            assert_eq!(page_for(path), want, "{name}");
-        }
+        log::error!("cannot open the presets window: {err:#}");
     }
 }
 

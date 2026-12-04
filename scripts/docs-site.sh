@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the docs section of the GitHub Pages site into <site dir> (docs/docs-site.md): docs-gen writes docs/,
-# llms.txt, llms-full.txt and skill.md; guide-demos is built for the web (`cargo parallax build web`) and its pkg/
-# copied to docs/pkg/, where the pages load it.
+# Builds the GitHub Pages site into <site dir> (docs/site.md, docs/docs-site.md): docs-gen writes the static
+# homepage, docs/, llms.txt, llms-full.txt and skill.md; guide-demos is built for the web (`cargo parallax build web`)
+# and its pkg/ copied to docs/pkg/, where the pages load it.
 # Usage: scripts/docs-site.sh <site dir> [--release] [--site-url <url>]
 # Needs: build/ (scripts/apply-patches.sh), cargo-parallax and wasm-bindgen-cli on PATH (docs/cli-web.md).
 set -euo pipefail

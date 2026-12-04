@@ -137,22 +137,6 @@ impl VirtualScroll {
         self.anim.is_none() && self.current == self.target && self.velocity == 0.0
     }
 
-    /// Scroll progress in `0.0..=1.0` across the whole document (for the edge indicator).
-    pub fn progress(&self) -> f32 {
-        if self.max_scroll <= 1.0 {
-            0.0
-        } else {
-            (self.current / self.max_scroll).clamp(0.0, 1.0)
-        }
-    }
-
-    /// Whether a band `[top, bottom]` is within `margin` px of the current viewport.
-    pub fn is_visible(&self, top: f32, bottom: f32, viewport_h: f32, margin: f32) -> bool {
-        let v_top = self.current - margin;
-        let v_bot = self.current + viewport_h + margin;
-        bottom >= v_top && top <= v_bot
-    }
-
     /// Convert a vertical offset into GPUI `Pixels` (negated for translating content upward).
     pub fn offset_px(&self) -> parallax::gpui::Pixels {
         px(-self.current)
@@ -184,23 +168,5 @@ mod tests {
         // Clamp past bottom.
         vs.on_wheel(ScrollDelta::Pixels(point(px(0.0), px(-5000.0))), true);
         assert_eq!(vs.current, 1200.0);
-    }
-
-    #[test]
-    fn visibility_culling_table() {
-        let mut vs = VirtualScroll {
-            current: 1000.0,
-            ..Default::default()
-        };
-        vs.set_bounds(4000.0, 800.0);
-        let cases = [
-            ("above margin", 0.0, 500.0, false),
-            ("touches top margin", 700.0, 950.0, true),
-            ("inside viewport", 1100.0, 1400.0, true),
-            ("below margin", 2200.0, 2600.0, false),
-        ];
-        for (name, top, bot, want) in cases {
-            assert_eq!(vs.is_visible(top, bot, 800.0, 200.0), want, "{name}");
-        }
     }
 }

@@ -2,8 +2,8 @@
 //!
 //! `cargo run -p docs-gen -- --guide guide --skill skills/parallax/SKILL.md --out <site>
 //! --site-url https://xuckless.github.io/parallax/` writes `<site>/docs/` (one HTML page and its Markdown per guide
-//! page, in guide/llms.txt's order, plus CSS, JS, fonts) and, at `<site>/`, `llms.txt`, `llms-full.txt` and
-//! `skill.md`. The demos' wasm (`guide-demos`'s pkg/) is copied to `<site>/docs/pkg/` by the Pages workflow.
+//! page, in guide/llms.txt's order, plus CSS, JS, fonts) and, at `<site>/`, the static homepage (site/web),
+//! `llms.txt`, `llms-full.txt` and `skill.md`. The demos' wasm (`guide-demos`'s pkg/) is copied to `<site>/docs/pkg/` by the Pages workflow.
 
 mod markdown;
 mod nav;
@@ -18,8 +18,21 @@ use syntect::parsing::SyntaxSet;
 /// The flags, all required, in usage order. Add a row and a field of [`Args`] for another.
 const FLAGS: [&str; 4] = ["--guide", "--skill", "--out", "--site-url"];
 
-/// Files written as they are, (path under the site root, bytes). Add a row to ship another asset.
-const ASSETS: [(&str, &[u8]); 7] = [
+/// Files written as they are, (path under the site root, bytes): the homepage (site/web: static HTML and CSS over
+/// docs.css, no wasm; docs/site.md), then the docs' own. Add a row to ship another asset.
+const ASSETS: [(&str, &[u8]); 14] = [
+    ("index.html", include_bytes!("../../web/index.html")),
+    ("home.css", include_bytes!("../../web/home.css")),
+    ("manifest.json", include_bytes!("../../web/manifest.json")),
+    ("og.png", include_bytes!("../../web/og.png")),
+    (
+        "apple-touch-icon.png",
+        include_bytes!("../../web/apple-touch-icon.png"),
+    ),
+    (
+        "favicon.svg",
+        include_bytes!("../../../assets/brand/parallax-app-icon.svg"),
+    ),
     ("docs/docs.css", include_bytes!("../assets/docs.css")),
     ("docs/docs.js", include_bytes!("../assets/docs.js")),
     (
@@ -33,6 +46,10 @@ const ASSETS: [(&str, &[u8]); 7] = [
     (
         "docs/fonts/Geist-Medium.ttf",
         include_bytes!("../../fonts/Geist-Medium.ttf"),
+    ),
+    (
+        "docs/fonts/Geist-ExtraBold.ttf",
+        include_bytes!("../../fonts/Geist-ExtraBold.ttf"),
     ),
     (
         "docs/fonts/GeistMono-Regular.ttf",

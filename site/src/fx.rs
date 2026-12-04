@@ -1,42 +1,17 @@
-//! Ghosting, from the design's fx.ts, as pure functions of time:
-//! - tear (slices): bands of a thing rip sideways in hard cuts for 170 ms, the first band in the tube colour;
-//! - afterimage: replaced content stays as dim phosphor for 520 ms.
+//! Ghosting, from the design's fx.ts, as pure functions of time: a tear (slices), bands of a thing ripping sideways
+//! in hard cuts for 170 ms, the first band in the tube colour.
 //!
 //! With reduced motion callers start none of these (the design turns echoes, slices and twitches off).
 
 use parallax::motion::curves::Cubic;
-use parallax::motion::{Curve, Curves};
 
 use crate::flicker::Rng;
 
 /// A tear lasts 170 ms of hard cuts.
 pub const TEAR_MS: f32 = 170.0;
-/// Afterimage length.
-pub const AFTERIMAGE_MS: f32 = 520.0;
 
 /// Moves: `cubic-bezier(.65,0,.35,1)`.
 pub const EASE_MOVE: Cubic = Cubic::new(0.65, 0.0, 0.35, 1.0);
-
-/// The hero's ease-in-out, exactly as the design's canvas code (`4x³`, then mirrored).
-pub fn ease(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    if x < 0.5 {
-        4.0 * x * x * x
-    } else {
-        1.0 - (-2.0 * x + 2.0).powi(3) / 2.0
-    }
-}
-
-/// Exponential catch-up for `dt_ms` that takes `rate` of the gap per 60 Hz frame (frame-rate independent).
-pub fn approach(value: f32, target: f32, rate: f32, dt_ms: f32) -> f32 {
-    let frames = (dt_ms / 16.6667).clamp(0.0, 30.0);
-    let next = value + (target - value) * (1.0 - (1.0 - rate).powf(frames));
-    if (target - next).abs() < 1e-3 {
-        target
-    } else {
-        next
-    }
-}
 
 /// A tear's sideways offset over time, as `(from fraction of TEAR_MS, factor of the band's dx)`: hard cuts.
 /// To change the rhythm: edit a row (fractions ascending).
@@ -93,23 +68,6 @@ impl Tear {
             })
             .collect()
     }
-
-    pub fn is_running(&self, now_ms: f32) -> bool {
-        now_ms - self.start_ms < TEAR_MS
-    }
-}
-
-/// Afterimage opacity `t` ms after the content was replaced: 0.5, 0.28 at a quarter, then gone (ease-out).
-pub fn afterimage_level(t: f32, ms: f32) -> f32 {
-    if !(0.0..ms).contains(&t) {
-        return 0.0;
-    }
-    let p = Curves::EASE_OUT.transform(t / ms);
-    if p < 0.25 {
-        0.5 - (0.5 - 0.28) * p / 0.25
-    } else {
-        0.28 * (1.0 - (p - 0.25) / 0.75)
-    }
 }
 
 #[cfg(test)]
@@ -139,20 +97,5 @@ mod tests {
             first[0].tube && !first[1].tube,
             "first band takes the tube colour"
         );
-    }
-
-    #[test]
-    fn afterimage_table() {
-        let cases = [
-            ("before", -1.0, 0.0),
-            ("start", 0.0, 0.5),
-            ("gone", AFTERIMAGE_MS, 0.0),
-        ];
-        for (name, t, want) in cases {
-            assert!(
-                (afterimage_level(t, AFTERIMAGE_MS) - want).abs() < 1e-4,
-                "{name}"
-            );
-        }
     }
 }

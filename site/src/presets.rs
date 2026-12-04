@@ -31,9 +31,9 @@ use parallax_presets::Look;
 use crate::flicker::{TubeState, level_at, strike_segs, total_ms};
 use crate::fx::{EASE_MOVE, Tear};
 use crate::scroll::VirtualScroll;
-use crate::site::skill_line;
 use crate::tokens::{
-    ASH, BLACK, CARBON, FONT_SANS, NAV_HEIGHT, SKILL_LINE, STEEL, WHITE, colour, colour_alpha,
+    ASH, BLACK, CARBON, FONT_MONO, FONT_SANS, NAV_HEIGHT, SKILL_LINE, SKILL_PAGE, STEEL, WHITE,
+    colour, colour_alpha,
 };
 use crate::ui::{HeadingFx, echo_heading, px_btn};
 
@@ -401,7 +401,22 @@ impl PresetsView {
                             .text_color(colour(ASH))
                             .child("Five looks over one set of widgets. Scroll: each section switches the whole page to the next look, and every widget on it is real."),
                     )
-                    .child(skill_line(self.tube)),
+                    // The line for AI agents: there for agents and screen readers, quiet for people (owner).
+                    .child(
+                        div()
+                            .id("skill-line")
+                            .role(Role::Link)
+                            .aria_label(SKILL_LINE)
+                            .cursor_pointer()
+                            .min_h(px(32.0))
+                            .py(px(6.0))
+                            .font_family(FONT_MONO)
+                            .text_size(px(12.0))
+                            .text_color(colour(STEEL))
+                            .hover(|s| s.text_color(colour(WHITE)))
+                            .on_click(|_, _, cx| cx.open_url(SKILL_PAGE))
+                            .child(SKILL_LINE),
+                    ),
             )
             .into_any_element()
     }
@@ -1009,8 +1024,8 @@ impl Render for PresetsView {
                     .when(vw >= 820.0, |d| {
                         d.child(
                             div()
-                                .text_color(colour(tube))
-                                .font_family(crate::tokens::FONT_MONO)
+                                .text_color(colour(STEEL))
+                                .font_family(FONT_MONO)
                                 .text_size(px(12.0))
                                 .child(SKILL_LINE),
                         )

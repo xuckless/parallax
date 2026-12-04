@@ -3,7 +3,7 @@
 
 use parallax::gpui::{Bounds, Hsla, PathBuilder, Pixels, Point, Window, canvas, point, px};
 
-use crate::tokens::{VALUES, colour, colour_alpha};
+use crate::tokens::{VALUES, colour_alpha};
 
 /// A 2D point in design space.
 pub type P2 = [f32; 2];
@@ -101,44 +101,6 @@ pub fn paint_poly(window: &mut Window, pts: &[Point<Pixels>], fill: Hsla) {
     }
 }
 
-/// Paint a C1-smooth closed quadratic Bézier spline through the midpoints of `pts`
-/// (eliminates polygonal faceting during logo-to-bar silhouette morphing).
-pub fn paint_poly_smooth(window: &mut Window, pts: &[Point<Pixels>], fill: Hsla) {
-    let n = pts.len();
-    if n < 3 {
-        paint_poly(window, pts, fill);
-        return;
-    }
-    let mid = |a: Point<Pixels>, b: Point<Pixels>| point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
-    let mut b = PathBuilder::fill();
-    let start = mid(pts[n - 1], pts[0]);
-    b.move_to(start);
-    for i in 0..n {
-        let next = pts[(i + 1) % n];
-        b.curve_to(mid(pts[i], next), pts[i]);
-    }
-    b.close();
-    if let Ok(path) = b.build() {
-        window.paint_path(path, fill);
-    }
-}
-
-/// Paint a stroked closed polygon from screen-space points.
-pub fn paint_poly_stroke(window: &mut Window, pts: &[Point<Pixels>], width: f32, stroke: Hsla) {
-    let Some((&first, rest)) = pts.split_first() else {
-        return;
-    };
-    let mut b = PathBuilder::stroke(px(width));
-    b.move_to(first);
-    for &p in rest {
-        b.line_to(p);
-    }
-    b.close();
-    if let Ok(path) = b.build() {
-        window.paint_path(path, stroke);
-    }
-}
-
 /// Paint the three-bar mark scaled into `bounds` with `alpha` and optional tube tint.
 pub fn paint_mark(window: &mut Window, bounds: Bounds<Pixels>, alpha: f32, tint: Option<u32>) {
     if alpha <= 0.001 {
@@ -181,21 +143,6 @@ pub fn paint_wordmark(
     }
 }
 
-/// Paint a single sheared parallelogram bar (like the layer bullet or ghosting bar).
-pub fn paint_sheared_bar(window: &mut Window, bounds: Bounds<Pixels>, fill: Hsla) {
-    let x = f32::from(bounds.origin.x);
-    let y = f32::from(bounds.origin.y);
-    let w = f32::from(bounds.size.width);
-    let h = f32::from(bounds.size.height);
-    let pts = [
-        point(px(x), px(y + h)),
-        point(px(x + w * 0.579), px(y + h)),
-        point(px(x + w), px(y)),
-        point(px(x + w * 0.421), px(y)),
-    ];
-    paint_poly(window, &pts, fill);
-}
-
 /// Convenience GPUI element for the 30×30 navbar mark.
 pub fn mark_element(
     size_px: f32,
@@ -226,19 +173,5 @@ pub fn wordmark_element(height_px: f32, hex: u32, alpha: f32) -> impl parallax::
     )
     .w(px(width_px))
     .h(px(height_px))
-    .flex_shrink_0()
-}
-
-/// Convenience GPUI element for a sheared bullet bar.
-pub fn sheared_bar_element(w: f32, h: f32, hex: u32) -> impl parallax::gpui::IntoElement {
-    use parallax::gpui::Styled;
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| {
-            paint_sheared_bar(window, bounds, colour(hex));
-        },
-    )
-    .w(px(w))
-    .h(px(h))
     .flex_shrink_0()
 }
