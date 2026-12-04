@@ -95,7 +95,12 @@ fn control_states<P: Copy + Eq>(part: P, states: [(State, Hsla, Hsla); 3]) -> Ro
 }
 
 /// The theme sheet: every widget the look styles.
-pub(super) fn sheets(appearance: Appearance, p: &Palette, accent: &Accent) -> ThemeStyles {
+pub(super) fn sheets(
+    appearance: Appearance,
+    p: &Palette,
+    accent: &Accent,
+    on_danger: Hsla,
+) -> ThemeStyles {
     let c = |value: u32| argb(value);
     let alpha = |color: Hsla, a: f32| Hsla { a, ..color };
     let none = transparent_black();
@@ -182,7 +187,7 @@ pub(super) fn sheets(appearance: Appearance, p: &Palette, accent: &Accent) -> Th
         .variant(
             ButtonVariant::Danger,
             button(
-                Row::fill(critical).with_text(on_accent),
+                Row::fill(critical).with_text(on_danger),
                 states(
                     alpha(critical, 0.9),
                     alpha(critical, 0.8),
@@ -259,7 +264,8 @@ pub(super) fn sheets(appearance: Appearance, p: &Palette, accent: &Accent) -> Th
     ]));
 
     // Slider_themeresources.xaml: `SliderTrackFill` (`ControlStrongFillColorDefault`), `SliderTrackValueFill` (accent),
-    // `SliderOuterThumbBackground` (`ControlSolidFillColorDefault`), `SliderThumbBackground*` (the inner dot's accent).
+    // `SliderOuterThumbBackground` (`ControlSolidFillColorDefault`), `SliderThumbBackground*` (the inner dot's accent; its template scales the dot 1.167 on hover and 0.86 pressed, which a
+    // sheet row can't).
     styles.slider = sheet(vec![
         (
             SliderPart::Track,

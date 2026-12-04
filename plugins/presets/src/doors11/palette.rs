@@ -3,11 +3,11 @@
 // third_party/winui/LICENSE.
 //
 // Dropped: every colour the look does not read (the system chrome, accent and subtle-transparent rows, the layer and
-// Mica rows: Mica is the OS window backdrop), the `HighContrast` dictionary (see `HC_*`), brushes and gradients
+// Mica rows: Mica is the OS window backdrop), brushes and gradients
 // (`ControlElevationBorderBrush` is `elevation_border` in mod.rs). Names are the XAML keys in snake case
 // (`ControlFillColorDefault` is `control_fill_default`); each value is 0xAARRGGBB, as XAML writes `#AARRGGBB`.
 
-//! The colour resources of the look, one [`Palette`] per appearance.
+//! The colour resources of the look: one [`Palette`] per appearance, and the high-contrast one built from the OS's.
 
 #[derive(Clone, Copy)]
 pub(super) struct Palette {
@@ -137,88 +137,60 @@ pub(super) const DARK: Palette = Palette {
     system_fill_critical_background: 0xFF442726,
 };
 
-/// More contrast, dark: the Windows "Night sky"-class high contrast colours (`SystemColorWindowColor` black,
-/// `WindowText` white, `Highlight` cyan, `GrayText` green) as one palette. // measure: the OS gives live values
-/// (`UISettings` / `GetSysColor`); the real theme inverts to the highlight colour on hover, which a sheet row can't do
-/// for the label, so hover and press step the fill toward grey instead.
-pub(super) const MORE_CONTRAST_DARK: Palette = Palette {
-    text_fill_primary: 0xFFFFFFFF,
-    text_fill_secondary: 0xFFFFFFFF,
-    text_fill_tertiary: 0xFFFFFFFF,
-    text_fill_disabled: 0xFF3FF23F,
-    text_on_accent_fill_primary: 0xFF000000,
-    text_on_accent_fill_secondary: 0xFF000000,
-    text_on_accent_fill_disabled: 0xFF000000,
-    control_fill_default: 0xFF000000,
-    control_fill_secondary: 0xFF2B2B2B,
-    control_fill_tertiary: 0xFF3D3D3D,
-    control_fill_disabled: 0xFF000000,
-    control_fill_input_active: 0xFF000000,
-    control_strong_fill_default: 0xFFFFFFFF,
-    control_strong_fill_disabled: 0xFF3FF23F,
-    control_solid_fill_default: 0xFFFFFFFF,
-    subtle_fill_secondary: 0xFF2B2B2B,
-    subtle_fill_tertiary: 0xFF3D3D3D,
-    control_alt_fill_secondary: 0xFF000000,
-    control_alt_fill_tertiary: 0xFF2B2B2B,
-    control_alt_fill_quaternary: 0xFF3D3D3D,
-    accent_fill_disabled: 0xFF3FF23F,
-    control_stroke_default: 0xFFFFFFFF,
-    control_stroke_secondary: 0xFFFFFFFF,
-    control_stroke_on_accent_default: 0xFF000000,
-    control_stroke_on_accent_secondary: 0xFF000000,
-    control_strong_stroke_default: 0xFFFFFFFF,
-    control_strong_stroke_disabled: 0xFF3FF23F,
-    surface_stroke_flyout: 0xFFFFFFFF,
-    divider_stroke_default: 0xFFFFFFFF,
-    focus_stroke_outer: 0xFFFFFFFF,
-    card_background_fill_default: 0xFF000000,
-    smoke_fill_default: 0xCC000000,
-    solid_background_fill_base: 0xFF000000,
-    solid_background_fill_secondary: 0xFF000000,
-    solid_background_fill_tertiary: 0xFF000000,
-    solid_background_fill_quaternary: 0xFF000000,
-    ..DARK
-};
+/// The OS's high-contrast colours (`SystemColorWindowColor` and the like), as 0xAARRGGBB.
+#[derive(Clone, Copy)]
+pub(super) struct HighContrast {
+    pub(super) window: u32,
+    pub(super) window_text: u32,
+    pub(super) gray_text: u32,
+    pub(super) button_face: u32,
+    pub(super) button_text: u32,
+}
 
-/// More contrast, light: `Window` white, `WindowText` black, `Highlight` dark purple, `GrayText` dark red.
-/// // measure: as [`MORE_CONTRAST_DARK`].
-pub(super) const MORE_CONTRAST_LIGHT: Palette = Palette {
-    text_fill_primary: 0xFF000000,
-    text_fill_secondary: 0xFF000000,
-    text_fill_tertiary: 0xFF000000,
-    text_fill_disabled: 0xFF600000,
-    text_on_accent_fill_primary: 0xFFFFFFFF,
-    text_on_accent_fill_secondary: 0xFFFFFFFF,
-    text_on_accent_fill_disabled: 0xFFFFFFFF,
-    control_fill_default: 0xFFFFFFFF,
-    control_fill_secondary: 0xFFD6D6D6,
-    control_fill_tertiary: 0xFFBDBDBD,
-    control_fill_disabled: 0xFFFFFFFF,
-    control_fill_input_active: 0xFFFFFFFF,
-    control_strong_fill_default: 0xFF000000,
-    control_strong_fill_disabled: 0xFF600000,
-    control_solid_fill_default: 0xFFFFFFFF,
-    subtle_fill_secondary: 0xFFD6D6D6,
-    subtle_fill_tertiary: 0xFFBDBDBD,
-    control_alt_fill_secondary: 0xFFFFFFFF,
-    control_alt_fill_tertiary: 0xFFD6D6D6,
-    control_alt_fill_quaternary: 0xFFBDBDBD,
-    accent_fill_disabled: 0xFF600000,
-    control_stroke_default: 0xFF000000,
-    control_stroke_secondary: 0xFF000000,
-    control_stroke_on_accent_default: 0xFFFFFFFF,
-    control_stroke_on_accent_secondary: 0xFFFFFFFF,
-    control_strong_stroke_default: 0xFF000000,
-    control_strong_stroke_disabled: 0xFF600000,
-    surface_stroke_flyout: 0xFF000000,
-    divider_stroke_default: 0xFF000000,
-    focus_stroke_outer: 0xFF000000,
-    card_background_fill_default: 0xFFFFFFFF,
-    smoke_fill_default: 0xCC000000,
-    solid_background_fill_base: 0xFFFFFFFF,
-    solid_background_fill_secondary: 0xFFFFFFFF,
-    solid_background_fill_tertiary: 0xFFFFFFFF,
-    solid_background_fill_quaternary: 0xFFFFFFFF,
-    ..LIGHT
-};
+/// The `HighContrast` dictionary of Common_themeresources_any.xaml: every brush is one of five system colours, so the
+/// palette is those five poured into the same fields. The fields that dictionary does not map (the `Palette` fields
+/// without a high-contrast brush) are the dark ones; none is read by a sheet.
+pub(super) fn more_contrast(h: HighContrast) -> Palette {
+    Palette {
+        text_fill_primary: h.window_text,
+        text_fill_secondary: h.window_text,
+        text_fill_tertiary: h.window_text,
+        text_fill_disabled: h.gray_text,
+        text_on_accent_fill_primary: h.window_text,
+        text_on_accent_fill_secondary: h.window_text,
+        text_on_accent_fill_disabled: h.gray_text,
+        control_fill_default: h.button_face,
+        control_fill_secondary: h.button_face,
+        control_fill_tertiary: h.button_face,
+        control_fill_disabled: h.button_face,
+        control_fill_input_active: h.button_face,
+        control_strong_fill_default: h.button_face,
+        control_strong_fill_disabled: h.button_face,
+        control_solid_fill_default: h.button_face,
+        subtle_fill_secondary: h.button_face,
+        subtle_fill_tertiary: h.button_face,
+        control_alt_fill_secondary: h.button_face,
+        control_alt_fill_tertiary: h.button_face,
+        control_alt_fill_quaternary: h.button_face,
+        accent_fill_disabled: h.window,
+        control_stroke_default: h.button_text,
+        control_stroke_secondary: h.button_text,
+        control_stroke_on_accent_default: h.button_text,
+        control_stroke_on_accent_secondary: h.button_text,
+        control_strong_stroke_default: h.button_text,
+        control_strong_stroke_disabled: h.button_text,
+        surface_stroke_flyout: h.window_text,
+        divider_stroke_default: h.window_text,
+        focus_stroke_outer: h.window_text,
+        card_background_fill_default: h.window,
+        smoke_fill_default: h.window,
+        solid_background_fill_base: h.window,
+        solid_background_fill_secondary: h.window,
+        solid_background_fill_tertiary: h.window,
+        solid_background_fill_quaternary: h.window,
+        system_fill_critical: h.window_text,
+        system_fill_success_background: h.window,
+        system_fill_caution_background: h.window,
+        system_fill_critical_background: h.window,
+    }
+}

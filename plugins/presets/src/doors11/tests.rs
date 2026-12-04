@@ -10,9 +10,22 @@ use parallax::widgets::{
 
 use super::*;
 
+/// The system colours of Windows' "Night sky" high-contrast theme, as a fixture.
+const FIXTURE: HighContrast = HighContrast {
+    window: 0xFF000000,
+    window_text: 0xFFFFFFFF,
+    gray_text: 0xFF3FF23F,
+    button_face: 0xFF000000,
+    button_text: 0xFFFFFFFF,
+};
+
 fn theme_in(appearance: Appearance, contrast: Contrast) -> Theme {
     let row = current_behaviour().expect("the host target has a behaviour row");
-    theme_with(appearance, &row, argb(DEFAULT_ACCENT), contrast)
+    let accent = Accent::new(argb(DEFAULT_ACCENT));
+    match contrast {
+        Contrast::Standard => build(appearance, &row, accent, None),
+        Contrast::More => build(appearance, &row, accent.flat(), Some(FIXTURE)),
+    }
 }
 
 /// `over` composited on the opaque `under`, as sRGB.

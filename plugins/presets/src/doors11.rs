@@ -16,18 +16,18 @@ use std::time::Duration;
 
 use parallax::gpui::{BackdropMaterial, FontFallbacks};
 use parallax::gpui::{
-    Background, Hsla, SharedString, black, linear_color_stop, linear_gradient, px, rgba,
+    Background, Hsla, Rgba, SharedString, black, linear_color_stop, linear_gradient, px, rgba,
 };
 use parallax::motion::curves::Cubic;
 use parallax::motion::{Timing, Transition};
-use parallax::platform::Contrast;
 use parallax::platform::behaviour::Behaviour;
+use parallax::platform::{Contrast, SystemColors};
 use parallax::widgets::{
     Appearance, BorderSide, ColorTokens, ControlSize, FeedbackTokens, ListTokens, Material,
     MenuOrigin, Sides, Theme, TypeStyle,
 };
 
-use palette::{DARK, LIGHT, MORE_CONTRAST_DARK, MORE_CONTRAST_LIGHT, Palette};
+use palette::{DARK, HighContrast, LIGHT, Palette, more_contrast};
 
 /// `#AARRGGBB` (XAML's order) as a colour.
 pub(crate) fn argb(value: u32) -> Hsla {
@@ -39,7 +39,6 @@ const DEFAULT_ACCENT: u32 = 0xFF0078D4;
 
 /// The accent shades the look reads. Windows derives its ramp (`SystemAccentColorLight1..3`, `Dark1..3`) from the
 /// user's accent; this keeps the default blue's lightness steps.
-/// // measure: the real ramp also moves the hue (`UISettings.GetColorValue`); [`Accent::default_ramp`] is the OS's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Accent {
     base: Hsla,
@@ -49,8 +48,9 @@ pub(crate) struct Accent {
     dark2: Hsla,
 }
 
-/// Lightness steps of the default ramp from its base. measure: from Windows 11's default ramp (`#4CC2FF`, `#99EBFF`,
-/// `#005A9E`, `#003E92` against `#0078D4`), which the resources do not hold (`UISettings` gives it); not fetched from a source.
+/// Lightness steps of the default ramp from its base (`#4CC2FF`, `#99EBFF`, `#005A9E`, `#003E92` against `#0078D4`).
+/// measure: no file holds the ramp (Windows gives it through `UISettings`, `SystemAccentColor*` are not defined in
+/// microsoft-ui-xaml), so the steps are Windows 11's default blue's, and the hue shifts are not modelled.
 const LIGHT2_STEP: f32 = 0.233;
 const LIGHT3_STEP: f32 = 0.384;
 const DARK1_STEP: f32 = -0.106;
@@ -78,6 +78,17 @@ impl Accent {
         [0xFF0078D4, 0xFF4CC2FF, 0xFF99EBFF, 0xFF005A9E, 0xFF003E92].map(argb)
     }
 
+    /// The same colour for every shade (high contrast).
+    fn flat(self) -> Self {
+        Self {
+            light2: self.base,
+            light3: self.base,
+            dark1: self.base,
+            dark2: self.base,
+            ..self
+        }
+    }
+
     /// `AccentFillColorDefault`: `Dark1` on light, `Light2` on dark.
     fn fill(&self, appearance: Appearance) -> Hsla {
         match appearance {
@@ -87,37 +98,63 @@ impl Accent {
     }
 }
 
-/// Appearance × contrast → the palette. To add a contrast level: a row.
-fn palette(appearance: Appearance, contrast: Contrast) -> &'static Palette {
-    match (appearance, contrast) {
-        (Appearance::Light, Contrast::Standard) => &LIGHT,
-        (Appearance::Dark, Contrast::Standard) => &DARK,
-        (Appearance::Light, Contrast::More) => &MORE_CONTRAST_LIGHT,
-        (Appearance::Dark, Contrast::More) => &MORE_CONTRAST_DARK,
-    }
-}
-
-/// The look's theme in `appearance`, with the default accent and standard contrast. [`theme_with`] takes the OS's.
+/// The look's theme in `appearance`, with the default accent and standard contrast. [`theme_dynamic`] takes the OS's.
 pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
-    theme_with(
+    build(
         appearance,
         behaviour,
-        argb(DEFAULT_ACCENT),
-        Contrast::Standard,
+        Accent::new(argb(DEFAULT_ACCENT)),
+        None,
     )
 }
 
-/// The look's theme from the OS's accent (`SystemColors::accent`) and contrast setting.
-pub fn theme_with(
+/// The look's theme from the OS's live colours: the accent, and under "more contrast" the five system colours the
+/// `HighContrast` dictionary is made of (Window = `background`, WindowText and ButtonText = `label`, GrayText =
+/// `secondary_label`, ButtonFace = `secondary_background`). The accent ramp is derived from the one accent
+/// ([`Accent::new`]): `SystemColors` has no `AccentLight1..3` / `AccentDark1..3`. Windows draws them from `UISettings`.
+pub fn theme_dynamic(
     appearance: Appearance,
     behaviour: &Behaviour,
-    accent: Hsla,
-    contrast: Contrast,
+    system: &SystemColors,
 ) -> Theme {
-    let p = palette(appearance, contrast);
-    let accent = Accent::new(accent);
+    let high_contrast = (system.contrast == Contrast::More).then(|| HighContrast {
+        window: to_argb(system.background),
+        window_text: to_argb(system.label),
+        gray_text: to_argb(system.secondary_label),
+        button_face: to_argb(system.secondary_background),
+        button_text: to_argb(system.label),
+    });
+    let accent = match high_contrast {
+        // `AccentFillColorDefault` is `SystemColorWindowColor` there: every shade is the window colour.
+        Some(h) => Accent::new(argb(h.window)).flat(),
+        None => Accent::new(system.accent),
+    };
+    build(appearance, behaviour, accent, high_contrast)
+}
+
+/// An opaque or translucent colour as `0xAARRGGBB`.
+fn to_argb(color: Hsla) -> u32 {
+    u32::from(Rgba::from(color)).rotate_right(8)
+}
+
+fn build(
+    appearance: Appearance,
+    behaviour: &Behaviour,
+    accent: Accent,
+    high_contrast: Option<HighContrast>,
+) -> Theme {
+    // The variants are the array's indices, in order.
+    let p = match high_contrast {
+        Some(h) => more_contrast(h),
+        None => [LIGHT, DARK][appearance as usize],
+    };
+    // measure: no file maps a critical fill's text in high contrast (both brushes are WindowText); Window is legible.
+    let on_danger = match high_contrast {
+        Some(_) => argb(p.solid_background_fill_base),
+        None => argb(p.text_on_accent_fill_primary),
+    };
     let mut theme = Theme::neutral(appearance, behaviour);
-    theme.colors = colors(appearance, p, &accent);
+    theme.colors = colors(appearance, &p, &accent, on_danger);
     set_text(&mut theme);
     set_sizes(&mut theme);
     set_radii(&mut theme);
@@ -129,10 +166,10 @@ pub fn theme_with(
     theme.motion.indicator = fast_out_slow_in(NORMAL);
     theme.motion.bar = fast_out_slow_in(FAST);
     theme.shadow = parallax::widgets::ShadowTokens::elevations(theme.colors.shadow);
-    theme.material = materials(appearance, p, &theme.colors);
+    theme.material = materials(appearance, &p, &theme.colors);
     theme.lists = ListTokens::neutral(behaviour.target);
-    theme.feedback = feedback(appearance, p, &theme.colors);
-    theme.styles = sheets::sheets(appearance, p, &accent);
+    theme.feedback = feedback(appearance, &p, &theme.colors);
+    theme.styles = sheets::sheets(appearance, &p, &accent, on_danger);
     theme
 }
 
@@ -146,7 +183,7 @@ fn fast_out_slow_in(duration: Duration) -> Transition {
     Timing::new(duration, Cubic::new(0., 0., 0., 1.)).into()
 }
 
-fn colors(appearance: Appearance, p: &Palette, accent: &Accent) -> ColorTokens {
+fn colors(appearance: Appearance, p: &Palette, accent: &Accent, on_danger: Hsla) -> ColorTokens {
     let on = |a: Hsla, alpha: f32| Hsla { a: alpha, ..a };
     let fill = accent.fill(appearance);
     let critical = argb(p.system_fill_critical);
@@ -174,7 +211,7 @@ fn colors(appearance: Appearance, p: &Palette, accent: &Accent) -> ColorTokens {
     c.accent = argb(p.subtle_fill_secondary);
     c.accent_foreground = argb(p.text_fill_primary);
     c.danger = critical;
-    c.danger_foreground = argb(p.text_on_accent_fill_primary);
+    c.danger_foreground = on_danger;
     c.danger_hover = on(critical, 0.9);
     c.danger_active = on(critical, 0.8);
     c.border = argb(p.control_stroke_default);
@@ -235,9 +272,9 @@ const CONTROLS: [(ControlSize, f32, f32, f32, f32); 3] = [
 ];
 
 /// Toggles by [`ControlSize`], as (indicator, mark, mark stroke, switch w, switch h, inset, track, thumb). The medium
-/// row is `CheckBoxSize` 20, `CheckBoxGlyphSize` 12, the switch 40 × 20 with its 12 px knob 4 px in, `SliderTrackThemeHeight`
-/// 4 and the 20 px thumb (`SliderThumbCornerRadius` 10). measure: the switch's 40 x 20 and 4 px inset (its template is
-/// not in the themeresources), and small and large (scaled from medium).
+/// row is `CheckBoxSize` 20, `CheckBoxGlyphSize` 12, `ToggleSwitch`'s template (`OuterBorder` 40 × 20, a 12 px knob
+/// centred in a 20 px cell, so a 4 px inset), `SliderTrackThemeHeight` 4 and the 20 px thumb (`SliderThumbCornerRadius` 10). measure: small and large
+/// (scaled from medium).
 const TOGGLES: [(ControlSize, [f32; 8]); 3] = [
     (ControlSize::Small, [16., 10., 1.25, 32., 16., 3., 4., 16.]),
     (ControlSize::Medium, [20., 12., 1.5, 40., 20., 4., 4., 20.]),
@@ -297,8 +334,8 @@ fn set_radii(theme: &mut Theme) {
 /// The parts the look adds to the widgets (parity rows G5–G9, G21, G23–G28).
 fn set_parts(theme: &mut Theme) {
     let p = &mut theme.parts;
-    // G5: measure: the 12 px knob growing to 14 (pressed 17 x 14, a stretch) is from the parity table, not a fetched
-    // source; only a diameter fits.
+    // G5: ToggleSwitch's template: knob 12, 14 pointer-over, 17 x 14 pressed (a stretch: only the 14 height fits a
+    // diameter; measure: the 17 width).
     p.switch_thumb.off = Some(px(12.));
     p.switch_thumb.on = Some(px(12.));
     p.switch_thumb.pressed = Some(px(14.));
@@ -405,7 +442,7 @@ pub fn on_mica(mut theme: Theme, mica: Mica) -> Theme {
 /// Standard controls are lighter at the top; `accent` controls (`AccentControlElevationBorderBrush`) are darker there.
 /// // measure: the brush spans the first 3 px of the control's height; a gradient over the whole border approximates it.
 pub fn elevation_border(appearance: Appearance, accent: bool) -> Background {
-    let p = palette(appearance, Contrast::Standard);
+    let p = [LIGHT, DARK][appearance as usize];
     let (top, bottom) = match accent {
         false => (p.control_stroke_secondary, p.control_stroke_default),
         true => (
@@ -429,7 +466,7 @@ pub fn elevation_border(appearance: Appearance, accent: bool) -> Background {
 /// The text box's borders (G26) for `parallax::widgets::SideBorders`: 1 px sides, and a bottom line that is the strong
 /// stroke at rest and a 2 px accent line while focused (`TextControlElevationBorderFocusedBrush`).
 pub fn text_field_sides(appearance: Appearance, accent: Hsla, focused: bool) -> Sides {
-    let p = palette(appearance, Contrast::Standard);
+    let p = [LIGHT, DARK][appearance as usize];
     let side = argb(p.control_stroke_default);
     let bottom = if focused {
         BorderSide::new(px(2.), accent)

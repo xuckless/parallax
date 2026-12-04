@@ -2,7 +2,8 @@
 
 `doors11` in [parallax-presets](../plugins/presets/src/doors11.rs): the Windows 11 look as a [`Theme`](widgets.md), data
 only ([presets.md](presets.md)). `Look::Doors11.theme(..)` uses the default accent and standard contrast;
-`doors11::theme_with(appearance, behaviour, accent, contrast)` takes the OS's (`SystemColors::accent`, `contrast`).
+`doors11::theme_dynamic(appearance, behaviour, &SystemColors)` takes the OS's: the accent, and under more contrast the
+five system colours the `HighContrast` dictionary is made of (the palette is those poured into the same fields).
 
 ## Sources
 
@@ -37,6 +38,7 @@ makes the bar and sidebar the translucent layer colour over it.
 
 ## Measured later
 
-Accent ramp hue shifts, high-contrast hover inversion, switch knob stretch (17 x 14 pressed), small and large metrics,
+The accent ramp (no file holds `SystemAccentColor*`: lightness steps of the default blue, no hue shifts; `SystemColors` has no
+ramp), a critical button's text in high contrast, the 17 px pressed knob width, small and large metrics,
 the flyout shadow, navigation sizes. Tests: [tests.rs](../plugins/presets/src/doors11/tests.rs) (AA contrast per
 appearance and contrast, sheets resolve, acrylic rows, Mica).
