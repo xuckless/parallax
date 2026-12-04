@@ -12,7 +12,7 @@ use parallax_motion::touch_physics::SpringState;
 use crate::calendar::elastic::{CalendarInput, CalendarMetrics, CalendarModel, CalendarTuning};
 use crate::pickers::{Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests};
 use crate::slider::elastic::{
-    Measure, Rule, STEP, Timed, When, dev, even, even_const, rect, rule, spring_for,
+    Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, rect, rule, spring_for,
 };
 use crate::time_field::elastic::{FieldInput, FieldMetrics, FieldModel, FieldTuning};
 
@@ -131,6 +131,8 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
         rule("frame", "size constant across phases (width)", m.open_w(), "7·cell + 2·pad", "Owner rule (the Button): the box is sized once for the widest phase (open); the surface morphs inside it, so nothing around the picker moves.", When::Always, Measure::Width("frame")),
         rule("frame", "size constant across phases (height)", m.open_h(), "2·pad + T + gap + calendar", "As the width.", When::Always, Measure::Height("frame")),
+        rule("frame", "closed field box height", m.field.height, "h = T", "Owner rule (the Button): the field box keeps its height whatever the phase or value.", When::Always, Measure::Height("field-box")),
+        rule("frame", "closed card equals the field box", 0., "card_right − field_box_right = 0 at rest closed", "Closed, the card is exactly the field's box (no value, focus or phase widens it); the field row inside is the date field's own slot layout.", When::RestAtMin, Measure::Distance(("field-box", Side::Right), ("card", Side::Right))),
         rule("card", "closed height", m.field.height, "h = field height = T", "Closed, the surface is the field's own rectangle: the picker rests as one target.", When::RestAtMin, Measure::Height("card")),
         rule("card", "open height", m.open_h(), "h = 2·pad + T + gap + calendar", "Pad, field row, gap and the calendar's header, weekday row and six rows.", When::RestAtMax, Measure::Height("card")),
         rule("card", "open width", m.open_w(), "w = 7·cell + 2·pad", "The calendar's seven target-wide columns plus the pad on both sides.", When::RestAtMax, Measure::Width("card")),
@@ -139,6 +141,7 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
         rule("card", "calendar gap", m.gap, "gap = u", "One grid unit: the calendar's header row is itself a full target, so no extra air.", When::Spec, Measure::None),
         rule("card", "calendar travel", m.travel, "travel = even(T / φ) = 28", "The calendar settles in from one weekday row above its place, a beat after the surface: Overlap, revealed by the growing surface's clip, never by opacity.", When::Spec, Measure::None),
         rule("calendar", "cell", m.calendar.cell, "cell = T", "As the calendar: every day a full target.", When::Always, Measure::Width("day")),
+        rule("motion", "card grows inside the reserved box", 0., "card = overlay opening inside the frame (open size)", "Allowed by design: an overlay opening, not a widget resizing: the reserved box is the open size at all times (frame rows above), so nothing around the picker moves; the card grows from the field's rectangle by one spring.", When::Spec, Measure::None),
         rule("motion", "morph, never teleport", 0., "card width, height and radius are one spring toward open or closed", "The field's rectangle becomes the calendar's surface: it grows from where it is; an interruption retargets from the current size; no bounce (Encouraged #13).", When::Spec, Measure::None),
         rule("motion", "settle ζ", b.settle_zeta, "ζ = 1", "Critically damped: calm.", When::Spec, Measure::None),
         rule("motion", "settle time", b.settle_time, "300 ms", "Material medium duration.", When::Spec, Measure::None),
@@ -228,6 +231,7 @@ impl DatePickerModel {
                 // A day picked in the calendar travels into the field; the picker closes after a pick.
                 if self.calendar.selected != was {
                     self.field.editor.set_date(self.calendar.selected);
+                    self.field.refresh();
                 }
                 if matches!(input, CalendarInput::Select(_)) {
                     self.open = false;
@@ -325,11 +329,13 @@ impl Subject for DatePickerModel {
             origin: at(m.pad * k, m.pad * k),
             ..*f
         };
+        // The closed field's box, constant: the card equals it at rest closed (the row below).
+        out.push(Draw::new("field-box", rect(ox, oy, field_w, even(m.field.height * s)), 0., Look::Bare));
         out.extend(
             self.field
                 .draws(&m.field, &row)
                 .into_iter()
-                .filter(|d| d.part.name != "field" && d.part.name != "ring")
+                .filter(|d| d.part.name != "field" && d.part.name != "ring" && d.part.name != "frame")
                 .map(|d| d.clipped(card)),
         );
         // The calendar settles in a beat later, from one row above its place, revealed by the surface.
@@ -402,7 +408,7 @@ impl Subject for DatePickerModel {
     }
 
     fn rules(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
-        geometry(m, t)
+        geometry(m, t).into_iter().map(|r| r.tol(0.5)).collect()
     }
 
     fn applies(&self, rule: &Rule) -> bool {

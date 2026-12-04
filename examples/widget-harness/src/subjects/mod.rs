@@ -28,6 +28,7 @@ subjects! {
     time_field,
     time_dial,
     colour_picker,
+    icons,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).

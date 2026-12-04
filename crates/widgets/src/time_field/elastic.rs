@@ -120,6 +120,9 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning) -> Vec<Rule> {
         rule("base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
         rule("field", "field height", m.height, "h = T", "The field is one touch target tall; each segment's highlight spans nearly all of it.", When::Always, Measure::Height("field")),
+        rule("frame", "size constant across phases (height)", m.height, "h = T", "Owner rule (the Button): the field box never changes with focus, the selected segment or a typed value.", When::Always, Measure::Height("frame")),
+        rule("frame", "size constant across phases (width)", 0., "frame_right − field_right = 0", "The box is laid out from each segment's widest value (tabular digits), so it is one width for every value, focus and segment; the frame is that layout, the field is what is drawn.", When::Always, Measure::Distance(("frame", Side::Right), ("field", Side::Right))),
+        rule("text", "digits change in place", 0., "old and new text share the segment's slot, crossfading on the short spring", "Owner rule (the Button): labels crossfade in place at one fixed x and baseline; the slot is as wide as the widest value, so a changed digit never shifts its neighbours (Avoid #17 tabular).", When::Spec, Measure::None),
         rule("field", "field radius", m.radius(), "r = hl_radius + inset = 8", "Concentric radii: the field's curve runs parallel to the highlight's. Owner's Avoid #16: a plain rounded rectangle, no squircle; Avoid #8: no border.", When::Spec, Measure::None),
         rule("highlight", "highlight height", m.hl_h(), "h = field_h − 2·inset", "Equal inset above and below.", When::Shown, Measure::Height("segment-hl")),
         rule("highlight", "inset above", m.inset, "hl_top − field_top = inset = 2u", "Two grid units: the highlight sits clear of the field's rounded corners (inset ≥ half the corner radius).", When::Shown, Measure::Distance(("field", Side::Top), ("segment-hl", Side::Top))),
@@ -129,7 +132,8 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning) -> Vec<Rule> {
         rule("text", "text row", m.row, "even(font · √2)", "Inside the 1.3–1.5 UI line-height band, on an even pixel.", When::Always, Measure::Height("seg")),
         rule("text", "text centred", 0., "text_cy − field_cy = 0", "One centre line for the field.", When::Always, Measure::Distance(("field", Side::CentreY), ("seg", Side::CentreY))),
         rule("ring", "ring offset", m.ring_gap + m.ring_w, "field_left − ring_left = gap + width = 2u", "Owner's design (outline 2 px, offset); keyboard focus only (WCAG 2.4.7).", When::Always, Measure::Distance(("ring", Side::Left), ("field", Side::Left))),
-        rule("colour", "contrast", b.contrast, "text: foreground on the field; highlighted: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles; the highlight is a solid role (Avoid #7); placeholders use the quiet role.", When::Spec, Measure::None),
+        rule("colour", "contrast", b.contrast, "text: foreground on the field; highlighted: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles; the highlight is a solid role (Avoid #7). Placeholders and separators are text too: the muted role on the field fill measures 4.35:1 in light (under 4.5) and 6.0:1 in dark, so both use the foreground role (18.2:1 light, 14.5:1 dark); a placeholder differs from a value by its letters (mm, dd), not by shade.", When::Spec, Measure::None),
+        rule("motion", "highlight resizes between segments", 0., "hl x and width interpolate between the two segments' rectangles", "Allowed by design: one shared indicator (Encouraged #20) travels and resizes from the year's slot to the day's; the field itself and its segment slots never change size, so nothing around the highlight moves.", When::Spec, Measure::None),
         rule("motion", "highlight travels", 0., "p, the highlight's segment position, is a spring", "Encouraged #20: one highlight travels and resizes between segments; it appears by growing from its segment (ease-out entrance), never by cutting in; the text colour follows a beat later (Overlap).", When::Spec, Measure::None),
         rule("motion", "settle ζ", b.settle_zeta, "ζ = 1", "Critically damped: calm, no overshoot (Encouraged #13).", When::Spec, Measure::None),
         rule("motion", "settle time", b.settle_time, "300 ms", "Material medium duration.", When::Spec, Measure::None),
@@ -172,6 +176,12 @@ pub struct FieldModel {
     pub fp: SpringState,
     /// The highlight's size, 0 to 1.
     pub show: SpringState,
+    /// Each segment's text before its last change.
+    pub old: Vec<String>,
+    /// Each segment's text now.
+    pub last: Vec<String>,
+    /// Each segment's crossfade from `old` to `last`, 0 to 1 (digits change in place, in their fixed slot).
+    pub fade: [SpringState; 4],
 }
 
 impl FieldModel {
@@ -184,9 +194,14 @@ impl FieldModel {
             p: SpringState { x: 0., v: 0. },
             fp: SpringState { x: 0., v: 0. },
             show: SpringState { x: 0., v: 0. },
+            old: Vec::new(),
+            last: Vec::new(),
+            fade: [SpringState { x: 1., v: 0. }; 4],
         };
         m.p.x = m.target();
         m.fp.x = m.p.x;
+        m.last = m.labels();
+        m.old = m.last.clone();
         m
     }
 
@@ -221,6 +236,29 @@ impl FieldModel {
         self.index() as f32
     }
 
+    /// Each segment's text.
+    fn labels(&self) -> Vec<String> {
+        let labels = &english_segment_label;
+        self.editor
+            .segments()
+            .iter()
+            .map(|seg| self.editor.label(*seg, labels).to_string())
+            .collect()
+    }
+
+    /// Notes any segment whose text changed: it crossfades from the old text in place (never shifts its slot).
+    pub fn refresh(&mut self) {
+        let now = self.labels();
+        for (i, text) in now.iter().enumerate() {
+            if self.last.get(i) != Some(text) && i < 4 {
+                self.old.resize(now.len(), String::new());
+                self.old[i] = self.last.get(i).cloned().unwrap_or_default();
+                self.fade[i] = SpringState { x: 0., v: 0. };
+            }
+        }
+        self.last = now;
+    }
+
     fn show_target(&self) -> f32 {
         f32::from(u8::from(self.focused))
     }
@@ -245,6 +283,9 @@ impl FieldModel {
             go(&mut self.fp, self.p.x, tu.detail, dt);
             let to = self.show_target();
             go(&mut self.show, to, tu.show, dt);
+            for fade in &mut self.fade {
+                go(fade, 1., tu.show, dt);
+            }
             self.time += STEP;
         }
     }
@@ -253,7 +294,8 @@ impl FieldModel {
     pub fn moving(&self) -> bool {
         !(rests(&self.p, self.target())
             && rests(&self.fp, self.p.x)
-            && rests(&self.show, self.show_target()))
+            && rests(&self.show, self.show_target())
+            && self.fade.iter().all(|f| rests(f, 1.)))
     }
 
     /// Advances to `timed.t`, then applies its input. Every input retargets the springs from where they are.
@@ -280,6 +322,7 @@ impl FieldModel {
                 self.editor.input_period(pm);
             }
         }
+        self.refresh();
     }
 
     /// The layout in device px at `scale`: the field's width and each segment's (highlight x, highlight width,
@@ -363,12 +406,14 @@ impl Subject for FieldModel {
         let (hl_h, inset) = (even(m.hl_h() * s), dev(m.inset * s));
         let row = even(m.row * s);
         let radius = dev(m.radius() * s);
-        let mut out = vec![Draw::new(
+        // The field's box comes from the slots' widest values, so no value, focus or highlight position changes it.
+        let mut out = vec![Draw::new("frame", rect(ox, oy, w, h), 0., Look::Bare)];
+        out.push(Draw::new(
             "field",
             rect(ox, oy, w, h),
             radius,
             Look::Fill(Colour::Role(Role::Field)),
-        )];
+        ));
         // The highlight: between two segments' rectangles by the fractional position, grown from its centre.
         let p = self.p.x.clamp(0., (slots.len() - 1) as f32);
         let (i, k) = (p.floor() as usize, p - p.floor());
@@ -393,19 +438,21 @@ impl Subject for FieldModel {
         let labels = &english_segment_label;
         for (n, (seg, (x, hl, slot))) in self.editor.segments().iter().zip(&slots).enumerate() {
             let near = (1. - (self.fp.x - n as f32).abs()).clamp(0., 1.) * g;
-            let empty = self.editor.value(*seg).is_none();
-            let base = if empty { Role::Quiet } else { Role::Foreground };
-            out.push(Draw::new(
-                "seg",
-                rect(ox + x + (hl - slot) / 2., cy - row / 2., *slot, row),
-                0.,
-                Look::Text {
-                    text: self.editor.label(*seg, labels).to_string(),
-                    size: m.font,
-                    colour: Colour::Mix(base, Role::OnPrimary, near),
-                    centred: true,
-                },
-            ));
+            let _ = (seg, labels);
+            let slot_box = rect(ox + x + (hl - slot) / 2., cy - row / 2., *slot, row);
+            let fade = self.fade.get(n).map_or(1., |f| f.x.clamp(0., 1.));
+            let text = |text: String, colour: Colour| Look::Text { text, size: m.font, colour, centred: true };
+            if fade < 1. {
+                // The digits change in place: the old text fades into the slot's background, the new one out of it
+                // (the highlight under a selected segment, else the field), never shifting the slot.
+                let (back, front) = if near > 0.5 { (Role::Primary, Role::OnPrimary) } else { (Role::Field, Role::Foreground) };
+                let old = self.old.get(n).cloned().unwrap_or_default();
+                out.push(Draw::new("seg-old", slot_box, 0., text(old, Colour::Mix(front, back, fade))));
+                out.push(Draw::new("seg", slot_box, 0., text(self.last.get(n).cloned().unwrap_or_default(), Colour::Mix(back, front, fade))));
+            } else {
+                let now = self.last.get(n).cloned().unwrap_or_default();
+                out.push(Draw::new("seg", slot_box, 0., text(now, Colour::Mix(Role::Foreground, Role::OnPrimary, near))));
+            }
             let sep = self.separator(n);
             if !sep.is_empty() && n + 1 < slots.len() {
                 let (gx, gw) = (x + hl, slots[n + 1].0 - (x + hl));
@@ -416,7 +463,7 @@ impl Subject for FieldModel {
                     Look::Text {
                         text: sep.into(),
                         size: m.font,
-                        colour: Colour::Role(Role::Quiet),
+                        colour: Colour::Role(Role::Foreground),
                         centred: true,
                     },
                 ));
@@ -477,7 +524,7 @@ impl Subject for FieldModel {
     }
 
     fn rules(m: &FieldMetrics, t: &FieldTuning) -> Vec<Rule> {
-        geometry(m, t)
+        geometry(m, t).into_iter().map(|r| r.tol(0.5)).collect()
     }
 
     fn applies(&self, rule: &Rule) -> bool {

@@ -42,6 +42,8 @@ pub struct PartTokens {
     pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
     /// The picker family's sizes and feel (calendar, fields, date picker, time dial, colour picker).
     pub pickers: crate::pickers::PickerTokens,
+    /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
+    pub icons: parallax_icons::IconTheme,
 }
 
 /// How a press shows on a part (G1).

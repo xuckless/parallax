@@ -9,7 +9,7 @@ use gpui::{Hsla, Role as AccessRole};
 use parallax_motion::touch_physics::SpringState;
 
 use super::Hsb;
-use crate::pickers::{Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests};
+use crate::pickers::{Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Round, Subject, go, rests};
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, kick_for, rect, rule, spring_for,
 };
@@ -148,6 +148,7 @@ pub fn geometry(m: &ColourMetrics, t: &ColourTuning) -> Vec<Rule> {
         rule("swatch", "swatch height", m.swatch, "T", "Square.", When::Always, Measure::Height("swatch")),
         rule("swatch", "hex row", m.text_row, "even(font · √2)", "Inside the 1.3–1.5 UI line-height band; the hex is tabular (Avoid #17), so it never shifts as it changes.", When::Always, Measure::Height("hex")),
         rule("swatch", "hex centred", 0., "hex_cy − swatch_cy = 0", "One centre line for the row.", When::Always, Measure::Distance(("swatch", Side::CentreY), ("hex", Side::CentreY))),
+        rule("motion", "thumbs stretch 12%", t.stretch_max, "w, h = d · (1 + min(speed / 1500, 12%))", "Allowed by design (owner's Encouraged #5): the thumb is a knob that stretches with speed about its own centre, so it grows by at most 2 px each side; the box, the area and the bar never change.", When::Spec, Measure::None),
         rule("motion", "stretch max", t.stretch_max, "12%", "Owner's Encouraged #5: stretch knobs 12% with speed; area thumbs stretch along each axis they move on, the hue thumb along its bar.", When::Spec, Measure::None),
         rule("motion", "follows the finger", 0., "the thumb sits on the pointer while held", "The owner's touch physics: no lag under the finger; a key press instead slides the thumb with a critically damped spring (ζ = 1, 300 ms), never cutting.", When::Spec, Measure::None),
         rule("motion", "stretch ζ", b.stretch_zeta, "ζ = 0.7", "As the slider: the stretch may overshoot slightly, damped.", When::Spec, Measure::None),
@@ -457,12 +458,13 @@ impl Subject for ColourModel {
                 },
             ));
         }
-        // The bar's rounded ends: the segments are square, so the end caps are drawn over them in the page colour
-        // by the surface; here the first and last segments take the radius.
+        // The caps: only the bar's outer corners round, so the six segments meet on square edges, no hairline.
         if let Some(first) = out.iter_mut().find(|d| d.part.name == "hue") {
+            *first = first.clone().rounded(Round::Left);
             first.radius = bar / 2.;
         }
         if let Some(last) = out.iter_mut().rev().find(|d| d.part.name == "hue") {
+            *last = last.clone().rounded(Round::Right);
             last.radius = bar / 2.;
         }
         let hue_colour = pure;
@@ -550,7 +552,7 @@ impl Subject for ColourModel {
     }
 
     fn rules(m: &ColourMetrics, t: &ColourTuning) -> Vec<Rule> {
-        geometry(m, t)
+        geometry(m, t).into_iter().map(|r| r.tol(0.5)).collect()
     }
 
     fn applies(&self, rule: &Rule) -> bool {

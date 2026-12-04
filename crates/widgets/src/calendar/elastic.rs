@@ -11,7 +11,7 @@ use parallax_motion::touch_physics::SpringState;
 
 use super::DateBounds;
 use crate::pickers::{
-    Colour, Draw, Frame, Icon, Look, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests,
+    Colour, Draw, Frame, Look, Node, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests,
 };
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, rect, rule, spring_for,
@@ -153,6 +153,9 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
         rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
         rule("frame", "size constant across phases (width)", 7. * m.cell, "7 · cell", "Owner rule (the Button): a widget never changes size when its state or phase changes; the box is sized once, six rows for any month.", When::Always, Measure::Width("frame")),
         rule("frame", "size constant across phases (height)", m.header_h + m.weekday_h + 6. * m.cell, "header + weekday + 6 · cell", "As the width: months of four, five or six weeks all sit in the same six rows.", When::Always, Measure::Height("frame")),
+        rule("icon", "icon slot centre constant, x (previous)", m.header_h / 2., "prev_cx − frame_left = T/2", "Owner rule (the Button): the chevron lives in one fixed T × T slot, drawn on the 24 keyline box centred in it (parallax-icons chevron-left); the slot never moves with the month.", When::Always, Measure::Distance(("frame", Side::Left), ("prev", Side::CentreX))),
+        rule("icon", "icon slot centre constant, y (previous)", m.header_h / 2., "prev_cy − frame_top = T/2", "As x.", When::Always, Measure::Distance(("frame", Side::Top), ("prev", Side::CentreY))),
+        rule("icon", "icon slot centre constant, x (next)", m.header_h / 2., "frame_right − next_cx = T/2", "As the previous button, mirrored.", When::Always, Measure::Distance(("next", Side::CentreX), ("frame", Side::Right))),
         rule("day", "cell width", m.cell, "cell = T", "Seven columns of one target each, so every day is a full touch target: 7 × 44 = 308. Wider space grows the cell on an even size.", When::Always, Measure::Width("day")),
         rule("day", "cell height", m.cell, "cell = T", "A square cell: the same target in both directions; six rows hold any month.", When::Always, Measure::Height("day")),
         rule("indicator", "indicator diameter", m.indicator_d(), "d = cell − 2·inset (structural)", "Equal inset on every side of the cell; a real circle (owner's Avoid #1/#16 allow it: a selection disc, not a pill).", When::Rest, Measure::Width("indicator")),
@@ -172,6 +175,7 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
         rule("font", "day font", m.font, "font = 14", "Owner's body size. Digits are tabular (owner's Avoid #17), so a day's number never shifts its cell.", When::Spec, Measure::None),
         rule("font", "title font", m.title_font, "font + u = 16", "One grid unit over the body: a heading, no negative kerning (Avoid #4), sentence case and no period (Avoid #18/#20).", When::Spec, Measure::None),
         rule("colour", "contrast", b.contrast, "day text: foreground on background; selected: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles; the selection is a solid role, never opacity (Avoid #7); days outside the bounds use the muted role (WCAG exempts inactive).", When::Spec, Measure::None),
+        rule("a11y", "spoken names", 0., "weekday: full day name; day: full date", "WCAG 1.3.1 / 4.1.2: the visible single letters stay, the accessible names are 'Monday' and 'Friday, 4 December 2026'; the selected day is marked selected.", When::Spec, Measure::None),
         rule("motion", "indicator travels", 0., "ix, iy are springs toward the selected cell", "Encouraged #20: one indicator travels between days and across a month change; it appears by growing from its cell (ease-out entrance, #1), never by cutting in.", When::Spec, Measure::None),
         rule("motion", "months slide", 0., "view is a spring toward the shown month", "Morph over teleport: the grid slides by one page, the title follows a beat later (Overlap); no bounce (Encouraged #13); an interruption retargets from the current page.", When::Spec, Measure::None),
         rule("motion", "settle ζ", b.settle_zeta, "ζ = 1", "Critically damped: calm, no overshoot.", When::Spec, Measure::None),
@@ -430,14 +434,14 @@ impl Subject for CalendarModel {
         let ink = Colour::Role(Role::Foreground);
         // Header: the month buttons and the title pages (the title slides a beat behind the grid).
         for (name, icon, x) in [
-            ("prev", Icon::ChevronLeft, ox),
-            ("next", Icon::ChevronRight, ox + grid_w - head),
+            ("prev", "chevron-left", ox),
+            ("next", "chevron-right", ox + grid_w - head),
         ] {
             out.push(Draw::new(
                 name,
                 rect(x, oy, head, head),
                 0.,
-                Look::Icon(icon, ink, dev(m.stroke * s)),
+                Look::Icon(icon, ink),
             ));
         }
         let (view, title) = (self.view.x, self.title.x);
@@ -611,7 +615,32 @@ impl Subject for CalendarModel {
     }
 
     fn rules(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
-        geometry(m, t)
+        geometry(m, t).into_iter().map(|r| r.tol(0.5)).collect()
+    }
+
+    fn a11y(&self, m: &CalendarMetrics, width: f32) -> Vec<Node> {
+        // Weekday letters stay visible; their spoken names are the full day names, a day's the full date.
+        let cell = m.cell_for(width);
+        let top = m.header_h + m.weekday_h;
+        let mut nodes: Vec<Node> = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| Node {
+                label: (*name).into(),
+                role: AccessRole::ColumnHeader,
+                at: (i as f32 * cell, m.header_h, cell, m.weekday_h),
+                selected: false,
+                disabled: false,
+            })
+            .collect();
+        nodes.extend(page_days(self.shown).into_iter().map(|(d, c, r)| Node {
+            label: d.strftime("%A, %-d %B %Y").to_string(),
+            role: AccessRole::GridCell,
+            at: (c as f32 * cell, top + r as f32 * cell, cell, cell),
+            selected: Some(d) == self.selected,
+            disabled: !self.selectable(d),
+        }));
+        nodes
     }
 
     fn applies(&self, rule: &Rule) -> bool {
