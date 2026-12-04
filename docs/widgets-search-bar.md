@@ -18,6 +18,12 @@ read. The bar draws the field borderless and unfilled (rows layered under the fi
 box. The leading icon is a drawn magnifier (no icon font needed); a tap on it focuses the field, as a tap on Flutter's
 bar does. `.leading(element)` replaces it (a back or menu button), and that element handles its own taps.
 
+The bar writes into the app's field on every render, as [`Combobox`](widgets-select.md) does: its host parts (the
+borderless, unfilled rows and the `Input` rows) and its search-box role and name. Nothing undoes them when the bar
+goes away (no `Drop` side effects), so a field that leaves the bar keeps them. `on_submit` runs through a relay
+subscribed to the field, kept per bar id and field: wrap one field in one bar, since a field in two bars calls
+`on_submit` twice on one Enter (once per bar).
+
 ## Screen readers
 
 The field's node is the search box (`Role::SearchInput`, WAI-ARIA `searchbox`), named by `accessibility_label`, else
