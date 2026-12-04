@@ -44,4 +44,7 @@ else
   (cd guide/demos && cargo parallax build web "${release[@]}")
   cp -r "$target/parallax/web/guide-demos/pkg" "$site/docs/pkg"
 fi
+# The homepage: the owner's design (site/home, Vite + Preact), built as is over docs-gen's files.
+(cd site/home && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build)
+cp -r site/home/dist/. "$site/"
 echo "docs-site: $site/docs"

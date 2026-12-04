@@ -17,6 +17,7 @@ on:
       - "guide/**"
       - "skills/**"
       - "scripts/docs-site.sh"
+      - "site/home/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -42,6 +43,9 @@ jobs:
       CARGO_PROFILE_RELEASE_PANIC: "abort"
     steps:
       - uses: actions/checkout@v7.0.1
+      # The homepage (site/home) is built with Vite by scripts/docs-site.sh.
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
       # binaryen: wasm-opt, which `--release` runs.
       - run: sudo apt-get update && sudo apt-get install -y binaryen
       # The pinned toolchain, build/ from upstream/ + patches/, cargo-parallax from crates/cli (docs/ci-gate5.md).

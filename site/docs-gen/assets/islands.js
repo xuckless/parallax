@@ -171,6 +171,13 @@ class ParallaxIsland extends HTMLElement {
       style.textContent = STYLE;
       document.head.append(style);
     }
+    // The mouse wheel scrolls the page over an island, as a vertical swipe does: the canvas still sees the wheel,
+    // but its preventDefault is turned off (touch="demo" islands keep it, they scroll inside).
+    if (!states.has(this)) {
+      this.addEventListener("wheel", (event) => {
+        if (this.getAttribute("touch") !== "demo") Object.defineProperty(event, "preventDefault", { value: () => {} });
+      }, { capture: true, passive: true });
+    }
     // The poster is the island's children as the page wrote them (text too), wrapped once.
     if (!states.has(this) && this.childNodes.length > 0) {
       const poster = document.createElement("span");

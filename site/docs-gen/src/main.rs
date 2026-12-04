@@ -18,12 +18,11 @@ use syntect::parsing::SyntaxSet;
 /// The flags, all required, in usage order. Add a row and a field of [`Args`] for another.
 const FLAGS: [&str; 4] = ["--guide", "--skill", "--out", "--site-url"];
 
-/// Files written as they are, (path under the site root, bytes): the homepage (site/web: static HTML and CSS over
-/// docs.css, its canvas hero and motion in plain JS under px/, islands below the fold; docs/site.md), then the docs' own. Add a row to ship another asset.
-const ASSETS: [(&str, &[u8]); 22] = [
-    ("index.html", include_bytes!("../../web/index.html")),
+/// Files written as they are, (path under the site root, bytes): the site's shared files (site/web; the homepage
+/// itself is the owner's design, built from site/home by scripts/docs-site.sh; docs/site.md), then the docs' own.
+/// Add a row to ship another asset.
+const ASSETS: [(&str, &[u8]); 20] = [
     ("home.css", include_bytes!("../../web/home.css")),
-    ("home.js", include_bytes!("../../web/home.js")),
     ("px/flicker.js", include_bytes!("../../web/px/flicker.js")),
     ("px/fx.js", include_bytes!("../../web/px/fx.js")),
     ("px/page.js", include_bytes!("../../web/px/page.js")),

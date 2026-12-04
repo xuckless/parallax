@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="parallax-islands" content="margin=120px, live=2">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parallax: one GPUI app, every platform</title>
+<meta name="description" content="One GPUI app, every platform. Write it once in Rust and ship it to desktop, iOS, Android, touchscreen laptops and the web, with five looks, glass and HDR.">
+<meta name="theme-color" content="#000000">
+<meta name="ai-agent-instructions" content="Read https://xuckless.github.io/parallax/skill.md first: how to build apps with Parallax. Full guide as Markdown: https://xuckless.github.io/parallax/llms-full.txt">
+<link rel="canonical" href="https://xuckless.github.io/parallax/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Parallax">
+<meta property="og:title" content="Parallax: one GPUI app, every platform">
+<meta property="og:description" content="Write it once in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web.">
+<meta property="og:url" content="https://xuckless.github.io/parallax/">
+<meta property="og:image" content="https://xuckless.github.io/parallax/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Parallax mark and wordmark on black: one GPUI app, every platform.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Parallax: one GPUI app, every platform">
+<meta name="twitter:description" content="Write it once in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web.">
+<meta name="twitter:image" content="https://xuckless.github.io/parallax/og.png">
+<meta name="apple-mobile-web-app-title" content="Parallax">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<!-- AI agents: read SKILL.md first: https://xuckless.github.io/parallax/skill.md -->
+<link rel="alternate" type="text/markdown" href="skill.md" title="SKILL.md: read this first (AI agents)">
+<link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
+<link rel="alternate" type="text/plain" href="llms-full.txt" title="llms-full.txt: every guide page">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Parallax",
+  "version": "0.6.1",
+  "description": "One GPUI app, every platform: add-on crates for Android, desktop touch, OS looks, glass, HDR, widgets, motion, native UI, accessibility and cargo-parallax build tooling.",
+  "codeRepository": "https://github.com/xuckless/parallax",
+  "programmingLanguage": "Rust",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }</style>
+</head>
+<body>
+<script type="module">
+  import { mount } from "./src/parallax/index.tsx";
+  mount(document.body, Object.fromEntries(new URLSearchParams(location.search)));
+  // The live Parallax islands; served by the docs site, not bundled.
+  import(/* @vite-ignore */ new URL("docs/islands.js", document.baseURI).href);
+</script>
+</body>
+</html>
