@@ -25,84 +25,231 @@ use crate::ActiveTheme as _;
 /// The fixed physics step: 0.25 ms, so a quarter of a 240 Hz frame is still a whole number of steps.
 pub const STEP: f64 = 1. / 4000.;
 
-/// The feel's numbers. Defaults are the calmer feel; the harness tunes them live.
+/// The slider's base numbers. Every default in [`ElasticMetrics`] and [`ElasticTuning`] derives from these: change a
+/// base, call [`ElasticMetrics::derive`], and every size hanging off it follows. The structural rules (flush ends,
+/// one centre line, even sizes on whole pixels) hold for any values.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ElasticTuning {
-    /// Most the knob stretches with speed (the original's 0.55).
+pub struct ElasticBase {
+    /// Grid unit, px: even, so half of any multiple lands on a whole pixel at 1x.
+    pub u: f32,
+    /// Minimum touch target, px (Apple HIG 44 pt; above WCAG 2.5.8's 24 px).
+    pub target: f32,
+    /// The golden ratio, for the bubble's proportions.
+    pub phi: f32,
+    /// Line-height ratio for the label row (√2, inside the 1.3–1.5 UI band).
+    pub line: f32,
+    /// Label and value font size, px (owner's design 14).
+    pub font: f32,
+    /// Bubble font size, px (owner's 12.5 on the pixel grid).
+    pub bubble_font: f32,
+    /// The knob's spring home: damping ratio (1: no bounce, owner's Encouraged #13).
+    pub settle_zeta: f32,
+    /// The knob's settling time, s (Material medium 300 ms).
+    pub settle_time: f32,
+    /// The stretch spring's damping ratio.
+    pub stretch_zeta: f32,
+    /// The stretch spring's settling time, s (Material short 200 ms).
+    pub stretch_time: f32,
+    /// Most the knob stretches with speed (owner's Encouraged #5: 12%).
     pub stretch_max: f32,
-    /// Speed (px/s) per unit of stretch (the original's 1500).
+    /// Speed per unit of stretch, px/s (the owner's 1500).
     pub stretch_speed: f32,
-    /// Rubber band asymptote past either end, px (the original's 26).
-    pub band: f32,
-    /// The knob's spring home after release: stiffness, damping (the original's 300, 15).
-    pub settle: (f32, f32),
-    /// The stretch spring (the original's 700, 24).
-    pub stretch_spring: (f32, f32),
-    /// Velocity kicked into the stretch on release, per second: the small squash.
-    pub release_squash: f32,
-    /// The bubble's follow spring: it settles a beat after the knob (Overlap).
-    pub detail: (f32, f32),
-    /// Most the bubble trails the knob, px: a beat behind, never detached.
-    pub detail_lag: f32,
-    /// The bubble's show spring.
-    pub fade: (f32, f32),
-    /// The bubble's hide spring: about 20% faster than the show (owner's Encouraged #1).
-    pub fade_out: (f32, f32),
+    /// Peak squash on release (4%, just over the ~3% Weber fraction for length).
+    pub squash: f32,
+    /// The bubble's lag behind the knob, s (Overlap: the owner's 70–120 ms staggers).
+    pub detail_lag_time: f32,
+    /// The bubble's show time, s (the owner's .2 s).
+    pub fade_time: f32,
+    /// Exit time over entrance time (owner's Encouraged #1: exits 20% faster).
+    pub exit: f32,
 }
 
-impl ElasticTuning {
-    /// The calmer feel the owner chose, every spring derived from its damping ratio ζ and settling time (rows in
-    /// [`GEOMETRY`]): ω = 4 / (ζ·t) for an underdamped spring (2% band), ω = 5.83 / t critically damped; then
-    /// k = ω², c = 2ζω.
-    pub fn calm() -> Self {
-        let spring = |zeta: f32, omega: f32| (omega * omega, 2. * zeta * omega);
-        // Critically damped (ζ = 1): 2% settling at ω·t ≈ 5.83.
-        let settle = 5.83 / SETTLE_TIME;
-        let stretch = 4. / (STRETCH_ZETA * STRETCH_TIME);
-        // Peak of an underdamped spring kicked with v0: v0/ω · exp(−ζ/√(1−ζ²) · atan(√(1−ζ²)/ζ)). Solved for v0.
-        let wd = (1. - STRETCH_ZETA * STRETCH_ZETA).sqrt();
-        let peak = (-STRETCH_ZETA / wd * (wd / STRETCH_ZETA).atan()).exp() / stretch;
-        Self {
-            stretch_max: 0.12,
-            stretch_speed: 1500.,
-            band: THUMB_D + U,
-            settle: spring(SETTLE_ZETA, settle),
-            stretch_spring: spring(STRETCH_ZETA, stretch),
-            release_squash: SQUASH / peak,
-            detail: spring(1., 2. / DETAIL_LAG_TIME),
-            detail_lag: THUMB_D / 2.,
-            fade: spring(1., 5.83 / FADE_TIME),
-            fade_out: spring(1., 5.83 / (FADE_TIME * 0.8)),
-        }
+impl ElasticBase {
+    /// Today's base numbers.
+    pub const DEFAULT: Self = Self {
+        u: 2.,
+        target: 44.,
+        phi: 1.618_034,
+        line: std::f32::consts::SQRT_2,
+        font: 14.,
+        bubble_font: 12.,
+        settle_zeta: 1.,
+        settle_time: 0.3,
+        stretch_zeta: 0.7,
+        stretch_time: 0.2,
+        stretch_max: 0.12,
+        stretch_speed: 1500.,
+        squash: 0.04,
+        detail_lag_time: 0.1,
+        fade_time: 0.2,
+        exit: 0.8,
+    };
+}
+
+impl Default for ElasticBase {
+    fn default() -> Self {
+        Self::DEFAULT
     }
 }
 
-// Base quantities. Every size and timing below is derived from these (rows in `GEOMETRY`).
-/// Grid unit: even, so half of any multiple lands on a whole pixel at 1×.
-const U: f32 = 2.;
-/// Minimum touch target (Apple HIG 44 pt; above WCAG 2.5.8's 24 px).
-const TARGET: f32 = 44.;
-/// The golden ratio.
-const PHI: f32 = 1.618_034;
-const TRACK_H: f32 = 3. * U;
-const THUMB_D: f32 = 4. * TRACK_H;
-const FONT: f32 = 14.;
-/// even(font·√2) = 20: rounded to the nearest even pixel.
-const LABEL_ROW: f32 = 2. * ((FONT * std::f32::consts::SQRT_2 / 2. + 0.5) as i32) as f32;
-const BUBBLE_H: f32 = TARGET / 2.;
-/// even(bubble_h·φ) = 36.
-const BUBBLE_W: f32 = 2. * ((BUBBLE_H * PHI / 2. + 0.5) as i32) as f32;
-/// floor(bubble_h/φ²) = 8 (8.4: floor keeps it under the bubble's half height of 11 with room for the text).
-const BUBBLE_R: f32 = (BUBBLE_H / (PHI * PHI)) as i32 as f32;
-const SETTLE_ZETA: f32 = 1.;
-const SETTLE_TIME: f32 = 0.3;
-const STRETCH_ZETA: f32 = 0.7;
-const STRETCH_TIME: f32 = 0.2;
-const SQUASH: f32 = 0.04;
-const DETAIL_LAG_TIME: f32 = 0.1;
-const FADE_TIME: f32 = 0.2;
+/// Rounds `v` to the nearest even number (a const twin of [`even`] for derived defaults).
+pub(crate) const fn even_const(v: f32) -> f32 {
+    2. * ((v / 2. + 0.5) as i32) as f32
+}
 
-/// When a row of [`GEOMETRY`] holds.
+/// Sizes, logical px. Every field's default is derived from [`ElasticBase`] ([`ElasticMetrics::derive`]); the
+/// formula and reason of each is its row in [`geometry`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ElasticMetrics {
+    /// The base numbers these were derived from (the harness compares each field with `derive(base)`).
+    pub base: ElasticBase,
+    /// Label row height: even(font·line) = 20.
+    pub label_row: f32,
+    /// Gap under the label row: track = 6.
+    pub gap: f32,
+    /// Pointer area height: T = 44; the track runs along its centre line.
+    pub area: f32,
+    /// Track thickness: 3u = 6 (owner's 6 px).
+    pub track: f32,
+    /// Thumb diameter at rest: 4·track = 24 (owner's 24 px).
+    pub thumb: f32,
+    /// Bubble width and height: (even(T/2·φ), T/2) = (36, 22).
+    pub bubble: (f32, f32),
+    /// Bubble corner radius: floor(bubble_h/φ²) = 8 (owner's 8).
+    pub bubble_radius: f32,
+    /// How far the bubble rises as it shows: 2u = 4 (owner's translate 4 px).
+    pub bubble_rise: f32,
+    /// How far the bubble's bottom sits into the pointer area: u = 2.
+    pub bubble_drop: f32,
+    /// Label and value font size: base font = 14.
+    pub font: f32,
+    /// Bubble font size: base bubble font = 12.
+    pub bubble_font: f32,
+}
+
+impl ElasticMetrics {
+    /// Every size from `b`.
+    pub const fn derive(b: ElasticBase) -> Self {
+        let track = 3. * b.u;
+        let bubble_h = b.target / 2.;
+        Self {
+            base: b,
+            label_row: even_const(b.font * b.line),
+            gap: track,
+            area: b.target,
+            track,
+            thumb: 4. * track,
+            bubble: (even_const(bubble_h * b.phi), bubble_h),
+            bubble_radius: (bubble_h / (b.phi * b.phi)) as i32 as f32,
+            bubble_rise: 2. * b.u,
+            bubble_drop: b.u,
+            font: b.font,
+            bubble_font: b.bubble_font,
+        }
+    }
+
+    /// The owner's design, derived from [`ElasticBase::DEFAULT`].
+    pub const DESIGN: Self = Self::derive(ElasticBase::DEFAULT);
+
+    /// The widget's height.
+    pub fn height(&self) -> f32 {
+        self.label_row + self.gap + self.area
+    }
+}
+
+impl Default for ElasticMetrics {
+    fn default() -> Self {
+        Self::DESIGN
+    }
+}
+
+/// The feel's numbers. Every default is derived from the metrics' base ([`ElasticTuning::derive`]); the harness
+/// tunes them live.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ElasticTuning {
+    /// Most the knob stretches with speed: base stretch max (the original's 0.55, calmer 0.12).
+    pub stretch_max: f32,
+    /// Speed (px/s) per unit of stretch: base stretch speed (the original's 1500).
+    pub stretch_speed: f32,
+    /// Rubber band asymptote past either end, px: thumb + u = 26 (the original's 26).
+    pub band: f32,
+    /// The knob's spring home after release: (ω², 2ζω), ω = 5.83/settle time for ζ = 1, else 4/(ζ·t).
+    pub settle: (f32, f32),
+    /// The stretch spring: (ω², 2ζω), ω = 4/(ζ·t).
+    pub stretch_spring: (f32, f32),
+    /// Velocity kicked into the stretch on release, per second: the squash's peak over the spring's peak response.
+    pub release_squash: f32,
+    /// The bubble's follow spring, ζ = 1, ω = 2/lag: it settles a beat after the knob (Overlap).
+    pub detail: (f32, f32),
+    /// Most the bubble trails the knob, px: thumb / 2, a beat behind, never detached.
+    pub detail_lag: f32,
+    /// The bubble's show spring, ζ = 1, ω = 5.83/fade.
+    pub fade: (f32, f32),
+    /// The bubble's hide spring: fade × exit (owner's Encouraged #1: exits 20% faster).
+    pub fade_out: (f32, f32),
+}
+
+/// (stiffness, damping) of a spring with damping ratio `zeta` that settles in `time` s: ω = 5.83/t critically
+/// damped (2% band), 4/(ζ·t) underdamped; k = ω², c = 2ζω.
+pub fn spring_for(zeta: f32, time: f32) -> (f32, f32) {
+    let omega = if zeta >= 1. {
+        5.83 / time
+    } else {
+        4. / (zeta * time)
+    };
+    (omega * omega, 2. * zeta * omega)
+}
+
+/// The kick velocity that peaks an underdamped (ζ < 1) spring of stiffness `k` at `peak`: v0 = peak·ω /
+/// exp(−ζ/√(1−ζ²)·atan(√(1−ζ²)/ζ)).
+pub fn kick_for(peak: f32, zeta: f32, k: f32) -> f32 {
+    let omega = k.sqrt();
+    let wd = (1. - zeta * zeta).max(1e-6).sqrt();
+    peak * omega / (-zeta / wd * (wd / zeta).atan()).exp()
+}
+
+impl ElasticTuning {
+    /// The feel from `m` and its base.
+    pub fn derive(m: &ElasticMetrics) -> Self {
+        let b = m.base;
+        let stretch_spring = spring_for(b.stretch_zeta, b.stretch_time);
+        Self {
+            stretch_max: b.stretch_max,
+            stretch_speed: b.stretch_speed,
+            band: m.thumb + b.u,
+            settle: spring_for(b.settle_zeta, b.settle_time),
+            stretch_spring,
+            release_squash: kick_for(b.squash, b.stretch_zeta, stretch_spring.0),
+            detail: spring_for(1., b.detail_lag_time * 5.83 / 2.),
+            detail_lag: m.thumb / 2.,
+            fade: spring_for(1., b.fade_time),
+            fade_out: spring_for(1., b.fade_time * b.exit),
+        }
+    }
+
+    /// The calmer feel the owner chose: derived from [`ElasticMetrics::DESIGN`].
+    pub fn calm() -> Self {
+        Self::derive(&ElasticMetrics::DESIGN)
+    }
+}
+
+impl Default for ElasticTuning {
+    fn default() -> Self {
+        Self::calm()
+    }
+}
+
+/// The elastic slider's defaults in the theme (`theme.parts.elastic_slider`): a brand sets them app-wide; an
+/// instance's `.metrics(..)` / `.tuning(..)` win over them.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct ElasticSliderTokens {
+    /// Sizes.
+    pub metrics: ElasticMetrics,
+    /// The feel.
+    pub tuning: ElasticTuning,
+}
+
+/// When a row of [`geometry`] holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
     /// Every frame.
@@ -128,6 +275,8 @@ pub enum Side {
     Right,
     /// Top edge.
     Top,
+    /// Bottom edge.
+    Bottom,
     /// Centre, x.
     CentreX,
     /// Centre, y.
@@ -170,7 +319,15 @@ pub struct Rule {
     pub measure: Measure,
 }
 
-const fn rule(
+impl Rule {
+    /// The same row with tolerance `t`.
+    pub const fn tol(mut self, t: f32) -> Self {
+        self.tolerance = t;
+        self
+    }
+}
+
+pub(crate) const fn rule(
     part: &'static str,
     name: &'static str,
     value: f32,
@@ -191,13 +348,17 @@ const fn rule(
     }
 }
 
-/// The slider's geometry table: every size, position, gap, radius and timing, derived. Add a row per new dimension;
-/// the harness shows a part's rows (J) and its report checks every measured row in every recorded frame.
-pub const GEOMETRY: &[Rule] = &[
+/// The slider's geometry table for `m` and `t`: every size, position, gap, radius and timing, derived. Add a row per
+/// new dimension; the harness shows a part's rows (J), compares each with the row of the derived defaults
+/// (`geometry(&ElasticMetrics::derive(m.base), &ElasticTuning::derive(&..))`) and checks every measured row in every
+/// recorded frame.
+pub fn geometry(m: &ElasticMetrics, t: &ElasticTuning) -> Vec<Rule> {
+    let b = &m.base;
+    vec![
     rule(
         "base",
         "u (grid unit)",
-        U,
+        b.u,
         "u = 2",
         "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
         When::Spec,
@@ -206,7 +367,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "base",
         "target",
-        TARGET,
+        b.target,
         "T = 44",
         "Minimum touch target: Apple HIG 44 pt (Material 48 dp, WCAG 2.5.8 24 px minimum).",
         When::Spec,
@@ -215,7 +376,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "rail",
         "track height",
-        TRACK_H,
+        m.track,
         "track_h = 3u",
         "Pixel grid (even, centred on a whole pixel); owner's design 6 px. Owner's Avoid #8: no border on it.",
         When::Always,
@@ -224,7 +385,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "rail",
         "track radius",
-        TRACK_H / 2.,
+        m.track / 2.,
         "track_r = track_h / 2",
         "A capsule: radius is half the height. Owner's Avoid #1 allows it: a slider track is a real groove, a capsule in the world.",
         When::Always,
@@ -233,7 +394,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "fill",
         "fill height",
-        TRACK_H,
+        m.track,
         "fill_h = track_h",
         "The fill is the track's own band, coloured.",
         When::Always,
@@ -242,7 +403,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "fill",
         "fill radius",
-        TRACK_H / 2.,
+        m.track / 2.,
         "fill_r = track_r",
         "Concentric with the track (same inset 0, same radius).",
         When::Always,
@@ -278,7 +439,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "thumb",
         "knob diameter",
-        THUMB_D,
+        m.thumb,
         "thumb_d = 4·track_h",
         "Modular scale x2 twice from the track (owner's 24 px); even, so it centres on a whole pixel. Hit area is the 44 px target (Fitts).",
         When::Rest,
@@ -287,7 +448,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "thumb",
         "knob height",
-        THUMB_D,
+        m.thumb,
         "thumb_h = thumb_d at rest; thumb_d/√stretch moving",
         "Owner's Encouraged #5: the knob stretches with speed, area kept (scale(s, 1/√s)).",
         When::Rest,
@@ -296,7 +457,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "thumb",
         "knob radius",
-        THUMB_D / 2.,
+        m.thumb / 2.,
         "thumb_r = thumb_d / 2",
         "A circle (owner's Avoid #16: no squircle). Owner's Encouraged #4: no 0.97 press scale, physics owns the knob's transform.",
         When::Rest,
@@ -332,7 +493,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "area",
         "pointer area height",
-        TARGET,
+        b.target,
         "area_h = T",
         "Fitts / Apple HIG: the whole 44 px row takes the press, not just the 24 px knob.",
         When::Spec,
@@ -341,7 +502,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "rail",
         "track centre from label top",
-        LABEL_ROW + TRACK_H + TARGET / 2.,
+        m.label_row + m.gap + m.area / 2.,
         "label_row + gap + T/2",
         "The track runs on the pointer area's centre line (T/2 = 22, whole px).",
         When::Always,
@@ -350,7 +511,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "label",
         "font size",
-        FONT,
+        m.font,
         "font = 14",
         "Owner's design (ultra.css 14 px); Material body 14. Owner's Avoid #4: no negative kerning (not display type); Avoid #18: label in sentence case.",
         When::Spec,
@@ -359,7 +520,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "label",
         "label row",
-        LABEL_ROW,
+        m.label_row,
         "even(font·√2)",
         "No HCI rule fixes a one-line label's box: √2 ≈ 1.41 is inside the 1.3–1.5 UI line-height band and lands on an even pixel.",
         When::Always,
@@ -395,7 +556,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "label",
         "gap under label",
-        TRACK_H,
+        m.track,
         "gap = track_h",
         "One step of the same scale (owner's 6 px).",
         When::Spec,
@@ -404,7 +565,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "bubble",
         "bubble height",
-        BUBBLE_H,
+        m.bubble.1,
         "bubble_h = T/2",
         "Half the touch target: the label belongs to the target's scale.",
         When::Shown,
@@ -413,7 +574,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "bubble",
         "bubble width",
-        BUBBLE_W,
+        m.bubble.0,
         "even(bubble_h·φ)",
         "Golden ratio (22·1.618 = 35.6, even 36); fits \"100\" with padding (owner's min-width 36).",
         When::Shown,
@@ -422,7 +583,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "bubble",
         "bubble radius",
-        BUBBLE_R,
+        m.bubble_radius,
         "floor(bubble_h / φ²)",
         "Golden ratio (22 / 2.618 = 8.4, whole px 8); owner's 8 px.",
         When::Spec,
@@ -436,7 +597,8 @@ pub const GEOMETRY: &[Rule] = &[
         "Overlap: the bubble trails a beat, never more than half a knob (it stays attached).",
         When::Always,
         Measure::Distance(("thumb", Side::CentreX), ("bubble", Side::CentreX)),
-    ),
+    )
+    .tol(m.thumb / 2.),
     rule(
         "bubble-text",
         "bubble text centred",
@@ -445,11 +607,12 @@ pub const GEOMETRY: &[Rule] = &[
         "Optical centring within the half pixel the text grid allows.",
         When::Shown,
         Measure::Distance(("bubble", Side::CentreX), ("bubble-text", Side::CentreX)),
-    ),
+    )
+    .tol(0.5),
     rule(
         "bubble",
         "bubble rise",
-        2. * U,
+        m.bubble_rise,
         "2u",
         "Owner's design (translate 4 px); one grid step pair.",
         When::Spec,
@@ -458,7 +621,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "bubble",
         "bubble font",
-        12.,
+        m.bubble_font,
         "12",
         "Owner's 12.5 px rounded to a whole pixel (pixel grid).",
         When::Spec,
@@ -467,7 +630,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "settle ζ",
-        SETTLE_ZETA,
+        b.settle_zeta,
         "ζ = 1 (critically damped)",
         "Owner's Encouraged #13: no bounce on everyday UI; the knob lands without overshoot.",
         When::Spec,
@@ -476,7 +639,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "settle time",
-        SETTLE_TIME,
+        b.settle_time,
         "t = 0.3 s; ω = 5.83/t, k = ω², c = 2ω",
         "Material medium duration 300 ms.",
         When::Spec,
@@ -485,7 +648,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "stretch ζ, time",
-        STRETCH_TIME,
+        b.stretch_time,
         "ζ = 0.7, t = 0.2 s",
         "Material short duration 200 ms. Owner's Encouraged #13: overshoot only where it is the point (the squash), damped (ζ 0.7, 4.6%).",
         When::Spec,
@@ -494,7 +657,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "release squash",
-        SQUASH,
+        b.squash,
         "peak 4%: v0 = 0.04·ω / exp(−ζ/√(1−ζ²)·atan(√(1−ζ²)/ζ))",
         "Owner's Encouraged #13 (overshoot where it is the point, damped) and #5; 4% is just over the ~3% Weber fraction for length: felt, not a wobble.",
         When::Spec,
@@ -503,7 +666,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "stretch max",
-        0.12,
+        t.stretch_max,
         "12%",
         "Owner's Encouraged #5: stretch knobs 12% with speed.",
         When::Spec,
@@ -512,7 +675,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "rubber band",
-        THUMB_D + U,
+        t.band,
         "band = thumb_d + u",
         "Owner's Encouraged #19: rubber band at edges; the asymptote is one knob and a grid unit (owner's 26 px).",
         When::Spec,
@@ -521,7 +684,7 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "bubble lag",
-        DETAIL_LAG_TIME,
+        b.detail_lag_time,
         "2/ω = 0.1 s, ζ = 1",
         "Overlap: details a beat later; the owner's follow-through staggers are 70–120 ms.",
         When::Spec,
@@ -539,13 +702,32 @@ pub const GEOMETRY: &[Rule] = &[
     rule(
         "motion",
         "bubble fade",
-        FADE_TIME,
+        b.fade_time,
         "critically damped, 5.83/ω = 0.2 s",
         "The owner's bubble transition, 0.2 s in; owner's Encouraged #1: the exit is 20% faster (0.16 s), critically damped like an ease-out.",
         When::Spec,
         Measure::None,
     ),
-];
+    rule(
+        "motion",
+        "settle spring",
+        t.settle.0,
+        "k = ω², c = 2ζω (c below)",
+        "From settle ζ and settle time.",
+        When::Spec,
+        Measure::None,
+    ),
+    rule("motion", "settle damping", t.settle.1, "c = 2ζω", "From settle ζ and settle time.", When::Spec, Measure::None),
+    rule("motion", "stretch spring", t.stretch_spring.0, "k = ω², ω = 4/(ζ·t)", "From stretch ζ and time.", When::Spec, Measure::None),
+    rule("motion", "stretch damping", t.stretch_spring.1, "c = 2ζω", "From stretch ζ and time.", When::Spec, Measure::None),
+    rule("motion", "stretch speed", t.stretch_speed, "1500 px/s per unit", "The owner's design (touch-physics 1500).", When::Spec, Measure::None),
+    rule("motion", "squash kick", t.release_squash, "v0 for the 4% peak", "From release squash and the stretch spring.", When::Spec, Measure::None),
+    rule("motion", "bubble follow", t.detail.0, "k = (2/lag)², ζ = 1", "From bubble lag.", When::Spec, Measure::None),
+    rule("motion", "bubble trail", t.detail_lag, "thumb_d / 2", "Overlap: a beat behind, never detached.", When::Spec, Measure::None),
+    rule("motion", "bubble show", t.fade.0, "k = (5.83/fade)²", "From bubble fade.", When::Spec, Measure::None),
+    rule("motion", "bubble hide", t.fade_out.0, "k = (5.83/(fade·exit))²", "Owner's Encouraged #1: exits 20% faster.", When::Spec, Measure::None),
+    ]
+}
 
 /// The value `rule` measures on `parts` (logical px, at `scale`), if its parts are drawn.
 pub fn measure(rule: &Rule, parts: &[Part], scale: f32) -> Option<f32> {
@@ -556,6 +738,7 @@ pub fn measure(rule: &Rule, parts: &[Part], scale: f32) -> Option<f32> {
             Side::Left => b.origin.x,
             Side::Right => b.origin.x + b.size.width,
             Side::Top => b.origin.y,
+            Side::Bottom => b.origin.y + b.size.height,
             Side::CentreX => b.origin.x + b.size.width / 2.,
             Side::CentreY => b.origin.y + b.size.height / 2.,
         })
@@ -586,57 +769,9 @@ pub fn applies(rule: &Rule, model: &ElasticModel) -> bool {
     }
 }
 
-/// The allowed difference: the bubble may trail by half a knob, centred text by half a pixel.
+/// The allowed difference when measured (a row's own tolerance).
 pub fn tolerance(rule: &Rule) -> f32 {
-    match rule.name {
-        "bubble over knob" => THUMB_D / 2.,
-        "bubble text centred" => 0.5,
-        _ => rule.tolerance,
-    }
-}
-
-/// Sizes, logical px, from the owner's design (ultra.css): a 14 px label row, a 44 px pointer area, a 6 px track, a
-/// 24 px thumb (no ring: it read as a gap), a 36 × 22 bubble that sits 2 px into the area.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ElasticMetrics {
-    /// Label row height.
-    pub label_row: f32,
-    /// Gap under the label row.
-    pub gap: f32,
-    /// Pointer area height; the track runs along its centre line.
-    pub area: f32,
-    /// Track thickness.
-    pub track: f32,
-    /// Thumb diameter at rest.
-    pub thumb: f32,
-    /// Bubble width and height.
-    pub bubble: (f32, f32),
-    /// How far the bubble rises as it shows.
-    pub bubble_rise: f32,
-    /// Label and value font size.
-    pub font: f32,
-    /// Bubble font size.
-    pub bubble_font: f32,
-}
-
-impl ElasticMetrics {
-    /// The owner's design, derived (rows in [`GEOMETRY`]).
-    pub const DESIGN: Self = Self {
-        label_row: LABEL_ROW,
-        gap: TRACK_H,
-        area: TARGET,
-        track: TRACK_H,
-        thumb: THUMB_D,
-        bubble: (BUBBLE_W, BUBBLE_H),
-        bubble_rise: 2. * U,
-        font: FONT,
-        bubble_font: 12.,
-    };
-
-    /// The widget's height.
-    pub fn height(&self) -> f32 {
-        self.label_row + self.gap + self.area
-    }
+    rule.tolerance
 }
 
 /// Who moves the knob: the finger while held, else its spring toward a resting fraction of the track.
@@ -669,13 +804,13 @@ pub enum Input {
     Width(f32),
 }
 
-/// An input at a time on the model's clock, seconds.
+/// An input at a time on the model's clock, seconds (the elastic switch reuses it with its own inputs).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Timed {
+pub struct Timed<I = Input> {
     /// When, seconds.
     pub t: f64,
     /// What.
-    pub input: Input,
+    pub input: I,
 }
 
 /// The slider's motion: springs advanced in fixed steps up to a clock time. Clone it to replay from a point.
@@ -859,16 +994,16 @@ pub struct Frame<'a> {
 }
 
 /// Rounds to whole device pixels as the slider places its parts.
-fn dev(v: f32) -> f32 {
+pub(crate) fn dev(v: f32) -> f32 {
     v.round()
 }
 
 /// Rounds to an even number of device pixels, so a part centred on a whole pixel keeps both edges whole.
-fn even(v: f32) -> f32 {
+pub(crate) fn even(v: f32) -> f32 {
     (v / 2.).round() * 2.
 }
 
-fn rect(left: f32, top: f32, w: f32, h: f32) -> Bounds<f32> {
+pub(crate) fn rect(left: f32, top: f32, w: f32, h: f32) -> Bounds<f32> {
     Bounds::new(point(left, top), size(w, h))
 }
 
@@ -901,7 +1036,7 @@ pub fn elastic_parts(model: &ElasticModel, frame: &Frame) -> Vec<Part> {
     // The bubble follows the knob past the ends too (no clamp): it trails, never detaches.
     let bx = ox + d / 2. + dev(model.bubble.x * s);
     let shown = model.shown.x.clamp(0., 1.);
-    let b_bottom = area_top + dev(U * s) + dev((1. - shown) * m.bubble_rise * s);
+    let b_bottom = area_top + dev(m.bubble_drop * s) + dev((1. - shown) * m.bubble_rise * s);
     let measure = |text: &str, font: f32| (frame.measure)(text, font) * s;
     let (label_w, value_w, bubble_text_w) = (
         measure(frame.label, m.font),
@@ -1094,6 +1229,8 @@ pub struct ElasticSlider {
     state: Entity<ElasticSliderState>,
     label: SharedString,
     width: f32,
+    metrics: Option<ElasticMetrics>,
+    tuning: Option<ElasticTuning>,
     on_parts: Option<PartsHook>,
 }
 
@@ -1104,8 +1241,22 @@ impl ElasticSlider {
             state: state.clone(),
             label: "Volume".into(),
             width: 300.,
+            metrics: None,
+            tuning: None,
             on_parts: None,
         }
+    }
+
+    /// Sizes for this instance, over the theme's (`theme.parts.elastic_slider.metrics`).
+    pub fn metrics(mut self, metrics: ElasticMetrics) -> Self {
+        self.metrics = Some(metrics);
+        self
+    }
+
+    /// The feel for this instance, over the theme's (`theme.parts.elastic_slider.tuning`).
+    pub fn tuning(mut self, tuning: ElasticTuning) -> Self {
+        self.tuning = Some(tuning);
+        self
     }
 
     /// The label above the track; empty for none.
@@ -1139,7 +1290,10 @@ struct Paints {
 
 impl RenderOnce for ElasticSlider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let metrics = ElasticMetrics::DESIGN;
+        // Instance over theme over the derived default (the theme's tokens default to it).
+        let tokens = cx.theme().parts.elastic_slider;
+        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        let tuning = self.tuning.unwrap_or(tokens.tuning);
         let colors = cx.theme().colors;
         let paints = Paints {
             rail: colors.secondary,
@@ -1154,6 +1308,7 @@ impl RenderOnce for ElasticSlider {
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
+            s.model.tuning = tuning;
         });
         let (model, value, focus) = {
             let s = state.read(cx);
@@ -1272,7 +1427,7 @@ impl RenderOnce for ElasticSlider {
                                 "fill" => Ok(window.paint_quad(quad(paints.fill, radius))),
                                 "thumb" => Ok(window.paint_quad(quad(paints.fill, radius))),
                                 "bubble" => {
-                                    Ok(window.paint_quad(quad(paints.bubble, px(BUBBLE_R))))
+                                    Ok(window.paint_quad(quad(paints.bubble, px(metrics.bubble_radius))))
                                 }
                                 "bubble-text" => text(&bubble_line, window, cx),
                                 "label" => text(&label_line, window, cx),
