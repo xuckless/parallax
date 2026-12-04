@@ -14,6 +14,11 @@ and Android looks measured against the OS, new widgets, and the first release of
 
 Fork `parallax-gpui*` revision 5, unchanged from 0.6.0.
 
+Fresh install, headless, outside the repo (Linux): `cargo install cargo-parallax --version 0.6.1`, then
+[new-app.md](docs/new-app.md)'s app on `parallax = "0.6.1"`, a `cargo parallax new --plugin` crate and a crate using
+`parallax-3d` each build for the host and pass `cargo check --target wasm32-unknown-unknown`; no lock file has a path
+dependency.
+
 ### Added
 
 - `parallax-widgets`: `ButtonGroup` (Material 3 Expressive, ported from Compose's `ButtonGroup`): `Standard` (a
