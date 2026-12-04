@@ -427,13 +427,63 @@ fn the_rings_hold_flutters_labels() {
         ("minutes start at 00", Minute, H12, 0, (0, false, "00")),
         ("then 05", Minute, H12, 1, (5, false, "05")),
     ];
-    for (name, mode, cycle, ix, (value, inner, text)) in rows {
+    for (name, mode, cycle, ix, label) in rows {
+        assert_eq!(dial_row(mode, cycle).ring[ix], label, "{name}");
+    }
+}
+
+/// The mode table: one row per (mode, cycle), each with its range, value, padding and ring size. (name, mode,
+/// cycle, range, value at 21:05, toggle text at 21:05, labels)
+#[test]
+fn the_mode_table_has_a_row_per_mode_and_cycle() {
+    use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    let at = time(21, 5, 0, 0);
+    let rows = [
+        ("12-hour hours", Hour, H12, (1, 12), 9, "9", 12),
+        ("24-hour hours", Hour, H23, (0, 23), 21, "21", 24),
+        (
+            "minutes on a 12-hour clock",
+            Minute,
+            H12,
+            (0, 59),
+            5,
+            "05",
+            12,
+        ),
+        (
+            "minutes on a 24-hour clock",
+            Minute,
+            H23,
+            (0, 59),
+            5,
+            "05",
+            12,
+        ),
+    ];
+    for (name, mode, cycle, range, value, text, count) in rows {
+        let found = DIAL_ROWS
+            .iter()
+            .filter(|row| row.mode == mode && row.cycle == cycle)
+            .count();
+        assert_eq!(found, 1, "{name}: one row");
+        let row = dial_row(mode, cycle);
         assert_eq!(
-            labels(mode, cycle)[ix],
-            (value, inner, text.to_string()),
+            (
+                row.range,
+                dial_value(at, mode, cycle),
+                format_value(at, mode, cycle).as_str(),
+                row.ring.len()
+            ),
+            (range, value, text, count),
             "{name}"
         );
     }
+    assert_eq!(
+        format_value(time(9, 5, 0, 0), Hour, H23),
+        "09",
+        "a 24-hour hour pads to two"
+    );
 }
 
 struct Host {

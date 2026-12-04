@@ -304,44 +304,142 @@ fn offset_for_theta(theta: f64, radius: f64) -> (f64, f64) {
     (radius * theta.cos(), -radius * theta.sin())
 }
 
-/// `_amHours`, `_twentyFourHours` and the minute markers: (value, on the inner ring, text), each ring from the top
-/// clockwise. The 24-hour ring shows 0 as "00" and 1 to 9 as one digit (the M3 specs).
-pub(crate) fn labels(mode: DialMode, cycle: HourCycle) -> Vec<(i32, bool, String)> {
-    match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-            .map(|hour| (hour, false, hour.to_string()))
-            .to_vec(),
-        (DialMode::Hour, HourCycle::H23) => (0..24)
-            .map(|hour| {
-                let text = match hour {
-                    0 => "00".to_string(),
-                    hour => hour.to_string(),
-                };
-                (hour, hour >= 12, text)
-            })
-            .collect(),
-        (DialMode::Minute, _) => (0..12)
-            .map(|ix| (ix * 5, false, format!("{:02}", ix * 5)))
-            .collect(),
-    }
+/// A label on the face: (value, on the 24-hour dial's inner ring, text).
+type Label = (i32, bool, &'static str);
+
+/// `_amHours`: from 12 clockwise.
+const AM_HOURS: [Label; 12] = [
+    (12, false, "12"),
+    (1, false, "1"),
+    (2, false, "2"),
+    (3, false, "3"),
+    (4, false, "4"),
+    (5, false, "5"),
+    (6, false, "6"),
+    (7, false, "7"),
+    (8, false, "8"),
+    (9, false, "9"),
+    (10, false, "10"),
+    (11, false, "11"),
+];
+
+/// `_twentyFourHours` with M3's inner ring (12 to 23); the M3 specs show 0 as "00" and 1 to 9 as one digit.
+const TWENTY_FOUR_HOURS: [Label; 24] = [
+    (0, false, "00"),
+    (1, false, "1"),
+    (2, false, "2"),
+    (3, false, "3"),
+    (4, false, "4"),
+    (5, false, "5"),
+    (6, false, "6"),
+    (7, false, "7"),
+    (8, false, "8"),
+    (9, false, "9"),
+    (10, false, "10"),
+    (11, false, "11"),
+    (12, true, "12"),
+    (13, true, "13"),
+    (14, true, "14"),
+    (15, true, "15"),
+    (16, true, "16"),
+    (17, true, "17"),
+    (18, true, "18"),
+    (19, true, "19"),
+    (20, true, "20"),
+    (21, true, "21"),
+    (22, true, "22"),
+    (23, true, "23"),
+];
+
+/// The minute markers, every five.
+const MINUTE_MARKERS: [Label; 12] = [
+    (0, false, "00"),
+    (5, false, "05"),
+    (10, false, "10"),
+    (15, false, "15"),
+    (20, false, "20"),
+    (25, false, "25"),
+    (30, false, "30"),
+    (35, false, "35"),
+    (40, false, "40"),
+    (45, false, "45"),
+    (50, false, "50"),
+    (55, false, "55"),
+];
+
+/// What the face picks in one (mode, hour cycle).
+struct DialRow {
+    mode: DialMode,
+    cycle: HourCycle,
+    /// The value the face shows: the hour as its clock counts it, or the minute.
+    value: fn(Time) -> i32,
+    /// The value's (min, max): the slider's range, Home and End.
+    range: (i32, i32),
+    /// The digits the toggles pad to: `formatHour` (none on a 12-hour clock, two on a 24-hour one), `formatMinute`.
+    pad: usize,
+    /// The field segment whose page step Page Up / Page Down take.
+    segment: Segment,
+    /// The labels, each ring from the top clockwise.
+    ring: &'static [Label],
 }
 
-/// The value the dial shows in `mode`: the hour as its clock counts it, or the minute.
+/// One row per (mode, hour cycle). Add a mode or a cycle with its rows.
+const DIAL_ROWS: [DialRow; 4] = [
+    DialRow {
+        mode: DialMode::Hour,
+        cycle: HourCycle::H12,
+        value: hour_of_period,
+        range: (1, 12),
+        pad: 0,
+        segment: Segment::Hour,
+        ring: &AM_HOURS,
+    },
+    DialRow {
+        mode: DialMode::Hour,
+        cycle: HourCycle::H23,
+        value: |time| time.hour() as i32,
+        range: (0, 23),
+        pad: 2,
+        segment: Segment::Hour,
+        ring: &TWENTY_FOUR_HOURS,
+    },
+    DialRow {
+        mode: DialMode::Minute,
+        cycle: HourCycle::H12,
+        value: |time| time.minute() as i32,
+        range: (0, 59),
+        pad: 2,
+        segment: Segment::Minute,
+        ring: &MINUTE_MARKERS,
+    },
+    DialRow {
+        mode: DialMode::Minute,
+        cycle: HourCycle::H23,
+        value: |time| time.minute() as i32,
+        range: (0, 59),
+        pad: 2,
+        segment: Segment::Minute,
+        ring: &MINUTE_MARKERS,
+    },
+];
+
+/// The row for `mode` on a `cycle` clock.
+fn dial_row(mode: DialMode, cycle: HourCycle) -> &'static DialRow {
+    DIAL_ROWS
+        .iter()
+        .find(|row| row.mode == mode && row.cycle == cycle)
+        .expect("DIAL_ROWS holds a row for every (mode, cycle)")
+}
+
+/// The value the dial shows in `mode`.
 fn dial_value(time: Time, mode: DialMode, cycle: HourCycle) -> i32 {
-    match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => hour_of_period(time),
-        (DialMode::Hour, HourCycle::H23) => time.hour() as i32,
-        (DialMode::Minute, _) => time.minute() as i32,
-    }
+    (dial_row(mode, cycle).value)(time)
 }
 
 /// The value as the toggles show it: `formatHour` ("9", or "09" on a 24-hour clock) or `formatMinute` ("05").
 fn format_value(time: Time, mode: DialMode, cycle: HourCycle) -> String {
-    match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => hour_of_period(time).to_string(),
-        (DialMode::Hour, HourCycle::H23) => format!("{:02}", time.hour()),
-        (DialMode::Minute, _) => format!("{:02}", time.minute()),
-    }
+    let row = dial_row(mode, cycle);
+    format!("{:0width$}", (row.value)(time), width = row.pad)
 }
 
 /// What a key does on the focused dial.
@@ -375,13 +473,17 @@ pub(crate) fn key_move(
     cycle: HourCycle,
 ) -> Option<(Time, DialMode)> {
     let (_, dial_key) = KEYS.iter().find(|(name, _)| *name == key)?;
-    let segment = match mode {
-        DialMode::Hour => Segment::Hour,
-        DialMode::Minute => Segment::Minute,
-    };
     Some(match *dial_key {
         DialKey::Step(by) => (step(time, mode, cycle, by), mode),
-        DialKey::Page(by) => (step(time, mode, cycle, by * segment.page_step()), mode),
+        DialKey::Page(by) => (
+            step(
+                time,
+                mode,
+                cycle,
+                by * dial_row(mode, cycle).segment.page_step(),
+            ),
+            mode,
+        ),
         DialKey::NextMode => (time, DialMode::Minute),
     })
 }
@@ -804,10 +906,10 @@ impl RenderOnce for TimeDial {
         });
         let center = side / 2.;
         let (label_radius, inner_label_radius, handle_radius) = radii(side, radius);
-        let rings = labels(mode, cycle);
+        let rings = dial_row(mode, cycle).ring;
         let outer_count = rings.iter().filter(|(_, inner, _)| !inner).count();
         // Each ring from the top, clockwise: `labelTheta` from π/2 by −2π / the ring's count.
-        let placed: Vec<(i32, (f64, f64), String)> = [false, true]
+        let placed: Vec<(i32, (f64, f64), &'static str)> = [false, true]
             .into_iter()
             .flat_map(|inner| {
                 let ring: Vec<_> = rings.iter().filter(|(_, i, _)| *i == inner).collect();
@@ -821,13 +923,13 @@ impl RenderOnce for TimeDial {
                     .enumerate()
                     .map(move |(ix, (value, _, text))| {
                         let theta = PI / 2. - ix as f64 * TWO_PI / count;
-                        (*value, offset_for_theta(theta, r), text.clone())
+                        (*value, offset_for_theta(theta, r), *text)
                     })
                     .collect::<Vec<_>>()
             })
             .collect();
         let number_style = |part| parts.resolve(part, &[]);
-        let label_box = |(x, y): (f64, f64), text: String, part, color| {
+        let label_box = |(x, y): (f64, f64), text: &'static str, part, color| {
             div()
                 .absolute()
                 .left(px(x as f32 - DOT_RADIUS))
@@ -845,7 +947,7 @@ impl RenderOnce for TimeDial {
             let value = *value;
             label_box(
                 (center + x, center + y),
-                text.clone(),
+                *text,
                 TimeDialPart::Number,
                 colors.foreground,
             )
@@ -867,7 +969,7 @@ impl RenderOnce for TimeDial {
                 );
                 label_box(
                     at,
-                    text.clone(),
+                    *text,
                     TimeDialPart::SelectedNumber,
                     colors.primary_foreground,
                 )
@@ -922,11 +1024,7 @@ impl RenderOnce for TimeDial {
             Gesture::Idle => vec![],
             Gesture::Pressed { .. } | Gesture::Dragging => vec![State::Pressed],
         };
-        let (min, max) = match (mode, cycle) {
-            (DialMode::Hour, HourCycle::H12) => (1., 12.),
-            (DialMode::Hour, HourCycle::H23) => (0., 23.),
-            (DialMode::Minute, _) => (0., 59.),
-        };
+        let (min, max) = dial_row(mode, cycle).range;
         let (record, down, up, up_out, keys, drags) = (
             state.clone(),
             state.clone(),
@@ -947,8 +1045,8 @@ impl RenderOnce for TimeDial {
             .aria_label(announcement(mode))
             .aria_numeric_value(dial_value(time, mode, cycle) as f64)
             .aria_value(SharedString::from(format_value(time, mode, cycle)))
-            .aria_min_numeric_value(min)
-            .aria_max_numeric_value(max)
+            .aria_min_numeric_value(min as f64)
+            .aria_max_numeric_value(max as f64)
             .aria_numeric_value_step(1.)
             .track_focus(&focus.tab_index(0).tab_stop(true))
             .relative()
