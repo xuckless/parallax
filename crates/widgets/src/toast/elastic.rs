@@ -11,17 +11,18 @@
 
 use gpui::{
     App, Bounds, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Point, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, accesskit::Live as AriaLive, canvas, div, px,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Point, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    accesskit::Live as AriaLive, canvas, div, px,
 };
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::banner::elastic::icon_of;
 use crate::feedback::{
-    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, STEP, Side, Timed, When, contrast, dev,
-    even, even_const, fill_part, first_with_contrast, frame_of, ink_on, keep_moving, mix, paint_line, rect,
-    rule, shape, spring_for,
+    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, STEP, Side, Timed, When, contrast,
+    dev, even, even_const, fill_part, first_with_contrast, frame_of, ink_on, keep_moving, mix,
+    paint_line, rect, rule, shape, spring_for,
 };
 use crate::icons::feedback::paint as paint_icon;
 use crate::theme_feedback::Status;
@@ -41,7 +42,12 @@ pub struct ToastBase {
 
 impl ToastBase {
     /// Today's base numbers.
-    pub const DEFAULT: Self = Self { grid: Grid::DEFAULT, font: 14., dismiss_at: 0.4, fling: 700. };
+    pub const DEFAULT: Self = Self {
+        grid: Grid::DEFAULT,
+        font: 14.,
+        dismiss_at: 0.4,
+        fling: 700.,
+    };
 }
 
 impl Default for ToastBase {
@@ -130,7 +136,12 @@ impl ToastTuning {
     /// The feel from `m`.
     pub fn derive(m: &ToastMetrics) -> Self {
         let enter = f64::from(m.base.grid.medium);
-        Self { enter, exit: enter * EXIT_RATIO, home: spring_for(1., m.base.grid.medium), slop: m.base.grid.u }
+        Self {
+            enter,
+            exit: enter * EXIT_RATIO,
+            home: spring_for(1., m.base.grid.medium),
+            slop: m.base.grid.u,
+        }
     }
 
     /// The calmer feel.
@@ -158,27 +169,195 @@ pub struct ElasticToastTokens {
 pub fn geometry(m: &ToastMetrics, t: &ToastTuning) -> Vec<Rule> {
     let g = &m.base.grid;
     vec![
-        rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("toast", "width", m.width, "344", "Material's snackbar minimum width; the card is this wide in every phase.", When::Always, Measure::Width("toast")),
-        rule("toast", "height", m.height, "T + 2u = 48", "Material's one-line snackbar is 48; one grid step over the touch target. Constant in every frame: the owner's rule that a widget never changes size with its state.", When::Always, Measure::Height("toast")),
-        rule("toast", "size constant across phases", m.height, "w, h identical rising, resting, swiped, leaving, whatever the status", "Status and message change inside the fixed card; the card only moves.", When::Always, Measure::Height("toast")),
-        rule("toast", "radius", m.radius, "r = 4u = 8", "As the banner. Not a pill (Avoid #1); no border (Avoid #8); no shadow: the inverse fill is the edge.", When::Spec, Measure::None),
-        rule("icon", "icon side", m.row, "even(14 · √2) = 20", "One text row.", When::Always, Measure::Width("icon")),
-        rule("icon", "icon inset at the start", m.inset, "(h − row) / 2 = 14", "Equal to the inset above and below it: the icon sits in a square slot.", When::Always, Measure::Distance(("toast", Side::Left), ("icon", Side::Left))),
-        rule("icon", "icon inset above", m.inset, "(h − row) / 2", "Equal inset on the top.", When::Always, Measure::Distance(("toast", Side::Top), ("icon", Side::Top))),
-        rule("icon", "icon inset below", m.inset, "(h − row) / 2", "Equal inset below.", When::Always, Measure::Distance(("icon", Side::Bottom), ("toast", Side::Bottom))),
-        rule("icon", "icon slot centre constant", 0., "icon_cy − toast_cy = 0", "The status icons share one slot and crossfade in it.", When::Always, Measure::Distance(("toast", Side::CentreY), ("icon", Side::CentreY))),
-        rule("text", "gap", m.inset, "gap = inset = 14", "One rhythm: the icon-to-text gap equals the inset.", When::Always, Measure::Distance(("icon", Side::Right), ("text", Side::Left))),
-        rule("text", "text centred", 0., "text_cy − toast_cy = 0", "One centre line.", When::Always, Measure::Distance(("toast", Side::CentreY), ("text", Side::CentreY))),
-        rule("ring", "focus ring", m.ring_gap + m.ring_w, "toast_left − ring_left = 2u + u", "Keyboard focus only (WCAG 2.4.7); Escape dismisses, the single-key alternative to the swipe (WCAG 2.5.1).", When::Always, Measure::Distance(("ring", Side::Left), ("toast", Side::Left))),
-        rule("motion", "enter", t.enter as f32, "0.3 s, ease-out, from the edge", "Owner's Encouraged #1: Material medium duration; it travels height + margin (64) from below.", When::Spec, Measure::None),
-        rule("motion", "exit", t.exit as f32, "0.8 × enter = 0.24 s", "Exits about 20% faster (Encouraged #1), also after a fling.", When::Spec, Measure::None),
-        rule("motion", "dismiss at", m.base.dismiss_at, "0.4 of the width", "Flutter Dismissible's _kDismissThreshold.", When::Spec, Measure::None),
-        rule("motion", "fling", m.base.fling, "700 px/s", "Flutter Dismissible's _kMinFlingVelocity: a quick flick dismisses before the threshold.", When::Spec, Measure::None),
-        rule("motion", "rubber band", m.band, "band(d, k = T = 44)", "Owner's Encouraged #19: dragging against the way out stretches with resistance, asymptote one touch target. Toward the way out the card follows the finger freely.", When::Spec, Measure::None),
-        rule("motion", "home spring", t.home.0, "ζ = 1, t = 0.3 s", "A short swipe springs home with the release speed kept, no bounce (Encouraged #13).", When::Spec, Measure::None),
-        rule("motion", "drag slop", t.slop, "u = 2 px", "Flutter kPrecisePointerPanSlop 2.0; below it the release is a tap.", When::Spec, Measure::None),
-        rule("colour", "contrast", g.text_contrast, "fill: foreground; ink: background (else the higher of the two); icon: status fill with ≥ 3:1 on the card, else ink", "WCAG 1.4.3 text 4.5:1, 1.4.11 icon 3:1; solid roles (Avoid #7).", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            g.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "toast",
+            "width",
+            m.width,
+            "344",
+            "Material's snackbar minimum width; the card is this wide in every phase.",
+            When::Always,
+            Measure::Width("toast"),
+        ),
+        rule(
+            "toast",
+            "height",
+            m.height,
+            "T + 2u = 48",
+            "Material's one-line snackbar is 48; one grid step over the touch target. Constant in every frame: the owner's rule that a widget never changes size with its state.",
+            When::Always,
+            Measure::Height("toast"),
+        ),
+        rule(
+            "toast",
+            "size constant across phases",
+            m.height,
+            "w, h identical rising, resting, swiped, leaving, whatever the status",
+            "Status and message change inside the fixed card; the card only moves.",
+            When::Always,
+            Measure::Height("toast"),
+        ),
+        rule(
+            "toast",
+            "radius",
+            m.radius,
+            "r = 4u = 8",
+            "As the banner. Not a pill (Avoid #1); no border (Avoid #8); no shadow: the inverse fill is the edge.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "icon",
+            "icon side",
+            m.row,
+            "even(14 · √2) = 20",
+            "One text row.",
+            When::Always,
+            Measure::Width("icon"),
+        ),
+        rule(
+            "icon",
+            "icon inset at the start",
+            m.inset,
+            "(h − row) / 2 = 14",
+            "Equal to the inset above and below it: the icon sits in a square slot.",
+            When::Always,
+            Measure::Distance(("toast", Side::Left), ("icon", Side::Left)),
+        ),
+        rule(
+            "icon",
+            "icon inset above",
+            m.inset,
+            "(h − row) / 2",
+            "Equal inset on the top.",
+            When::Always,
+            Measure::Distance(("toast", Side::Top), ("icon", Side::Top)),
+        ),
+        rule(
+            "icon",
+            "icon inset below",
+            m.inset,
+            "(h − row) / 2",
+            "Equal inset below.",
+            When::Always,
+            Measure::Distance(("icon", Side::Bottom), ("toast", Side::Bottom)),
+        ),
+        rule(
+            "icon",
+            "icon slot centre constant",
+            0.,
+            "icon_cy − toast_cy = 0",
+            "The status icons share one slot and crossfade in it.",
+            When::Always,
+            Measure::Distance(("toast", Side::CentreY), ("icon", Side::CentreY)),
+        ),
+        rule(
+            "text",
+            "gap",
+            m.inset,
+            "gap = inset = 14",
+            "One rhythm: the icon-to-text gap equals the inset.",
+            When::Always,
+            Measure::Distance(("icon", Side::Right), ("text", Side::Left)),
+        ),
+        rule(
+            "text",
+            "text centred",
+            0.,
+            "text_cy − toast_cy = 0",
+            "One centre line.",
+            When::Always,
+            Measure::Distance(("toast", Side::CentreY), ("text", Side::CentreY)),
+        ),
+        rule(
+            "ring",
+            "focus ring",
+            m.ring_gap + m.ring_w,
+            "toast_left − ring_left = 2u + u",
+            "Keyboard focus only (WCAG 2.4.7); Escape dismisses, the single-key alternative to the swipe (WCAG 2.5.1).",
+            When::Always,
+            Measure::Distance(("ring", Side::Left), ("toast", Side::Left)),
+        ),
+        rule(
+            "motion",
+            "enter",
+            t.enter as f32,
+            "0.3 s, ease-out, from the edge",
+            "Owner's Encouraged #1: Material medium duration; it travels height + margin (64) from below.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "exit",
+            t.exit as f32,
+            "0.8 × enter = 0.24 s",
+            "Exits about 20% faster (Encouraged #1), also after a fling.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "dismiss at",
+            m.base.dismiss_at,
+            "0.4 of the width",
+            "Flutter Dismissible's _kDismissThreshold.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "fling",
+            m.base.fling,
+            "700 px/s",
+            "Flutter Dismissible's _kMinFlingVelocity: a quick flick dismisses before the threshold.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "rubber band",
+            m.band,
+            "band(d, k = T = 44)",
+            "Owner's Encouraged #19: dragging against the way out stretches with resistance, asymptote one touch target. Toward the way out the card follows the finger freely.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "home spring",
+            t.home.0,
+            "ζ = 1, t = 0.3 s",
+            "A short swipe springs home with the release speed kept, no bounce (Encouraged #13).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "drag slop",
+            t.slop,
+            "u = 2 px",
+            "Flutter kPrecisePointerPanSlop 2.0; below it the release is a tap.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "contrast",
+            g.text_contrast,
+            "fill: foreground; ink: background (else the higher of the two); icon: status fill with ≥ 3:1 on the card, else ink",
+            "WCAG 1.4.3 text 4.5:1, 1.4.11 icon 3:1; solid roles (Avoid #7).",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -290,14 +469,21 @@ impl ToastModel {
             Phase::Held { press, raw, from } => {
                 let d = from + raw - press;
                 // Toward the way out the card follows the finger; against it, a rubber band.
-                let to = if d >= 0. { d } else { band(d, self.metrics.band) };
+                let to = if d >= 0. {
+                    d
+                } else {
+                    band(d, self.metrics.band)
+                };
                 let inst = (to - self.x.x) / dt;
                 let keep = 0.6f32.powf(dt * 60.);
                 self.velocity = self.velocity * keep + inst * (1. - keep);
                 self.x = SpringState { x: to, v: 0. };
             }
             Phase::Fling(e) => {
-                self.x = SpringState { x: e.at(self.time + STEP), v: 0. };
+                self.x = SpringState {
+                    x: e.at(self.time + STEP),
+                    v: 0.,
+                };
                 if e.done(self.time + STEP) {
                     self.phase = Phase::Gone;
                 }
@@ -343,7 +529,11 @@ impl Motion for ToastModel {
                 self.rise.retarget(t, 0., tuning.exit);
             }
             (Phase::Rest, ToastInput::Press(raw)) => {
-                self.phase = Phase::Held { press: raw, raw, from: self.x.x };
+                self.phase = Phase::Held {
+                    press: raw,
+                    raw,
+                    from: self.x.x,
+                };
                 self.velocity = 0.;
             }
             (Phase::Held { press, from, .. }, ToastInput::Move(raw)) => {
@@ -353,21 +543,38 @@ impl Motion for ToastModel {
                 let past = self.x.x / self.width >= self.metrics.base.dismiss_at;
                 if past || self.velocity > self.metrics.base.fling {
                     let to = self.width + self.metrics.margin;
-                    self.phase = Phase::Fling(Eased { from: self.x.x, to, t0: t, dur: tuning.exit });
+                    self.phase = Phase::Fling(Eased {
+                        from: self.x.x,
+                        to,
+                        t0: t,
+                        dur: tuning.exit,
+                    });
                 } else {
                     self.phase = Phase::Rest;
                     self.x.v = self.velocity;
                 }
             }
             (_, ToastInput::Status(kind)) if kind != self.kind => {
-                self.was = if self.swap.at(t) < 0.5 { self.was } else { self.kind };
+                self.was = if self.swap.at(t) < 0.5 {
+                    self.was
+                } else {
+                    self.kind
+                };
                 self.kind = kind;
-                self.swap = Eased { from: 0., to: 1., t0: t, dur: tuning.enter };
+                self.swap = Eased {
+                    from: 0.,
+                    to: 1.,
+                    t0: t,
+                    dur: tuning.enter,
+                };
             }
             (_, ToastInput::Width(w)) => self.width = w,
             (
                 Phase::Rest | Phase::Gone | Phase::Fling(_) | Phase::Held { .. },
-                ToastInput::Press(_) | ToastInput::Move(_) | ToastInput::Release | ToastInput::Status(_),
+                ToastInput::Press(_)
+                | ToastInput::Move(_)
+                | ToastInput::Release
+                | ToastInput::Status(_),
             ) => {}
         }
     }
@@ -402,7 +609,10 @@ pub struct Frame {
 pub fn toast_parts(model: &ToastModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
-    let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
+    let (ox, oy) = (
+        dev(f32::from(frame.origin.x) * s),
+        dev(f32::from(frame.origin.y) * s),
+    );
     let (w, h) = (dev(m.width * s), even(m.height * s));
     let shown = f32::from(u8::from(model.visible()));
     let left = ox + dev(model.x.x * s);
@@ -410,10 +620,31 @@ pub fn toast_parts(model: &ToastModel, frame: &Frame) -> Vec<Part> {
     let (row, inset) = (even(m.row * s), dev(m.inset * s));
     let ring = dev((m.ring_gap + m.ring_w) * s);
     vec![
-        Part { name: "ring", bounds: rect(left - ring, top - ring, w + 2. * ring, h + 2. * ring), opacity: if frame.ring { shown } else { 0. } },
-        Part { name: "toast", bounds: rect(left, top, w, h), opacity: shown },
-        Part { name: "icon", bounds: rect(left + inset, top + inset, row, row), opacity: shown },
-        Part { name: "text", bounds: rect(left + inset + row + inset, top + (h - row) / 2., dev(frame.text_width * s), row), opacity: shown },
+        Part {
+            name: "ring",
+            bounds: rect(left - ring, top - ring, w + 2. * ring, h + 2. * ring),
+            opacity: if frame.ring { shown } else { 0. },
+        },
+        Part {
+            name: "toast",
+            bounds: rect(left, top, w, h),
+            opacity: shown,
+        },
+        Part {
+            name: "icon",
+            bounds: rect(left + inset, top + inset, row, row),
+            opacity: shown,
+        },
+        Part {
+            name: "text",
+            bounds: rect(
+                left + inset + row + inset,
+                top + (h - row) / 2.,
+                dev(frame.text_width * s),
+                row,
+            ),
+            opacity: shown,
+        },
     ]
 }
 
@@ -433,17 +664,38 @@ impl Paints {
     pub fn of(cx: &App, status: Status, disabled: bool, m: &ToastMetrics) -> Self {
         let c = cx.theme().colors;
         if disabled {
-            return Self { fill: c.muted, ink: c.muted_foreground, icon: c.muted_foreground };
+            return Self {
+                fill: c.muted,
+                ink: c.muted_foreground,
+                icon: c.muted_foreground,
+            };
         }
         let fill = c.foreground;
-        let ink = if contrast(c.background, fill) >= m.base.grid.text_contrast { c.background } else { ink_on(cx, fill) };
+        let ink = if contrast(c.background, fill) >= m.base.grid.text_contrast {
+            c.background
+        } else {
+            ink_on(cx, fill)
+        };
         let accent = cx.theme().feedback.status.of(status).fill;
-        Self { fill, ink, icon: first_with_contrast(&[accent, ink], fill, m.base.grid.contrast) }
+        Self {
+            fill,
+            ink,
+            icon: first_with_contrast(&[accent, ink], fill, m.base.grid.contrast),
+        }
     }
 
     /// The colours at the model's status swap.
-    pub fn of_model(cx: &App, model: &ToastModel, disabled: bool, m: &ToastMetrics) -> (Self, Self, f32) {
-        (Self::of(cx, model.was, disabled, m), Self::of(cx, model.kind, disabled, m), model.swap.at(model.time))
+    pub fn of_model(
+        cx: &App,
+        model: &ToastModel,
+        disabled: bool,
+        m: &ToastMetrics,
+    ) -> (Self, Self, f32) {
+        (
+            Self::of(cx, model.was, disabled, m),
+            Self::of(cx, model.kind, disabled, m),
+            model.swap.at(model.time),
+        )
     }
 }
 
@@ -462,7 +714,13 @@ pub struct ElasticToast {
 impl ElasticToast {
     /// A toast over `state`.
     pub fn new(state: &Entity<Live<ToastModel>>) -> Self {
-        Self { state: state.clone(), message: "Message sent".into(), metrics: None, tuning: None, on_parts: None }
+        Self {
+            state: state.clone(),
+            message: "Message sent".into(),
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
 
     /// The message (one line, sentence case, no period).
@@ -506,19 +764,33 @@ impl RenderOnce for ElasticToast {
         let message = self.message.clone();
         let on_parts = self.on_parts;
         let id = state.entity_id();
-        let focus: FocusHandle = window.use_keyed_state(("elastic-toast-focus", id), cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        let focus: FocusHandle = window
+            .use_keyed_state(("elastic-toast-focus", id), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
         let (key_state, ring_focus, track) = (state.clone(), focus.clone(), focus.clone());
         let live = state.read(cx).model.kind;
         div()
             .id(("elastic-toast", id))
             .track_focus(&track)
-            .role(if matches!(live, Status::Danger | Status::Warning) { Role::Alert } else { Role::Status })
-            .aria_live(if matches!(live, Status::Danger | Status::Warning) { AriaLive::Assertive } else { AriaLive::Polite })
+            .role(if matches!(live, Status::Danger | Status::Warning) {
+                Role::Alert
+            } else {
+                Role::Status
+            })
+            .aria_live(if matches!(live, Status::Danger | Status::Warning) {
+                AriaLive::Assertive
+            } else {
+                AriaLive::Polite
+            })
             .aria_label(self.message.clone())
             .w(px(metrics.width))
             .h(px(metrics.height))
             .on_key_down(move |event, _, cx| {
-                if matches!(event.keystroke.key.as_str(), "escape" | "delete" | "backspace") {
+                if matches!(
+                    event.keystroke.key.as_str(),
+                    "escape" | "delete" | "backspace"
+                ) {
                     key_state.update(cx, |s, cx| s.input(ToastInput::Hide, cx));
                     cx.stop_propagation();
                 }
@@ -539,24 +811,58 @@ impl RenderOnce for ElasticToast {
                             metrics,
                         };
                         let parts = toast_parts(&model, &frame);
-                        let get = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.).map(|p| p.bounds);
+                        let get = |name: &str| {
+                            parts
+                                .iter()
+                                .find(|p| p.name == name && p.opacity > 0.)
+                                .map(|p| p.bounds)
+                        };
                         if let Some(card) = get("toast") {
-                            fill_part(window, &card, s, dev(metrics.radius * s), mix(was.fill, now.fill, k));
+                            fill_part(
+                                window,
+                                &card,
+                                s,
+                                dev(metrics.radius * s),
+                                mix(was.fill, now.fill, k),
+                            );
                             let weight = dev(metrics.stroke * s);
                             if let Some(b) = get("icon") {
                                 // Both status icons share the one slot and crossfade in it.
                                 let tone = |c: Hsla, a: f32| Hsla { a: c.a * a, ..c };
                                 if k < 1. {
-                                    paint_icon(window, icon_of(model.was), b.origin, b.size.width, weight, s, tone(was.icon, 1. - k));
+                                    paint_icon(
+                                        window,
+                                        icon_of(model.was),
+                                        b.origin,
+                                        b.size.width,
+                                        weight,
+                                        s,
+                                        tone(was.icon, 1. - k),
+                                    );
                                 }
-                                paint_icon(window, icon_of(model.kind), b.origin, b.size.width, weight, s, tone(now.icon, k));
+                                paint_icon(
+                                    window,
+                                    icon_of(model.kind),
+                                    b.origin,
+                                    b.size.width,
+                                    weight,
+                                    s,
+                                    tone(now.icon, k),
+                                );
                             }
                             if let Some(b) = get("text") {
-                                let line = shape(window, cx, &message, metrics.base.font, mix(was.ink, now.ink, k));
+                                let line = shape(
+                                    window,
+                                    cx,
+                                    &message,
+                                    metrics.base.font,
+                                    mix(was.ink, now.ink, k),
+                                );
                                 paint_line(window, cx, &line, b.origin, b.size.height, s);
                             }
                             if let Some(b) = get("ring") {
-                                let r = dev((metrics.radius + metrics.ring_gap + metrics.ring_w) * s);
+                                let r =
+                                    dev((metrics.radius + metrics.ring_gap + metrics.ring_w) * s);
                                 window.paint_quad(gpui::quad(
                                     crate::feedback::logical(&b, s),
                                     gpui::Corners::all(px(r / s)),
@@ -570,19 +876,36 @@ impl RenderOnce for ElasticToast {
                             let logical = crate::feedback::logical(&card, s);
                             let press = state.clone();
                             let focus = focus.clone();
-                            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                                if phase.bubble() && event.button == MouseButton::Left && logical.contains(&event.position) {
-                                    window.focus(&focus, cx);
-                                    press.update(cx, |s, cx| s.input(ToastInput::Press(f32::from(event.position.x)), cx));
-                                }
-                            });
+                            window.on_mouse_event(
+                                move |event: &MouseDownEvent, phase, window, cx| {
+                                    if phase.bubble()
+                                        && event.button == MouseButton::Left
+                                        && logical.contains(&event.position)
+                                    {
+                                        window.focus(&focus, cx);
+                                        press.update(cx, |s, cx| {
+                                            s.input(
+                                                ToastInput::Press(f32::from(event.position.x)),
+                                                cx,
+                                            )
+                                        });
+                                    }
+                                },
+                            );
                             if matches!(model.phase, Phase::Held { .. }) {
                                 let moves = state.clone();
-                                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                                    if phase.bubble() {
-                                        moves.update(cx, |s, cx| s.input(ToastInput::Move(f32::from(event.position.x)), cx));
-                                    }
-                                });
+                                window.on_mouse_event(
+                                    move |event: &MouseMoveEvent, phase, _, cx| {
+                                        if phase.bubble() {
+                                            moves.update(cx, |s, cx| {
+                                                s.input(
+                                                    ToastInput::Move(f32::from(event.position.x)),
+                                                    cx,
+                                                )
+                                            });
+                                        }
+                                    },
+                                );
                                 let up = state.clone();
                                 window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                                     if phase.bubble() && event.button == MouseButton::Left {
@@ -601,4 +924,3 @@ impl RenderOnce for ElasticToast {
             )
     }
 }
-

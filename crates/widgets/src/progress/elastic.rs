@@ -8,15 +8,16 @@
 use std::f32::consts::TAU;
 
 use gpui::{
-    App, Bounds, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Point, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point, px,
+    App, Bounds, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Point,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas,
+    div, point, px,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::feedback::{
-    Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, even, even_const,
-    fill_part, first_with_contrast, frame_of, keep_moving, polyline, rect, rule, spring_for, steps,
+    Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, even, even_const, fill_part,
+    first_with_contrast, frame_of, keep_moving, polyline, rect, rule, spring_for, steps,
 };
 
 /// The base numbers; every default in [`ProgressMetrics`] and [`ProgressTuning`] derives from these.
@@ -30,7 +31,10 @@ pub struct ProgressBase {
 
 impl ProgressBase {
     /// Today's base numbers.
-    pub const DEFAULT: Self = Self { grid: Grid::DEFAULT, glide_zeta: 1. };
+    pub const DEFAULT: Self = Self {
+        grid: Grid::DEFAULT,
+        glide_zeta: 1.,
+    };
 }
 
 impl Default for ProgressBase {
@@ -53,7 +57,11 @@ pub struct ProgressMetrics {
 impl ProgressMetrics {
     /// Every size from `b`.
     pub const fn derive(b: ProgressBase) -> Self {
-        Self { base: b, thickness: 2. * b.grid.u, ring: even_const(b.grid.target) }
+        Self {
+            base: b,
+            thickness: 2. * b.grid.u,
+            ring: even_const(b.grid.target),
+        }
     }
 
     /// The owner's design, derived from [`ProgressBase::DEFAULT`].
@@ -81,7 +89,9 @@ pub struct ProgressTuning {
 impl ProgressTuning {
     /// The feel from `m`.
     pub fn derive(m: &ProgressMetrics) -> Self {
-        Self { glide: spring_for(m.base.glide_zeta, m.base.grid.medium) }
+        Self {
+            glide: spring_for(m.base.glide_zeta, m.base.grid.medium),
+        }
     }
 
     /// The calmer feel.
@@ -118,8 +128,24 @@ pub enum Shape {
 pub fn geometry(shape: Shape, m: &ProgressMetrics, t: &ProgressTuning) -> Vec<Rule> {
     let g = &m.base.grid;
     let mut rows = vec![
-        rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("base", "thickness", m.thickness, "2u = 4", "Material and iOS bars are 4 pt; the ring's stroke is the same line weight: one weight across the widgets.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            g.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "base",
+            "thickness",
+            m.thickness,
+            "2u = 4",
+            "Material and iOS bars are 4 pt; the ring's stroke is the same line weight: one weight across the widgets.",
+            When::Spec,
+            Measure::None,
+        ),
     ];
     rows.extend(match shape {
         Shape::Bar => vec![
@@ -184,7 +210,12 @@ impl ProgressModel {
     /// At rest showing `value` at time `t`.
     pub fn new(value: f32, t: f64) -> Self {
         let value = value.clamp(0., 1.);
-        Self { tuning: ProgressTuning::calm(), time: t, target: value, shown: SpringState { x: value, v: 0. } }
+        Self {
+            tuning: ProgressTuning::calm(),
+            time: t,
+            target: value,
+            shown: SpringState { x: value, v: 0. },
+        }
     }
 
     /// The shown fraction, 0..=1.
@@ -245,18 +276,33 @@ pub struct Frame {
 pub fn progress_parts(model: &ProgressModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
-    let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
+    let (ox, oy) = (
+        dev(f32::from(frame.origin.x) * s),
+        dev(f32::from(frame.origin.y) * s),
+    );
     match frame.shape {
         Shape::Bar => {
             let (w, h) = (dev(frame.width * s), even(m.thickness * s));
             vec![
-                Part { name: "track", bounds: rect(ox, oy, w, h), opacity: 1. },
-                Part { name: "fill", bounds: rect(ox, oy, dev(model.fraction() * w), h), opacity: 1. },
+                Part {
+                    name: "track",
+                    bounds: rect(ox, oy, w, h),
+                    opacity: 1.,
+                },
+                Part {
+                    name: "fill",
+                    bounds: rect(ox, oy, dev(model.fraction() * w), h),
+                    opacity: 1.,
+                },
             ]
         }
         Shape::Ring => {
             let d = even(m.ring * s);
-            vec![Part { name: "ring", bounds: rect(ox, oy, d, d), opacity: 1. }]
+            vec![Part {
+                name: "ring",
+                bounds: rect(ox, oy, d, d),
+                opacity: 1.,
+            }]
         }
     }
 }
@@ -287,10 +333,17 @@ impl Paints {
         let c = cx.theme().colors;
         match disabled {
             false => Self {
-                track: first_with_contrast(&[c.secondary, c.input, c.ring, c.muted_foreground], c.surface, min_contrast),
+                track: first_with_contrast(
+                    &[c.secondary, c.input, c.ring, c.muted_foreground],
+                    c.surface,
+                    min_contrast,
+                ),
                 fill: c.primary,
             },
-            true => Self { track: c.muted, fill: c.muted_foreground },
+            true => Self {
+                track: c.muted,
+                fill: c.muted_foreground,
+            },
         }
     }
 }
@@ -322,7 +375,15 @@ impl ElasticProgress {
     }
 
     fn of(state: &Entity<Live<ProgressModel>>, shape: Shape, width: f32) -> Self {
-        Self { state: state.clone(), shape, width, label: "Progress".into(), metrics: None, tuning: None, on_parts: None }
+        Self {
+            state: state.clone(),
+            shape,
+            width,
+            label: "Progress".into(),
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
 
     /// Sizes for this instance, over the theme's.
@@ -379,22 +440,43 @@ impl RenderOnce for ElasticProgress {
                         let s = window.scale_factor();
                         let (model, disabled) = frame_of(&state, cx);
                         let paints = Paints::of(cx, disabled, metrics.base.grid.contrast);
-                        let frame = Frame { shape, origin: bounds.origin, width, scale: s, metrics };
+                        let frame = Frame {
+                            shape,
+                            origin: bounds.origin,
+                            width,
+                            scale: s,
+                            metrics,
+                        };
                         let parts = progress_parts(&model, &frame);
                         match shape {
                             Shape::Bar => {
                                 let (track, fill) = (parts[0].bounds, parts[1].bounds);
                                 fill_part(window, &track, s, track.size.height / 2., paints.track);
                                 if fill.size.width > 0. {
-                                    fill_part(window, &fill, s, fill.size.width.min(fill.size.height) / 2., paints.fill);
+                                    fill_part(
+                                        window,
+                                        &fill,
+                                        s,
+                                        fill.size.width.min(fill.size.height) / 2.,
+                                        paints.fill,
+                                    );
                                 }
                             }
                             Shape::Ring => {
                                 let b = parts[0].bounds;
-                                let centre = point(b.origin.x + b.size.width / 2., b.origin.y + b.size.height / 2.);
+                                let centre = point(
+                                    b.origin.x + b.size.width / 2.,
+                                    b.origin.y + b.size.height / 2.,
+                                );
                                 let stroke = dev(metrics.thickness * s);
                                 let r = b.size.width / 2. - stroke / 2.;
-                                polyline(window, &ring_points(centre, r, 1.), s, stroke, paints.track);
+                                polyline(
+                                    window,
+                                    &ring_points(centre, r, 1.),
+                                    s,
+                                    stroke,
+                                    paints.track,
+                                );
                                 let f = model.fraction();
                                 let arc = ring_points(centre, r, f);
                                 let length = TAU * r * f;

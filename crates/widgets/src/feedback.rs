@@ -10,12 +10,13 @@ use gpui::{
     StrokeOptions, TextAlign, TextRun, Window, point, px, size,
 };
 
+use crate::ActiveTheme as _;
 pub use crate::slider::elastic::{
-    Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure, spring_for,
+    Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, kick_for, measure,
+    spring_for,
 };
 pub(crate) use crate::slider::elastic::{dev, even, even_const, rect, rule};
 pub use crate::switch::elastic::{contrast, mix};
-use crate::ActiveTheme as _;
 
 /// A feedback widget's motion: a pure model advanced to a clock time and fed timed inputs, so a harness can replay
 /// recorded input at any time. Clone it to replay from a point.
@@ -172,10 +173,7 @@ pub fn fill_part(window: &mut Window, b: &Bounds<f32>, s: f32, radius: f32, colo
 /// A round dot of `r` device px at `at` (device px).
 pub fn dot(window: &mut Window, at: Point<f32>, r: f32, s: f32, color: Hsla) {
     if r > 0.01 {
-        let b = Bounds::new(
-            point(at.x - r, at.y - r),
-            size(2. * r, 2. * r),
-        );
+        let b = Bounds::new(point(at.x - r, at.y - r), size(2. * r, 2. * r));
         fill_part(window, &b, s, r, color);
     }
 }
@@ -183,12 +181,13 @@ pub fn dot(window: &mut Window, at: Point<f32>, r: f32, s: f32, color: Hsla) {
 /// Strokes the polyline `pts` (device px) `width` device px wide, round caps and joins.
 pub fn polyline(window: &mut Window, pts: &[Point<f32>], s: f32, width: f32, color: Hsla) {
     let at = |p: &Point<f32>| point(px(p.x / s), px(p.y / s));
-    let mut path = PathBuilder::stroke(px(width / s)).with_style(PathStyle::Stroke(StrokeOptions {
-        line_width: width / s,
-        line_cap: gpui::LineCap::Round,
-        line_join: gpui::LineJoin::Round,
-        ..Default::default()
-    }));
+    let mut path =
+        PathBuilder::stroke(px(width / s)).with_style(PathStyle::Stroke(StrokeOptions {
+            line_width: width / s,
+            line_cap: gpui::LineCap::Round,
+            line_join: gpui::LineJoin::Round,
+            ..Default::default()
+        }));
     for (i, p) in pts.iter().enumerate() {
         match i {
             0 => path.move_to(at(p)),

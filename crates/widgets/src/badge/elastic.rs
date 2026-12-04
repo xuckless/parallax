@@ -8,9 +8,9 @@
 //! grows or shrinks about its centre ([`BadgeModel`]).
 
 use gpui::{
-    App, Bounds, ContentMask, Entity, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas,
-    div, point, px, size,
+    App, Bounds, ContentMask, Entity, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, canvas, div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
@@ -37,7 +37,11 @@ pub struct BadgeBase {
 
 impl BadgeBase {
     /// Today's base numbers.
-    pub const DEFAULT: Self = Self { grid: Grid::DEFAULT, font: 12., roll_zeta: 1. };
+    pub const DEFAULT: Self = Self {
+        grid: Grid::DEFAULT,
+        font: 12.,
+        roll_zeta: 1.,
+    };
 }
 
 impl Default for BadgeBase {
@@ -101,7 +105,10 @@ pub struct BadgeTuning {
 impl BadgeTuning {
     /// The feel from `m`.
     pub fn derive(m: &BadgeMetrics) -> Self {
-        Self { roll: spring_for(m.base.roll_zeta, m.base.grid.medium), carry: 0.1 }
+        Self {
+            roll: spring_for(m.base.roll_zeta, m.base.grid.medium),
+            carry: 0.1,
+        }
     }
 
     /// The calmer feel.
@@ -129,22 +136,150 @@ pub struct ElasticBadgeTokens {
 pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
     let g = &m.base.grid;
     vec![
-        rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("badge", "height", m.height, "even(font · √2) = even(16.97)", "A line box (1.3–1.5 band) on an even pixel; Material's badge `largeSize` is 16. Not a touch target (WCAG 2.5.8 exempts a non-interactive label).", When::Always, Measure::Height("badge")),
-        rule("badge", "width", even_const(m.cells * m.digit + 2. * m.pad), "even(3 · digit + 2 · pad) = 32", "Owner's rule: a widget never changes size with its state. The box is sized once for the widest phase (\"99+\", three cells) and every count is centred inside it: no phase resizes it.", When::Always, Measure::Width("badge")),
-        rule("badge", "size constant across phases", 0., "w, h identical in every frame", "The count changes inside the fixed box; the rule above is checked in every recorded frame (red at 0.5 px).", When::Spec, Measure::None),
-        rule("badge", "radius", m.height / 2., "r = h / 2", "A real capsule: a circle at one digit that stretches with the count (owner's Avoid #1 allows what the thing really is). Avoid #8: no border.", When::Always, Measure::Radius("badge")),
-        rule("badge", "label", m.font, "font = 12", "A caption, two below the 14 px body; tabular digits (Avoid #17: numbers only, never a mono face), so no column jitters as digits roll.", When::Spec, Measure::None),
-        rule("badge", "side padding", m.pad, "2u = 4", "Half the height's radius: the digits stay clear of the capsule's curve.", When::Spec, Measure::None),
-        rule("badge", "digit cell", m.digit, "even(12 · 0.6) = 8", "A tabular digit is about 0.6 em; one cell per digit, so no column jitters as digits roll, and the glyph is centred in its cell.", When::Spec, Measure::None),
-        rule("text", "digits centred across", 0., "text_cx − badge_cx = 0", "The digit block (columns × the tabular width) is centred in the capsule every frame, whatever its width.", When::Always, Measure::Distance(("badge", Side::CentreX), ("text", Side::CentreX))),
-        rule("text", "digits centred down", 0., "text_cy − badge_cy = 0", "One centre line: the digit row is the capsule's height, drawn as a line box centred on it. Optical centring of the numerals by cap height is the font's: not adjusted.", When::Always, Measure::Distance(("badge", Side::CentreY), ("text", Side::CentreY))),
-        rule("motion", "roll ζ", m.base.roll_zeta, "ζ = 1", "Owner's Encouraged #13: no bounce.", When::Spec, Measure::None),
-        rule("motion", "roll time", g.medium, "t = 0.3 s; ω = 5.83/t", "Material medium duration. The number is one spring: it rolls the units, and the tens column turns only for the last tenth of the carry (odometer).", When::Spec, Measure::None),
-        rule("motion", "roll spring", t.roll.0, "k = ω²", "From ζ and time.", When::Spec, Measure::None),
-        rule("motion", "carry", t.carry, "0.1", "The tens column turns during the last 10% of the units' travel, so it moves with the carry, not before it.", When::Spec, Measure::None),
-        rule("motion", "no teleport", 0., "digits crossfade and slide one row; 99+ fades its plus in", "A digit leaves up or down by one row while the next arrives; clipped to the capsule.", When::Spec, Measure::None),
-        rule("colour", "contrast", g.text_contrast, "fill: status danger; text: its foreground, else the higher of background/foreground", "WCAG 1.4.3 text contrast 4.5:1, solid roles (Avoid #7). Disabled uses muted roles.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            g.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "badge",
+            "height",
+            m.height,
+            "even(font · √2) = even(16.97)",
+            "A line box (1.3–1.5 band) on an even pixel; Material's badge `largeSize` is 16. Not a touch target (WCAG 2.5.8 exempts a non-interactive label).",
+            When::Always,
+            Measure::Height("badge"),
+        ),
+        rule(
+            "badge",
+            "width",
+            even_const(m.cells * m.digit + 2. * m.pad),
+            "even(3 · digit + 2 · pad) = 32",
+            "Owner's rule: a widget never changes size with its state. The box is sized once for the widest phase (\"99+\", three cells) and every count is centred inside it: no phase resizes it.",
+            When::Always,
+            Measure::Width("badge"),
+        ),
+        rule(
+            "badge",
+            "size constant across phases",
+            0.,
+            "w, h identical in every frame",
+            "The count changes inside the fixed box; the rule above is checked in every recorded frame (red at 0.5 px).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "badge",
+            "radius",
+            m.height / 2.,
+            "r = h / 2",
+            "A real capsule: a circle at one digit that stretches with the count (owner's Avoid #1 allows what the thing really is). Avoid #8: no border.",
+            When::Always,
+            Measure::Radius("badge"),
+        ),
+        rule(
+            "badge",
+            "label",
+            m.font,
+            "font = 12",
+            "A caption, two below the 14 px body; tabular digits (Avoid #17: numbers only, never a mono face), so no column jitters as digits roll.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "badge",
+            "side padding",
+            m.pad,
+            "2u = 4",
+            "Half the height's radius: the digits stay clear of the capsule's curve.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "badge",
+            "digit cell",
+            m.digit,
+            "even(12 · 0.6) = 8",
+            "A tabular digit is about 0.6 em; one cell per digit, so no column jitters as digits roll, and the glyph is centred in its cell.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "text",
+            "digits centred across",
+            0.,
+            "text_cx − badge_cx = 0",
+            "The digit block (columns × the tabular width) is centred in the capsule every frame, whatever its width.",
+            When::Always,
+            Measure::Distance(("badge", Side::CentreX), ("text", Side::CentreX)),
+        ),
+        rule(
+            "text",
+            "digits centred down",
+            0.,
+            "text_cy − badge_cy = 0",
+            "One centre line: the digit row is the capsule's height, drawn as a line box centred on it. Optical centring of the numerals by cap height is the font's: not adjusted.",
+            When::Always,
+            Measure::Distance(("badge", Side::CentreY), ("text", Side::CentreY)),
+        ),
+        rule(
+            "motion",
+            "roll ζ",
+            m.base.roll_zeta,
+            "ζ = 1",
+            "Owner's Encouraged #13: no bounce.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "roll time",
+            g.medium,
+            "t = 0.3 s; ω = 5.83/t",
+            "Material medium duration. The number is one spring: it rolls the units, and the tens column turns only for the last tenth of the carry (odometer).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "roll spring",
+            t.roll.0,
+            "k = ω²",
+            "From ζ and time.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "carry",
+            t.carry,
+            "0.1",
+            "The tens column turns during the last 10% of the units' travel, so it moves with the carry, not before it.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "no teleport",
+            0.,
+            "digits crossfade and slide one row; 99+ fades its plus in",
+            "A digit leaves up or down by one row while the next arrives; clipped to the capsule.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "contrast",
+            g.text_contrast,
+            "fill: status danger; text: its foreground, else the higher of background/foreground",
+            "WCAG 1.4.3 text contrast 4.5:1, solid roles (Avoid #7). Disabled uses muted roles.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -197,7 +332,11 @@ impl BadgeModel {
     }
 
     fn targets(&self) -> (f32, f32, f32) {
-        (self.count.min(MAX) as f32, digits(self.count), f32::from(u8::from(self.count > MAX)))
+        (
+            self.count.min(MAX) as f32,
+            digits(self.count),
+            f32::from(u8::from(self.count > MAX)),
+        )
     }
 }
 
@@ -214,7 +353,8 @@ impl Motion for BadgeModel {
 
     fn advance_to(&mut self, t: f64) {
         let ((number_to, columns_to, plus_to), (k, c)) = (self.targets(), self.tuning.roll);
-        let (mut time, mut number, mut columns, mut plus) = (self.time, self.number, self.columns, self.plus);
+        let (mut time, mut number, mut columns, mut plus) =
+            (self.time, self.number, self.columns, self.plus);
         steps(&mut time, t, |dt| {
             spring_step(&mut number, number_to, k, c, dt);
             spring_step(&mut columns, columns_to, k, c, dt);
@@ -280,7 +420,10 @@ pub struct Layout {
 pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
     let s = frame.scale;
     let m = frame.metrics;
-    let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
+    let (ox, oy) = (
+        dev(f32::from(frame.origin.x) * s),
+        dev(f32::from(frame.origin.y) * s),
+    );
     let (h, cw, pad) = (even(m.height * s), dev(m.digit * s), dev(m.pad * s));
     let cols = model.columns.x.max(1.) + model.plus.x.clamp(0., 1.);
     let w = even(m.cells * cw + 2. * pad);
@@ -296,14 +439,26 @@ pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
     for k in 0..2u32 {
         let r = n / 10f32.powi(k as i32);
         let (d, f) = (r.floor() as u32, r.fract());
-        let roll = if k == 0 { f } else { ((f - (1. - tens_carry)) / tens_carry).clamp(0., 1.) };
+        let roll = if k == 0 {
+            f
+        } else {
+            ((f - (1. - tens_carry)) / tens_carry).clamp(0., 1.)
+        };
         // The tens column is blank while its digit is 0 (no leading zero).
-        let rows = [(d % 10, -roll, 1. - roll, k == 1 && d == 0), ((d + 1) % 10, 1. - roll, roll, false)];
+        let rows = [
+            (d % 10, -roll, 1. - roll, k == 1 && d == 0),
+            ((d + 1) % 10, 1. - roll, roll, false),
+        ];
         let x = dev(digits_right - (k + 1) as f32 * cw);
         for (digit, offset, alpha, blank) in rows {
             if !blank && alpha > 0. {
                 let ch = char::from_digit(digit, 10).unwrap_or('0');
-                glyphs.push(Glyph { ch, x, y: oy + offset * h, alpha });
+                glyphs.push(Glyph {
+                    ch,
+                    x,
+                    y: oy + offset * h,
+                    alpha,
+                });
             }
         }
     }
@@ -312,7 +467,13 @@ pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
         badge: Bounds::new(point(left, oy), size(w, h)),
         text: Bounds::new(point(centre - cols * cw / 2., oy), size(cols * cw, h)),
         glyphs,
-        plus: (Bounds::new(point(right - cw + (cw - side) / 2., oy + (h - side) / 2.), size(side, side)), plus),
+        plus: (
+            Bounds::new(
+                point(right - cw + (cw - side) / 2., oy + (h - side) / 2.),
+                size(side, side),
+            ),
+            plus,
+        ),
     }
 }
 
@@ -320,8 +481,16 @@ pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
 pub fn badge_parts(model: &BadgeModel, frame: &Frame) -> Vec<Part> {
     let l = layout(model, frame);
     vec![
-        Part { name: "badge", bounds: l.badge, opacity: 1. },
-        Part { name: "text", bounds: l.text, opacity: 1. },
+        Part {
+            name: "badge",
+            bounds: l.badge,
+            opacity: 1.,
+        },
+        Part {
+            name: "text",
+            bounds: l.text,
+            opacity: 1.,
+        },
     ]
 }
 
@@ -342,9 +511,16 @@ impl Paints {
         match disabled {
             false => Self {
                 fill: row.fill,
-                ink: if contrast(row.foreground, row.fill) >= min_text { row.foreground } else { crate::feedback::ink_on(cx, row.fill) },
+                ink: if contrast(row.foreground, row.fill) >= min_text {
+                    row.foreground
+                } else {
+                    crate::feedback::ink_on(cx, row.fill)
+                },
             },
-            true => Self { fill: c.muted, ink: c.muted_foreground },
+            true => Self {
+                fill: c.muted,
+                ink: c.muted_foreground,
+            },
         }
     }
 }
@@ -365,7 +541,14 @@ pub struct ElasticBadge {
 impl ElasticBadge {
     /// A badge over `state`, centred in a slot `slot` px wide.
     pub fn new(state: &Entity<Live<BadgeModel>>, slot: f32) -> Self {
-        Self { state: state.clone(), slot, label: "Unread".into(), metrics: None, tuning: None, on_parts: None }
+        Self {
+            state: state.clone(),
+            slot,
+            label: "Unread".into(),
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
 
     /// Sizes for this instance, over the theme's.
@@ -402,7 +585,11 @@ impl RenderOnce for ElasticBadge {
         state.update(cx, |s, _| s.model.tuning = tuning);
         let (slot, on_parts) = (self.slot, self.on_parts);
         let count = state.read(cx).model.count;
-        let text = if count > MAX { format!("{MAX}+") } else { count.to_string() };
+        let text = if count > MAX {
+            format!("{MAX}+")
+        } else {
+            count.to_string()
+        };
         div()
             .id(("elastic-badge", state.entity_id()))
             .role(Role::Status)
@@ -416,7 +603,12 @@ impl RenderOnce for ElasticBadge {
                         let s = window.scale_factor();
                         let (model, disabled) = frame_of(&state, cx);
                         let paints = Paints::of(cx, disabled, metrics.base.grid.text_contrast);
-                        let frame = Frame { origin: bounds.origin, slot, scale: s, metrics };
+                        let frame = Frame {
+                            origin: bounds.origin,
+                            slot,
+                            scale: s,
+                            metrics,
+                        };
                         let l = layout(&model, &frame);
                         fill_part(window, &l.badge, s, l.badge.size.height / 2., paints.fill);
                         let mask = ContentMask {

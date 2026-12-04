@@ -55,7 +55,11 @@ pub struct Gen<W: Widget> {
 /// Registers `widget`: the subject constructors call this.
 pub fn boxed<W: Widget>(widget: W, cx: &mut App) -> Box<dyn DynSubject> {
     let state = cx.new(|_| Live::new(|t| widget.start(t)));
-    Registered::boxed(Gen { widget, state, disabled: Cell::new(false) })
+    Registered::boxed(Gen {
+        widget,
+        state,
+        disabled: Cell::new(false),
+    })
 }
 
 impl<W: Widget> Subject for Gen<W> {
@@ -89,7 +93,9 @@ impl<W: Widget> Subject for Gen<W> {
     }
     fn journal(&self, start: bool, cx: &mut App) -> Vec<Timed<Self::Input>> {
         self.state
-            .update(cx, |s, _| std::mem::replace(&mut s.journal, start.then(Vec::new)))
+            .update(cx, |s, _| {
+                std::mem::replace(&mut s.journal, start.then(Vec::new))
+            })
             .unwrap_or_default()
     }
     fn time(m: &W::M) -> f64 {

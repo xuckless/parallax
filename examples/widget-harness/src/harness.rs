@@ -1601,41 +1601,45 @@ impl Harness {
                 },
             ))
         });
-        let tuning = self
-            .subject()
-            .tuning()
-            .into_iter()
-            .enumerate()
-            .map(|(row, (name, value, _))| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .w(px(120.))
-                            .text_size(px(12.))
-                            .text_color(ink.text)
-                            .child(name),
-                    )
-                    .child(
-                        div()
-                            .w(px(60.))
-                            .text_size(px(12.))
-                            .text_color(ink.text)
-                            .child(format!("{value}")),
-                    )
-                    .child(
-                        button(format!("tune-{row}-").into(), "−".into(), false).on_click(
-                            cx.listener(move |h, _: &ClickEvent, w, cx| h.tune(row, false, w, cx)),
-                        ),
-                    )
-                    .child(
-                        button(format!("tune-{row}+").into(), "+".into(), false).on_click(
-                            cx.listener(move |h, _: &ClickEvent, w, cx| h.tune(row, true, w, cx)),
-                        ),
-                    )
-            });
+        let tuning =
+            self.subject()
+                .tuning()
+                .into_iter()
+                .enumerate()
+                .map(|(row, (name, value, _))| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .w(px(120.))
+                                .text_size(px(12.))
+                                .text_color(ink.text)
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .w(px(60.))
+                                .text_size(px(12.))
+                                .text_color(ink.text)
+                                .child(format!("{value}")),
+                        )
+                        .child(
+                            button(format!("tune-{row}-").into(), "−".into(), false).on_click(
+                                cx.listener(move |h, _: &ClickEvent, w, cx| {
+                                    h.tune(row, false, w, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            button(format!("tune-{row}+").into(), "+".into(), false).on_click(
+                                cx.listener(move |h, _: &ClickEvent, w, cx| {
+                                    h.tune(row, true, w, cx)
+                                }),
+                            ),
+                        )
+                });
         let parts = self.parts.iter().filter(|p| p.opacity > 0.).map(|p| {
             let b = p.bounds;
             small(format!(
@@ -1750,12 +1754,10 @@ impl Harness {
             .flex_col()
             .gap(px(4.))
             .overflow_y_scroll()
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .text_color(ink.text)
-                    .child(format!("Widget: {} (elastic, neutral)", self.page_name(self.page))),
-            )
+            .child(div().text_size(px(14.)).text_color(ink.text).child(format!(
+                "Widget: {} (elastic, neutral)",
+                self.page_name(self.page)
+            )))
             .child(heading("Widget (G cycles)"))
             .child(
                 div()
@@ -1777,17 +1779,23 @@ impl Harness {
             .child(
                 // The subject's variants, if it has several looks.
                 div().flex().flex_wrap().gap(px(4.)).children(
-                    self.subject().variants().iter().enumerate().map(|(i, name)| {
-                        button(
-                            format!("variant-{i}").into(),
-                            (*name).into(),
-                            self.subject().variant() == i,
-                        )
-                        .on_click(cx.listener(move |h, _: &ClickEvent, _, cx| {
-                            h.subject().set_variant(i, cx);
-                            h.touched(cx);
-                        }))
-                    }),
+                    self.subject()
+                        .variants()
+                        .iter()
+                        .enumerate()
+                        .map(|(i, name)| {
+                            button(
+                                format!("variant-{i}").into(),
+                                (*name).into(),
+                                self.subject().variant() == i,
+                            )
+                            .on_click(cx.listener(
+                                move |h, _: &ClickEvent, _, cx| {
+                                    h.subject().set_variant(i, cx);
+                                    h.touched(cx);
+                                },
+                            ))
+                        }),
                 ),
             )
             .child(heading(&justify_title))
@@ -2077,22 +2085,18 @@ impl Harness {
                             cx.notify();
                         },
                     )))
-                    .children(
-                        self.subject()
-                            .scripts()
-                            .iter()
-                            .enumerate()
-                            .map(|(i, (name, label))| {
-                                let name: &'static str = name;
-                                button(
-                                    SCRIPT_IDS[i % SCRIPT_IDS.len()],
-                                    &format!("{label} ({})", i + 1),
-                                )
-                                .on_click(cx.listener(
-                                    move |h, _: &ClickEvent, w, cx| h.run_script(name, w, cx),
-                                ))
-                            }),
-                    )
+                    .children(self.subject().scripts().iter().enumerate().map(
+                        |(i, (name, label))| {
+                            let name: &'static str = name;
+                            button(
+                                SCRIPT_IDS[i % SCRIPT_IDS.len()],
+                                &format!("{label} ({})", i + 1),
+                            )
+                            .on_click(cx.listener(
+                                move |h, _: &ClickEvent, w, cx| h.run_script(name, w, cx),
+                            ))
+                        },
+                    ))
                     .child(
                         button("all", "Report all (E)")
                             .on_click(cx.listener(|h, _: &ClickEvent, w, cx| h.run_all(w, cx))),

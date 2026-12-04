@@ -15,8 +15,8 @@ use gpui::{
 
 use crate::ActiveTheme as _;
 use crate::feedback::{
-    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev, even,
-    even_const, fill_part, frame_of, keep_moving, mix, rect, rule, union,
+    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev,
+    even, even_const, fill_part, frame_of, keep_moving, mix, rect, rule, union,
 };
 
 /// The base numbers.
@@ -108,7 +108,11 @@ impl SkeletonTuning {
     /// The feel from `m`.
     pub fn derive(m: &SkeletonMetrics) -> Self {
         let medium = f64::from(m.base.grid.medium);
-        Self { period: m.base.period, melt: medium * EXIT_RATIO, back: medium }
+        Self {
+            period: m.base.period,
+            melt: medium * EXIT_RATIO,
+            back: medium,
+        }
     }
 
     /// The calmer feel.
@@ -136,20 +140,132 @@ pub struct ElasticSkeletonTokens {
 pub fn geometry(m: &SkeletonMetrics, t: &SkeletonTuning) -> Vec<Rule> {
     let g = &m.base.grid;
     vec![
-        rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("avatar", "avatar", m.avatar, "even(T) = 44", "The size of a list row's leading image: the touch-target square. A real circle (not a squircle, Avoid #16).", When::Always, Measure::Width("avatar")),
-        rule("avatar", "avatar radius", m.avatar / 2., "r = d / 2", "A circle.", When::Always, Measure::Radius("avatar")),
-        rule("line1", "line height", m.line_h, "h = font = 14", "The ink of a 14 px text line is about its em; the placeholder stands where the text will.", When::Always, Measure::Height("line1")),
-        rule("line1", "line pitch", m.pitch, "even(font · √2) = 20", "A real line box (1.3–1.5 band), so the text that replaces the lines does not move.", When::Always, Measure::Distance(("line1", Side::Top), ("line2", Side::Top))),
-        rule("line1", "gap to the avatar", m.gap, "(T − pitch) / 2 = 12", "The row inset used by the banner: one spacing rhythm.", When::Always, Measure::Distance(("avatar", Side::Right), ("line1", Side::Left))),
-        rule("line1", "lines centred on avatar", 0., "lines_cy − avatar_cy = 0", "One centre line for the row.", When::Always, Measure::Distance(("avatar", Side::CentreY), ("lines", Side::CentreY))),
-        rule("line2", "second line's length", m.base.short, "w2 = w1 / φ", "The last line of a paragraph is shorter; the golden ratio says how much.", When::Always, Measure::None),
-        rule("line1", "line radius", m.radius, "r = u", "Small and equal: text lines are not pills (Avoid #1).", When::Spec, Measure::None),
-        rule("motion", "pulse period", t.period, "1.5 s", "Slow enough to be calm (0.67 Hz, far from the 3 Hz photosensitivity band, WCAG 2.3.1), fast enough to read as alive; the wave is a cosine, so it has no edges.", When::Spec, Measure::None),
-        rule("motion", "no gradient", 0., "two solid roles, mixed in sRGB", "Owner's Avoid #19 (no gradient backgrounds): a sweep would need a gradient edge. The pulse mixes two solid roles over time instead, the same colour on every shape. Avoid #7: roles, not opacity.", When::Spec, Measure::None),
-        rule("motion", "melt", t.melt as f32, "0.8 · 0.3 s", "Exit 20% faster than the enter (Encouraged #1); the colour melts into the surface, nothing is removed abruptly.", When::Spec, Measure::None),
-        rule("motion", "return", t.back as f32, "0.3 s", "Material medium duration, ease-out.", When::Spec, Measure::None),
-        rule("colour", "contrast", 1., "pulse: muted ↔ the first of secondary, border, input that differs", "Placeholders are decorative (WCAG 1.4.11 exempts them), kept legible against the surface by two solid roles.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            g.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "avatar",
+            "avatar",
+            m.avatar,
+            "even(T) = 44",
+            "The size of a list row's leading image: the touch-target square. A real circle (not a squircle, Avoid #16).",
+            When::Always,
+            Measure::Width("avatar"),
+        ),
+        rule(
+            "avatar",
+            "avatar radius",
+            m.avatar / 2.,
+            "r = d / 2",
+            "A circle.",
+            When::Always,
+            Measure::Radius("avatar"),
+        ),
+        rule(
+            "line1",
+            "line height",
+            m.line_h,
+            "h = font = 14",
+            "The ink of a 14 px text line is about its em; the placeholder stands where the text will.",
+            When::Always,
+            Measure::Height("line1"),
+        ),
+        rule(
+            "line1",
+            "line pitch",
+            m.pitch,
+            "even(font · √2) = 20",
+            "A real line box (1.3–1.5 band), so the text that replaces the lines does not move.",
+            When::Always,
+            Measure::Distance(("line1", Side::Top), ("line2", Side::Top)),
+        ),
+        rule(
+            "line1",
+            "gap to the avatar",
+            m.gap,
+            "(T − pitch) / 2 = 12",
+            "The row inset used by the banner: one spacing rhythm.",
+            When::Always,
+            Measure::Distance(("avatar", Side::Right), ("line1", Side::Left)),
+        ),
+        rule(
+            "line1",
+            "lines centred on avatar",
+            0.,
+            "lines_cy − avatar_cy = 0",
+            "One centre line for the row.",
+            When::Always,
+            Measure::Distance(("avatar", Side::CentreY), ("lines", Side::CentreY)),
+        ),
+        rule(
+            "line2",
+            "second line's length",
+            m.base.short,
+            "w2 = w1 / φ",
+            "The last line of a paragraph is shorter; the golden ratio says how much.",
+            When::Always,
+            Measure::None,
+        ),
+        rule(
+            "line1",
+            "line radius",
+            m.radius,
+            "r = u",
+            "Small and equal: text lines are not pills (Avoid #1).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "pulse period",
+            t.period,
+            "1.5 s",
+            "Slow enough to be calm (0.67 Hz, far from the 3 Hz photosensitivity band, WCAG 2.3.1), fast enough to read as alive; the wave is a cosine, so it has no edges.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "no gradient",
+            0.,
+            "two solid roles, mixed in sRGB",
+            "Owner's Avoid #19 (no gradient backgrounds): a sweep would need a gradient edge. The pulse mixes two solid roles over time instead, the same colour on every shape. Avoid #7: roles, not opacity.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "melt",
+            t.melt as f32,
+            "0.8 · 0.3 s",
+            "Exit 20% faster than the enter (Encouraged #1); the colour melts into the surface, nothing is removed abruptly.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "return",
+            t.back as f32,
+            "0.3 s",
+            "Material medium duration, ease-out.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "contrast",
+            1.,
+            "pulse: muted ↔ the first of secondary, border, input that differs",
+            "Placeholders are decorative (WCAG 1.4.11 exempts them), kept legible against the surface by two solid roles.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -189,7 +305,12 @@ impl SkeletonModel {
 
     /// At rest loaded or loading.
     pub fn at(loaded: bool, t: f64) -> Self {
-        Self { tuning: SkeletonTuning::calm(), time: t, presence: Eased::rest(f32::from(u8::from(!loaded))), loaded }
+        Self {
+            tuning: SkeletonTuning::calm(),
+            time: t,
+            presence: Eased::rest(f32::from(u8::from(!loaded))),
+            loaded,
+        }
     }
 
     /// How much of the placeholder is shown at `t`.
@@ -224,7 +345,11 @@ impl Motion for SkeletonModel {
         match timed.input {
             SkeletonInput::Loaded(loaded) if loaded != self.loaded => {
                 self.loaded = loaded;
-                let (to, dur) = if loaded { (0., self.tuning.melt) } else { (1., self.tuning.back) };
+                let (to, dur) = if loaded {
+                    (0., self.tuning.melt)
+                } else {
+                    (1., self.tuning.back)
+                };
                 self.presence.retarget(self.time, to, dur);
             }
             SkeletonInput::Loaded(_) => {}
@@ -253,7 +378,10 @@ pub struct Frame {
 pub fn skeleton_parts(_model: &SkeletonModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
-    let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
+    let (ox, oy) = (
+        dev(f32::from(frame.origin.x) * s),
+        dev(f32::from(frame.origin.y) * s),
+    );
     let d = even(m.avatar * s);
     let (gap, lh, pitch) = (dev(m.gap * s), dev(m.line_h * s), even(m.pitch * s));
     let block = pitch + lh;
@@ -262,11 +390,27 @@ pub fn skeleton_parts(_model: &SkeletonModel, frame: &Frame) -> Vec<Part> {
     let w1 = dev(frame.width * s) - d - gap;
     let w2 = dev(w1 * m.base.short);
     let parts = vec![
-        Part { name: "avatar", bounds: rect(ox, oy, d, d), opacity: 1. },
-        Part { name: "line1", bounds: rect(left, top, w1, lh), opacity: 1. },
-        Part { name: "line2", bounds: rect(left, top + pitch, w2, lh), opacity: 1. },
+        Part {
+            name: "avatar",
+            bounds: rect(ox, oy, d, d),
+            opacity: 1.,
+        },
+        Part {
+            name: "line1",
+            bounds: rect(left, top, w1, lh),
+            opacity: 1.,
+        },
+        Part {
+            name: "line2",
+            bounds: rect(left, top + pitch, w2, lh),
+            opacity: 1.,
+        },
     ];
-    let lines = union(&parts, &["line1", "line2"]).map(|b| Part { name: "lines", bounds: b, opacity: 0. });
+    let lines = union(&parts, &["line1", "line2"]).map(|b| Part {
+        name: "lines",
+        bounds: b,
+        opacity: 0.,
+    });
     // "lines" is measured, not drawn (opacity 0 hides it from the painter but not from rules via `union`).
     let mut parts = parts;
     parts.extend(lines.map(|mut p| {
@@ -295,7 +439,11 @@ impl Paints {
             .into_iter()
             .find(|h| contrast(*h, c.muted) >= 1.05)
             .unwrap_or(c.border);
-        Self { low: c.muted, high, surface: c.surface }
+        Self {
+            low: c.muted,
+            high,
+            surface: c.surface,
+        }
     }
 
     /// The colour at pulse place `p` with `shown` of the placeholder present.
@@ -319,7 +467,13 @@ pub struct ElasticSkeleton {
 impl ElasticSkeleton {
     /// A skeleton row `width` px wide over `state`.
     pub fn new(state: &Entity<Live<SkeletonModel>>, width: f32) -> Self {
-        Self { state: state.clone(), width, metrics: None, tuning: None, on_parts: None }
+        Self {
+            state: state.clone(),
+            width,
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
 
     /// Sizes for this instance, over the theme's.
@@ -368,7 +522,12 @@ impl RenderOnce for ElasticSkeleton {
                         } else {
                             paints.at(model.pulse(model.time), model.shown(model.time))
                         };
-                        let frame = Frame { origin: bounds.origin, width, scale: s, metrics };
+                        let frame = Frame {
+                            origin: bounds.origin,
+                            width,
+                            scale: s,
+                            metrics,
+                        };
                         let parts = skeleton_parts(&model, &frame);
                         for part in &parts {
                             let r = match part.name {

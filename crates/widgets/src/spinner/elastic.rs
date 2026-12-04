@@ -10,7 +10,8 @@
 
 use gpui::{
     App, Bounds, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Point, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point, px,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
+    px,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
@@ -143,25 +144,177 @@ pub fn geometry(m: &SpinnerMetrics, t: &SpinnerTuning) -> Vec<Rule> {
     let b = &m.base;
     let g = &b.grid;
     vec![
-        rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("base", "target", g.target, "T = 44", "Fitts; Apple HIG 44 pt. The spinner is not a target (WCAG 2.5.8 exempts a non-interactive indicator), so it is smaller.", When::Spec, Measure::None),
-        rule("ring", "square", m.size, "size = even(T / φ) = even(27.19)", "Golden ratio under the touch target, even so the centre is a whole pixel; the switch track's height: one control height.", When::Always, Measure::Width("ring")),
-        rule("ring", "square height", m.size, "height = width", "A square: the arc turns about its centre.", When::Always, Measure::Height("ring")),
-        rule("ring", "stroke", m.stroke, "stroke = u", "One grid unit: iOS's activity indicator is 2 pt; the tick keeps the same weight so the morph never thickens.", When::Spec, Measure::None),
-        rule("ring", "arc radius", m.radius(), "r = (size − stroke) / 2", "The stroke's outer edge meets the square: concentric with it.", When::Spec, Measure::None),
-        rule("glyph", "tick centred (across)", 0., "tick_cx − ring_cx = 0", "Optical centring: the tick's bounding box (not its corner) is centred in the square. Bounding box includes the caps.", When::RestAtMax, Measure::Distance(("ring", Side::CentreX), ("glyph", Side::CentreX))),
-        rule("glyph", "tick centred (down)", 0., "tick_cy − ring_cy = 0", "As across.", When::RestAtMax, Measure::Distance(("ring", Side::CentreY), ("glyph", Side::CentreY))),
-        rule("glyph", "tick box", m.tick_scale, "tick width = size / 2", "Half the square: legs at 45°, short leg 1/φ² of the width, so the box is 1/φ high — the golden tick the icon set uses.", When::Spec, Measure::None),
-        rule("motion", "samples", b.samples as f32, "48 points", "One polyline is both the arc and the tick; point i travels from its place on the arc to its place on the tick (Morph icons on one skeleton).", When::Spec, Measure::None),
-        rule("motion", "turn", (b.path_ms / 1000.) as f32, "1.333 s path, 2.222 s rotation", "Flutter's _kIndeterminateCircularDuration: the arc's head, tail and turn, as ported already; the arc keeps turning during the morph (nothing stops).", When::Spec, Measure::None),
-        rule("motion", "morph ζ", b.morph_zeta, "ζ = 1", "Owner's Encouraged #13: no bounce on everyday UI.", When::Spec, Measure::None),
-        rule("motion", "morph time", g.medium, "t = 0.3 s; ω = 5.83/t", "Material medium duration 300 ms, as the switch's knob.", When::Spec, Measure::None),
-        rule("motion", "morph spring", t.morph.0, "k = ω²", "From ζ and time.", When::Spec, Measure::None),
-        rule("motion", "morph damping", t.morph.1, "c = 2ζω", "From ζ and time.", When::Spec, Measure::None),
-        rule("motion", "colour lag", b.lag_time, "2/ω = 0.1 s", "Overlap: the shape moves first, the colour (arc colour to done colour) follows a beat later; staggers 70–120 ms.", When::Spec, Measure::None),
-        rule("motion", "colour follow", t.tint.0, "k = (2/lag)²", "From the colour lag.", When::Spec, Measure::None),
-        rule("colour", "contrast", g.contrast, "arc: first of primary, foreground with ≥ 3:1 on the surface; tick: first of success, primary, foreground", "WCAG 1.4.11 non-text contrast 3:1. Solid roles only (Avoid #7); disabled uses the muted role.", When::Spec, Measure::None),
-        rule("motion", "morph, never teleport", 0., "done is a spring target; Done(false) retargets back", "A state change reshapes from what is on screen; reduced motion may jump.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            g.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "base",
+            "target",
+            g.target,
+            "T = 44",
+            "Fitts; Apple HIG 44 pt. The spinner is not a target (WCAG 2.5.8 exempts a non-interactive indicator), so it is smaller.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "ring",
+            "square",
+            m.size,
+            "size = even(T / φ) = even(27.19)",
+            "Golden ratio under the touch target, even so the centre is a whole pixel; the switch track's height: one control height.",
+            When::Always,
+            Measure::Width("ring"),
+        ),
+        rule(
+            "ring",
+            "square height",
+            m.size,
+            "height = width",
+            "A square: the arc turns about its centre.",
+            When::Always,
+            Measure::Height("ring"),
+        ),
+        rule(
+            "ring",
+            "stroke",
+            m.stroke,
+            "stroke = u",
+            "One grid unit: iOS's activity indicator is 2 pt; the tick keeps the same weight so the morph never thickens.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "ring",
+            "arc radius",
+            m.radius(),
+            "r = (size − stroke) / 2",
+            "The stroke's outer edge meets the square: concentric with it.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "glyph",
+            "tick centred (across)",
+            0.,
+            "tick_cx − ring_cx = 0",
+            "Optical centring: the tick's bounding box (not its corner) is centred in the square. Bounding box includes the caps.",
+            When::RestAtMax,
+            Measure::Distance(("ring", Side::CentreX), ("glyph", Side::CentreX)),
+        ),
+        rule(
+            "glyph",
+            "tick centred (down)",
+            0.,
+            "tick_cy − ring_cy = 0",
+            "As across.",
+            When::RestAtMax,
+            Measure::Distance(("ring", Side::CentreY), ("glyph", Side::CentreY)),
+        ),
+        rule(
+            "glyph",
+            "tick box",
+            m.tick_scale,
+            "tick width = size / 2",
+            "Half the square: legs at 45°, short leg 1/φ² of the width, so the box is 1/φ high — the golden tick the icon set uses.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "samples",
+            b.samples as f32,
+            "48 points",
+            "One polyline is both the arc and the tick; point i travels from its place on the arc to its place on the tick (Morph icons on one skeleton).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "turn",
+            (b.path_ms / 1000.) as f32,
+            "1.333 s path, 2.222 s rotation",
+            "Flutter's _kIndeterminateCircularDuration: the arc's head, tail and turn, as ported already; the arc keeps turning during the morph (nothing stops).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph ζ",
+            b.morph_zeta,
+            "ζ = 1",
+            "Owner's Encouraged #13: no bounce on everyday UI.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph time",
+            g.medium,
+            "t = 0.3 s; ω = 5.83/t",
+            "Material medium duration 300 ms, as the switch's knob.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph spring",
+            t.morph.0,
+            "k = ω²",
+            "From ζ and time.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph damping",
+            t.morph.1,
+            "c = 2ζω",
+            "From ζ and time.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "colour lag",
+            b.lag_time,
+            "2/ω = 0.1 s",
+            "Overlap: the shape moves first, the colour (arc colour to done colour) follows a beat later; staggers 70–120 ms.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "colour follow",
+            t.tint.0,
+            "k = (2/lag)²",
+            "From the colour lag.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "contrast",
+            g.contrast,
+            "arc: first of primary, foreground with ≥ 3:1 on the surface; tick: first of success, primary, foreground",
+            "WCAG 1.4.11 non-text contrast 3:1. Solid roles only (Avoid #7); disabled uses the muted role.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph, never teleport",
+            0.,
+            "done is a spring target; Done(false) retargets back",
+            "A state change reshapes from what is on screen; reduced motion may jump.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -269,7 +422,11 @@ impl Motion for SpinnerModel {
     }
 
     fn moving(&self) -> bool {
-        !(self.done && self.morph.x == 1. && self.morph.v == 0. && self.tint.x == 1. && self.tint.v == 0.)
+        !(self.done
+            && self.morph.x == 1.
+            && self.morph.v == 0.
+            && self.tint.x == 1.
+            && self.tint.v == 0.)
     }
 }
 
@@ -286,14 +443,25 @@ pub struct Frame {
 
 /// The polyline (device px) the spinner is now: every point between its place on the arc and on the tick. `centre`
 /// is the square's centre and `side` its side, device px.
-pub fn spinner_points(model: &SpinnerModel, m: &SpinnerMetrics, centre: Point<f32>, side: f32, s: f32) -> Vec<Point<f32>> {
+pub fn spinner_points(
+    model: &SpinnerModel,
+    m: &SpinnerMetrics,
+    centre: Point<f32>,
+    side: f32,
+    s: f32,
+) -> Vec<Point<f32>> {
     let n = m.base.samples as usize;
     let (start, sweep) = model.arc(&m.base);
     let r = side / 2. - dev(m.stroke * s) / 2.;
     // The tick's points by arc length, so point i keeps its order along it.
     let tick: Vec<Point<f32>> = TICK
         .iter()
-        .map(|&(x, y)| point(centre.x + (x - 0.5) * side * m.tick_scale * 2., centre.y + (y - 0.5) * side * m.tick_scale * 2.))
+        .map(|&(x, y)| {
+            point(
+                centre.x + (x - 0.5) * side * m.tick_scale * 2.,
+                centre.y + (y - 0.5) * side * m.tick_scale * 2.,
+            )
+        })
         .collect();
     let legs = [dist(tick[0], tick[1]), dist(tick[1], tick[2])];
     let total = legs[0] + legs[1];
@@ -326,7 +494,10 @@ fn lerp(a: Point<f32>, b: Point<f32>, t: f32) -> Point<f32> {
 pub fn spinner_parts(model: &SpinnerModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
-    let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
+    let (ox, oy) = (
+        dev(f32::from(frame.origin.x) * s),
+        dev(f32::from(frame.origin.y) * s),
+    );
     let side = even(m.size * s);
     let centre = point(ox + side / 2., oy + side / 2.);
     let pts = spinner_points(model, &m, centre, side, s);
@@ -336,8 +507,21 @@ pub fn spinner_parts(model: &SpinnerModel, frame: &Frame) -> Vec<Part> {
         (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
     }
     vec![
-        Part { name: "ring", bounds: rect(ox, oy, side, side), opacity: 1. },
-        Part { name: "glyph", bounds: rect(lo.x - w, lo.y - w, hi.x - lo.x + 2. * w, hi.y - lo.y + 2. * w), opacity: 1. },
+        Part {
+            name: "ring",
+            bounds: rect(ox, oy, side, side),
+            opacity: 1.,
+        },
+        Part {
+            name: "glyph",
+            bounds: rect(
+                lo.x - w,
+                lo.y - w,
+                hi.x - lo.x + 2. * w,
+                hi.y - lo.y + 2. * w,
+            ),
+            opacity: 1.,
+        },
     ]
 }
 
@@ -360,14 +544,25 @@ impl Paints {
                 arc: first_with_contrast(&[c.primary, c.foreground], c.surface, min_contrast),
                 tick: first_with_contrast(&[ok, c.primary, c.foreground], c.surface, min_contrast),
             },
-            true => Self { arc: c.muted_foreground, tick: c.muted_foreground },
+            true => Self {
+                arc: c.muted_foreground,
+                tick: c.muted_foreground,
+            },
         }
     }
 }
 
 /// Paints the spinner at `centre` (device px), `side` device px square: the stroke in the colour between the arc's
 /// and the tick's. Other widgets (a button's busy state) call this.
-pub fn paint_spinner(window: &mut Window, model: &SpinnerModel, m: &SpinnerMetrics, centre: Point<f32>, side: f32, s: f32, paints: &Paints) {
+pub fn paint_spinner(
+    window: &mut Window,
+    model: &SpinnerModel,
+    m: &SpinnerMetrics,
+    centre: Point<f32>,
+    side: f32,
+    s: f32,
+    paints: &Paints,
+) {
     let pts = spinner_points(model, m, centre, side, s);
     let colour = mix(paints.arc, paints.tick, model.colour());
     let w = dev(m.stroke * s);
@@ -397,7 +592,13 @@ pub struct ElasticSpinner {
 impl ElasticSpinner {
     /// A spinner over `state`, labelled "Loading".
     pub fn new(state: &gpui::Entity<Live<SpinnerModel>>) -> Self {
-        Self { state: state.clone(), label: "Loading".into(), metrics: None, tuning: None, on_parts: None }
+        Self {
+            state: state.clone(),
+            label: "Loading".into(),
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
 
     /// Sizes for this instance, over the theme's.
@@ -445,11 +646,26 @@ impl RenderOnce for ElasticSpinner {
                         let s = window.scale_factor();
                         let (model, disabled) = frame_of(&state, cx);
                         let paints = Paints::of(cx, disabled, metrics.base.grid.contrast);
-                        let frame = Frame { origin: bounds.origin, scale: s, metrics };
+                        let frame = Frame {
+                            origin: bounds.origin,
+                            scale: s,
+                            metrics,
+                        };
                         let parts = spinner_parts(&model, &frame);
                         let ring = parts[0].bounds;
-                        let centre = point(ring.origin.x + ring.size.width / 2., ring.origin.y + ring.size.height / 2.);
-                        paint_spinner(window, &model, &metrics, centre, ring.size.width, s, &paints);
+                        let centre = point(
+                            ring.origin.x + ring.size.width / 2.,
+                            ring.origin.y + ring.size.height / 2.,
+                        );
+                        paint_spinner(
+                            window,
+                            &model,
+                            &metrics,
+                            centre,
+                            ring.size.width,
+                            s,
+                            &paints,
+                        );
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);
                         }

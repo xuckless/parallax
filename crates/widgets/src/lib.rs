@@ -68,10 +68,10 @@ mod select_root;
 // Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
-pub mod feedback;
-pub mod icons;
 pub mod banner;
 pub mod bottom_app_bar;
+pub mod feedback;
+pub mod icons;
 pub mod level_bar;
 pub mod progress;
 mod reveal;
@@ -207,7 +207,6 @@ pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, Sli
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
 // The generic (neutral) switch, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Switch`.
-pub use switch::elastic::{ElasticSwitch, ElasticSwitchState};
 pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
 pub use split_button::{SplitButton, SplitButtonPart};
@@ -217,6 +216,7 @@ pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
 pub use styled::{RoleOverride, StyledExt};
 pub use swipe::SwipeSide;
 pub use switch::Switch;
+pub use switch::elastic::{ElasticSwitch, ElasticSwitchState};
 pub use tab_bar::{TabBar, TabBarItem, TabBarLayout, TabBarMotion, TabBarPart, TabStacks};
 pub use tabs::{Activation, TabItem, Tabs, TabsMotion, TabsPart};
 pub use theme::{ActiveTheme, Appearance, Theme};

@@ -7,7 +7,8 @@
 
 use gpui::{
     App, Bounds, Entity, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Point,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas,
+    div, px,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
@@ -21,8 +22,8 @@ use crate::progress::elastic::Paints as ProgressPaints;
 
 /// Most blocks drawn (names of their parts); a wider range is drawn continuous.
 pub const BLOCK_NAMES: [&str; 16] = [
-    "block0", "block1", "block2", "block3", "block4", "block5", "block6", "block7", "block8", "block9",
-    "block10", "block11", "block12", "block13", "block14", "block15",
+    "block0", "block1", "block2", "block3", "block4", "block5", "block6", "block7", "block8",
+    "block9", "block10", "block11", "block12", "block13", "block14", "block15",
 ];
 
 /// The base numbers.
@@ -38,7 +39,11 @@ pub struct LevelBase {
 
 impl LevelBase {
     /// Today's base numbers.
-    pub const DEFAULT: Self = Self { grid: Grid::DEFAULT, glide_zeta: 1., lag_time: 0.1 };
+    pub const DEFAULT: Self = Self {
+        grid: Grid::DEFAULT,
+        glide_zeta: 1.,
+        lag_time: 0.1,
+    };
 }
 
 impl Default for LevelBase {
@@ -94,7 +99,10 @@ impl LevelTuning {
     /// The feel from `m`.
     pub fn derive(m: &LevelMetrics) -> Self {
         let b = m.base;
-        Self { glide: spring_for(b.glide_zeta, b.grid.medium), tint: spring_for(1., b.lag_time * 5.83 / 2.) }
+        Self {
+            glide: spring_for(b.glide_zeta, b.grid.medium),
+            tint: spring_for(1., b.lag_time * 5.83 / 2.),
+        }
     }
 
     /// The calmer feel.
@@ -122,14 +130,54 @@ pub struct ElasticLevelBarTokens {
 pub fn geometry(m: &LevelMetrics, t: &LevelTuning, blocks: usize) -> Vec<Rule> {
     let g = &m.base.grid;
     let mut rows = vec![
-        rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("trough", "thickness", m.thickness, "even(2u · φ) = even(6.47)", "A meter reads heavier than a progress bar (4): the golden ratio over it, even so it centres on a whole pixel.", When::Always, Measure::Height("trough")),
+        rule(
+            "base",
+            "u (grid unit)",
+            g.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "trough",
+            "thickness",
+            m.thickness,
+            "even(2u · φ) = even(6.47)",
+            "A meter reads heavier than a progress bar (4): the golden ratio over it, even so it centres on a whole pixel.",
+            When::Always,
+            Measure::Height("trough"),
+        ),
     ];
     if blocks == 0 {
         rows.extend([
-            rule("trough", "trough radius", m.thickness / 2., "r = h / 2", "A real capsule (owner's Avoid #1 allows it); no border (Avoid #8).", When::Always, Measure::Radius("trough")),
-            rule("fill", "fill height", m.thickness, "fill_h = trough_h", "Flush, concentric with the trough.", When::Always, Measure::Height("fill")),
-            rule("fill", "fill at the start", 0., "fill_left − trough_left = 0", "Grows from the start edge.", When::Always, Measure::Distance(("trough", Side::Left), ("fill", Side::Left))),
+            rule(
+                "trough",
+                "trough radius",
+                m.thickness / 2.,
+                "r = h / 2",
+                "A real capsule (owner's Avoid #1 allows it); no border (Avoid #8).",
+                When::Always,
+                Measure::Radius("trough"),
+            ),
+            rule(
+                "fill",
+                "fill height",
+                m.thickness,
+                "fill_h = trough_h",
+                "Flush, concentric with the trough.",
+                When::Always,
+                Measure::Height("fill"),
+            ),
+            rule(
+                "fill",
+                "fill at the start",
+                0.,
+                "fill_left − trough_left = 0",
+                "Grows from the start edge.",
+                When::Always,
+                Measure::Distance(("trough", Side::Left), ("fill", Side::Left)),
+            ),
         ]);
     } else {
         rows.extend([
@@ -200,7 +248,10 @@ impl LevelModel {
             time: t,
             target: value,
             shown: SpringState { x: value, v: 0. },
-            tint: SpringState { x: level_index(value) as f32, v: 0. },
+            tint: SpringState {
+                x: level_index(value) as f32,
+                v: 0.,
+            },
         }
     }
 
@@ -241,7 +292,10 @@ impl Motion for LevelModel {
 
     fn moving(&self) -> bool {
         let level = level_index(self.target) as f32;
-        !(self.shown.v == 0. && self.shown.x == self.target && self.tint.v == 0. && self.tint.x == level)
+        !(self.shown.v == 0.
+            && self.shown.x == self.target
+            && self.tint.v == 0.
+            && self.tint.x == level)
     }
 }
 
@@ -264,18 +318,33 @@ pub struct Frame {
 pub fn level_parts(model: &LevelModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
-    let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
+    let (ox, oy) = (
+        dev(f32::from(frame.origin.x) * s),
+        dev(f32::from(frame.origin.y) * s),
+    );
     let (w, h) = (dev(frame.width * s), even(m.thickness * s));
-    let mut parts = vec![Part { name: "trough", bounds: rect(ox, oy, w, h), opacity: 1. }];
+    let mut parts = vec![Part {
+        name: "trough",
+        bounds: rect(ox, oy, w, h),
+        opacity: 1.,
+    }];
     let n = frame.blocks.min(BLOCK_NAMES.len());
     if n == 0 {
-        parts.push(Part { name: "fill", bounds: rect(ox, oy, dev(model.fraction() * w), h), opacity: 1. });
+        parts.push(Part {
+            name: "fill",
+            bounds: rect(ox, oy, dev(model.fraction() * w), h),
+            opacity: 1.,
+        });
     } else {
         let gap = dev(m.gap * s);
         let bw = ((w - (n as f32 - 1.) * gap) / n as f32).floor();
         let left = ox + ((w - (n as f32 * bw + (n as f32 - 1.) * gap)) / 2.).floor();
         for (i, name) in BLOCK_NAMES.iter().take(n).enumerate() {
-            parts.push(Part { name, bounds: rect(left + i as f32 * (bw + gap), oy, bw, h), opacity: 1. });
+            parts.push(Part {
+                name,
+                bounds: rect(left + i as f32 * (bw + gap), oy, bw, h),
+                opacity: 1.,
+            });
         }
     }
     parts
@@ -313,7 +382,15 @@ pub struct ElasticLevelBar {
 impl ElasticLevelBar {
     /// A continuous bar `width` px long over `state`.
     pub fn new(state: &Entity<Live<LevelModel>>, width: f32) -> Self {
-        Self { state: state.clone(), width, blocks: 0, label: "Level".into(), metrics: None, tuning: None, on_parts: None }
+        Self {
+            state: state.clone(),
+            width,
+            blocks: 0,
+            label: "Level".into(),
+            metrics: None,
+            tuning: None,
+            on_parts: None,
+        }
     }
 
     /// Draws `n` blocks (at most 16) instead of one fill.
@@ -376,23 +453,45 @@ impl RenderOnce for ElasticLevelBar {
                         let colour = if disabled {
                             paints.fill
                         } else {
-                            level_colour(cx, model.tint.x.clamp(0., (DEFAULT_OFFSETS.len() - 1) as f32), grid.contrast)
+                            level_colour(
+                                cx,
+                                model.tint.x.clamp(0., (DEFAULT_OFFSETS.len() - 1) as f32),
+                                grid.contrast,
+                            )
                         };
-                        let frame = Frame { origin: bounds.origin, width, blocks, scale: s, metrics };
+                        let frame = Frame {
+                            origin: bounds.origin,
+                            width,
+                            blocks,
+                            scale: s,
+                            metrics,
+                        };
                         let parts = level_parts(&model, &frame);
                         let trough = parts[0].bounds;
                         if blocks == 0 {
                             fill_part(window, &trough, s, trough.size.height / 2., paints.track);
                             let fill = parts[1].bounds;
                             if fill.size.width > 0. {
-                                fill_part(window, &fill, s, fill.size.width.min(fill.size.height) / 2., colour);
+                                fill_part(
+                                    window,
+                                    &fill,
+                                    s,
+                                    fill.size.width.min(fill.size.height) / 2.,
+                                    colour,
+                                );
                             }
                         } else {
                             let n = (parts.len() - 1) as f32;
                             for (i, part) in parts.iter().skip(1).enumerate() {
                                 let lit = (model.fraction() * n - i as f32).clamp(0., 1.);
                                 let r = dev(metrics.block_radius * s);
-                                fill_part(window, &part.bounds, s, r, mix(paints.track, colour, lit));
+                                fill_part(
+                                    window,
+                                    &part.bounds,
+                                    s,
+                                    r,
+                                    mix(paints.track, colour, lit),
+                                );
                             }
                         }
                         if let Some(hook) = &on_parts {
@@ -405,4 +504,3 @@ impl RenderOnce for ElasticLevelBar {
             )
     }
 }
-

@@ -77,7 +77,13 @@ pub fn paint(
     let at = |&(x, y): &(f32, f32)| point(origin.x + x * side, origin.y + y * side);
     for mark in marks {
         match mark {
-            Mark::Line(pts) => polyline(window, &pts.iter().map(at).collect::<Vec<_>>(), s, weight, color),
+            Mark::Line(pts) => polyline(
+                window,
+                &pts.iter().map(at).collect::<Vec<_>>(),
+                s,
+                weight,
+                color,
+            ),
             Mark::Closed(pts) => {
                 let mut v: Vec<_> = pts.iter().map(at).collect();
                 v.push(at(&pts[0]));

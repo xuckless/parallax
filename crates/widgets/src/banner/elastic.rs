@@ -8,15 +8,16 @@
 
 use gpui::{
     App, Bounds, ContentMask, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Point, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, accesskit::Live as AriaLive, canvas, div, point, px, size,
+    ParentElement as _, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, accesskit::Live as AriaLive, canvas, div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::feedback::{
-    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev, even,
-    even_const, fill_part, frame_of, ink_on, keep_moving, paint_line, rect, rule, shape, spring_for, steps,
+    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev,
+    even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_line, rect, rule, shape,
+    spring_for, steps,
 };
 use crate::icons::feedback::{CLOSE, DANGER, INFO, Mark, SUCCESS, WARNING, paint as paint_icon};
 use crate::theme_feedback::Status;
@@ -36,7 +37,12 @@ pub struct BannerBase {
 
 impl BannerBase {
     /// Today's base numbers.
-    pub const DEFAULT: Self = Self { grid: Grid::DEFAULT, font: 14., detail_lag: 0.06, press_scale: 0.97 };
+    pub const DEFAULT: Self = Self {
+        grid: Grid::DEFAULT,
+        font: 14.,
+        detail_lag: 0.06,
+        press_scale: 0.97,
+    };
 }
 
 impl Default for BannerBase {
@@ -115,7 +121,12 @@ impl BannerTuning {
     /// The feel from `m`.
     pub fn derive(m: &BannerMetrics) -> Self {
         let enter = f64::from(m.base.grid.medium);
-        Self { enter, exit: enter * EXIT_RATIO, detail_lag: m.base.detail_lag, press: spring_for(1., 0.2) }
+        Self {
+            enter,
+            exit: enter * EXIT_RATIO,
+            detail_lag: m.base.detail_lag,
+            press: spring_for(1., 0.2),
+        }
     }
 
     /// The calmer feel.
@@ -143,30 +154,222 @@ pub struct ElasticBannerTokens {
 pub fn geometry(m: &BannerMetrics, t: &BannerTuning) -> Vec<Rule> {
     let g = &m.base.grid;
     vec![
-        rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("banner", "height", m.height, "h = T = 44", "Fitts: the strip is as tall as the touch target its dismiss button needs; one text line fits with a 12 px inset.", When::RestAtMax, Measure::Height("banner")),
-        rule("banner", "radius", m.radius, "r = 4u = 8", "Material's small corner is 4, iOS grouped rows 10: 8 on the grid. Not a pill (Avoid #1); no border (Avoid #8).", When::Spec, Measure::None),
-        rule("icon", "icon side", m.row, "even(14 · √2) = 20", "One text row: the icon is as tall as the line it sits on.", When::RestAtMax, Measure::Width("icon")),
-        rule("icon", "icon inset", m.pad, "(T − row) / 2 = 12", "Centred on the strip's height; the same 12 px is the side padding.", When::RestAtMax, Measure::Distance(("banner", Side::Left), ("icon", Side::Left))),
-        rule("banner", "size constant across phases", m.height, "w, h identical once shown, whatever the status or message", "Owner's rule: a widget never changes size with its state. Status changes crossfade colour and icon inside the fixed slot (no move); only showing and hiding grow the strip, from what is on screen.", When::RestAtMax, Measure::Height("banner")),
-        rule("icon", "icon slot centre constant", 0., "icon_cy − banner_cy = 0 in every phase", "Both status icons are drawn in the one 20 px slot, centred on the strip's line (checked by the next row at rest).", When::Spec, Measure::None),
-        rule("icon", "icon centred", 0., "icon_cy − banner_cy = 0", "One centre line for the strip.", When::RestAtMax, Measure::Distance(("banner", Side::CentreY), ("icon", Side::CentreY))),
-        rule("text", "gap", m.pad, "gap = pad = 12", "One rhythm: the icon-to-text gap equals the side padding.", When::RestAtMax, Measure::Distance(("icon", Side::Right), ("text", Side::Left))),
-        rule("text", "text row", m.row, "even(font · √2) = 20", "A line box inside the 1.3–1.5 band, on an even pixel.", When::RestAtMax, Measure::Height("text")),
-        rule("text", "text centred", 0., "text_cy − banner_cy = 0", "One centre line.", When::RestAtMax, Measure::Distance(("banner", Side::CentreY), ("text", Side::CentreY))),
-        rule("dismiss", "dismiss target", g.target, "T = 44", "Fitts; HIG 44 pt, Material 48 dp, WCAG 2.5.8. A full-height square at the end.", When::RestAtMax, Measure::Width("dismiss")),
-        rule("dismiss", "dismiss at the end", 0., "banner_right − dismiss_right = 0", "Flush with the end edge: the target reaches the corner.", When::RestAtMax, Measure::Distance(("dismiss", Side::Right), ("banner", Side::Right))),
-        rule("glyph", "cross", m.glyph, "even(row / φ) = even(12.4)", "Golden ratio under the icon; even so it centres on a whole pixel.", When::RestAtMax, Measure::Width("glyph")),
-        rule("glyph", "cross centred", 0., "glyph_c − dismiss_c = 0", "Centred in its target, both ways.", When::RestAtMax, Measure::Distance(("dismiss", Side::CentreX), ("glyph", Side::CentreX))),
-        rule("glyph", "cross centred down", 0., "glyph_cy − dismiss_cy = 0", "As across.", When::RestAtMax, Measure::Distance(("dismiss", Side::CentreY), ("glyph", Side::CentreY))),
-        rule("glyph", "stroke", m.stroke, "u = 2", "The icon set's one stroke weight.", When::Spec, Measure::None),
-        rule("ring", "focus ring", m.ring_w, "width u, inset 2u; radius = r − inset", "Keyboard focus only (WCAG 2.4.7). Concentric with the strip's corner.", When::Spec, Measure::None),
-        rule("motion", "enter", t.enter as f32, "0.3 s, ease-out", "Owner's Encouraged #1; Material medium duration. The strip grows from zero height, pushing content, not covering it.", When::Spec, Measure::None),
-        rule("motion", "exit", t.exit as f32, "0.8 × enter = 0.24 s", "Exits about 20% faster (Encouraged #1); its details leave in half that time, first.", When::Spec, Measure::None),
-        rule("motion", "detail lag", t.detail_lag as f32, "60 ms", "Overlap: the body moves first, the icon and text settle a beat later (30–120 ms staggers).", When::Spec, Measure::None),
-        rule("motion", "press", m.base.press_scale, "scale 0.97", "Owner's Encouraged #4: the cross shrinks on press, a critically damped spring (200 ms).", When::Spec, Measure::None),
-        rule("motion", "interrupt", 0., "retargets from the value on screen", "A hide during the grow reverses from the current height: nothing jumps.", When::Spec, Measure::None),
-        rule("colour", "contrast", g.text_contrast, "fill: status row; ink: its foreground, else the higher of background/foreground", "WCAG 1.4.3 text 4.5:1; solid roles (Avoid #7). Disabled uses muted roles.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            g.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "banner",
+            "height",
+            m.height,
+            "h = T = 44",
+            "Fitts: the strip is as tall as the touch target its dismiss button needs; one text line fits with a 12 px inset.",
+            When::RestAtMax,
+            Measure::Height("banner"),
+        ),
+        rule(
+            "banner",
+            "radius",
+            m.radius,
+            "r = 4u = 8",
+            "Material's small corner is 4, iOS grouped rows 10: 8 on the grid. Not a pill (Avoid #1); no border (Avoid #8).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "icon",
+            "icon side",
+            m.row,
+            "even(14 · √2) = 20",
+            "One text row: the icon is as tall as the line it sits on.",
+            When::RestAtMax,
+            Measure::Width("icon"),
+        ),
+        rule(
+            "icon",
+            "icon inset",
+            m.pad,
+            "(T − row) / 2 = 12",
+            "Centred on the strip's height; the same 12 px is the side padding.",
+            When::RestAtMax,
+            Measure::Distance(("banner", Side::Left), ("icon", Side::Left)),
+        ),
+        rule(
+            "banner",
+            "size constant across phases",
+            m.height,
+            "w, h identical once shown, whatever the status or message",
+            "Owner's rule: a widget never changes size with its state. Status changes crossfade colour and icon inside the fixed slot (no move); only showing and hiding grow the strip, from what is on screen.",
+            When::RestAtMax,
+            Measure::Height("banner"),
+        ),
+        rule(
+            "icon",
+            "icon slot centre constant",
+            0.,
+            "icon_cy − banner_cy = 0 in every phase",
+            "Both status icons are drawn in the one 20 px slot, centred on the strip's line (checked by the next row at rest).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "icon",
+            "icon centred",
+            0.,
+            "icon_cy − banner_cy = 0",
+            "One centre line for the strip.",
+            When::RestAtMax,
+            Measure::Distance(("banner", Side::CentreY), ("icon", Side::CentreY)),
+        ),
+        rule(
+            "text",
+            "gap",
+            m.pad,
+            "gap = pad = 12",
+            "One rhythm: the icon-to-text gap equals the side padding.",
+            When::RestAtMax,
+            Measure::Distance(("icon", Side::Right), ("text", Side::Left)),
+        ),
+        rule(
+            "text",
+            "text row",
+            m.row,
+            "even(font · √2) = 20",
+            "A line box inside the 1.3–1.5 band, on an even pixel.",
+            When::RestAtMax,
+            Measure::Height("text"),
+        ),
+        rule(
+            "text",
+            "text centred",
+            0.,
+            "text_cy − banner_cy = 0",
+            "One centre line.",
+            When::RestAtMax,
+            Measure::Distance(("banner", Side::CentreY), ("text", Side::CentreY)),
+        ),
+        rule(
+            "dismiss",
+            "dismiss target",
+            g.target,
+            "T = 44",
+            "Fitts; HIG 44 pt, Material 48 dp, WCAG 2.5.8. A full-height square at the end.",
+            When::RestAtMax,
+            Measure::Width("dismiss"),
+        ),
+        rule(
+            "dismiss",
+            "dismiss at the end",
+            0.,
+            "banner_right − dismiss_right = 0",
+            "Flush with the end edge: the target reaches the corner.",
+            When::RestAtMax,
+            Measure::Distance(("dismiss", Side::Right), ("banner", Side::Right)),
+        ),
+        rule(
+            "glyph",
+            "cross",
+            m.glyph,
+            "even(row / φ) = even(12.4)",
+            "Golden ratio under the icon; even so it centres on a whole pixel.",
+            When::RestAtMax,
+            Measure::Width("glyph"),
+        ),
+        rule(
+            "glyph",
+            "cross centred",
+            0.,
+            "glyph_c − dismiss_c = 0",
+            "Centred in its target, both ways.",
+            When::RestAtMax,
+            Measure::Distance(("dismiss", Side::CentreX), ("glyph", Side::CentreX)),
+        ),
+        rule(
+            "glyph",
+            "cross centred down",
+            0.,
+            "glyph_cy − dismiss_cy = 0",
+            "As across.",
+            When::RestAtMax,
+            Measure::Distance(("dismiss", Side::CentreY), ("glyph", Side::CentreY)),
+        ),
+        rule(
+            "glyph",
+            "stroke",
+            m.stroke,
+            "u = 2",
+            "The icon set's one stroke weight.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "ring",
+            "focus ring",
+            m.ring_w,
+            "width u, inset 2u; radius = r − inset",
+            "Keyboard focus only (WCAG 2.4.7). Concentric with the strip's corner.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "enter",
+            t.enter as f32,
+            "0.3 s, ease-out",
+            "Owner's Encouraged #1; Material medium duration. The strip grows from zero height, pushing content, not covering it.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "exit",
+            t.exit as f32,
+            "0.8 × enter = 0.24 s",
+            "Exits about 20% faster (Encouraged #1); its details leave in half that time, first.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "detail lag",
+            t.detail_lag as f32,
+            "60 ms",
+            "Overlap: the body moves first, the icon and text settle a beat later (30–120 ms staggers).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "press",
+            m.base.press_scale,
+            "scale 0.97",
+            "Owner's Encouraged #4: the cross shrinks on press, a critically damped spring (200 ms).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "interrupt",
+            0.,
+            "retargets from the value on screen",
+            "A hide during the grow reverses from the current height: nothing jumps.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "contrast",
+            g.text_contrast,
+            "fill: status row; ink: its foreground, else the higher of background/foreground",
+            "WCAG 1.4.3 text 4.5:1; solid roles (Avoid #7). Disabled uses muted roles.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -280,9 +483,18 @@ impl Motion for BannerModel {
             BannerInput::Press(pressed) => self.pressed = pressed,
             BannerInput::Status(kind) if kind != self.kind => {
                 // From what is on screen: a change mid-swap starts again from the colour now shown.
-                self.was = if self.swap.at(t) < 0.5 { self.was } else { self.kind };
+                self.was = if self.swap.at(t) < 0.5 {
+                    self.was
+                } else {
+                    self.kind
+                };
                 self.kind = kind;
-                self.swap = Eased { from: 0., to: 1., t0: t, dur: tuning.enter };
+                self.swap = Eased {
+                    from: 0.,
+                    to: 1.,
+                    t0: t,
+                    dur: tuning.enter,
+                };
             }
             BannerInput::Status(_) => {}
         }
@@ -290,7 +502,11 @@ impl Motion for BannerModel {
 
     fn moving(&self) -> bool {
         let to = f32::from(u8::from(self.pressed));
-        !(self.body.done(self.time) && self.detail.done(self.time) && self.swap.done(self.time) && self.press.v == 0. && self.press.x == to)
+        !(self.body.done(self.time)
+            && self.detail.done(self.time)
+            && self.swap.done(self.time)
+            && self.press.v == 0.
+            && self.press.x == to)
     }
 }
 
@@ -317,7 +533,10 @@ pub fn banner_parts(model: &BannerModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
     let t = model.time;
-    let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
+    let (ox, oy) = (
+        dev(f32::from(frame.origin.x) * s),
+        dev(f32::from(frame.origin.y) * s),
+    );
     let (w, full) = (dev(frame.width * s), even(m.height * s));
     let h = dev(model.body.at(t) * full);
     let (row, pad, target) = (even(m.row * s), dev(m.pad * s), even(m.height * s));
@@ -326,14 +545,49 @@ pub fn banner_parts(model: &BannerModel, frame: &Frame) -> Vec<Part> {
     let glyph = even(m.glyph * s);
     let inset = dev(m.ring_inset * s);
     vec![
-        Part { name: "banner", bounds: rect(ox, oy, w, h), opacity: f32::from(u8::from(h > 0.)) },
-        Part { name: "icon", bounds: rect(ox + pad, cy - row / 2., row, row), opacity: detail },
-        Part { name: "text", bounds: rect(ox + pad + row + pad, cy - row / 2., dev(frame.text_width * s), row), opacity: detail },
-        Part { name: "dismiss", bounds: rect(ox + w - target, oy, target, target), opacity: f32::from(u8::from(h > 0.)) },
-        Part { name: "glyph", bounds: rect(ox + w - target / 2. - glyph / 2., cy - glyph / 2., glyph, glyph), opacity: detail },
+        Part {
+            name: "banner",
+            bounds: rect(ox, oy, w, h),
+            opacity: f32::from(u8::from(h > 0.)),
+        },
+        Part {
+            name: "icon",
+            bounds: rect(ox + pad, cy - row / 2., row, row),
+            opacity: detail,
+        },
+        Part {
+            name: "text",
+            bounds: rect(
+                ox + pad + row + pad,
+                cy - row / 2.,
+                dev(frame.text_width * s),
+                row,
+            ),
+            opacity: detail,
+        },
+        Part {
+            name: "dismiss",
+            bounds: rect(ox + w - target, oy, target, target),
+            opacity: f32::from(u8::from(h > 0.)),
+        },
+        Part {
+            name: "glyph",
+            bounds: rect(
+                ox + w - target / 2. - glyph / 2.,
+                cy - glyph / 2.,
+                glyph,
+                glyph,
+            ),
+            opacity: detail,
+        },
         Part {
             name: "ring",
-            bounds: rect(ox + w - target + inset, oy + inset, target - 2. * inset, target - 2. * inset),
+            bounds: rect(
+                ox + w - target + inset,
+                oy + inset,
+                target - 2. * inset,
+                target - 2. * inset,
+            ),
             opacity: if frame.ring && h > 0. { 1. } else { 0. },
         },
     ]
@@ -356,9 +610,16 @@ impl Paints {
         match disabled {
             false => Self {
                 fill: row.fill,
-                ink: if contrast(row.foreground, row.fill) >= min_text { row.foreground } else { ink_on(cx, row.fill) },
+                ink: if contrast(row.foreground, row.fill) >= min_text {
+                    row.foreground
+                } else {
+                    ink_on(cx, row.fill)
+                },
             },
-            true => Self { fill: c.muted, ink: c.muted_foreground },
+            true => Self {
+                fill: c.muted,
+                ink: c.muted_foreground,
+            },
         }
     }
 }
@@ -366,9 +627,15 @@ impl Paints {
 impl Paints {
     /// The colours of `model`'s status, crossfaded from the previous one at `t`.
     pub fn of_model(cx: &App, model: &BannerModel, disabled: bool, min_text: f32) -> Self {
-        let (a, b) = (Self::of(cx, model.was, disabled, min_text), Self::of(cx, model.kind, disabled, min_text));
+        let (a, b) = (
+            Self::of(cx, model.was, disabled, min_text),
+            Self::of(cx, model.kind, disabled, min_text),
+        );
         let k = model.swap.at(model.time);
-        Self { fill: crate::feedback::mix(a.fill, b.fill, k), ink: crate::feedback::mix(a.ink, b.ink, k) }
+        Self {
+            fill: crate::feedback::mix(a.fill, b.fill, k),
+            ink: crate::feedback::mix(a.ink, b.ink, k),
+        }
     }
 }
 
@@ -447,7 +714,10 @@ impl RenderOnce for ElasticBanner {
         });
         let (width, message, on_parts) = (self.width, self.message.clone(), self.on_parts);
         let id = state.entity_id();
-        let focus: FocusHandle = window.use_keyed_state(("elastic-banner-focus", id), cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        let focus: FocusHandle = window
+            .use_keyed_state(("elastic-banner-focus", id), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
         let disabled = state.read(cx).disabled;
         let height = px(now_model.body.at(now) * metrics.height);
         let (press_state, hide_state, key_state) = (state.clone(), state.clone(), state.clone());
@@ -467,7 +737,8 @@ impl RenderOnce for ElasticBanner {
                     move |bounds: Bounds<gpui::Pixels>, _, window, cx| {
                         let s = window.scale_factor();
                         let (model, disabled) = frame_of(&state, cx);
-                        let paints = Paints::of_model(cx, &model, disabled, metrics.base.grid.text_contrast);
+                        let paints =
+                            Paints::of_model(cx, &model, disabled, metrics.base.grid.text_contrast);
                         let line = shape(window, cx, &message, metrics.font, paints.ink);
                         let frame = Frame {
                             origin: bounds.origin,
@@ -478,7 +749,12 @@ impl RenderOnce for ElasticBanner {
                             metrics,
                         };
                         let parts = banner_parts(&model, &frame);
-                        let get = |name: &str| parts.iter().find(|p| p.name == name).map(|p| (p.bounds, p.opacity));
+                        let get = |name: &str| {
+                            parts
+                                .iter()
+                                .find(|p| p.name == name)
+                                .map(|p| (p.bounds, p.opacity))
+                        };
                         let Some((strip, _)) = get("banner").filter(|(_, o)| *o > 0.) else {
                             if let Some(hook) = &on_parts {
                                 hook(&parts, window, cx);
@@ -503,9 +779,25 @@ impl RenderOnce for ElasticBanner {
                                 // Both icons share the one slot and crossfade in it.
                                 let k = model.swap.at(model.time);
                                 if k < 1. {
-                                    paint_icon(window, icon_of(model.was), b.origin, b.size.width, weight, s, ink(a * (1. - k)));
+                                    paint_icon(
+                                        window,
+                                        icon_of(model.was),
+                                        b.origin,
+                                        b.size.width,
+                                        weight,
+                                        s,
+                                        ink(a * (1. - k)),
+                                    );
                                 }
-                                paint_icon(window, icon_of(model.kind), b.origin, b.size.width, weight, s, ink(a * k));
+                                paint_icon(
+                                    window,
+                                    icon_of(model.kind),
+                                    b.origin,
+                                    b.size.width,
+                                    weight,
+                                    s,
+                                    ink(a * k),
+                                );
                             }
                             if let Some((b, a)) = get("text").filter(|(_, o)| *o > 0.) {
                                 let line = shape(window, cx, &message, metrics.font, ink(a));
@@ -513,9 +805,13 @@ impl RenderOnce for ElasticBanner {
                             }
                             if let Some((b, a)) = get("glyph").filter(|(_, o)| *o > 0.) {
                                 // The cross shrinks about its centre while pressed.
-                                let k = 1. - (1. - metrics.base.press_scale) * model.press.x.clamp(0., 1.);
+                                let k = 1.
+                                    - (1. - metrics.base.press_scale) * model.press.x.clamp(0., 1.);
                                 let side = b.size.width * k;
-                                let at = point(b.origin.x + (b.size.width - side) / 2., b.origin.y + (b.size.height - side) / 2.);
+                                let at = point(
+                                    b.origin.x + (b.size.width - side) / 2.,
+                                    b.origin.y + (b.size.height - side) / 2.,
+                                );
                                 paint_icon(window, CLOSE, at, side, weight, s, ink(a));
                             }
                             if let Some((b, _)) = get("ring").filter(|(_, o)| *o > 0.) {
