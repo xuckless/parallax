@@ -1,5 +1,5 @@
-//! gpui-kit's spinner and progress circle tests (named after the source test), Flutter's indicator maths as rows,
-//! and the styling contract's rows.
+//! gpui-kit's spinner and progress circle tests (named after the source test), Flutter's indicator maths and
+//! androidx's loading indicator timing as rows, and the styling contract's rows.
 
 use std::{f32::consts::TAU, rc::Rc, time::Duration};
 
@@ -110,6 +110,14 @@ fn a_spinner_is_a_progress_indicator(cx: &mut TestAppContext) {
     let rows = [
         ("endless circular", SpinnerLook::Circular, None, None, true),
         ("endless spokes", SpinnerLook::Spokes, None, None, true),
+        ("endless morph", SpinnerLook::Morph, None, None, true),
+        (
+            "a morph value",
+            SpinnerLook::Morph,
+            Some(0.25),
+            Some(25.),
+            false,
+        ),
         (
             "a value",
             SpinnerLook::Circular,
@@ -145,10 +153,18 @@ fn a_spinner_is_a_progress_indicator(cx: &mut TestAppContext) {
 /// at each present without asking for a frame, so its view is not rendered again (patch 0132).
 #[gpui::test]
 fn reduced_motion_spinner_is_static_and_requests_no_frame(cx: &mut TestAppContext) {
-    for look in [SpinnerLook::Circular, SpinnerLook::Spokes] {
+    for (look, contained) in [
+        (SpinnerLook::Circular, false),
+        (SpinnerLook::Spokes, false),
+        (SpinnerLook::Morph, false),
+        (SpinnerLook::Morph, true),
+    ] {
         for (reduce, paints) in [(false, true), (true, false)] {
             let cx = harness(cx, move || {
-                Spinner::new("spin").look(look).into_any_element()
+                Spinner::new("spin")
+                    .look(look)
+                    .contained(contained)
+                    .into_any_element()
             });
             cx.update(|_, cx| cx.set_reduce_motion(reduce));
             endless_frame(cx);
@@ -242,5 +258,144 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         });
         let part = cx.debug_bounds("spinner-indicator").expect("its indicator");
         assert_eq!(part.size.width, indicator, "{name}");
+    }
+}
+
+/// LoadingIndicator's indeterminate timing: (name, ms into the loop, morph, progress, rotation in degrees). A morph
+/// starts every 650 ms with its spring at 0 and a quarter turn more; the global turn takes 4666 ms.
+#[test]
+fn indeterminate_frames_follow_loading_indicator() {
+    let global = |ms: f32| ms / 4666. * 360.;
+    let rows = [
+        ("the first shape, a quarter turn in", 0, 0, 0., 90.),
+        (
+            "the spring has ended: the next shape",
+            400,
+            0,
+            1.,
+            90. + 90. + global(400.),
+        ),
+        ("the second morph starts", 650, 1, 0., 180. + global(650.)),
+        ("the last morph", 6 * 650, 6, 0., 7. * 90. + global(3900.)),
+        (
+            "the sequence starts over, three quarters on",
+            7 * 650,
+            0,
+            0.,
+            8. * 90. + global(4550.),
+        ),
+    ];
+    for (name, ms, morph, progress, rotation) in rows {
+        let frame = indeterminate_frame(Duration::from_millis(ms), 7);
+        assert_eq!(frame.morph, morph, "{name}: morph");
+        assert!(
+            (frame.progress - progress).abs() < 1e-4,
+            "{name}: progress {}",
+            frame.progress
+        );
+        assert!(
+            ((frame.rotation - rotation) % 360.).abs() < 1e-2,
+            "{name}: rotation {} vs {rotation}",
+            frame.rotation
+        );
+    }
+    // The spring (0.6 damping, 200 stiffness) overshoots, and Compose ends it once within its 0.1 visibility threshold
+    // of 1: about 298 ms in.
+    let spring = |ms| indeterminate_frame(Duration::from_millis(ms), 7).progress;
+    assert!((0.1..1.).contains(&spring(50)), "rising: {}", spring(50));
+    assert!(spring(250) > 1., "overshooting: {}", spring(250));
+    assert!(
+        (spring(297) - 1.).abs() < 0.1,
+        "within the threshold: {}",
+        spring(297)
+    );
+    assert_eq!(spring(299), 1., "ended");
+    // The loop's end is its start.
+    assert_eq!(
+        indeterminate_frame(INDETERMINATE_PERIOD, 7),
+        indeterminate_frame(Duration::ZERO, 7),
+        "the period"
+    );
+}
+
+/// LoadingIndicator's determinate frames: (name, progress, morph progress, rotation). Its one morph follows the value
+/// and the shape turns counterclockwise half a turn.
+#[test]
+fn determinate_frames_follow_loading_indicator() {
+    let rows = [
+        ("none", 0., 0., 0.),
+        ("a quarter", 0.25, 0.25, -45.),
+        ("done: the last shape, not the first", 1., 1., -180.),
+    ];
+    for (name, value, progress, rotation) in rows {
+        let frame = determinate_frame(value, 1);
+        assert_eq!(
+            frame,
+            MorphFrame {
+                morph: 0,
+                progress,
+                rotation
+            },
+            "{name}"
+        );
+    }
+}
+
+/// `processPath`: every frame's shape, placed in a 48 px box, is centred and stays inside it as it turns, at the
+/// indicator's 38/48 at most.
+#[test]
+fn placed_shapes_fit_their_box() {
+    let side = 48.;
+    let centre = gpui::point(24., 24.);
+    let sequences = [
+        ("indeterminate", MorphSequence::indeterminate()),
+        ("determinate", MorphSequence::determinate()),
+    ];
+    for (name, sequence) in &sequences {
+        assert!(
+            (0.5..=38. / 48.).contains(&sequence.scale_factor),
+            "{name}: scale {}",
+            sequence.scale_factor
+        );
+        for (index, morph) in sequence.morphs.iter().enumerate() {
+            for (progress, rotation) in [(0., 0.), (0.5, 45.), (1., 300.)] {
+                let placed = place(
+                    &morph.as_cubics(progress),
+                    side,
+                    sequence.scale_factor,
+                    rotation,
+                    centre,
+                );
+                let reach = placed
+                    .iter()
+                    .flat_map(|c| [c.anchor0(), c.anchor1()])
+                    .map(|p| ((p.x - 24.).powi(2) + (p.y - 24.).powi(2)).sqrt())
+                    .fold(0f32, f32::max);
+                assert!(
+                    (10. ..=24.).contains(&reach),
+                    "{name} morph {index} at {progress}: reaches {reach}"
+                );
+            }
+        }
+    }
+}
+
+/// The contained variant draws the round container filling the spinner, behind the indicator; the plain one none.
+#[gpui::test]
+fn a_contained_spinner_draws_its_container(cx: &mut TestAppContext) {
+    for contained in [false, true] {
+        let cx = harness(cx, move || {
+            Spinner::new("contained")
+                .look(SpinnerLook::Morph)
+                .contained(contained)
+                .size(px(48.))
+                .into_any_element()
+        });
+        let container = cx.debug_bounds("spinner-container");
+        assert_eq!(
+            container.map(|b| b.size.width),
+            contained.then_some(px(48.)),
+            "contained {contained}"
+        );
     }
 }

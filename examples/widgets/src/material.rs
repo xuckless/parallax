@@ -29,7 +29,7 @@ struct Page {
 }
 
 /// The pages, in the reference app's order. To add one: a row, and its page in Catalogue.kt and gallery.json.
-const PAGES: [Page; 15] = [
+const PAGES: [Page; 16] = [
     Page {
         name: "actions",
         draw: actions,
@@ -103,6 +103,11 @@ const PAGES: [Page; 15] = [
     Page {
         name: "search",
         draw: search,
+        open: None,
+    },
+    Page {
+        name: "loading",
+        draw: loading,
         open: None,
     },
 ];
@@ -646,6 +651,23 @@ fn carousel(c: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
                         .h(px(205.))
                         .child(format!("Item {i}"))
                 })),
+        )
+        .into_any_element()
+}
+
+/// Material 3 Expressive's loading indicator, bare and contained, endless: the spinner's morph look at the
+/// container's 48 px.
+fn loading(_: &Material, _: &mut Window, _: &mut Context<Demo>) -> AnyElement {
+    wrap()
+        .children(
+            [("m3-loading", false), ("m3-loading-contained", true)].map(|(id, contained)| {
+                Spinner::new(id)
+                    .accessibility_id(id)
+                    .accessibility_label("Loading")
+                    .look(SpinnerLook::Morph)
+                    .contained(contained)
+                    .size(px(48.))
+            }),
         )
         .into_any_element()
 }
