@@ -7,6 +7,33 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- Fork patch 0169 (revision 8): glass cut from a drawn shape, with shadow and light. `BackdropMaterial` gains `shadow`,
+  `light_x`, `light_y` and `shape`; `BackdropShape::from_coverage` builds a signed distance field from a coverage mask
+  and `Window::paint_backdrop_shape` paints glass cut from it. The wgpu renderers draw all three; Metal and HLSL carry
+  the row and do not read it yet ([material.md](docs/material.md)).
+- parallax-widgets: the generic slider and switch are `ElasticSlider` and `ElasticSwitch` (the OS looks keep `Slider`
+  and `Switch`): the knob follows the finger, stretches with speed and springs home. Every size and feel is a field
+  with a derived default (`ElasticBase`/`ElasticMetrics`/`ElasticTuning`, `SwitchBase`/`SwitchMetrics`/`SwitchTuning`);
+  the theme carries them as `theme.parts.elastic_slider` and `theme.parts.elastic_switch`, and an instance's
+  `.metrics(..)` / `.tuning(..)` win ([hackable-widgets.md](docs/hackable-widgets.md)).
+- parallax-widgets: the generic button, `ElasticButton` (`widgets::button::elastic`), with `ButtonBase`, `ButtonMetrics`
+  and `ButtonTuning` fields and `theme.parts.elastic_button`; one size in every phase, a fixed icon slot and label box.
+- parallax-icons (`parallax::icons`): about 100 everyday icons (Lucide's drawings, as path data on a 24 grid) drawn by
+  GPUI: `icon("search")`, `IconStyle` (every number a field: instance over `theme.parts.icons` over default), `IconSet`
+  to override or add icons by path data or SVG, and morph pairs (`Icon::morph`). Lucide is ISC-licensed and credited in
+  `NOTICE` and `third_party/lucide`.
+- The dev widget harness (`cargo run -p widget-harness`): a subject registry (one file and one line per widget), the
+  slider, switch, button, icons, glass and review pages, scrubbable timelines and an alignment report
+  ([widget-harness.md](docs/widget-harness.md)).
+
+### Changed
+
+- `BackdropMaterial::glass()` has a 0 bezel: a flat sheet with a bright edge instead of a lens.
+- The docs site: every page ends with a small "last updated / raise an issue" stamp, and the guide has pages for web
+  islands, hackable widgets and icons.
+
 ## [0.6.2] - 2026-12-04
 
 ### Added

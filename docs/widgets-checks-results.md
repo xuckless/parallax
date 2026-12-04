@@ -53,16 +53,6 @@ Windows and iOS come from CI (open items below). The merged Firefox run did not 
 | tooltip | pass (1 skip) | pass (2 skip) | pass (2 skip) | pass (1 skip) | pass (2 skip) | pass (1 skip) |
 | virtual-list | pass (1 skip) | pass (2 skip) | pass (2 skip) | pass (1 skip) | pass (4 skip) | pass (1 skip) |
 
-## What fixed the x11 and Wayland failures (`wave-19-g8-linux`)
-
-| Rows | Cause | Fix |
-|---|---|---|
-| tab bar, time field, date-time picker, virtual-list tap | below the 700 px Weston output: pointer and touch missed them, and so did a screen reader's Click (GPUI's fallback clicks at the node's centre) | a 1200 px tall output |
-| select, spin button, slider values | AccessKit's AT-SPI adapter dropped non-text values | AccessKit patch 0022 (`valuetext`) |
-| editable combo box value | the checker read `valuetext` only; the field has the Text interface | a11y-atspi.py reads its text |
-| switch-row value (`row-bluetooth`) | a button's value is not read on AT-SPI | `Accessory::Switch`: the row is one switch with its state |
-| virtual list keyboard focus | every AccessKit adapter puts focus on the active descendant | the table's `focus` is that row |
-
 ## Flakiness
 
 x11 and Wayland, run locally in headless Weston (in a container) on `wave-19-g8-linux` 0819206 and earlier, five full runs
@@ -75,11 +65,7 @@ Fixed in 0.4.1: the runner reduces motion (animations off), and a toast, placed 
 
 Android CI (`essentials android`): `sheet/touch/detents: the close button closes` intermittently finds no node `sheet-details-close` to tap. It failed on a8549e33 (v0.6.0, run 47272891848) and 59c7e5c2 (0.6.1, run 47324167347) and passed on d7b8f26b (run 47298457287); every other row passed. Follow-up: wait for the node, as the other sheet rows do, or find why the sheet's accessibility tree comes late on the emulator.
 
-## Why the failures fail
-
-| Rows | Targets | Cause | Owner |
-|---|---|---|---|
-| editable combo box role, app bar keyboard row | Firefox | runs before fix2-shared's (role) and fix2-nav's (push focus) merge | merge |
+The Linux fixes and the causes of the failing rows: [widgets-checks-results-causes.md](widgets-checks-results-causes.md).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
