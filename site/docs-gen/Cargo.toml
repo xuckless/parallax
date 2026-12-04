@@ -1,0 +1,17 @@
+[package]
+name = "docs-gen"
+description = "Dev tool: turns guide/*.md into the static docs pages of the GitHub Pages site (docs/docs-site.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Pure-Rust regexes (fancy-regex): no oniguruma C build.
+syntect = { version = "5", default-features = false, features = ["default-syntaxes", "html", "parsing", "regex-fancy"] }

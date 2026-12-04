@@ -1,0 +1,16 @@
+# Parallax
+
+> One GPUI app on Android, iOS, the web, macOS, Windows and Linux. Rust.
+
+AI agents: read [SKILL.md](https://xuckless.github.io/parallax/skill.md) first.
+
+## Guide
+
+- [Introduction](https://xuckless.github.io/parallax/docs/README.md)
+- [Your first app](https://xuckless.github.io/parallax/docs/first-app.md)
+- [Buttons](https://xuckless.github.io/parallax/docs/buttons.md)
+- [Switches](https://xuckless.github.io/parallax/docs/switches.md)
+
+## Optional
+
+- [Every guide page in one file](https://xuckless.github.io/parallax/llms-full.txt)

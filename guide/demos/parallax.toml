@@ -1,0 +1,9 @@
+# The guide's demo bundle. Only its pkg/ is used: site/docs-gen pages load pkg/guide_demos.js (docs/docs-site.md).
+[app]
+name = "Parallax guide demos"
+id = "io.github.xuckless.parallax.guide_demos"
+icon = "../../assets/brand/parallax-app-icon.svg"
+
+[web]
+title = "Parallax guide demos"
+background = "#000000"
