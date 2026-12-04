@@ -114,18 +114,51 @@ fn a_pressed_item_grows_into_its_neighbours() {
     }
 }
 
-/// `EnlargeOnPressNode`: (name, state, input, next, growth target).
+/// `EnlargeOnPressNode`: (name, state, input, next, growth target, steps on frames).
 #[test]
 fn a_press_grows_and_a_release_waits_for_three_quarters() {
     use PressInput::{Down, Frame, Up};
     let rows = [
-        ("a press grows", Press::Idle, Down(1), Press::Held(1), 1.),
+        (
+            "a press grows",
+            Press::Idle,
+            Down(1),
+            Press::Held(1),
+            1.,
+            false,
+        ),
+        (
+            "idle ignores frames",
+            Press::Idle,
+            Frame(0.),
+            Press::Idle,
+            0.,
+            false,
+        ),
+        ("a stray release", Press::Idle, Up, Press::Idle, 0., false),
         (
             "a release keeps growing",
             Press::Held(1),
             Up,
             Press::Releasing(1),
             1.,
+            true,
+        ),
+        (
+            "held ignores frames",
+            Press::Held(2),
+            Frame(1.),
+            Press::Held(2),
+            1.,
+            false,
+        ),
+        (
+            "a second press while held moves",
+            Press::Held(2),
+            Down(0),
+            Press::Held(0),
+            1.,
+            false,
         ),
         (
             "until past three quarters",
@@ -133,6 +166,7 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.5),
             Press::Releasing(1),
             1.,
+            true,
         ),
         (
             "then settles",
@@ -140,6 +174,23 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.8),
             Press::Settling(1),
             0.,
+            true,
+        ),
+        (
+            "a second release while releasing",
+            Press::Releasing(1),
+            Up,
+            Press::Releasing(1),
+            1.,
+            true,
+        ),
+        (
+            "a press while releasing takes over",
+            Press::Releasing(1),
+            Down(2),
+            Press::Held(2),
+            1.,
+            false,
         ),
         (
             "settled at rest",
@@ -147,6 +198,7 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.),
             Press::Idle,
             0.,
+            false,
         ),
         (
             "still settling",
@@ -154,6 +206,15 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.3),
             Press::Settling(1),
             0.,
+            true,
+        ),
+        (
+            "a release while settling",
+            Press::Settling(1),
+            Up,
+            Press::Settling(1),
+            0.,
+            true,
         ),
         (
             "another press takes over",
@@ -161,20 +222,14 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Down(0),
             Press::Held(0),
             1.,
-        ),
-        ("a stray release", Press::Idle, Up, Press::Idle, 0.),
-        (
-            "held ignores frames",
-            Press::Held(2),
-            Frame(1.),
-            Press::Held(2),
-            1.,
+            false,
         ),
     ];
-    for (name, press, input, next, target) in rows {
+    for (name, press, input, next, target, frames) in rows {
         let got = press.step(input);
         assert_eq!(got, next, "{name}");
         assert_eq!(got.target(), target, "{name}");
+        assert_eq!(got.needs_frames(), frames, "{name}: frames");
     }
 }
 

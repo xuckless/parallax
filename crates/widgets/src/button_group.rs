@@ -160,15 +160,30 @@ enum PressInput {
 }
 
 impl Press {
-    /// `state × input → next`.
+    /// `state × input → next`. A press while another runs takes over; only a held press releases.
     fn step(self, input: PressInput) -> Press {
         match (self, input) {
-            (_, PressInput::Down(ix)) => Press::Held(ix),
+            (
+                Press::Idle | Press::Held(_) | Press::Releasing(_) | Press::Settling(_),
+                PressInput::Down(ix),
+            ) => Press::Held(ix),
             (Press::Held(ix), PressInput::Up) => Press::Releasing(ix),
             (Press::Idle | Press::Releasing(_) | Press::Settling(_), PressInput::Up) => self,
             (Press::Releasing(ix), PressInput::Frame(at)) if at > RELEASE_AT => Press::Settling(ix),
             (Press::Settling(_), PressInput::Frame(at)) if at <= 0. => Press::Idle,
-            (_, PressInput::Frame(_)) => self,
+            (
+                Press::Idle | Press::Held(_) | Press::Releasing(_) | Press::Settling(_),
+                PressInput::Frame(_),
+            ) => self,
+        }
+    }
+
+    /// Whether the press steps on frames, so the group asks for them even when the growth stands still: a release
+    /// waiting for [`RELEASE_AT`], a settle waiting for rest. Held or idle, nothing changes until an input.
+    fn needs_frames(self) -> bool {
+        match self {
+            Press::Releasing(_) | Press::Settling(_) => true,
+            Press::Idle | Press::Held(_) => false,
         }
     }
 
@@ -460,7 +475,8 @@ impl RenderOnce for ButtonGroup {
             state.feed(PressInput::Frame(at), &motion.press);
             let progress = state.growth.sample(window, cx);
             state.natural.resize(count, 0.);
-            if state.press != Press::Idle && !state.growth.is_animating() {
+            // A moving growth asks for its own frames.
+            if state.press.needs_frames() && !state.growth.is_animating() {
                 window.request_animation_frame();
             }
             state
