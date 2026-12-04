@@ -46,16 +46,32 @@ impl Render for Harness {
     }
 }
 
-fn open(cx: &mut TestAppContext, harness: Harness) -> &mut VisualTestContext {
+/// Opens `harness` in a window, returning the view so a row can change it afterwards.
+fn open(
+    cx: &mut TestAppContext,
+    harness: Harness,
+) -> (&mut VisualTestContext, gpui::Entity<Harness>) {
     cx.update(|cx| {
         init_with_theme(cx);
         cx.set_reduce_motion(true);
     });
-    let (_, cx) = cx.add_window_view(move |_, _| harness);
+    let view = cx.new(|_| harness);
+    let (_, cx) = cx.add_window_view({
+        let view = view.clone();
+        move |_, _| Wrap(view)
+    });
     cx.simulate_resize(gpui::size(px(600.), px(400.)));
     cx.simulate_a11y_activation();
     settle(cx);
-    cx
+    (cx, view)
+}
+
+struct Wrap(gpui::Entity<Harness>);
+
+impl Render for Wrap {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(self.0.clone())
+    }
 }
 
 fn harness(axis: Axis, expansion: Expansion, fab: bool) -> Harness {
@@ -70,7 +86,7 @@ fn harness(axis: Axis, expansion: Expansion, fab: bool) -> Harness {
 /// A named toolbar holding the buttons.
 #[gpui::test]
 fn the_tree_is_a_toolbar(cx: &mut TestAppContext) {
-    let cx = open(cx, harness(Axis::Horizontal, Expansion::Expanded, true));
+    let (cx, _) = open(cx, harness(Axis::Horizontal, Expansion::Expanded, true));
     let tree = Tree::last(cx);
     let toolbar = tree.node("t");
     assert_eq!(toolbar.role(), AxRole::Toolbar);
@@ -89,7 +105,7 @@ fn arrows_along_the_axis_move_focus(cx: &mut TestAppContext) {
         ("end", Axis::Horizontal, &["end"], "Underline"),
     ];
     for (name, axis, keys, focused) in rows {
-        let cx = open(cx, harness(axis, Expansion::Expanded, false));
+        let (cx, _) = open(cx, harness(axis, Expansion::Expanded, false));
         cx.update(|window, cx| window.focus_next(cx));
         settle(cx);
         for key in keys {
@@ -100,23 +116,25 @@ fn arrows_along_the_axis_move_focus(cx: &mut TestAppContext) {
     }
 }
 
-/// Compose's collapse: with a FAB the toolbar folds away and the FAB grows from 56 to 80; without one it stays.
-/// (name, axis, expansion, FAB, toolbar shows, FAB side)
+/// Compose's collapse: with a FAB the toolbar folds away and the FAB grows from 56 to 80; without one it stays;
+/// expanding again brings the toolbar back at its full size. Each row opens expanded, then takes its steps.
+/// (name, axis, steps, FAB, toolbar shows, FAB side)
 #[gpui::test]
 fn collapsing_folds_the_toolbar_into_the_fab(cx: &mut TestAppContext) {
-    let rows = [
-        (
-            "expanded",
-            Axis::Horizontal,
-            Expansion::Expanded,
-            true,
-            true,
-            Some(px(56.)),
-        ),
+    type Row = (
+        &'static str,
+        Axis,
+        &'static [Expansion],
+        bool,
+        bool,
+        Option<Pixels>,
+    );
+    let rows: [Row; 5] = [
+        ("expanded", Axis::Horizontal, &[], true, true, Some(px(56.))),
         (
             "collapsed",
             Axis::Horizontal,
-            Expansion::Collapsed,
+            &[Expansion::Collapsed],
             true,
             false,
             Some(px(80.)),
@@ -124,74 +142,55 @@ fn collapsing_folds_the_toolbar_into_the_fab(cx: &mut TestAppContext) {
         (
             "collapsed, vertical",
             Axis::Vertical,
-            Expansion::Collapsed,
+            &[Expansion::Collapsed],
             true,
             false,
             Some(px(80.)),
         ),
         (
+            "expanded again: the toolbar back at full size",
+            Axis::Horizontal,
+            &[Expansion::Collapsed, Expansion::Expanded],
+            true,
+            true,
+            Some(px(56.)),
+        ),
+        (
             "no FAB: nothing to collapse into",
             Axis::Horizontal,
-            Expansion::Collapsed,
+            &[Expansion::Collapsed],
             false,
             true,
             None,
         ),
     ];
-    for (name, axis, expansion, fab, shows, side) in rows {
-        let cx = open(cx, harness(axis, expansion, fab));
-        let content = cx
-            .debug_bounds("floating-toolbar-content")
-            .expect("content");
-        let extent = match axis {
-            Axis::Horizontal => content.size.width,
-            Axis::Vertical => content.size.height,
+    for (name, axis, steps, fab, shows, side) in rows {
+        let (cx, view) = open(cx, harness(axis, Expansion::Expanded, fab));
+        let extent = |cx: &mut VisualTestContext| {
+            cx.debug_bounds("floating-toolbar-content")
+                .expect("content")
+                .size
+                .along(axis)
         };
-        assert_eq!(extent > px(0.), shows, "{name}: toolbar {extent:?}");
+        let full = extent(cx);
+        for &expansion in steps {
+            view.update(cx, |h, cx| {
+                h.expansion = expansion;
+                cx.notify();
+            });
+            settle(cx);
+        }
+        let expected = match shows {
+            true => full,
+            false => px(0.),
+        };
+        assert_eq!(extent(cx), expected, "{name}: toolbar");
         assert_eq!(
             cx.debug_bounds("floating-toolbar-fab")
                 .map(|b| b.size.width),
             side,
             "{name}: FAB"
         );
-    }
-}
-
-/// Expanding again after a collapse brings the toolbar back at its full size.
-#[gpui::test]
-fn expanding_again_restores_the_toolbar(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        init_with_theme(cx);
-        cx.set_reduce_motion(true);
-    });
-    let view = cx.new(|_| harness(Axis::Horizontal, Expansion::Expanded, true));
-    let (_, cx) = cx.add_window_view({
-        let view = view.clone();
-        move |_, _| Wrap(view)
-    });
-    settle(cx);
-    let full = cx
-        .debug_bounds("floating-toolbar-content")
-        .expect("content");
-    for expansion in [Expansion::Collapsed, Expansion::Expanded] {
-        view.update(cx, |h, cx| {
-            h.expansion = expansion;
-            cx.notify();
-        });
-        settle(cx);
-    }
-    assert_eq!(
-        cx.debug_bounds("floating-toolbar-content")
-            .map(|b| b.size.width),
-        Some(full.size.width)
-    );
-}
-
-struct Wrap(gpui::Entity<Harness>);
-
-impl Render for Wrap {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.0.clone())
     }
 }
 
@@ -207,7 +206,7 @@ fn sheet_and_app_rows_take_effect(cx: &mut TestAppContext) {
             true => StyleSheet::default().part(FloatingToolbarPart::Fab, |s| s.size(px(70.))),
             false => StyleSheet::default(),
         };
-        let cx = open(
+        let (cx, _) = open(
             cx,
             Harness {
                 sheet,
