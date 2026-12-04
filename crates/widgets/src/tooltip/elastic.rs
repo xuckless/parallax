@@ -2,9 +2,11 @@
 // hover waits, focus does not; Escape dismisses until the pointer leaves, WCAG 1.4.13). Changed: the tooltip grows
 // from the edge of its anchor (a box scaling from 1/φ about the anchor-facing edge, ease-out), its text settles a beat
 // later, and the exit is 20% faster; the delay is a deterministic clock time, not a timer task.
-// Dropped: tooltip.rs's layer, placement flipping and long-press (the app places it; this is the tip and its anchor).
+// Placement (owner's review, 2026-12-04): beside the anchor's bounds, never at the pointer: above by default, then
+// below, right, left, the first that fits the window; an optional caret points at the anchor; text wraps at 240.
+// Dropped: tooltip.rs's layer and long-press.
 
-//! The generic tooltip: a short inverse tip above its anchor. It opens after a short delay on hover (at once on
+//! The generic tooltip: a short inverse tip beside its anchor (above, else below or to a side). It opens after a short delay on hover (at once on
 //! keyboard focus), grows out of the anchor and keeps one size once open ([`TooltipModel`]).
 
 use gpui::{
@@ -62,8 +64,16 @@ pub struct TooltipMetrics {
     pub pad_y: f32,
     /// Horizontal padding: even(pad_y · φ) = 6.
     pub pad_x: f32,
-    /// The gap between the tip and its anchor: 2u = 4.
+    /// The gap between the tip and its anchor: 4u = 8 (the caret lives in it).
     pub gap: f32,
+    /// The widest the tip grows before its text wraps: 240.
+    pub max_w: f32,
+    /// The caret's base: 4u = 8.
+    pub arrow_w: f32,
+    /// The caret's height: 2u = 4 (half the gap: it never reaches the anchor).
+    pub arrow_h: f32,
+    /// The window margin a placed tip keeps: 4u = 8.
+    pub margin: f32,
     /// The corner radius: 2u = 4.
     pub radius: f32,
     /// The size the tip starts growing from, as a share of its own: 1/φ.
@@ -80,7 +90,11 @@ impl TooltipMetrics {
             row: even_const(b.font * g.line),
             pad_y: 2. * g.u,
             pad_x: even_const(2. * g.u * g.phi),
-            gap: 2. * g.u,
+            gap: 4. * g.u,
+            max_w: 240.,
+            arrow_w: 4. * g.u,
+            arrow_h: 2. * g.u,
+            margin: 4. * g.u,
             radius: 2. * g.u,
             from: 1. / g.phi,
         }
@@ -89,12 +103,17 @@ impl TooltipMetrics {
     /// The owner's design.
     pub const DESIGN: Self = Self::derive(TooltipBase::DEFAULT);
 
-    /// The tip's height: row + 2 · pad_y = 24.
-    pub fn height(&self) -> f32 {
-        self.row + 2. * self.pad_y
+    /// The height of a tip of `lines` text rows: lines · row + 2 · pad_y (24 for one).
+    pub fn height_of(&self, lines: usize) -> f32 {
+        lines as f32 * self.row + 2. * self.pad_y
     }
 
-    /// Room the tip takes above the anchor: height + gap.
+    /// The one-line tip's height.
+    pub fn height(&self) -> f32 {
+        self.height_of(1)
+    }
+
+    /// Room a one-line tip takes above the anchor: height + gap.
     pub fn room(&self) -> f32 {
         self.height() + self.gap
     }
@@ -170,7 +189,7 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "anchor",
             m.anchor,
             "T = 44",
-            "A stand-in for the app's own control (Fitts: a 44 px target).",
+            "The app's own control: the Button's icon-only variant with the `info` icon, 44 (Fitts: a 44 px target).",
             When::Always,
             Measure::Width("anchor"),
         ),
@@ -196,8 +215,8 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "tip",
             "gap to the anchor",
             m.gap,
-            "gap = 2u = 4",
-            "Close enough to read as the anchor's, clear enough not to cover it (and WCAG 1.4.13: the pointer can move onto it).",
+            "gap = 4u = 8",
+            "Close enough to read as the anchor's, clear enough that the tip never covers it or the pointer resting on it (and WCAG 1.4.13: the pointer can move onto the tip). Half of it holds the caret.",
             When::Always,
             Measure::Distance(("tip", Side::Bottom), ("anchor", Side::Top)),
         ),
@@ -209,6 +228,42 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "It grows about the anchor's centre line, every frame.",
             When::Always,
             Measure::Distance(("anchor", Side::CentreX), ("tip", Side::CentreX)),
+        ),
+        rule(
+            "tip",
+            "tip never overlaps anchor or pointer",
+            0.,
+            "tip ∩ anchor = ∅, pointer ∉ tip",
+            "The tip is placed from the anchor's bounds, never the cursor; the pointer that opened it rests on the anchor, which the gap keeps clear. The harness checks both every frame.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "tip",
+            "placement order",
+            0.,
+            "above, below, right, left: the first that fits the window with an 8 px margin",
+            "Above is where eyes expect a label and the hand does not cover it; flipping keeps it on screen (the web's Floating UI flip, Material's tooltip). It is decided when it opens and never changes while open (no jump).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "tip",
+            "max width",
+            m.max_w,
+            "240",
+            "About 40 characters per line at 12 px (readable measure); the text wraps on spaces beyond it and the tip grows in whole rows.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "arrow",
+            "caret",
+            m.arrow_w,
+            "base 4u = 8, height 2u = 4",
+            "Optional. A small triangle on the anchor-facing edge, centred on the anchor, solid in the tip's fill (Avoid #7, #8); it grows and leaves with the tip.",
+            When::Spec,
+            Measure::None,
         ),
         rule(
             "tip",
@@ -464,23 +519,112 @@ impl Motion for TooltipModel {
     }
 }
 
+/// Where the tip sits relative to its anchor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// Above the anchor (the default).
+    Top,
+    /// Below it.
+    Bottom,
+    /// Right of it.
+    Right,
+    /// Left of it.
+    Left,
+}
+
+/// The placements in the order they are tried. Add one to extend.
+const ORDER: [Placement; 4] = [Placement::Top, Placement::Bottom, Placement::Right, Placement::Left];
+
+/// The tip's rect (logical px) for `placement`: `w` by `h`, `gap` from `anchor` and centred on it on the other axis.
+fn tip_at(placement: Placement, anchor: Bounds<f32>, w: f32, h: f32, gap: f32) -> Bounds<f32> {
+    let (x, y, aw, ah) = (anchor.origin.x, anchor.origin.y, anchor.size.width, anchor.size.height);
+    let origin = match placement {
+        Placement::Top => (x + aw / 2. - w / 2., y - gap - h),
+        Placement::Bottom => (x + aw / 2. - w / 2., y + ah + gap),
+        Placement::Right => (x + aw + gap, y + ah / 2. - h / 2.),
+        Placement::Left => (x - gap - w, y + ah / 2. - h / 2.),
+    };
+    Bounds { origin: gpui::point(origin.0, origin.1), size: gpui::size(w, h) }
+}
+
+/// The placement for a `w` by `h` tip: the first of [`ORDER`] whose full-size rect lies inside `window` (less the
+/// margin), clear of `anchor` and not under `pointer`; else the one with the most room, else above. Pure: logical px.
+pub fn place(
+    anchor: Bounds<f32>,
+    w: f32,
+    h: f32,
+    window: gpui::Size<f32>,
+    pointer: Option<Point<f32>>,
+    m: &TooltipMetrics,
+) -> Placement {
+    let inside = |r: &Bounds<f32>| {
+        r.origin.x >= m.margin
+            && r.origin.y >= m.margin
+            && r.origin.x + r.size.width <= window.width - m.margin
+            && r.origin.y + r.size.height <= window.height - m.margin
+    };
+    ORDER
+        .into_iter()
+        .find(|p| {
+            let r = tip_at(*p, anchor, w, h, m.gap);
+            inside(&r) && !r.intersects(&anchor) && pointer.is_none_or(|q| !r.contains(&q))
+        })
+        .unwrap_or(Placement::Top)
+}
+
+/// Greedy word wrap of `text` to `max` px, `measure` giving a string's width. A word wider than `max` stays whole.
+pub fn wrap(text: &str, max: f32, mut measure: impl FnMut(&str) -> f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if measure(&format!("{line} {word}")) <= max => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    lines
+}
+
 /// What [`tooltip_parts`] needs.
 #[derive(Clone, Copy)]
 pub struct Frame {
     /// The anchor's top-left, logical px.
     pub origin: Point<gpui::Pixels>,
-    /// The tip's text width, logical px.
+    /// The widest text line's width, logical px.
     pub text_width: f32,
+    /// How many lines the text wrapped to.
+    pub lines: usize,
     /// The font's cap height at the tip's text size, logical px.
     pub cap: f32,
     /// Device pixels per logical pixel.
     pub scale: f32,
+    /// Where the tip sits.
+    pub placement: Placement,
+    /// Whether the caret is drawn.
+    pub arrow: bool,
     /// Sizes.
     pub metrics: TooltipMetrics,
 }
 
-/// The parts, device px. The tip is its full size scaled about the middle of its anchor-facing (bottom) edge, which
-/// stays `gap` above the anchor; the text keeps its full size, centred in the tip.
+/// Each text line's cap box, device px: the block is centred in the tip `tip` and left-aligned.
+pub fn text_boxes(tip: &Bounds<f32>, frame: &Frame) -> Vec<Bounds<f32>> {
+    let (s, m) = (frame.scale, frame.metrics);
+    let cx = tip.origin.x + tip.size.width / 2.;
+    let cy = tip.origin.y + tip.size.height / 2.;
+    let text_w = dev(frame.text_width * s);
+    (0..frame.lines)
+        .map(|i| {
+            let line_cy = cy + (i as f32 - (frame.lines as f32 - 1.) / 2.) * m.row * s;
+            let (top, h) = cap_box(line_cy, frame.cap, s);
+            rect(dev(cx - text_w / 2.), top, text_w, h)
+        })
+        .collect()
+}
+
+/// The parts, device px. The tip is its full size scaled about the middle of its anchor-facing edge, which stays `gap`
+/// from the anchor; the text keeps its full size, centred in the tip; the caret sits on the anchor-facing edge.
 pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
     let s = frame.scale;
     let m = frame.metrics;
@@ -494,20 +638,28 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
     let k = m.from + (1. - m.from) * grow;
     let (fw, fh) = (
         even((frame.text_width + 2. * m.pad_x) * s),
-        even(m.height() * s),
+        even(m.height_of(frame.lines) * s),
     );
     // Even sizes about the anchor's whole-pixel centre line keep both edges whole.
     let (w, h) = (even(fw * k), even(fh * k));
-    let bottom = oy - dev(m.gap * s);
-    let cx = ox + a / 2.;
-    let (cap_top, cap_h) = cap_box(bottom - h / 2., frame.cap, s);
-    let tip = rect(cx - w / 2., bottom - h, w, h);
-    let text_w = dev(frame.text_width * s);
+    let anchor = rect(ox, oy, a, a);
+    let tip = tip_at(frame.placement, anchor, w, h, dev(m.gap * s));
     let on = f32::from(u8::from(grow > 0.));
+    let (aw, ah) = (even(m.arrow_w * s * k), even(m.arrow_h * s * k));
+    // The caret's box: on the anchor-facing edge, outside the tip, centred on the anchor's centre line.
+    let (tx, ty, tr, tb) = (tip.origin.x, tip.origin.y, tip.origin.x + w, tip.origin.y + h);
+    let (cx, cy) = (ox + a / 2., oy + a / 2.);
+    let arrow = match frame.placement {
+        Placement::Top => rect(cx - aw / 2., tb, aw, ah),
+        Placement::Bottom => rect(cx - aw / 2., ty - ah, aw, ah),
+        Placement::Right => rect(tx - ah, cy - aw / 2., ah, aw),
+        Placement::Left => rect(tr, cy - aw / 2., ah, aw),
+    };
+    let first = text_boxes(&tip, frame).first().copied().unwrap_or_else(|| rect(0., 0., 0., 0.));
     vec![
         Part {
             name: "anchor",
-            bounds: rect(ox, oy, a, a),
+            bounds: anchor,
             opacity: 1.,
         },
         Part {
@@ -516,11 +668,28 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
             opacity: on,
         },
         Part {
+            name: "arrow",
+            bounds: arrow,
+            opacity: on * f32::from(u8::from(frame.arrow)),
+        },
+        Part {
             name: "text",
-            bounds: rect(cx - text_w / 2., cap_top, text_w, cap_h),
+            bounds: first,
             opacity: model.detail.frac(t) * on,
         },
     ]
+}
+
+/// The caret's triangle for `bounds` (device px), apex toward the anchor.
+pub fn arrow_points(placement: Placement, b: &Bounds<f32>) -> [Point<f32>; 3] {
+    let (x, y, w, h) = (b.origin.x, b.origin.y, b.size.width, b.size.height);
+    let p = |x: f32, y: f32| gpui::point(x, y);
+    match placement {
+        Placement::Top => [p(x, y), p(x + w, y), p(x + w / 2., y + h)],
+        Placement::Bottom => [p(x, y + h), p(x + w, y + h), p(x + w / 2., y)],
+        Placement::Right => [p(x + w, y), p(x + w, y + h), p(x, y + h / 2.)],
+        Placement::Left => [p(x, y), p(x, y + h), p(x + w, y + h / 2.)],
+    }
 }
 
 type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
@@ -533,6 +702,7 @@ pub struct ElasticTooltip {
     text: SharedString,
     metrics: Option<TooltipMetrics>,
     tuning: Option<TooltipTuning>,
+    arrow: bool,
     on_parts: Option<PartsHook>,
 }
 
@@ -545,8 +715,15 @@ impl ElasticTooltip {
             text: "Save changes".into(),
             metrics: None,
             tuning: None,
+            arrow: true,
             on_parts: None,
         }
+    }
+
+    /// Whether a small caret points at the anchor (on by default).
+    pub fn arrow(mut self, arrow: bool) -> Self {
+        self.arrow = arrow;
+        self
     }
 
     /// The tip's text (short, sentence case, no period).
@@ -581,13 +758,15 @@ impl RenderOnce for ElasticTooltip {
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, _| s.model.tuning = tuning);
-        let (text, on_parts) = (self.text.clone(), self.on_parts);
+        let (text, on_parts, arrow) = (self.text.clone(), self.on_parts, self.arrow);
         let id = state.entity_id();
         let focus: FocusHandle = window
             .use_keyed_state(("elastic-tooltip-focus", id), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
-        let (hover_state, key_state, paint_focus) = (state.clone(), state.clone(), focus.clone());
+        // Where the tip sits is decided while it is closed and held while it is open (it never jumps).
+        let placed = window.use_keyed_state(("elastic-tooltip-placement", id), cx, |_, _| Placement::Top);
+        let (hover_state, paint_focus) = (state.clone(), focus.clone());
         div()
             .id(("elastic-tooltip", id))
             .track_focus(&focus)
@@ -598,11 +777,6 @@ impl RenderOnce for ElasticTooltip {
             .on_hover(move |hovered, _, cx| {
                 hover_state.update(cx, |s, cx| s.input(TooltipInput::Hover(*hovered), cx));
             })
-            .on_key_down(move |event, _, cx| {
-                if event.keystroke.key == "escape" {
-                    key_state.update(cx, |s, cx| s.input(TooltipInput::Dismiss, cx));
-                }
-            })
             .child(self.anchor)
             .child(gpui::deferred(
                 canvas(
@@ -610,8 +784,7 @@ impl RenderOnce for ElasticTooltip {
                     move |bounds: Bounds<gpui::Pixels>, _, window, cx| {
                         let s = window.scale_factor();
                         // Keyboard focus shows the tip; the paint reports focus changes (a mouse focus does not).
-                        let focused =
-                            paint_focus.is_focused(window) && window.last_input_was_keyboard();
+                        let focused = paint_focus.contains_focused(window, cx) && window.last_input_was_keyboard();
                         if state.read(cx).model.focused != focused {
                             state.update(cx, |st, cx| st.input(TooltipInput::Focus(focused), cx));
                         }
@@ -629,12 +802,39 @@ impl RenderOnce for ElasticTooltip {
                             };
                             (c.foreground, ink)
                         };
-                        let line = shape(window, cx, &text, metrics.base.font, ink);
+                        // Wrap at the max width (less the padding); the tip is as wide as its widest line.
+                        let width_of = |window: &mut Window, t: &str| {
+                            f32::from(shape(window, cx, t, metrics.base.font, ink).width)
+                        };
+                        let lines = wrap(&text, metrics.max_w - 2. * metrics.pad_x, |t| width_of(window, t));
+                        let text_width = lines.iter().map(|l| width_of(window, l)).fold(0., f32::max);
+                        let anchor = Bounds {
+                            origin: gpui::point(f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+                            size: gpui::size(f32::from(bounds.size.width), f32::from(bounds.size.height)),
+                        };
+                        if !model.open && !model.visible() {
+                            let viewport = window.viewport_size();
+                            let mouse = window.mouse_position();
+                            let (w, h) = (text_width + 2. * metrics.pad_x, metrics.height_of(lines.len()));
+                            let p = place(
+                                anchor,
+                                w,
+                                h,
+                                gpui::size(f32::from(viewport.width), f32::from(viewport.height)),
+                                Some(gpui::point(f32::from(mouse.x), f32::from(mouse.y))),
+                                &metrics,
+                            );
+                            placed.update(cx, |v, _| *v = p);
+                        }
+                        let placement = *placed.read(cx);
                         let frame = Frame {
                             origin: bounds.origin,
-                            text_width: f32::from(line.width),
+                            text_width,
+                            lines: lines.len(),
                             cap: crate::feedback::cap_height(window, cx, metrics.base.font),
                             scale: s,
+                            placement,
+                            arrow,
                             metrics,
                         };
                         let parts = tooltip_parts(&model, &frame);
@@ -646,18 +846,38 @@ impl RenderOnce for ElasticTooltip {
                         };
                         if let Some((tip, _)) = get("tip") {
                             fill_part(window, &tip, s, dev(metrics.radius * s), fill);
+                            if let Some((a, _)) = get("arrow") {
+                                let [p0, p1, p2] = arrow_points(placement, &a).map(|q| gpui::point(px(q.x / s), px(q.y / s)));
+                                let mut path = gpui::PathBuilder::fill();
+                                path.move_to(p0);
+                                path.line_to(p1);
+                                path.line_to(p2);
+                                path.close();
+                                if let Ok(path) = path.build() {
+                                    window.paint_path(path, fill);
+                                }
+                            }
                             let mask = ContentMask {
                                 bounds: crate::feedback::logical(&tip, s),
                             };
                             window.with_content_mask(Some(mask), |window| {
-                                if let Some((b, a)) = get("text") {
+                                if let Some((_, a)) = get("text") {
                                     let mut faded = ink;
                                     faded.a *= a;
-                                    let line = shape(window, cx, &text, metrics.base.font, faded);
-                                    paint_cap(window, cx, &line, &b, s);
+                                    for (words, b) in lines.iter().zip(text_boxes(&tip, &frame)) {
+                                        let line = shape(window, cx, words, metrics.base.font, faded);
+                                        paint_cap(window, cx, &line, &b, s);
+                                    }
                                 }
                             });
                         }
+                        // Escape dismisses it wherever the focus is (WCAG 1.4.13), until the pointer leaves.
+                        let esc = state.clone();
+                        window.on_key_event(move |event: &gpui::KeyDownEvent, phase, _, cx| {
+                            if phase.bubble() && event.keystroke.key == "escape" && esc.read(cx).model.open {
+                                esc.update(cx, |s, cx| s.input(TooltipInput::Dismiss, cx));
+                            }
+                        });
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);
                         }
