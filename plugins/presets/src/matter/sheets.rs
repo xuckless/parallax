@@ -11,9 +11,9 @@ use super::colors::hsla as color;
 use material_colors::scheme::Scheme;
 use parallax::gpui::{Styled, px};
 use parallax::widgets::{
-    ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, MenuPart, Presentation,
-    ProgressPart, SegmentedPart, SliderPart, State, StateStyle, TabBarPart, TabsPart, ThemeStyles,
-    ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
+    BottomAppBarPart, ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, MenuPart,
+    Presentation, ProgressPart, SegmentedPart, SliderPart, State, StateStyle, TabBarPart, TabsPart,
+    ThemeStyles, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
 };
 
 pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
@@ -247,6 +247,20 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
     s.toast = s.toast.part(ToastPart::Surface, |s| {
         s.rounded(px(4.)).bg(inverse).text_color(on_inverse)
     });
+    // BottomAppBar (AppBar.kt @ 5086ec67): 80 high on SurfaceContainer (measured F3EDF7 / 211F26), 4 in at the start,
+    // top and end; the floating action button 12 from the end and 8 from the top.
+    s.bottom_app_bar = s
+        .bottom_app_bar
+        .part(BottomAppBarPart::Root, |s| {
+            s.h(px(80.))
+                .px(px(4.))
+                .pt(px(4.))
+                .bg(color(scheme.surface_container))
+        })
+        .part(BottomAppBarPart::Actions, |s| s.gap(px(0.)))
+        .part(BottomAppBarPart::Fab, |s| {
+            s.self_start().pt(px(8.)).pr(px(12.))
+        });
     // NavigationBarTokens: SurfaceContainer (measured F3EDF7), the active indicator SecondaryContainer and Full.
     s.tab_bar = s
         .tab_bar
