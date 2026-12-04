@@ -12,7 +12,9 @@ backend draws the same rows the same way:
 - `golden_rows()`: (name, scene), 160 × 120 device pixels (`GOLDEN_SIZE`). Every scene is one picture (stripes, a
   black bar, two discs) with one 100 × 70 pane over it: `frost`, `clear`, `bend`, `rim`, `grain`, `saturation`,
   `luminosity`, `milk-stain`, `glass`, `glass-blur-tier`, `corners` (per-corner radii) and `opaque-above` (an opaque
-  quad painted over the pane).
+  quad painted over the pane). The continuous corner rows (patch 0155, [corner-shapes.md](corner-shapes.md)) are
+  `continuous-glass` (the glass pane), and over the same picture without a pane `continuous-quad` (fills with an
+  even and an uneven border) and `continuous-shadow` (blurred, sharp and inset shadows).
 - `check_golden(dir, name, image)`: passes when the mean CIE76 ΔE is at most 1 (`MAX_MEAN_DELTA_E`) and no pixel
   is past 3 (`MAX_PIXEL_DELTA_E`). CIE76 is stricter than ΔE2000. Measured: lavapipe against the NVIDIA render the
   set was made on, mean ΔE 0.16–0.29, max 1.73.

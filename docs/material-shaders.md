@@ -18,7 +18,9 @@ fn material(i: MaterialInput) -> vec4<f32> {
   premultiplied); the stage clips it to the element's rounded shape and content mask and applies its opacity.
 - `MaterialInput`: `local`, `size` (logical px), `sdf` (to the rounded edge, negative inside), `normal`, `time`
   (seconds since the window opened, at paint), `scale`, `params: array<vec4<f32>, 8>`.
-- Helpers: `sd_rounded_rect(p, half_size, radius)`, and `backdrop(pos, blur)`: what is behind at `pos` blurred by
+- Helpers: `sd_rounded_rect(p, half_size, radius)`, `sd_continuous_rect(p, half_size, radius)` (the continuous
+  corner, [corner-shapes.md](corner-shapes.md); `sdf` and `normal` follow the element's `corner_shape`), and
+  `backdrop(pos, blur)`: what is behind at `pos` blurred by
   `blur` logical px. Calling it makes the renderer capture first; set the material's `reach` to how far outside its
   bounds it reads, blur included.
 - Names starting with `prelude_` are reserved. A shader binds no resources of its own.

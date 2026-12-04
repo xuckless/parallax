@@ -63,6 +63,7 @@ How the code works:
 | [material.md](material.md) | Patch 0150: backdrop materials (`Styled::backdrop`, `BackdropMaterial`), the tier table, how the scene orders a backdrop, the layout renderer patches read |
 | [material-wgpu.md](material-wgpu.md) | Patch 0151: backdrop materials on wgpu (Vulkan, GL, WebGPU, WebGL2): capture, blur pyramid, reuse by hash, the opaque-prepass cut, the off-screen frame, GPU tiers |
 | [material-metal.md](material-metal.md) | Patch 0152: backdrop materials on Metal (macOS, iOS): capture from the drawable, the per-batch pyramid and its reuse, depth across a split, GPU tiers, GPU time per frame and per pane |
+| [corner-shapes.md](corner-shapes.md) | Patch 0155: `CornerShape::Continuous` (iOS's continuous corner, a quarter superellipse): the maths, how quads, shadows, backdrop materials and material shaders draw it, its cost |
 | [material-goldens.md](material-goldens.md) | The backdrop golden set every renderer is held to: `gpui::material_goldens` rows, the ΔE rule, adding a row |
 | [material-shaders.md](material-shaders.md) | Patch 0154: an app's own WGSL as a backdrop (`register_material_shader`, `CustomMaterial`): the versioned prelude, typed errors, naga to MSL and HLSL, pipeline caches, reading the backdrop, the fallback |
 | [material-shaders-renderers.md](material-shaders-renderers.md) | Patch 0154 per renderer: wgpu, Metal and Direct3D 11 compile and cache material shaders, the binding table, reading the backdrop through the built-in capture, measured cost |
