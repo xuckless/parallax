@@ -41,11 +41,27 @@ pub struct Env {
     /// VoiceOver needs `left: 0; top: 0` set explicitly on untransformed elements (macOS and iOS browsers).
     pub is_mac_or_ios: bool,
     /// The window's element ids.
-    pub ids: DomIds,
+    pub(crate) ids: DomIds,
 }
 
 impl Env {
     pub fn new(
+        send: Box<dyn Fn(ActionRequest)>,
+        announcements: Option<AccessibilityAnnouncements>,
+        text_editing: Option<SemanticsTextEditingStrategy>,
+        is_mac_or_ios: bool,
+    ) -> Self {
+        Self::for_window(
+            send,
+            announcements,
+            text_editing,
+            is_mac_or_ios,
+            DomIds::unscoped(),
+        )
+    }
+
+    /// An environment for one of a page's windows, whose element ids name it.
+    pub fn for_window(
         send: Box<dyn Fn(ActionRequest)>,
         announcements: Option<AccessibilityAnnouncements>,
         text_editing: Option<SemanticsTextEditingStrategy>,

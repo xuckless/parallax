@@ -33,6 +33,12 @@ use gpui::accesskit::{AutoComplete, HasPopup, NodeId};
 use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::JsCast;
 
+/// The `id` attribute of a node's element in a page with one window.
+#[deprecated(since = "0.6.2", note = "ids name their window: `DomIds::node`")]
+pub fn get_id_attribute(id: NodeId) -> String {
+    DomIds::unscoped().node(id)
+}
+
 /// `SemanticRole.updateAriaInvalid`: Flutter's validation result as `aria-invalid` ("false" for valid: the attribute
 /// is reversed), none removes it.
 fn aria_invalid(result: SemanticsValidationResult) -> Option<String> {

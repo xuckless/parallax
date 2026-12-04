@@ -307,11 +307,13 @@ impl WindowSemantics {
         set_style(&host_element, "pointer-events", "none");
         let send_to = callbacks.clone();
         let os = self.window.os;
-        let ids = DomIds::window(self.window.window);
-        let env = Rc::new(Env::new(
+        // Every canvas names its window once open (gpui_web); one that does not is the page's only one.
+        let ids = gpui_web::window_id_of(&self.window.canvas)
+            .map_or_else(DomIds::unscoped, DomIds::window);
+        let env = Rc::new(Env::for_window(
             Box::new(move |request| (send_to.action)(request)),
             AccessibilityAnnouncements::new(&document),
-            Some(SemanticsTextEditingStrategy::new(
+            Some(SemanticsTextEditingStrategy::for_window(
                 self.window.key_target.clone(),
                 ids.clone(),
             )),

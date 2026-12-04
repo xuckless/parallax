@@ -28,6 +28,13 @@ use gpui::accesskit::NodeId;
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 
+/// The `id` the mirror gets while it edits a field in a page with one window.
+#[deprecated(
+    since = "0.6.2",
+    note = "ids name their window: `DomIds::editing_element`"
+)]
+pub const EDITING_ELEMENT_ID: &str = "px-text-editing-element";
+
 /// The smallest font size that does not make iOS zoom the page when it focuses an editable element.
 const IOS_MINIMUM_EDITABLE_FONT_SIZE: &str = "16px";
 
@@ -88,7 +95,13 @@ pub struct SemanticsTextEditingStrategy {
 }
 
 impl SemanticsTextEditingStrategy {
-    pub fn new(mirror_container: web_sys::EventTarget, ids: DomIds) -> Self {
+    /// A strategy whose ids name no window (`DomIds::unscoped`).
+    pub fn new(mirror_container: web_sys::EventTarget) -> Self {
+        Self::for_window(mirror_container, DomIds::unscoped())
+    }
+
+    /// A strategy for one of a page's windows, whose ids name it.
+    pub fn for_window(mirror_container: web_sys::EventTarget, ids: DomIds) -> Self {
         Self {
             mirror_container,
             active_text_field: RefCell::new(None),
