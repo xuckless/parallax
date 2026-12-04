@@ -7,6 +7,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-04
+
 ### Added
 
 - Web islands: the browser runs any number of GPUI windows on one page, each on its own canvas; a window out of view
