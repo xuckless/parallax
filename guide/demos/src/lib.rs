@@ -17,6 +17,16 @@ pub mod host;
 /// The homepage's islands (docs/site.md).
 pub mod site;
 
+/// The homepage's "Write it once" app (site_once).
+#[rustfmt::skip]
+pub mod once;
+
+/// The homepage's widget showcase: the generic widgets composed for its device frames.
+pub mod showcase;
+
+/// The homepage's own palette, type and corners as one widgets theme (`data-theme="site"`).
+pub mod site_theme;
+
 /// The widget gallery's demos: the presets page's widget sections (docs/site.md, `scripts/gallery-preview.sh`) and
 /// the homepage's Widgets tab. The 3D viewport only with the `gallery` feature, so the deployed bundle has no wgpu
 /// renderer of its own.

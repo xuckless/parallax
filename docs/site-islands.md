@@ -7,16 +7,22 @@ stays wasm-free. Each island is its own GPUI window ([web-islands.md](web-island
 `<meta name="parallax-islands">` sets the load margin and the live-window cap (the homepage keeps 2, presets 3).
 Posters (`.demo-idle` spans) are not interactive; docs.css lifts them on their echoes while the island is hovered.
 Page controls only change attributes; islands.js remounts. Every mount gives the island's window its own theme
-(`Theme::set_for_window`; neutral and dark when it names none). The demos are guide-demos' `SITE_DEMOS`
+(`Theme::set_for_window`; neutral and dark when it names none); `data-theme` lays a page theme over the look, a
+row of the host's `THEMES` ([host.rs](../guide/demos/src/host.rs)). The homepage's islands all say
+`data-theme="site"`: [site_theme.rs](../guide/demos/src/site_theme.rs) maps parallax.css's greys, tube, Geist and
+hard echo shadow onto the widgets' colour roles, so the widgets look like the page. The demos are guide-demos' `SITE_DEMOS`
 ([site.rs](../guide/demos/src/site.rs); `hello` is the "Write it once" app in [hello.rs](../guide/demos/src/hello.rs),
 which the page shows verbatim and a test runs) and `GALLERY` ([gallery.rs](../guide/demos/src/gallery.rs)).
 
 | Section | Island |
 |---|---|
-| Every platform | `generic_slider`, neutral: the homepage shows only the generic widgets (owner, 2026-12-04) |
-| Write it once | `hello`, neutral |
-| What's in the box | one island, tabs `generic_slider` and `generic_glass`, neutral (the Switch joins when the owner passes it) |
+| Every platform | `site_platform`: a switch, a slider and two buttons, the same on every platform |
+| Write it once | `site_once`: the app the page shows ([once.rs](../guide/demos/src/once.rs), between its markers) |
+| Motion | one island, a row each: `generic_slider`, `site_switch`, `site_segmented`, `site_carousel`, `site_notify` (banner and toast), `site_publish` |
+| What's in the box | one island, tabs `site_widgets` (a profile screen) and `site_glass` (the owner's lens and clean pane, sized to the frame) |
 | Hero, how it works, ship it | none |
+
+The homepage shows only the generic widgets, neutral, in the site theme ([showcase.rs](../guide/demos/src/showcase.rs)).
 
 To add an island: a demo row in `SITE_DEMOS` (or `GALLERY`), then the element with its height in the page.
 `every_demo_draws` renders every row of every table. Docs pages mount the guide's demos the same way.

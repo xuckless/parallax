@@ -169,11 +169,21 @@ impl Render for DemoHost {
     }
 }
 
-/// Geist (OFL, site/fonts): a browser gives GPUI no fonts, and the docs pages set their text in it.
-const FONTS: [&[u8]; 2] = [
+/// Geist (OFL, site/fonts): a browser gives GPUI no fonts, and the docs pages set their text in it. SemiBold and
+/// ExtraBold are the homepage's control and heading weights (600, 800), so its islands set type as the page does.
+const FONTS: [&[u8]; 4] = [
     include_bytes!("../../../site/fonts/Geist-Regular.ttf"),
     include_bytes!("../../../site/fonts/Geist-Medium.ttf"),
+    include_bytes!("../../../site/fonts/Geist-SemiBold.ttf"),
+    include_bytes!("../../../site/fonts/Geist-ExtraBold.ttf"),
 ];
+
+/// `data-theme` values → a theme laid over the island's look: a page that draws its own palette names it here. Add a
+/// row per page theme.
+pub const THEMES: &[(&str, PageTheme)] = &[("site", crate::site_theme::site)];
+
+/// A page theme: the look's theme in, the page's out.
+pub type PageTheme = fn(Theme) -> Theme;
 
 /// Widgets, Geist and the neutral dark theme on the brand's black: what every demo runs under.
 pub fn launch(cx: &mut App) {
@@ -288,7 +298,8 @@ mod web {
     }
 
     /// Gives `island`'s window the look its element names (`data-look`, `data-appearance`; neutral and dark when
-    /// absent), then switches it to demo `id`.
+    /// absent) under the page theme it names (`data-theme`, a [`THEMES`](super::THEMES) row; none when absent), then
+    /// switches it to demo `id`.
     fn show_in(cx: &mut App, island: &Island, id: &str) -> Result<(), JsValue> {
         let look = island
             .element
@@ -297,9 +308,17 @@ mod web {
         let appearance = island.element.get_attribute("data-appearance");
         let behaviour = parallax::platform::behaviour::current_behaviour()
             .map_err(|error| JsValue::from(format!("guide demos: {error}")))?;
-        super::island_theme(&look, appearance.as_deref(), &behaviour)
-            .ok_or_else(|| JsValue::from(format!("guide demos: no look {look:?}")))?
-            .set_for_window(island.window.window_id(), cx);
+        let theme = super::island_theme(&look, appearance.as_deref(), &behaviour)
+            .ok_or_else(|| JsValue::from(format!("guide demos: no look {look:?}")))?;
+        let theme = match island.element.get_attribute("data-theme") {
+            None => theme,
+            Some(name) => super::THEMES
+                .iter()
+                .find(|(known, _)| *known == name)
+                .map(|(_, over)| over(theme))
+                .ok_or_else(|| JsValue::from(format!("guide demos: no theme {name:?}")))?,
+        };
+        theme.set_for_window(island.window.window_id(), cx);
         let host = island.host.clone();
         match island
             .window

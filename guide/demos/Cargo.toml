@@ -18,6 +18,8 @@ crate-type = ["cdylib", "rlib"]
 parallax = { path = "../../crates/parallax" }
 parallax-presets = { path = "../../plugins/presets" }
 log = "0.4"
+# The glass island's clock (std's Instant panics on the web).
+web-time = "1.1"
 parallax-3d = { path = "../../plugins/3d", optional = true }
 
 # mount(id, element) and unmount(element): the pages' entry points (a promise each mount), and the DOM calls that

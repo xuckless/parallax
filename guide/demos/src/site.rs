@@ -14,6 +14,15 @@ pub const SITE_DEMOS: &[(&str, Demo)] = &[
     ("home_widgets", home_widgets),
     ("generic_slider", generic_slider),
     ("generic_glass", generic_glass),
+    ("site_once", crate::once::island),
+    ("site_platform", crate::showcase::site_platform),
+    ("site_switch", crate::showcase::site_switch),
+    ("site_segmented", crate::showcase::site_segmented),
+    ("site_carousel", crate::showcase::site_carousel),
+    ("site_notify", crate::showcase::site_notify),
+    ("site_publish", crate::showcase::site_publish),
+    ("site_widgets", crate::showcase::site_widgets),
+    ("site_glass", crate::showcase::site_glass),
 ];
 
 /// The generic slider (the elastic one), twice, labelled: drag, fling, pull past an end.
@@ -25,6 +34,7 @@ fn generic_slider(window: &mut Window, cx: &mut App) -> AnyElement {
     let brightness = window.use_keyed_state("generic-brightness", cx, |_, cx| {
         ElasticSliderState::new(72., cx)
     });
+    let w = crate::showcase::column(window);
     div()
         .size_full()
         .flex()
@@ -32,12 +42,8 @@ fn generic_slider(window: &mut Window, cx: &mut App) -> AnyElement {
         .justify_center()
         .items_center()
         .gap_8()
-        .child(ElasticSlider::new(&volume).label("Volume").width(300.))
-        .child(
-            ElasticSlider::new(&brightness)
-                .label("Brightness")
-                .width(300.),
-        )
+        .child(ElasticSlider::new(&volume).label("Volume").width(w))
+        .child(ElasticSlider::new(&brightness).label("Brightness").width(w))
         .into_any_element()
 }
 
