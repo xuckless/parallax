@@ -16,10 +16,10 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::feedback::{
-    Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev, even, even_const,
-    fill_part, frame_of, keep_moving, paint_line, rule, shape, spring_for, steps,
+    Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, cap_box, contrast, dev, even,
+    even_const, fill_part, frame_of, keep_moving, paint_cap, paint_named, rule, shape, spring_for,
+    steps, tol_half,
 };
-use crate::icons::feedback::{PLUS, paint as paint_icon};
 
 /// The largest count shown as digits: two columns; more shows "99+" (Flutter's `maxCount` as gpui-kit's `max`).
 pub const MAX: u32 = 99;
@@ -135,7 +135,7 @@ pub struct ElasticBadgeTokens {
 /// The geometry table.
 pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
     let g = &m.base.grid;
-    vec![
+    tol_half(vec![
         rule(
             "base",
             "u (grid unit)",
@@ -151,7 +151,7 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
             m.height,
             "even(font · √2) = even(16.97)",
             "A line box (1.3–1.5 band) on an even pixel; Material's badge `largeSize` is 16. Not a touch target (WCAG 2.5.8 exempts a non-interactive label).",
-            When::Always,
+            When::Shown,
             Measure::Height("badge"),
         ),
         rule(
@@ -160,7 +160,7 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
             even_const(m.cells * m.digit + 2. * m.pad),
             "even(3 · digit + 2 · pad) = 32",
             "Owner's rule: a widget never changes size with its state. The box is sized once for the widest phase (\"99+\", three cells) and every count is centred inside it: no phase resizes it.",
-            When::Always,
+            When::Shown,
             Measure::Width("badge"),
         ),
         rule(
@@ -221,8 +221,8 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
             "text",
             "digits centred down",
             0.,
-            "text_cy − badge_cy = 0",
-            "One centre line: the digit row is the capsule's height, drawn as a line box centred on it. Optical centring of the numerals by cap height is the font's: not adjusted.",
+            "cap_cy − badge_cy = 0 (±0.5)",
+            "Optical centring on the cap height (digits are cap-height), not the line box, as the Button: the baseline lands on a whole pixel half a cap below the centre line.",
             When::Always,
             Measure::Distance(("badge", Side::CentreY), ("text", Side::CentreY)),
         ),
@@ -264,6 +264,15 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
         ),
         rule(
             "motion",
+            "hidden at 0",
+            0.,
+            "shows nothing at 0 unless show_zero; the capsule shrinks to its centre",
+            "The owner's count-badge convention (badge.rs hides at 0). It shrinks out to its centre and grows back with the roll's spring, so it never pops; `show_zero` (default false) keeps it.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
             "no teleport",
             0.,
             "digits crossfade and slide one row; 99+ fades its plus in",
@@ -280,12 +289,17 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ])
 }
 
 /// Whether `rule` holds now.
-pub fn applies(rule: &Rule, _model: &BadgeModel) -> bool {
-    matches!(rule.when, When::Always)
+pub fn applies(rule: &Rule, model: &BadgeModel) -> bool {
+    match rule.when {
+        When::Always => true,
+        // The box is full size whenever the badge is fully shown (it shrinks out only at 0).
+        When::Shown => model.vis.x >= 0.999,
+        When::Rest | When::RestAtMin | When::RestAtMax | When::Spec => false,
+    }
 }
 
 /// One input.
@@ -310,6 +324,10 @@ pub struct BadgeModel {
     pub columns: SpringState,
     /// The plus mark's presence, 0..=1.
     pub plus: SpringState,
+    /// Whether 0 is shown (default false: a badge at 0 shrinks out).
+    pub show_zero: bool,
+    /// The capsule's presence: 1 shown, 0 shrunk out to its centre.
+    pub vis: SpringState,
 }
 
 /// The digit columns a count needs: 1 below 10, else 2.
@@ -328,14 +346,17 @@ impl BadgeModel {
             number: rest(count.min(MAX) as f32),
             columns: rest(digits(count)),
             plus: rest(f32::from(u8::from(count > MAX))),
+            show_zero: false,
+            vis: rest(f32::from(u8::from(count > 0))),
         }
     }
 
-    fn targets(&self) -> (f32, f32, f32) {
+    fn targets(&self) -> (f32, f32, f32, f32) {
         (
             self.count.min(MAX) as f32,
             digits(self.count),
             f32::from(u8::from(self.count > MAX)),
+            f32::from(u8::from(self.count > 0 || self.show_zero)),
         )
     }
 }
@@ -352,15 +373,17 @@ impl Motion for BadgeModel {
     }
 
     fn advance_to(&mut self, t: f64) {
-        let ((number_to, columns_to, plus_to), (k, c)) = (self.targets(), self.tuning.roll);
-        let (mut time, mut number, mut columns, mut plus) =
-            (self.time, self.number, self.columns, self.plus);
+        let ((number_to, columns_to, plus_to, vis_to), (k, c)) = (self.targets(), self.tuning.roll);
+        let (mut time, mut number, mut columns, mut plus, mut vis) =
+            (self.time, self.number, self.columns, self.plus, self.vis);
         steps(&mut time, t, |dt| {
             spring_step(&mut number, number_to, k, c, dt);
             spring_step(&mut columns, columns_to, k, c, dt);
             spring_step(&mut plus, plus_to, k, c, dt);
+            spring_step(&mut vis, vis_to, k, c, dt);
         });
-        (self.time, self.number, self.columns, self.plus) = (time, number, columns, plus);
+        (self.time, self.number, self.columns, self.plus, self.vis) =
+            (time, number, columns, plus, vis);
     }
 
     fn apply(&mut self, timed: Timed<BadgeInput>) {
@@ -371,9 +394,12 @@ impl Motion for BadgeModel {
     }
 
     fn moving(&self) -> bool {
-        let (n, c, p) = self.targets();
+        let (n, c, p, v) = self.targets();
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        !(rest(&self.number, n) && rest(&self.columns, c) && rest(&self.plus, p))
+        !(rest(&self.number, n)
+            && rest(&self.columns, c)
+            && rest(&self.plus, p)
+            && rest(&self.vis, v))
     }
 }
 
@@ -397,6 +423,8 @@ pub struct Frame {
     pub origin: Point<gpui::Pixels>,
     /// The stage slot's width, logical px: the badge is centred in it.
     pub slot: f32,
+    /// The font's cap height at the label size, logical px.
+    pub cap: f32,
     /// Device pixels per logical pixel.
     pub scale: f32,
     /// Sizes.
@@ -414,6 +442,10 @@ pub struct Layout {
     pub glyphs: Vec<Glyph>,
     /// The plus mark's box and presence.
     pub plus: (Bounds<f32>, f32),
+    /// The cap height, device px (each digit's box is this tall).
+    pub cap: f32,
+    /// The capsule's presence, 0..=1.
+    pub vis: f32,
 }
 
 /// The layout of `model`: a pure function of the model and the frame.
@@ -430,6 +462,8 @@ pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
     let slot = even(frame.slot * s);
     let left = ox + (slot - w) / 2.;
     let centre = left + w / 2.;
+    let vis = model.vis.x.clamp(0., 1.);
+    let (cap_top, cap_h) = cap_box(oy + h / 2., frame.cap, s);
     let right = centre + cols * cw / 2.;
     let plus = model.plus.x.clamp(0., 1.);
     let digits_right = right - plus * cw;
@@ -456,24 +490,31 @@ pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
                 glyphs.push(Glyph {
                     ch,
                     x,
-                    y: oy + offset * h,
-                    alpha,
+                    y: cap_top + offset * h,
+                    alpha: alpha * vis,
                 });
             }
         }
     }
     let side = even(cw);
+    // The capsule shrinks to its centre as `vis` falls: even sizes about the same whole-pixel centre.
+    let (sw, sh) = (even(w * vis), even(h * vis));
     Layout {
-        badge: Bounds::new(point(left, oy), size(w, h)),
-        text: Bounds::new(point(centre - cols * cw / 2., oy), size(cols * cw, h)),
+        badge: Bounds::new(point(centre - sw / 2., oy + (h - sh) / 2.), size(sw, sh)),
+        text: Bounds::new(
+            point(centre - cols * cw / 2., cap_top),
+            size(cols * cw, cap_h),
+        ),
         glyphs,
         plus: (
             Bounds::new(
                 point(right - cw + (cw - side) / 2., oy + (h - side) / 2.),
                 size(side, side),
             ),
-            plus,
+            plus * vis,
         ),
+        cap: cap_h,
+        vis,
     }
 }
 
@@ -484,12 +525,12 @@ pub fn badge_parts(model: &BadgeModel, frame: &Frame) -> Vec<Part> {
         Part {
             name: "badge",
             bounds: l.badge,
-            opacity: 1.,
+            opacity: f32::from(u8::from(l.vis > 0.)),
         },
         Part {
             name: "text",
             bounds: l.text,
-            opacity: 1.,
+            opacity: f32::from(u8::from(l.vis > 0.)),
         },
     ]
 }
@@ -532,6 +573,7 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticBadge {
     state: Entity<Live<BadgeModel>>,
     slot: f32,
+    show_zero: bool,
     label: SharedString,
     metrics: Option<BadgeMetrics>,
     tuning: Option<BadgeTuning>,
@@ -544,6 +586,7 @@ impl ElasticBadge {
         Self {
             state: state.clone(),
             slot,
+            show_zero: false,
             label: "Unread".into(),
             metrics: None,
             tuning: None,
@@ -560,6 +603,12 @@ impl ElasticBadge {
     /// The feel for this instance, over the theme's.
     pub fn tuning(mut self, tuning: BadgeTuning) -> Self {
         self.tuning = Some(tuning);
+        self
+    }
+
+    /// Shows the badge at 0 too (default false: at 0 it shrinks out to its centre).
+    pub fn show_zero(mut self, show: bool) -> Self {
+        self.show_zero = show;
         self
     }
 
@@ -582,7 +631,11 @@ impl RenderOnce for ElasticBadge {
         let metrics = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        state.update(cx, |s, _| s.model.tuning = tuning);
+        let show_zero = self.show_zero;
+        state.update(cx, |s, _| {
+            s.model.tuning = tuning;
+            s.model.show_zero = show_zero;
+        });
         let (slot, on_parts) = (self.slot, self.on_parts);
         let count = state.read(cx).model.count;
         let text = if count > MAX {
@@ -606,18 +659,20 @@ impl RenderOnce for ElasticBadge {
                         let frame = Frame {
                             origin: bounds.origin,
                             slot,
+                            cap: crate::feedback::cap_height(window, cx, metrics.font),
                             scale: s,
                             metrics,
                         };
                         let l = layout(&model, &frame);
-                        fill_part(window, &l.badge, s, l.badge.size.height / 2., paints.fill);
+                        if l.vis > 0. {
+                            fill_part(window, &l.badge, s, l.badge.size.height / 2., paints.fill);
+                        }
                         let mask = ContentMask {
                             bounds: Bounds::new(
                                 point(px(l.badge.origin.x / s), px(l.badge.origin.y / s)),
                                 size(px(l.badge.size.width / s), px(l.badge.size.height / s)),
                             ),
                         };
-                        let row = l.badge.size.height;
                         window.with_content_mask(Some(mask), |window| {
                             for g in &l.glyphs {
                                 let mut ink = paints.ink;
@@ -626,21 +681,14 @@ impl RenderOnce for ElasticBadge {
                                 // Centred in its cell: a tabular digit's ink is not its advance.
                                 let cell = dev(metrics.digit * s);
                                 let dx = (cell - f32::from(line.width) * s) / 2.;
-                                paint_line(window, cx, &line, point(g.x + dx, g.y), row, s);
+                                let b = Bounds::new(point(g.x + dx, g.y), size(cell, l.cap));
+                                paint_cap(window, cx, &line, &b, s);
                             }
                             let (plus, presence) = l.plus;
                             if presence > 0.001 {
                                 let mut ink = paints.ink;
                                 ink.a *= presence;
-                                paint_icon(
-                                    window,
-                                    PLUS,
-                                    plus.origin,
-                                    plus.size.width,
-                                    dev(metrics.plus_stroke * s).max(1.),
-                                    s,
-                                    ink,
-                                );
+                                paint_named(window, cx, "plus", &plus, s, ink);
                             }
                         });
                         if let Some(hook) = &on_parts {

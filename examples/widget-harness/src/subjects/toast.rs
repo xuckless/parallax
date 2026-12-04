@@ -66,7 +66,7 @@ impl Widget for ToastW {
         let metrics = cx.theme().parts.elastic_toast.metrics;
         let font = elastic_font(window, cx);
         let text_width = super::text_width(window, &font, MESSAGE, metrics.base.font);
-        ts::toast_parts(m, &ts::Frame { origin, text_width, ring: false, scale: window.scale_factor(), metrics })
+        ts::toast_parts(m, &ts::Frame { origin, text_width, ring: false, cap: parallax::widgets::feedback::cap_height(window, cx, metrics.base.font), scale: window.scale_factor(), metrics })
     }
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let t = cx.theme().parts.elastic_toast;

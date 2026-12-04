@@ -15,8 +15,9 @@ use gpui::{
 
 use crate::ActiveTheme as _;
 use crate::feedback::{
-    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, contrast, dev,
-    even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_line, rect, rule, shape,
+    EXIT_RATIO, Eased, Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, cap_box,
+    contrast, dev, even, even_const, fill_part, frame_of, ink_on, keep_moving, paint_cap, rect,
+    rule, shape, tol_half,
 };
 
 /// The base numbers.
@@ -154,7 +155,7 @@ pub struct ElasticTooltipTokens {
 /// The geometry table.
 pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
     let g = &m.base.grid;
-    vec![
+    tol_half(vec![
         rule(
             "base",
             "u (grid unit)",
@@ -223,9 +224,9 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "text row",
             m.row,
             "even(12 · √2) = 16",
-            "A line box in the 1.3–1.5 band, on an even pixel.",
-            When::Shown,
-            Measure::Height("text"),
+            "The line box the text is shaped in (1.3–1.5 band, an even pixel); the measured part is its cap box.",
+            When::Spec,
+            Measure::None,
         ),
         rule(
             "text",
@@ -240,9 +241,9 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             "text",
             "text centred down",
             0.,
-            "text_cy − tip_cy = 0",
-            "As across.",
-            When::Shown,
+            "cap_cy − tip_cy = 0 (±0.5)",
+            "Optical centring on the cap height, not the line box (as the Button): the baseline lands on a whole pixel half a cap below the centre line.",
+            When::Always,
             Measure::Distance(("tip", Side::CentreY), ("text", Side::CentreY)),
         ),
         rule(
@@ -308,7 +309,7 @@ pub fn geometry(m: &TooltipMetrics, t: &TooltipTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ])
 }
 
 /// Whether `rule` holds now.
@@ -316,7 +317,7 @@ pub fn applies(rule: &Rule, model: &TooltipModel) -> bool {
     let t = model.time;
     match rule.when {
         When::Always => model.visible(),
-        When::Shown => model.grow.at(t) >= 1. && model.open,
+        When::Shown => model.grow.frac(t) >= 1. && model.open,
         When::Rest | When::RestAtMin | When::RestAtMax | When::Spec => false,
     }
 }
@@ -373,7 +374,7 @@ impl TooltipModel {
 
     /// Whether any of it is on screen.
     pub fn visible(&self) -> bool {
-        self.grow.at(self.time) > 0.
+        self.grow.frac(self.time) > 0.
     }
 
     fn open_at(&mut self, t: f64) {
@@ -383,7 +384,7 @@ impl TooltipModel {
         self.grow.retarget(t, 1., tuning.enter);
         self.detail.retarget(t, 1., tuning.enter);
         // The text waits a beat behind the box.
-        self.detail.t0 = t + tuning.lag;
+        self.detail.delay_until(t + tuning.lag);
     }
 
     fn close_at(&mut self, t: f64) {
@@ -470,6 +471,8 @@ pub struct Frame {
     pub origin: Point<gpui::Pixels>,
     /// The tip's text width, logical px.
     pub text_width: f32,
+    /// The font's cap height at the tip's text size, logical px.
+    pub cap: f32,
     /// Device pixels per logical pixel.
     pub scale: f32,
     /// Sizes.
@@ -487,7 +490,7 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
         dev(f32::from(frame.origin.y) * s),
     );
     let a = even(m.anchor * s);
-    let grow = model.grow.at(t);
+    let grow = model.grow.frac(t);
     let k = m.from + (1. - m.from) * grow;
     let (fw, fh) = (
         even((frame.text_width + 2. * m.pad_x) * s),
@@ -497,7 +500,7 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
     let (w, h) = (even(fw * k), even(fh * k));
     let bottom = oy - dev(m.gap * s);
     let cx = ox + a / 2.;
-    let row = even(m.row * s);
+    let (cap_top, cap_h) = cap_box(bottom - h / 2., frame.cap, s);
     let tip = rect(cx - w / 2., bottom - h, w, h);
     let text_w = dev(frame.text_width * s);
     let on = f32::from(u8::from(grow > 0.));
@@ -514,8 +517,8 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
         },
         Part {
             name: "text",
-            bounds: rect(cx - text_w / 2., bottom - h / 2. - row / 2., text_w, row),
-            opacity: model.detail.at(t).max(0.).min(1.) * on,
+            bounds: rect(cx - text_w / 2., cap_top, text_w, cap_h),
+            opacity: model.detail.frac(t) * on,
         },
     ]
 }
@@ -601,7 +604,7 @@ impl RenderOnce for ElasticTooltip {
                 }
             })
             .child(self.anchor)
-            .child(
+            .child(gpui::deferred(
                 canvas(
                     |_, _, _| (),
                     move |bounds: Bounds<gpui::Pixels>, _, window, cx| {
@@ -630,6 +633,7 @@ impl RenderOnce for ElasticTooltip {
                         let frame = Frame {
                             origin: bounds.origin,
                             text_width: f32::from(line.width),
+                            cap: crate::feedback::cap_height(window, cx, metrics.base.font),
                             scale: s,
                             metrics,
                         };
@@ -650,7 +654,7 @@ impl RenderOnce for ElasticTooltip {
                                     let mut faded = ink;
                                     faded.a *= a;
                                     let line = shape(window, cx, &text, metrics.base.font, faded);
-                                    paint_line(window, cx, &line, b.origin, b.size.height, s);
+                                    paint_cap(window, cx, &line, &b, s);
                                 }
                             });
                         }
@@ -662,6 +666,6 @@ impl RenderOnce for ElasticTooltip {
                 )
                 .absolute()
                 .size_full(),
-            )
+            ))
     }
 }

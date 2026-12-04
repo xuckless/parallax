@@ -17,7 +17,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::feedback::{
     Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, even, even_const, fill_part,
-    first_with_contrast, frame_of, keep_moving, polyline, rect, rule, spring_for, steps,
+    first_with_contrast, frame_of, keep_moving, polyline, rect, rule, spring_for, steps, tol_half,
 };
 
 /// The base numbers; every default in [`ProgressMetrics`] and [`ProgressTuning`] derives from these.
@@ -171,7 +171,7 @@ pub fn geometry(shape: Shape, m: &ProgressMetrics, t: &ProgressTuning) -> Vec<Ru
         rule("colour", "contrast", g.contrast, "track: first of secondary, input, ring, muted-fg with ≥ 3:1 on the surface; fill: primary", "WCAG 1.4.11 non-text contrast 3:1. Solid roles (Avoid #7); disabled uses muted roles.", When::Spec, Measure::None),
         rule("motion", "indeterminate", 0., "none", "Not built: this widget shows a known fraction. The spinner is the endless one. The owner decides.", When::Spec, Measure::None),
     ]);
-    rows
+    tol_half(rows)
 }
 
 /// Whether `rule` holds now.

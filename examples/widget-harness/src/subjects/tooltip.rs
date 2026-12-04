@@ -60,7 +60,7 @@ impl Widget for TooltipW {
         let text_width = super::text_width(window, &font, TEXT, metrics.base.font);
         // The anchor is centred in the 120 px stage, under the tip's room.
         let anchor = point(origin.x + px((120. - metrics.anchor) / 2.), origin.y + px(metrics.room()));
-        tp::tooltip_parts(m, &tp::Frame { origin: anchor, text_width, scale: window.scale_factor(), metrics })
+        tp::tooltip_parts(m, &tp::Frame { origin: anchor, text_width, cap: parallax::widgets::feedback::cap_height(window, cx, metrics.base.font), scale: window.scale_factor(), metrics })
     }
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let t = cx.theme().parts.elastic_tooltip;

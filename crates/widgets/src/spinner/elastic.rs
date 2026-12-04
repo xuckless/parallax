@@ -19,7 +19,8 @@ use super::circular_arc;
 use crate::ActiveTheme as _;
 use crate::feedback::{
     Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, dot, even, even_const,
-    first_with_contrast, frame_of, keep_moving, mix, polyline, rect, rule, spring_for, steps,
+    first_with_contrast, frame_of, keep_moving, mix, on_surface, polyline, rect, rule, spring_for,
+    steps, tol_half,
 };
 use crate::icons::feedback::TICK;
 
@@ -143,7 +144,7 @@ pub struct ElasticSpinnerTokens {
 pub fn geometry(m: &SpinnerMetrics, t: &SpinnerTuning) -> Vec<Rule> {
     let b = &m.base;
     let g = &b.grid;
-    vec![
+    tol_half(vec![
         rule(
             "base",
             "u (grid unit)",
@@ -301,7 +302,7 @@ pub fn geometry(m: &SpinnerMetrics, t: &SpinnerTuning) -> Vec<Rule> {
             "colour",
             "contrast",
             g.contrast,
-            "arc: first of primary, foreground with ≥ 3:1 on the surface; tick: first of success, primary, foreground",
+            "arc: first of primary, foreground with ≥ 3:1 on the surface; tick: the success role, moved darker (light) or lighter (dark) in its own hue until ≥ 3:1 on the surface",
             "WCAG 1.4.11 non-text contrast 3:1. Solid roles only (Avoid #7); disabled uses the muted role.",
             When::Spec,
             Measure::None,
@@ -315,7 +316,7 @@ pub fn geometry(m: &SpinnerMetrics, t: &SpinnerTuning) -> Vec<Rule> {
             When::Spec,
             Measure::None,
         ),
-    ]
+    ])
 }
 
 /// Whether `rule` holds for `model` now.
@@ -542,7 +543,7 @@ impl Paints {
         match disabled {
             false => Self {
                 arc: first_with_contrast(&[c.primary, c.foreground], c.surface, min_contrast),
-                tick: first_with_contrast(&[ok, c.primary, c.foreground], c.surface, min_contrast),
+                tick: on_surface(ok, c.surface, min_contrast),
             },
             true => Self {
                 arc: c.muted_foreground,

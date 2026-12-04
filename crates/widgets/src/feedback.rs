@@ -97,23 +97,21 @@ pub fn steps(time: &mut f64, t: f64, mut f: impl FnMut(f32)) {
     }
 }
 
-/// Ease-out: fast at first, settling softly (Penner's easeOutCubic; the owner's Encouraged #1, no overshoot).
-pub fn ease_out(x: f32) -> f32 {
-    let x = x.clamp(0., 1.);
-    1. - (1. - x).powi(3)
-}
-
-/// A value moving from `from` to `to` over `dur` seconds from `t0`, eased out. A new target starts from the value
-/// on screen (nothing jumps).
+/// A value that eases to a target as a critically damped spring (ζ = 1: ease-out with no overshoot, the owner's
+/// Encouraged #1). `dur` is its settle time (2%): ω = 5.83 / dur, as [`spring_for`]. A new target starts from the value
+/// *and the speed* on screen, so an interruption carries its velocity (Ultra Reactivate). Closed form, so any time can
+/// be asked for without stepping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Eased {
     /// Value at `t0`.
     pub from: f32,
-    /// Value at the end.
+    /// Velocity at `t0`, per second.
+    pub v: f32,
+    /// The target.
     pub to: f32,
-    /// Start, seconds.
+    /// Start, seconds; before it the value holds at `from`.
     pub t0: f64,
-    /// Length, seconds (0 = already there).
+    /// Settle time, seconds (0 = already there).
     pub dur: f64,
 }
 
@@ -122,34 +120,146 @@ impl Eased {
     pub const fn rest(v: f32) -> Self {
         Self {
             from: v,
+            v: 0.,
             to: v,
             t0: 0.,
             dur: 0.,
         }
     }
 
+    /// The (value, speed) at `t`; exactly (target, 0) once both are within a thousandth.
+    pub fn state(&self, t: f64) -> (f32, f32) {
+        if self.dur <= 0. {
+            return (self.to, 0.);
+        }
+        let w = 5.83 / self.dur as f32;
+        let tau = (t - self.t0).max(0.) as f32;
+        let a = self.from - self.to;
+        let b = self.v + w * a;
+        let e = (-w * tau).exp();
+        let x = self.to + (a + b * tau) * e;
+        let vel = (b - w * (a + b * tau)) * e;
+        if (x - self.to).abs() < 1e-3 && vel.abs() < 1e-2 {
+            (self.to, 0.)
+        } else {
+            (x, vel)
+        }
+    }
+
     /// The value at `t`.
     pub fn at(&self, t: f64) -> f32 {
-        if self.dur <= 0. || t >= self.t0 + self.dur {
-            return self.to;
-        }
-        self.from + (self.to - self.from) * ease_out(((t - self.t0) / self.dur) as f32)
+        self.state(t).0
+    }
+
+    /// The value at `t` held to 0..=1 (a fraction cannot overshoot when a reversal carries speed).
+    pub fn frac(&self, t: f64) -> f32 {
+        self.at(t).clamp(0., 1.)
     }
 
     /// Whether it has arrived at `t`.
     pub fn done(&self, t: f64) -> bool {
-        self.dur <= 0. || t >= self.t0 + self.dur
+        let (x, v) = self.state(t);
+        x == self.to && v == 0.
     }
 
-    /// Heads for `to` over `dur` from the value at `t`.
+    /// Heads for `to` with settle time `dur` from the value and speed at `t`.
     pub fn retarget(&mut self, t: f64, to: f32, dur: f64) {
+        let (from, v) = self.state(t);
         *self = Self {
-            from: self.at(t),
+            from,
+            v,
             to,
             t0: t,
             dur,
         };
     }
+
+    /// Holds still until `t0`, then starts (an Overlap lag).
+    pub fn delay_until(&mut self, t0: f64) {
+        self.t0 = t0;
+        self.v = 0.;
+    }
+}
+
+/// Every measured row loosened to `tol` px (whole-pixel rows ±0.5 px, text ±0.5: the slider's `Rule::tol` convention).
+pub fn tol_half(rows: Vec<Rule>) -> Vec<Rule> {
+    rows.into_iter()
+        .map(|r| {
+            if r.measure == Measure::None {
+                r
+            } else {
+                r.tol(0.5)
+            }
+        })
+        .collect()
+}
+
+/// `color` moved toward the page (darker on a light surface, lighter on a dark one) in its own hue until it has
+/// `min` contrast on `on`: a yellow warning stays yellow-family and meets WCAG 1.4.11.
+pub fn on_surface(color: Hsla, on: Hsla, min: f32) -> Hsla {
+    let step = if on.l > 0.5 { -0.02 } else { 0.02 };
+    let mut c = color;
+    for _ in 0..50 {
+        if contrast(c, on) >= min {
+            break;
+        }
+        c.l = (c.l + step).clamp(0., 1.);
+    }
+    c
+}
+
+/// The cap height of the theme's font at `size` px, logical px.
+pub fn cap_height(window: &Window, cx: &App, size: f32) -> f32 {
+    let font = elastic_font(window, cx);
+    let id = window.text_system().resolve_font(&font);
+    f32::from(window.text_system().cap_height(id, px(size)))
+}
+
+/// The cap box of text centred on `cy` (device px): (top, height). The baseline lands on a whole pixel half a cap below
+/// the centre line (optical centring, as the Button).
+pub fn cap_box(cy: f32, cap: f32, s: f32) -> (f32, f32) {
+    let h = (cap * s).round();
+    let baseline = (cy + cap * s / 2.).round();
+    (baseline - h, h)
+}
+
+/// Paints `line` with its baseline on the bottom of `cap` box `b` (device px).
+pub fn paint_cap(window: &mut Window, cx: &mut App, line: &ShapedLine, b: &Bounds<f32>, s: f32) {
+    let origin = point(
+        px(b.origin.x / s),
+        px((b.origin.y + b.size.height) / s) - line.ascent,
+    );
+    if let Err(error) = line.paint(
+        origin,
+        line.ascent + line.descent,
+        TextAlign::Left,
+        None,
+        window,
+        cx,
+    ) {
+        log::warn!("feedback text: {error}");
+    }
+}
+
+/// Strokes the theme's icon `name` into the square `b` (device px) in `color`.
+pub fn paint_named(
+    window: &mut Window,
+    cx: &App,
+    name: &str,
+    b: &Bounds<f32>,
+    s: f32,
+    color: Hsla,
+) {
+    let theme = &cx.theme().parts.icons;
+    let Some(paths) = theme.set.get(name) else {
+        log::warn!("feedback icon: no icon named `{name}`");
+        return;
+    };
+    let style = parallax_icons::IconStyle {
+        size: px(b.size.width / s),
+        ..theme.style
+    };
+    parallax_icons::paint_paths(paths, logical(b, s), &style, color, window);
 }
 
 /// The exit's length for an enter of `dur`: 20% shorter (the owner's Encouraged #1: exits about 20% faster).

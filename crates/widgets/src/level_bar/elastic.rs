@@ -16,7 +16,7 @@ use super::DEFAULT_OFFSETS;
 use crate::ActiveTheme as _;
 use crate::feedback::{
     Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, even, even_const, fill_part,
-    first_with_contrast, frame_of, keep_moving, mix, rect, rule, spring_for, steps,
+    frame_of, keep_moving, mix, on_surface, rect, rule, spring_for, steps, tol_half,
 };
 use crate::progress::elastic::Paints as ProgressPaints;
 
@@ -192,9 +192,9 @@ pub fn geometry(m: &LevelMetrics, t: &LevelTuning, blocks: usize) -> Vec<Rule> {
         rule("motion", "glide spring", t.glide.0, "k = ω²", "From ζ and time.", When::Spec, Measure::None),
         rule("motion", "colour lag", m.base.lag_time, "2/ω = 0.1 s", "Overlap: the fill moves first, its colour follows a beat later; 70–120 ms.", When::Spec, Measure::None),
         rule("motion", "colour follow", t.tint.0, "k = (2/lag)²", "From the colour lag.", When::Spec, Measure::None),
-        rule("colour", "levels", 3., "GTK offsets: low 0.25 warning, high 0.75 accent, full 1.0 success", "The offset whose interval tops the value names the colour; the colour is a solid role (Avoid #7). Each fill keeps ≥ 3:1 on the surface (WCAG 1.4.11) or falls back to the foreground role.", When::Spec, Measure::None),
+        rule("colour", "levels", 3., "GTK offsets: low 0.25 warning, high 0.75 accent, full 1.0 success", "The offset whose interval tops the value names the colour; the colour is a solid role (Avoid #7). Each fill keeps ≥ 3:1 on the surface (WCAG 1.4.11) by moving in its own hue, never by turning grey.", When::Spec, Measure::None),
     ]);
-    rows
+    tol_half(rows)
 }
 
 /// Whether `rule` holds now.
@@ -359,7 +359,9 @@ pub fn level_colour(cx: &App, tint: f32, min_contrast: f32) -> Hsla {
             (_, Some(s)) => status.of(s).fill,
             (_, None) => c.primary,
         };
-        first_with_contrast(&[fill, c.foreground], c.surface, min_contrast)
+        // The role's own hue, moved darker (light) or lighter (dark) until it has 3:1 on the surface: a yellow warning
+        // stays yellow-family, it does not turn into the foreground.
+        on_surface(fill, c.surface, min_contrast)
     };
     let (lo, f) = (tint.floor().max(0.) as usize, tint.fract());
     mix(of(lo), of(lo + 1), f)

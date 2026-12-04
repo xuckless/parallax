@@ -51,7 +51,7 @@ impl Widget for BannerW {
         let metrics = cx.theme().parts.elastic_banner.metrics;
         let font = elastic_font(window, cx);
         let text_width = super::text_width(window, &font, MESSAGE, metrics.font);
-        bn::banner_parts(m, &bn::Frame { origin, width: WIDTH, text_width, ring: false, scale: window.scale_factor(), metrics })
+        bn::banner_parts(m, &bn::Frame { origin, width: WIDTH, text_width, ring: false, cap: parallax::widgets::feedback::cap_height(window, cx, metrics.font), scale: window.scale_factor(), metrics })
     }
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let t = cx.theme().parts.elastic_banner;
