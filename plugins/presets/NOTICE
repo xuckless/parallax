@@ -5,3 +5,9 @@ Part of Parallax, built on GPUI (https://github.com/zed-industries/gpui), Apache
 Zed Industries, Inc. Parallax is not affiliated with or endorsed by Zed Industries.
 
 Each look that ports code adds its credit here, next to its LICENSE-* file.
+
+Matter ports token values (sizes, shapes, type scale, motion scheme springs and easings) from AndroidX Compose
+`material3` (https://github.com/androidx/androidx, `compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/`
+and `MotionScheme.kt` @ 76990c62), licensed under the Apache License 2.0 (third_party/androidx/LICENSE). Copyright The Android Open
+Source Project. Its colour schemes come from the `material-colors` crate (https://github.com/Aiving/material-colors, a port of
+Google's material-color-utilities, Apache License 2.0), used as a dependency.
