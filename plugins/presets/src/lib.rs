@@ -4,7 +4,7 @@
 #![warn(missing_docs)]
 
 mod donux;
-mod doors11;
+pub mod doors11;
 mod laptop_liquid27;
 mod liquid27;
 mod matter;

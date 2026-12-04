@@ -21,6 +21,7 @@ For app developers, start here:
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
+| [presets-doors11.md](presets-doors11.md) | The Doors11 look (Windows 11): sources, token mapping, acrylic and Mica, the wrapper helpers, what is measured. |
 | [presets.md](presets.md) | `parallax-presets`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |
 | [presets-matter.md](presets-matter.md) | The Matter look: colour scheme from a seed (HCT), the role map, type ramp, sizes, parts and motion, and where each value comes from. |
 | [presets-liquid27.md](presets-liquid27.md) | The liquid27 look (iOS 27): its colour, type, size, material, part and motion groups, the glass rows, what waits for the glass-behaviour lanes. |
