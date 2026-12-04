@@ -5,12 +5,12 @@ apps of ours (Apache-2.0) built on each OS's toolkit, showing examples/widgets' 
 rendered at test time on the runner: **no OS screenshot is ever committed or published**, only numbers (lead
 decision Q7 A). [refapps/](../refapps/) is dev-only and never published.
 
-| App | Toolkit | Target | Status |
-|---|---|---|---|
-| [refapps/compose](../refapps/compose/) | Jetpack Compose Material 3 (baseline colours) | Android | pilot (Wave 22): the Gallery's rows |
-| refapps/gtk | GTK 4 + libadwaita | Linux | Wave 23 |
-| refapps/swiftui | SwiftUI (iOS and macOS targets) | iOS, macOS | Wave 24 |
-| refapps/winui | WinUI 3 | Windows | Wave 25 |
+| App | Toolkit | Look it stands for | Target | Status |
+|---|---|---|---|---|
+| [refapps/compose](../refapps/compose/) | Jetpack Compose Material 3 (baseline colours) | Matter | Android | built; every Gallery row |
+| [refapps/swiftui](../refapps/swiftui/) | SwiftUI, one project for iOS and macOS | liquid27, laptop-liquid27 | iOS, macOS | builds (Xcode 27, both targets) |
+| [refapps/winui](../refapps/winui/) | WinUI 3, unpackaged C# | Doors11 | Windows | written; first build in CI |
+| [refapps/gtk](../refapps/gtk/) | GTK 4 + libadwaita (gtk4-rs, MIT), its own Cargo workspace | Donux | Linux | written; first build in CI |
 
 ## Rules for a reference app
 
@@ -19,10 +19,13 @@ decision Q7 A). [refapps/](../refapps/) is dev-only and never published.
   resource id; SwiftUI: `accessibilityIdentifier`; WinUI: `AutomationProperties.AutomationId`; GTK: the widget
   name).
 - The toolkit's stock widgets and default theme: the look is what we measure against.
-- Light and dark from a launch argument (`am start --es appearance dark` for Compose).
-- A row of `REFAPPS` in [presets-checks.py](../scripts/presets-checks.py) says on which backend it runs, how the
-  backend finds it and its launch arguments; [presets-checks.sh](../scripts/presets-checks.sh) builds and installs
-  it.
+- Light and dark from a launch argument: `am start --es appearance dark` (Compose), `-appearance dark` (SwiftUI, read
+  from UserDefaults), `--appearance dark` (WinUI, GTK).
+- A row of `REFAPPS` in [presets-checks.py](../scripts/presets-checks.py) says which looks it stands for, on which
+  backends it runs, how each finds it and its launch arguments; [presets-checks.sh](../scripts/presets-checks.sh)
+  builds it (`--ref compose|swiftui|winui|gtk`) and installs it or exports its binary as `REFAPP_BIN`.
+- Where a toolkit has no stock widget (iOS check boxes and radios, Adwaita's outline button) the app draws the nearest
+  stock thing (SF Symbols, the default button) and says so in a comment; the rows still carry the Gallery's ids.
 
 ## Compose
 
@@ -30,3 +33,16 @@ Built by `scripts/presets-checks.sh … android --ref compose` in `target/refapp
 Gradle wrapper ([crates/cli/templates/android/gradle/wrapper](../crates/cli/templates/android/gradle/wrapper/)), AGP
 9.3.1, Kotlin 2.5 and the Compose BOM 2026.05.01 (compileSdk 36; newer BOMs need 37.1). Gradle runs with four
 workers and 2 GB and is stopped after the build.
+
+## SwiftUI, WinUI, GTK
+
+- SwiftUI: [Gallery.xcodeproj](../refapps/swiftui/Gallery.xcodeproj/project.pbxproj) holds one target for
+  `iphoneos`, `iphonesimulator` and `macosx`; `xcodebuild -project … -scheme Gallery -sdk iphonesimulator|macosx
+  CODE_SIGNING_ALLOWED=NO build` (the CI job `presets-swiftui` and presets-checks.sh run it).
+- WinUI: `dotnet build refapps/winui/Gallery.csproj -c Release -p:Platform=x64` (Windows App SDK 1.7, unpackaged, self
+  contained); AutomationIds are what UI Automation reports (a11y-uia.ps1).
+- GTK: `cargo build --manifest-path refapps/gtk/Cargo.toml` needs `libgtk-4-dev` and `libadwaita-1-dev`; the widget
+  name is AT-SPI's accessible id.
+
+Build checks so far: Compose assembles (AGP 9.3.1); SwiftUI builds for the iOS simulator and macOS; WinUI and GTK
+have not been built (no .NET or GTK here): the end phase's CI runs are their first.

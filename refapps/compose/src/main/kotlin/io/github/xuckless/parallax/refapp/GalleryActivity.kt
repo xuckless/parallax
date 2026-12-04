@@ -69,6 +69,7 @@ fun Gallery() {
     Column(
         Modifier
             .semantics { testTagsAsResourceId = true }
+            .testTag("screen-gallery")
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp),
         verticalArrangement = gap,
