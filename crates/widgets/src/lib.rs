@@ -68,6 +68,8 @@ mod select_root;
 // Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
+pub mod feedback;
+pub mod icons;
 pub mod banner;
 pub mod bottom_app_bar;
 pub mod level_bar;

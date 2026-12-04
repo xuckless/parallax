@@ -528,3 +528,4 @@ impl RenderOnce for Spinner {
 
 #[cfg(test)]
 mod tests;
+pub mod elastic; // the generic spinner: the arc that morphs into a tick
