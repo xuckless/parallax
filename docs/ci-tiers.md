@@ -25,7 +25,7 @@ android-smoke, `gate5-*`, `essentials-*`), are rows of `DEVICE_JOBS` (job → ti
 that each job's `if:` reads. hello and native-view draw the widgets' text field and bind the motion navigator, so
 the jobs that run them are essentials (a core change reaches them through the cascade); only release signing is core.
 They run on pull requests and on the refs above, never on plain branch pushes; start them on a branch with `gh workflow run ci.yml --ref <branch>`. This keeps the slow widget checks
-(Windows about an hour, iOS, web about 90 minutes) to core and essentials changes and to main and tags.
+(Windows about an hour, iOS, the web about 25 minutes in two parallel jobs) to core and essentials changes and to main and tags.
 
 **The diff.** `git diff --name-only --no-renames`, so a moved file counts at both its old and its new path. Pull
 requests: from where the branch left its base (`base...HEAD`). Pushes: from the commit the branch
