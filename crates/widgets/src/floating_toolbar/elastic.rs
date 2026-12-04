@@ -8,8 +8,8 @@
 
 use crate::icons::overlays::{BOLD, ITALIC, LINK, MORE};
 use crate::overlays::{
-    Frame, Glyph, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning,
-    Rule, Side, Tone, Travel, When, grown, moved, overlap, row,
+    Frame, Glyph, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, Travel, When, grown, moved, overlap, row,
 };
 use crate::slider::elastic::even_const;
 
@@ -251,7 +251,9 @@ impl Motion for ToolbarModel {
                 Tone::OnSecondary,
                 1.,
             ),
-            Piece::fill("bar", bar, m.bar_h() * s / 2., Tone::Surface, e).hit(Hit::Panel),
+            Piece::fill("bar", bar, m.bar_h() * s / 2., Tone::Surface, e)
+                .hit(Hit::Panel)
+                .lift(Lift::Md),
             Piece::fill("indicator", ind, t * s / 2., Tone::Primary, e),
         ];
         let mut rings = Vec::new();
@@ -365,6 +367,15 @@ impl Motion for ToolbarModel {
                 "4u = 8",
                 "A grid multiple above the screen edge.",
                 When::RestAtMax,
+                Measure::None,
+            ),
+            row(
+                "bar",
+                "elevation",
+                0.,
+                "theme.shadow.md",
+                "Floating over content (theme `md`): a toolbar hovers like a menu; depth from a shadow, never a border (Avoid #8).",
+                When::Spec,
                 Measure::None,
             ),
             row(

@@ -1,6 +1,8 @@
 //! The nine overlay widgets on the harness: one [`Subject`] over [`OverlayKind`], so every widget's page, scripts and
 //! report come from one table. Each widget's own file (`popover.rs`, `menu.rs`, ...) is one line that picks its kind.
 
+use std::cell::RefCell;
+
 use parallax::gpui::{
     AnyElement, App, AppContext as _, Entity, IntoElement as _, Pixels, Point, Window,
 };
@@ -16,6 +18,8 @@ use crate::subject::{DynSubject, PartsHook, Path, Registered, Subject};
 pub struct OverlaySubject {
     kind: OverlayKind,
     state: Entity<OverlayState>,
+    /// The feel the harness is tuning: its model's numbers are the live rows (the element gets them as an override).
+    feel: RefCell<OverlayModel>,
 }
 
 /// The subject of `kind`.
@@ -23,6 +27,7 @@ pub fn boxed(kind: OverlayKind, cx: &mut App) -> Box<dyn DynSubject> {
     Registered::boxed(OverlaySubject {
         kind,
         state: cx.new(|cx| OverlayState::new(kind, cx)),
+        feel: RefCell::new(OverlayModel::new(kind, false, 0.)),
     })
 }
 
@@ -315,6 +320,36 @@ impl Subject for OverlaySubject {
     fn value(&self, cx: &App) -> String {
         let m = &self.state.read(cx).model;
         format!("open {} chosen {}", m.open(), m.chosen())
+    }
+    fn tuning(&self) -> Vec<(&'static str, f32, f32)> {
+        let mut feel = self.feel.borrow().clone();
+        // Seconds step by 10 ms; spring constants and speeds by larger steps.
+        feel.feel()
+            .into_iter()
+            .map(|(name, v)| {
+                let step = if name.ends_with(" s") {
+                    0.01
+                } else if name.ends_with(" k") {
+                    20.
+                } else {
+                    1.
+                };
+                (name, *v, step)
+            })
+            .collect()
+    }
+    fn tune(&self, row: usize, value: f32, cx: &mut App) {
+        if let Some((_, v)) = self.feel.borrow_mut().feel().into_iter().nth(row) {
+            *v = value;
+        }
+        self.state.update(cx, |_, cx| cx.notify());
+    }
+    fn tuning_text(&self) -> String {
+        format!("{:?}", self.feel.borrow().tuning_of())
+    }
+    fn retune(&self, mut m: OverlayModel) -> OverlayModel {
+        m.set_tuning(self.feel.borrow().tuning_of());
+        m
     }
     fn graphed(&self) -> (&'static str, &'static str) {
         match self.kind {

@@ -8,8 +8,8 @@
 //! cycle between its two buttons (a focus trap), Escape and the scrim close it.
 
 use crate::overlays::{
-    Curve, Frame, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Presence, PresenceTuning,
-    Rule, Side, Tone, Tween, When, grown, moved, row,
+    Curve, Frame, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Presence,
+    PresenceTuning, Rule, Side, Tone, Tween, When, grown, moved, row,
 };
 use crate::slider::elastic::even_const;
 
@@ -42,8 +42,8 @@ pub struct DialogMetrics {
     pub primary_w: f32,
     /// Gap between the buttons: 4u = 8 (the owner's 8).
     pub btn_gap: f32,
-    /// Button radius: 6u = 12 (the owner's 11).
-    pub btn_r: f32,
+    /// The Button's own radius: 6u = 12 (the owner's 11).
+    pub btn_own_r: f32,
     /// How far the panel rises: 8u = 16.
     pub rise: f32,
     /// How far the children rise: 3u = 6 (the owner's 6).
@@ -69,7 +69,7 @@ impl DialogMetrics {
             ghost_w: 2. * b.target,
             primary_w: even_const(2. * b.target * b.line),
             btn_gap: 4. * b.u,
-            btn_r: 6. * b.u,
+            btn_own_r: 6. * b.u,
             rise: 8. * b.u,
             child_rise: 3. * b.u,
             ring_w: b.u,
@@ -78,6 +78,17 @@ impl DialogMetrics {
 
     /// The owner's design.
     pub const DESIGN: Self = Self::derive(OverlayBase::DEFAULT);
+
+    /// The buttons' radius: concentric with the panel (panel radius − inset = 20 − 24 < 0) but never under the
+    /// Button's own radius, so the Button keeps its shape: 12.
+    pub const fn btn_r(&self) -> f32 {
+        let concentric = self.panel_r - self.pad;
+        if concentric > self.btn_own_r {
+            concentric
+        } else {
+            self.btn_own_r
+        }
+    }
 
     /// Title row: even(title font · √2) = 26.
     pub const fn title_row(&self) -> f32 {
@@ -271,7 +282,7 @@ impl Motion for DialogModel {
         let (go_back, good) = (item(0), item(1));
         let bc = by + m.base.target / 2.;
         let mut out = vec![
-            Piece::fill("trigger", trigger, m.btn_r * s, Tone::Secondary, 1.).hit(Hit::Trigger),
+            Piece::fill("trigger", trigger, m.btn_r() * s, Tone::Secondary, 1.).hit(Hit::Trigger),
             Piece::text(
                 "trigger-label",
                 f.centred(
@@ -301,7 +312,8 @@ impl Motion for DialogModel {
                 Tone::Surface,
                 (e * 2.).min(1.),
             )
-            .hit(Hit::Panel),
+            .hit(Hit::Panel)
+            .lift(Lift::Lg),
         ];
         let child =
             |name, l: f32, cy: f32, t: &gpui::SharedString, fs: f32, tone, i, row_h: f32| {
@@ -346,7 +358,7 @@ impl Motion for DialogModel {
             rh,
         ));
         let o = r(2) * (e * 2.).min(1.);
-        out.push(Piece::fill("ghost", ghost, m.btn_r * s, Tone::Surface, o).hit(Hit::Item(0)));
+        out.push(Piece::fill("ghost", ghost, m.btn_r() * s, Tone::Surface, o).hit(Hit::Item(0)));
         out.push(child(
             "ghost-label",
             ghost_l + (m.ghost_w - (f.measure)(&go_back, size)) / 2.,
@@ -357,7 +369,9 @@ impl Motion for DialogModel {
             2,
             rh,
         ));
-        out.push(Piece::fill("primary", primary, m.btn_r * s, Tone::Primary, o).hit(Hit::Item(1)));
+        out.push(
+            Piece::fill("primary", primary, m.btn_r() * s, Tone::Primary, o).hit(Hit::Item(1)),
+        );
         out.push(child(
             "primary-label",
             primary_l + (m.primary_w - (f.measure)(&good, size)) / 2.,
@@ -376,7 +390,7 @@ impl Motion for DialogModel {
         };
         out.push(Piece::ring(
             grown(&target, ring),
-            m.btn_r * s + ring,
+            m.btn_r() * s + ring,
             f.ring && (self.focus == Focus::Trigger || e >= 1.),
         ));
         out
@@ -485,6 +499,60 @@ impl Motion for DialogModel {
                 "The owner's 8 px between actions.",
                 When::RestAtMax,
                 Measure::Distance(("ghost", Side::Right), ("primary", Side::Left)),
+            ),
+            row(
+                "panel",
+                "elevation",
+                0.,
+                "theme.shadow.lg",
+                "Above everything (the theme gives dialogs `lg`), over a scrim: depth from shadow, never a border (Avoid #8).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "button",
+                "button radius",
+                m.btn_r(),
+                "max(panel_r − pad, button radius) = max(20 − 24, 12)",
+                "Concentric radii (outer − inset) would be negative here, so the buttons keep the Button's own radius 12 (clamped up to it).",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "ghost",
+                "ghost button width constant",
+                m.ghost_w,
+                "2T",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Width("ghost"),
+            ),
+            row(
+                "ghost",
+                "ghost button height constant",
+                b.target,
+                "T",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Height("ghost"),
+            ),
+            row(
+                "primary",
+                "primary button width constant",
+                m.primary_w,
+                "even(2T·√2)",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Width("primary"),
+            ),
+            row(
+                "primary",
+                "primary button height constant",
+                b.target,
+                "T",
+                "A widget never changes size or moves its slot centre with its state: measured in every frame, red at 0.5 px.",
+                When::Always,
+                Measure::Height("primary"),
             ),
             row(
                 "motion",

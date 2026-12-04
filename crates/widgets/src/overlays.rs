@@ -464,6 +464,19 @@ pub enum Look {
     Ring(f32),
 }
 
+/// How far a surface floats: the theme's shadow elevation (depth from shadow, never a border; owner's Avoid #8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lift {
+    /// Flat on its ground.
+    Flat,
+    /// `theme.shadow.sm`: slightly raised.
+    Sm,
+    /// `theme.shadow.md`: floating (menus, popovers, bars' action buttons).
+    Md,
+    /// `theme.shadow.lg`: above everything (dialogs, drawers).
+    Lg,
+}
+
 /// A drawn part: its measured bounds (device px), how it looks and what a press on it means.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Piece {
@@ -473,6 +486,8 @@ pub struct Piece {
     pub look: Look,
     /// What a press on it means.
     pub hit: Option<Hit>,
+    /// The shadow it casts.
+    pub lift: Lift,
 }
 
 impl Piece {
@@ -485,6 +500,7 @@ impl Piece {
             },
             look,
             hit: None,
+            lift: Lift::Flat,
         }
     }
 
@@ -524,6 +540,12 @@ impl Piece {
     /// Answers a press with `hit`.
     pub fn hit(mut self, hit: Hit) -> Self {
         self.hit = Some(hit);
+        self
+    }
+
+    /// Casts the shadow of elevation `lift`.
+    pub fn lift(mut self, lift: Lift) -> Self {
+        self.lift = lift;
         self
     }
 
@@ -1399,6 +1421,27 @@ pub fn paint_pieces(
         for piece in pieces.iter().filter(|p| p.part.opacity > 0.) {
             let b = logical(&piece.part.bounds);
             let o = piece.part.opacity.min(1.);
+            if let (Look::Fill(radius, ..), true) = (&piece.look, piece.lift != Lift::Flat) {
+                let shadows = &cx.theme().shadow;
+                let set = match piece.lift {
+                    Lift::Sm => &shadows.sm,
+                    Lift::Md => &shadows.md,
+                    Lift::Lg | Lift::Flat => &shadows.lg,
+                };
+                let faded: Vec<gpui::BoxShadow> = set
+                    .iter()
+                    .map(|b| gpui::BoxShadow {
+                        color: b.color.opacity(o),
+                        ..*b
+                    })
+                    .collect();
+                window.paint_drop_shadows(
+                    b,
+                    gpui::Corners::all(px(radius / s)),
+                    gpui::CornerShape::default(),
+                    &faded,
+                );
+            }
             match &piece.look {
                 Look::Fill(radius, tone, to) => {
                     let quad = gpui::fill(b, palette.color(*tone, *to, o))
@@ -1534,6 +1577,8 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct ElasticOverlay {
     state: Entity<OverlayState>,
+    metrics: Option<OverlayMetrics>,
+    tuning: Option<OverlayTuning>,
     on_parts: Option<PartsHook>,
     label: SharedString,
 }
@@ -1543,9 +1588,23 @@ impl ElasticOverlay {
     pub fn new(state: &Entity<OverlayState>) -> Self {
         Self {
             state: state.clone(),
+            metrics: None,
+            tuning: None,
             on_parts: None,
             label: SharedString::default(),
         }
+    }
+
+    /// This instance's sizes (they win over the theme's).
+    pub fn metrics(mut self, metrics: impl Into<OverlayMetrics>) -> Self {
+        self.metrics = Some(metrics.into());
+        self
+    }
+
+    /// This instance's feel (it wins over the theme's).
+    pub fn tuning(mut self, tuning: impl Into<OverlayTuning>) -> Self {
+        self.tuning = Some(tuning.into());
+        self
     }
 
     /// The accessible label.
@@ -1565,10 +1624,17 @@ impl RenderOnce for ElasticOverlay {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.clone();
         let state = self.state.clone();
+        let (metrics, tuning) = (self.metrics, self.tuning);
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.adopt(&tokens);
+            if let Some(m) = metrics {
+                s.model.set_metrics(m);
+            }
+            if let Some(t) = tuning {
+                s.model.set_tuning(t);
+            }
         });
         let (kind, disabled, focus) = {
             let s = state.read(cx);
@@ -1796,5 +1862,173 @@ pub(crate) const fn row(
     when: When,
     measure: Measure,
 ) -> Rule {
-    rule(part, name, value, formula, reason, when, measure)
+    rule(part, name, value, formula, reason, when, measure).tol(0.5)
+}
+
+// ───────────────────────────── instance overrides and live feel ─────────────────────────────
+
+/// One widget's sizes, for an instance override (`.metrics(..)` on the element). Precedence: instance > theme >
+/// derived default.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OverlayMetrics {
+    /// See [`PopoverMetrics`].
+    Popover(PopoverMetrics),
+    /// See [`MenuMetrics`].
+    Menu(MenuMetrics),
+    /// See [`DialogMetrics`].
+    Dialog(DialogMetrics),
+    /// See [`TabsMetrics`].
+    Tabs(TabsMetrics),
+    /// See [`TabBarMetrics`].
+    TabBar(TabBarMetrics),
+    /// See [`AppBarMetrics`].
+    AppBar(AppBarMetrics),
+    /// See [`BottomAppBarMetrics`].
+    BottomAppBar(BottomAppBarMetrics),
+    /// See [`DrawerMetrics`].
+    Drawer(DrawerMetrics),
+    /// See [`ToolbarMetrics`].
+    FloatingToolbar(ToolbarMetrics),
+}
+
+/// One widget's feel, for an instance override (`.tuning(..)` on the element).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OverlayTuning {
+    /// See [`PopoverTuning`].
+    Popover(PopoverTuning),
+    /// See [`MenuTuning`].
+    Menu(MenuTuning),
+    /// See [`DialogTuning`].
+    Dialog(DialogTuning),
+    /// See [`TabsTuning`].
+    Tabs(TabsTuning),
+    /// See [`TabBarTuning`].
+    TabBar(TabBarTuning),
+    /// See [`AppBarTuning`].
+    AppBar(AppBarTuning),
+    /// See [`BottomAppBarTuning`].
+    BottomAppBar(BottomAppBarTuning),
+    /// See [`DrawerTuning`].
+    Drawer(DrawerTuning),
+    /// See [`ToolbarTuning`].
+    FloatingToolbar(ToolbarTuning),
+}
+
+macro_rules! convert {
+    ($($variant:ident: $m:ty, $t:ty;)*) => {$(
+        impl From<$m> for OverlayMetrics { fn from(v: $m) -> Self { Self::$variant(v) } }
+        impl From<$t> for OverlayTuning { fn from(v: $t) -> Self { Self::$variant(v) } }
+    )*};
+}
+convert! {
+    Popover: PopoverMetrics, PopoverTuning;
+    Menu: MenuMetrics, MenuTuning;
+    Dialog: DialogMetrics, DialogTuning;
+    Tabs: TabsMetrics, TabsTuning;
+    TabBar: TabBarMetrics, TabBarTuning;
+    AppBar: AppBarMetrics, AppBarTuning;
+    BottomAppBar: BottomAppBarMetrics, BottomAppBarTuning;
+    Drawer: DrawerMetrics, DrawerTuning;
+    FloatingToolbar: ToolbarMetrics, ToolbarTuning;
+}
+
+impl OverlayModel {
+    /// Takes an instance's sizes (a value for another widget is ignored: `new` made the matching body).
+    pub fn set_metrics(&mut self, metrics: OverlayMetrics) {
+        match (&mut self.body, metrics) {
+            (Body::Popover(m), OverlayMetrics::Popover(v)) => m.metrics = v,
+            (Body::Menu(m), OverlayMetrics::Menu(v)) => m.metrics = v,
+            (Body::Dialog(m), OverlayMetrics::Dialog(v)) => m.metrics = v,
+            (Body::Tabs(m), OverlayMetrics::Tabs(v)) => m.metrics = v,
+            (Body::TabBar(m), OverlayMetrics::TabBar(v)) => m.metrics = v,
+            (Body::AppBar(m), OverlayMetrics::AppBar(v)) => m.metrics = v,
+            (Body::BottomAppBar(m), OverlayMetrics::BottomAppBar(v)) => m.metrics = v,
+            (Body::Drawer(m), OverlayMetrics::Drawer(v)) => m.metrics = v,
+            (Body::FloatingToolbar(m), OverlayMetrics::FloatingToolbar(v)) => m.metrics = v,
+            (_, _) => {}
+        }
+    }
+
+    /// Takes an instance's feel (a value for another widget is ignored).
+    pub fn set_tuning(&mut self, tuning: OverlayTuning) {
+        match (&mut self.body, tuning) {
+            (Body::Popover(m), OverlayTuning::Popover(v)) => m.tuning = v,
+            (Body::Menu(m), OverlayTuning::Menu(v)) => m.tuning = v,
+            (Body::Dialog(m), OverlayTuning::Dialog(v)) => m.tuning = v,
+            (Body::Tabs(m), OverlayTuning::Tabs(v)) => m.tuning = v,
+            (Body::TabBar(m), OverlayTuning::TabBar(v)) => m.tuning = v,
+            (Body::AppBar(m), OverlayTuning::AppBar(v)) => m.tuning = v,
+            (Body::BottomAppBar(m), OverlayTuning::BottomAppBar(v)) => m.tuning = v,
+            (Body::Drawer(m), OverlayTuning::Drawer(v)) => m.tuning = v,
+            (Body::FloatingToolbar(m), OverlayTuning::FloatingToolbar(v)) => m.tuning = v,
+            (_, _) => {}
+        }
+    }
+
+    /// The feel as set.
+    pub fn tuning_of(&self) -> OverlayTuning {
+        match &self.body {
+            Body::Popover(m) => m.tuning.into(),
+            Body::Menu(m) => m.tuning.into(),
+            Body::Dialog(m) => m.tuning.into(),
+            Body::Tabs(m) => m.tuning.into(),
+            Body::TabBar(m) => m.tuning.into(),
+            Body::AppBar(m) => m.tuning.into(),
+            Body::BottomAppBar(m) => m.tuning.into(),
+            Body::Drawer(m) => m.tuning.into(),
+            Body::FloatingToolbar(m) => m.tuning.into(),
+        }
+    }
+
+    /// Every number of the feel, named, for the harness's live rows (the order is stable per widget).
+    pub fn feel(&mut self) -> Vec<(&'static str, &mut f32)> {
+        fn presence(p: &mut PresenceTuning) -> Vec<(&'static str, &mut f32)> {
+            vec![
+                ("enter s", &mut p.enter),
+                ("exit s", &mut p.exit),
+                ("detail in s", &mut p.detail_in),
+                ("detail out s", &mut p.detail_out),
+                ("detail delay s", &mut p.delay),
+                ("stagger s", &mut p.stagger),
+            ]
+        }
+        match &mut self.body {
+            Body::Popover(m) => presence(&mut m.tuning.presence),
+            Body::Menu(m) => presence(&mut m.tuning.presence),
+            Body::BottomAppBar(m) => {
+                let mut v = presence(&mut m.tuning.presence);
+                v.push(("morph s", &mut m.tuning.morph));
+                v
+            }
+            Body::FloatingToolbar(m) => presence(&mut m.tuning.presence),
+            Body::Dialog(m) => {
+                let mut v = presence(&mut m.tuning.presence);
+                v.push(("scrim in s", &mut m.tuning.scrim_in));
+                v.push(("scrim out s", &mut m.tuning.scrim_out));
+                v
+            }
+            Body::Tabs(m) => vec![
+                ("lead s", &mut m.tuning.lead),
+                ("trail s", &mut m.tuning.trail),
+                ("swap s", &mut m.tuning.swap),
+            ],
+            Body::TabBar(m) => vec![
+                ("lead s", &mut m.tuning.lead),
+                ("trail s", &mut m.tuning.trail),
+            ],
+            Body::AppBar(m) => vec![
+                ("title k", &mut m.tuning.detail.0),
+                ("title c", &mut m.tuning.detail.1),
+                ("morph s", &mut m.tuning.morph),
+            ],
+            Body::Drawer(m) => vec![
+                ("open k", &mut m.tuning.open.0),
+                ("open c", &mut m.tuning.open.1),
+                ("close k", &mut m.tuning.close.0),
+                ("close c", &mut m.tuning.close.1),
+                ("fling px/s", &mut m.tuning.fling),
+                ("slop px", &mut m.tuning.slop),
+            ],
+        }
+    }
 }

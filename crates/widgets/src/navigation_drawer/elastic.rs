@@ -12,8 +12,8 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::icons::overlays::{BACK, DRAFT, INBOX, MENU, SEND, TRASH};
 use crate::overlays::{
-    Frame, Glyph, Hit, Input, Key, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone, Travel,
-    When, at_rest, banded, grown, morph, overlap, row, spring_for,
+    Frame, Glyph, Hit, Input, Key, Lift, Measure, Motion, OverlayBase, Piece, Rule, Side, Tone,
+    Travel, When, at_rest, banded, grown, morph, overlap, row, spring_for,
 };
 use crate::slider::elastic::even_const;
 
@@ -389,7 +389,8 @@ impl Motion for DrawerModel {
                 Tone::Surface,
                 f32::from(u8::from(x * s >= 1.)),
             )
-            .hit(Hit::Panel),
+            .hit(Hit::Panel)
+            .lift(Lift::Lg),
         ];
         let title = f.content.title.clone();
         let tr = m.title_row();
@@ -550,6 +551,15 @@ impl Motion for DrawerModel {
                 m.gap,
                 "2u = 4",
                 "Material's 0 to 4; one grid unit pair.",
+                When::Spec,
+                Measure::None,
+            ),
+            row(
+                "panel",
+                "elevation",
+                0.,
+                "theme.shadow.lg",
+                "Above everything, like a modal sheet (the theme gives dialogs `lg`); its shadow follows the panel edge as it slides.",
                 When::Spec,
                 Measure::None,
             ),
