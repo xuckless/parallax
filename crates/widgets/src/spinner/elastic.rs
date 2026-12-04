@@ -247,6 +247,10 @@ impl Motion for SpinnerModel {
         self.time
     }
 
+    fn set_time(&mut self, t: f64) {
+        self.time = t;
+    }
+
     fn advance_to(&mut self, t: f64) {
         let (done, tuning) = (f32::from(u8::from(self.done)), self.tuning);
         let (mut time, mut morph, mut tint) = (self.time, self.morph, self.tint);

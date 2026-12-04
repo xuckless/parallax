@@ -17,9 +17,12 @@ macro_rules! subjects {
 }
 
 // The registry: one line per widget.
+mod feedback;
+
 subjects! {
     slider,
     switch,
+    spinner,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).

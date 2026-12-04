@@ -24,6 +24,8 @@ pub trait Motion: Clone + 'static {
     type Input: Copy + std::fmt::Debug + 'static;
     /// The clock time the model has reached, seconds.
     fn time(&self) -> f64;
+    /// Sets the clock time without stepping (going live again).
+    fn set_time(&mut self, t: f64);
     /// Moves the model to `t` (whole steps; the rest waits for the next call).
     fn advance_to(&mut self, t: f64);
     /// Advances to `timed.t`, then applies its input; every input retargets from the current values.
