@@ -57,9 +57,11 @@ scripts/widgets-checks.sh --app native-ui wayland   # or x11, windows, android, 
 ```
 
 `--app native-ui` swaps the demo for the example (an app row in [widgets-checks.sh](../scripts/widgets-checks.sh));
-output goes to `target/widgets-checks/native-ui-<target>/`. Locally on a desktop, Weston runs in a container:
-`WESTON_RUN="env XDG_RUNTIME_DIR=/run/user/$UID podman exec <container>"` (the container shares the checkout and
-`/tmp`, `--security-opt label=disable` on SELinux hosts; for x11 also `--pid=host --network=host`), as
-[traces-desktop.md](traces-desktop.md) describes; stopping
-`podman exec` leaves Weston running in the container, so restart it between runs. CI:
+output goes to `target/widgets-checks/native-ui-<target>/`. Locally on a desktop, the whole script runs in a
+container, as [widgets-checks-targets.md](widgets-checks-targets.md) says: Weston's build dependencies, Xwayland,
+at-spi2-core and python3-pyatspi; the checkout (and the `build/` it links to) at its own path, `target/` on a volume of
+its own, the host's rustup and cargo mounted; `--pid=host --network=host --userns=keep-id`, `--security-opt
+label=disable` on SELinux hosts. Its `/tmp` is its own, with a `/tmp/.X11-unix` made in it: Xwayland's lock and socket
+stay in the container, and the shared network namespace makes it skip every display the desktop holds (their abstract
+sockets are taken). CI:
 the `native-ui-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)). Results: [gate-9.md](gate-9.md).
