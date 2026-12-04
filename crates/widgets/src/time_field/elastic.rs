@@ -36,6 +36,8 @@ pub struct FieldMetrics {
     pub font: f32,
     /// A text box's height: even(font·√2) = 20.
     pub row: f32,
+    /// Least contrast of a placeholder on the field fill: 4.5 (WCAG 1.4.3 text).
+    pub placeholder_contrast: f32,
 }
 
 impl FieldMetrics {
@@ -51,6 +53,7 @@ impl FieldMetrics {
             ring_gap: b.u,
             font: b.font,
             row: even_const(b.font * b.line),
+            placeholder_contrast: 4.5,
         }
     }
 
@@ -122,6 +125,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning) -> Vec<Rule> {
         rule("field", "field height", m.height, "h = T", "The field is one touch target tall; each segment's highlight spans nearly all of it.", When::Always, Measure::Height("field")),
         rule("frame", "size constant across phases (height)", m.height, "h = T", "Owner rule (the Button): the field box never changes with focus, the selected segment or a typed value.", When::Always, Measure::Height("frame")),
         rule("frame", "size constant across phases (width)", 0., "frame_right − field_right = 0", "The box is laid out from each segment's widest value (tabular digits), so it is one width for every value, focus and segment; the frame is that layout, the field is what is drawn.", When::Always, Measure::Distance(("frame", Side::Right), ("field", Side::Right))),
+        rule("colour", "placeholder contrast", m.placeholder_contrast, "mix(muted, foreground, t) at the least t where contrast on the field fill ≥ 4.5", "WCAG 1.4.3 text 4.5:1. The muted role alone is 4.35:1 on the light field fill (6.0:1 dark), so each theme's placeholder is the muted role mixed toward the foreground just until it reaches 4.5:1: quieter than a typed value (full foreground), still readable. Separators stay at the foreground.", When::Spec, Measure::None),
         rule("text", "digits change in place", 0., "old and new text share the segment's slot, crossfading on the short spring", "Owner rule (the Button): labels crossfade in place at one fixed x and baseline; the slot is as wide as the widest value, so a changed digit never shifts its neighbours (Avoid #17 tabular).", When::Spec, Measure::None),
         rule("field", "field radius", m.radius(), "r = hl_radius + inset = 8", "Concentric radii: the field's curve runs parallel to the highlight's. Owner's Avoid #16: a plain rounded rectangle, no squircle; Avoid #8: no border.", When::Spec, Measure::None),
         rule("highlight", "highlight height", m.hl_h(), "h = field_h − 2·inset", "Equal inset above and below.", When::Shown, Measure::Height("segment-hl")),
@@ -132,7 +136,7 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning) -> Vec<Rule> {
         rule("text", "text row", m.row, "even(font · √2)", "Inside the 1.3–1.5 UI line-height band, on an even pixel.", When::Always, Measure::Height("seg")),
         rule("text", "text centred", 0., "text_cy − field_cy = 0", "One centre line for the field.", When::Always, Measure::Distance(("field", Side::CentreY), ("seg", Side::CentreY))),
         rule("ring", "ring offset", m.ring_gap + m.ring_w, "field_left − ring_left = gap + width = 2u", "Owner's design (outline 2 px, offset); keyboard focus only (WCAG 2.4.7).", When::Always, Measure::Distance(("ring", Side::Left), ("field", Side::Left))),
-        rule("colour", "contrast", b.contrast, "text: foreground on the field; highlighted: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles; the highlight is a solid role (Avoid #7). Placeholders and separators are text too: the muted role on the field fill measures 4.35:1 in light (under 4.5) and 6.0:1 in dark, so both use the foreground role (18.2:1 light, 14.5:1 dark); a placeholder differs from a value by its letters (mm, dd), not by shade.", When::Spec, Measure::None),
+        rule("colour", "contrast", b.contrast, "text: foreground on the field; highlighted: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles; the highlight is a solid role (Avoid #7). Values are the foreground (18.2:1 light, 14.5:1 dark); placeholders are derived (next row).", When::Spec, Measure::None),
         rule("motion", "highlight resizes between segments", 0., "hl x and width interpolate between the two segments' rectangles", "Allowed by design: one shared indicator (Encouraged #20) travels and resizes from the year's slot to the day's; the field itself and its segment slots never change size, so nothing around the highlight moves.", When::Spec, Measure::None),
         rule("motion", "highlight travels", 0., "p, the highlight's segment position, is a spring", "Encouraged #20: one highlight travels and resizes between segments; it appears by growing from its segment (ease-out entrance), never by cutting in; the text colour follows a beat later (Overlap).", When::Spec, Measure::None),
         rule("motion", "settle ζ", b.settle_zeta, "ζ = 1", "Critically damped: calm, no overshoot (Encouraged #13).", When::Spec, Measure::None),
@@ -438,20 +442,22 @@ impl Subject for FieldModel {
         let labels = &english_segment_label;
         for (n, (seg, (x, hl, slot))) in self.editor.segments().iter().zip(&slots).enumerate() {
             let near = (1. - (self.fp.x - n as f32).abs()).clamp(0., 1.) * g;
-            let _ = (seg, labels);
+            let empty = self.editor.value(*seg).is_none();
+            let placeholder = empty.then_some(m.placeholder_contrast);
+            let _ = labels;
             let slot_box = rect(ox + x + (hl - slot) / 2., cy - row / 2., *slot, row);
             let fade = self.fade.get(n).map_or(1., |f| f.x.clamp(0., 1.));
             let text = |text: String, colour: Colour| Look::Text { text, size: m.font, colour, centred: true };
             if fade < 1. {
                 // The digits change in place: the old text fades into the slot's background, the new one out of it
                 // (the highlight under a selected segment, else the field), never shifting the slot.
-                let (back, front) = if near > 0.5 { (Role::Primary, Role::OnPrimary) } else { (Role::Field, Role::Foreground) };
                 let old = self.old.get(n).cloned().unwrap_or_default();
-                out.push(Draw::new("seg-old", slot_box, 0., text(old, Colour::Mix(front, back, fade))));
-                out.push(Draw::new("seg", slot_box, 0., text(self.last.get(n).cloned().unwrap_or_default(), Colour::Mix(back, front, fade))));
+                let slot = |shown| Colour::Slot { near, shown, placeholder };
+                out.push(Draw::new("seg-old", slot_box, 0., text(old, slot(1. - fade))));
+                out.push(Draw::new("seg", slot_box, 0., text(self.last.get(n).cloned().unwrap_or_default(), slot(fade))));
             } else {
                 let now = self.last.get(n).cloned().unwrap_or_default();
-                out.push(Draw::new("seg", slot_box, 0., text(now, Colour::Mix(Role::Foreground, Role::OnPrimary, near))));
+                out.push(Draw::new("seg", slot_box, 0., text(now, Colour::Slot { near, shown: 1., placeholder })));
             }
             let sep = self.separator(n);
             if !sep.is_empty() && n + 1 < slots.len() {
