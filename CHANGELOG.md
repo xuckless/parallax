@@ -7,6 +7,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Changed
+
+- The website (no crate changes): the homepage follows the owner's design again, its canvas hero (logos folding into
+  the mark, the camera swinging to the copies at depth) and motion ported as plain JS, on native scroll; three live
+  Parallax islands below the fold (a settings card the platform cards re-skin per look, the "Write it once" sample
+  running, and glass, motion and new widgets in tabs); the docs pages share its motion, quieter, with heading links
+  ([site.md](docs/site.md)).
+
 ## [0.6.1] - 2026-12-04
 
 A patch on the 0.6 line, additions and fixes only (`scripts/semver-check.sh` against 0.6.0: no break): Apple, GNOME
