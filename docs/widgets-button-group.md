@@ -30,7 +30,8 @@ edges are joined): outer edges fully round, joined edges 8 at rest and 4 while p
 
 The press is one value, `Press` (`Idle`, `Held`, `Releasing`, `Settling`), stepped by one table
 (`Press::step`): a release before the growth reaches 0.75 keeps growing so a quick tap still shows, then settles back
-(`EnlargeOnPressNode`). The widths at rest are measured each frame the group is idle (`measure.rs`) and the growth
+(`EnlargeOnPressNode`). Only `Releasing` and `Settling` ask for frames (`Press::needs_frames`); a held item the app
+disables or removes gets no mouse up, so the group releases it itself. The widths at rest are measured each frame the group is idle (`measure.rs`) and the growth
 applies to them. Motion: `ButtonGroupMotion::press` (`theme.motion.fast_spatial`).
 
 Selection is the app's, one value: `ButtonGroupSelection::None` (actions), `Single(Option<usize>)` or
@@ -44,7 +45,7 @@ buttons (`aria-pressed`) or radio buttons. Item node ids: `<id>-<index>`.
 
 | Parts | States it sets | Motion |
 |---|---|---|
-| `Root` (the row), `Item` (forwarded to each button's `Surface`) | the buttons' (`Hovered`, `Pressed`, `Selected`, `Disabled`); `FocusVisible` is the button's ring | `press` |
+| `Root` (the row), `Item` (forwarded to each button's `Surface`) | the buttons' (`Hovered`, `Pressed`, `Selected`, `Disabled`); `Item` ignores `FocusVisible`: the ring is the button root's, styled in `theme.styles.button` | `press` |
 
 ## Parity
 

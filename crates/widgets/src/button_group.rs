@@ -48,7 +48,8 @@ const INNER_CORNER_PRESSED: Pixels = px(4.);
 pub enum ButtonGroupPart {
     /// The row holding the items: gap, padding.
     Root,
-    /// Each item's surface (forwarded to its `ButtonPart::Surface`).
+    /// Each item's surface (forwarded to its `ButtonPart::Surface`). It ignores `State::FocusVisible`: the focus
+    /// ring is the button root's (`ButtonPart::Root`), styled through `theme.styles.button`.
     Item,
 }
 
@@ -389,7 +390,7 @@ crate::state_style::stylable!(
     ButtonGroup,
     ButtonGroupPart,
     parts,
-    "Refines `part` in `state`; `Item` takes the button surface's states (`Hovered`, `Pressed`, `Selected`, `Disabled`).",
+    "Refines `part` in `state`; `Item` takes the button surface's states (`Hovered`, `Pressed`, `Selected`, `Disabled`), not `FocusVisible`.",
     ButtonGroupMotion,
     motion,
     "Changes the transitions, starting from the theme's.",
