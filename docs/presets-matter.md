@@ -64,8 +64,9 @@ progress, card, one- and two-line list rows, top app bar, navigation bar, menu i
   (Compose's node keeps 8 above the outline for the label); the three-line list row (12.6).
 - By design: radio rows span the row; the segmented control spans the page; our dialog is 9.9 shorter.
 - No widget or no glyph: icon buttons (no Material Symbols), large FAB, filled text field, elevated and outlined
-  cards, medium and centre app bars, bottom app bar, drawer, search bar, time picker, carousel, tooltip, snackbar and
-  badges (no node), the date picker (another layout), the sheet (Compose's tag lands on the scrim).
+  cards, medium and centre app bars, bottom app bar, drawer, search bar, carousel, tooltip, snackbar and
+  badges (no node), the date picker (another layout), the sheet (Compose's tag lands on the scrim); the time dial
+  (`time` page) has neutral defaults only, not yet measured.
 - Elevation shadows; the navigation rail's colours; motion of `open`, `indicator` and `bar` (not recorded).
 
 ## Tests

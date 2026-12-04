@@ -31,6 +31,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `TimeDial`, `TimeDialState` and `DialMode` (Flutter's Material 3 time picker dial): hour and
   minute toggles, AM/PM, a clock face picked by tap (minutes round to five) or drag, a 24-hour inner ring, the hour
   pick moving on to the minutes, arrow, Page Up/Down and Enter keys, a slider node per mode; `theme.styles.time_dial`.
+- `examples/widgets`: the Catalogue's `time` page, the dial at 09:30 on a 12-hour clock (`m3-time`).
 - `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
   default, keeps `open` and `close`).
 - `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
