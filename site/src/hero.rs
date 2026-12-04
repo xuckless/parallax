@@ -6,15 +6,14 @@
 use std::collections::VecDeque;
 
 use parallax::gpui::{
-    App, Bounds, ContentMask, Font, FontFeatures, FontStyle, FontWeight, Pixels, Point,
-    SharedString, TextAlign, TextRun, Window, bounds, fill, point, px, size,
+    App, Bounds, ContentMask, FontWeight, Pixels, Point, SharedString, Window, bounds, fill, point,
+    px, size,
 };
-use parallax::motion::{Curve, Curves};
 
 use crate::brand::{BARS, P2, paint_poly, paint_poly_smooth, paint_poly_stroke};
 use crate::flicker::{DIM, Rng, Seg, level_at, strike_segs, total_ms};
 use crate::logos::LOGOS;
-use crate::tokens::{BLACK, FONT_SANS, VALUES, colour, colour_alpha};
+use crate::tokens::{BLACK, VALUES, colour, colour_alpha};
 
 const IN_MS: f32 = 1500.0;
 const HOLD_MS: f32 = 2300.0;
@@ -23,6 +22,10 @@ const GAP_MS: f32 = 70.0;
 const MORPH_MS: f32 = MOVE_MS + GAP_MS * 4.0;
 const UNLOCK_MS: f32 = 650.0;
 const SWING_MS: f32 = 1400.0;
+/// After the lock, the swing (1400 ms) and the copies' strikes (up to ~1900 ms) are done by this time.
+const SETTLE_MS: f32 = 2600.0;
+/// An idle twitch or tear shows for this long after it starts.
+const IDLE_EVENT_MS: f32 = 400.0;
 
 const TWITCH_SEGS: &[Seg] = &[
     (0.0, 40.0),
@@ -73,7 +76,7 @@ pub struct HeroLayout {
 }
 
 /// A crisp SVG platform logo currently floating/striking on the hero stage (`p <= 0 || local < 110`).
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct FloatingLogo {
     pub id: &'static str,
     pub cx: f32,
@@ -81,6 +84,17 @@ pub struct FloatingLogo {
     pub size: f32,
     pub hex: u32,
     pub alpha: f32,
+    /// Torn bands while the logo lets go, relative to its centre.
+    pub slices: Vec<LogoSlice>,
+}
+
+/// One torn band of a floating logo: `y` from the logo's centre, `h` tall, shifted `dx`, drawn in `hex`.
+#[derive(Clone, Copy)]
+pub struct LogoSlice {
+    pub y: f32,
+    pub h: f32,
+    pub dx: f32,
+    pub hex: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -114,6 +128,10 @@ pub struct HeroState {
     pub locked_once: bool,
     spots: [Spot; 5],
     ptr: P2,
+    /// Where the pointer asks the camera to go (the camera eases after it).
+    want: P2,
+    /// The camera drift's own clock: it runs only while the hero is not settled.
+    drift_ms: f32,
     cams: VecDeque<Cam>,
     idle_rng: Rng,
     idle_at_ms: f32,
@@ -158,6 +176,8 @@ impl HeroState {
             locked_once: phase == HeroPhase::Locked,
             spots: place_spots(0),
             ptr: [0.0, 0.0],
+            want: [0.0, 0.0],
+            drift_ms: 0.0,
             cams: VecDeque::with_capacity(16),
             idle_rng: Rng::seeded("idle"),
             idle_at_ms: 102_500.0,
@@ -236,8 +256,13 @@ impl HeroState {
             scroll_progress.clamp(0.0, 1.5)
         };
         let target = if reduced_motion { [0.0, 0.0] } else { want_ptr };
+        self.want = target;
         self.ptr[0] += (target[0] - self.ptr[0]) * 0.07;
         self.ptr[1] += (target[1] - self.ptr[1]) * 0.07;
+        // The camera's drift stops once nothing else moves, so a settled hero asks for no frames.
+        if !self.calm() {
+            self.drift_ms += dt_ms.min(50.0);
+        }
 
         let t_now = self.clock_ms - self.phase_start_ms;
         let turn = match self.phase {
@@ -248,7 +273,7 @@ impl HeroState {
         let drift = if reduced_motion {
             0.0
         } else {
-            (self.clock_ms / 2300.0).sin() * 0.04
+            (self.drift_ms / 2300.0).sin() * 0.04
         };
         let base_yaw = if stage_w < 700.0 { -0.34 } else { -0.44 };
         let cam = Cam {
@@ -260,13 +285,50 @@ impl HeroState {
             self.cams.pop_front();
         }
 
-        if self.phase == HeroPhase::Locked && !reduced_motion && t_now > self.idle_at_ms + 400.0 {
+        if self.phase == HeroPhase::Locked
+            && !reduced_motion
+            && t_now > self.idle_at_ms + IDLE_EVENT_MS
+        {
             self.idle_at_ms = t_now + 3500.0 + self.idle_rng.next_f32() * 4500.0;
             self.idle_kind ^= 1;
             self.idle_bar = (self.idle_rng.next_f32() * 3.0) as usize % 3;
         }
 
         just_locked
+    }
+
+    /// Whether nothing on the stage moves: the mark locked, swung round, its copies lit, the camera still and no
+    /// idle twitch or tear showing. Then the page asks for no frames until [`HeroState::wake_in`].
+    pub fn settled(&self) -> bool {
+        let still = |c: &Cam, d: &Cam| (c.yaw - d.yaw).abs() + (c.pitch - d.pitch).abs() < 1e-4;
+        let cams_still = match (self.cams.front(), self.cams.back()) {
+            (Some(a), Some(b)) => still(a, b) && self.cams.len() >= 13,
+            _ => false,
+        };
+        self.calm() && cams_still
+    }
+
+    /// Settled but for the camera's echo history catching up: the drift stops here, so the camera can come to rest.
+    fn calm(&self) -> bool {
+        let t = self.clock_ms - self.phase_start_ms;
+        let since = t - self.idle_at_ms;
+        self.phase == HeroPhase::Locked
+            && t >= SETTLE_MS
+            && !(0.0..IDLE_EVENT_MS).contains(&since)
+            && (self.want[0] - self.ptr[0]).abs() + (self.want[1] - self.ptr[1]).abs() < 1e-3
+    }
+
+    /// How long a settled hero can sleep before something happens: the next idle event or the end of the hold.
+    pub fn wake_in(&self, reduced_motion: bool) -> Option<f32> {
+        let t = self.clock_ms - self.phase_start_ms;
+        let idle = (!reduced_motion && self.phase == HeroPhase::Locked)
+            .then(|| (self.idle_at_ms - t).max(0.0));
+        let hold = (self.phase == HeroPhase::Locked && self.hold_ms > 0.0)
+            .then(|| (self.hold_ms - t).max(0.0));
+        match (idle, hold) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// Immediately trigger the unlock → explode flyaway animation from the locked mark.
@@ -322,14 +384,12 @@ impl HeroState {
                 }
                 _ => 0.0,
             };
-            if !(p < 0.14 || (0.0..110.0).contains(&local)) {
+            if !(p <= 0.0 || (0.0..110.0).contains(&local)) {
                 continue;
             }
             let ms = t - 120.0 - i as f32 * 110.0;
             let lit = if self.phase == HeroPhase::In {
                 level_at(&self.in_segs[i], ms)
-            } else if p > 0.0 && !(0.0..110.0).contains(&local) {
-                (1.0 - p / 0.14).clamp(0.0, 1.0)
             } else {
                 1.0
             };
@@ -368,19 +428,35 @@ impl HeroState {
             } else {
                 VALUES[near]
             };
-            let dx = if (0.0..110.0).contains(&local) {
-                let mut r = Rng::seeded(&format!("let{i}{}", (local / 40.0).floor() as i32));
-                (r.next_f32() - 0.5) * logo_size * 0.28
-            } else {
-                0.0
+            // Letting go: two bands tear sideways, the first in the tube colour (hard cuts every 40 ms).
+            let size = (logo_size * f).clamp(24.0, 220.0);
+            let slices = match (0.0..110.0).contains(&local) {
+                true => {
+                    let mut r = Rng::seeded(&format!("let{i}{}", (local / 40.0).floor() as i32));
+                    (0..2)
+                        .map(|n| {
+                            let y = -size / 2.0 + r.next_f32() * size * 0.8;
+                            let h = size * (0.08 + r.next_f32() * 0.14);
+                            let dx = (r.next_f32() - 0.5) * size * 0.7;
+                            LogoSlice {
+                                y,
+                                h,
+                                dx,
+                                hex: if n == 0 { self.tube } else { VALUES[near] },
+                            }
+                        })
+                        .collect()
+                }
+                false => Vec::new(),
             };
             out.push(FloatingLogo {
                 id: LOGOS[i].id,
-                cx: ox + x1 * f + dx,
+                cx: ox + x1 * f,
                 cy: oy + y1 * f,
-                size: (logo_size * f).clamp(24.0, 220.0),
+                size,
                 hex,
                 alpha: lit,
+                slices,
             });
         }
         out
@@ -634,19 +710,18 @@ impl HeroState {
 
                 // In flight: two darker echoes behind, then the smooth-curved morphing shape itself.
                 let value = if p < 0.5 { near } else { far };
-                let morph_alpha = (p / 0.14).clamp(0.0, 1.0);
                 for (lag, step) in [(120.0_f32, 2usize), (60.0_f32, 1usize)] {
                     let q = prog(i, t - lag);
-                    if (q - p).abs() < 0.004 || q <= 0.02 {
+                    if (q - p).abs() < 0.004 {
                         continue;
                     }
-                    let echo_col = colour_alpha(VALUES[(value + step).min(4)], morph_alpha);
+                    let echo_col = colour(VALUES[(value + step).min(4)]);
                     for pc in self.pieces.iter().filter(|pc| pc.logo_idx == i) {
                         let pts = morph_pts(pc, q);
                         paint_poly_smooth(window, &pts, echo_col);
                     }
                 }
-                let main_col = colour_alpha(VALUES[value], morph_alpha);
+                let main_col = colour(VALUES[value]);
                 for pc in self.pieces.iter().filter(|pc| pc.logo_idx == i) {
                     let pts = morph_pts(pc, p);
                     paint_poly_smooth(window, &pts, main_col);
@@ -664,33 +739,23 @@ pub fn paint_z_labels(
     labels: &[(Point<Pixels>, SharedString, f32, f32)],
 ) {
     for (at, text, font_px, lit) in labels {
-        let run = TextRun {
-            len: text.len(),
-            font: Font {
-                family: FONT_SANS.into(),
-                features: FontFeatures::default(),
-                fallbacks: None,
-                weight: FontWeight::MEDIUM,
-                style: FontStyle::Normal,
-            },
-            color: colour_alpha(VALUES[2], *lit),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let shaped = window
-            .text_system()
-            .shape_line(text.clone(), px(*font_px), &[run], None);
-        let _ = shaped.paint(*at, px(*font_px * 1.2), TextAlign::Left, None, window, cx);
+        crate::ui::paint_label(
+            window,
+            cx,
+            *at,
+            text.clone(),
+            (*font_px, FontWeight::MEDIUM),
+            VALUES[2],
+            *lit,
+        );
     }
 }
 
-fn ease_in_out(x: f32) -> f32 {
-    Curves::EASE_IN_OUT_CUBIC.transform(x.clamp(0.0, 1.0))
-}
+use crate::fx::ease as ease_in_out;
 
+/// The lock pop's ease-out, as the design's canvas code: `1 - (1 - x)³`.
 fn ease_out(x: f32) -> f32 {
-    Curves::EASE_OUT_CUBIC.transform(x.clamp(0.0, 1.0))
+    1.0 - (1.0 - x.clamp(0.0, 1.0)).powi(3)
 }
 
 fn mix(a: P2, b: P2, t: f32) -> P2 {

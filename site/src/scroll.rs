@@ -132,6 +132,11 @@ impl VirtualScroll {
         }
     }
 
+    /// Whether the page stands still: no programmatic glide, caught up with the target, no velocity left.
+    pub fn at_rest(&self) -> bool {
+        self.anim.is_none() && self.current == self.target && self.velocity == 0.0
+    }
+
     /// Scroll progress in `0.0..=1.0` across the whole document (for the edge indicator).
     pub fn progress(&self) -> f32 {
         if self.max_scroll <= 1.0 {
