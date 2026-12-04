@@ -2,23 +2,25 @@
 // Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 //
 // Kept: `_Dial`'s angle and time maths (`_getThetaForTime`, `_getTimeForTheta`, `_getRadiusForTime`,
-// `_updateThetaForPan`, `_nearest` and `_animateTo`'s start), its pan and tap (a tap rounds minutes to five, a pan or a
-// tap in hour mode then switches to minutes: `_TimePickerState._handleHourSelected`), the label rings (`_amHours`,
-// `_twentyFourHours` with M3's inner ring, the minute markers), `_DialPainter`'s radii and its dot between labels,
-// `_DialHourControl`'s and `_DialMinuteControl`'s steps and semantics (value, increase, decrease),
-// `_DayPeriodControl._togglePeriod`, the header's time label, and the M3 defaults' sizes (`_TimePickerDefaultsM3`:
-// dial 256, selector 48, centre 8, hand 2, hour and minute boxes 96 × 80, period 52 × 80).
+// `_updateThetaForPan`, `_nearest`, `_animateTo`'s start and its `_kDialAnimateDuration` on `standardEasing`), its
+// pan and tap (a tap rounds minutes to five, a pan or a tap in hour mode then switches to minutes:
+// `_TimePickerState._handleHourSelected`), the label rings (`_amHours`, `_twentyFourHours` with M3's inner ring, the
+// minute markers), `_DialPainter`'s radii and its dot between labels, `_DialHourControl`'s and `_DialMinuteControl`'s
+// steps and semantics (value, increase, decrease), `_DayPeriodControl._togglePeriod`, the header's time label, and
+// the M3 defaults' sizes (`_TimePickerDefaultsM3`: dial 256, selector 48, centre 8, hand 2, hour and minute boxes
+// 96 × 80, period 52 × 80).
 //
 // Dropped: the dialog, its input mode and entry-mode toggle (`TimePickerDialog`, `_TimePickerInput`, the double taps
 // into input mode), landscape, the M2 dial (`_HourDialType.twentyFourHour`, `_twentyFourHoursM2`), haptics
 // (`_vibrate`), restoration, locale time formats (`TimeOfDayFormat`: the separator is ':' and AM/PM follows the
-// minutes), the colours and text styles (the theme's tokens and sheet). Added: arrow, Page Up/Down and Enter keys on
-// the dial (React Aria's page steps, shared with `TimeField`), the dial as a slider node.
+// minutes), the colours and text styles (the theme's tokens and sheet). Added: arrow (mirrored right to left), Page
+// Up/Down, Home/End and Enter keys on the dial (React Aria's page steps, shared with `TimeField`, and its slider's
+// Home/End), the dial as a slider node.
 
 //! A Material 3 time picker dial: the hour and minute toggles, AM/PM and the clock face, picked by tap, drag or keys.
 //! See docs/widgets-time-dial.md.
 
-use std::{f64::consts::PI, rc::Rc};
+use std::{f64::consts::PI, rc::Rc, time::Duration};
 
 use gpui::{
     AccessibleAction, App, Context, ElementId, Entity, EventEmitter, FocusHandle,
@@ -28,7 +30,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 use jiff::civil::Time;
-use parallax_motion::{Motion, Transition};
+use parallax_motion::{Curves, Motion, Timing, Transition};
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, LayoutDirection, MotionTokens,
@@ -136,20 +138,24 @@ pub enum TimeDialPart {
     Centre,
 }
 
-/// The transitions a time dial runs; defaults from `theme.motion`. Change them with [`TimeDial::motion`].
+/// `_kDialAnimateDuration`: the hand's turn (time_picker.dart @ 3.50.1).
+const DIAL_ANIMATE_DURATION: Duration = Duration::from_millis(200);
+
+/// The transitions a time dial runs. Change them with [`TimeDial::motion`].
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct TimeDialMotion {
-    /// The hand turning to a picked value or the other mode (`theme.motion.toggle`; Flutter's 200 ms
-    /// `_kDialAnimateDuration`); a drag follows the pointer without it.
+    /// The hand turning to a picked value or the other mode; a drag follows the pointer without it.
     pub hand: Transition,
 }
 
 impl TimeDialMotion {
-    /// The theme's transitions.
-    pub fn from_theme(motion: &MotionTokens) -> Self {
+    /// Flutter's turn whatever the theme: `_Dial` drives the hand over `_kDialAnimateDuration` (200 ms) on
+    /// `standardEasing` (`Curves.fastOutSlowIn`, material/curves.dart), flutter/flutter
+    /// packages/flutter/lib/src/material/time_picker.dart @ 3.50.1. The theme's reduce motion still applies.
+    pub fn from_theme(_motion: &MotionTokens) -> Self {
         Self {
-            hand: motion.toggle.clone(),
+            hand: Timing::new(DIAL_ANIMATE_DURATION, Curves::FAST_OUT_SLOW_IN).into(),
         }
     }
 

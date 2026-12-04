@@ -9,6 +9,7 @@ use gpui::{
     point, size,
 };
 use jiff::civil::time;
+use parallax_motion::Curve as _;
 
 use super::*;
 use crate::test_support::{init_with_theme, redraw_with_sheet};
@@ -479,6 +480,30 @@ fn the_hand_turns_the_short_way() {
     ];
     for (name, target, value, start) in radius {
         assert_eq!(animation_start(target, value, 0., 1.), start, "{name}");
+    }
+}
+
+/// The hand turns on Flutter's `_kDialAnimateDuration` and `standardEasing` whatever the theme. (name, theme)
+#[test]
+fn the_hand_turns_on_flutters_duration() {
+    let rows = [
+        ("the neutral theme", crate::MotionTokens::neutral()),
+        ("a theme with a slow toggle", {
+            let mut motion = crate::MotionTokens::neutral();
+            motion.toggle = Timing::new(Duration::from_secs(2), Curves::LINEAR).into();
+            motion
+        }),
+    ];
+    for (name, theme) in rows {
+        let Transition::Timing(timing) = TimeDialMotion::from_theme(&theme).hand else {
+            panic!("{name}: a timed turn");
+        };
+        assert_eq!(timing.duration, Duration::from_millis(200), "{name}");
+        let mid = timing.curve.transform(0.5);
+        assert!(
+            (mid - Curves::FAST_OUT_SLOW_IN.transform(0.5)).abs() < 1e-6,
+            "{name}: {mid}"
+        );
     }
 }
 
