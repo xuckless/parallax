@@ -7,5 +7,6 @@ icon = "../assets/brand/parallax-app-icon.svg"
 title = "Parallax: one GPUI app, every platform"
 background = "#000000"
 index = "web/index.html"
-# Served next to index.html: the presets page, the social card and the home-screen icon.
-assets = ["web/presets.html", "web/og.png", "web/apple-touch-icon.png"]
+# Served next to index.html: the social card and the home-screen icon. The presets page (web/presets.html) is off
+# the live site until the looks reach parity (owner, 2026-12-04): add it back here and relink it from the homepage.
+assets = ["web/og.png", "web/apple-touch-icon.png"]

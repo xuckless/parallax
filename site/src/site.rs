@@ -26,8 +26,8 @@ use crate::logos::logo_element;
 use crate::scroll::VirtualScroll;
 use crate::tokens::{
     ASH, BLACK, CARBON, CHANGELOG_URL, CRATES_URL, DOCS_PAGE, DOCS_URL, FONT_MONO, FONT_SANS,
-    GETTING_STARTED_URL, GITHUB_URL, GRAPHITE, LICENSE_URL, NARROW_WIDTH, NAV_HEIGHT, PRESETS_PAGE,
-    SKILL_LINE, SKILL_PAGE, SPONSORS_URL, STEEL, TICKER_HEIGHT, WHITE, colour, colour_alpha,
+    GETTING_STARTED_URL, GITHUB_URL, GRAPHITE, LICENSE_URL, NARROW_WIDTH, NAV_HEIGHT, SKILL_LINE,
+    SKILL_PAGE, SPONSORS_URL, STEEL, TICKER_HEIGHT, WHITE, colour, colour_alpha,
 };
 use crate::ui::{
     HeadingFx, StackView, echo_heading, outlined_text, px_btn, viewpoints_stack_canvas,
@@ -1365,18 +1365,6 @@ impl SiteView {
                     .justify_between()
                     .gap_y(px(56.0))
                     .children(blocks),
-            )
-            .child(
-                div().mt(px(64.0)).flex().child(
-                    px_btn(
-                        "presets-link",
-                        "Meet the presets →",
-                        (true, narrow, true),
-                        self.tube,
-                        alpha,
-                    )
-                    .on_click(|_, _, cx| cx.open_url(PRESETS_PAGE)),
-                ),
             )
             .into_any_element()
     }
