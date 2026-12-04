@@ -1,9 +1,9 @@
 //! The docs site's demo host (docs/docs-site.md). The browser runs one GPUI window for the whole page; the page's
-//! loader (site/docs-gen/assets/docs.js) calls [`mount`] with a demo id and its `<parallax-demo>` element as that
+//! loader (site/docs-gen/assets/islands.js) calls [`mount`] with a demo id and its `<parallax-island>` element as that
 //! element scrolls into view, which moves GPUI's canvas into the element and renders that demo there. Demos keep
 //! their `use_keyed_state` state while hidden. An element may name a look and appearance (`data-look="matter"
-//! data-appearance="light"`, [`LOOKS`](parallax_presets::LOOKS) names): mounting it sets that theme first (the theme
-//! is the app's, so one look shows at a time).
+//! data-appearance="light"`, [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): every mount sets
+//! that theme first (the theme is the app's, so one look shows at a time).
 
 use parallax::gpui::{AnyElement, WindowHandle};
 use parallax::platform::behaviour::Behaviour;
@@ -255,14 +255,17 @@ mod web {
         else {
             return Err("guide demos: the window is not open".into());
         };
-        if let Some(look) = mount.element.get_attribute("data-look") {
-            let appearance = mount.element.get_attribute("data-appearance");
-            let behaviour = parallax::platform::behaviour::current_behaviour()
-                .map_err(|error| JsValue::from(format!("guide demos: {error}")))?;
-            let theme = super::island_theme(&look, appearance.as_deref(), &behaviour)
-                .ok_or_else(|| JsValue::from(format!("guide demos: no look {look:?}")))?;
-            theme.set(cx);
-        }
+        // Every mount sets its island's theme: the theme is the app's, so the last island's look would linger.
+        let look = mount
+            .element
+            .get_attribute("data-look")
+            .unwrap_or_else(|| "neutral".into());
+        let appearance = mount.element.get_attribute("data-appearance");
+        let behaviour = parallax::platform::behaviour::current_behaviour()
+            .map_err(|error| JsValue::from(format!("guide demos: {error}")))?;
+        let theme = super::island_theme(&look, appearance.as_deref(), &behaviour)
+            .ok_or_else(|| JsValue::from(format!("guide demos: no look {look:?}")))?;
+        theme.set(cx);
         mount.element.append_child(canvas)?;
         let shown = window.update(cx, |_, _, cx| {
             host.update(cx, |host, cx| host.show(&mount.id, cx))
