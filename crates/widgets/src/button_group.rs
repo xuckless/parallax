@@ -446,6 +446,7 @@ impl RenderOnce for ButtonGroup {
 
         let count = self.items.len();
         let disabled: Vec<bool> = self.items.iter().map(|item| item.disabled).collect();
+        let pressable: Vec<bool> = disabled.iter().map(|d| grows && !d).collect();
         let handles = roving::focus_handles(
             SharedString::from(format!("{}-items", self.id)),
             count,
@@ -471,6 +472,10 @@ impl RenderOnce for ButtonGroup {
             },
         );
         let widths = state.update(cx, |state, cx| {
+            // A held item that stopped being pressable (disabled, removed) never sees its mouse up: release it here.
+            if matches!(state.press, Press::Held(ix) if pressable.get(ix) != Some(&true)) {
+                state.feed(PressInput::Up, &motion.press);
+            }
             let at = state.growth.value();
             state.feed(PressInput::Frame(at), &motion.press);
             let progress = state.growth.sample(window, cx);
@@ -534,7 +539,6 @@ impl RenderOnce for ButtonGroup {
                             })
                     }
                 };
-                let pressable = grows && !item.disabled;
                 let button = Button::new(id.clone())
                     .accessibility_id(id)
                     .variant(self.variant)
@@ -557,7 +561,7 @@ impl RenderOnce for ButtonGroup {
                             b.on_click(move |_, window, cx| on_select(ix, window, cx))
                         })
                     })
-                    .when(pressable, |b| {
+                    .when(pressable[ix], |b| {
                         let transition = &motion.press;
                         b.on_mouse_down(
                             MouseButton::Left,

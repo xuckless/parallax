@@ -16,9 +16,10 @@ use crate::{
     test_support::{init_with_theme, redraw_with_sheet},
 };
 
-/// Day, Week, Month (Month disabled), the app keeping the selection `selection` builds.
+/// Day, Week, Month (the `disabled` indices; Month at first), the app keeping the selection `selection` builds.
 struct Harness {
     selection: ButtonGroupSelection,
+    disabled: Vec<usize>,
     kind: ButtonGroupKind,
     picks: Rc<RefCell<Vec<usize>>>,
     sheet: StyleSheet<ButtonGroupPart>,
@@ -33,7 +34,11 @@ impl Render for Harness {
             .selection(self.selection.clone())
             .items(
                 ["Day", "Week", "Month"]
-                    .map(|label| ButtonGroupItem::new(label).disabled(label == "Month")),
+                    .into_iter()
+                    .enumerate()
+                    .map(|(ix, label)| {
+                        ButtonGroupItem::new(label).disabled(self.disabled.contains(&ix))
+                    }),
             )
             .on_select(move |ix, _, _| picks.borrow_mut().push(ix));
         group.parts = group.parts.then(&self.sheet);
@@ -46,16 +51,21 @@ fn open(
     selection: ButtonGroupSelection,
     kind: ButtonGroupKind,
     sheet: StyleSheet<ButtonGroupPart>,
-) -> (&mut VisualTestContext, Rc<RefCell<Vec<usize>>>) {
+) -> (
+    &mut VisualTestContext,
+    Rc<RefCell<Vec<usize>>>,
+    gpui::Entity<Harness>,
+) {
     cx.update(|cx| {
         init_with_theme(cx);
         cx.set_reduce_motion(true);
     });
     let picks: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (view, cx) = cx.add_window_view({
         let picks = picks.clone();
         move |_, _| Harness {
             selection,
+            disabled: vec![2],
             kind,
             picks,
             sheet,
@@ -63,7 +73,7 @@ fn open(
     });
     cx.simulate_a11y_activation();
     settle(cx);
-    (cx, picks)
+    (cx, picks, view)
 }
 
 /// `ButtonGroupMeasurePolicy`'s widths, the growth rounded to whole pixels as Compose's: (name, widths, pressed,
@@ -283,7 +293,7 @@ fn the_tree_is_a_toolbar_or_a_radio_group(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selection, group, items) in rows {
-        let (cx, _) = open(
+        let (cx, _, _) = open(
             cx,
             selection,
             ButtonGroupKind::Standard,
@@ -330,7 +340,7 @@ fn a_click_asks_the_app(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selection, item, expected) in rows {
-        let (cx, picks) = open(
+        let (cx, picks, _) = open(
             cx,
             selection,
             ButtonGroupKind::Standard,
@@ -353,7 +363,7 @@ fn arrows_move_focus_only(cx: &mut TestAppContext) {
         ("home", &["home"], "g-0"),
     ];
     for (name, keys, focused) in rows {
-        let (cx, picks) = open(
+        let (cx, picks, _) = open(
             cx,
             ButtonGroupSelection::Single(Some(1)),
             ButtonGroupKind::Standard,
@@ -370,16 +380,31 @@ fn arrows_move_focus_only(cx: &mut TestAppContext) {
     }
 }
 
+/// How a held press ends.
+#[derive(Clone, Copy)]
+enum End {
+    /// The mouse lifts over the item.
+    MouseUp,
+    /// The app disables the item while it is held, so no mouse up reaches it.
+    Disabled,
+}
+
 /// While held, a standard group's pressed item is wider and its neighbour narrower; a connected one keeps its widths.
-/// (name, kind, first grows)
+/// However the press ends, the item goes back. (name, kind, first grows, end)
 #[gpui::test]
 fn a_held_item_grows_in_a_standard_group(cx: &mut TestAppContext) {
     let rows = [
-        ("standard", ButtonGroupKind::Standard, true),
-        ("connected", ButtonGroupKind::Connected, false),
+        ("standard", ButtonGroupKind::Standard, true, End::MouseUp),
+        ("connected", ButtonGroupKind::Connected, false, End::MouseUp),
+        (
+            "disabled while held",
+            ButtonGroupKind::Standard,
+            true,
+            End::Disabled,
+        ),
     ];
-    for (name, kind, grows) in rows {
-        let (cx, _) = open(cx, ButtonGroupSelection::None, kind, StyleSheet::default());
+    for (name, kind, grows, end) in rows {
+        let (cx, _, view) = open(cx, ButtonGroupSelection::None, kind, StyleSheet::default());
         let before = Tree::last(cx);
         let (first, second) = (before.bounds("g-0"), before.bounds("g-1"));
         cx.simulate_mouse_down(first.center(), MouseButton::Left, Modifiers::none());
@@ -395,7 +420,15 @@ fn a_held_item_grows_in_a_standard_group(cx: &mut TestAppContext) {
             grows,
             "{name}: neighbour"
         );
-        cx.simulate_mouse_up(first.center(), MouseButton::Left, Modifiers::none());
+        match end {
+            End::MouseUp => {
+                cx.simulate_mouse_up(first.center(), MouseButton::Left, Modifiers::none())
+            }
+            End::Disabled => view.update(cx, |h, cx| {
+                h.disabled.push(0);
+                cx.notify();
+            }),
+        }
         settle(cx);
         settle(cx);
         let after = Tree::last(cx);
@@ -420,7 +453,7 @@ fn item_rows_and_sheet_rows_take_effect(cx: &mut TestAppContext) {
             true => StyleSheet::default().part(ButtonGroupPart::Item, |s| s.min_h(px(70.))),
             false => StyleSheet::default(),
         };
-        let (cx, _) = open(
+        let (cx, _, _) = open(
             cx,
             ButtonGroupSelection::None,
             ButtonGroupKind::Connected,
