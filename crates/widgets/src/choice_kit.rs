@@ -45,6 +45,14 @@ pub struct ChoiceBase {
     pub repeat_every: f32,
     /// Least contrast for the state's parts (WCAG 1.4.11 non-text contrast 3:1).
     pub contrast: f32,
+    /// The button's label font size, px (the elastic button's 15, so a group's buttons match a lone one).
+    pub button_font: f32,
+    /// The owner's button height (.ur-publish 52): the button's radius and padding are its ratios of this.
+    pub design_h: f32,
+    /// The owner's button corner radius on `design_h` (14).
+    pub design_radius: f32,
+    /// The owner's button side padding on `design_h` (22).
+    pub design_pad: f32,
 }
 
 impl ChoiceBase {
@@ -65,6 +73,10 @@ impl ChoiceBase {
         repeat_delay: 0.4,
         repeat_every: 0.06,
         contrast: 3.,
+        button_font: 15.,
+        design_h: 52.,
+        design_radius: 14.,
+        design_pad: 22.,
     };
 }
 
@@ -215,10 +227,15 @@ impl<M: Motion> ChoiceState<M> {
         input.is_some()
     }
 
-    /// Brings the model to the clock and gives it the feel; call once per paint.
-    pub fn prepare(&mut self, tuning: M::Tuning) {
+    /// Brings the model to the clock and gives it the feel; call once per paint. A change the clock itself made
+    /// (a held stepper repeating) is emitted here.
+    pub fn prepare(&mut self, tuning: M::Tuning, cx: &mut Context<Self>) {
+        let was = self.model.value();
         self.model.advance_to(self.clock.now());
         self.model.set_tuning(tuning);
+        if self.model.value() != was {
+            cx.emit(Changed(self.model.value()));
+        }
     }
 }
 
@@ -290,6 +307,23 @@ pub fn paint_fill(window: &mut Window, b: &Bounds<f32>, scale: f32, radius: f32,
     window.paint_quad(
         gpui::fill(logical(b, scale), color).corner_radii(Corners::all(px(radius.max(0.)))),
     );
+}
+
+/// Fills `b` (device px) with `color`, corner radii `[top-left, top-right, bottom-right, bottom-left]` logical px.
+pub fn paint_corners(
+    window: &mut Window,
+    b: &Bounds<f32>,
+    scale: f32,
+    radii: [f32; 4],
+    color: Hsla,
+) {
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
+    window.paint_quad(gpui::fill(logical(b, scale), color).corner_radii(Corners {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    }));
 }
 
 /// The focus ring: `width` px (device) round `b`, corners `radius` logical px, on whole pixels.

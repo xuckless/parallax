@@ -46,6 +46,12 @@ pub struct PartTokens {
     pub elastic_radio: crate::radio::elastic::ElasticRadioTokens,
     /// The elastic segmented control's sizes and feel (every number a field, derived by default).
     pub elastic_segmented: crate::segmented::elastic::ElasticSegmentedTokens,
+    /// The elastic button group's sizes and feel (every number a field, derived by default).
+    pub elastic_button_group: crate::button_group::elastic::ElasticButtonGroupTokens,
+    /// The elastic split button's sizes and feel (every number a field, derived by default).
+    pub elastic_split_button: crate::split_button::elastic::ElasticSplitTokens,
+    /// The elastic spin button's sizes and feel (every number a field, derived by default).
+    pub elastic_spin_button: crate::spin_button::elastic::ElasticSpinTokens,
 }
 
 /// How a press shows on a part (G1).

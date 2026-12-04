@@ -508,7 +508,7 @@ impl RenderOnce for ElasticCheckbox {
         let metrics = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        state.update(cx, |s, _| s.prepare(tuning));
+        state.update(cx, |s, cx| s.prepare(tuning, cx));
         let (value, disabled, focus) = {
             let s = state.read(cx);
             (s.value(), s.disabled, s.focus.clone())
