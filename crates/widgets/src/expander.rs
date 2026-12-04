@@ -121,7 +121,7 @@ impl ExpanderMotion {
 
 /// An expander row, controlled: the app keeps its [`Disclosure`] and renders it back after
 /// [`Expander::on_change`]. Screen readers hear a button named by the title, expanded or collapsed, then the switch
-/// (named "Enable <title>") and, while expanded, the content.
+/// (named "Enable" and the title) and, while expanded, the content.
 #[derive(IntoElement)]
 pub struct Expander {
     id: ElementId,
