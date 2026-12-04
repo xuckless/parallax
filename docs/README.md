@@ -1,6 +1,8 @@
 # Parallax docs
 
-How Parallax's code works. Rules live in [AGENTS.md](../AGENTS.md); the plan lives in [ROADMAP.md](../ROADMAP.md).
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
+How Parallax's code works. Using Parallax? Read the [user guide](../guide/README.md). Rules live in [AGENTS.md](../AGENTS.md); the plan lives in [ROADMAP.md](../ROADMAP.md).
 
 For app developers, start here:
 
@@ -162,6 +164,7 @@ How the code works:
 | [cli-desktop.md](cli-desktop.md) | cargo-parallax on the desktop: `run`/`build macos` (a real `.app`: Flutter's Info.plist template, `NSIsTouchNative` from `[macos] touch_native`, AppIcon.icns from `app.icon`, universal binaries, ad-hoc signing), `run linux`/`windows` as `cargo run`, the host pick |
 | [cli-macos-signing.md](cli-macos-signing.md) | cargo-parallax signing the macOS app: ad-hoc or Developer ID (`[macos] signing_identity`, hardened runtime, nested code inside out), `build macos --notarize <keychain profile>` (notarytool, staple, spctl), the dmg, `--dry-run`; names only, never credentials |
 | [cli-ios.md](cli-ios.md) | `cargo parallax run ios` / `build ios`: `[ios]` keys (team, min_ios), simulator and device picking, the Xcode project ported from Flutter's Runner template, signing, log streaming, requirements |
+| [docs-site.md](docs-site.md) | The docs site: docs-gen turning guide/ into static pages (nav from llms.txt, highlighting, SKILL.md hints), the live demos' one-window host and `mount`, running it locally |
 | [cli-web.md](cli-web.md) | cargo parallax run/build web: the `[web]` keys, the wasm-bindgen version check, the site it writes, the host page ported from Flutter's template, the built-in server |
 | [android.md](android.md) | The Android backend: Activity → JNI → Platform, Looper dispatcher, surface state machine, renderer table, the parts each subsystem doc details |
 | [android-entry-point.md](android-entry-point.md) | The Android app entry point: launch, open_window and android_main!, the public Error, running on the emulator |

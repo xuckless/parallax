@@ -38,6 +38,11 @@ PATHS = [
     ("docs/*", "docs"),
     ("*.md", "docs"),
     ("scripts/ci-docs-check.py", "docs"),
+    # The user guide and the docs site: its demos crate, generator and build script (docs/docs-site.md).
+    ("guide/*", "docs"),
+    ("skills/*", "docs"),
+    ("site/docs-gen/*", "docs"),
+    ("scripts/docs-site.sh", "docs"),
     ("api/*", "essentials"),
     ("crates/motion/*", "essentials"),
     ("crates/widgets/*", "essentials"),
@@ -183,6 +188,7 @@ NONE = []
 # (name, paths, (event, ref), expected outputs; `plugins` as names). One row per path class and per full ref.
 TESTS = [
     ("docs only", ["docs/ci.md", "ROADMAP.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
+    ("guide demos and docs-gen are docs", ["guide/demos/src/lib.rs", "site/docs-gen/src/main.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("crate readme is docs", ["crates/widgets/README.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),
     ("upstream markdown is core", ["upstream/gpui-pre-zlog/README.md"], PR, dict(core=True, essentials=True, devices=CORE)),
     ("accesskit copy is core", ["third_party/accesskit/upstream/accesskit_unix/CHANGELOG.md"], PR, dict(core=True, essentials=True, devices=CORE)),

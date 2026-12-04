@@ -37,6 +37,7 @@ older one.
 | native-ui-linux, -windows, -macos, -ios, -android, -web | plugin:native-ui (device) | per target | parallax-native-ui's check table per target ([native-ui-checks.md](native-ui-checks.md)) |
 | plugin | plugins | ubuntu-latest | one row per plugin: the facade-only check, clippy, tests, Android clippy, wasm check, its `ci.sh` with JDK 21 (native-ui: Robolectric, [native-ui-android.md](native-ui-android.md)) ([ci-tiers.md](ci-tiers.md#plugins)) |
 | docs | every change | ubuntu-latest | [ci-docs-check.py](../scripts/ci-docs-check.py): links, index, lean limit ([ci-tiers.md](ci-tiers.md#docs)) |
+| docs site | every change | ubuntu-latest | `cargo test -p guide-demos -p docs-gen` (demos match their pages), `cargo check -p guide-demos --target wasm32-unknown-unknown`, docs-gen over guide/ ([docs-site.md](docs-site.md)) |
 | tier core, tier essentials, tier plugins, tier docs | — | ubuntu-latest | the required checks: pass when their tier's jobs passed or were skipped ([ci-tiers.md](ci-tiers.md#required-checks)) |
 
 The Linux system libraries gpui_linux links are listed once, in `LINUX_PACKAGES` at the top of `ci.yml` (a subset of Zed's `script/linux`).

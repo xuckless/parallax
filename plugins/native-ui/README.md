@@ -1,5 +1,7 @@
 # parallax-native-ui
 
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
 Native OS UI for [Parallax](https://github.com/xuckless/parallax) apps: alerts, action sheets, popup and context
 menus, the app's menu bar, date, file, image and colour pickers, and the share sheet. One function per item, the
 same on every OS; where the OS has none, a parallax-widgets stand-in. Built by `cargo parallax new --plugin`, it

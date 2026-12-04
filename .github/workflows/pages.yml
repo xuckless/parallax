@@ -1,6 +1,7 @@
-# The website (site/, docs/site.md): the homepage and "Meet the presets", built with Parallax itself as a release
-# web app from a clean checkout and published to GitHub Pages. Deploys from main only (the github-pages
-# environment allows the default branch); run it by hand from the Actions tab after a merge that did not touch site/.
+# The website (site/, docs/site.md, docs/docs-site.md): the homepage, "Meet the presets" and the docs section
+# (guide pages with live demos, llms.txt, llms-full.txt, skill.md), built with Parallax itself as release web apps
+# from a clean checkout and published to GitHub Pages under /parallax/. Deploys from main only (the github-pages
+# environment allows the default branch); run it by hand from the Actions tab after a merge that did not touch these.
 name: Deploy GitHub Pages
 
 on:
@@ -12,6 +13,9 @@ on:
       - "plugins/presets/**"
       - "crates/**"
       - "patches/**"
+      - "guide/**"
+      - "skills/**"
+      - "scripts/docs-site.sh"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -51,12 +55,11 @@ jobs:
           set -o pipefail
           cargo parallax build web --release 2>&1 | tee build.log
           if grep "wasm-opt not found" build.log; then exit 1; fi
-      # SKILL.md for AI agents, served at /parallax/skill.md (the pages link it), once the repo has one.
-      - name: Add skill.md
-        run: |
-          out=target/parallax/web/parallax-site
-          if [ -f SKILL.md ]; then cp SKILL.md "$out/skill.md"; fi
-          ls -la "$out" "$out/pkg"
+      # The docs section (docs/docs-site.md) into the same site: docs/ (guide pages, the demos' wasm), and at the
+      # root llms.txt, llms-full.txt and skill.md (skills/parallax/SKILL.md), all under the /parallax/ base path.
+      - name: Build the docs section
+        run: scripts/docs-site.sh target/parallax/web/parallax-site --release --site-url https://xuckless.github.io/parallax/
+      - run: ls -la target/parallax/web/parallax-site target/parallax/web/parallax-site/docs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

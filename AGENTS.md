@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
 Rules for any agent (or human) working in this repo. Read this first, then `ROADMAP.md`.
 
 ## What Parallax is
