@@ -33,11 +33,17 @@ fn actions_start_and_the_button_ends(cx: &mut TestAppContext) {
         let cx = open_still(cx, move || bar(fab).w(px(300.)).into_any_element());
         let root = cx.debug_bounds("bottom-app-bar").expect("bar");
         let one = cx.debug_bounds("one").expect("first action");
-        assert!(one.left() - root.left() < px(20.), "{name}: first action at the start");
+        assert!(
+            one.left() - root.left() < px(20.),
+            "{name}: first action at the start"
+        );
         let add = cx.debug_bounds("add");
         assert_eq!(add.is_some(), fab, "{name}");
         if let Some(add) = add {
-            assert!(root.right() - add.right() < px(20.), "{name}: button at the end");
+            assert!(
+                root.right() - add.right() < px(20.),
+                "{name}: button at the end"
+            );
         }
     }
 }
@@ -65,7 +71,8 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         "root"
     );
     assert_eq!(
-        cx_.debug_bounds("bottom-app-bar-actions").map(|b| b.size.height),
+        cx_.debug_bounds("bottom-app-bar-actions")
+            .map(|b| b.size.height),
         Some(px(30.)),
         "part"
     );
@@ -80,7 +87,9 @@ fn root_part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
                 .into_any_element()
         });
         redraw_with_sheet(cx, |s| crate::ThemeStyles {
-            bottom_app_bar: s.bottom_app_bar.part(BottomAppBarPart::Root, |s| s.h(px(80.))),
+            bottom_app_bar: s
+                .bottom_app_bar
+                .part(BottomAppBarPart::Root, |s| s.h(px(80.))),
             ..s
         });
         assert_eq!(
