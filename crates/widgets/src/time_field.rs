@@ -135,6 +135,14 @@ pub enum HourCycle {
     H12,
 }
 
+/// The hour as a 12-hour clock shows it: 12, 1, …, 11 (Flutter's `TimeOfDay.hourOfPeriod`, with its 12 for 0).
+pub(crate) fn hour_of_period(time: Time) -> i32 {
+    match time.hour() % 12 {
+        0 => 12,
+        hour => hour as i32,
+    }
+}
+
 /// The order of a [`DateField`](crate::DateField)'s segments: the locale's choice, which the app passes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DateOrder {
@@ -381,7 +389,7 @@ impl SegmentEditor {
                 let hour = time.hour() as u32;
                 match (segment, hour_cycle) {
                     (Segment::Hour, HourCycle::H23) => Some(hour),
-                    (Segment::Hour, HourCycle::H12) => Some((hour + 11) % 12 + 1),
+                    (Segment::Hour, HourCycle::H12) => Some(hour_of_period(time) as u32),
                     (Segment::Minute, _) => Some(time.minute() as u32),
                     (Segment::Second, _) => Some(time.second() as u32),
                     (Segment::Period, _) => Some(hour / 12),

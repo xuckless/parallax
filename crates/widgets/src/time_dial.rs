@@ -38,6 +38,7 @@ use crate::{
     part_style::{apply_part, ring_and_press},
     pointer::MOUSE_SLOP,
     theme_text::Typeset as _,
+    time_field::hour_of_period,
 };
 
 /// `_kTwoPi`.
@@ -171,14 +172,6 @@ fn replacing(time: Time, hour: i32, minute: i32) -> Time {
     Time::new(hour as i8, minute as i8, 0, 0).unwrap_or(time)
 }
 
-/// `TimeOfDay.hourOfPeriod`: 12, 1, …, 11.
-fn hour_of_period(hour: i32) -> i32 {
-    match hour % 12 {
-        0 => 12,
-        hour => hour,
-    }
-}
-
 /// `_getThetaForTime`: the hand's angle for `time`, counter-clockwise from three o'clock. Both M3 hour dials count
 /// twelve hours a turn (the 24-hour one on two rings).
 pub(crate) fn theta_for_time(time: Time, mode: DialMode) -> f64 {
@@ -262,7 +255,7 @@ pub(crate) fn step(time: Time, mode: DialMode, cycle: HourCycle, by: i32) -> Tim
         // Cycle 1 through 12 without changing day period.
         (DialMode::Hour, HourCycle::H12) => replacing(
             time,
-            hour / 12 * 12 + (hour_of_period(hour) + by).rem_euclid(12),
+            hour / 12 * 12 + (hour_of_period(time) + by).rem_euclid(12),
             minute,
         ),
         (DialMode::Minute, _) => replacing(time, hour, (minute + by).rem_euclid(60)),
@@ -336,7 +329,7 @@ pub(crate) fn labels(mode: DialMode, cycle: HourCycle) -> Vec<(i32, bool, String
 /// The value the dial shows in `mode`: the hour as its clock counts it, or the minute.
 fn dial_value(time: Time, mode: DialMode, cycle: HourCycle) -> i32 {
     match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => hour_of_period(time.hour() as i32),
+        (DialMode::Hour, HourCycle::H12) => hour_of_period(time),
         (DialMode::Hour, HourCycle::H23) => time.hour() as i32,
         (DialMode::Minute, _) => time.minute() as i32,
     }
@@ -345,7 +338,7 @@ fn dial_value(time: Time, mode: DialMode, cycle: HourCycle) -> i32 {
 /// The value as the toggles show it: `formatHour` ("9", or "09" on a 24-hour clock) or `formatMinute` ("05").
 fn format_value(time: Time, mode: DialMode, cycle: HourCycle) -> String {
     match (mode, cycle) {
-        (DialMode::Hour, HourCycle::H12) => hour_of_period(time.hour() as i32).to_string(),
+        (DialMode::Hour, HourCycle::H12) => hour_of_period(time).to_string(),
         (DialMode::Hour, HourCycle::H23) => format!("{:02}", time.hour()),
         (DialMode::Minute, _) => format!("{:02}", time.minute()),
     }
@@ -671,7 +664,7 @@ impl RenderOnce for TimeDial {
         let spoken: SharedString = match cycle {
             HourCycle::H12 => format!(
                 "{}:{:02} {}",
-                hour_of_period(time.hour() as i32),
+                hour_of_period(time),
                 time.minute(),
                 period(pm)
             ),
