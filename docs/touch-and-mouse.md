@@ -62,3 +62,7 @@ mechanism (touch routes, `Window::claim_touch`): [core-patches.md](core-patches.
 
 How far a finger moves before a tap becomes a pan, how a fling decays, which overscroll shows: one row per target,
 applied for you. [platform-feel.md](platform-feel.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

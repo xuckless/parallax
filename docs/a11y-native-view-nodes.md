@@ -19,3 +19,7 @@ the view's content gets in:
   (a grafted one is never passed: its graft is its content); an adapter puts the platform view at `node_id` (Android `addChild`, iOS `accessibilityElements`, web `aria-owns`, macOS and
   Windows: [desktop-a11y-native-views.md](desktop-a11y-native-views.md)).
   `window.a11y_native_view_nodes()` returns the same list.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

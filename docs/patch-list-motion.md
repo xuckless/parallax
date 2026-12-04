@@ -51,3 +51,7 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0166](../patches/0166-web-window-focus.patch) | Web window focus: the last window clicked, IME-focused or activated; a window opens focused only when none is; refreshes deferred out of GPUI updates (`window_focus.rs`) ([web-islands.md](web-islands.md)) |
 | [0167](../patches/0167-web-native-view-window-ids.patch) | Web native views: DOM ids `gpui-native-view-<window>-<n>`, the layer kept before its canvas when the app moves it ([web-islands.md](web-islands.md)) |
 | [0168](../patches/0168-app-updating-window.patch) | `App::updating_window()`: the window being drawn or updated, so parallax-widgets reads a per-window theme ([site-islands.md](site-islands.md)) |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -59,3 +59,7 @@ Moved to [android-back-key.md](android-back-key.md).
   keyboard keeps it held.
 - Tests: `cargo test -p parallax-android` (`keys::tests`: one row per key sequence and per packet case) and
   `scripts/java-test.sh` (Flutter's `KeyboardManagerTest` on Robolectric, [android-tests.md](android-tests.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -72,3 +72,7 @@ transition never bypasses it. Surfaces paint their `theme.material` role
    (`a_theme_sheet_row_takes_effect_and_an_app_row_beats_it`, with `test_support::redraw_with_sheet`).
 6. Docs: the widget's `docs/widgets-*.md` lists its parts, the states it sets and its motion fields in a short table,
    and links here.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

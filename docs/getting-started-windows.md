@@ -47,3 +47,7 @@ cargo parallax run windows -- --view webview2   # everything after -- goes to th
 | `link.exe not found` / `linker 'link.exe' not found` | install the Build Tools workload above, then open a new terminal |
 | `error: could not compile` in a `-sys` crate looking for `windows.h` | the Windows SDK is missing: the same workload |
 | `scripts/apply-patches.sh: not found` | run it from Git Bash |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

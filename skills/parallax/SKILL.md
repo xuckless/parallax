@@ -79,3 +79,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 
 Each guide page that shows a widget has a runnable snippet: a block marked `rust demo=<id>` with the signature
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

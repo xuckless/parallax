@@ -73,3 +73,7 @@ The commands, the Android NDK setup and the desktop touch runs: [ci-local.md](ci
    `core` for commands only the core tier needs. Anything a target cannot build yet is an explicit `--exclude` with a
    comment saying why, never `continue-on-error`.
 3. Add a row to the table above in the same change.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

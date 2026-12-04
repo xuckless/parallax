@@ -63,3 +63,7 @@ then translated for the platform's renderer. The id hashes the source; registeri
 
 How each backend compiles and draws a shader, how one reads the backdrop, and what it costs per frame:
 [material-shaders-renderers.md](material-shaders-renderers.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -60,3 +60,7 @@ Robolectric ([android-tests.md](android-tests.md)): `DialogModuleTest`, `UrlLaun
 | open, back | `Ok(None)` | `Ok(None)` |
 | save `c-check-out.txt`, app writes the path | Downloads file holds the text | the same |
 | `open_url("https://example.com/…")` | Chrome in front | Chrome in front |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

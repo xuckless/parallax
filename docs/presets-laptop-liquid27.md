@@ -40,3 +40,7 @@ secondary text) sit between 3:1 and 4.5:1; the tests hold them to 3.
 
 `cargo test -p parallax-presets laptop_liquid27`: text contrast per appearance, light against dark, the glass roles,
 the sheet's rows.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

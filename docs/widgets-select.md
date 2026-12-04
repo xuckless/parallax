@@ -75,3 +75,7 @@ theme; `.motion(|m| …)` overrides `SelectMotion`. One `Option` style row heigh
 | `Trigger`, `Value`, `Caret`, `Clear`, `Surface`, `Option`, `OptionIcon`, `OptionDescription`, `Check`, `GroupHeader`, `Loading`, `HelpText` | trigger: `FocusVisible`, `Open`, `Invalid`, `Disabled`; option: `Hovered` (pointer), `Selected` (highlighted), `Checked` (chosen), `Disabled`; surface, loading row: `Busy` | `open` (`motion.open`), `close` (`motion.close`), `highlight` (`motion.hover`) | `render_item` (row content), `render_value` (a select's trigger value) |
 
 Tests: `cargo test -p parallax-widgets select combobox`; demo rows in [widgets-checks.md](widgets-checks.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

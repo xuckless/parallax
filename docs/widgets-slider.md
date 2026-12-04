@@ -65,3 +65,7 @@ leaves the Tab order; `track_focus(&handle)` lets the app focus the end thumb.
 precision rows, Flutter's thumb-selector rows, coincident drags (mouse, touch), start events, value text and thumb
 names through the test platform's screen reader (patch 0073), reverse, tab stop, focus handle, focus-visible ring,
 and the styling contract rows.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

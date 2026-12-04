@@ -52,3 +52,7 @@ Firefox (web). For each widget: it is announced with its role, name and state; i
 gesture or key; the popover's dialog is announced on open and focus returns to "Details" on Escape; "Saved N
 times" is read without moving focus. On macOS also run `scripts/widgets-checks.sh`'s rows by hand with the mouse,
 keyboard and a Sidecar touch. On the iPad: touch, a hardware keyboard and VoiceOver.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

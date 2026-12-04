@@ -18,3 +18,7 @@ What shows under the views when `background` is `None`: black in an opaque windo
 through a transparent window on every target, the desktop on Wayland (with a
 colour, GPUI's underlay subsurface fills an opaque window's holes: [native-view-wayland.md](native-view-wayland.md)), the canvas's page behind it on the web, transparent on iOS and
 Android.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

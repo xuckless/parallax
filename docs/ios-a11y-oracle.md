@@ -51,3 +51,7 @@ Also from Flutter: a labelled leaf with no other trait (not a text field) reads 
 - Dropped as before: Flutter's object graph (`testCreate`, `testSetChildren`, …), its `UIScrollView` stand-ins
   (`*FlutterScrollableSemanticsObject*`, implicit scroll, scroll extents), `UIFocusSystem` items, routes, modal
   ignores, view-controller rebinding, hot restart, channels.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

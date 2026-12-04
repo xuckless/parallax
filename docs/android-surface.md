@@ -48,3 +48,7 @@ rebuilds it:
 `Recovered` returns to `Ready` with `Redraw`: upstream's `recover` already made the surface at that size, so no
 second one is built; GPUI hears the size and draws a full frame. `RecoveryFailed` restarts the wait. No patch is needed: stock
 `gpui-pre` exposes `destroy`, `recover` and `WgpuContext::device_lost`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -66,3 +66,7 @@ Activity's window (`None` before it opens): the app's tuning (for windows opened
 retuned.
 
 Checking it on an emulator: [android-multi-window-check.md](android-multi-window-check.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

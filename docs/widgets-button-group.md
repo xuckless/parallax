@@ -57,3 +57,7 @@ buttons (`aria-pressed`) or radio buttons. Item node ids: `<id>-<index>`.
 | Toolbar / radio group keyboard | — | — | `ToggleButtonGroup`, `Toolbar` | — | present (arrows wrap, as roving.rs) |
 | Overflow into a menu | `overflowIndicator` | — | — | — | not ported |
 | Vertical group, weights | `VerticalButtonGroupSample`, `weight` | — | `orientation` | — | not ported |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -78,3 +78,7 @@ box; the log says `touch click` per tap. Why the two modes exist: [desktop-touch
 | `xcrun: error: unable to find utility "metal"` (during cargo build) | `xcode-select --install`, or point `xcode-select -s` at Xcode |
 | `cargo build failed` with `can't find crate for core` | `rustup target add x86_64-apple-darwin` for the second arch |
 | No text drawn | the app must build `gpui_platform` with `font-kit` (the `parallax` crate does) |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

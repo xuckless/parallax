@@ -46,3 +46,7 @@ emulator's dump checks. AccessKit's behaviour is the expected one where it diffe
   `itSetsTooltipCorrectly`, the API 36 checked/expanded content changes.
 - **Not applicable:** channels, routes and announcements, locale spans, OS flags (bold text, invert colours, high
   contrast, animations: [os-settings.md](os-settings.md)), release.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

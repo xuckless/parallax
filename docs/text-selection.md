@@ -62,3 +62,7 @@ take Material's 22 px handle so a touch can grab one. The handle-drag click is `
 
 Tests, live checks under Weston, what is not ported and other implementations:
 [text-selection-tests.md](text-selection-tests.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

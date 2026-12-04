@@ -55,3 +55,7 @@ motion (`ReduceMotion`, default: the OS setting; the `Implicit` row of
 animation, never before, `tapTest2and3` included), one row per widget's toggled field. Not ported: the tween
 control tests (no `BoxConstraints`, `Decoration`, `Matrix4` types), dispose checks (Rust ownership), default-argument
 checks, the zero-area checks (except `AnimatedSize`'s). Ledger: [Flutter PORTED.md](../third_party/flutter/PORTED.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

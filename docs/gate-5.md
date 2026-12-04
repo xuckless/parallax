@@ -47,3 +47,7 @@ passes. One rerun is allowed for it; a second failure is a real failure.
   `/Users/Shared/parallax/w16-desktop-macos/CHECK.md`.
 
 **Verdict:** Gate 5 passes; 0.1.11 ships and closes v0.1.x. v0.2.x (accessibility, Phase 6) is next.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

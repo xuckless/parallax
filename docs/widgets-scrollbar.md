@@ -52,3 +52,7 @@ Reduce motion snaps all three.
 [scrollbar/tests.rs](../crates/widgets/src/scrollbar/tests.rs): geometry rows (gpui-kit's), track paging, mode and
 visibility rows, track side in LTR and RTL, thumb drags by mouse and finger, the auto-hide cycle, hidden from screen
 readers, a `hide` override. Demo: the Lists screen ([examples-widgets.md](examples-widgets.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

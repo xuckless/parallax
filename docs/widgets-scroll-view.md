@@ -47,3 +47,7 @@ ScrollView::new("feed").accessibility_label("Feed")
 Tests: [refresh.rs](../crates/widgets/src/refresh.rs) (one row per state × input, Flutter's rules) and
 [scroll_view/tests.rs](../crates/widgets/src/scroll_view/tests.rs) (pulls by source and style, keys, the Refresh
 button, reduce motion, the styling contract).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -53,3 +53,7 @@ with `time_stamp: None`, which makes the dispatch time the stamp.
 
 A backend that gains event times fills `time_stamp` the same way: its OS clock and `Instant::now()` read together,
 the event's age taken off the instant. Never mix clocks: a stamp from another timeline must go through its age.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

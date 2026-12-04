@@ -47,3 +47,7 @@ In CI: android-smoke's `google_apis` image has no TalkBack, so its last two step
 frame; GPUI's activation answers with the whole tree, drawn on the spot ([patch 0094](../patches/0094-a11y-activation-whole-tree.patch)),
 so the dump reads every node (before it, only the root). A grafted tree still comes with the next frame, so
 `native-view-graft.tsv` needs TalkBack on.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

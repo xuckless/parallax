@@ -77,3 +77,7 @@ let headroom = window.hdr_headroom();
 - By eye (owner, on an EDR Mac or iPad): a `High` window with fills at brightness 1, 2 and 4 side by side shows
   them brighter step by step up to the headroom. The same window set to `Standard` shows all three as one white,
   and SDR content looks the same in both.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

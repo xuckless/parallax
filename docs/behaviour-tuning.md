@@ -38,3 +38,7 @@ container may set its own): [overscroll.md](overscroll.md). `haptics.long_press`
 ([text-selection.md](text-selection.md)). The other `haptics` rows (`tap`, `picker_item`: no
 GPUI widget plays them yet), `min_touch_target`, the pan and scale slops and `drag_start_distance_motion_threshold`
 are data GPUI doesn't take yet; widgets that need them read them from the table ([known-gaps.md](known-gaps.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

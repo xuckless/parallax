@@ -60,3 +60,7 @@ neither lock file has a path dependency.
 Owner runs by hand: real shares, real photo and file picks on the iPad, iPad context-menu feel,
 Sidecar on macOS menus, Windows' share window by eye, Safari's user activation, a real GNOME/KDE portal, TalkBack and
 VoiceOver reading the OS dialogs.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

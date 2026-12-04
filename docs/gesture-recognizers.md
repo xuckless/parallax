@@ -76,3 +76,7 @@ the hitboxes the element inserts). Before 0013's fixes, 5 failed. The fling rule
   pinch ([pinch.md](pinch.md)).
 - **Velocity and fling:** max-velocity clamps, synthesized events, quick flicks: the velocity and physics tables.
 - **No GPUI twin:** tap-down and tap-move callbacks, details `toString`, exception logging, pointer pan/zoom.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

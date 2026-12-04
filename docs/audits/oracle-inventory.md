@@ -71,3 +71,7 @@ Phase 4 (Android port tests run in Phase 1, in this order: `ListenableEditingSta
 2. iOS trait and update-count rows (15), filed as gaps where GPUI lacks a field.
 3. Web `text_editing_test.dart` strategy and `EditingState` rows (~50) against `ime_mirror.rs`.
 4. Selection handles, magnifier, toolbar from the widget tests as behaviour reference only.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

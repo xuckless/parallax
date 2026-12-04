@@ -76,3 +76,7 @@ and, through Xwayland, on X11 ([traces-desktop.md](traces-desktop.md); CI's `lin
 that a tap clicks once and that ids, phases and logical px hold at scales 1 and 2. Not injectable there:
 `wl_touch.cancel` (`weston_test` sends only down, motion and up; `touches_follow_wl_touch_events` covers it), and
 Xwayland rounds touch positions to whole px.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

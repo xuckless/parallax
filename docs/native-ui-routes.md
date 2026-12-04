@@ -30,3 +30,7 @@ fails when they differ ([native-ui-checks.md](native-ui-checks.md)).
    target's `native` check rows; update this table.
 
 Probes today: `ShowPicker` and `WebShare` (web.rs reads the browser; off the web they never hold), `CustomTitleBar` (a window that draws its own title bar gets the in-window menu bar on Windows; a probe about a window holds only when the call names one, so `route()` answers the system title bar's row) and `MenuBar` (an iPad; iOS only). The check table's `web` and `ios` columns are the route where the probe fails; `web-chromium`, `web-firefox` and `ios-ipad` name what the harness's browsers and the iPad answer ([native-ui-web.md](native-ui-web.md)). `init` reads the alert row once at start-up.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

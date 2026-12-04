@@ -39,3 +39,7 @@ the desktop the view's own content gets there one of two ways, per OS (owner dec
 `--graft`'s page in place, then its button's click relabelling it "Signed in", in CI's `linux-touch`), `native-view-stitched` (macOS: the `NSView` under
 its placeholder, recorded by the owner, [desktop-a11y.md](desktop-a11y.md#macos-owner-check)). Windows has no row
 until WebView2 fits.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

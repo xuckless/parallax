@@ -72,3 +72,7 @@ move between detents, as UIKit's adjustable grabber.
 [tests/fixes.rs](../crates/widgets/src/dialog/tests/fixes.rs): `a_released_sheet_settles_by_flutters_snap_rule`,
 `detent_heights_…`, `sheet_touch_transitions`, `the_scrim_dims_…`, and test-platform runs for detents, the grabber,
 undimmed detents and the keyboard.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

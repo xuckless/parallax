@@ -62,3 +62,7 @@ platform's folder needs every gesture before it joins `PLATFORMS`.
 A pen gesture needs a row in the script's `gestures` table and in `GESTURES` only once a second platform records
 pens (Windows injects `PT_PEN`, checked by windows-touch-checks.sh, not yet traced); its trace names `Pen` on every
 line, and the replay gives it the touch slops ([desktop-touch-behaviour.md](desktop-touch-behaviour.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

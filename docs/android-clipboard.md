@@ -28,3 +28,7 @@ refuses reads from an app without focus (the read is `None`).
 In hello on an emulator (`cargo parallax run android`): type into the field, long-press a word, tap **Copy** in the
 toolbar, move the caret and tap **Paste**: the word is inserted. `adb logcat -s parallax PlatformPlugin` shows any
 read or write error.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -28,3 +28,7 @@ releases are in [CHANGELOG.md](../CHANGELOG.md).
 Every release adds or updates its line's row in the same commit as the version bump. `cargo parallax new --plugin`
 writes the newest line and its toolchain into a new plugin ([new.rs](../crates/cli/src/new.rs) `LINE`, `TOOLCHAIN`; a
 test keeps `TOOLCHAIN` equal to rust-toolchain.toml).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

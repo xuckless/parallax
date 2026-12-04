@@ -55,3 +55,7 @@ newton_test.dart), `CLAMPING_CASES` and `BOUNCING_CASES` in scroll_simulation.rs
 newton_test.dart), and scroll_physics_tests.rs (scroll_physics_test.dart, one time-0 row over both physics). Run
 them with `scripts/patch-test.sh physics` and `scripts/patch-test.sh scroll_` ([patch-tests.md](patch-tests.md)).
 To port another Flutter case, add a row and a ledger note; the dropped cases are listed in the ledger.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

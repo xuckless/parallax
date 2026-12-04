@@ -63,3 +63,7 @@ Defaults come from `theme.feedback` and `theme.motion`; contract: [widgets-styli
 | Badge read with its child | — | merged semantics | `aria-describedby` | present (child's description) |
 | Level bar, offsets, discrete | — | — | GTK `GtkLevelBar` (docs only, LGPL) | present; offsets are fractions of the range |
 | Banner | — | `MaterialBanner` | AdwBanner (docs only) | present |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -71,3 +71,7 @@ each configuration change (`nativeTextScaleFactor`), as Flutter's `FlutterView.s
   actions, hovers, the window state machine): add a row per case. JNI is checked on the emulator.
 - Never route hovers to the adapter while touch exploration is off: the first one would activate GPUI's tree for a
   mouse.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

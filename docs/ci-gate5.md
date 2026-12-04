@@ -34,3 +34,7 @@ The emulator's options and image (`EMULATOR_OPTIONS`, `AVD_*`) are workflow-leve
 gate5-android and essentials-android, so all use one cached AVD. wasm-bindgen-cli is installed at the version in `Cargo.lock` (`cargo
 parallax` refuses another). The logs are each job's artifact. What stays owed: a real iOS device (`run ios
 --device`) and the owner's look at macOS windows.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

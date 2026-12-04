@@ -69,3 +69,7 @@ path, one run in four showed a gap shot. Not measurable there: the copy's GPU ti
 
 Cross-checking on Linux: `cargo clippy --target x86_64-pc-windows-gnu` works with a stub `x86_64-w64-mingw32-windres`
 on `PATH` (gpui's build script embeds a manifest; `cargo check` never links it).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

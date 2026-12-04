@@ -21,3 +21,7 @@ Rows that fail every run because of a product bug found by the check, released o
 |---|---|---|---|---|
 | Windows (`native-ui windows`) | `share/os/the share window closed without a target answers dismissed (ShareCanceled)` | the status stays `native-ui: ready`, expected `native-ui: share dismissed`: the runner sends no `ShareCanceled` and the window-activated fallback never fires ([native-ui-windows.md](native-ui-windows.md)); first seen in [gate-9.md](gate-9.md) | 47222251838, 47272891848 (a8549e33, v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1) | find why the app's window is not active again after the share window closes on the runner |
 | Windows (`essentials windows`) | `scripts/system-colors-windows-check.sh`: `FAIL: accent.raw #0067C0 expected 0` | after the accent changes live to #C42B1C, 2447 px show the new accent and 243 px still the old #0067C0 ([system-colors.md](system-colors.md)) | 47272891848 (a8549e33, v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1) | find which part keeps the old accent (a cached colour or a frame not redrawn) |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

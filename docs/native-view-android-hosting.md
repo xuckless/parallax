@@ -48,3 +48,7 @@ Vulkan through `renderer::recover` (the atlas stays; the rule is `FOR_NATIVE_VIE
 [backend.rs](../crates/android/src/backend.rs)), once per renderer. API 30+ only: on API 28–29 the emulator's GL
 stays, and holes show black there (the views are placed and take input; real devices draw with Vulkan already). GL
 stays first on emulators otherwise ([android.md](android.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

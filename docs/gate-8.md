@@ -61,3 +61,7 @@ Developer ID, the Windows toast after a mouse click once 0.4.1 fixes it.
 `cargo install cargo-parallax --version 0.4.0`, `cargo parallax new --plugin` (its lock: `parallax` 0.4.0 and the
 fork from crates.io, no path dependency), `cargo build` and `cargo test` of the plugin and its example app on Linux,
 `cargo check --target wasm32-unknown-unknown`: all pass.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

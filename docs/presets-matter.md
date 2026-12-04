@@ -78,3 +78,7 @@ progress, card, one- and two-line list rows, top and bottom app bars, navigation
 appearances, high contrast raising the pairs, light and dark differing, the baseline colours as measured and an
 accent reseeding, every widget having a sheet row, the part and size rows. The parity run:
 `scripts/presets-checks.sh android --ref compose --look matter [--appearance dark]`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

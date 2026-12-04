@@ -21,3 +21,7 @@ finger still down restarts it once it moves, and its lift ends it again. The zer
 Flutter's fling rule (`_isFlingGesture`): an end slower than `kMinFlingVelocity` has none, and the touch-native
 end with one was a two-finger flick (zoom 1.00). `hello` logs a
 `trackpad pinch end` line, so a rerun shows if magnify copies ever leak past the drop.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

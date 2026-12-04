@@ -23,3 +23,7 @@ An app closing its window finishes its Activity at once, even in the background:
 (`adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_W`), then Home within 3 s. Logcat shows the Activity's
 `Stop`, then `the app closed Activity N's window: it finishes` and its `Destroy` right after, not when the user
 returns. Checked on API 35.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

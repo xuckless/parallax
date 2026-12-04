@@ -276,3 +276,7 @@ How the code works:
 | [widgets-loading.md](widgets-loading.md) | The spinner's morph look and contained variant: androidx's graphics-shapes (rounded polygons, morphs) and Material 3 Expressive's loading indicator timing, size and colours |
 | [widgets-expander-carousel.md](widgets-expander-carousel.md) | `Expander` (AdwExpanderRow: disclosure table, enable switch, slide-down reveal) and `Carousel` with `CarouselDots` (AdwCarousel: paged swipe with snap, keys, dots) |
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

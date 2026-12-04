@@ -75,3 +75,7 @@ Details, R8 and checking a bundle: [cli-android-release.md](cli-android-release.
 | `parallax.toml has no [android.release]` | the release setup above, or drop `--release` |
 | `the password is wrong` | check `PARALLAX_KEYSTORE_PASSWORD`, or unset it to be asked |
 | `gradle … failed` | Gradle's own message is above it; a first run needs the network |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

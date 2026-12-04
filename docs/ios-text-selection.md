@@ -71,3 +71,7 @@ recoloured red, screenshots show one caret and one highlight (before the fix, UI
 - Flutter's framework-driven `UIEditMenuInteraction` (custom menu items, `showEditMenu`): GPUI has no API to ask for
   a menu, so UIKit's own menu is the only one.
 - Scribble (`UIScribbleInteraction`) and the floating cursor.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

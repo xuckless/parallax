@@ -76,3 +76,7 @@ Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and
 the window, `EnterAlways`, the back button and pop, safe areas, the rail, hiding, re-selection popping, kept stacks,
 root, part, state and motion rows. Demo and per-input checks: the Navigation screen
 ([examples-widgets.md](examples-widgets.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -42,3 +42,7 @@ not failed; the `SurfaceControl` path is in step, [hosting](native-view-android-
 **PASS** on every target the machines can run (Wayland NVIDIA + Mesa, Windows + WebView2, iOS, Android, web
 Chromium + Firefox + WebGPU): every acceptance row above holds. The gate is ticked only after the owed checks,
 macOS's on-screen recording first: until then macOS rests on upstream's views and the shared Metal code iOS proves.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

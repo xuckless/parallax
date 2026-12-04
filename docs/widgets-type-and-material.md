@@ -58,3 +58,7 @@ pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(Backdrop
 | `control` | slider thumb, segmented control thumb | `colors.background` (solid) |
 
 To add a role: a field, its rows in `solid` and `frosted`, the widgets that paint it here.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

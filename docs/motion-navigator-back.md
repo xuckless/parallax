@@ -21,3 +21,7 @@ installs its history trap.
 Flutter's `PredictiveBackRoute` (commit reverses from 1 with the route's duration). Both release with
 `Curves::FAST_EASE_IN_TO_SLOW_EASE_OUT`. The velocity comes from patch 0011's tracker, public since
 [patch 0099](../patches/0099-public-velocity-tracker.patch).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

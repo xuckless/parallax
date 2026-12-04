@@ -78,3 +78,7 @@ read it in the widget; a new palette is a `ColorTokens` const and a row in `Them
 | Per-widget theme styles | component theme | component themes (`ElevatedButtonTheme`, …) | MUI `styleOverrides` | present: `theme.styles` |
 | Status roles (success, warning, info) | yes | `ColorScheme` | CSS | present: `theme.feedback.status` (toasts, badges) |
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

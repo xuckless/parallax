@@ -19,3 +19,7 @@ outwards). Give the scroll view room to scroll the last field above the keyboard
 
 Tests: [tests/behaviour.rs](../crates/widgets/src/text_field/tests/behaviour.rs) (long text scrolls, scroll into view
 above the keyboard) and [tests/touch_scroll.rs](../crates/widgets/src/text_field/tests/touch_scroll.rs).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -62,3 +62,7 @@ click) reach it; the cover keeps its click; 0 GPUI frames per second over 3 s wh
 
 Measured on the runner (WebView2 runtime 157 on the image, so the install step only logs it), CI run 46111332527,
 both scales: every check passes; the page animates at 64 frames/s while GPUI draws 0 frames and copies nothing.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

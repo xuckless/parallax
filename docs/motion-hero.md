@@ -64,3 +64,7 @@ under way keeps going, since only its start is hit-tested).
 [hero/tests.rs](../crates/motion/src/hero/tests.rs): heroes_test.dart's rows on GPUI's test platform (flight rects
 and curves, push/pop interruptions, a moving or vanishing destination, shuttle and placeholder builders, duplicate
 tags, gestures, no frames after a flight, reduce motion); [arc.rs](../crates/motion/src/hero/arc.rs): arc_test.dart.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

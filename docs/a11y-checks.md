@@ -69,3 +69,7 @@ CI: `linux-touch` runs `wayland` and `x11`, `windows-touch` runs `windows` ([ci.
 - **Windows hears no announcement yet:** on CI (runs 46224569430, 46227067485) `a11y-uia.ps1 listen` registers its
   `LiveRegionChanged` handler (it logs "listening") but receives nothing for hello's live counter, in STA or `-MTA`;
   whether accesskit_windows raises it there or .NET's client misses it is open, so Windows skips `hello-live`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -43,3 +43,7 @@ not counted, so the Wayland and web checks also count frames outside the app ([m
 As hello ([examples-run.md](examples-run.md)), from `examples/motion`: `cargo run -p motion` or `cargo parallax run
 [linux|macos|windows|web|android|ios]`. Logs: stderr on desktop and iOS (`info` from motion), logcat tag `parallax`
 on Android, the console on the web.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

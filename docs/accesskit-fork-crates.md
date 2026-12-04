@@ -70,3 +70,7 @@ When upstream GPUI moves to a new `accesskit_macos` / `accesskit_windows` / `acc
 index's checksum; with accesskit_unix, also the `accesskit_atspi_common` its lock resolves, and patch 0010's pin),
 rebase the patches, drop any AccessKit itself now has, and update the ledger's tags. When GPUI moves to the AccessKit
 0.25 line, port the fixes AccessKit main has for files our patches touch, and check each hook still fits.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

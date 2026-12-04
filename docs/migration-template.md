@@ -42,3 +42,7 @@ Zed commit range and why, as above with before/after code.
 
 What plugin authors change beyond the above (extension points, native metadata), and the README compatibility row.
 ````
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -66,3 +66,7 @@ shares it. appium-adb's `reconnect` / `waitForDevice` / `adbExec` retry, ported 
 [adb-helpers-test.sh](../scripts/adb-helpers-test.sh) (a fake adb, run by CI before the emulator).
 
 Finding tap targets, the CI job and the limits: [android-smoke-ci.md](android-smoke-ci.md).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

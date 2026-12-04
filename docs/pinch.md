@@ -78,3 +78,7 @@ fingers spread apart, a held long press, a finger joining a long press, nested p
 finger left before the slop, an element without `on_pinch`. Run `scripts/patch-test.sh pinch`
 ([patch-tests.md](patch-tests.md)). The hello box ([examples.md](examples.md)) zooms with a pinch and shows its
 rotation.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

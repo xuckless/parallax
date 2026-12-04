@@ -69,3 +69,7 @@ cargo test -p parallax-gpui-apple --features test-support,objc2-core-video/CVBas
 The extra features fill gaps in the crate's own test build (upstream's tests need them too). `golden_rows` reads
 `../../goldens/material` of the crate: link `build/goldens` to `../goldens` first. Both row tests write each image to `<temp dir>/backdrop-rows/` for comparing with the other backends' goldens. For the iOS
 simulator, build with `--target aarch64-apple-ios-sim --no-run` and run the binary with `xcrun simctl spawn`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -77,3 +77,7 @@ hear them in a task of their own. Page states are [web-lifecycle.md](web-lifecyc
 Measured 2026-12-04, headless Chromium 158 (WebGL2), release build without wasm-opt: spinner 60 fps, progress
 30 fps beside it, static demos 0 fps idle; every island out of view: 0 rAF callbacks in 5 s, main thread 0.06 %
 busy (before: the one live spinner kept 60 rAF/s, 3.4 %). wasm +29.9 KB (+0.13 %), gzip +6.7 KB.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

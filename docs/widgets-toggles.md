@@ -62,3 +62,7 @@ press are GPUI's group styles, so they land on top of the other states while the
 `cargo test -p parallax-widgets` (filter `switch`, `checkbox`, `radio`, `toggle_control`): gpui-base's tests as
 named rows, keys, disabled, RTL rows and label sides, sizes, drags (mouse and touch), group selection, styling
 contract rows (root, part, part × state, motion), and the accessibility tree through the test platform (patch 0073).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

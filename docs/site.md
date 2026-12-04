@@ -77,3 +77,7 @@ pages.yml runs on pushes to `main` that touch the site or what it builds on, and
 environment deploys from the default branch only. It runs [docs-site.sh](../scripts/docs-site.sh) `--release`, which
 builds the demos' wasm with LTO, one codegen unit and `opt-level = "s"` (`CARGO_PROFILE_RELEASE_*`, this build
 alone), then `wasm-opt -O`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

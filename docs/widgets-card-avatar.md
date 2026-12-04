@@ -41,3 +41,7 @@ shows `limit` (3) of them and a "+N" avatar read as "N more", mirrored in RTL.
 
 Tests: [card/tests.rs](../crates/widgets/src/card/tests.rs), [avatar/tests.rs](../crates/widgets/src/avatar/tests.rs)
 (gpui-kit's initials and limit tests as rows, names, the styling contract).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -32,3 +32,7 @@ API 33 emulator (4 of 12 frames with a gap) on 0.2.0 as on `wave-18`, so it pred
 ([native-view-android-checks.md](native-view-android-checks.md#results-2026-11-28)).
 
 **Verdict:** every automated criterion passes. 0.3.0 ships with the owner's runs recorded as owed, like Gates 4–6.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

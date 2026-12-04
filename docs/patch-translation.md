@@ -54,3 +54,7 @@ To extend it, at a sync that vendors a new `gpui-pre-*` crate: read its `zed-cra
 `[package.metadata.gpui-pre]` in its `Cargo.toml`, find that crate's directory in Zed's tree at the new commit
 (`gh api "repos/zed-industries/zed/contents/crates?ref=<commit>"`), and add the row. Add a row to the
 `untranslatable` table next to it when a sync finds a new packaging-only or gpui-pre-only file.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

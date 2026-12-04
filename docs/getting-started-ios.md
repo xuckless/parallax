@@ -71,3 +71,7 @@ and iOS accept. The version is `app.version`, else the crate's `version` (`1.2.3
 | `package … has no bin target` | add `src/main.rs` calling `parallax::run` |
 | `xcodebuild failed` | Xcode's message is above it; signing errors: check the account in Xcode → Settings → Accounts |
 | `xcrun … not found` | install Xcode and run `xcode-select` (above) |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

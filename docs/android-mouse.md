@@ -49,3 +49,7 @@ The packet path (Java processor → JNI → decoder) is shared with touch: [andr
 - **Check on the emulator:** `adb shell input mouse tap X Y` (a click), `adb shell input mouse swipe X1 Y1 X2 Y2` (a
   drag), `adb shell input mouse scroll X Y --axis VSCROLL,-1` (a wheel notch down). `Shell::pointer` logs each event
   at debug level, below `on_load`'s info level.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

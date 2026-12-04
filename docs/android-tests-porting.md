@@ -34,3 +34,7 @@ deprecated APIs today), `minSdk` 24 (here 28).
 Ported so far (cases kept of Flutter's; the ledger names the dropped ones): `AndroidTouchProcessorTest` 14/15,
 `KeyboardManagerTest` 25/29, `InputConnectionAdaptorTest` 26/36, `TextInputPluginTest` 42/53, `ListenableEditingStateTest`
 13/13, `TextEditingDeltaTest` 2/2, `PlatformPluginTest` 13/30 (the clipboard reads, [android-clipboard.md](android-clipboard.md); haptics, [haptics.md](haptics.md); the delegate and no-delegate pop and `setFrameworkHandlesBack`), `FlutterActivityTest` 4/48 as `ParallaxActivityTest` (the back callback, [android-predictive-back.md](android-predictive-back.md)).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

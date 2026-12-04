@@ -45,3 +45,7 @@ Each is listed in [PORTED.md](../third_party/accesskit/PORTED.md) and marked in 
 Text fields edit through GPUI's own text input view (patches 0028–0038, `UITextInteraction`), so VoiceOver's rotor
 and typing reach the same `EntityInputHandler` as the keyboard; `parallax-ext`'s `text_field_a11y` gives the node its
 role, value and selection.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

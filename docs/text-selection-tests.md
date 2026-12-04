@@ -36,3 +36,7 @@ longbridge/gpui-component (`crates/base/src/input/base/touch.rs`, `crates/compon
 `0d9850db`) has touch selection for its own `InputState`: long press selects a word, handles, an edit menu. It is
 tied to its input widget, has no magnifier or per-platform rules, and lets handles cross (Flutter's Android forbids
 that), so nothing was taken from it.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

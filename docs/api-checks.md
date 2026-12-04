@@ -61,3 +61,7 @@ metadata` and fails when a workspace member (outside this repository's `crates/`
 crate behind the facade (`--manifest-path` for a plugin outside the workspace: every member, its example app too;
 [facade.md](facade.md#the-check)). CI runs it, after its `--test` rows, in the `api` job (essentials) and in each
 `plugin` row.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

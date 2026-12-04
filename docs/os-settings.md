@@ -66,3 +66,7 @@ several Activities send the same values.
 reports the setting; an app scales its own text. examples/hello does, as the demo: every text size and the fields'
 line height go through `text_px` ([lib.rs](../examples/hello/src/lib.rs)), and `on_text_scale_factor_change` logs
 `text scale <f>` and redraws every window. Android: `adb shell settings put system font_scale 1.3`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

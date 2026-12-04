@@ -50,3 +50,7 @@ code never panics).
 test; plus endpoint, bounds and continuity rows over every predefined curve, Dart `Random` values printed by the Dart
 VM, and GPUI type lerps. Not ported: `toString` checks, `Matrix4Tween` / `BorderTween` / `BorderRadiusTween` (no such
 GPUI types), and the controller-driven cases (the motion lane's tables). Run: `cargo test -p parallax-motion curves`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

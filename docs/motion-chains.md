@@ -67,3 +67,7 @@ the end, a repeat's upper end) and `on_complete` fires, as Reanimated does.
 [chain/tests.rs](../crates/motion/src/chain/tests.rs): flutter_animate's tests as rows named after them, the preset
 rows (keyframes at their times), the presence `Life` tables, and test-platform runs (custom effect, `Animate.delay`, reduce
 motion, `AnimateList` stagger, `Presence` exit). Run: `cargo test -p parallax-motion chain`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

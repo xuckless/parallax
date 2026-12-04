@@ -37,3 +37,7 @@ Unit rows: `glow.rs` (tap and held curves, the part's light state, frames asked 
 detent blend, edge mask, stretch, arrive). Painted backdrops are not readable from the widgets' tests (the test platform's
 `backdrops()` is crate-private in GPUI), so the picture itself is an end-phase check: the Gallery on a look with
 `glow`, `morph`, `sheet_full`, `edge_fade` and `stretch` set, in the glass check row of the presets checks.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

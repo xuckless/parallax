@@ -49,3 +49,7 @@ Behaviour as data: `setup` and `on_pop_state` return `HistoryCall` lists, one `r
   route (`pushRoute`).
 - Same-document entries below the origin (an earlier hash change on the page) are walked back one by one on exit,
   each a back press of its own; Flutter's single-entry history does the same.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

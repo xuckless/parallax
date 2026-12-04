@@ -55,3 +55,7 @@ then `visibilitychange`) and shows it with `Target.activateTarget`, freezes and 
 hide it: a fresh headless Chromium's only tab stays visible and focused, and the hidden phases arrived only at the
 next lifecycle step, which made the old check flaky. Synthetic `pagehide`/`pageshow` cover the back/forward cache
 and unloading in every browser; Playwright's Firefox and WebKit pages never hide, so those three rows `skip` there.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

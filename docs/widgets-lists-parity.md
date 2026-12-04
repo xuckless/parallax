@@ -14,3 +14,7 @@ React Native. The last column says whether Parallax has it; a deferred row says 
 | Swipe actions by keyboard / screen reader | — | `CustomSemanticsAction` | `accessibilityActions` | present: context menu and custom actions (patch 0120) |
 | Reorder by drag | — | `ReorderableListView` | `react-native-draggable-flatlist` | present: grip (mouse, finger), edge auto-scroll, Alt+arrows, Move up/down actions; no long-press-anywhere drag (it would fight the context menu) |
 | Swipe by trackpad / mouse drag | — | (desktop) | — | deferred: a mouse drag would fight text selection; the context menu covers it |
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

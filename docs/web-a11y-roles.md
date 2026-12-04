@@ -64,3 +64,7 @@ DOM `click` → `Click` (GPUI's fallback is a mouse click at the node); `focus` 
 are on the canvas; AT hit tests ignore `pointer-events`), so every event on them is assistive technology's: Flutter's
 `ClickDebouncer` and gesture modes are dropped. Keys pressed while a semantics element has DOM focus are copied to
 GPUI's key listeners (the IME mirror); a copy GPUI handled stops the original (Tab moves GPUI's focus, not the DOM's).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

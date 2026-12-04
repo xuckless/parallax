@@ -43,3 +43,7 @@ end. Patch 0036 now sends will before and did after each action; a Parallax orac
 - Mac WebKit / Safari: `… desktop webkit` in a GUI session (`MAC-WEBKIT.md` there).
 - macOS Sidecar touch re-check after Wave 14's patches ([desktop-touch-macos.md](desktop-touch-macos.md)).
 - macOS Japanese IME in hello (candidate window at the caret, commit, focus change).
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

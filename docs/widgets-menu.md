@@ -76,3 +76,7 @@ Slots: the dropdown's trigger (`Button`), a row's `leading` element and `content
 positions, row colours, shortcut text per OS, scroll offsets and the grace area; then keyboard, RTL, mouse, touch,
 context menus (nesting, covered, text field, keyboard corners, reopening), actions, controlled open, scrolling,
 styling and motion overrides, and the accessibility tree on GPUI's test platform. Demo rows: examples/widgets.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

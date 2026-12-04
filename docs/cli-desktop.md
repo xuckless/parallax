@@ -73,3 +73,7 @@ on macOS to the bundle's executable (`cargo parallax run windows -- --view webvi
 - Linux: `cargo parallax run linux` for `hello` in a private headless GNOME Shell logs `window open`.
 - Windows: `cargo clippy -p cargo-parallax --target x86_64-pc-windows-gnu` compiles; the Gate 5 CI job runs it on
   the Windows runner.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -68,3 +68,7 @@ CI ([ci-tiers.md](ci-tiers.md), essentials tier): `essentials-linux` runs `wayla
 (one artifact per job), `essentials-ios` runs
 `ios` (the motion demo too) on the tallest iPad simulator, booted first and used once it launches an app,
 `essentials-android` runs `android`.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

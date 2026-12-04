@@ -63,3 +63,7 @@ about 1920 × 1080, so a scaled check moves the runner from 1024 × 768 first an
 
 A check is a row in the script's `checks` table (an `assert_<kind>` for a new kind); a new verb is a `frames_<verb>`
 builder; a new device or flag sequence is a row in frames.rs's table.
+
+---
+*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
