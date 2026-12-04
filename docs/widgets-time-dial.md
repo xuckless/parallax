@@ -21,9 +21,10 @@ period. The time is whole minutes.
 |---|---|
 | Tap on the face | The nearest value; minutes round to five. In hour mode, on to the minutes |
 | Drag on the face (past a 2 px slop) | The hand follows the pointer, any minute; on release in hour mode, on to the minutes |
-| ↑ → / ↓ ← on the focused face | One hour or minute, wrapping inside the period or the hour (Flutter's toggle steps) |
+| ↑ → / ↓ ← on the focused face | One hour or minute, wrapping inside the period or the hour (Flutter's toggle steps); → and ← swap right to left (`LayoutDirection`) |
 | Page Up / Page Down | Two hours or fifteen minutes (React Aria's page steps, shared with `TimeField`) |
-| Enter / Space | In hour mode, on to the minutes |
+| Home / End | The mode's first and last value: 1 and 12 (the period kept), 00 and 23, minute 00 and 59 |
+| Enter / Space | In hour mode, on to the minutes; in minute mode not taken, so a dialog's Enter still submits |
 | Hour or minute toggle | That mode |
 | AM / PM | That period (`_togglePeriod`) |
 

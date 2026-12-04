@@ -31,8 +31,9 @@ use jiff::civil::Time;
 use parallax_motion::{Motion, Transition};
 
 use crate::{
-    ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, MotionTokens, Segment, State,
-    StyleSheet, StyledExt as _,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, HourCycle, LayoutDirection, MotionTokens,
+    Segment, State, StyleSheet, StyledExt as _,
+    layout_direction::Mirror,
     measure::measure,
     part_draw::{ring_style, solid_background, stroke_polyline},
     part_style::{apply_part, ring_and_press},
@@ -383,6 +384,8 @@ struct DialRow {
     segment: Segment,
     /// The labels, each ring from the top clockwise.
     ring: &'static [Label],
+    /// The mode a pick or Enter moves on to (`onHourSelected`), `None` when done.
+    next: Option<DialMode>,
 }
 
 /// One row per (mode, hour cycle). Add a mode or a cycle with its rows.
@@ -395,6 +398,7 @@ const DIAL_ROWS: [DialRow; 4] = [
         pad: 0,
         segment: Segment::Hour,
         ring: &AM_HOURS,
+        next: Some(DialMode::Minute),
     },
     DialRow {
         mode: DialMode::Hour,
@@ -404,6 +408,7 @@ const DIAL_ROWS: [DialRow; 4] = [
         pad: 2,
         segment: Segment::Hour,
         ring: &TWENTY_FOUR_HOURS,
+        next: Some(DialMode::Minute),
     },
     DialRow {
         mode: DialMode::Minute,
@@ -413,6 +418,7 @@ const DIAL_ROWS: [DialRow; 4] = [
         pad: 2,
         segment: Segment::Minute,
         ring: &MINUTE_MARKERS,
+        next: None,
     },
     DialRow {
         mode: DialMode::Minute,
@@ -422,6 +428,7 @@ const DIAL_ROWS: [DialRow; 4] = [
         pad: 2,
         segment: Segment::Minute,
         ring: &MINUTE_MARKERS,
+        next: None,
     },
 ];
 
@@ -447,47 +454,68 @@ fn format_value(time: Time, mode: DialMode, cycle: HourCycle) -> String {
 /// What a key does on the focused dial.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DialKey {
-    /// One hour or minute (the toggles' increase and decrease).
+    /// One hour or minute up or down (the toggles' increase and decrease).
     Step(i32),
+    /// One hour or minute towards the reading direction's end: right is up left to right, down right to left.
+    Across(i32),
     /// React Aria's page step: two hours, fifteen minutes.
     Page(i32),
-    /// Done with the hour: on to the minutes, as a pick does.
+    /// The mode's first value (Home: 1 or 0 o'clock, minute 0).
+    First,
+    /// The mode's last value (End: 12 or 23 o'clock, minute 59).
+    Last,
+    /// Done with the hour: on to the minutes, as a pick does; nothing in the minutes, so the key goes on (a dialog's
+    /// Enter still submits).
     NextMode,
 }
 
-/// The keys a focused dial takes. Add a key with a row.
-const KEYS: [(&str, DialKey); 8] = [
+impl Mirror for DialKey {
+    fn mirrored(self) -> Self {
+        match self {
+            DialKey::Across(by) => DialKey::Across(-by),
+            key @ (DialKey::Step(_)
+            | DialKey::Page(_)
+            | DialKey::First
+            | DialKey::Last
+            | DialKey::NextMode) => key,
+        }
+    }
+}
+
+/// The keys a focused dial takes (Home and End as React Aria's slider). Add a key with a row.
+const KEYS: [(&str, DialKey); 10] = [
     ("up", DialKey::Step(1)),
-    ("right", DialKey::Step(1)),
     ("down", DialKey::Step(-1)),
-    ("left", DialKey::Step(-1)),
+    ("right", DialKey::Across(1)),
+    ("left", DialKey::Across(-1)),
     ("pageup", DialKey::Page(1)),
     ("pagedown", DialKey::Page(-1)),
+    ("home", DialKey::First),
+    ("end", DialKey::Last),
     ("enter", DialKey::NextMode),
     ("space", DialKey::NextMode),
 ];
 
-/// The (time, mode) `key` moves the dial to, or `None` for another key.
+/// The (time, mode) `key` moves the dial to in `direction`, or `None` when the dial does not take it (another key, or
+/// Enter and Space in the minutes).
 pub(crate) fn key_move(
     key: &str,
     time: Time,
     mode: DialMode,
     cycle: HourCycle,
+    direction: LayoutDirection,
 ) -> Option<(Time, DialMode)> {
     let (_, dial_key) = KEYS.iter().find(|(name, _)| *name == key)?;
-    Some(match *dial_key {
-        DialKey::Step(by) => (step(time, mode, cycle, by), mode),
-        DialKey::Page(by) => (
-            step(
-                time,
-                mode,
-                cycle,
-                by * dial_row(mode, cycle).segment.page_step(),
-            ),
-            mode,
-        ),
-        DialKey::NextMode => (time, DialMode::Minute),
-    })
+    let row = dial_row(mode, cycle);
+    // `step` wraps inside the range, so stepping by the distance lands on either end.
+    let to = |value: i32| Some((step(time, mode, cycle, value - (row.value)(time)), mode));
+    match direction.mirror(*dial_key) {
+        DialKey::Step(by) | DialKey::Across(by) => Some((step(time, mode, cycle, by), mode)),
+        DialKey::Page(by) => Some((step(time, mode, cycle, by * row.segment.page_step()), mode)),
+        DialKey::First => to(row.range.0),
+        DialKey::Last => to(row.range.1),
+        DialKey::NextMode => row.next.map(|next| (time, next)),
+    }
 }
 
 /// The screen reader's step actions on the toggles and the face: (action, steps).
@@ -671,13 +699,8 @@ impl TimeDialState {
             Gesture::Dragging => {}
         }
         self.gesture = Gesture::Idle;
-        match self.mode {
-            DialMode::Hour => self.set_mode(DialMode::Minute, hand, cx),
-            DialMode::Minute => {
-                self.turn_hand(Some(hand));
-                cx.notify();
-            }
-        }
+        let next = dial_row(self.mode, self.cycle).next.unwrap_or(self.mode);
+        self.set_mode(next, hand, cx);
     }
 }
 
@@ -1095,9 +1118,12 @@ impl RenderOnce for TimeDial {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
+                let direction = LayoutDirection::global(cx);
                 keys.update(cx, |s, cx| {
                     let key = event.keystroke.key.as_str();
-                    if let Some((next, next_mode)) = key_move(key, s.time, s.mode, s.cycle) {
+                    if let Some((next, next_mode)) =
+                        key_move(key, s.time, s.mode, s.cycle, direction)
+                    {
                         s.change(next, cx);
                         s.set_mode(next_mode, key_hand.clone(), cx);
                         cx.stop_propagation();

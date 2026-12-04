@@ -321,47 +321,143 @@ fn steps_wrap_as_flutters_toggles_do() {
     }
 }
 
-/// (name, key, mode, next)
+/// (name, key, mode, cycle, direction, next) from 09:30.
 #[test]
 fn keys_step_page_and_move_on() {
     use DialMode::{Hour, Minute};
+    use HourCycle::{H12, H23};
+    use LayoutDirection::{Ltr, Rtl};
     let at = time(9, 30, 0, 0);
+    let to = |hour, minute, mode| Some((time(hour, minute, 0, 0), mode));
     let rows = [
-        ("up: an hour", "up", Hour, Some((time(10, 30, 0, 0), Hour))),
+        ("up: an hour", "up", Hour, H12, Ltr, to(10, 30, Hour)),
+        (
+            "up is up right to left",
+            "up",
+            Hour,
+            H12,
+            Rtl,
+            to(10, 30, Hour),
+        ),
+        (
+            "right: on an hour",
+            "right",
+            Hour,
+            H12,
+            Ltr,
+            to(10, 30, Hour),
+        ),
+        (
+            "right to left, right goes back",
+            "right",
+            Hour,
+            H12,
+            Rtl,
+            to(8, 30, Hour),
+        ),
         (
             "left: back a minute",
             "left",
             Minute,
-            Some((time(9, 29, 0, 0), Minute)),
+            H12,
+            Ltr,
+            to(9, 29, Minute),
+        ),
+        (
+            "right to left, left goes on",
+            "left",
+            Minute,
+            H12,
+            Rtl,
+            to(9, 31, Minute),
         ),
         (
             "page up: two hours",
             "pageup",
             Hour,
-            Some((time(11, 30, 0, 0), Hour)),
+            H12,
+            Ltr,
+            to(11, 30, Hour),
         ),
         (
             "page down: fifteen minutes",
             "pagedown",
             Minute,
-            Some((time(9, 15, 0, 0), Minute)),
+            H12,
+            Ltr,
+            to(9, 15, Minute),
         ),
+        (
+            "home: 1 o'clock on a 12-hour dial",
+            "home",
+            Hour,
+            H12,
+            Ltr,
+            to(1, 30, Hour),
+        ),
+        (
+            "end: 12 o'clock, the period kept",
+            "end",
+            Hour,
+            H12,
+            Ltr,
+            to(0, 30, Hour),
+        ),
+        (
+            "home: 00 on a 24-hour dial",
+            "home",
+            Hour,
+            H23,
+            Ltr,
+            to(0, 30, Hour),
+        ),
+        (
+            "end: 23 on a 24-hour dial",
+            "end",
+            Hour,
+            H23,
+            Ltr,
+            to(23, 30, Hour),
+        ),
+        ("home: minute 0", "home", Minute, H23, Ltr, to(9, 0, Minute)),
+        ("end: minute 59", "end", Minute, H23, Rtl, to(9, 59, Minute)),
         (
             "enter: on to the minutes",
             "enter",
             Hour,
+            H12,
+            Ltr,
             Some((at, Minute)),
         ),
         (
-            "enter on the minutes stays",
-            "enter",
-            Minute,
+            "space: on to the minutes",
+            "space",
+            Hour,
+            H23,
+            Ltr,
             Some((at, Minute)),
         ),
-        ("another key", "home", Hour, None),
+        (
+            "enter in the minutes goes on to the app",
+            "enter",
+            Minute,
+            H12,
+            Ltr,
+            None,
+        ),
+        ("space in the minutes too", "space", Minute, H23, Ltr, None),
+        ("another key", "tab", Hour, H12, Ltr, None),
     ];
-    for (name, key, mode, next) in rows {
-        assert_eq!(key_move(key, at, mode, HourCycle::H12), next, "{name}");
+    for (name, key, mode, cycle, direction, next) in rows {
+        assert_eq!(key_move(key, at, mode, cycle, direction), next, "{name}");
+    }
+    let pm = time(21, 30, 0, 0);
+    let period = [
+        ("home keeps PM", "home", to(13, 30, Hour)),
+        ("end keeps PM: noon", "end", to(12, 30, Hour)),
+    ];
+    for (name, key, next) in period {
+        assert_eq!(key_move(key, pm, Hour, H12, Ltr), next, "{name}");
     }
 }
 
