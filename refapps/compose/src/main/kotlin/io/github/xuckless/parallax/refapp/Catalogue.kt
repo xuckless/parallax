@@ -31,6 +31,20 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
@@ -123,6 +137,11 @@ val PAGES: Map<String, @Composable () -> Unit> = mapOf(
     "time" to { TimePage() },
     "drawer" to { DrawerPage() },
     "motion" to { MotionPage() },
+    "search" to { SearchPage() },
+    "expressive" to { ExpressivePage() },
+    "loading" to { LoadingPage() },
+    "rail" to { RailPage() },
+    "carousel" to { CarouselPage() },
 )
 
 /** Test tags as resource ids on this subtree: every popup (dialog, menu, sheet) is its own window and needs it too. */
@@ -250,6 +269,119 @@ fun Inputs() = Page("page-inputs") {
         onExpandedChange = {},
         modifier = wide.tagged("m3-search"),
     ) {}
+}
+
+/** The docked search bar alone, as our demo's search page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SearchPage() = Page("page-search") {
+    DockedSearchBar(
+        inputField = {
+            SearchBarDefaults.InputField(
+                query = "",
+                onQueryChange = {},
+                onSearch = {},
+                expanded = false,
+                onExpandedChange = {},
+                placeholder = { Text("Search") },
+                leadingIcon = { Glyph(Icons.Filled.Search) },
+            )
+        },
+        expanded = false,
+        onExpandedChange = {},
+        modifier = Modifier.fillMaxWidth().tagged("m3-search"),
+    ) {}
+}
+
+/** Material 3 Expressive: a button group, a connected button group, a split button and a floating toolbar. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressivePage() = Page("page-expressive") {
+    val labels = listOf("Day", "Week", "Month")
+    var picked by remember { mutableStateOf(0) }
+    Row(Modifier.tagged("m3-button-group"), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        labels.forEachIndexed { index, label ->
+            ToggleButton(
+                checked = picked == index,
+                onCheckedChange = { picked = index },
+                modifier = Modifier.tagged("m3-button-group-$index"),
+            ) { Text(label) }
+        }
+    }
+    var connected by remember { mutableStateOf(0) }
+    Row(Modifier.tagged("m3-button-group-connected"), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        labels.forEachIndexed { index, label ->
+            ToggleButton(
+                checked = connected == index,
+                onCheckedChange = { connected = index },
+                modifier = Modifier.weight(1f).tagged("m3-button-group-connected-$index"),
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+            ) { Text(label) }
+        }
+    }
+    SplitButtonLayout(
+        leadingButton = { SplitButtonDefaults.LeadingButton(onClick = {}, modifier = Modifier.tagged("m3-split-leading")) { Text("Save") } },
+        trailingButton = { SplitButtonDefaults.TrailingButton(onClick = {}, modifier = Modifier.tagged("m3-split-trailing")) { Glyph(Icons.Filled.MoreVert) } },
+        modifier = Modifier.tagged("m3-split-button"),
+    )
+    HorizontalFloatingToolbar(expanded = true, modifier = Modifier.tagged("m3-floating-toolbar")) {
+        IconButton(onClick = {}) { Glyph(Icons.Filled.Favorite) }
+        IconButton(onClick = {}) { Glyph(Icons.Filled.Star) }
+        IconButton(onClick = {}) { Glyph(Icons.Filled.Settings) }
+    }
+}
+
+/** The loading indicator, plain and contained. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun LoadingPage() = Page("page-loading") {
+    Wrap {
+        LoadingIndicator(Modifier.tagged("m3-loading"))
+        ContainedLoadingIndicator(Modifier.tagged("m3-loading-contained"))
+    }
+}
+
+/** The wide navigation rail, expanded, three destinations. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun RailPage() = Page("page-rail") {
+    val labels = listOf("Inbox", "Outbox", "Favorites")
+    var picked by remember { mutableStateOf(0) }
+    WideNavigationRail(
+        modifier = Modifier.tagged("m3-wide-rail"),
+        state = rememberWideNavigationRailState(WideNavigationRailValue.Expanded),
+    ) {
+        labels.forEachIndexed { index, label ->
+            WideNavigationRailItem(
+                selected = picked == index,
+                onClick = { picked = index },
+                icon = { Glyph(Icons.Filled.Home) },
+                label = { Text(label) },
+                railExpanded = true,
+                modifier = Modifier.tagged("m3-wide-rail-$index"),
+            )
+        }
+    }
+}
+
+/** A multi-browse carousel of five plain items. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CarouselPage() = Page("page-carousel") {
+    HorizontalMultiBrowseCarousel(
+        state = rememberCarouselState { 5 },
+        preferredItemWidth = 186.dp,
+        modifier = Modifier.fillMaxWidth().height(220.dp).tagged("m3-carousel"),
+        itemSpacing = 8.dp,
+    ) { index ->
+        Card(Modifier.height(205.dp).maskClip(MaterialTheme.shapes.extraLarge).tagged("m3-carousel-$index")) {
+            Text("Item $index", Modifier.padding(16.dp))
+        }
+    }
 }
 
 /** Cards, list items, dividers, badges and tabs. */
@@ -408,7 +540,7 @@ fun DatePage() = Page("page-date") {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePage() = Page("page-time") {
-    TimePicker(rememberTimePickerState(initialHour = 9, initialMinute = 41, is24Hour = false), Modifier.tagged("m3-time"))
+    TimePicker(rememberTimePickerState(initialHour = 9, initialMinute = 30, is24Hour = false), Modifier.tagged("m3-time"))
 }
 
 /** A navigation drawer's sheet with its items, the first selected. */
