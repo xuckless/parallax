@@ -12,9 +12,11 @@ pub mod component_traits;
 pub mod color8 {
     pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
 }
+pub mod containers;
 pub mod focus_trap;
 pub mod geometry;
 mod global_state;
+pub mod icons;
 pub mod layout_direction;
 mod measure;
 pub mod popup;

@@ -22,7 +22,19 @@ subjects! {
     switch,
     button,
     icons,
+    card,
+    avatar,
+    list,
+    expander,
+    scroll,
+    virtual_list,
+    carousel,
+    refresh,
+    swipe,
 }
+
+/// The adapter every container widget's subject shares.
+pub mod container;
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
 pub fn text_width(window: &Window, font: &parallax::gpui::Font, text: &str, size: f32) -> f32 {

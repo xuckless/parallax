@@ -106,7 +106,7 @@ pub enum AvatarPart {
 
 /// The initials of a name: the first letters of its first two words, or its first two letters (gpui-kit's
 /// `extract_text_initials`), upper case.
-pub(crate) fn initials(name: &str) -> String {
+pub fn initials(name: &str) -> String {
     let words: String = name
         .split_whitespace()
         .filter_map(|word| word.chars().next())

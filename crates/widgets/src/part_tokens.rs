@@ -44,6 +44,8 @@ pub struct PartTokens {
     pub elastic_button: crate::button::elastic::ElasticButtonTokens,
     /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
     pub icons: parallax_icons::IconTheme,
+    /// The container widgets' sizes and feel (card, avatar, list, scroll, carousel, refresh, swipe).
+    pub containers: crate::containers::ContainersTokens,
 }
 
 /// How a press shows on a part (G1).
