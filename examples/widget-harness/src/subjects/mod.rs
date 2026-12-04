@@ -31,6 +31,7 @@ subjects! {
     bottom_app_bar,
     navigation_drawer,
     floating_toolbar,
+    icons,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).

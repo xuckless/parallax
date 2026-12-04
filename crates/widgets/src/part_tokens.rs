@@ -58,6 +58,8 @@ pub struct PartTokens {
     pub drawer: crate::navigation_drawer::elastic::DrawerTokens,
     /// The generic floating toolbar's sizes and feel.
     pub floating_toolbar: crate::floating_toolbar::elastic::ToolbarTokens,
+    /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
+    pub icons: parallax_icons::IconTheme,
 }
 
 /// How a press shows on a part (G1).
