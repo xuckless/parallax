@@ -130,7 +130,9 @@ export function idleTwitches(root, pick = "[data-tube]:not(.fl-block):not(.fl-ti
   const next = () => {
     timer = window.setTimeout(() => {
       if (!document.hidden) {
-        const frame = root.getBoundingClientRect();
+        // Modified: for the page itself (body or html) on screen means in the viewport, not in the whole document.
+        const page = root === document.body || root === document.documentElement;
+        const frame = page ? { top: 0, bottom: innerHeight } : root.getBoundingClientRect();
         const lit = [...root.querySelectorAll             (pick)].filter((el) => {
           if (el.closest("[data-unlit]") || el.getAnimations().length || el.matches(":hover") || el.contains(document.activeElement)) return false;
           const b = el.getBoundingClientRect();
