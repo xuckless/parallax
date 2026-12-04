@@ -176,6 +176,19 @@ fn view_class() -> &'static AnyClass {
     })
 }
 
+/// Core Graphics' `CGColor`, opaque: objc2 checks a message's types in debug builds, and `-[NSColor CGColor]`
+/// returns `^{CGColor=}`, which a `c_void` pointer (`^v`) is not.
+#[cfg(target_os = "macos")]
+#[repr(C)]
+struct CgColor([u8; 0]);
+
+// SAFETY: A reference to a `CgColor` is a `CGColorRef`, whose encoding is a pointer to the opaque struct `CGColor`.
+#[cfg(target_os = "macos")]
+unsafe impl objc2::encode::RefEncode for CgColor {
+    const ENCODING_REF: objc2::encode::Encoding =
+        objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("CGColor", &[]));
+}
+
 /// One native frame: the next colour.
 extern "C" fn tick(this: &AnyObject, _: Sel, _: *mut AnyObject) {
     let Some(ivar) = this.class().instance_variable(TICKS) else {
@@ -192,7 +205,7 @@ extern "C" fn tick(this: &AnyObject, _: Sel, _: *mut AnyObject) {
         {
             let color: *mut AnyObject =
                 msg_send![class!(NSColor), colorWithSRGBRed: r, green: g, blue: b, alpha: 1.0f64];
-            let cg_color: *mut std::ffi::c_void = msg_send![color, CGColor];
+            let cg_color: *mut CgColor = msg_send![color, CGColor];
             let layer: *mut AnyObject = msg_send![this, layer];
             let _: () = msg_send![layer, setBackgroundColor: cg_color];
         }
@@ -257,7 +270,11 @@ extern "C" fn mac_input(this: &AnyObject, selector: Sel, event: *mut AnyObject) 
         let in_window: CGPoint = msg_send![event, locationInWindow];
         let in_view: CGPoint =
             msg_send![this, convertPoint: in_window, fromView: std::ptr::null::<AnyObject>()];
-        let delta_y: f64 = msg_send![event, scrollingDeltaY];
+        // AppKit raises on `scrollingDeltaY` for an event that is not a scroll.
+        let delta_y: f64 = match selector == sel!(scrollWheel:) {
+            true => msg_send![event, scrollingDeltaY],
+            false => 0.,
+        };
         log::info!(
             "native-view: NSView: {} at ({:.1}, {:.1}), scroll dy {delta_y:.1}",
             selector.name().to_string_lossy(),

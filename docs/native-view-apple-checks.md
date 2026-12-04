@@ -52,6 +52,16 @@ crossed a native view's edge. Not H.264's 4:2:0 chroma: no neighbour has magenta
 the turning edge layer by layer, so the host's `set_background` colour under the view fringed it. The host now shows
 no colour while the window turns (`Rotation::shows_background`); the rigid turn leaves no gap for it to cover.
 
-macOS needs a window server, which `ssh` doesn't have: the owner records the example (`screencapture -v`, moving and
+## Results (2026-12-04, macOS 27.3 and iOS 27.2)
+
+macOS 27.3, on a logged-in session, driven by posted mouse events and recorded with ffmpeg's screen capture cropped
+to the window: idle 0 GPUI and 63 view frames/s; input (`NSView: mouseDown: at (24.0, 24.0)`, the div's press
+alone); moving 0 of 120 frames failing; "Drop views" dropped them. The example aborted at launch and on the first
+click before this run (objc2's debug type check on `-[NSColor CGColor]`, and `scrollingDeltaY` asked of a press);
+both are fixed in [apple.rs](../examples/native-view/src/apple.rs). A live resize is still the owner's: posted
+drags did not resize the window. iOS 27.2 simulator (iPhone, 3x), without idb: idle 0 and 63, still 0 of 289
+frames failing; input, moving, rotating and keyboard were not rerun there.
+
+macOS over `ssh` has no window server: the owner records the example (`screencapture -v`, moving and
 resizing the window) and runs the frame check on it, steps in `/Users/Shared/parallax/w15-fix-mobile-ios-macos/CHECK.md`
 on pixl-mac.
