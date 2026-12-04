@@ -16,6 +16,8 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
 ### Added
 
+- `Look::Matter` (docs/presets-matter.md): Android's newest look, Material 3 Expressive, as theme data: an HCT colour scheme from a seed
+  (the OS accent through `Look::theme_dynamic`, else the baseline seed), Compose's type ramp, sizes, shapes, parts and motion scheme.
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.

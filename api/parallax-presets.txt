@@ -9,6 +9,7 @@ pub parallax_presets::Look::Neutral
 impl parallax_presets::Look
 pub fn parallax_presets::Look::from_name(&str) -> core::option::Option<parallax_presets::Look>
 pub fn parallax_presets::Look::theme(self, parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> parallax_widgets::theme::Theme
+pub fn parallax_presets::Look::theme_dynamic(self, parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour, &parallax_platform::system_colors::SystemColors) -> parallax_widgets::theme::Theme
 impl core::clone::Clone for parallax_presets::Look
 pub fn parallax_presets::Look::clone(&self) -> Self
 impl core::cmp::Eq for parallax_presets::Look

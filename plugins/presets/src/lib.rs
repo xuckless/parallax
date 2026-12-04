@@ -9,6 +9,7 @@ mod laptop_liquid27;
 mod liquid27;
 mod matter;
 
+use parallax::platform::SystemColors;
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{Appearance, Theme};
 
@@ -59,6 +60,24 @@ impl Look {
             Look::LaptopLiquid27 => laptop_liquid27::theme(appearance, behaviour),
             Look::Doors11 => doors11::theme(appearance, behaviour),
             Look::Donux => donux::theme(appearance, behaviour),
+        }
+    }
+}
+
+impl Look {
+    /// [`Look::theme`] with the OS's live colours (`observe_system_colors`): Matter seeds its scheme from the accent
+    /// and follows the contrast setting; the other looks do not read them yet.
+    pub fn theme_dynamic(
+        self,
+        appearance: Appearance,
+        behaviour: &Behaviour,
+        system: &SystemColors,
+    ) -> Theme {
+        match self {
+            Look::Matter => matter::theme_dynamic(appearance, behaviour, system),
+            Look::Neutral | Look::Liquid27 | Look::LaptopLiquid27 | Look::Doors11 | Look::Donux => {
+                self.theme(appearance, behaviour)
+            }
         }
     }
 }
