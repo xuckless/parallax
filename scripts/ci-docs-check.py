@@ -109,7 +109,8 @@ def check(tracked):
             problems.append(f"{path}: {lines} lines, over {LEAN_LINES}: split it (AGENTS.md, Docs)")
     for path in markdown:
         if re.fullmatch(r"guide/[^/]+\.md", path):
-            lines = guide_lines((ROOT / path).read_text(encoding="utf-8"))
+            text = (ROOT / path).read_text(encoding="utf-8")
+            lines = guide_lines(text) - (FOOTER_LINES if "\n*Last updated: " in text else 0)
             if lines > GUIDE_LEAN_LINES:
                 problems.append(f"{path}: {lines} lines outside demo blocks, over {GUIDE_LEAN_LINES}: split it")
     return problems

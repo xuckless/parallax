@@ -169,6 +169,11 @@ parallax-island:hover .demo-idle { color: var(--white); border-color: var(--whit
 .pager a:hover, .pager a:focus-visible { border-color: var(--white); }
 .pager a span { display: block; color: var(--steel); font-size: 12px; font-weight: 400; }
 .pager .next { text-align: right; grid-column: 2; }
+/* The page's "last updated" stamp (scripts/docs-stamp.sh): small and muted under the article. */
+.stamp { margin-top: 48px; padding-top: 16px; border-top: var(--rule); color: var(--steel); font-size: 12px; }
+.stamp p { margin: 0; }
+.stamp em { display: block; font-style: normal; }
+.stamp a { color: var(--ash); }
 .bottom { border-top: var(--rule); padding: 24px; color: var(--steel); font-size: 13px; }
 .bottom p { max-width: 1132px; margin: 4px auto; }
 .bottom a { color: var(--ash); }
