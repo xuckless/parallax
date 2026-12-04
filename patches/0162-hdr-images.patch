@@ -1,0 +1,2124 @@
+Subject: HDR images: decode PNG (cICP), AVIF and gain map JPEGs, tone map to the window's headroom, float atlas tiles
+
+What: decoding finds HDR images by their bytes (`hdr_image/decode.rs`): a PNG whose `cICP` chunk says PQ, HLG or
+linear light (16-bit or 8-bit), an AVIF (any; decoded with rav1d, HDR when its colour says PQ, HLG or linear), a JPEG
+with an Ultra HDR gain map (XMP `hdrgm`), OpenEXR and Radiance HDR. An HDR image is a `RenderImage` with an
+`HdrImage` source (`RenderImage::from_hdr`, `RenderImage::hdr`; `HdrImage::from_linear` for apps' own pixels) and an
+8-bit SDR rendition in its frame. `paint_image` keys an HDR image's tile by the window headroom
+(`RenderImageParams::headroom`, a `HeadroomStep` of quarter stops): at headroom 1 it is the SDR rendition in the
+8-bit atlas, as today; above it the image is tone mapped to that headroom and uploaded as `Rgba16Float` texels
+(extended sRGB encoded, as the float surfaces are) to a new `AtlasTextureKind::PolychromeHdr` texture list in the
+wgpu, Metal and Direct3D 11 atlases. The sprite shaders are unchanged: they sample float textures as they do 8-bit
+ones. A tile made for another headroom is evicted once a frame no longer paints it.
+
+Tone mapping (`hdr_image::tone_map`): the ITU-R BT.2390 EETF on each pixel's brightest channel, from the image's peak
+to the headroom (light below the knee, and images that fit, are unchanged). Gain maps are applied at the weight
+the headroom gives (ISO 21496-1 / Ultra HDR), with libultrahdr's maths ported in `hdr_image/gainmap_math.rs`
+(google/libultrahdr @ 979c537, Apache-2.0 OR MIT). PQ and HLG light is relative to SDR white at 203 nits (BT.2408).
+
+Why: Phase 10 HDR (Parallax's audit, section 8): HDR photos (phones write gain map JPEGs and HDR AVIFs) show their
+highlights on HDR windows and look right on SDR ones. 8-bit images keep today's atlas and code path exactly.
+
+Dependencies: `sqzer-rav1d` 0.1 (BSD-2-Clause, the library is `rav1d`: upstream rav1d main d3d1cd6 with its safe
+Rust API plus a wasm32 libc shim; rav1d 1.1.0 does not build for wasm32-unknown-unknown), `heifer-isobmff` 0.11
+(MIT OR Apache-2.0, the AVIF container) and `half` (MIT OR Apache-2.0). Not used: the `image` crate's AVIF decoder
+(dav1d C bindings, no wasm32) and avif-parse / mp4parse (MPL-2.0).
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-apple/src/metal_atlas.rs b/gpui-pre-apple/src/metal_atlas.rs
+index 1783c1d..c51a98c 100644
+--- a/gpui-pre-apple/src/metal_atlas.rs
++++ b/gpui-pre-apple/src/metal_atlas.rs
+@@ -52,6 +52,7 @@ impl MetalAtlas {
+             supports_shared_storage,
+             monochrome_textures: AtlasTextureList::default(),
+             polychrome_textures: AtlasTextureList::default(),
++            polychrome_hdr_textures: AtlasTextureList::default(),
+             next_texture_generation: 0,
+             next_frame_id: 0,
+             in_flight_frames: Vec::new(),
+@@ -101,6 +102,7 @@ struct MetalAtlasTextures {
+     supports_shared_storage: bool,
+     monochrome_textures: AtlasTextureList<MetalAtlasTexture>,
+     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
++    polychrome_hdr_textures: AtlasTextureList<MetalAtlasTexture>,
+     next_texture_generation: u64,
+     next_frame_id: u64,
+     in_flight_frames: Vec<u64>,
+@@ -153,6 +155,7 @@ impl AtlasBackend for MetalAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+ 
+@@ -229,6 +232,7 @@ impl MetalAtlasTextures {
+             let textures = match entry.texture_id.kind {
+                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+                 AtlasTextureKind::Subpixel => unreachable!(),
+             };
+             if let Some(texture) = textures
+@@ -260,6 +264,7 @@ impl MetalAtlasTextures {
+             let textures = match texture_kind {
+                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+                 AtlasTextureKind::Subpixel => unreachable!(),
+             };
+ 
+@@ -309,6 +314,11 @@ impl MetalAtlasTextures {
+                 usage = MTLTextureUsage::ShaderRead;
+                 bytes_per_pixel = 4usize;
+             }
++            AtlasTextureKind::PolychromeHdr => {
++                pixel_format = MTLPixelFormat::RGBA16Float;
++                usage = MTLTextureUsage::ShaderRead;
++                bytes_per_pixel = 8usize;
++            }
+             AtlasTextureKind::Subpixel => unreachable!(),
+         }
+         let pixel_bytes = (size.width.0 as usize)
+@@ -332,6 +342,7 @@ impl MetalAtlasTextures {
+         let texture_list = match kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+ 
+@@ -366,6 +377,7 @@ impl MetalAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+         textures.textures.get(id.index as usize)?.as_ref()
+@@ -476,6 +488,7 @@ impl<'a> AtlasUpload<'a> {
+         let bytes_per_pixel = match kind {
+             AtlasTextureKind::Monochrome => 1,
+             AtlasTextureKind::Polychrome => 4,
++            AtlasTextureKind::PolychromeHdr => 8,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+         let bytes_per_row = (size.width.0 as usize)
+@@ -677,6 +690,7 @@ mod tests {
+         for (kind, bytes_per_pixel) in [
+             (AtlasTextureKind::Monochrome, 1),
+             (AtlasTextureKind::Polychrome, 4),
++            (AtlasTextureKind::PolychromeHdr, 8),
+         ] {
+             let texture = state.backend.push_texture(
+                 size(DevicePixels(8), DevicePixels(8)),
+@@ -926,6 +940,7 @@ mod tests {
+         AtlasKey::Image(gpui::RenderImageParams {
+             image_id: gpui::ImageId(image_id),
+             frame_index,
++            headroom: gpui::HeadroomStep::SDR,
+         })
+     }
+ 
+diff --git a/gpui-pre-apple/src/metal_hdr_tests.rs b/gpui-pre-apple/src/metal_hdr_tests.rs
+index 4363b98..cd24e44 100644
+--- a/gpui-pre-apple/src/metal_hdr_tests.rs
++++ b/gpui-pre-apple/src/metal_hdr_tests.rs
+@@ -192,3 +192,89 @@ fn brightness_rows() {
+         );
+     }
+ }
++
++/// An HDR image (three times SDR white) painted on a window with headroom 4 on an EDR display: a float surface
++/// draws it from an `Rgba16Float` tile past white (extended sRGB 1.612), an SDR one from the 8-bit rendition, tone
++/// mapped onto white (patch 0162).
++#[test]
++fn hdr_tile_rows() {
++    use gpui::{
++        AtlasKey, AtlasTextureKind, HdrImage, HeadroomStep, PlatformAtlas, PolychromeSprite,
++        RenderImage, RenderImageParams,
++    };
++    let image = RenderImage::from_hdr(
++        HdrImage::from_linear(1, 1, &[[3.0, 3.0, 3.0, 1.0]]).expect("one pixel"),
++    );
++    // (name, range, atlas texture kind, red read back)
++    let rows = [
++        (
++            "an SDR window",
++            DynamicRange::Standard,
++            AtlasTextureKind::Polychrome,
++            1.0,
++        ),
++        (
++            "an HDR window",
++            DynamicRange::High,
++            AtlasTextureKind::PolychromeHdr,
++            1.612,
++        ),
++    ];
++    for (name, range, kind, expected) in rows {
++        let mut renderer =
++            MetalRenderer::new_headless_with_range(Default::default(), range).expect("a Metal device");
++        let headroom = HeadroomStep::from_headroom(range.headroom(4.0));
++        let key = AtlasKey::Image(RenderImageParams {
++            image_id: image.id,
++            frame_index: 0,
++            headroom,
++        });
++        let tile = renderer
++            .sprite_atlas()
++            .get_or_insert_with(key, &mut || {
++                Ok(Some((
++                    image.size(0),
++                    image.tile_bytes(0, headroom).expect("frame 0"),
++                )))
++            })
++            .expect("inserted")
++            .expect("a tile");
++        assert_eq!(tile.texture_id.kind, kind, "{name}");
++        let bounds = Bounds::new(
++            point(ScaledPixels(0.), ScaledPixels(0.)),
++            size(ScaledPixels(SIZE as f32), ScaledPixels(SIZE as f32)),
++        );
++        let mut scene = Scene::default();
++        scene.insert_primitive(PolychromeSprite {
++            order: 0,
++            pad: 0,
++            tile,
++            grayscale: false.into(),
++            opacity: 1.,
++            bounds,
++            content_mask: ContentMask { bounds },
++            corner_radii: Corners::default(),
++        });
++        scene.finish();
++        let frame = size(DevicePixels(SIZE), DevicePixels(SIZE));
++        let red = match range {
++            DynamicRange::Standard => {
++                let image = renderer
++                    .render_scene_to_image(&scene, frame)
++                    .expect("rendered");
++                image.get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
++            }
++            DynamicRange::High => {
++                let centre = (SIZE / 2 * SIZE + SIZE / 2) as usize;
++                renderer
++                    .render_scene_to_rgba_f32(&scene, frame)
++                    .expect("rendered")[centre][0]
++            }
++        };
++        println!("{name}: {red}");
++        assert!(
++            (red - expected).abs() <= 0.005,
++            "{name}: read {red}, expected {expected}"
++        );
++    }
++}
+diff --git a/gpui-pre-apple/vendor/gpui/src/platform.rs b/gpui-pre-apple/vendor/gpui/src/platform.rs
+index 159e2f6..6736495 100644
+--- a/gpui-pre-apple/vendor/gpui/src/platform.rs
++++ b/gpui-pre-apple/vendor/gpui/src/platform.rs
+@@ -2156,6 +2156,8 @@ pub enum AtlasTextureKind {
+     Monochrome = 0,
+     Polychrome = 1,
+     Subpixel = 2,
++    /// `Rgba16Float` HDR image tiles (docs/hdr.md), only ever used by HDR images on HDR windows.
++    PolychromeHdr = 3,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+diff --git a/gpui-pre-platform/benches/atlas_upload.rs b/gpui-pre-platform/benches/atlas_upload.rs
+index 9ad76e2..274c92c 100644
+--- a/gpui-pre-platform/benches/atlas_upload.rs
++++ b/gpui-pre-platform/benches/atlas_upload.rs
+@@ -144,7 +144,7 @@ impl Fixture {
+                     .chunks_exact(4)
+                     .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
+                     .collect(),
+-                AtlasTextureKind::Subpixel => unreachable!(),
++                AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+             };
+             assert_eq!(image.as_raw(), &expected);
+         }
+@@ -189,8 +189,9 @@ fn make_entry(kind: AtlasTextureKind, dimensions: Size<DevicePixels>, index: usi
+         AtlasTextureKind::Polychrome => AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(index),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         }),
+-        AtlasTextureKind::Subpixel => unreachable!(),
++        AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+     };
+     let mut bytes = Vec::new();
+     for row in 0..dimensions.height.0 {
+@@ -204,7 +205,7 @@ fn make_entry(kind: AtlasTextureKind, dimensions: Size<DevicePixels>, index: usi
+                 AtlasTextureKind::Polychrome => {
+                     bytes.extend([value, value.wrapping_add(53), value.wrapping_add(107), 255])
+                 }
+-                AtlasTextureKind::Subpixel => unreachable!(),
++                AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+             }
+         }
+     }
+@@ -246,7 +247,7 @@ fn tile_scene(tile: AtlasTile) -> Scene {
+             content_mask,
+             corner_radii: Corners::default(),
+         }),
+-        AtlasTextureKind::Subpixel => unreachable!(),
++        AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+     }
+     scene.finish();
+     scene
+diff --git a/gpui-pre-wgpu/src/wgpu_atlas.rs b/gpui-pre-wgpu/src/wgpu_atlas.rs
+index 22d7c7b..498e533 100644
+--- a/gpui-pre-wgpu/src/wgpu_atlas.rs
++++ b/gpui-pre-wgpu/src/wgpu_atlas.rs
+@@ -428,9 +428,11 @@ impl WgpuAtlasTextures {
+         let format = match kind {
+             AtlasTextureKind::Monochrome => wgpu::TextureFormat::R8Unorm,
+             AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => self.color_texture_format,
++            AtlasTextureKind::PolychromeHdr => wgpu::TextureFormat::Rgba16Float,
+         };
+         let bytes_per_pixel = match format {
+             wgpu::TextureFormat::R8Unorm => 1usize,
++            wgpu::TextureFormat::Rgba16Float => 8usize,
+             _ => 4usize,
+         };
+         let byte_size = (size.width.0 as usize)
+@@ -548,6 +550,7 @@ struct WgpuAtlasStorage {
+     monochrome_textures: AtlasTextureList<WgpuAtlasTexture>,
+     subpixel_textures: AtlasTextureList<WgpuAtlasTexture>,
+     polychrome_textures: AtlasTextureList<WgpuAtlasTexture>,
++    polychrome_hdr_textures: AtlasTextureList<WgpuAtlasTexture>,
+ }
+ 
+ impl ops::Index<AtlasTextureKind> for WgpuAtlasStorage {
+@@ -557,6 +560,7 @@ impl ops::Index<AtlasTextureKind> for WgpuAtlasStorage {
+             AtlasTextureKind::Monochrome => &self.monochrome_textures,
+             AtlasTextureKind::Subpixel => &self.subpixel_textures,
+             AtlasTextureKind::Polychrome => &self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
+         }
+     }
+ }
+@@ -567,6 +571,7 @@ impl ops::IndexMut<AtlasTextureKind> for WgpuAtlasStorage {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+         }
+     }
+ }
+@@ -590,6 +595,11 @@ impl WgpuAtlasStorage {
+                 .textures
+                 .iter()
+                 .any(Option::is_some)
++            || self
++                .polychrome_hdr_textures
++                .textures
++                .iter()
++                .any(Option::is_some)
+     }
+ }
+ 
+@@ -629,6 +639,7 @@ impl WgpuAtlasTexture {
+         match self.format {
+             wgpu::TextureFormat::R8Unorm => 1,
+             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm => 4,
++            wgpu::TextureFormat::Rgba16Float => 8,
+             _ => 4,
+         }
+     }
+@@ -705,6 +716,7 @@ mod tests {
+         let key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(1),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let size = Size {
+             width: DevicePixels(1),
+@@ -739,6 +751,7 @@ mod tests {
+             AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(image_id),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             })
+         };
+         let insert = |key: AtlasKey, size: Size<DevicePixels>| {
+@@ -780,6 +793,7 @@ mod tests {
+             AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(image_id),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             })
+         };
+         let insert = |key: AtlasKey| {
+@@ -849,10 +863,12 @@ mod tests {
+         let wide_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(1),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let small_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(2),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+ 
+         let wide_tile = atlas
+@@ -896,6 +912,7 @@ mod tests {
+             AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(image_id),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             })
+         };
+         let insert = |key: AtlasKey, size: Size<DevicePixels>| {
+@@ -948,10 +965,12 @@ mod tests {
+         let keeper_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(1),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let transient_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(2),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let small = Size {
+             width: DevicePixels(32),
+@@ -992,6 +1011,7 @@ mod tests {
+             let key = AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(index + 1),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             });
+             let tile = atlas
+                 .get_or_insert_with(key, &mut || {
+@@ -1006,6 +1026,7 @@ mod tests {
+             atlas.remove(&AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(index + 1),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             }));
+         }
+ 
+@@ -1014,6 +1035,7 @@ mod tests {
+                 AtlasKey::Image(RenderImageParams {
+                     image_id: ImageId(total + 1),
+                     frame_index: 0,
++                    headroom: gpui::HeadroomStep::SDR,
+                 }),
+                 &mut || Ok(Some((tiny, Cow::Borrowed(&[255u8, 0, 0, 255])))),
+             )?
+diff --git a/gpui-pre-windows/src/directx_atlas.rs b/gpui-pre-windows/src/directx_atlas.rs
+index c71b5a3..6afc179 100644
+--- a/gpui-pre-windows/src/directx_atlas.rs
++++ b/gpui-pre-windows/src/directx_atlas.rs
+@@ -37,6 +37,7 @@ struct DirectXAtlasTextures {
+     device_context: ID3D11DeviceContext,
+     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
+     polychrome_textures: AtlasTextureList<DirectXAtlasTexture>,
++    polychrome_hdr_textures: AtlasTextureList<DirectXAtlasTexture>,
+     subpixel_textures: AtlasTextureList<DirectXAtlasTexture>,
+ }
+ 
+@@ -59,6 +60,7 @@ impl DirectXAtlas {
+             device_context: device_context.clone(),
+             monochrome_textures: Default::default(),
+             polychrome_textures: Default::default(),
++            polychrome_hdr_textures: Default::default(),
+             subpixel_textures: Default::default(),
+         })))
+     }
+@@ -87,6 +89,7 @@ impl DirectXAtlas {
+             textures.device_context = device_context.clone();
+             textures.monochrome_textures = AtlasTextureList::default();
+             textures.polychrome_textures = AtlasTextureList::default();
++            textures.polychrome_hdr_textures = AtlasTextureList::default();
+             textures.subpixel_textures = AtlasTextureList::default();
+         });
+     }
+@@ -140,6 +143,7 @@ impl AtlasBackend for DirectXAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+         };
+ 
+@@ -183,6 +187,7 @@ impl DirectXAtlasTextures {
+             let textures = match texture_kind {
+                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+                 AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+             };
+ 
+@@ -231,6 +236,11 @@ impl DirectXAtlasTextures {
+                 bind_flag = D3D11_BIND_SHADER_RESOURCE;
+                 bytes_per_pixel = 4;
+             }
++            AtlasTextureKind::PolychromeHdr => {
++                pixel_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
++                bind_flag = D3D11_BIND_SHADER_RESOURCE;
++                bytes_per_pixel = 8;
++            }
+         }
+         let texture_desc = D3D11_TEXTURE2D_DESC {
+             Width: size.width.0 as u32,
+@@ -260,6 +270,7 @@ impl DirectXAtlasTextures {
+         let texture_list = match kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+         };
+         let index = texture_list.free_list.pop();
+@@ -300,6 +311,7 @@ impl DirectXAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => &self.subpixel_textures,
+         };
+         textures.textures.get(id.index as usize)?.as_ref()
+@@ -425,6 +437,7 @@ mod tests {
+         AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(image_id),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         })
+     }
+ 
+diff --git a/gpui-pre/Cargo.toml b/gpui-pre/Cargo.toml
+index c4ac40b..cb4c810 100644
+--- a/gpui-pre/Cargo.toml
++++ b/gpui-pre/Cargo.toml
+@@ -370,6 +370,18 @@ version = "0.9.2"
+ version = "=0.3.16-zed.20261203.g0ad6d70"
+ package = "gpui-pre-http-client"
+ 
++[dependencies.half]
++version = "2.4"
++
++[dependencies.heifer-isobmff]
++version = "0.11"
++
++[dependencies.rav1d]
++version = "0.1.0"
++default-features = false
++features = ["bitdepth_8", "bitdepth_16"]
++package = "sqzer-rav1d"
++
+ [dependencies.icu_segmenter]
+ version = "2.3.0"
+ features = ["compiled_data"]
+diff --git a/gpui-pre/src/assets.rs b/gpui-pre/src/assets.rs
+index 6d36300..b6fd199 100644
+--- a/gpui-pre/src/assets.rs
++++ b/gpui-pre/src/assets.rs
+@@ -1,4 +1,4 @@
+-use crate::{DevicePixels, Pixels, Result, SharedString, Size, size};
++use crate::{DevicePixels, HdrImage, HeadroomStep, Pixels, Result, SharedString, Size, size};
+ use smallvec::SmallVec;
+ 
+ use image::{Delay, Frame};
+@@ -37,6 +37,8 @@ pub struct ImageId(pub usize);
+ pub struct RenderImageParams {
+     pub image_id: ImageId,
+     pub frame_index: usize,
++    /// The headroom an HDR image's tile is tone mapped to; [`HeadroomStep::SDR`] for the 8-bit frame.
++    pub headroom: HeadroomStep,
+ }
+ 
+ /// A cached and processed image, in BGRA format
+@@ -46,6 +48,8 @@ pub struct RenderImage {
+     /// The scale factor of this image on render.
+     pub(crate) scale_factor: f32,
+     data: SmallVec<[Frame; 1]>,
++    /// The HDR source of an HDR image; `data` then holds its SDR rendition.
++    hdr: Option<HdrImage>,
+ }
+ 
+ impl PartialEq for RenderImage {
+@@ -65,6 +69,32 @@ impl RenderImage {
+             id: ImageId(NEXT_ID.fetch_add(1, SeqCst)),
+             scale_factor: 1.0,
+             data: data.into(),
++            hdr: None,
++        }
++    }
++
++    /// An HDR image: painted tone mapped to the window's headroom, and as its SDR rendition on SDR windows.
++    pub fn from_hdr(image: HdrImage) -> Self {
++        let sdr = Frame::new(image.sdr_bgra8());
++        Self {
++            hdr: Some(image),
++            ..Self::new(SmallVec::from_elem(sdr, 1))
++        }
++    }
++
++    /// The HDR source of an HDR image.
++    pub fn hdr(&self) -> Option<&HdrImage> {
++        self.hdr.as_ref()
++    }
++
++    /// The bytes of a frame's atlas tile for `headroom`: the 8-bit BGRA frame for [`HeadroomStep::SDR`] (and for
++    /// any image without HDR), else `Rgba16Float` texels of the HDR image tone mapped to that headroom.
++    pub fn tile_bytes(&self, frame_index: usize, headroom: HeadroomStep) -> Option<Cow<'_, [u8]>> {
++        match &self.hdr {
++            Some(hdr) if headroom != HeadroomStep::SDR => {
++                Some(Cow::Owned(hdr.atlas_rgba16f(headroom)))
++            }
++            _ => self.as_bytes(frame_index).map(Cow::Borrowed),
+         }
+     }
+ 
+diff --git a/gpui-pre/src/elements/img.rs b/gpui-pre/src/elements/img.rs
+index 6cc5db8..c07a71b 100644
+--- a/gpui-pre/src/elements/img.rs
++++ b/gpui-pre/src/elements/img.rs
+@@ -654,6 +654,10 @@ impl Asset for ImageAssetLoader {
+                 }
+             };
+ 
++            // HDR files (and AVIF, which only the HDR decoder reads) first.
++            if let Some(image) = crate::hdr_image::decode_hdr(&bytes)? {
++                return Ok(Arc::new(image));
++            }
+             if let Ok(format) = image::guess_format(&bytes) {
+                 let data = match format {
+                     ImageFormat::Gif => decode_gif_image(&bytes)?,
+diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+index 33383a9..dfb1c3e 100644
+--- a/gpui-pre/src/gpui.rs
++++ b/gpui-pre/src/gpui.rs
+@@ -38,6 +38,7 @@ mod elements;
+ mod executor;
+ mod geometry;
+ mod hdr;
++mod hdr_image;
+ mod gestures;
+ mod global;
+ mod input;
+@@ -137,6 +138,7 @@ pub use elements::*;
+ pub use executor::*;
+ pub use geometry::*;
+ pub use hdr::*;
++pub use hdr_image::{HdrImage, HdrImageError, HeadroomStep, tone_map};
+ pub use gestures::*;
+ pub use global::*;
+ pub use gpui_macros::{
+diff --git a/gpui-pre/src/hdr_image.rs b/gpui-pre/src/hdr_image.rs
+new file mode 100644
+index 0000000..c2b1bdf
+--- /dev/null
++++ b/gpui-pre/src/hdr_image.rs
+@@ -0,0 +1,421 @@
++//! HDR images: decoded light brighter than SDR white, tone mapped to the headroom of the window that paints them.
++//!
++//! Decoding detects HDR on its own (a PNG or AVIF whose transfer is PQ, HLG or linear; a JPEG with a gain map;
++//! OpenEXR and Radiance HDR), see `decode.rs`. An [`HdrImage`] paints through [`crate::RenderImage::from_hdr`]:
++//! on a window with headroom above 1 it is tone mapped to that headroom and drawn from a float (`Rgba16Float`)
++//! atlas texture; elsewhere it draws its SDR rendition from the 8-bit atlas like any image. See Parallax's
++//! docs/hdr.md.
++
++mod decode;
++mod gainmap_math;
++
++pub(crate) use decode::decode_hdr;
++
++use gainmap_math::{
++    Color, GainMapMetadata, K_PQ_MAX_NITS, K_SDR_WHITE_NITS, apply_gain, gainmap_weight,
++    pq_inv_oetf, pq_oetf, sample_map, srgb_inv_oetf, srgb_oetf,
++};
++use half::f16;
++
++/// A window headroom rounded down to quarter stops: the key an HDR image's atlas tile is made for, so a headroom
++/// that wanders a little (macOS moves it with the display brightness) reuses the tile.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
++pub struct HeadroomStep(u8);
++
++impl HeadroomStep {
++    /// Headroom 1: the SDR rendition, drawn from the 8-bit atlas.
++    pub const SDR: HeadroomStep = HeadroomStep(0);
++    /// Ten stops (1024 times SDR white), past any display.
++    const MAX: u8 = 40;
++
++    /// The step at or below `headroom` (never below SDR; NaN counts as SDR).
++    pub fn from_headroom(headroom: f32) -> Self {
++        let quarter_stops = (headroom.max(1.0).log2() * 4.0).floor();
++        HeadroomStep(quarter_stops.min(Self::MAX as f32) as u8)
++    }
++
++    /// The headroom this step tone maps to.
++    pub fn headroom(self) -> f32 {
++        (self.0 as f32 / 4.0).exp2()
++    }
++}
++
++/// Why an [`HdrImage`] could not be made.
++#[derive(Debug, thiserror::Error, PartialEq)]
++pub enum HdrImageError {
++    /// The pixel count is not `width * height`.
++    #[error("{pixels} pixels for a {width}x{height} image")]
++    WrongPixelCount {
++        /// The image width.
++        width: u32,
++        /// The image height.
++        height: u32,
++        /// The pixels given.
++        pixels: usize,
++    },
++}
++
++/// An image with light brighter than SDR white. Paint it with [`crate::RenderImage::from_hdr`] (decoding makes one
++/// on its own for HDR files).
++#[derive(Clone, Debug)]
++pub struct HdrImage {
++    width: u32,
++    height: u32,
++    source: HdrSource,
++}
++
++#[derive(Clone, Debug)]
++enum HdrSource {
++    /// Linear light in BT.709 (sRGB) primaries, 1.0 = SDR white, straight alpha. `peak` is the brightest channel.
++    Linear { pixels: Vec<[f16; 4]>, peak: f32 },
++    /// An 8-bit sRGB base (the SDR rendition) and a gain map that recovers the HDR one (ISO 21496-1, Ultra HDR).
++    GainMap {
++        base: image::RgbaImage,
++        map: image::RgbImage,
++        metadata: GainMapMetadata,
++    },
++}
++
++impl HdrImage {
++    /// An image from linear light in BT.709 (sRGB) primaries, where 1.0 is SDR white, RGBA with straight alpha,
++    /// row by row.
++    pub fn from_linear(
++        width: u32,
++        height: u32,
++        pixels: &[[f32; 4]],
++    ) -> Result<Self, HdrImageError> {
++        if pixels.len() != width as usize * height as usize {
++            return Err(HdrImageError::WrongPixelCount {
++                width,
++                height,
++                pixels: pixels.len(),
++            });
++        }
++        let peak = pixels
++            .iter()
++            .map(|[r, g, b, _]| r.max(*g).max(*b))
++            .fold(0.0f32, f32::max);
++        Ok(Self {
++            width,
++            height,
++            source: HdrSource::Linear {
++                pixels: pixels.iter().map(|p| p.map(f16::from_f32)).collect(),
++                peak,
++            },
++        })
++    }
++
++    fn from_gain_map(
++        base: image::RgbaImage,
++        map: image::RgbImage,
++        metadata: GainMapMetadata,
++    ) -> Self {
++        Self {
++            width: base.width(),
++            height: base.height(),
++            source: HdrSource::GainMap {
++                base,
++                map,
++                metadata,
++            },
++        }
++    }
++
++    /// The width and height in pixels.
++    pub fn size(&self) -> (u32, u32) {
++        (self.width, self.height)
++    }
++
++    /// The image tone mapped to `headroom` (times SDR white): linear light, BT.709 primaries, straight alpha, no
++    /// channel above `headroom`. Headroom 1 gives the SDR rendition.
++    pub fn render(&self, headroom: f32) -> Vec<[f32; 4]> {
++        let headroom = headroom.max(1.0);
++        match &self.source {
++            HdrSource::Linear { pixels, peak } => pixels
++                .iter()
++                .map(|pixel| {
++                    let [r, g, b, a] = pixel.map(f16::to_f32);
++                    let [r, g, b] = tone_map_rgb([r, g, b], *peak, headroom);
++                    [r, g, b, a]
++                })
++                .collect(),
++            HdrSource::GainMap {
++                base,
++                map,
++                metadata,
++            } => {
++                let weight = gainmap_weight(headroom, metadata);
++                let map_scale_factor = base.width() as f32 / map.width() as f32;
++                let linear: [f32; 256] = std::array::from_fn(|v| srgb_inv_oetf(v as f32 / 255.0));
++                base.enumerate_pixels()
++                    .map(|(x, y, pixel)| {
++                        let [r, g, b, a] = pixel.0;
++                        let sdr = [linear[r as usize], linear[g as usize], linear[b as usize]];
++                        let gain = sample_map(map, map_scale_factor, x, y);
++                        let [r, g, b] =
++                            clamp_rgb(apply_gain(sdr, gain, metadata, weight), headroom);
++                        [r, g, b, a as f32 / 255.0]
++                    })
++                    .collect()
++            }
++        }
++    }
++
++    /// The SDR rendition, sRGB encoded, BGRA: what 8-bit surfaces and [`crate::RenderImage::as_bytes`] show.
++    pub(crate) fn sdr_bgra8(&self) -> image::RgbaImage {
++        if let HdrSource::GainMap { base, .. } = &self.source {
++            let mut bgra = base.clone();
++            for pixel in bgra.pixels_mut() {
++                pixel.0.swap(0, 2);
++            }
++            return bgra;
++        }
++        let encode = |v: f32| (srgb_oetf(v.clamp(0.0, 1.0)) * 255.0).round() as u8;
++        let bytes = self
++            .render(1.0)
++            .into_iter()
++            .flat_map(|[r, g, b, a]| {
++                [
++                    encode(b),
++                    encode(g),
++                    encode(r),
++                    (a.clamp(0.0, 1.0) * 255.0).round() as u8,
++                ]
++            })
++            .collect();
++        image::RgbaImage::from_raw(self.width, self.height, bytes)
++            .expect("render gives one pixel per width * height")
++    }
++
++    /// The rendition for `step`, as `Rgba16Float` texels (little endian): extended sRGB encoded like the float
++    /// surfaces GPUI draws to, so the sprite shaders sample it as they do an 8-bit image.
++    pub(crate) fn atlas_rgba16f(&self, step: HeadroomStep) -> Vec<u8> {
++        self.render(step.headroom())
++            .into_iter()
++            .flat_map(|[r, g, b, a]| [extended_srgb(r), extended_srgb(g), extended_srgb(b), a])
++            .flat_map(|v| f16::from_f32(v).to_le_bytes())
++            .collect()
++    }
++}
++
++/// Extended sRGB: the sRGB curve, mirrored below 0 and continued above 1 (`CAMetalLayer`'s extended sRGB).
++fn extended_srgb(v: f32) -> f32 {
++    v.signum() * srgb_oetf(v.abs())
++}
++
++/// Scales a pixel so its brightest channel is no more than `headroom`, keeping its hue.
++fn clamp_rgb(rgb: Color, headroom: f32) -> Color {
++    let max = rgb[0].max(rgb[1]).max(rgb[2]);
++    if max <= headroom {
++        return rgb;
++    }
++    rgb.map(|v| v * headroom / max)
++}
++
++/// Tone maps a pixel by its brightest channel ([`tone_map`]), so hue stays and no channel passes `headroom`.
++fn tone_map_rgb(rgb: Color, peak: f32, headroom: f32) -> Color {
++    let max = rgb[0].max(rgb[1]).max(rgb[2]);
++    if max <= 0.0 {
++        return rgb;
++    }
++    let scale = tone_map(max, peak, headroom) / max;
++    rgb.map(|v| v * scale)
++}
++
++/// The ITU-R BT.2390 EETF (Report BT.2390-10, section 5.4.1, no black level lift): maps light up to `peak` into
++/// `headroom`, both in units of SDR white (203 nits, BT.2408). Light below the knee is kept as it is, and an image
++/// whose peak fits the headroom is unchanged; above the knee a Hermite spline in PQ space rolls the highlights
++/// off onto the headroom.
++pub fn tone_map(value: f32, peak: f32, headroom: f32) -> f32 {
++    // PQ stops at 10,000 nits; brighter light is clipped there.
++    let peak = peak.min(K_PQ_MAX_NITS / K_SDR_WHITE_NITS);
++    let value = value.clamp(0.0, peak);
++    if peak <= headroom {
++        return value;
++    }
++    let pq = |v: f32| pq_oetf(v * K_SDR_WHITE_NITS / K_PQ_MAX_NITS);
++    let source_peak = pq(peak);
++    // E1 and maxLum, normalised to the source peak. Headroom >= 1 keeps maxLum >= PQ(203 nits) ≈ 0.58, so the
++    // knee KS stays above 0 and the spline is monotonic.
++    let e1 = pq(value) / source_peak;
++    let max_lum = pq(headroom) / source_peak;
++    let ks = 1.5 * max_lum - 0.5;
++    let e2 = if e1 < ks {
++        e1
++    } else {
++        let t = (e1 - ks) / (1.0 - ks);
++        let (t2, t3) = (t * t, t * t * t);
++        (2.0 * t3 - 3.0 * t2 + 1.0) * ks
++            + (t3 - 2.0 * t2 + t) * (1.0 - ks)
++            + (-2.0 * t3 + 3.0 * t2) * max_lum
++    };
++    (pq_inv_oetf(e2 * source_peak) * K_PQ_MAX_NITS / K_SDR_WHITE_NITS).min(headroom)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn headroom_step_rows() {
++        // (name, window headroom, step headroom)
++        let rows = [
++            ("SDR", 1.0, 1.0),
++            ("just above SDR rounds down to SDR", 1.18, 1.0),
++            ("one stop", 2.0, 2.0),
++            ("between steps rounds down", 1.9, 2f32.powf(0.75)),
++            ("an XDR display", 16.0, 16.0),
++            ("below SDR", 0.5, 1.0),
++            ("NaN", f32::NAN, 1.0),
++            ("past any display", 1.0e9, 1024.0),
++        ];
++        for (name, headroom, expected) in rows {
++            let step = HeadroomStep::from_headroom(headroom);
++            assert!(
++                (step.headroom() - expected).abs() < 1e-4,
++                "{name}: {}",
++                step.headroom()
++            );
++        }
++        assert_eq!(HeadroomStep::from_headroom(1.0), HeadroomStep::SDR);
++    }
++
++    #[test]
++    fn tone_map_rows() {
++        // (name, value, image peak, headroom, expected); values in SDR white.
++        let rows = [
++            (
++                "an image within the headroom is unchanged",
++                2.0,
++                2.0,
++                4.0,
++                2.0,
++            ),
++            (
++                "SDR white under a 1000-nit peak on a 4x window",
++                1.0,
++                4.93,
++                4.0,
++                1.0,
++            ),
++            ("the peak lands on the headroom", 4.93, 4.93, 4.0, 4.0),
++            (
++                "the peak lands on white on an SDR window",
++                4.93,
++                4.93,
++                1.0,
++                1.0,
++            ),
++            ("black stays black", 0.0, 4.93, 1.0, 0.0),
++            (
++                "a 10,000-nit peak lands on the headroom",
++                49.26,
++                49.26,
++                2.0,
++                2.0,
++            ),
++            (
++                "light past PQ's range is clipped to its peak",
++                100.0,
++                100.0,
++                2.0,
++                2.0,
++            ),
++        ];
++        for (name, value, peak, headroom, expected) in rows {
++            let mapped = tone_map(value, peak, headroom);
++            assert!((mapped - expected).abs() < 0.02, "{name}: {mapped}");
++        }
++    }
++
++    #[test]
++    fn tone_map_is_monotonic_and_stays_in_the_headroom() {
++        for (peak, headroom) in [(4.93, 1.0), (4.93, 2.0), (49.26, 1.0), (49.26, 8.0)] {
++            let mut last = 0.0;
++            for i in 0..=1000 {
++                let value = peak * i as f32 / 1000.0;
++                let mapped = tone_map(value, peak, headroom);
++                assert!(
++                    mapped >= last - 1e-5,
++                    "peak {peak}, headroom {headroom}: {value} fell to {mapped}"
++                );
++                assert!(
++                    mapped <= headroom,
++                    "peak {peak}, headroom {headroom}: {value} rose to {mapped}"
++                );
++                last = mapped;
++            }
++        }
++    }
++
++    #[test]
++    fn gain_map_rows() {
++        // A 2x2 SDR grey whose gain map boosts the left column fully and the right column not at all.
++        let base = image::RgbaImage::from_pixel(2, 2, image::Rgba([188, 188, 188, 255]));
++        let map =
++            image::RgbImage::from_fn(2, 2, |x, _| image::Rgb([if x == 0 { 255 } else { 0 }; 3]));
++        let metadata = GainMapMetadata {
++            max_content_boost: [4.0; 3],
++            min_content_boost: [1.0; 3],
++            gamma: [1.0; 3],
++            offset_sdr: [0.0; 3],
++            offset_hdr: [0.0; 3],
++            hdr_capacity_min: 1.0,
++            hdr_capacity_max: 4.0,
++        };
++        let image = HdrImage::from_gain_map(base, map, metadata);
++        let grey = srgb_inv_oetf(188.0 / 255.0);
++        // (name, headroom, boosted pixel, plain pixel)
++        let rows = [
++            ("an SDR window shows the base", 1.0, grey, grey),
++            (
++                "a 2x window shows half the boost in stops",
++                2.0,
++                grey * 2.0,
++                grey,
++            ),
++            ("a 4x window shows all of it", 4.0, grey * 4.0, grey),
++            (
++                "a wider window shows no more than the content",
++                16.0,
++                grey * 4.0,
++                grey,
++            ),
++        ];
++        for (name, headroom, boosted, plain) in rows {
++            let pixels = image.render(headroom);
++            assert!(
++                (pixels[0][0] - boosted).abs() < 1e-3,
++                "{name}: {:?}",
++                pixels[0]
++            );
++            assert!(
++                (pixels[1][0] - plain).abs() < 1e-3,
++                "{name}: {:?}",
++                pixels[1]
++            );
++        }
++    }
++
++    #[test]
++    fn renditions_rows() {
++        let image = HdrImage::from_linear(2, 1, &[[3.0, 3.0, 3.0, 1.0], [0.5, 0.25, 0.0, 0.5]])
++            .expect("two pixels");
++        // SDR: the 3x highlight rolls off onto white; the dark pixel stays (sRGB-encoded, BGRA).
++        let sdr = image.sdr_bgra8();
++        assert_eq!(sdr.get_pixel(0, 0).0, [255, 255, 255, 255]);
++        assert_eq!(sdr.get_pixel(1, 0).0, [0, 137, 188, 128]);
++        // Four times white keeps the highlight: extended sRGB of 3.0 is 1.055 * 3^(1/2.4) - 0.055 ≈ 1.612.
++        let texels = image.atlas_rgba16f(HeadroomStep::from_headroom(4.0));
++        let red = f16::from_le_bytes([texels[0], texels[1]]).to_f32();
++        assert!((red - 1.612).abs() < 0.005, "{red}");
++        assert_eq!(
++            HdrImage::from_linear(2, 2, &[[0.0; 4]]).map(|_| ()),
++            Err(HdrImageError::WrongPixelCount {
++                width: 2,
++                height: 2,
++                pixels: 1
++            })
++        );
++    }
++}
+diff --git a/gpui-pre/src/hdr_image/decode.rs b/gpui-pre/src/hdr_image/decode.rs
+new file mode 100644
+index 0000000..01894fa
+--- /dev/null
++++ b/gpui-pre/src/hdr_image/decode.rs
+@@ -0,0 +1,629 @@
++//! Finds and decodes HDR image files. A file that is not HDR is left to GPUI's 8-bit decoders (`Ok(None)`), except
++//! AVIF, which only this module decodes (SDR or HDR).
++//!
++//! - PNG: HDR when its `cICP` chunk (PNG third edition) says PQ, HLG or linear light.
++//! - AVIF: the primary `av01` item, decoded with rav1d; HDR when its colour (`colr` nclx, else the AV1 sequence
++//!   header) says PQ, HLG or linear light. An `auxl` alpha item gives the alpha.
++//! - JPEG: HDR when it carries an Ultra HDR gain map (XMP `hdrgm`, the gain map JPEG after the primary image).
++//! - OpenEXR and Radiance HDR: linear light, always HDR.
++
++use super::HdrImage;
++use super::gainmap_math::{
++    Color, GainMapMetadata, K_BT2100_TO_BT709, K_HLG_MAX_NITS, K_P3_TO_BT709, K_PQ_MAX_NITS,
++    K_SDR_WHITE_NITS, bt2100_luminance, convert_gamut, hlg_inv_oetf, hlg_ootf, pq_inv_oetf,
++};
++use crate::RenderImage;
++use anyhow::{Context as _, Result, anyhow, bail};
++use image::{Frame, ImageFormat};
++use smallvec::SmallVec;
++
++/// Decodes `bytes` when they hold an HDR image (or an AVIF); `None` leaves them to the 8-bit decoders.
++pub(crate) fn decode_hdr(bytes: &[u8]) -> Result<Option<RenderImage>> {
++    match image::guess_format(bytes) {
++        Ok(ImageFormat::Avif) => decode_avif(bytes).map(Some),
++        Ok(ImageFormat::Png) => decode_png(bytes),
++        Ok(ImageFormat::Jpeg) => Ok(decode_gain_map_jpeg(bytes)),
++        Ok(format @ (ImageFormat::OpenExr | ImageFormat::Hdr)) => {
++            decode_float(bytes, format).map(Some)
++        }
++        _ => Ok(None),
++    }
++}
++
++/// How a coded signal becomes light (ITU-T H.273 transfer characteristics). Codes without a row are SDR.
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum Transfer {
++    Pq,
++    Hlg,
++    Linear,
++}
++
++// (H.273 transfer code, transfer): the HDR transfers. Add a row to decode another as HDR.
++const HDR_TRANSFERS: [(u16, Transfer); 3] = [
++    (16, Transfer::Pq),
++    (18, Transfer::Hlg),
++    (8, Transfer::Linear),
++];
++
++// (H.273 colour primaries code, matrix to BT.709): primaries without a row are taken as BT.709, as 8-bit images
++// are. Add a row (and its matrix in gainmap_math.rs) for other primaries.
++const PRIMARIES_TO_BT709: [(u16, &[f32; 9]); 2] = [(9, &K_BT2100_TO_BT709), (12, &K_P3_TO_BT709)];
++
++// (H.273 matrix code, Kr, Kb): YUV to RGB weights. Codes without a row use BT.601, as libavif does.
++const MATRICES: [(u16, f32, f32); 4] = [
++    (1, 0.2126, 0.0722),
++    (5, 0.299, 0.114),
++    (6, 0.299, 0.114),
++    (9, 0.2627, 0.0593),
++];
++
++fn hdr_transfer(code: u16) -> Option<Transfer> {
++    HDR_TRANSFERS
++        .iter()
++        .find(|(c, _)| *c == code)
++        .map(|(_, transfer)| *transfer)
++}
++
++/// Light in units of SDR white and BT.709 primaries, from a signal in 0..=1.
++fn to_linear(signal: Color, transfer: Transfer, primaries: u16) -> Color {
++    let light = match transfer {
++        Transfer::Pq => signal.map(|v| pq_inv_oetf(v) * K_PQ_MAX_NITS / K_SDR_WHITE_NITS),
++        Transfer::Hlg => hlg_ootf(signal.map(hlg_inv_oetf), bt2100_luminance)
++            .map(|v| v * K_HLG_MAX_NITS / K_SDR_WHITE_NITS),
++        Transfer::Linear => signal,
++    };
++    match PRIMARIES_TO_BT709
++        .iter()
++        .find(|(code, _)| *code == primaries)
++    {
++        Some((_, matrix)) => convert_gamut(light, matrix),
++        None => light,
++    }
++}
++
++/// An HDR image from signal pixels (RGB in 0..=1, alpha), or the SDR frame when the transfer is SDR.
++fn render_image(
++    width: u32,
++    height: u32,
++    pixels: Vec<[f32; 4]>,
++    transfer: u16,
++    primaries: u16,
++) -> Result<RenderImage> {
++    let Some(transfer) = hdr_transfer(transfer) else {
++        let bytes = pixels
++            .iter()
++            .flat_map(|[r, g, b, a]| {
++                [*b, *g, *r, *a].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
++            })
++            .collect();
++        let frame = image::RgbaImage::from_raw(width, height, bytes).context("SDR frame size")?;
++        return Ok(RenderImage::new(SmallVec::from_elem(Frame::new(frame), 1)));
++    };
++    let linear: Vec<[f32; 4]> = pixels
++        .into_iter()
++        .map(|[r, g, b, a]| {
++            let [r, g, b] = to_linear([r, g, b], transfer, primaries);
++            [r, g, b, a]
++        })
++        .collect();
++    Ok(RenderImage::from_hdr(HdrImage::from_linear(
++        width, height, &linear,
++    )?))
++}
++
++fn decode_float(bytes: &[u8], format: ImageFormat) -> Result<RenderImage> {
++    let image = image::load_from_memory_with_format(bytes, format)?.into_rgba32f();
++    let pixels: Vec<[f32; 4]> = image.pixels().map(|p| p.0).collect();
++    Ok(RenderImage::from_hdr(HdrImage::from_linear(
++        image.width(),
++        image.height(),
++        &pixels,
++    )?))
++}
++
++// --- PNG --- //
++
++/// The `cICP` chunk's (primaries, transfer), read up to the first `IDAT`. Only RGB (matrix 0) counts.
++fn png_cicp(bytes: &[u8]) -> Option<(u16, u16)> {
++    let mut at = 8;
++    while let Some(header) = bytes.get(at..at + 8) {
++        let length = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
++        let data = bytes.get(at + 8..at + 8 + length)?;
++        match &header[4..8] {
++            b"cICP" if data.len() == 4 && data[2] == 0 => {
++                return Some((data[0].into(), data[1].into()));
++            }
++            b"IDAT" | b"IEND" => return None,
++            _ => at += 12 + length,
++        }
++    }
++    None
++}
++
++fn decode_png(bytes: &[u8]) -> Result<Option<RenderImage>> {
++    let Some((primaries, transfer)) =
++        png_cicp(bytes).filter(|(_, transfer)| hdr_transfer(*transfer).is_some())
++    else {
++        return Ok(None);
++    };
++    let image = image::load_from_memory_with_format(bytes, ImageFormat::Png)?.into_rgba32f();
++    let pixels = image.pixels().map(|p| p.0).collect();
++    render_image(image.width(), image.height(), pixels, transfer, primaries).map(Some)
++}
++
++// --- AVIF --- //
++
++const ALPHA_URNS: [&str; 2] = [
++    "urn:mpeg:mpegB:cicp:systems:auxiliary:alpha",
++    "urn:mpeg:hevc:2015:auxid:1",
++];
++
++/// (primaries, transfer, matrix, full range) of an item's `colr` nclx box.
++fn nclx(
++    file: &heifer_isobmff::HeifFile,
++    id: heifer_isobmff::ItemId,
++) -> Result<Option<(u16, u16, u16, bool)>> {
++    use heifer_isobmff::boxes::{ColorInfo, Property};
++    Ok(file
++        .item_properties(id)?
++        .find_map(|property| match property {
++            Property::Color(ColorInfo::Nclx {
++                primaries,
++                transfer,
++                matrix,
++                full_range,
++            }) => Some((*primaries, *transfer, *matrix, *full_range)),
++            _ => None,
++        }))
++}
++
++fn decode_av1(data: &[u8]) -> Result<rav1d::Picture> {
++    let mut settings = rav1d::Settings::new();
++    // One still image: no frame threads, and the picture as soon as it is decoded.
++    settings.set_n_threads(1);
++    settings.set_max_frame_delay(1);
++    let mut decoder = rav1d::Decoder::with_settings(&settings)?;
++    match decoder.send_data(data.into(), None, None, None) {
++        Ok(()) | Err(rav1d::Rav1dError::TryAgain) => {}
++        Err(error) => return Err(error.into()),
++    }
++    // A still image's OBUs decode to one picture; TryAgain means rav1d wants its pending data fed first.
++    for _ in 0..4 {
++        match decoder.get_picture() {
++            Ok(picture) => return Ok(picture),
++            Err(rav1d::Rav1dError::TryAgain) => match decoder.send_pending_data() {
++                Ok(()) | Err(rav1d::Rav1dError::TryAgain) => {}
++                Err(error) => return Err(error.into()),
++            },
++            Err(error) => return Err(error.into()),
++        }
++    }
++    bail!("the AV1 item decoded to no picture")
++}
++
++/// One plane's samples in 0..=1 (`range`: the code values of black and white, `offset` subtracted first).
++struct Plane<'a> {
++    bytes: &'a [u8],
++    stride: usize,
++    wide: bool,
++    shift: (u32, u32),
++}
++
++impl Plane<'_> {
++    fn sample(&self, x: u32, y: u32) -> f32 {
++        let (x, y) = ((x >> self.shift.0) as usize, (y >> self.shift.1) as usize);
++        if self.wide {
++            let at = y * self.stride + x * 2;
++            u16::from_ne_bytes([self.bytes[at], self.bytes[at + 1]]) as f32
++        } else {
++            self.bytes[y * self.stride + x] as f32
++        }
++    }
++}
++
++/// RGB signal (0..=1) of every pixel: YUV to RGB with matrix `(Kr, Kb)`, or GBR for the identity matrix (code 0).
++fn av1_rgb(picture: &rav1d::Picture, matrix: u16, full_range: bool) -> Vec<Color> {
++    use rav1d::{PixelLayout, PlanarImageComponent as C};
++    let bits = picture.bits_per_component().map_or(8, |b| b.0) as i32;
++    let max = ((1 << bits) - 1) as f32;
++    let (y_black, y_white, c_scale) = if full_range {
++        (0.0, max, max)
++    } else {
++        let unit = (1 << (bits - 8)) as f32;
++        (16.0 * unit, 235.0 * unit, 224.0 * unit)
++    };
++    let c_mid = (1 << (bits - 1)) as f32;
++    let shift = match picture.pixel_layout() {
++        PixelLayout::I420 => (1, 1),
++        PixelLayout::I422 => (1, 0),
++        PixelLayout::I444 | PixelLayout::I400 => (0, 0),
++    };
++    let wide = picture.bit_depth() > 8;
++    let plane = |component, shift| Plane {
++        bytes: picture.plane(component),
++        stride: picture.stride(component) as usize,
++        wide,
++        shift,
++    };
++    let luma = plane(C::Y, (0, 0));
++    let chroma = (picture.pixel_layout() != PixelLayout::I400)
++        .then(|| (plane(C::U, shift), plane(C::V, shift)));
++    let (kr, kb) = MATRICES
++        .iter()
++        .find(|(code, _, _)| *code == matrix)
++        .map_or((0.299, 0.114), |(_, kr, kb)| (*kr, *kb));
++    let kg = 1.0 - kr - kb;
++    let (width, height) = (picture.width(), picture.height());
++    let mut pixels = Vec::with_capacity(width as usize * height as usize);
++    for y in 0..height {
++        for x in 0..width {
++            let l = (luma.sample(x, y) - y_black) / (y_white - y_black);
++            let (u, v) = chroma.as_ref().map_or((0.0, 0.0), |(u, v)| {
++                (
++                    (u.sample(x, y) - c_mid) / c_scale,
++                    (v.sample(x, y) - c_mid) / c_scale,
++                )
++            });
++            let rgb = if matrix == 0 {
++                // Identity (GBR): Y carries green, U blue and V red, all at full scale.
++                [v + 0.5, l, u + 0.5]
++            } else {
++                let r = l + 2.0 * (1.0 - kr) * v;
++                let b = l + 2.0 * (1.0 - kb) * u;
++                [r, (l - kr * r - kb * b) / kg, b]
++            };
++            pixels.push(rgb.map(|c| c.clamp(0.0, 1.0)));
++        }
++    }
++    pixels
++}
++
++fn decode_avif(bytes: &[u8]) -> Result<RenderImage> {
++    let file = heifer_isobmff::HeifFile::parse(bytes)?;
++    let primary = file.primary_item()?;
++    if &primary.item_type.0 != b"av01" {
++        bail!(
++            "AVIF primary item {} is not a coded image (grids are not supported)",
++            primary.item_type
++        );
++    }
++    let picture = decode_av1(&file.item_data(primary.id)?)?;
++    let (primaries, transfer, matrix, full_range) = nclx(&file, primary.id)?.unwrap_or_else(|| {
++        (
++            picture.color_primaries() as u16,
++            picture.transfer_characteristic() as u16,
++            picture.matrix_coefficients() as u16,
++            picture.color_range() == rav1d::pixel::YUVRange::Full,
++        )
++    });
++    let alpha = avif_alpha(&file, primary.id, &picture)?;
++    let pixels = av1_rgb(&picture, matrix, full_range)
++        .into_iter()
++        .enumerate()
++        .map(|(i, [r, g, b])| [r, g, b, alpha.as_ref().map_or(1.0, |alpha| alpha[i])])
++        .collect();
++    render_image(
++        picture.width(),
++        picture.height(),
++        pixels,
++        transfer,
++        primaries,
++    )
++}
++
++/// The alpha of an `auxl` alpha item the size of the image, if there is one.
++fn avif_alpha(
++    file: &heifer_isobmff::HeifFile,
++    primary: heifer_isobmff::ItemId,
++    image: &rav1d::Picture,
++) -> Result<Option<Vec<f32>>> {
++    use heifer_isobmff::boxes::Property;
++    for id in file.auxiliary_items(primary) {
++        let is_alpha = file
++            .item_properties(id)?
++            .any(|p| matches!(p, Property::AuxiliaryType(urn) if ALPHA_URNS.contains(&urn.trim_end_matches('\0'))));
++        if !is_alpha {
++            continue;
++        }
++        let picture = decode_av1(&file.item_data(id)?)?;
++        if (picture.width(), picture.height()) != (image.width(), image.height()) {
++            bail!(
++                "AVIF alpha is {}x{}, the image {}x{}",
++                picture.width(),
++                picture.height(),
++                image.width(),
++                image.height()
++            );
++        }
++        let full_range = picture.color_range() == rav1d::pixel::YUVRange::Full;
++        // The alpha is the item's luma: with no chroma, the BT.709 conversion gives it in every channel.
++        return Ok(Some(
++            av1_rgb(&picture, 1, full_range)
++                .into_iter()
++                .map(|[_, g, _]| g)
++                .collect(),
++        ));
++    }
++    Ok(None)
++}
++
++// --- JPEG gain maps (Ultra HDR) --- //
++
++const XMP_NAMESPACE: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
++
++/// The JPEG's segments up to its first SOS: (marker, payload). Stops at anything malformed.
++fn jpeg_segments(bytes: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
++    let mut at = 2;
++    std::iter::from_fn(move || {
++        let header = bytes.get(at..at + 4)?;
++        if header[0] != 0xFF || header[1] == 0xDA {
++            return None;
++        }
++        let length = u16::from_be_bytes([header[2], header[3]]) as usize;
++        let payload = bytes.get(at + 4..at + 2 + length)?;
++        at += 2 + length;
++        Some((header[1], payload))
++    })
++}
++
++fn jpeg_xmp(bytes: &[u8]) -> Option<&str> {
++    jpeg_segments(bytes)
++        .find_map(|(marker, payload)| {
++            (marker == 0xE1)
++                .then(|| payload.strip_prefix(XMP_NAMESPACE))
++                .flatten()
++        })
++        .and_then(|xmp| std::str::from_utf8(xmp).ok())
++}
++
++/// The end of the JPEG that starts `bytes`: past its EOI. Entropy-coded data holds 0xFF only before 0x00 or a
++/// restart marker, so the first other 0xFF xx after a scan is the next marker.
++fn jpeg_end(bytes: &[u8]) -> Option<usize> {
++    let mut at = 2;
++    loop {
++        let marker = *bytes.get(at + 1)?;
++        match marker {
++            0xD9 => return Some(at + 2),
++            0xDA => {
++                let length =
++                    u16::from_be_bytes([*bytes.get(at + 2)?, *bytes.get(at + 3)?]) as usize;
++                at += 2 + length;
++                while !(bytes.get(at) == Some(&0xFF)
++                    && !matches!(bytes.get(at + 1)?, 0x00 | 0xD0..=0xD7))
++                {
++                    at += 1;
++                }
++            }
++            _ => at += 2 + u16::from_be_bytes([*bytes.get(at + 2)?, *bytes.get(at + 3)?]) as usize,
++        }
++    }
++}
++
++/// An `hdrgm:` value, as an attribute (`hdrgm:Name="v"`) or an element (`<hdrgm:Name>v</hdrgm:Name>`).
++fn xmp_value<'a>(xmp: &'a str, name: &str) -> Option<&'a str> {
++    let attribute = format!("hdrgm:{name}=\"");
++    if let Some(start) = xmp.find(&attribute).map(|i| i + attribute.len()) {
++        return xmp[start..].split('"').next();
++    }
++    let open = format!("<hdrgm:{name}>");
++    let start = xmp.find(&open)? + open.len();
++    xmp[start..].split('<').next().map(str::trim)
++}
++
++/// The gain map metadata of an `hdrgm` XMP packet, as libultrahdr reads it (getMetadataFromXMP in jpegrutils.cpp):
++/// Version, GainMapMax and HDRCapacityMax are required, the rest take their defaults; log2 values become linear.
++/// A base that is the HDR rendition is not supported.
++fn gain_map_metadata(xmp: &str) -> Result<GainMapMetadata> {
++    let value = |name: &str, default: Option<f32>| -> Result<f32> {
++        match xmp_value(xmp, name) {
++            Some(text) => text
++                .parse()
++                .with_context(|| format!("hdrgm:{name} is {text:?}")),
++            None => default.ok_or_else(|| anyhow!("no hdrgm:{name}")),
++        }
++    };
++    xmp_value(xmp, "Version").context("no hdrgm:Version")?;
++    if xmp_value(xmp, "BaseRenditionIsHDR").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
++        bail!("gain maps over an HDR base are not supported");
++    }
++    Ok(GainMapMetadata {
++        max_content_boost: [value("GainMapMax", None)?.exp2(); 3],
++        min_content_boost: [value("GainMapMin", Some(0.0))?.exp2(); 3],
++        gamma: [value("Gamma", Some(1.0))?; 3],
++        offset_sdr: [value("OffsetSDR", Some(1.0 / 64.0))?; 3],
++        offset_hdr: [value("OffsetHDR", Some(1.0 / 64.0))?; 3],
++        hdr_capacity_min: value("HDRCapacityMin", Some(0.0))?.exp2(),
++        hdr_capacity_max: value("HDRCapacityMax", None)?.exp2(),
++    })
++}
++
++fn decode_jpeg(bytes: &[u8]) -> Result<image::DynamicImage> {
++    let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(bytes))?;
++    let orientation = image::ImageDecoder::orientation(&mut decoder)?;
++    let mut image = image::DynamicImage::from_decoder(decoder)?;
++    image.apply_orientation(orientation);
++    Ok(image)
++}
++
++fn gain_map_jpeg(bytes: &[u8]) -> Result<Option<HdrImage>> {
++    let Some(primary_xmp) = jpeg_xmp(bytes) else {
++        return Ok(None);
++    };
++    if !primary_xmp.contains("hdrgm:Version") {
++        return Ok(None);
++    }
++    let end = jpeg_end(bytes).context("the primary image has no end")?;
++    let start = end
++        + bytes[end..]
++            .windows(2)
++            .position(|w| w == [0xFF, 0xD8])
++            .context("no gain map image")?;
++    let map_bytes = &bytes[start..];
++    let metadata = gain_map_metadata(jpeg_xmp(map_bytes).context("the gain map has no XMP")?)?;
++    let base = decode_jpeg(&bytes[..end])?.into_rgba8();
++    let map = decode_jpeg(map_bytes)?.into_rgb8();
++    Ok(Some(HdrImage::from_gain_map(base, map, metadata)))
++}
++
++/// A JPEG with a usable gain map, as an HDR image; any other JPEG (or a gain map that fails) is left to the 8-bit
++/// decoder, which shows the base image.
++fn decode_gain_map_jpeg(bytes: &[u8]) -> Option<RenderImage> {
++    match gain_map_jpeg(bytes) {
++        Ok(image) => image.map(RenderImage::from_hdr),
++        Err(error) => {
++            log::warn!("showing the SDR base of a JPEG whose gain map failed: {error:#}");
++            None
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// The fixtures: `goldens/hdr-images/` in the Parallax repository, linked beside the scratch crates by
++    /// `scripts/patch-test.sh`; `goldens/hdr-images/make-fixtures.py` makes them.
++    fn fixture(name: &str) -> Vec<u8> {
++        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
++            .join("../../goldens/hdr-images")
++            .join(name);
++        std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
++    }
++
++    /// The fixture's left half is SDR white (1.0); its right half is four times as bright (812 nits).
++    #[test]
++    fn decode_rows() {
++        // (name, file, whether HDR, left light, right light), light in SDR white at the middle of each half.
++        let rows = [
++            ("a 16-bit PQ PNG", "pq-16bit.png", true, 1.0, 4.0),
++            ("a PQ AVIF", "pq.avif", true, 1.0, 4.0),
++            ("a gain map JPEG", "gain-map.jpg", true, 1.0, 4.0),
++            (
++                "an SDR PNG is left to the 8-bit decoder",
++                "sdr.png",
++                false,
++                0.0,
++                0.0,
++            ),
++        ];
++        for (name, file, is_hdr, left, right) in rows {
++            let image =
++                decode_hdr(&fixture(file)).unwrap_or_else(|error| panic!("{name}: {error:#}"));
++            let Some(image) = image else {
++                assert!(!is_hdr, "{name}: not decoded as HDR");
++                continue;
++            };
++            let hdr = image
++                .hdr()
++                .unwrap_or_else(|| panic!("{name}: decoded without HDR"));
++            assert!(is_hdr, "{name}: decoded as HDR");
++            let (width, height) = hdr.size();
++            let pixels = hdr.render(16.0);
++            let at = |x: u32| pixels[(height / 2 * width + x) as usize];
++            for (side, x, expected) in [("left", width / 4, left), ("right", width * 3 / 4, right)]
++            {
++                let pixel = at(x);
++                for channel in &pixel[..3] {
++                    // Lossy coding and 8-bit gain maps: within 5%.
++                    assert!(
++                        (channel - expected).abs() < 0.05 * expected,
++                        "{name}, {side}: {pixel:?}"
++                    );
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn png_cicp_rows() {
++        let chunk = |kind: &[u8; 4], data: &[u8]| {
++            let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
++            chunk.extend_from_slice(kind);
++            chunk.extend_from_slice(data);
++            chunk.extend_from_slice(&[0; 4]);
++            chunk
++        };
++        let png = |chunks: &[Vec<u8>]| {
++            let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
++            chunks.iter().for_each(|chunk| png.extend_from_slice(chunk));
++            png
++        };
++        let ihdr = chunk(b"IHDR", &[0; 13]);
++        // (name, file, cICP (primaries, transfer))
++        let rows = [
++            (
++                "PQ in BT.2020",
++                png(&[ihdr.clone(), chunk(b"cICP", &[9, 16, 0, 1])]),
++                Some((9, 16)),
++            ),
++            ("no cICP", png(&[ihdr.clone(), chunk(b"IDAT", &[])]), None),
++            (
++                "cICP after IDAT is ignored",
++                png(&[
++                    ihdr.clone(),
++                    chunk(b"IDAT", &[]),
++                    chunk(b"cICP", &[9, 16, 0, 1]),
++                ]),
++                None,
++            ),
++            (
++                "YUV matrices are not PNG",
++                png(&[ihdr.clone(), chunk(b"cICP", &[9, 16, 9, 1])]),
++                None,
++            ),
++            ("truncated", png(&[ihdr])[..20].to_vec(), None),
++        ];
++        for (name, file, expected) in rows {
++            assert_eq!(png_cicp(&file), expected, "{name}");
++        }
++    }
++
++    #[test]
++    fn gain_map_metadata_rows() {
++        let attributes = r#"<rdf:Description hdrgm:Version="1.0" hdrgm:GainMapMax="2" hdrgm:HDRCapacityMax="2"/>"#;
++        let elements = "<hdrgm:Version>1.0</hdrgm:Version><hdrgm:GainMapMax>1.0</hdrgm:GainMapMax>\
++            <hdrgm:GainMapMin>-1</hdrgm:GainMapMin><hdrgm:HDRCapacityMax>1</hdrgm:HDRCapacityMax>";
++        // (name, XMP, max boost, min boost, capacity max) or None when it is rejected.
++        let rows = [
++            (
++                "attributes, defaults for the rest",
++                attributes,
++                Some((4.0, 1.0, 4.0)),
++            ),
++            ("elements", elements, Some((2.0, 0.5, 2.0))),
++            (
++                "GainMapMax is required",
++                r#"hdrgm:Version="1.0" hdrgm:HDRCapacityMax="2""#,
++                None,
++            ),
++            (
++                "an HDR base is not supported",
++                r#"hdrgm:Version="1.0" hdrgm:GainMapMax="2" hdrgm:HDRCapacityMax="2" hdrgm:BaseRenditionIsHDR="True""#,
++                None,
++            ),
++            (
++                "a value that is not a number",
++                r#"hdrgm:Version="1.0" hdrgm:GainMapMax="x" hdrgm:HDRCapacityMax="2""#,
++                None,
++            ),
++        ];
++        for (name, xmp, expected) in rows {
++            let metadata = gain_map_metadata(xmp).ok();
++            let got = metadata.map(|m| {
++                (
++                    m.max_content_boost[0],
++                    m.min_content_boost[0],
++                    m.hdr_capacity_max,
++                )
++            });
++            assert_eq!(got, expected, "{name}");
++            if let Some(m) = metadata {
++                assert_eq!(
++                    (m.gamma, m.offset_sdr, m.hdr_capacity_min),
++                    ([1.0; 3], [1.0 / 64.0; 3], 1.0),
++                    "{name}"
++                );
++            }
++        }
++    }
++}
+diff --git a/gpui-pre/src/hdr_image/gainmap_math.rs b/gpui-pre/src/hdr_image/gainmap_math.rs
+new file mode 100644
+index 0000000..69d1f6e
+--- /dev/null
++++ b/gpui-pre/src/hdr_image/gainmap_math.rs
+@@ -0,0 +1,221 @@
++// Ported from google/libultrahdr lib/src/gainmapmath.cpp and lib/src/jpegr.cpp @ 979c53728dd1bb8f6ca5d604aaa31d8880baaf12.
++// Copyright 2022 The Android Open Source Project. Apache-2.0 OR MIT, see Parallax's third_party/libultrahdr/LICENSE.
++//
++// The transfer functions, gamut matrices, gain application and gain map sampling of libultrahdr, kept under their
++// names (snake case) with their comments. Its look-up-table variants, YUV helpers and encoder-side maths are left
++// out (see the ledger row in third_party/libultrahdr/PORTED.md).
++
++/// Linear RGB, one value per channel.
++pub(crate) type Color = [f32; 3];
++
++// From gainmapmath.h: the reference white and peak luminances, in nits.
++pub(crate) const K_SDR_WHITE_NITS: f32 = 203.0;
++pub(crate) const K_HLG_MAX_NITS: f32 = 1000.0;
++pub(crate) const K_PQ_MAX_NITS: f32 = 10000.0;
++
++////////////////////////////////////////////////////////////////////////////////
++// sRGB transformations
++
++// See IEC 61966-2-1/Amd 1:2003, Equations F.5 and F.6.
++pub(crate) fn srgb_inv_oetf(e_gamma: f32) -> f32 {
++    if e_gamma <= 0.04045 {
++        e_gamma / 12.92
++    } else {
++        ((e_gamma + 0.055) / 1.055).powf(2.4)
++    }
++}
++
++// See IEC 61966-2-1/Amd 1:2003, Equations F.10 and F.11.
++pub(crate) fn srgb_oetf(e: f32) -> f32 {
++    const K_THRESHOLD: f32 = 0.0031308;
++    const K_LOW_SLOPE: f32 = 12.92;
++    const K_HIGH_OFFSET: f32 = 0.055;
++    const K_POWER_EXPONENT: f32 = 1.0 / 2.4;
++    if e <= K_THRESHOLD {
++        return K_LOW_SLOPE * e;
++    }
++    (1.0 + K_HIGH_OFFSET) * e.powf(K_POWER_EXPONENT) - K_HIGH_OFFSET
++}
++
++////////////////////////////////////////////////////////////////////////////////
++// BT.2100 transformations - according to ITU-R BT.2100-2
++
++// See ITU-R BT.2100-2, Table 5, HLG Reference OOTF
++const K_BT2100_R: f32 = 0.2627;
++const K_BT2100_G: f32 = 0.677998;
++const K_BT2100_B: f32 = 0.059302;
++
++pub(crate) fn bt2100_luminance(e: Color) -> f32 {
++    K_BT2100_R * e[0] + K_BT2100_G * e[1] + K_BT2100_B * e[2]
++}
++
++// See ITU-R BT.2100-2, Table 5, HLG Reference OETF.
++const K_HLG_A: f32 = 0.17883277;
++const K_HLG_B: f32 = 0.28466892;
++const K_HLG_C: f32 = 0.55991073;
++
++// See ITU-R BT.2100-2, Table 5, HLG Reference EOTF.
++pub(crate) fn hlg_inv_oetf(e_gamma: f32) -> f32 {
++    if e_gamma <= 0.5 {
++        e_gamma.powf(2.0) / 3.0
++    } else {
++        (((e_gamma - K_HLG_C) / K_HLG_A).exp() + K_HLG_B) / 12.0
++    }
++}
++
++// See ITU-R BT.2100-2, Table 5, Note 5f
++// Gamma = 1.2 + 0.42 * log(kHlgMaxNits / 1000)
++const K_OOTF_GAMMA: f32 = 1.2;
++
++// See ITU-R BT.2100-2, Table 5, HLG Reference OOTF
++pub(crate) fn hlg_ootf(e: Color, luminance: fn(Color) -> f32) -> Color {
++    let y = luminance(e);
++    let scale = y.powf(K_OOTF_GAMMA - 1.0);
++    e.map(|channel| channel * scale)
++}
++
++// See ITU-R BT.2100-2, Table 4, Reference PQ OETF.
++const K_PQ_M1: f32 = 2610.0 / 16384.0;
++const K_PQ_M2: f32 = 2523.0 / 4096.0 * 128.0;
++const K_PQ_C1: f32 = 3424.0 / 4096.0;
++const K_PQ_C2: f32 = 2413.0 / 4096.0 * 32.0;
++const K_PQ_C3: f32 = 2392.0 / 4096.0 * 32.0;
++
++pub(crate) fn pq_oetf(e: f32) -> f32 {
++    if e <= 0.0 {
++        return 0.0;
++    }
++    ((K_PQ_C1 + K_PQ_C2 * e.powf(K_PQ_M1)) / (1.0 + K_PQ_C3 * e.powf(K_PQ_M1))).powf(K_PQ_M2)
++}
++
++pub(crate) fn pq_inv_oetf(e_gamma: f32) -> f32 {
++    let val = e_gamma.powf(1.0 / K_PQ_M2);
++    ((val - K_PQ_C1).max(0.0) / (K_PQ_C2 - K_PQ_C3 * val)).powf(1.0 / K_PQ_M1)
++}
++
++////////////////////////////////////////////////////////////////////////////////
++// Color conversions
++
++pub(crate) const K_P3_TO_BT709: [f32; 9] = [
++    1.22494, -0.22494, 0.0, -0.042057, 1.042057, 0.0, -0.019638, -0.078636, 1.098274,
++];
++pub(crate) const K_BT2100_TO_BT709: [f32; 9] = [
++    1.660491, -0.587641, -0.07285, -0.124551, 1.1329, -0.008349, -0.018151, -0.100579, 1.11873,
++];
++
++pub(crate) fn convert_gamut(e: Color, coeffs: &[f32; 9]) -> Color {
++    [
++        coeffs[0] * e[0] + coeffs[1] * e[1] + coeffs[2] * e[2],
++        coeffs[3] * e[0] + coeffs[4] * e[1] + coeffs[5] * e[2],
++        coeffs[6] * e[0] + coeffs[7] * e[1] + coeffs[8] * e[2],
++    ]
++}
++
++////////////////////////////////////////////////////////////////////////////////
++// Gain map calculations
++
++/// `uhdr_gainmap_metadata_ext_t`: the boosts in linear units (the XMP stores them as log2), one per channel.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) struct GainMapMetadata {
++    pub max_content_boost: [f32; 3],
++    pub min_content_boost: [f32; 3],
++    pub gamma: [f32; 3],
++    pub offset_sdr: [f32; 3],
++    pub offset_hdr: [f32; 3],
++    pub hdr_capacity_min: f32,
++    pub hdr_capacity_max: f32,
++}
++
++pub(crate) fn apply_gain(
++    e: Color,
++    mut gain: Color,
++    metadata: &GainMapMetadata,
++    gainmap_weight: f32,
++) -> Color {
++    let mut out = [0.0; 3];
++    for c in 0..3 {
++        if metadata.gamma[c] != 1.0 {
++            gain[c] = gain[c].powf(1.0 / metadata.gamma[c]);
++        }
++        let log_boost = metadata.min_content_boost[c].log2() * (1.0 - gain[c])
++            + metadata.max_content_boost[c].log2() * gain[c];
++        let gain_factor = (log_boost * gainmap_weight).exp2();
++        out[c] = ((e[c] + metadata.offset_sdr[c]) * gain_factor) - metadata.offset_hdr[c];
++    }
++    out
++}
++
++// From jpegr.cpp, applyGainMap: how much of the gain map a display with `max_display_boost` headroom shows.
++pub(crate) fn gainmap_weight(max_display_boost: f32, metadata: &GainMapMetadata) -> f32 {
++    let display_boost = max_display_boost.min(metadata.hdr_capacity_max);
++    if display_boost != metadata.hdr_capacity_max {
++        let gainmap_weight = (display_boost.log2() - metadata.hdr_capacity_min.log2())
++            / (metadata.hdr_capacity_max.log2() - metadata.hdr_capacity_min.log2());
++        // avoid extrapolating the gain map to fill the displayable range
++        gainmap_weight.clamp(0.0, 1.0)
++    } else {
++        1.0
++    }
++}
++
++fn map_uint_to_float(map_uint: u8) -> f32 {
++    map_uint as f32 / 255.0
++}
++
++fn pyth_distance(x_diff: f32, y_diff: f32) -> f32 {
++    (x_diff.powf(2.0) + y_diff.powf(2.0)).sqrt()
++}
++
++/// sampleMap / sampleMap3Channel for a fractional `map_scale_factor`, over an RGB gain map (a single-channel map
++/// is given with its value in all three).
++pub(crate) fn sample_map(map: &image::RgbImage, map_scale_factor: f32, x: u32, y: u32) -> Color {
++    let x_map = x as f32 / map_scale_factor;
++    let y_map = y as f32 / map_scale_factor;
++
++    let x_lower = (x_map.floor() as u32).min(map.width() - 1);
++    let x_upper = (x_map.floor() as u32 + 1).min(map.width() - 1);
++    let y_lower = (y_map.floor() as u32).min(map.height() - 1);
++    let y_upper = (y_map.floor() as u32 + 1).min(map.height() - 1);
++
++    // Use Shepard's method for inverse distance weighting. For more information:
++    // en.wikipedia.org/wiki/Inverse_distance_weighting#Shepard's_method
++    let e = |x: u32, y: u32| map.get_pixel(x, y).0.map(map_uint_to_float);
++
++    let e1 = e(x_lower, y_lower);
++    let e1_dist = pyth_distance(x_map - x_lower as f32, y_map - y_lower as f32);
++    if e1_dist == 0.0 {
++        return e1;
++    }
++
++    let e2 = e(x_lower, y_upper);
++    let e2_dist = pyth_distance(x_map - x_lower as f32, y_map - y_upper as f32);
++    if e2_dist == 0.0 {
++        return e2;
++    }
++
++    let e3 = e(x_upper, y_lower);
++    let e3_dist = pyth_distance(x_map - x_upper as f32, y_map - y_lower as f32);
++    if e3_dist == 0.0 {
++        return e3;
++    }
++
++    let e4 = e(x_upper, y_upper);
++    let e4_dist = pyth_distance(x_map - x_upper as f32, y_map - y_upper as f32);
++    if e4_dist == 0.0 {
++        // As upstream: reachable only when x_upper was clamped onto x_lower, so e2 is the same texel as e4.
++        return e2;
++    }
++
++    let e1_weight = 1.0 / e1_dist;
++    let e2_weight = 1.0 / e2_dist;
++    let e3_weight = 1.0 / e3_dist;
++    let e4_weight = 1.0 / e4_dist;
++    let total_weight = e1_weight + e2_weight + e3_weight + e4_weight;
++
++    std::array::from_fn(|c| {
++        e1[c] * (e1_weight / total_weight)
++            + e2[c] * (e2_weight / total_weight)
++            + e3[c] * (e3_weight / total_weight)
++            + e4[c] * (e4_weight / total_weight)
++    })
++}
+diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+index ca66a0f..67bf5cd 100644
+--- a/gpui-pre/src/platform.rs
++++ b/gpui-pre/src/platform.rs
+@@ -37,6 +37,7 @@ pub(crate) type PlatformScreenCaptureFrame = ();
+ pub(crate) type PlatformScreenCaptureFrame =
+     objc2_core_foundation::CFRetained<objc2_core_video::CVImageBuffer>;
+ 
++use crate::GpuTier;
+ use crate::{
+     Action, AnyWindowHandle, App, AsyncWindowContext, BackgroundExecutor, Bounds, Corners,
+     DEFAULT_WINDOW_SIZE, DevicePixels, DispatchEventResult, Edges, ExternalDragPayload, Font,
+@@ -46,7 +47,6 @@ use crate::{
+     ShapedGlyph, ShapedRun, SharedString, Size, SvgRenderer, SystemWindowTab, Task, Window,
+     WindowControlArea, hash, point, px, size,
+ };
+-use crate::GpuTier;
+ #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+ use anyhow::bail;
+ use anyhow::{Context as _, Result};
+@@ -1977,6 +1977,10 @@ impl AtlasKey {
+                 }
+             }
+             AtlasKey::Svg(_) => AtlasTextureKind::Monochrome,
++            // An HDR image's tile above SDR is tone mapped to a headroom and stored as float (docs/hdr.md).
++            AtlasKey::Image(params) if params.headroom != crate::HeadroomStep::SDR => {
++                AtlasTextureKind::PolychromeHdr
++            }
+             AtlasKey::Image(_) => AtlasTextureKind::Polychrome,
+         }
+     }
+@@ -2142,6 +2146,7 @@ impl AtlasBackend for HeadlessAtlasBackend {
+         let bytes_per_pixel = match kind {
+             AtlasTextureKind::Monochrome => 1,
+             AtlasTextureKind::Polychrome | AtlasTextureKind::Subpixel => 4,
++            AtlasTextureKind::PolychromeHdr => 8,
+         };
+         let bytes = (size.width.0.max(0) as usize)
+             .saturating_mul(size.height.0.max(0) as usize)
+@@ -2269,6 +2274,8 @@ pub enum AtlasTextureKind {
+     Monochrome = 0,
+     Polychrome = 1,
+     Subpixel = 2,
++    /// `Rgba16Float` HDR image tiles (docs/hdr.md), only ever used by HDR images on HDR windows.
++    PolychromeHdr = 3,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+@@ -3854,6 +3861,10 @@ impl Image {
+ 
+     /// Convert the clipboard image to an `ImageData` object.
+     pub fn to_image_data(&self, svg_renderer: SvgRenderer) -> Result<Arc<RenderImage>> {
++        // HDR files (and AVIF) are found by their bytes, whatever format they were given as.
++        if let Some(image) = crate::hdr_image::decode_hdr(&self.bytes)? {
++            return Ok(Arc::new(image));
++        }
+         let frames = match self.format {
+             ImageFormat::Gif => decode_gif_image(&self.bytes)?,
+             ImageFormat::Png => decode_static_image(&self.bytes, image::ImageFormat::Png)?,
+@@ -4069,6 +4080,7 @@ mod atlas_tests {
+         AtlasKey::Image(RenderImageParams {
+             image_id: crate::ImageId(image_id),
+             frame_index: 0,
++            headroom: crate::HeadroomStep::SDR,
+         })
+     }
+ 
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 377f8b9..9cfdbf6 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -6,6 +6,7 @@ use crate::Inspector;
+ use crate::profiler;
+ use crate::subscription::SingleSubscriberSet;
+ use crate::taffy::TaffyLayoutEngine;
++use crate::{AtlasTextureKind, HeadroomStep};
+ use crate::{
+     Action, AnyDrag, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
+     AsyncWindowContext, AtlasKey, AtlasTextureId, AtlasTile, AvailableSpace, Background,
+@@ -1296,20 +1297,17 @@ impl WindowImageAtlasCache {
+     fn record_painted(
+         &mut self,
+         data: &Arc<RenderImage>,
+-        frame_index: usize,
++        params: RenderImageParams,
+         texture_id: AtlasTextureId,
+         bytes: usize,
+     ) {
+-        let params = RenderImageParams {
+-            image_id: data.id,
+-            frame_index,
+-        };
+         self.live_images
+             .entry(data.id)
+             .or_insert_with(|| Arc::downgrade(data));
+         let frame_count = data.frame_count();
+-        let evict_when_inactive =
+-            frame_count > 1 && bytes.saturating_mul(frame_count) > self.max_inactive_bytes;
++        // An HDR tile is made for one headroom; once a frame paints another, it goes.
++        let evict_when_inactive = params.headroom != HeadroomStep::SDR
++            || frame_count > 1 && bytes.saturating_mul(frame_count) > self.max_inactive_bytes;
+         self.resident_tiles.insert(
+             params,
+             ResidentImageTile {
+@@ -1328,11 +1326,19 @@ impl WindowImageAtlasCache {
+         rendered_painted: &[RenderImageParams],
+         next_painted: &[RenderImageParams],
+     ) {
+-        for frame_index in 0..data.frame_count() {
+-            let params = RenderImageParams {
+-                image_id: data.id,
+-                frame_index,
+-            };
++        // Every frame's 8-bit tile, and the HDR tiles resident for any headroom.
++        let hdr_tiles = self
++            .resident_tiles
++            .keys()
++            .filter(|params| params.image_id == data.id && params.headroom != HeadroomStep::SDR)
++            .copied()
++            .collect::<Vec<_>>();
++        let sdr_tiles = (0..data.frame_count()).map(|frame_index| RenderImageParams {
++            image_id: data.id,
++            frame_index,
++            headroom: HeadroomStep::SDR,
++        });
++        for params in sdr_tiles.chain(hdr_tiles) {
+             if rendered_painted.contains(&params) || next_painted.contains(&params) {
+                 if let Some(tile) = self.resident_tiles.get_mut(&params) {
+                     tile.evict_when_inactive = true;
+@@ -6324,24 +6330,33 @@ impl Window {
+             return Ok(());
+         }
+ 
++        // An HDR image on an HDR window paints tone mapped to the window's headroom (docs/hdr.md).
++        let headroom = match data.hdr() {
++            Some(_) => HeadroomStep::from_headroom(self.hdr_headroom()),
++            None => HeadroomStep::SDR,
++        };
+         let params = RenderImageParams {
+             image_id: data.id,
+             frame_index,
++            headroom,
+         };
+         let frame_size = data.size(frame_index);
++        let key = AtlasKey::from(params);
++        let bytes_per_pixel = match key.texture_kind() {
++            AtlasTextureKind::PolychromeHdr => 8,
++            _ => 4,
++        };
+         let tile_bytes = (frame_size.width.0.max(0) as usize)
+             .saturating_mul(frame_size.height.0.max(0) as usize)
+-            .saturating_mul(4);
++            .saturating_mul(bytes_per_pixel);
+ 
+         let tile = self
+             .sprite_atlas
+-            .get_or_insert_with(AtlasKey::from(params), &mut || {
++            .get_or_insert_with(key, &mut || {
+                 Ok(Some((
+                     frame_size,
+-                    Cow::Borrowed(
+-                        data.as_bytes(frame_index)
+-                            .expect("It's the caller's job to pass a valid frame index"),
+-                    ),
++                    data.tile_bytes(frame_index, headroom)
++                        .expect("It's the caller's job to pass a valid frame index"),
+                 )))
+             })?
+             .expect("Callback above only returns Some");
+@@ -6356,7 +6371,7 @@ impl Window {
+ 
+         self.next_frame.painted_images.push(params);
+         self.image_atlas_cache
+-            .record_painted(&data, frame_index, tile.texture_id, frame_bytes);
++            .record_painted(&data, params, tile.texture_id, frame_bytes);
+ 
+         let visible_bounds_snapped = self.snap_bounds(visible_bounds);
+ 
+@@ -6479,6 +6494,7 @@ impl Window {
+             .contains(&AtlasKey::from(RenderImageParams {
+                 image_id,
+                 frame_index,
++                headroom: HeadroomStep::SDR,
+             }))
+     }
+ 
+@@ -6491,6 +6507,7 @@ impl Window {
+                     &RenderImageParams {
+                         image_id: data.id,
+                         frame_index,
++                        headroom: HeadroomStep::SDR,
+                     }
+                     .into(),
+                 )
+@@ -12847,22 +12864,24 @@ mod tests {
+         let params_a = crate::RenderImageParams {
+             image_id: image_a.id,
+             frame_index: 0,
++            headroom: crate::HeadroomStep::SDR,
+         };
+         let params_b = crate::RenderImageParams {
+             image_id: image_b.id,
+             frame_index: 0,
++            headroom: crate::HeadroomStep::SDR,
+         };
+ 
+         let tile_a = atlas
+             .insert_image_on_texture(params_a, 0)
+             .expect("tile a inserted");
+-        cache.record_painted(&image_a, 0, tile_a.texture_id, 8 * 8 * 4);
++        cache.record_painted(&image_a, params_a, tile_a.texture_id, 8 * 8 * 4);
+         cache.finish_frame(&atlas, &[params_a]);
+ 
+         let tile_b = atlas
+             .insert_image_on_texture(params_b, 1)
+             .expect("tile b inserted");
+-        cache.record_painted(&image_b, 0, tile_b.texture_id, 8 * 8 * 4);
++        cache.record_painted(&image_b, params_b, tile_b.texture_id, 8 * 8 * 4);
+         cache.finish_frame(&atlas, &[params_b]);
+ 
+         assert!(atlas.contains(&AtlasKey::from(params_a)));
