@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gpui::{Hsla, Pixels, px};
+use gpui::{Hsla, Pixels, Size, px};
 
 /// All the part tokens; `Theme::parts`.
 #[derive(Clone, Debug, Default)]
@@ -119,18 +119,19 @@ pub struct PressMorph {
     pub radius: Option<Pixels>,
 }
 
-/// G5: a switch thumb's diameter per state (`None`: the toggle metrics' thumb) and whether it has an icon slot.
+/// G5: a switch thumb's width and height per state (`None`: the toggle metrics' round thumb) and whether it has an
+/// icon slot. A pressed thumb may stretch along the track.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct SwitchThumb {
-    /// Diameter when off.
-    pub off: Option<Pixels>,
-    /// Diameter when on.
-    pub on: Option<Pixels>,
-    /// Diameter while pressed.
-    pub pressed: Option<Pixels>,
-    /// Diameter while hovered (or, in a state layer, its opacity).
-    pub hover: Option<Pixels>,
+    /// Size when off.
+    pub off: Option<Size<Pixels>>,
+    /// Size when on.
+    pub on: Option<Size<Pixels>>,
+    /// Size while pressed.
+    pub pressed: Option<Size<Pixels>>,
+    /// Size while hovered.
+    pub hover: Option<Size<Pixels>>,
     /// Shows `TogglePart::ThumbIcon` in the thumb.
     pub icon: bool,
 }
@@ -153,6 +154,11 @@ pub struct TrackTokens {
     pub stop_size: Pixels,
     /// Shows `SliderPart::ValueLabel` above the thumb while it is pressed.
     pub value_label: bool,
+    /// Gap between a progress bar's value and the rest of its track (Material's active track space); zero: none.
+    pub progress_gap: Pixels,
+    /// A slider thumb's extent along the track when it differs from its height (Material's 4 wide, 44 tall handle);
+    /// `None`: a circle of the metrics' thumb size.
+    pub thumb_width: Option<Pixels>,
     /// Thickness of the range / indicator when thicker than the track; `None`: the track's.
     pub indicator_thickness: Option<Pixels>,
     /// Diameter of the inner dot of a nested thumb (`SliderPart::InnerThumb`); `None`: no inner thumb.

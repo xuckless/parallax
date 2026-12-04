@@ -487,3 +487,42 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         assert_eq!(bounds.size.height, px(height), "{row}");
     }
 }
+
+/// G5: the thumb's size by state, the strongest of pressed, hovered, then on or off that the token sets.
+/// (name, tokens, pressed, hovered, checked, expected)
+#[test]
+fn the_thumb_size_follows_its_state() {
+    let [small, wide, big] =
+        [(10., 8.), (24., 14.), (28., 28.)].map(|(w, h)| gpui::size(px(w), px(h)));
+    let tokens = SwitchThumb {
+        off: Some(small),
+        on: Some(big),
+        pressed: Some(wide),
+        hover: None,
+        icon: false,
+    };
+    let rows = [
+        ("off", false, false, false, Some(small)),
+        ("on", false, false, true, Some(big)),
+        ("pressed beats on", true, false, true, Some(wide)),
+        (
+            "no hover size falls to off",
+            false,
+            true,
+            false,
+            Some(small),
+        ),
+    ];
+    for (name, pressed, hovered, checked, expected) in rows {
+        assert_eq!(
+            thumb_extent(tokens, pressed, hovered, checked),
+            expected,
+            "{name}"
+        );
+    }
+    assert_eq!(
+        thumb_extent(SwitchThumb::default(), true, true, true),
+        None,
+        "the default keeps the metrics' thumb"
+    );
+}

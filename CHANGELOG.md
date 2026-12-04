@@ -21,6 +21,10 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
   `InkRipple` and a state layer when `parts.ink` is set; wrappers `Stroke` (gradient border) and `SideBorders`
   (per-side width and colour). The other parts are names only so far.
+- parallax-widgets parts now render: press morph (`ButtonMotion::press`, `SegmentedMotion::press`), switch thumb size per
+  state (width × height) and `ThumbIcon`, check draw-in, slider and progress track gap (`progress_gap`), stop dots, value
+  label, thicker indicator, bar thumb (`track.thumb_width`) and nested thumb; ink and its state layer on segmented
+  segments, list rows, menu items, tabs, tab bar items and select options (docs/widgets-parts.md).
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.

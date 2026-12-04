@@ -376,3 +376,43 @@ fn a_theme_sheet_row_takes_effect_and_an_app_row_beats_it(cx: &mut TestAppContex
         assert_eq!(bounds.size.height, px(height), "{row}");
     }
 }
+
+/// G6: (name, draw in, check progress, expected (fill opacity, tick drawn)). The default fades as one.
+#[test]
+fn the_check_draws_in_over_the_second_half() {
+    let rows = [
+        ("default fades", false, 0.3, (0.3, 1.)),
+        ("drawing in, start", true, 0., (0., 0.)),
+        ("drawing in, filled", true, 0.5, (1., 0.)),
+        ("drawing in, half drawn", true, 0.75, (1., 0.5)),
+        ("drawing in, done", true, 1., (1., 1.)),
+    ];
+    for (name, on, shown, expected) in rows {
+        assert_eq!(
+            draw_in(shown, CheckDraw { draw_in: on }),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+/// The tick polyline cut at a fraction of its length: (name, progress, corner count, last corner).
+#[test]
+fn the_tick_is_cut_by_length() {
+    let rows = [
+        ("nothing", 0., 1, (0., 0.5)),
+        ("whole", 1., 3, (1., 0.125)),
+        ("past the end", 2., 3, (1., 0.125)),
+    ];
+    for (name, progress, corners, last) in rows {
+        let points = tick_points(progress);
+        assert_eq!(points.len(), corners, "{name}");
+        assert_eq!(points.last().copied(), Some(last), "{name}");
+    }
+    let mid = tick_points(0.5);
+    assert!(mid.len() == 2 || mid.len() == 3, "half is part of the way");
+    assert!(
+        mid.last().is_some_and(|p| p.0 < 1.),
+        "half stops short of the end"
+    );
+}

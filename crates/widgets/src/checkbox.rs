@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, RoleOverride,
+    ActiveTheme as _, CheckDraw, RoleOverride,
     toggle_control::{ToggleCore, TogglePart, check_progress, ink, toggle_builders},
 };
 
@@ -49,6 +49,43 @@ impl CheckboxState {
             Self::Checked => Self::Unchecked,
         }
     }
+}
+
+/// The tick's corners as fractions of the mark box, start to end.
+const TICK: [(f32, f32); 3] = [(0., 0.5), (0.4, 0.875), (1., 0.125)];
+
+/// G6: (the fill's opacity, how much of the tick is drawn) while the check has faded in by `shown`. Today both follow
+/// `shown`'s fade as one opacity; drawing in, the fill fills over the first half and the tick draws over the second.
+fn draw_in(shown: f32, tokens: CheckDraw) -> (f32, f32) {
+    match tokens.draw_in {
+        false => (shown, 1.),
+        true => ((shown * 2.).min(1.), ((shown - 0.5) * 2.).clamp(0., 1.)),
+    }
+}
+
+/// The corners of [`TICK`] up to `progress` of its length, the last one cut short; fewer than two when nothing shows.
+fn tick_points(progress: f32) -> Vec<(f32, f32)> {
+    let length = |a: (f32, f32), b: (f32, f32)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    let total: f32 = TICK.windows(2).map(|w| length(w[0], w[1])).sum();
+    let mut left = total * progress.clamp(0., 1.);
+    let mut points = vec![TICK[0]];
+    for w in TICK.windows(2) {
+        let segment = length(w[0], w[1]);
+        if left <= 0. {
+            break;
+        }
+        // A corner reached is exact, whatever the rounding of the running length.
+        let t = left / segment;
+        points.push(match t >= 1. - 1e-4 {
+            true => w[1],
+            false => (
+                w[0].0 + (w[1].0 - w[0].0) * t,
+                w[0].1 + (w[1].1 - w[0].1) * t,
+            ),
+        });
+        left -= segment;
+    }
+    points
 }
 
 /// A check box that owns focus, Space and Enter, pointer and touch activation, accessibility and its themed look.
@@ -140,6 +177,7 @@ impl RenderOnce for Checkbox {
         let ink = ink(disabled, &colors);
         let mark_color = colors.primary_foreground;
         let (mark, stroke) = (toggles.mark, toggles.mark_stroke);
+        let (fade, drawn) = draw_in(shown, theme.parts.check);
 
         let themed_mark = match shown_mark {
             CheckboxState::Indeterminate => div().w(mark).h(stroke).bg(mark_color),
@@ -154,10 +192,15 @@ impl RenderOnce for Checkbox {
                                 bounds.origin.y + bounds.size.height * y,
                             )
                         };
+                        let points = tick_points(drawn);
+                        let [(x, y), rest @ ..] = points.as_slice() else {
+                            return;
+                        };
                         let mut tick = PathBuilder::stroke(stroke);
-                        tick.move_to(at(0., 0.5));
-                        tick.line_to(at(0.4, 0.875));
-                        tick.line_to(at(1., 0.125));
+                        tick.move_to(at(*x, *y));
+                        for (x, y) in rest {
+                            tick.line_to(at(*x, *y));
+                        }
                         if let Ok(path) = tick.build() {
                             window.paint_path(path, mark_color);
                         }
@@ -191,7 +234,7 @@ impl RenderOnce for Checkbox {
                         .justify_center()
                         .rounded(radius)
                         .bg(ink)
-                        .opacity(shown)
+                        .opacity(fade)
                         .child(look.part(TogglePart::Mark, mark)),
                 )
             });
