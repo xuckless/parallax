@@ -282,13 +282,14 @@ pub(super) fn styles(scheme: &Scheme, colors: &ColorTokens) -> ThemeStyles {
             s.bg(color(scheme.primary_container))
                 .text_color(color(scheme.on_primary_container))
         });
-    // ButtonGroup items (ToggleButton): at rest SurfaceContainer with an OnSurfaceVariant label (measured F3EDF7 /
-    // 211F26), selected Primary / OnPrimary (6750A4 / D0BCFF). FloatingToolbar: a SurfaceContainer pill (160 x 64,
-    // measured F3EDF7 / 211F26).
+    // ButtonGroup items (ToggleButton): 16 a side (ToggleButtonDefaults: ButtonSmallTokens.LeadingSpace, Space200);
+    // at rest SurfaceContainer with an OnSurfaceVariant label (measured F3EDF7 / 211F26), selected Primary / OnPrimary
+    // (6750A4 / D0BCFF). FloatingToolbar: a SurfaceContainer pill (160 x 64, measured F3EDF7 / 211F26).
     s.button_group = s
         .button_group
         .part(ButtonGroupPart::Item, |s| {
-            s.bg(color(scheme.surface_container))
+            s.px(px(16.))
+                .bg(color(scheme.surface_container))
                 .text_color(color(scheme.on_surface_variant))
         })
         .part_state(ButtonGroupPart::Item, State::Selected, |s| {
