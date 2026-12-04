@@ -4273,6 +4273,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-site"
+version = "0.4.1"
+dependencies = [
+ "env_logger",
+ "log",
+ "parallax",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
 name = "parallax-web"
 version = "0.4.1"
 dependencies = [
