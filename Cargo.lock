@@ -4290,6 +4290,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-presets"
+version = "0.4.1"
+dependencies = [
+ "parallax",
+]
+
+[[package]]
 name = "parallax-web"
 version = "0.4.1"
 dependencies = [
@@ -6823,6 +6830,7 @@ dependencies = [
  "env_logger",
  "log",
  "parallax",
+ "parallax-presets",
  "serde_json",
  "shot-diff",
  "wasm-bindgen",

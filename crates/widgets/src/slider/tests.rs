@@ -515,6 +515,19 @@ fn a_tap_jumps_and_a_touch_drag_moves_the_thumb(cx: &mut TestAppContext) {
     assert_eq!(releases, [SliderEvent::Release(SliderValue::Single(50.))]);
 }
 
+/// Touch on a vertical slider: a slow drag (each move under the 36 px pan slop) is the slider's vertical drag, not
+/// GPUI's pan (patch 0138: it competed as a pan before, which the pan always beat).
+#[gpui::test]
+fn a_slow_touch_drag_moves_a_vertical_thumb(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, SliderState::new(), Axis::Vertical);
+    f.touch(TouchPhase::Started, 24., 150.);
+    f.touch(TouchPhase::Moved, 24., 140.);
+    f.touch(TouchPhase::Moved, 24., 125.);
+    f.touch(TouchPhase::Moved, 24., 100.);
+    f.touch(TouchPhase::Ended, 24., 100.);
+    assert_eq!(f.value(), SliderValue::Single(50.));
+}
+
 /// Disabled: no key, click, tap, drag or screen reader action changes the value.
 #[gpui::test]
 fn a_disabled_slider_rejects_every_input(cx: &mut TestAppContext) {

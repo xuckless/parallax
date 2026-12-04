@@ -561,7 +561,7 @@ impl Default for SliderState {
 fn touch_drag_kind(axis: Axis) -> TouchDragKind {
     match axis {
         Axis::Horizontal => TouchDragKind::Horizontal,
-        Axis::Vertical => TouchDragKind::Pan,
+        Axis::Vertical => TouchDragKind::Vertical,
     }
 }
 

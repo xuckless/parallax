@@ -1,0 +1,21 @@
+[package]
+name = "parallax-presets"
+description = "OS looks for Parallax apps: Matter, liquid27, laptop-liquid27, Doors11 and Donux, each a theme (data) over parallax-widgets."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Apache-2.0 until a look ports code under another licence; then its licence joins here, its LICENSE-* file ships
+# and NOTICE credits it (AGENTS.md, porting rules 5 and 11).
+license = "Apache-2.0"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "theme", "widgets"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only: one version pins a tested set of GPUI and the Parallax crates (docs/plugins.md). Never
+# parallax-gpui*, gpui* or the inner parallax-* crates; scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.4.1" }

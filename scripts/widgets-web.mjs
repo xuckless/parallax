@@ -11,6 +11,7 @@
 //                              "window open", turn semantics on (the placeholder a screen reader activates, web-a11y.md)
 //   ["dump"]                   every semantics element with an id: [{id, role, name, value, toggled, focused: null, bounds}]
 //   ["click", x, y]            a left mouse click    ["tap", x, y]   a touch tap
+//   ["right-click", x, y]      a right mouse click   ["hold", x, y, ms]   a finger held still for ms (Chromium)
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
 //   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, select all, type
@@ -27,18 +28,20 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const logs = [];
 
 // The page and how it touches: Chromium through CDP's touch events (the context Playwright attaches to has no touch),
-// Firefox through a context with touch on.
-let page, touch;
+// Firefox through a context with touch on. `hold` keeps a finger down for `ms`: Chromium only, as Playwright's
+// touchscreen (Firefox's) only taps.
+let page, touch, hold;
 if (browser.startsWith("chromium:")) {
   const instance = await playwright.chromium.connectOverCDP(`http://127.0.0.1:${browser.split(":")[1]}`);
   const context = instance.contexts()[0];
   page = context.pages()[0] ?? (await context.newPage());
   const cdp = await context.newCDPSession(page);
-  touch = async (x, y) => {
+  hold = async (x, y, ms) => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    await sleep(60);
+    await sleep(ms);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
+  touch = (x, y) => hold(x, y, 60);
 } else if (browser === "firefox" || browser === "firefox-touch") {
   // Firefox refuses WebGL on a software GL (a GPU-less CI runner's llvmpipe) unless forced; GPUI needs WebGL2 there.
   // A page with touch on gets no pointer events from Playwright's mouse, so touch is its own mode.
@@ -192,7 +195,16 @@ const commands = {
     await page.mouse.move(x, y);
     await page.mouse.click(x, y, { delay: 50 });
   },
+  // Playwright's Mouse.click with the right button: move, down, the delay, up (server/input.ts).
+  "right-click": async (x, y) => {
+    await page.mouse.move(x, y);
+    await page.mouse.click(x, y, { button: "right", delay: 50 });
+  },
   tap: (x, y) => touch(x, y),
+  hold: (x, y, ms) => {
+    if (!hold) throw new Error("widgets-web: no touch hold in Firefox (Playwright's touchscreen only taps)");
+    return hold(x, y, ms);
+  },
   key: (key) => page.keyboard.press(key),
   type: (text) => page.keyboard.type(text),
   a11y: async (id, action, data) => {

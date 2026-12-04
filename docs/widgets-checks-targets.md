@@ -24,7 +24,8 @@ parallax-native-ui's example and table instead of the widgets demo ([native-ui-c
 Each screen's node rows, then each check row, run on a fresh app; a result is polled for up to 10 s, a pointer step waits for its node to stand still (two equal
 reads, Playwright's "stable" check, [ledger](../third_party/playwright/PORTED.md); `widgets-checks.py --test`) for up
 to `FIND_SECONDS` (10 s; 30 s on Android and iOS, whose reads take seconds), and a tool
-call that hangs fails its row after 120 s. The checks never scroll, so each target shows every screen whole: Weston's
+call that hangs fails its row after 120 s. An idb call whose error says "retry the read" (the simulator's
+accessibility service missed its 10 s timeout, or SpringBoard just restarted) runs once more. The checks never scroll, so each target shows every screen whole: Weston's
 output is 400 × 1200 px, the Windows demo's client area 420 × 1000 on a 1920 × 1080 display (touch-inject
 `place`, `display`), Android's display 1080 × 4200, and CI runs iOS on the tallest iPad simulator. Compared per
 target: presence, role (`ROLES`), name, a text field's value (a slider's value text on the web), a toggle's state, non-empty bounds, and focus where

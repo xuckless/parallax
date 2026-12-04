@@ -29,8 +29,20 @@ use super::{Delay, EffectRow, Effects, FadeEffect, MoveEffect, Reach, RowKind, S
 use crate::curves::Curve;
 use crate::motion::{Motion, Spring, SpringForm};
 
-/// Reanimated's entering and exiting presets: `use parallax_motion::chain::Preset::*;` then
-/// `FadeIn.duration(ms(300)).delay(ms(100)).springify()`. To add one: a variant and its row in `Preset::row`.
+/// Reanimated's entering and exiting presets, through the facade:
+///
+/// ```
+/// use std::time::Duration;
+/// use parallax_motion::{AnimationBuilder as _, BaseAnimationBuilder as _, Preset::*};
+/// // In an app: the same items from `parallax::motion`.
+/// let entering = FadeIn
+///     .duration(Duration::from_millis(300))
+///     .delay(Duration::from_millis(100))
+///     .springify();
+/// # let _ = entering;
+/// ```
+///
+/// To add one: a variant and its row in `Preset::row`.
 #[allow(
     missing_docs,
     reason = "each variant is the Reanimated preset of the same name"
