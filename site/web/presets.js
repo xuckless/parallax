@@ -47,3 +47,4 @@ fetch("looks.json")
     }
   })
   .catch((error) => console.warn("Parallax presets: no looks.json (run scripts/gallery-preview.sh):", error));
+document.documentElement.classList.add("px-ran"); // the inline fail-safe in the page waits for this

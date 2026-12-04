@@ -92,3 +92,4 @@ tabs.forEach((t, i) => {
     choose(next);
   });
 });
+document.documentElement.classList.add("px-ran"); // the inline fail-safe in the page waits for this

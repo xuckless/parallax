@@ -15,7 +15,16 @@
 <link rel="stylesheet" href="docs/docs.css">
 <link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="presets.css">
-<script>document.documentElement.classList.add("px-js");</script>
+<script>
+// The page dims its tubes until script lights them (px-js). If the page's module fails to load or hasn't finished
+// within 2 s, show everything rather than leave the copy dark; the module adds px-ran once it has run.
+{
+const px = document.documentElement;
+px.classList.add("px-js");
+addEventListener("error", (e) => e.target.type === "module" && px.classList.remove("px-js"), true);
+setTimeout(() => px.classList.contains("px-ran") || px.classList.remove("px-js"), 2000);
+}
+</script>
 <script type="module" src="presets.js"></script>
 </head>
 <body class="home-page">

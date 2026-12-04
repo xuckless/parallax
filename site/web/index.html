@@ -33,7 +33,16 @@
 <link rel="stylesheet" href="docs/docs.css">
 <link rel="stylesheet" href="home.css">
 <!-- Strikes need script: without it (or before it runs) nothing is held dark. -->
-<script>document.documentElement.classList.add("px-js");</script>
+<script>
+// The page dims its tubes until script lights them (px-js). If the page's module fails to load or hasn't finished
+// within 2 s, show everything rather than leave the copy dark; the module adds px-ran once it has run.
+{
+const px = document.documentElement;
+px.classList.add("px-js");
+addEventListener("error", (e) => e.target.type === "module" && px.classList.remove("px-js"), true);
+setTimeout(() => px.classList.contains("px-ran") || px.classList.remove("px-js"), 2000);
+}
+</script>
 <script type="module" src="home.js"></script>
 <script type="application/ld+json">
 {
@@ -72,6 +81,7 @@
 </header>
 
 <main id="content" class="home">
+<!-- The design's call: the hero copy stays dark until the mark locks. Delete data-unlit to show it at once. -->
 <section class="hero" id="top" data-unlit>
 <div class="stage" id="hero-stage" aria-hidden="true"><noscript><svg class="still" viewBox="0 0 120 120"><polygon points="72,88 94,88 110,8 88,8" fill="#3D3D3D"/><polygon points="40,100 62,100 78,20 56,20" fill="#8A8A8A"/><polygon points="8,112 30,112 46,32 24,32" fill="#FFFFFF"/></svg></noscript></div>
 <div class="hero-copy">
