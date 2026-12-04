@@ -1,0 +1,9 @@
+[app]
+name = "Parallax"
+id = "io.github.xuckless.parallax.site"
+icon = "../assets/brand/parallax-app-icon.svg"
+
+[web]
+title = "Parallax — One GPUI app. Every platform."
+background = "#000000"
+index = "web/index.html"
