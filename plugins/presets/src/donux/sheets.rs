@@ -4,12 +4,12 @@
 //! Donux's theme sheets: shapes and surface colours per widget part, measured from GNOME 51's widgets
 //! (docs/presets-donux.md). To add a row: a `.part` or `.part_state` line in the widget's sheet.
 
-use parallax::gpui::{BoxShadow, FontWeight, Styled, point, px, rgba};
+use parallax::gpui::{BoxShadow, FontWeight, Styled, point, px, rgba, transparent_black};
 use parallax::widgets::{
     BannerPart, ButtonPart, ButtonVariant, CardPart, ColorTokens, DialogPart, ExpanderPart,
     LevelBarPart, ListPart, ListStyle, MenuPart, Placement, PopoverPart, Presentation,
-    ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart, State, TabsPart,
-    ThemeStyles, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
+    ProgressPart, ScrollbarPart, SegmentedPart, SelectPart, SliderPart, SpinButtonPart, State,
+    TabsPart, ThemeStyles, ToastPart, TogglePart, TooltipPart, text_field::TextFieldPart,
 };
 
 use super::{ALERT_RADIUS, BUTTON_RADIUS, POPOVER_RADIUS, Palette, WINDOW_RADIUS};
@@ -249,6 +249,17 @@ pub(super) fn styles(p: &Palette, colors: &ColorTokens) -> ThemeStyles {
                 .p(px(6.))
         })
         .part(BannerPart::Title, |s| s.font_weight(FontWeight::BOLD));
+    // GtkSpinButton: one field with the button fill and radius 9, its steppers flat and square inside it (measured).
+    s.spin_button = s
+        .spin_button
+        .part(SpinButtonPart::Root, |s| {
+            s.rounded(px(BUTTON_RADIUS))
+                .bg(colors.secondary)
+                .overflow_hidden()
+        })
+        .part(SpinButtonPart::Stepper, |s| {
+            s.rounded(px(0.)).bg(transparent_black())
+        });
     s.level_bar = s
         .level_bar
         .part(LevelBarPart::Empty, |s| s.bg(colors.border));
