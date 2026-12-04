@@ -15,7 +15,6 @@ pub const SITE_DEMOS: &[(&str, Demo)] = &[
     ("generic_slider", generic_slider),
     ("generic_glass", generic_glass),
     ("site_once", crate::once::island),
-    ("site_platform", crate::showcase::site_platform),
     ("site_switch", crate::showcase::site_switch),
     ("site_segmented", crate::showcase::site_segmented),
     ("site_carousel", crate::showcase::site_carousel),
@@ -98,7 +97,10 @@ fn generic_glass(window: &mut Window, cx: &mut App) -> AnyElement {
         clean.saturation,
     ) = (0., 10., 14., 0.2, 1.35);
     (clean.shine, clean.shadow, clean.dispersion) = (0.8, 0.18, 0.);
-    let (cw_, ch_) = (680. / (1.618_034f32 * 1.618_034), 92.);
+    let (cw_, ch_) = (
+        680. / (std::f32::consts::GOLDEN_RATIO * std::f32::consts::GOLDEN_RATIO),
+        92.,
+    );
     let lens_at = window.use_keyed_state("generic-glass-lens", cx, |_, _| Pane::Resting {
         at: point(px(W * 0.55 - r), px(H * 0.52 - r)),
     });

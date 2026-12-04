@@ -60,52 +60,6 @@ fn heading(text: &'static str, size: f32) -> parallax::gpui::Div {
         .child(text.to_uppercase())
 }
 
-/// "Every platform": the same small settings card on every platform: a switch, a slider and two buttons.
-pub fn site_platform(window: &mut Window, cx: &mut App) -> AnyElement {
-    window
-        .use_keyed_state("site-platform", cx, |window, cx| Platform::new(window, cx))
-        .into_any_element()
-}
-
-struct Platform {
-    sync: Entity<ElasticSwitchState>,
-    size: Entity<ElasticSliderState>,
-    cancel: Entity<ElasticButtonState>,
-    save: Entity<ElasticButtonState>,
-}
-
-impl Platform {
-    fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self {
-            sync: cx.new(|cx| ElasticSwitchState::new(true, cx)),
-            size: cx.new(|cx| ElasticSliderState::new(60., cx)),
-            cancel: cx.new(|cx| ElasticButtonState::new(Icon::Close, cx)),
-            save: cx.new(|cx| ElasticButtonState::new(Icon::Check, cx)),
-        }
-    }
-}
-
-impl Render for Platform {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let w = column(window);
-        div()
-            .w(px(w))
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(ElasticSwitch::new(&self.sync).label("Sync").width(w))
-            .child(ElasticSlider::new(&self.size).label("Text size").width(w))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(ElasticButton::new(&self.cancel, "Cancel").variant(Variant::Ghost))
-                    .child(ElasticButton::new(&self.save, "Save").variant(Variant::Primary)),
-            )
-    }
-}
-
 /// Motion, Switch: two switches; tap or drag the knob.
 pub fn site_switch(window: &mut Window, cx: &mut App) -> AnyElement {
     let wifi = window.use_keyed_state("site-switch-wifi", cx, |_, cx| {
@@ -322,7 +276,7 @@ impl Profile {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| TextField::new("site-name", cx).placeholder("Your name"));
         field.update(cx, |f, cx| f.set_text("Ada Lovelace", window, cx));
-        let languages = ["English", "Français", "Deutsch", "Español", "日本語"];
+        let languages = ["English", "Français", "Deutsch", "Español", "Italiano"];
         let select = cx.new(|cx| {
             SelectState::new(
                 languages.iter().map(|l| SelectItem::new(*l)).collect(),
@@ -437,6 +391,15 @@ enum Held {
     Lens { grab: (f32, f32) },
     Clean { grab: (f32, f32) },
 }
+
+/// The homepage lens, stronger than the harness's (curve 2, gap 2r) so the page visibly bends at the rim and
+/// grows in the middle at the island's size: a rounder surface (curve 1.4: radius of curvature 1.4 × the bezel, the
+/// bezel the whole radius), the page 2.4 radii back, a little more glass and colour fringe. The clean pane keeps the owner's
+/// values.
+const LENS_CURVE: f32 = 1.4;
+const LENS_GAP: f32 = 2.4;
+const LENS_DEPTH: f32 = 10.;
+const LENS_DISPERSION: f32 = 0.008;
 
 struct Glass {
     started: web_time::Instant,
@@ -578,7 +541,14 @@ impl Render for Glass {
             lens.dispersion,
             lens.bezel,
             lens.gap,
-        ) = (6., 0.3, 2., 0.003, r, 2. * r);
+        ) = (
+            LENS_DEPTH,
+            0.3,
+            LENS_CURVE,
+            LENS_DISPERSION,
+            r,
+            LENS_GAP * r,
+        );
         let mut clean = pane();
         (
             clean.bezel,

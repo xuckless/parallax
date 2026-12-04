@@ -231,6 +231,5 @@
 }
 
 /* Parallax islands (live GPUI demos) placed in the design's device frames. */
-.px-island { margin-top: clamp(48px, 6cqw, 96px); }
 .px-install { margin-top: 36px; }
 .px-dev-main parallax-island > span { display: grid; place-items: center; height: 100%; }

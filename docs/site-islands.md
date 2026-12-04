@@ -16,7 +16,7 @@ which the page shows verbatim and a test runs) and `GALLERY` ([gallery.rs](../gu
 
 | Section | Island |
 |---|---|
-| Every platform | `site_platform`: a switch, a slider and two buttons, the same on every platform |
+| Every platform | none: the platforms list alone |
 | Write it once | `site_once`: the app the page shows ([once.rs](../guide/demos/src/once.rs), between its markers) |
 | Motion | one island, a row each: `generic_slider`, `site_switch`, `site_segmented`, `site_carousel`, `site_notify` (banner and toast), `site_publish` |
 | What's in the box | one island, tabs `site_widgets` (a profile screen) and `site_glass` (the owner's lens and clean pane, sized to the frame) |

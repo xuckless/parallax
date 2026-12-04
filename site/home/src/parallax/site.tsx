@@ -256,13 +256,6 @@ export function Site({ tube }: { tube: string }) {
                 </li>
               ))}
             </ul>
-            <div class="px-devs px-island" data-tube="">
-              <div class="px-dev d1">
-                <i /><i />
-                <div class="px-dev-main"><parallax-island id="plat-island" demo="site_platform" data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Live card</span></parallax-island></div>
-              </div>
-              <p class="px-label">This card is real Parallax: the same switch, slider and buttons on every platform.</p>
-            </div>
           </section>
 
           <Viewpoints />
