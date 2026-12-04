@@ -40,20 +40,20 @@ index 275a890..e0f7962 100644
  
          let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
 diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 046f542..e6f3488 100644
+index c745276..22b7dc9 100644
 --- a/gpui-pre-windows/src/directx_renderer.rs
 +++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -27,6 +27,9 @@ use crate::*;
- mod backdrop_plan;
+@@ -28,6 +28,9 @@ mod backdrop_plan;
  mod custom_material;
  mod directx_backdrop;
+ mod gpu_timer;
 +mod hdr_display;
 +mod hdr_output;
 +mod hdr_plan;
  pub(crate) mod native_view_host;
  mod native_view_surface;
  pub(crate) mod native_view_tree;
-@@ -57,6 +60,12 @@ pub(crate) struct DirectXRenderer {
+@@ -58,6 +61,12 @@ pub(crate) struct DirectXRenderer {
      width: u32,
      height: u32,
  
@@ -66,7 +66,7 @@ index 046f542..e6f3488 100644
      /// Whether we want to skip drwaing due to device lost events.
      ///
      /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
-@@ -79,8 +88,12 @@ pub(crate) struct DirectXRendererDevices {
+@@ -80,8 +89,12 @@ pub(crate) struct DirectXRendererDevices {
  struct DirectXResources {
      // Direct3D rendering objects
      swap_chain: IDXGISwapChain1,
@@ -79,16 +79,16 @@ index 046f542..e6f3488 100644
      depth_stencil_texture: ID3D11Texture2D,
      depth_stencil_view: Option<ID3D11DepthStencilView>,
  
-@@ -103,6 +116,8 @@ struct DirectXRenderPipelines {
-     backdrops: directx_backdrop::BackdropPipelines,
-     /// Custom materials (the app's material shaders, patch 0154), compiled on the device these pipelines belong to.
+@@ -106,6 +119,8 @@ struct DirectXRenderPipelines {
      custom_materials: custom_material::CustomMaterialRenderer,
+     /// Times each frame on the GPU for the window's frame-time governor (patch 0156).
+     gpu_timer: Option<gpu_timer::GpuTimer>,
 +    /// Decodes an scRGB window's frame onto its swap chain (patch 0163).
 +    hdr_decode: hdr_output::DecodePass,
  }
  
  struct DirectXGlobalElements {
-@@ -171,6 +186,7 @@ impl DirectXRenderer {
+@@ -174,6 +189,7 @@ impl DirectXRenderer {
          hwnd: HWND,
          directx_devices: &DirectXDevices,
          disable_direct_composition: bool,
@@ -96,7 +96,7 @@ index 046f542..e6f3488 100644
      ) -> Result<Self> {
          if disable_direct_composition {
              log::info!("Direct Composition is disabled.");
-@@ -181,12 +197,14 @@ impl DirectXRenderer {
+@@ -184,17 +200,19 @@ impl DirectXRenderer {
          let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
  
          let native_views = NativeViews::default();
@@ -111,7 +111,13 @@ index 046f542..e6f3488 100644
          )
          .context("Creating DirectX resources")?;
          let globals = DirectXGlobalElements::new(&devices.device)
-@@ -205,7 +223,7 @@ impl DirectXRenderer {
+             .context("Creating DirectX global elements")?;
+-        let pipelines = DirectXRenderPipelines::new(&devices.device)
++        let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(output))
+             .context("Creating DirectX render pipelines")?;
+ 
+         let direct_composition = if disable_direct_composition {
+@@ -208,7 +226,7 @@ impl DirectXRenderer {
              Some(composition)
          };
  
@@ -120,7 +126,7 @@ index 046f542..e6f3488 100644
              hwnd,
              atlas,
              devices: Some(devices),
-@@ -217,8 +235,31 @@ impl DirectXRenderer {
+@@ -220,8 +238,31 @@ impl DirectXRenderer {
              font_info: Self::get_font_info(),
              width: 1,
              height: 1,
@@ -153,7 +159,7 @@ index 046f542..e6f3488 100644
      }
  
      pub(crate) fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
-@@ -343,6 +384,7 @@ impl DirectXRenderer {
+@@ -346,11 +387,12 @@ impl DirectXRenderer {
              self.height,
              self.hwnd,
              disable_direct_composition,
@@ -161,7 +167,13 @@ index 046f542..e6f3488 100644
          )
          .context("Creating DirectX resources")?;
          let globals = DirectXGlobalElements::new(&devices.device)
-@@ -418,7 +460,7 @@ impl DirectXRenderer {
+             .context("Creating DirectXGlobalElements")?;
+-        let pipelines = DirectXRenderPipelines::new(&devices.device)
++        let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(self.output))
+             .context("Creating DirectXRenderPipelines")?;
+ 
+         let direct_composition = if disable_direct_composition {
+@@ -421,7 +463,7 @@ impl DirectXRenderer {
          if let Some(devices) = &self.devices {
              self.pipelines
                  .custom_materials
@@ -170,11 +182,20 @@ index 046f542..e6f3488 100644
          }
  
          let annotation = self
-@@ -512,7 +554,14 @@ impl DirectXRenderer {
-             behind.add(scene, &batch, &mut self.pipelines.backdrops.paths);
+@@ -449,6 +491,8 @@ impl DirectXRenderer {
+                 scene,
+                 [self.width, self.height],
+                 opaque,
++                // A capture is a copy of the target, so the pyramid takes its format (patch 0163).
++                hdr_output::format(self.output),
+             )?;
          }
-         self.discard_depth_buffer();
--        Ok(())
+         let mut quad_cursor: u32 = 0;
+@@ -520,7 +564,15 @@ impl DirectXRenderer {
+                 )
+             })?;
+         }
+-        if let (Some(devices), Some(timer)) = (&self.devices, &self.pipelines.gpu_timer) {
 +        let devices = self.devices.as_ref().context("devices missing")?;
 +        let resources = self.resources.as_ref().context("resources missing")?;
 +        self.pipelines.hdr_decode.draw(
@@ -182,11 +203,12 @@ index 046f542..e6f3488 100644
 +            &resources.presented,
 +            &resources.viewport,
 +            self.output.sdr_white_scale(self.display.get()),
-+        )
-     }
- 
-     /// Render `scene` to an offscreen CPU image **without presenting** so
-@@ -547,6 +596,11 @@ impl DirectXRenderer {
++        )?;
++        if let Some(timer) = &self.pipelines.gpu_timer {
+             timer.end(&devices.device_context);
+         }
+         self.discard_depth_buffer();
+@@ -559,6 +611,11 @@ impl DirectXRenderer {
          // A CPU-readable copy of the render target.
          let mut desc = D3D11_TEXTURE2D_DESC::default();
          unsafe { render_target.GetDesc(&mut desc) };
@@ -198,7 +220,7 @@ index 046f542..e6f3488 100644
          let width = desc.Width;
          let height = desc.Height;
          let staging_desc = D3D11_TEXTURE2D_DESC {
-@@ -638,6 +692,8 @@ impl DirectXRenderer {
+@@ -650,6 +707,8 @@ impl DirectXRenderer {
          let resources = self.resources.as_mut().context("resources missing")?;
          resources.render_target.take();
          resources.render_target_view.take();
@@ -207,7 +229,7 @@ index 046f542..e6f3488 100644
  
          // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
          // The app might have moved to a monitor that's attached to a different graphics device.
-@@ -650,7 +706,7 @@ impl DirectXRenderer {
+@@ -662,7 +721,7 @@ impl DirectXRenderer {
                      BUFFER_COUNT as u32,
                      width,
                      height,
@@ -216,7 +238,7 @@ index 046f542..e6f3488 100644
                      DXGI_SWAP_CHAIN_FLAG(0),
                  )
                  .context("Failed to resize swap chain")?;
-@@ -665,6 +721,7 @@ impl DirectXRenderer {
+@@ -677,6 +736,7 @@ impl DirectXRenderer {
              );
          }
  
@@ -224,7 +246,7 @@ index 046f542..e6f3488 100644
          Ok(())
      }
  
-@@ -970,31 +1027,38 @@ impl DirectXResources {
+@@ -982,31 +1042,38 @@ impl DirectXResources {
          height: u32,
          hwnd: HWND,
          disable_direct_composition: bool,
@@ -265,7 +287,7 @@ index 046f542..e6f3488 100644
              depth_stencil_texture,
              depth_stencil_view,
              viewport,
-@@ -1011,17 +1075,28 @@ impl DirectXResources {
+@@ -1023,21 +1090,33 @@ impl DirectXResources {
          let (
              render_target,
              render_target_view,
@@ -295,15 +317,30 @@ index 046f542..e6f3488 100644
  }
  
  impl DirectXRenderPipelines {
-@@ -1095,6 +1170,7 @@ impl DirectXRenderPipelines {
-             native_view_holes,
+-    pub fn new(device: &ID3D11Device) -> Result<Self> {
++    /// The pipelines for a target of `format` (the window's output, patch 0163).
++    pub fn new(device: &ID3D11Device, format: DXGI_FORMAT) -> Result<Self> {
+         let shadow_pipeline = PipelineState::new(
+             device,
+             "shadow_pipeline",
+@@ -1091,7 +1170,7 @@ impl DirectXRenderPipelines {
+         )?;
+         let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
+         let native_view_holes = native_view_tree::hole_pipeline(device)?;
+-        let backdrops = directx_backdrop::BackdropPipelines::new(device)?;
++        let backdrops = directx_backdrop::BackdropPipelines::new(device, format)?;
+ 
+         Ok(Self {
+             shadow_pipeline,
+@@ -1108,6 +1187,7 @@ impl DirectXRenderPipelines {
              backdrops,
              custom_materials: Default::default(),
+             gpu_timer: gpu_timer::GpuTimer::new(device).log_err(),
 +            hdr_decode: hdr_output::DecodePass::new(device)?,
          })
      }
  }
-@@ -1425,11 +1501,12 @@ fn create_swap_chain_for_composition(
+@@ -1438,11 +1518,12 @@ fn create_swap_chain_for_composition(
      device: &ID3D11Device,
      width: u32,
      height: u32,
@@ -317,7 +354,7 @@ index 046f542..e6f3488 100644
          Stereo: false.into(),
          SampleDesc: DXGI_SAMPLE_DESC {
              Count: 1,
-@@ -1452,13 +1529,14 @@ fn create_swap_chain(
+@@ -1465,13 +1546,14 @@ fn create_swap_chain(
      hwnd: HWND,
      width: u32,
      height: u32,
@@ -333,7 +370,7 @@ index 046f542..e6f3488 100644
          Stereo: false.into(),
          SampleDesc: DXGI_SAMPLE_DESC {
              Count: 1,
-@@ -1481,23 +1559,26 @@ fn create_swap_chain(
+@@ -1494,23 +1576,26 @@ fn create_swap_chain(
  fn create_resources(
      devices: &DirectXRendererDevices,
      swap_chain: &IDXGISwapChain1,
@@ -362,7 +399,7 @@ index 046f542..e6f3488 100644
          depth_stencil_texture,
          depth_stencil_view,
          viewport,
-@@ -1825,6 +1906,7 @@ pub(crate) mod shader_resources {
+@@ -1838,6 +1923,7 @@ pub(crate) mod shader_resources {
          NativeView,
          BackdropMaterial,
          BackdropPyramid,
@@ -370,7 +407,7 @@ index 046f542..e6f3488 100644
      }
  
      #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-@@ -1910,6 +1992,10 @@ pub(crate) mod shader_resources {
+@@ -1923,6 +2009,10 @@ pub(crate) mod shader_resources {
                      ShaderTarget::Vertex => BACKDROP_PYRAMID_VERTEX_BYTES,
                      ShaderTarget::Fragment => BACKDROP_PYRAMID_FRAGMENT_BYTES,
                  },
@@ -381,7 +418,7 @@ index 046f542..e6f3488 100644
              };
              Self { inner: bytes }
          }
-@@ -1993,6 +2079,7 @@ pub(crate) mod shader_resources {
+@@ -2006,6 +2096,7 @@ pub(crate) mod shader_resources {
                  ShaderModule::NativeView => "native_view",
                  ShaderModule::BackdropMaterial => "backdrop_material",
                  ShaderModule::BackdropPyramid => "backdrop_pyramid",
@@ -390,30 +427,53 @@ index 046f542..e6f3488 100644
          }
      }
 diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index 8ff2f31..cb0112b 100644
+index 50c0f23..6e78103 100644
 --- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -103,6 +103,7 @@ impl Pyramid {
-         index: usize,
-         device: &ID3D11Device,
-         extent: [u32; 2],
-+        format: DXGI_FORMAT,
-     ) -> Result<&'a mut Self> {
-         let fits = pyramids
-             .get(index)
-@@ -115,7 +116,7 @@ impl Pyramid {
-                 ],
-                 None => extent,
-             };
--            let pyramid = Self::new(device, size)?;
-+            let pyramid = Self::new(device, size, format)?;
-             match pyramids.get_mut(index) {
-                 Some(slot) => *slot = pyramid,
-                 None => pyramids.push(pyramid),
-@@ -124,13 +125,13 @@ impl Pyramid {
-         pyramids.get_mut(index).context("pyramid missing")
-     }
+@@ -71,7 +71,7 @@ struct BackdropParams {
+ }
  
+ impl BackdropPipelines {
+-    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
++    pub(super) fn new(device: &ID3D11Device, format: DXGI_FORMAT) -> Result<Self> {
+         let pyramid_vertex = {
+             let raw_shader =
+                 RawShaderBytes::new(ShaderModule::BackdropPyramid, ShaderTarget::Vertex)?;
+@@ -95,8 +95,11 @@ impl BackdropPipelines {
+             pyramid_blend: create_opaque_blend_state(device)?,
+             params: create_constant_buffer::<BackdropParams>(device)?,
+             plan: BackdropPlan::default(),
+-            // B8G8R8A8: four bytes a texel.
+-            pyramids: PyramidCache::new(PYRAMID_CACHE_BUDGET, 4),
++            // B8G8R8A8: four bytes a texel; an scRGB window's R16G16B16A16_FLOAT eight (patch 0163).
++            pyramids: PyramidCache::new(
++                PYRAMID_CACHE_BUDGET,
++                if format == DXGI_FORMAT_R16G16B16A16_FLOAT { 8 } else { 4 },
++            ),
+             regions: Vec::new(),
+             next: 0,
+         })
+@@ -123,6 +126,7 @@ impl BackdropPipelines {
+         scene: &Scene,
+         target: [u32; 2],
+         opaque: bool,
++        format: DXGI_FORMAT,
+     ) -> Result<()> {
+         self.next = 0;
+         self.regions.clear();
+@@ -141,7 +145,7 @@ impl BackdropPipelines {
+                 Acquired::Reuse(entry) => (entry, Action::Reuse),
+                 Acquired::Capture(entry) => (entry, Action::Capture),
+                 Acquired::Allocate(extent) => {
+-                    let pyramid = Pyramid::new(device, [extent.0, extent.1])?;
++                    let pyramid = Pyramid::new(device, [extent.0, extent.1], format)?;
+                     (
+                         self.pyramids.insert(pyramid, extent, region),
+                         Action::Capture,
+@@ -155,13 +159,13 @@ impl BackdropPipelines {
+ }
+ 
+ impl Pyramid {
 -    fn new(device: &ID3D11Device, size: [u32; 2]) -> Result<Self> {
 +    fn new(device: &ID3D11Device, size: [u32; 2], format: DXGI_FORMAT) -> Result<Self> {
          let desc = D3D11_TEXTURE2D_DESC {
@@ -426,7 +486,7 @@ index 8ff2f31..cb0112b 100644
              SampleDesc: DXGI_SAMPLE_DESC {
                  Count: 1,
                  Quality: 0,
-@@ -147,7 +148,7 @@ impl Pyramid {
+@@ -178,7 +182,7 @@ impl Pyramid {
          let mut levels: [Option<ID3D11ShaderResourceView>; MIPS] = Default::default();
          for mip in 0..MIPS {
              let target_desc = D3D11_RENDER_TARGET_VIEW_DESC {
@@ -435,7 +495,7 @@ index 8ff2f31..cb0112b 100644
                  ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2D,
                  Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 {
                      Texture2D: D3D11_TEX2D_RTV {
-@@ -163,7 +164,7 @@ impl Pyramid {
+@@ -194,7 +198,7 @@ impl Pyramid {
                  )?;
                  device.CreateShaderResourceView(
                      &texture,
@@ -444,7 +504,7 @@ index 8ff2f31..cb0112b 100644
                      Some(&mut levels[mip]),
                  )?;
              }
-@@ -172,7 +173,7 @@ impl Pyramid {
+@@ -203,7 +207,7 @@ impl Pyramid {
          unsafe {
              device.CreateShaderResourceView(
                  &texture,
@@ -453,7 +513,7 @@ index 8ff2f31..cb0112b 100644
                  Some(&mut all_levels),
              )?
          };
-@@ -187,9 +188,9 @@ impl Pyramid {
+@@ -217,9 +221,9 @@ impl Pyramid {
      }
  }
  
@@ -465,27 +525,54 @@ index 8ff2f31..cb0112b 100644
          ViewDimension: D3D_SRV_DIMENSION_TEXTURE2D,
          Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
              Texture2D: D3D11_TEX2D_SRV {
-@@ -412,7 +413,7 @@ impl DirectXRenderer {
+@@ -337,7 +341,7 @@ impl DirectXRenderer {
+                         scene,
+                         *shader,
+                         range.start + run.elements.start..range.start + run.elements.end,
+-                        RENDER_TARGET_FORMAT,
++                        hdr_output::format(self.output),
+                         [resources.viewport.Width, resources.viewport.Height],
+                         pyramid.all_levels.as_ref().map(|view| (view, params)),
+                     )?
+@@ -363,7 +367,7 @@ impl DirectXRenderer {
              scene,
-             *shader,
-             range.clone(),
+             shader,
+             range,
 -            RENDER_TARGET_FORMAT,
 +            hdr_output::format(self.output),
              [resources.viewport.Width, resources.viewport.Height],
-             pyramid,
+             None,
          )
-@@ -437,6 +438,8 @@ impl DirectXRenderer {
-             behind.batch,
-             &devices.device,
-             extent,
-+            // A capture is a copy of the target, so the pyramid takes its format (patch 0163).
-+            hdr_output::format(self.output),
-         )?;
-         let params = pipelines
-             .params
+diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
+index c5e54e7..0441ebe 100644
+--- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
+@@ -22,9 +22,11 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<DirectXR
+     let devices = DirectXRendererDevices::new(&directx_devices, false)?;
+     let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
+     // A composition swap chain needs no window, and this one is never presented.
+-    let resources = DirectXResources::new(&devices, target[0], target[1], HWND::default(), false)?;
++    let output = hdr_plan::Output::Standard;
++    let resources =
++        DirectXResources::new(&devices, target[0], target[1], HWND::default(), false, output)?;
+     let globals = DirectXGlobalElements::new(&devices.device)?;
+-    let pipelines = DirectXRenderPipelines::new(&devices.device)?;
++    let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(output))?;
+     Ok(DirectXRenderer {
+         hwnd: HWND::default(),
+         atlas,
+@@ -37,6 +39,8 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<DirectXR
+         font_info: DirectXRenderer::get_font_info(),
+         width: target[0],
+         height: target[1],
++        output,
++        display: std::cell::Cell::new(None),
+         skip_draws: false,
+     })
+ }
 diff --git a/gpui-pre-windows/src/directx_renderer/hdr_display.rs b/gpui-pre-windows/src/directx_renderer/hdr_display.rs
 new file mode 100644
-index 0000000..54bcd8e
+index 0000000..c8f7d68
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/hdr_display.rs
 @@ -0,0 +1,201 @@
@@ -692,7 +779,7 @@ index 0000000..54bcd8e
 +}
 diff --git a/gpui-pre-windows/src/directx_renderer/hdr_output.rs b/gpui-pre-windows/src/directx_renderer/hdr_output.rs
 new file mode 100644
-index 0000000..680dd87
+index 0000000..5e08ca7
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/hdr_output.rs
 @@ -0,0 +1,199 @@
@@ -897,7 +984,7 @@ index 0000000..680dd87
 +}
 diff --git a/gpui-pre-windows/src/directx_renderer/hdr_plan.rs b/gpui-pre-windows/src/directx_renderer/hdr_plan.rs
 new file mode 100644
-index 0000000..5f54b48
+index 0000000..85f0257
 --- /dev/null
 +++ b/gpui-pre-windows/src/directx_renderer/hdr_plan.rs
 @@ -0,0 +1,144 @@
@@ -1046,7 +1133,7 @@ index 0000000..5f54b48
 +    }
 +}
 diff --git a/gpui-pre-windows/src/directx_renderer/native_view_surface.rs b/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
-index 42febcb..1c5beaf 100644
+index 42febcb..eb12abe 100644
 --- a/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
 +++ b/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
 @@ -13,7 +13,7 @@ use windows::Win32::{
@@ -1105,10 +1192,10 @@ index 017f5ed..997bc45 100644
          let (_, render_target_view) = create_render_target_and_its_view(&swap_chain, &devices.device)?;
          // SAFETY: the view is of this swap chain's current back buffer, on GPUI's device and context.
 diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
-index e9b285a..8202972 100644
+index 5bcd502..cfa8c41 100644
 --- a/gpui-pre-windows/src/shaders.hlsl
 +++ b/gpui-pre-windows/src/shaders.hlsl
-@@ -1409,3 +1409,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {
+@@ -1464,3 +1464,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {
  }
  
  #include "material.hlsl"
@@ -1148,7 +1235,7 @@ index e9b285a..8202972 100644
 +    return float4(extended_srgb_to_linear(straight) * hdr_sdr_white_scale * alpha, color.a);
 +}
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index de7b0f0..985e9da 100644
+index 98aafd3..f35b937 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
 @@ -131,6 +131,7 @@ impl WindowsWindowState {
