@@ -12,6 +12,7 @@
 //! (Apache-2.0, Zed Industries) in examples/hello, and moved here in Wave 19.
 
 mod blink_cursor;
+pub mod elastic;
 mod element;
 mod keys;
 mod label;

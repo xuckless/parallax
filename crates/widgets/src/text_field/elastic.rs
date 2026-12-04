@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, Context, Entity, Font, Hsla, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Pixels, Point, RenderOnce, SharedString, Styled as _, TextAlign, TextRun,
+    ParentElement as _, Pixels, Point, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun,
     Window, canvas, div, point, px, size, transparent_black,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
@@ -678,6 +678,8 @@ pub struct ElasticFieldState {
     pub model: FieldModel,
     /// Where time comes from.
     pub clock: Clock,
+    /// Every input since recording began, when recording.
+    pub journal: Option<Vec<Timed<FieldInput>>>,
     /// Disabled: no input, muted colours.
     pub disabled: bool,
     /// The helper line.
@@ -692,23 +694,19 @@ pub struct ElasticFieldState {
 
 impl ElasticFieldState {
     /// A field over `field`, on the live clock. Give the editor its placeholder (and accessible name) when you make it.
-    pub fn new(field: Entity<TextField>, cx: &mut Context<Self>) -> Self {
+    pub fn new(field: Entity<TextField>, _cx: &mut Context<Self>) -> Self {
         let clock = Clock::Live(web_time::Instant::now());
         Self {
             field,
             model: FieldModel::new(FieldTarget::default(), clock.now()),
             clock,
+            journal: None,
             disabled: false,
             helper: None,
             error: None,
             last_error: SharedString::default(),
             editing: Editing::Editable,
         }
-        .observing(cx)
-    }
-
-    fn observing(self, _cx: &mut Context<Self>) -> Self {
-        self
     }
 
     /// Sets the helper line.
@@ -729,11 +727,14 @@ impl ElasticFieldState {
     /// Moves the model to show `target` at the clock's now.
     pub fn show(&mut self, target: FieldTarget) {
         if self.model.target != target {
-            let t = self.clock.now();
-            self.model.apply(Timed {
-                t,
+            let timed = Timed {
+                t: self.clock.now(),
                 input: FieldInput::Show(target),
-            });
+            };
+            if let Some(journal) = &mut self.journal {
+                journal.push(timed);
+            }
+            self.model.apply(timed);
         }
     }
 }
@@ -922,19 +923,15 @@ impl RenderOnce for ElasticField {
         let press_field = field.clone();
         let lead = config.lead;
         let trail = config.trail;
-        let pad_hit = metrics.base.target;
         div()
             .id(("elastic-field", state.entity_id()))
             .relative()
             .w(px(width))
             .h(px(total))
-            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 if press_state.read(cx).disabled {
                     return;
                 }
-                let origin_x = window.bounds().origin.x;
-                let _ = origin_x;
-                let _ = (event, pad_hit, lead, trail);
                 press_field.update(cx, |f, cx| f.focus(window, cx));
             })
             .child(

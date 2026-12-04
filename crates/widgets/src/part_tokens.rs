@@ -40,6 +40,8 @@ pub struct PartTokens {
     pub elastic_slider: crate::slider::elastic::ElasticSliderTokens,
     /// The elastic switch's sizes and feel (every number a field, derived by default).
     pub elastic_switch: crate::switch::elastic::ElasticSwitchTokens,
+    /// The elastic text field's sizes and feel (shared by the search bar and the combobox).
+    pub elastic_field: crate::text_field::elastic::ElasticFieldTokens,
 }
 
 /// How a press shows on a part (G1).

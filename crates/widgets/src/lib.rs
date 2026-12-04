@@ -14,6 +14,7 @@ pub mod color8 {
 }
 pub mod focus_trap;
 pub mod geometry;
+pub mod icons;
 mod global_state;
 pub mod layout_direction;
 mod measure;
