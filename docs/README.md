@@ -22,6 +22,7 @@ For app developers, start here:
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [presets.md](presets.md) | `parallax-presets`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |
+| [presets-matter.md](presets-matter.md) | The Matter look: colour scheme from a seed (HCT), the role map, type ramp, sizes, parts and motion, and where each value comes from. |
 | [native-ui.md](native-ui.md) | `parallax-native-ui`, the native OS UI plugin: one call per item (alert, sheets, menus, menu bar, date, share, files, photos, colour), its errors, routes, the one-presentation slot and the widget fallbacks |
 | [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |
 | [native-ui-checks.md](native-ui-checks.md) | The native UI checks: the example's table, its OS step verbs (ported from Appium), the Linux portal mock, `widgets-checks.sh --app native-ui` |
@@ -221,6 +222,7 @@ How the code works:
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
+| [widgets-parts.md](widgets-parts.md) | Shared parts a look can add (ink, press morph, thumb, track, floating label, ring, arrow, pill, `Stroke`, `SideBorders`): tokens in `Theme::parts`, part names, which are wired |
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar`: values, bounds and matchers, the WAI-ARIA grid keys, screen-reader grid with full-date names, parts and page motion, the day slot, parity |
 | [widgets-date-picker.md](widgets-date-picker.md) | `DatePicker`: committed value vs the calendar's draft, date and time (granularity), popover or bottom sheet by a table, clear, presets, typed entry, bounds, screen readers, parts and motion, parity |
 | [widgets-time-field.md](widgets-time-field.md) | `TimeField` and `DateField`: segmented entry, the key table (React Aria's page/home/end), spin button segments, touch keyboard, parts, parity |

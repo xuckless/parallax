@@ -184,6 +184,8 @@ pub enum SelectPart {
     Loading,
     /// The description or error line under a select.
     HelpText,
+    /// G27: the pill behind the selected option.
+    SelectionPill,
 }
 
 /// Every transition a select's or combobox's list runs. Defaults are the theme's (`motion.open`, `motion.close`,

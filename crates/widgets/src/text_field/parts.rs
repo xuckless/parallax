@@ -29,6 +29,10 @@ pub enum TextFieldPart {
     HelperText,
     /// The error message, shown in the helper text's place while invalid.
     ErrorText,
+    /// G8: the label that floats up when the field is focused or filled.
+    FloatingLabel,
+    /// G8: the break in the outline behind a floated label.
+    Notch,
 }
 
 /// The transitions a field runs; defaults come from the theme's `motion` tokens.

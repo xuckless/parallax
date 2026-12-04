@@ -44,6 +44,8 @@ pub enum ProgressPart {
     Buffer,
     /// The value, or the moving lines while endless.
     Indicator,
+    /// G7: a stop indicator at the track's end.
+    Stop,
 }
 
 /// The transitions a progress bar runs; defaults from `theme.feedback`. Change them with [`ProgressBar::motion`].

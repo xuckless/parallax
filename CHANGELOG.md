@@ -24,9 +24,16 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   DXGI's peak over SDR white. `WgpuSurfaceConfig` gains `dynamic_range`; test support:
   `WgpuHeadlessRenderer::new_with_range` and `render_scene_to_rgba_f32`. wgpu's fills now scale by
   `brightness^(1/2.2)` like Metal's and Direct3D's (patch 0160 scaled the encoded colour by `brightness`).
+- `Look::Matter` (docs/presets-matter.md): Android's newest look, Material 3 Expressive, as theme data: an HCT colour scheme from a seed
+  (the OS accent through `Look::theme_dynamic`, else the baseline seed), Compose's type ramp, sizes, shapes, parts and motion scheme.
 - `parallax-presets` (plugin crate, docs/presets.md): `Look { Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux }` and
   `Look::theme(appearance, behaviour)`. Every look returns the neutral theme until its port lands; the widgets demo's
   `--look` takes its names.
+- parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
+  and part names for ink, press morph, switch thumb, check draw-in, track gap and stops, floating label, menu origin,
+  focus ring offset, popover arrow, nested thumb, selection pill and scrollbar arrows; `Button` draws Flutter's
+  `InkRipple` and a state layer when `parts.ink` is set; wrappers `Stroke` (gradient border) and `SideBorders`
+  (per-side width and colour). The other parts are names only so far.
 - Backdrop materials (fork patch 0150, docs/material.md): `div().backdrop(BackdropMaterial::glass())` draws glass or
   frost from what is behind an element, under its background. `BackdropMaterial` has `glass()`, `clear()` and
   `frosted(radius)` plus `const fn` setters, with rows from the owner's glass shader (private). How much draws comes
