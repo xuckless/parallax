@@ -2,7 +2,7 @@
 
 Two GNOME (libadwaita) widgets with no other Parallax equivalent, behaviour only: every look styles them through the
 theme ([widgets-styling.md](widgets-styling.md)). Facts come from libadwaita's public docs
-([ledger](../third_party/libadwaita/PORTED.md)); no LGPL source was read.
+([ledger](../third_party/libadwaita/PORTED.md)); docs only, no LGPL source read.
 
 ## Expander
 
@@ -26,7 +26,7 @@ The state is one value, `Disclosure { Off, Collapsed, Expanded }`, and one table
 
 Turning the switch on expands and off collapses (the docs are silent; GNOME Settings behaves so). Controlled: the app
 stores what `on_change` reports and renders it back. Screen readers: the header is a button named by the title with
-`expanded`; the switch is "Enable <title>"; collapsed content leaves the tree.
+`expanded`, disabled while the row is off; the switch is "Enable <title>"; collapsed content leaves the tree.
 
 | Parts | States it sets | Motion |
 |---|---|---|
@@ -44,15 +44,16 @@ Carousel::new("photos", &photos).accessibility_label("Photos").spacing(px(12.)).
 CarouselDots::new(&photos)
 ```
 
-A mouse drag (followed window-wide, so it may leave the carousel) or a finger's horizontal drag (competed for in the
+A mouse drag (past a 2 px slop, so a click stays a click; followed window-wide, so it may leave the carousel) or a finger's horizontal drag (competed for in the
 touch arena, so taps and vertical pans pass) moves the pages with the pointer, one page either way at most. On release,
 parallax-motion's least-squares tracker gives the velocity and Flutter's `PageScrollPhysics` picks the page (faster
 than `toleranceFor`'s velocity: half a page its way, then round); the pages spring there on `motion.snap`. Keys (the
 carousel is a tab stop): Left and Right a page (mirrored in right to left), Home and End the ends;
-`CarouselState::scroll_to` from code. The dots grow and brighten with how near the position is to their page.
+`CarouselState::scroll_to` from code (before the first render the page is kept, then clamped to the pages there are,
+which reports `PageChanged`). The dots grow and brighten with how near the position is to their page.
 
-Screen readers: a group named by `accessibility_label`; each page a group "Page N of M", the hidden ones out of the
-tree while it rests; the dots are decorative. Deferred: the scroll wheel, vertical carousels, long swipes.
+Screen readers: a group named by `accessibility_label`; each page a group "Page N of M". At rest a page out of view
+is not built (Flutter's PageView, `cacheExtent` 0): no content nodes and no tab stops, so focus never lands off screen; the dots are decorative. Deferred: the scroll wheel, vertical carousels, long swipes.
 
 | Parts | States it sets | Motion |
 |---|---|---|

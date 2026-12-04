@@ -2,7 +2,7 @@
 
 Two GNOME (GTK, libadwaita) controls with no other Parallax equivalent, behaviour only: every look styles them through
 the theme ([widgets-styling.md](widgets-styling.md)). Facts come from the public docs
-([ledger](../third_party/libadwaita/PORTED.md)); no LGPL source was read.
+([ledger](../third_party/libadwaita/PORTED.md)); docs only, no LGPL source read.
 
 ## Spin button
 
@@ -15,17 +15,21 @@ let copies = cx.new(|cx| SpinButtonState::new(1., "Copies", window, cx).range(1.
 SpinButton::new("copies", &copies).accessibility_label("Copies")
 ```
 
-Stepping is React Aria's number field: a value off the step grid snaps first (`safeNextStep`), steps count from the
-minimum, the result is clamped and rounded to the step's precision. `wrap` (GTK) sends a step past a limit the value
-sits on to the other limit. Keys (useSpinButton, bound as actions in the `SpinButton` context and at the entry's depth,
+Stepping is React Aria's number field: a step starts from the entry's text when it parses, typed or not (type 7,
+press Up: 8); a value off the step grid snaps first (`safeNextStep`), steps count from the minimum, the result is
+clamped and rounded to the step's precision (`snapValueToStep`, shared with the slider). The top is the last whole
+step under the maximum, so an off-grid maximum is never reached; a maximum under the minimum counts as the minimum; a
+zero step does not move. `wrap` (GTK) sends a step past a limit the value sits on to the other limit. Keys (useSpinButton, bound as actions in the `SpinButton` context and at the entry's depth,
 so they beat its caret keys): Up and Down a step, Page Up and Page Down a page, Home and End to the ends. Typing keeps
 only text that can still become a number (a minus when the range allows negatives, a point when `digits` > 0); Enter
-or leaving commits it clamped and snapped, and text that does not parse reverts. A stepper at a limit is disabled
-(unless `wrap`). With the theme's `parts.stepper.enabled` (G22, [widgets-parts.md](widgets-parts.md)) the steppers are
+or leaving commits it clamped and snapped, and text that does not parse reverts; leaving with the text the value put
+there commits nothing (a value finer than `digits` keeps its precision). A stepper at a limit is disabled (unless
+`wrap`). With the theme's `parts.stepper.enabled` (G22, [widgets-parts.md](widgets-parts.md)) the steppers are
 stacked up and down arrows instead of − and +.
 
-Screen readers: a spin button named by `accessibility_label`, with value, minimum, maximum and step, taking Increment
-and Decrement; the entry inside it; the steppers named "Increase" and "Decrease", out of the tab order.
+Screen readers: the focused entry is the spin button (React Aria's `useNumberField`, the APG spinbutton pattern), named
+by `accessibility_label`, with value, minimum, maximum, step and the shown text as its value text, taking Increment and
+Decrement; the steppers named "Increase" and "Decrease", out of the tab order.
 
 | Parts | States it sets | Motion |
 |---|---|---|
