@@ -134,8 +134,8 @@ fn code_block(code: &str, info: &str, syntaxes: &SyntaxSet) -> Result<String> {
         let id = escape(id);
         html.push_str(&format!(
             "<figure class=\"demo\"><figcaption>This code creates:</figcaption>\
-             <parallax-demo id=\"demo-{id}\" data-demo=\"{id}\" style=\"height:{height}px\">\
-             <button class=\"demo-idle\" type=\"button\">Run the live demo</button></parallax-demo></figure>\n"
+             <parallax-island id=\"demo-{id}\" demo=\"{id}\" style=\"height:{height}px\">\
+             <button class=\"demo-idle\" type=\"button\">Run the live demo</button></parallax-island></figure>\n"
         ));
     }
     Ok(html)
@@ -400,7 +400,7 @@ mod tests {
                 "demo with the default height",
                 "# Hi\n\n```rust demo=button\nlet x = 1;\n```\n",
                 Some(&[
-                    "<parallax-demo id=\"demo-button\" data-demo=\"button\" style=\"height:160px\">",
+                    "<parallax-island id=\"demo-button\" demo=\"button\" style=\"height:160px\">",
                     "This code creates:",
                 ]),
             ),
