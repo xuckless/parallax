@@ -9,6 +9,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
 
+### Fixed
+
+- Fork patch 0159: an `aria_active_descendant` claim is honored only when the focused node is the claimant's nearest
+  focusable ancestor (a nested focusable element owns its own claims).
+
 ### Added
 
 - parallax-widgets parts (docs/widgets-parts.md): `Theme::parts` (`PartTokens`, every default keeps today's look) with tokens
