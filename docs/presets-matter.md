@@ -52,9 +52,21 @@ stiffness) fitted by least squares. To retune: `motion()` in [matter.rs](../plug
 | menu open | `Menu.kt`: scale from `ClosedScaleTarget` 0.8 on FastSpatial, alpha on FastEffects; the emulator shows the popup window late, at 0.99 | `MenuOpen::FromAnchor` 0.8 |
 | `open`, `close`, `indicator`, `bar`, `swipe` | `MotionScheme.expressive()` tokens, not recorded yet | 0.8 / 380, 1 / 3800, 1 / 1600 |
 
+## Parity
+
+`scripts/presets-checks.sh android --ref compose --look matter` (API 35 emulator, 54 crops, Compose shown at the
+emulator's 565 depth, [presets-checks.md](presets-checks.md)): 10 pass in light and dark (FAB, range slider, circular
+progress, card, one- and two-line list rows, top app bar, navigation bar, menu items); before this pass 4 and 0.
+
 ## Not matched yet
 
-NOT_MATCHED
+- Sizes 2 to 7 pt: button and chip widths (our label shaping), switch, check box and slider rows; text fields
+  (Compose's node keeps 8 above the outline for the label); the three-line list row (12.6).
+- By design: radio rows span the row; the segmented control spans the page; our dialog is 9.9 shorter.
+- No widget or no glyph: icon buttons (no Material Symbols), large FAB, filled text field, elevated and outlined
+  cards, medium and centre app bars, bottom app bar, drawer, search bar, time picker, carousel, tooltip, snackbar and
+  badges (no node), the date picker (another layout), the sheet (Compose's tag lands on the scrim).
+- Elevation shadows; the navigation rail's colours; motion of `open`, `indicator` and `bar` (not recorded).
 
 ## Tests
 
