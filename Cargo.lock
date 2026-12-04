@@ -2148,6 +2148,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "guide-demos"
+version = "0.5.0"
+dependencies = [
+ "log",
+ "parallax",
+ "parallax-presets",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

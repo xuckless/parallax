@@ -1,0 +1,16 @@
+[package]
+name = "guide-demos"
+description = "The guide's live-demo snippets, compiled in CI (guide/README.md). Never published."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+parallax = { path = "../../crates/parallax" }
+parallax-presets = { path = "../../plugins/presets" }
+log = "0.4"
