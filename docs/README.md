@@ -28,7 +28,7 @@ For app developers, start here:
 | [presets-liquid27.md](presets-liquid27.md) | The liquid27 look (iOS 27): its colour, type, size, material, part and motion groups, the glass rows, what waits for the glass-behaviour lanes. |
 | [presets-laptop-liquid27.md](presets-laptop-liquid27.md) | The laptop-liquid27 look: palette, sizes, glass rows, parts, the sidebar's OS backdrop, tests. |
 | [presets-doors11.md](presets-doors11.md) | The Doors11 look (Windows 11): sources, token mapping, acrylic and Mica, the wrapper helpers, what is measured. |
-| [presets-donux.md](presets-donux.md) | The Donux look: GNOME's libadwaita colours (facts from its public docs), accents from the portal, type, shapes and motion, and what is still to measure. |
+| [presets-donux.md](presets-donux.md) | The Donux look, measured from GNOME 51 (GTK 4.24.2, libadwaita 1.10.0): sizes, colours, corners, type and motion with their sources, the checks, findings and what is not matched yet. |
 | [native-ui.md](native-ui.md) | `parallax-native-ui`, the native OS UI plugin: one call per item (alert, sheets, menus, menu bar, date, share, files, photos, colour), its errors, routes, the one-presentation slot and the widget fallbacks |
 | [native-ui-routes.md](native-ui-routes.md) | The native UI route table per item and target (native, fallback, unsupported), which Wave 21 lane flips each row, how to change one |
 | [native-ui-checks.md](native-ui-checks.md) | The native UI checks: the example's table, its OS step verbs (ported from Appium), the Linux portal mock, `widgets-checks.sh --app native-ui` |
@@ -147,7 +147,7 @@ How the code works:
 | [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
 | [presets-checks.md](presets-checks.md) | Gate 10's screenshot checks: the Gallery, the `shot` step, goldens on the host (level 2), per-crop parity against reference apps on a target (level 3), the noise floor measured and the proposed thresholds |
 | [shot-diff.md](shot-diff.md) | crates/shot-diff: pixelmatch, CIEDE2000 and SSIM ports, Playwright's stable-capture rule and comparator, its command line |
-| [refapps.md](refapps.md) | The reference apps (refapps/): our own apps on each OS's toolkit showing the Gallery's rows under its ids; rules, the Compose pilot, never committing OS screenshots |
+| [refapps.md](refapps.md) | The reference apps (refapps/): our own apps on each OS's toolkit showing the Gallery's rows under its ids; rules, the Compose pilot, measuring GNOME in a container (gtk-ref.sh), never committing OS screenshots |
 | [widgets-checks-targets.md](widgets-checks-targets.md) | `scripts/widgets-checks.sh` per target: commands, `--browser`/`--device`/`--port` flags, what each target compares and skips, logs, CI rows |
 | [releasing.md](releasing.md) | Cutting a release: patch or line, version bump, CHANGELOG and migration guide, fork crates first, crate publish order, tag and branch, the fresh-install check |
 | [ci-local.md](ci-local.md) | Running CI's checks locally: the commands, the Android NDK setup, desktop touch runs |
@@ -231,6 +231,7 @@ How the code works:
 | [motion-implicit.md](motion-implicit.md) | parallax-motion's implicit values (Flutter's implicit animations): `window.animated(key, target, transition, cx)` and `Implicit<T>`, each Flutter widget as a field, `Phase::Ended` as `onEnd`, the ported tests |
 | [motion-layout-transitions.md](motion-layout-transitions.md) | `.layout(id, transition)` (Reanimated's layout transition presets on patch 0096's bounds, offset in prepaint, why size is not interpolated) and `.animate_size(id, transition)` (Flutter's `AnimatedSize`) |
 | [widgets-button.md](widgets-button.md) | `Button`: variants, sizes, touch target, toggled and loading, hover that ignores taps, parts, states, motion, parity |
+| [widgets-spin-split.md](widgets-spin-split.md) | `SpinButton` (GtkSpinButton: React Aria's number field stepping, wrap, digits, typed entry, spin button node) and `SplitButton` (AdwSplitButton: main action plus menu arrow) |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
@@ -259,5 +260,6 @@ How the code works:
 | [widgets-scrollbar.md](widgets-scrollbar.md) | `Scrollbar`: track and thumb from gpui-kit, show mode by pointer type, on scroll views, lists, menus and text areas |
 | [widgets-card-avatar.md](widgets-card-avatar.md) | `Card` (slots, pressable as one button) and `Avatar` / `AvatarGroup` (image, initials, status, "+N") |
 | [widgets-toast.md](widgets-toast.md) | `Toasts` and `Toast`: queue, stack or spread out, update by id, promise, pauses, swipe (Flutter's `Dismissible`), placement with insets, F6 and Escape, live regions |
-| [widgets-feedback.md](widgets-feedback.md) | `ProgressBar`, `Spinner` (circular and spokes), `Skeleton`, `Badge`: behaviour, screen readers, endless animations without idle frames, parts and motion, parity |
+| [widgets-feedback.md](widgets-feedback.md) | `ProgressBar`, `LevelBar`, `Spinner` (circular and spokes), `Skeleton`, `Badge`, `Banner`: behaviour, screen readers, endless animations without idle frames, parts and motion, parity |
+| [widgets-expander-carousel.md](widgets-expander-carousel.md) | `Expander` (AdwExpanderRow: disclosure table, enable switch, slide-down reveal) and `Carousel` with `CarouselDots` (AdwCarousel: paged swipe with snap, keys, dots) |
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |

@@ -14,6 +14,26 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-widgets`: `ButtonVariant::Elevated`, `ButtonVariant::Fab` (a floating action button) and
   `ButtonVariant::Chip` (assist, filter, input and suggestion chips; `selected` fills it), each a colour row every
   look gets and styles in its sheet.
+- `parallax-widgets`: `LevelBar` (GtkLevelBar): a value as one fill or discrete blocks, coloured by the offset
+  topping it (`DEFAULT_OFFSETS` low, high, full); a meter for screen readers; `theme.styles.level_bar`.
+- `parallax-widgets`: `Banner` (AdwBanner): a title and an optional button sliding in with `revealed`; a polite
+  status region; `theme.styles.banner`.
+- `parallax-widgets`: `Expander` (AdwExpanderRow): a header button with a turning arrow, content revealed below,
+  an optional enable switch; one `Disclosure` state and its table; `theme.styles.expander`.
+- `parallax-widgets`: `SplitButton` (AdwSplitButton): a main action joined with an arrow opening a menu
+  (`MenuBuilder`); a group of two buttons, the arrow with a menu popup; `theme.styles.split_button`.
+- `parallax-widgets`: `SpinButton` and `SpinButtonState` (GtkSpinButton): a number typed or stepped with − and +,
+  React Aria's number field stepping (from the typed text, to the last whole step under an off-grid maximum), GTK's
+  wrap and digits, the spin button keys, the spin button node on the focused entry; `theme.styles.spin_button`.
+- `parallax-widgets`: `Carousel`, `CarouselDots` and `CarouselState` (AdwCarousel): pages swiped or dragged one at a
+  time, snapping on a spring by Flutter's `PageScrollPhysics`, a mouse drag past a 2 px slop, Left/Right/Home/End,
+  pages out of view at rest not built (no tab stops), dots following the position; `theme.styles.carousel`.
+- `parallax-widgets`: `MotionTokens::dialog`: a dialog's or sheet's open and close, apart from popups' (`None`, the
+  default, keeps `open` and `close`).
+- `examples/widgets`: `--page <name>` opens one catalogue page (the GTK reference app's twin) in place of the tabs.
+- `parallax-presets`: every look but the neutral one gives the split button's separator its border colour and the
+  carousel its control corners (the other new widgets take their defaults and the look's button sheet); Donux draws
+  the expander row as a boxed-list row.
 
 ### Changed
 
@@ -23,6 +43,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   list rows take the measured sizes and colours, and the switch and sheet the springs fitted to Compose's recorded
   motion; a held button no longer morphs its corner ([presets-matter.md](docs/presets-matter.md)).
 - `parallax-widgets`: a `Button` with only an icon is a square of its control height (an icon button).
+- `parallax-presets`: the Donux (GNOME) look is measured from GNOME 51's own widgets (GTK 4.24.2, libadwaita
+  1.10.0): buttons radius 9 with bold labels and GNOME's hover and press fills, the 46 × 26 switch, 20 check boxes
+  and radios, 8 progress and level bars, 54 list rows, the 46 header bar, popovers and menus radius 15, the 300 wide
+  alert, GNOME's scrim, toast and banner colours, the type ramp and libadwaita's springs
+  ([presets-donux.md](docs/presets-donux.md)).
 - `parallax-presets`: the liquid27 (iOS 27) and laptop-liquid27 (macOS 27) looks are measured from the OS's own
   controls: sizes, colours, corners, glass and motion ([presets-liquid27.md](docs/presets-liquid27.md),
   [presets-laptop-liquid27.md](docs/presets-laptop-liquid27.md)). liquid27's tab bar is the floating glass capsule.

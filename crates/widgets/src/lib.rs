@@ -43,6 +43,7 @@ mod pointer;
 mod press_track;
 pub mod radio;
 pub mod slider;
+pub mod spin_button;
 pub mod switch;
 mod toggle_control;
 pub mod value_mapping;
@@ -65,9 +66,13 @@ mod select_root;
 // Feedback: toast, progress bar, spinner, skeleton, badge (docs/widgets-feedback.md).
 mod animate;
 pub mod badge;
+pub mod banner;
+pub mod level_bar;
 pub mod progress;
+mod reveal;
 pub mod skeleton;
 pub mod spinner;
+pub mod split_button;
 pub mod theme_feedback;
 pub mod toast;
 // Overlays lane: tooltip, menu, dialog and sheet.
@@ -78,6 +83,8 @@ pub mod tooltip;
 // card, avatar (docs/widgets-lists.md).
 pub mod avatar;
 pub mod card;
+pub mod carousel;
+pub mod expander;
 pub mod list;
 pub mod refresh;
 mod reorder;
@@ -106,12 +113,16 @@ pub use a11y_disabled::A11yDisabledExt;
 pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
+pub use banner::{Banner, BannerMotion, BannerPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
     CalendarView, Date, DateBounds, DateTime, DayCell, Matcher, Picked,
 };
 pub use card::{Card, CardMotion, CardPart};
+pub use carousel::{
+    Carousel, CarouselDots, CarouselEvent, CarouselMotion, CarouselPart, CarouselState,
+};
 pub use checkbox::{Checkbox, CheckboxState};
 pub use color_picker::{
     ColorPicker, ColorPickerEvent, ColorPickerMotion, ColorPickerPart, ColorPickerState,
@@ -129,12 +140,16 @@ pub use dialog::{
     CloseReason, DIALOG_PRIORITY, Detent, Dialog, DialogKind, DialogMotion, DialogPart,
     KeyboardBehavior, Modals, Presentation,
 };
+pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout_direction::LayoutDirection;
+pub use level_bar::{
+    DEFAULT_OFFSETS, LevelBar, LevelBarMotion, LevelBarPart, LevelMode, LevelOffset,
+};
 pub use list::{
     Accessory, List, ListMotion, ListPart, ListRow, ListSection, ListStyle, Separators, SwipeAction,
 };
@@ -169,7 +184,9 @@ pub use select_list::{
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
+pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
+pub use split_button::{SplitButton, SplitButtonPart};
 pub(crate) use state_style::Customize;
 pub use state_style::{State, StateStyle, StyleSheet};
 pub use stroke::{BorderSide, SideBorders, Sides, Stroke};
@@ -228,6 +245,7 @@ pub fn init(cx: &mut App) {
     popover::init(cx);
     select_root::init(cx);
     combobox_root::init(cx);
+    spin_button::init(cx);
     select_list::init(cx);
     tooltip::init(cx);
     dialog::init(cx);

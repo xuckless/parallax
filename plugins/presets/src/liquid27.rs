@@ -298,6 +298,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
     theme.feedback.progress.height = px(4.);
     theme.motion = motion(theme.motion);
     theme.styles = styles(appearance, &p);
+    theme.styles = crate::derived::rows(theme.styles, &theme.colors, theme.radius.md);
     theme
 }
 

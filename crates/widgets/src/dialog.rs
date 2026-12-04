@@ -221,9 +221,9 @@ pub enum DialogPart {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct DialogMotion {
-    /// Appearing: a dialog's fade, a sheet's slide (`theme.motion.open`).
+    /// Appearing: a dialog's fade, a sheet's slide (`theme.motion.dialog`, else `open`).
     pub enter: Transition,
-    /// Leaving (`theme.motion.close`).
+    /// Leaving (`theme.motion.dialog`, else `close`).
     pub exit: Transition,
     /// A bottom sheet settling at a detent after a drag, a snap or the keyboard (`theme.motion.sheet`).
     pub snap: Transition,
@@ -233,8 +233,11 @@ impl DialogMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            enter: motion.open.clone(),
-            exit: motion.close.clone(),
+            enter: motion.dialog.clone().unwrap_or_else(|| motion.open.clone()),
+            exit: motion
+                .dialog
+                .clone()
+                .unwrap_or_else(|| motion.close.clone()),
             snap: motion.sheet.clone(),
         }
     }
@@ -754,7 +757,7 @@ impl Modals {
 
     /// Starts the layer's exit and gives focus back. The dialog's `on_close` runs after, from the caller.
     fn close_layer(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let theme_exit = cx.theme().motion.close.clone();
+        let theme_exit = DialogMotion::from_theme(&cx.theme().motion).exit;
         let Some(layer) = self.layer_mut(id) else {
             return;
         };

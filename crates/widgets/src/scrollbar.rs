@@ -727,7 +727,7 @@ fn bar(
                                 (Axis::Horizontal, true) => this.left_0().w(size).h_full(),
                                 (Axis::Horizontal, false) => this.right_0().w(size).h_full(),
                             })
-                            .child(triangle(toward, color).size(size * 0.4))
+                            .child(triangle(toward, 0., color).size(size * 0.4))
                             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                 cx.stop_propagation();
                                 let offset = handle.offset();

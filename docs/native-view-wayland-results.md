@@ -22,6 +22,23 @@ physical pixel of the container, then the page, on every edge. The headless chec
 desktop, one command that restores every setting after ([CHECK.md](../examples/native-view/CHECK.md),
 [owner-fractional-scale-check.py](../scripts/owner-fractional-scale-check.py)).
 
+## Checked again (2026-12-04, Linux parity lane)
+
+[wayland-native-view-checks.sh](../scripts/wayland-native-view-checks.sh) on the owner's machine (Fedora 44, RTX 5060,
+NVIDIA 620.73.04), headless GNOME Shell 50.6, the app on Mesa lavapipe (Mesa 26.2.7). Every row passed, 18 per run
+(19 with `--mesa-compositor`, its "compositor on Mesa" row); nothing needed fixing. Frames/s are GPUI/view.
+
+| Compositor GL | Scale | Rows | View, clipped view (device px) | Still s6–9 · `--animate` · `--resize` |
+|---|---|---|---|---|
+| NVIDIA (host) | 1 | 18/18 | 300 196 940 596; 300 196 940 396 | 0/60 · 30/60 · 30/60 for 8 s, no protocol error |
+| NVIDIA (host) | 1.25 | 18/18 | 137 140 937 640; 136 140 938 390 | 0/60 · 30/60 · 30/60 for 8 s, no protocol error |
+| Mesa llvmpipe | 1 | 19/19 | 300 196 940 596; 300 196 940 396 | 0/60 · 30/60 · 30/60 for 8 s, no protocol error |
+| Mesa llvmpipe | 1.25 | 19/19 | 137 140 937 640; 136 140 938 390 | 0/60 · 30/60 · 30/60 for 8 s, no protocol error |
+
+Alpha mode PreMultiplied in every run; 8 of 8 `--animate` shots in step; the clipped view cropped, not squeezed. The
+Mesa run at 1.25 hit the script's known first-click note once (no press for the first click on the view after
+focusing; the retry logged it at 400, 250).
+
 Cost on the owner's session (debug build, 10 s each, window 900×600 with a 640×400 view):
 
 | Case | GPUI frames/s | gnome-shell CPU | GPU utilization |

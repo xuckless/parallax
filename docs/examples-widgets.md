@@ -51,6 +51,10 @@ take them on the command line (`cargo run -p widgets -- --appearance dark`, `xcr
 neutral`), the web as the page's query (`?look=neutral&appearance=dark`), Android as intent extras (`am start --es
 look neutral --es appearance dark`). A wrong option logs an error and opens no window.
 
+`--page <name>` opens one page of [catalogue.rs](../examples/widgets/src/catalogue.rs) in place of the tabs: the
+twin of the GTK reference app's page of the same name, under its ids, so a look is measured against the OS's own
+widgets ([presets-donux.md](presets-donux.md)). Overlay pages (alert, sheet, toast) open theirs with the window.
+
 ## Running it
 
 As hello ([examples-run.md](examples-run.md)), from `examples/widgets`: `cargo run -p widgets` or `cargo parallax

@@ -3,6 +3,7 @@
 #![warn(missing_docs)]
 
 mod colour;
+mod derived;
 mod donux;
 pub mod doors11;
 mod laptop_liquid27;

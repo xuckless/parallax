@@ -12,7 +12,7 @@ from our own apps ([refapps.md](refapps.md)); no OS screenshot is ever committed
 | 3 parity | `scripts/presets-checks.sh [--device id] [--port base] <wayland\|android\|web\|ios\|windows\|macos> [--runs N] [--ref compose\|swiftui\|winui\|gtk] [--look name] [--appearance dark]` ([presets-checks.py](../scripts/presets-checks.py) on widgets-checks.sh's setup and backends): `--runs` gives the noise floor (run 1 against the others), `--ref` ours against the reference app, per crop | CI `presets` (nightly, main, tags) |
 
 **Catalogue pages.** A shot row with a `page` and `refs` (gallery.json) is one page of examples/widgets' Catalogue
-screen ([catalogue.rs](../examples/widgets/src/catalogue.rs)): ours opens `tab-catalogue` and taps `cat-<page>`, the
+screen ([material.rs](../examples/widgets/src/material.rs)): ours opens `tab-catalogue` and taps `cat-<page>`, the
 reference apps named in `refs` start on that page (the `REFAPPS` row's `page` arguments: Compose's `--es page`).
 Each crop names its `shot`; a run plays only its `--ref`'s rows (`rows_for`), each in a fresh launch.
 

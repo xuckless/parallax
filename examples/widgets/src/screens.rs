@@ -105,7 +105,7 @@ pub const SCREENS: [Screen; 13] = [
     Screen {
         tab: "tab-catalogue",
         label: "Catalogue",
-        draw: crate::catalogue::catalogue,
+        draw: crate::material::material,
         first: |_, _| None,
     },
     Screen {
@@ -171,7 +171,10 @@ pub struct Screens {
     pub(crate) materials: crate::materials::Materials,
     /// Gallery: every widget's static states (gallery.rs).
     pub(crate) gallery: crate::gallery::Gallery,
+    /// The catalogue's pages (`--page`).
     pub(crate) catalogue: crate::catalogue::Catalogue,
+    /// Catalogue tab: the Material 3 pages beside Compose's catalogue (material.rs).
+    pub(crate) material: crate::material::Material,
 }
 
 impl Screens {
@@ -288,6 +291,7 @@ impl Screens {
             materials: crate::materials::Materials::new(cx),
             gallery: crate::gallery::Gallery::new(cx),
             catalogue: crate::catalogue::Catalogue::new(window, cx),
+            material: crate::material::Material::new(window, cx),
         }
     }
 }
