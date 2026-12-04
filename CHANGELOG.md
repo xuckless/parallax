@@ -17,7 +17,14 @@ Fork `parallax-gpui*` revision 4 (`0.3.16-parallax.0.zed.20261203.4.g0ad6d70`).
   window can show now. Metal draws `High` windows to an `RGBA16Float` extended sRGB EDR layer on macOS and iOS, with
   headroom from the screen. Test support: `TestWindow::set_display_headroom`,
   `MetalRenderer::new_headless_with_range` and `render_scene_to_rgba_f32`.
-- HDR images (fork patch 0162, docs/hdr.md): decoding finds HDR files by their bytes (a PNG with a PQ, HLG or
+- HDR on wgpu and Direct3D 11 (fork patch 0161, docs/hdr.md): `High` windows draw to `Rgba16Float` in extended sRGB
+  on Vulkan (Linux, Android), Metal-via-wgpu and WebGPU (`toneMapping: "extended"`), or to scRGB through a final
+  decode pass; Direct3D 11 to an `R16G16B16A16_FLOAT` scRGB swap chain. GL and WebGL2 stay SDR. Headroom from
+  wgpu's display info, Android's `Display.getHdrSdrRatio` (API 34+), the web's `(dynamic-range: high)` (2.0) and
+  DXGI's peak over SDR white. `WgpuSurfaceConfig` gains `dynamic_range`; test support:
+  `WgpuHeadlessRenderer::new_with_range` and `render_scene_to_rgba_f32`. wgpu's fills now scale by
+  `brightness^(1/2.2)` like Metal's and Direct3D's (patch 0160 scaled the encoded colour by `brightness`).
+- HDR images (fork patch 0162, docs/hdr-images.md): decoding finds HDR files by their bytes (a PNG with a PQ, HLG or
   linear `cICP`, an AVIF, a JPEG with an Ultra HDR gain map, OpenEXR, Radiance HDR) and `img()` paints them tone
   mapped to the window's headroom: highlights past white on an HDR window, rolled off onto white on an SDR one.
   AVIF now decodes (SDR too). New: `HdrImage` (`from_linear`, `render`, `size`), `RenderImage::from_hdr` and

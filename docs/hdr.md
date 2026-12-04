@@ -2,7 +2,7 @@
 
 Fork patch [0160](../patches/0160-hdr-core-apple.patch) adds high dynamic range to GPUI: a window can opt into a float
 surface, and a fill can be brighter than SDR white. SDR stays the default, so existing windows draw exactly as
-before. wgpu and Direct3D 11 surfaces come in patch 0161, HDR images in 0162 ([hdr-images.md](hdr-images.md)). The facts behind the routes are in the
+before. [0161](../patches/0161-hdr-wgpu-d3d11.patch) adds the wgpu and Direct3D 11 surfaces; HDR images come in 0162 ([hdr-images.md](hdr-images.md)). The facts behind the routes are in the
 Phase 10 audit (§8).
 
 ## Using it
@@ -30,12 +30,19 @@ let headroom = window.hdr_headroom();
 | Backend | `Standard` | `High` | Headroom from |
 |---|---|---|---|
 | Metal (macOS, iOS 16+) | `BGRA8Unorm` | `RGBA16Float`, extended sRGB (extended Display P3 with `use_display_p3`), `wantsExtendedDynamicRangeContent` | `NSScreen.maximumExtendedDynamicRangeColorComponentValue` / `UIScreen.currentEDRHeadroom` |
-| wgpu, Direct3D 11 | as today | patch 0161 | patch 0161 |
+| wgpu: Vulkan (Linux, Android), Metal, WebGPU | 8-bit as before | `Rgba16Float` + extended sRGB where the surface lists it (WebGPU: `toneMapping: "extended"`), else extended linear sRGB + a decode pass, else `Standard` | wgpu's `display_hdr_info`; Android `Display.getHdrSdrRatio` (API 34+); web `(dynamic-range: high)` → 2.0; Linux: 1.0 (wgpu reports nothing) |
+| wgpu GL, WebGL2 | 8-bit | `Standard` | 1.0 |
+| Direct3D 11 | `B8G8R8A8` | `R16G16B16A16_FLOAT` swap chain in scRGB (`SetColorSpace1(G10_NONE_P709)`) + a decode pass | `IDXGIOutput6::GetDesc1` `MaxLuminance` / the SDR white level, when Windows HDR is on |
 | Test platform | — | — | `TestWindow::set_display_headroom` |
 
 - **Blending is unchanged.** Extended sRGB is gamma encoded like the SDR surface, so GPUI keeps blending in gamma
-  space. Metal's shaders scale the encoded colour by `brightness^(1/2.2)` (GPUI's 2.2 gamma). wgpu's shaders work in
-  linear light and scale by `brightness`.
+  space. Every backend's shaders scale the encoded colour by `brightness^(1/2.2)` (GPUI's 2.2 gamma).
+- **Linear surfaces decode at the end** (patch 0161). scRGB (D3D11, and wgpu where extended sRGB is not listed) wants
+  linear light, so GPUI draws the frame encoded into a float texture as everywhere else and one full-target pass
+  decodes it (extended sRGB curve, premultiplied alpha divided out and back). Text gamma correction
+  (`alpha_correction.hlsl`) and blending therefore see the values they see on SDR. On D3D11 the pass also scales by
+  the SDR white level over 80 nits, so white matches the Windows desktop. wgpu: `wgpu_renderer/hdr_output.rs`;
+  D3D11: `directx_renderer/hdr_plan.rs` (decisions), `hdr_display.rs` (ported from wgpu-hal), `hdr_output.rs`.
 - **One surface format per renderer.** `metal_hdr.rs` in `gpui-pre-apple` (added by the patch) maps
   (range, Display P3) to the layer, one table row per pair. Every pipeline,
   the backdrop pyramid and custom-material pipelines take its pixel format. A capture is a blit, so the pyramid
@@ -53,6 +60,12 @@ let headroom = window.hdr_headroom();
   `metal_hdr::tests::brightness_rows` reads fills back from a float target (`render_scene_to_rgba_f32`) and from an
   SDR one: brightness 2 reads 2^(1/2.2) ≈ 1.37 on the float target and 1.0 on SDR. `golden_rows` and
   `custom_materials_read_the_backdrop` run on both surfaces.
+- wgpu rows on Linux (lavapipe or a GPU): `scripts/patch-test.sh hdr` adds
+  `brightness_reads_past_white_on_float_targets` (headless `WgpuHeadlessRenderer::new_with_range`,
+  `render_scene_to_rgba_f32`: 1.37 on extended sRGB, ≈ 2.06 after the scRGB decode, 1.0 on SDR), `surface_output_rows`,
+  `headroom_rows`; D3D11's `hdr_plan::tests` run on the host in the same script. Android: `cargo test -p parallax-android hdr`.
+- By eye (owner): a Windows HDR display, a Wayland compositor with colour management, an Android 14+ HDR phone and
+  Chromium on an HDR display, as for EDR below.
 - By eye (owner, on an EDR Mac or iPad): a `High` window with fills at brightness 1, 2 and 4 side by side shows
   them brighter step by step up to the headroom. The same window set to `Standard` shows all three as one white,
   and SDR content looks the same in both.

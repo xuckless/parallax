@@ -202,9 +202,9 @@ impl Platform for AndroidPlatform {
     fn open_window(
         &self,
         handle: AnyWindowHandle,
-        _options: WindowParams,
+        options: WindowParams,
     ) -> anyhow::Result<Box<dyn PlatformWindow>> {
-        let (window, atlas) = self.shell.open_window(handle)?;
+        let (window, atlas) = self.shell.open_window(handle, options.dynamic_range)?;
         Ok(Box::new(AndroidWindow {
             shell: self.shell.clone(),
             window,
