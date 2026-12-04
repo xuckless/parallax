@@ -148,23 +148,20 @@ article img, article svg { max-width: 100%; height: auto; }
    layout. Until it runs, an island is a poster: the ruled ground and a button that lifts on its echoes. */
 .demo { margin: 0 0 24px; }
 .demo figcaption { margin: 0 0 8px; color: var(--steel); font-size: 14px; }
-parallax-island { display: block; position: relative; overflow: hidden; background: var(--black) repeating-linear-gradient(0deg, var(--carbon) 0 1px, transparent 1px 24px);
+/* islands.js draws the canvas and keeps a vertical swipe for the page; this is only the frame: the ruled ground
+   until it goes live, a calm reveal when it does. A page's poster (.demo-idle, not interactive) lifts on its echoes
+   while the island is hovered. */
+parallax-island { display: block; position: relative; background: var(--black) repeating-linear-gradient(0deg, var(--carbon) 0 1px, transparent 1px 24px);
   border: 2px solid var(--graphite); transition: border-color 160ms; }
 parallax-island:hover { border-color: var(--steel); }
-parallax-island[data-live] { border-color: var(--tube); }
-parallax-island > canvas { position: absolute; inset: 0; animation: px-reveal 320ms var(--out) both; }
-/* A vertical swipe over a demo scrolls the page (gpui_web sets touch-action: none on its canvas); taps and sideways
-   drags still reach the demo. Demos that scroll inside keep the finger: add their id here. */
-parallax-island > canvas { touch-action: pan-y pinch-zoom !important; }
-parallax-island[demo="virtual_list"] > canvas { touch-action: none !important; }
+parallax-island[data-island="live"] { border-color: var(--tube); }
+parallax-island > canvas { animation: px-reveal 320ms var(--out) both; }
+parallax-island[data-island="failed"]::after { content: "This browser cannot run the live demo (needs WebGPU or WebGL2)."; position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font: 500 14px var(--sans); color: var(--steel); background: var(--black); }
 .demo-idle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 18px;
-  font: 500 14px var(--sans); color: var(--ash); background: var(--black); border: 2px solid var(--graphite); cursor: pointer; max-width: calc(100% - 32px); text-align: left;
-  --rest: -50% -50%; --lift: calc(-50% - 4px) calc(-50% - 4px); }
+  font: 500 14px var(--sans); color: var(--ash); background: var(--black); border: 2px solid var(--graphite); max-width: calc(100% - 32px); text-align: left;
+  transition: translate 180ms var(--out), border-color 120ms; }
 .demo-idle::before { content: ""; width: 8px; height: 14px; background: var(--tube); clip-path: var(--bar); }
-.demo-idle:hover, .demo-idle:focus-visible { color: var(--white); border-color: var(--white); }
-parallax-island[data-live] > .demo-idle { visibility: hidden; } /* out of focus and the accessibility tree */
-/* Until the first island mounts, GPUI's canvas waits off screen instead of growing <body>. */
-body > canvas { position: fixed !important; left: -10000px; top: 0; width: 320px !important; height: 160px !important; }
+parallax-island:hover .demo-idle { color: var(--white); border-color: var(--white); translate: calc(-50% - 4px) calc(-50% - 4px); box-shadow: var(--echoes); }
 
 /* Pager and footer */
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 48px; }

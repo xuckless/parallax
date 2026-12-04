@@ -41,13 +41,14 @@ docs.js, toggled by the button and closed by a tap outside, Escape or a picked l
 
 [guide-demos](../guide/demos/src/lib.rs) holds each `demo_<id>`; [host.rs](../guide/demos/src/host.rs) adds the
 `DEMOS` table (id → fn; `every_demo_has_a_row` fails until a new demo has its row) and the web bundle's
-`mount(id, element)`. [islands.js](../site/docs-gen/assets/islands.js) mounts them ([site-islands.md](site-islands.md)):
-it imports the bundle when a demo nears the viewport, then mounts the demo most in view (or the one clicked); the
-others wait behind "Run the live demo", a poster on the ruled ground that lifts on its echoes. Each demo's height is
-reserved in the HTML (`DEMO_HEIGHTS` in markdown.rs, 160 px otherwise), so mounting never shifts the page, and a live
-canvas settles in by opacity and a 6 px rise. Semantics are on, so a demo is in the accessibility tree. A vertical
-swipe over a demo scrolls the page (docs.css overrides gpui_web's `touch-action: none` with `pan-y`); taps and
-sideways drags reach the demo, and demos that scroll inside are listed there to keep the finger.
+`mount(id, element)` and `unmount(element)`. Each demo is a `<parallax-island>` ([web-islands.md](web-islands.md)):
+its own GPUI window in one wasm app, mounted as it nears the viewport by [islands.js](../site/docs-gen/assets/islands.js),
+which [docs.js](../site/docs-gen/assets/docs.js) imports. Every demo in view is live; those out of view sleep. Each
+demo's height is reserved in the HTML (`DEMO_HEIGHTS` in markdown.rs, 160 px otherwise), so mounting never shifts
+the page. Semantics are on, so each demo is in the accessibility tree where it stands. A vertical swipe over a demo
+scrolls the page (islands.js sets `touch-action: pan-y`); taps and sideways drags reach the demo, and demos that
+scroll inside (`DEMOS_THAT_SCROLL` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
+a demo says so in its box. CI's `docs site` job builds the site and runs [islands-check.sh](../scripts/islands-check.sh).
 
 The shell speaks the site's motion language ([site.md](site.md)), quieter: the title strikes once, sections and code
 blocks blink on as they scroll in (scroll-driven animations, where the browser has them), the nav's current page

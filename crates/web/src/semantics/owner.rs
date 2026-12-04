@@ -18,12 +18,13 @@
 use super::accessibility::AccessibilityAnnouncements;
 use super::behaviors::FocusRequest;
 use super::children::plan_children;
+use super::dom::DomIds;
 use super::dom::{append, set_attribute};
 use super::label::{SizedSpanResize, update_sizes};
 use super::node::{ActionTarget, PlatformView, Rect, SemanticsAction, SemanticsNodeUpdate};
 use super::object::{Field, SemanticsObject, children_adjustment};
 use super::role::{EngineSemanticsRole, get_engine_semantics_role};
-use super::roles::{SemanticRole, get_id_attribute};
+use super::roles::SemanticRole;
 use super::text_field::{ActivateTextField, SemanticsTextEditingStrategy};
 use gpui::accesskit::{ActionData, ActionRequest, NodeId};
 use std::cell::RefCell;
@@ -39,6 +40,8 @@ pub struct Env {
     pub text_editing: Option<SemanticsTextEditingStrategy>,
     /// VoiceOver needs `left: 0; top: 0` set explicitly on untransformed elements (macOS and iOS browsers).
     pub is_mac_or_ios: bool,
+    /// The window's element ids.
+    pub(crate) ids: DomIds,
 }
 
 impl Env {
@@ -48,11 +51,29 @@ impl Env {
         text_editing: Option<SemanticsTextEditingStrategy>,
         is_mac_or_ios: bool,
     ) -> Self {
+        Self::for_window(
+            send,
+            announcements,
+            text_editing,
+            is_mac_or_ios,
+            DomIds::unscoped(),
+        )
+    }
+
+    /// An environment for one of a page's windows, whose element ids name it.
+    pub fn for_window(
+        send: Box<dyn Fn(ActionRequest)>,
+        announcements: Option<AccessibilityAnnouncements>,
+        text_editing: Option<SemanticsTextEditingStrategy>,
+        is_mac_or_ios: bool,
+        ids: DomIds,
+    ) -> Self {
         Self {
             send,
             announcements,
             text_editing,
             is_mac_or_ios,
+            ids,
         }
     }
 
@@ -592,7 +613,7 @@ impl Owner {
                 continue;
             };
             match is_menu_item(object) {
-                true => ids.push(get_id_attribute(child)),
+                true => ids.push(self.env.ids.node(child)),
                 false => queue.extend(object.node.children.iter().copied()),
             }
         }
@@ -695,7 +716,7 @@ impl Owner {
                     .owns
                     .iter()
                     .filter(|owned| self.tree.get(owned).is_some_and(|o| o.role.is_some()))
-                    .map(|owned| get_id_attribute(*owned)),
+                    .map(|owned| self.env.ids.node(*owned)),
             )
             .collect();
         match owned.is_empty() {

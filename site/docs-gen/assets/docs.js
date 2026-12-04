@@ -1,6 +1,6 @@
 // Parallax docs: copy buttons, the phone nav, and the live demos (docs/docs-site.md). No framework.
-
-import { islands } from "./islands.js";
+// The demos are <parallax-island> elements (islands.js, docs/web-islands.md).
+import "./islands.js";
 
 for (const button of document.querySelectorAll(".code .copy")) {
   button.addEventListener("click", async () => {
@@ -42,6 +42,3 @@ if (menu && toc) {
   });
   toc.addEventListener("click", (event) => event.target.closest("a") && set("closed"));
 }
-
-// Live demos: islands.js mounts them as they near the viewport.
-islands();

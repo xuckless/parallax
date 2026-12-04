@@ -1,0 +1,436 @@
+Subject: Web window focus: the last window clicked or focused
+
+What: `Platform::active_window` and each window's active state follow focus among a page's windows
+(`window_focus.rs`, pure; `focus_registry.rs`, the DOM side).
+- One table, (focused window × event) → (next focused, the window that lost it): a window takes the focus when
+  clicked (pointerdown on its canvas), when its IME mirror is focused, or when GPUI activates it
+  (`PlatformWindow::activate`); a window opened with `focus` takes it only when no window holds it; closing the
+  focused window leaves none; a late event for a closed window changes nothing.
+- A window is active only while it also holds the focus (`focused_view`, on top of patch 0165's view).
+- The registry changes at once; the windows that lost or gained the focus refresh in a task of their own, since the
+  focus moves inside GPUI updates (the IME mirror is focused while GPUI dispatches).
+- The window takes part after the last step of its creation that can fail.
+
+Why: with many windows on a page (patch 0164) exactly one has the keyboard, as on a desktop.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-web/src/focus_registry.rs b/gpui-pre-web/src/focus_registry.rs
+new file mode 100644
+index 0000000..5fcac37
+--- /dev/null
++++ b/gpui-pre-web/src/focus_registry.rs
+@@ -0,0 +1,97 @@
++//! The DOM side of window_focus.rs: the page's open windows and which holds the focus, shared by the platform
++//! (`Platform::active_window`) and every window. The registry changes at once; the windows whose view changed hear it
++//! in a task of their own, as focus moves inside GPUI updates (the IME mirror focused while GPUI dispatches,
++//! `PlatformWindow::activate`), where GPUI cannot be called back.
++
++use crate::events::EventListenerHandle;
++use crate::window::WebWindowInner;
++use crate::window_focus::{Focus, FocusEvent, next_focus};
++use gpui::AnyWindowHandle;
++use std::rc::{Rc, Weak};
++use wasm_bindgen::prelude::*;
++
++#[derive(Default)]
++pub(crate) struct Islands {
++    focused: Option<AnyWindowHandle>,
++    open: Vec<(AnyWindowHandle, Weak<WebWindowInner>)>,
++}
++
++impl Islands {
++    pub(crate) fn focused(&self) -> Option<AnyWindowHandle> {
++        self.focused
++    }
++
++    pub(crate) fn focus_of(&self, window: AnyWindowHandle) -> Focus {
++        match self.focused == Some(window) {
++            true => Focus::Here,
++            false => Focus::Elsewhere,
++        }
++    }
++
++    pub(crate) fn add(&mut self, window: AnyWindowHandle, inner: Weak<WebWindowInner>) {
++        self.open.push((window, inner));
++    }
++
++    /// Applies `event` ([`next_focus`]); returns the windows that lost or gained the focus.
++    fn apply(&mut self, event: FocusEvent<AnyWindowHandle>) -> Vec<Rc<WebWindowInner>> {
++        let (FocusEvent::Open { window, .. }
++        | FocusEvent::Focus(window)
++        | FocusEvent::Close(window)) = event;
++        let is_open = self.open.iter().any(|(open, _)| *open == window);
++        let before = self.focused;
++        let (focused, lost) = next_focus(before, event, is_open);
++        self.focused = focused;
++        if event == FocusEvent::Close(window) {
++            self.open.retain(|(open, _)| *open != window);
++        }
++        let gained = focused.filter(|now| Some(*now) != before);
++        [lost, gained]
++            .into_iter()
++            .flatten()
++            .filter_map(|changed| {
++                self.open
++                    .iter()
++                    .find(|(open, _)| *open == changed)
++                    .and_then(|(_, inner)| inner.upgrade())
++            })
++            .collect()
++    }
++}
++
++impl WebWindowInner {
++    /// Applies a focus event; the windows it changed refresh in a task of their own.
++    pub(crate) fn focus_event(&self, event: FocusEvent<AnyWindowHandle>) {
++        let changed = self.islands.borrow_mut().apply(event);
++        for inner in changed {
++            let weak = Rc::downgrade(&inner);
++            let refresh = Closure::once_into_js(move || {
++                if let Some(inner) = weak.upgrade() {
++                    inner.refresh_status();
++                }
++            });
++            if let Err(error) = self
++                .browser_window
++                .set_timeout_with_callback(refresh.unchecked_ref())
++            {
++                log::warn!("Failed to defer a window's focus change: {error:?}");
++            }
++        }
++    }
++
++    /// A click on the canvas or focus in the window's IME mirror gives it the focus. Call before the input
++    /// listeners, so the window takes the focus before GPUI hears the click, as on a desktop.
++    pub(crate) fn focus_listeners(self: &Rc<Self>) -> [EventListenerHandle; 2] {
++        let take = |inner: &Rc<Self>| {
++            let weak = Rc::downgrade(inner);
++            move |_: JsValue| {
++                if let Some(inner) = weak.upgrade() {
++                    inner.focus_event(FocusEvent::Focus(inner.handle));
++                }
++            }
++        };
++        [
++            EventListenerHandle::add(self.canvas.as_ref(), "pointerdown", take(self)),
++            EventListenerHandle::add(self.ime_mirror.event_target(), "focusin", take(self)),
++        ]
++    }
++}
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+index bd0b21f..2600fd4 100644
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -19,6 +19,8 @@ mod dispatcher;
+ mod display;
+ #[cfg(target_family = "wasm")]
+ mod events;
++#[cfg(target_family = "wasm")]
++mod focus_registry;
+ #[cfg(any(target_family = "wasm", test))]
+ mod glyph_cache;
+ #[cfg(target_family = "wasm")]
+@@ -61,6 +63,8 @@ mod webgpu_canvas_probe;
+ #[cfg(target_family = "wasm")]
+ mod web_windows;
+ #[cfg(target_family = "wasm")]
++mod window_focus;
++#[cfg(target_family = "wasm")]
+ mod window_sight;
+ #[cfg(target_family = "wasm")]
+ mod window;
+diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+index 054ef83..06e5169 100644
+--- a/gpui-pre-web/src/platform.rs
++++ b/gpui-pre-web/src/platform.rs
+@@ -38,7 +38,8 @@ pub struct WebPlatform {
+     background_executor: BackgroundExecutor,
+     foreground_executor: ForegroundExecutor,
+     text_system: Arc<dyn PlatformTextSystem>,
+-    active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
++    /// The page's windows and which holds the focus (focus_registry.rs).
++    islands: Rc<RefCell<crate::focus_registry::Islands>>,
+     active_display: Rc<dyn PlatformDisplay>,
+     callbacks: RefCell<WebPlatformCallbacks>,
+     backend_preference: WebBackendPreference,
+@@ -244,7 +245,7 @@ impl WebPlatform {
+             background_executor,
+             foreground_executor,
+             text_system,
+-            active_window: Rc::new(RefCell::new(None)),
++            islands: Rc::default(),
+             active_display,
+             callbacks: RefCell::new(WebPlatformCallbacks::default()),
+             backend_preference,
+@@ -447,7 +448,7 @@ impl Platform for WebPlatform {
+     fn on_displays_changed(&self, _callback: Box<dyn FnMut()>) {}
+ 
+     fn active_window(&self) -> Option<AnyWindowHandle> {
+-        *self.active_window.borrow()
++        self.islands.borrow().focused()
+     }
+ 
+     fn open_window(
+@@ -496,7 +497,7 @@ impl Platform for WebPlatform {
+             canvas,
+             surface,
+             self.browser_window.clone(),
+-            self.active_window.clone(),
++            self.islands.clone(),
+             self.a11y_host.borrow().clone(),
+         );
+         match window {
+diff --git a/gpui-pre-web/src/sight_watch.rs b/gpui-pre-web/src/sight_watch.rs
+index 24cfb8b..9959488 100644
+--- a/gpui-pre-web/src/sight_watch.rs
++++ b/gpui-pre-web/src/sight_watch.rs
+@@ -4,6 +4,7 @@
+ use crate::page_lifecycle::PageState;
+ use crate::platform::page_document;
+ use crate::window::WebWindowInner;
++use crate::window_focus::focused_view;
+ use crate::window_sight::{FrameAction, SightEvent, View, next, reports, status};
+ use gpui::{FrameRequestSource, RequestFrameOptions};
+ use std::rc::Rc;
+@@ -95,7 +96,11 @@ impl WebWindowInner {
+ 
+     /// The view the window shows GPUI now.
+     pub(crate) fn view(&self) -> View {
+-        status(page_state(&self.browser_window), self.sight.get())
++        let focus = self.islands.borrow().focus_of(self.handle);
++        focused_view(
++            status(page_state(&self.browser_window), self.sight.get()),
++            focus,
++        )
+     }
+ 
+     /// Tells GPUI what changed between the view it last heard and the view now ([`reports`]).
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index fa0bc1e..2dcbcc6 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -1,10 +1,12 @@
+ use crate::display::WebDisplay;
+ use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
++use crate::focus_registry::Islands;
+ use crate::ime_mirror::ImeMirror;
+ use crate::native_views::NativeViews;
+ use crate::sight_watch::{SightWatch, page_state};
+ use crate::viewport::WebViewport;
+ use crate::web_windows::CANVAS_ATTRIBUTE;
++use crate::window_focus::{FocusEvent, focused_view};
+ use crate::window_sight::{Sight, SightEvent, status};
+ use std::sync::Arc;
+ use std::{cell::Cell, cell::RefCell, rc::Rc};
+@@ -103,6 +105,9 @@ pub(crate) struct WebWindowInner {
+     mql_handle: RefCell<Option<MqlHandle>>,
+     /// The canvas against the viewport (window_sight.rs).
+     pub(crate) sight: Cell<Sight>,
++    /// This window and the page's windows, which hold the focus (focus_registry.rs).
++    pub(crate) handle: AnyWindowHandle,
++    pub(crate) islands: Rc<RefCell<Islands>>,
+     pending_physical_size: Cell<Option<(u32, u32)>>,
+     raf_id: Cell<Option<i32>>,
+     raf_function: RefCell<Option<js_sys::Function>>,
+@@ -111,12 +116,11 @@ pub(crate) struct WebWindowInner {
+ pub struct WebWindow {
+     inner: Rc<WebWindowInner>,
+     display: Rc<dyn PlatformDisplay>,
+-    handle: AnyWindowHandle,
+-    active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
+     /// Its own WebGL2 context, for a later window on WebGL2 (web_windows.rs).
+     own_context: Option<WgpuContext>,
+     _cursor_reset: EventListenerHandle,
+     _sight_watch: SightWatch,
++    _focus_listeners: [EventListenerHandle; 2],
+     _raf_closure: Closure<dyn FnMut()>,
+     _resize_observer: Option<web_sys::ResizeObserver>,
+     _resize_observer_closure: Closure<dyn FnMut(js_sys::Array)>,
+@@ -175,7 +179,7 @@ impl WebWindow {
+         canvas: web_sys::HtmlCanvasElement,
+         surface: wgpu::Surface<'static>,
+         browser_window: web_sys::Window,
+-        active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
++        islands: Rc<RefCell<Islands>>,
+         a11y_host: Option<crate::A11yHostFactory>,
+     ) -> anyhow::Result<Self> {
+         let document = browser_window
+@@ -229,7 +233,10 @@ impl WebWindow {
+         };
+ 
+         // In view until the canvas's observer first reports.
+-        let view = status(page_state(&browser_window), Sight::InView);
++        let view = focused_view(
++            status(page_state(&browser_window), Sight::InView),
++            islands.borrow().focus_of(handle),
++        );
+         let mutable_state = WebWindowMutableState {
+             renderer,
+             background_appearance: WindowBackgroundAppearance::Opaque,
+@@ -272,6 +279,8 @@ impl WebWindow {
+             browser_history: RefCell::new(None),
+             mql_handle: RefCell::new(None),
+             sight: Cell::new(Sight::InView),
++            handle,
++            islands,
+             pending_physical_size: Cell::new(None),
+             raf_id: Cell::new(None),
+             raf_function: RefCell::new(None),
+@@ -290,6 +299,7 @@ impl WebWindow {
+             inner.watch_dpr_changes(observer);
+         }
+ 
++        let focus_listeners = inner.focus_listeners();
+         let event_listeners = inner.register_event_listeners();
+         inner.install_browser_history_on_reload();
+         let safe_area_observer_closure = Closure::wrap(Box::new({
+@@ -321,16 +331,22 @@ impl WebWindow {
+             })
+         });
+ 
+-        // A new window is the active one only if none is: islands opening around the one in use leave it be.
+-        active_window.borrow_mut().get_or_insert(handle);
++        // After the last step that can fail: the window is open now (window_focus.rs).
++        inner
++            .islands
++            .borrow_mut()
++            .add(handle, Rc::downgrade(&inner));
++        inner.focus_event(FocusEvent::Open {
++            window: handle,
++            wants_focus: params.focus,
++        });
+         Ok(Self {
+             inner,
+             display,
+-            handle,
+-            active_window,
+             own_context,
+             _cursor_reset: cursor_reset,
+             _sight_watch: sight_watch,
++            _focus_listeners: focus_listeners,
+             _raf_closure: raf_closure,
+             _resize_observer: resize_observer,
+             _resize_observer_closure: resize_observer_closure,
+@@ -694,9 +710,7 @@ impl Drop for WebWindow {
+         let canvas: &web_sys::Element = self.inner.canvas.as_ref();
+         canvas.remove();
+         self.inner.ime_mirror.remove();
+-        if *self.active_window.borrow() == Some(self.handle) {
+-            self.active_window.borrow_mut().take();
+-        }
++        self.inner.focus_event(FocusEvent::Close(self.inner.handle));
+         // A context of its own goes back to the browser, after the renderer drawing with it.
+         if self.own_context.take().is_some() {
+             self.inner.state.borrow_mut().renderer.destroy();
+@@ -1013,7 +1027,7 @@ impl PlatformWindow for WebWindow {
+     }
+ 
+     fn activate(&self) {
+-        self.inner.state.borrow_mut().is_active = true;
++        self.inner.focus_event(FocusEvent::Focus(self.inner.handle));
+     }
+ 
+     fn is_active(&self) -> bool {
+diff --git a/gpui-pre-web/src/window_focus.rs b/gpui-pre-web/src/window_focus.rs
+new file mode 100644
+index 0000000..34e97c3
+--- /dev/null
++++ b/gpui-pre-web/src/window_focus.rs
+@@ -0,0 +1,96 @@
++//! Which of a page's windows holds its focus, as pure tables (focus_registry.rs is the DOM side; tested on any host
++//! by patch-test.sh's web-pure crate). The focused window is the last one clicked or focused, as a desktop's key
++//! window; a window opened with focus takes it only when no window has it, so islands opening around the window in
++//! use leave it be.
++
++use crate::window_sight::View;
++
++/// Whether a window holds the page's focus.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum Focus {
++    Here,
++    Elsewhere,
++}
++
++/// What changes the focus.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(crate) enum FocusEvent<W> {
++    /// A window opened; `wants_focus` is its `WindowParams::focus`.
++    Open {
++        window: W,
++        wants_focus: bool,
++    },
++    /// A window was clicked, its IME mirror focused, or GPUI activated it.
++    Focus(W),
++    Close(W),
++}
++
++/// (focused window × event) → (next focused window, the window that lost it). `is_open`: the event's window is
++/// open (a late focus for a closed window changes nothing). Every event is a row; a new one adds its rows here.
++pub(crate) fn next_focus<W: Copy + Eq>(
++    focused: Option<W>,
++    event: FocusEvent<W>,
++    is_open: bool,
++) -> (Option<W>, Option<W>) {
++    match event {
++        FocusEvent::Open {
++            window,
++            wants_focus: true,
++        } if focused.is_none() => (Some(window), None),
++        FocusEvent::Open { .. } => (focused, None),
++        FocusEvent::Focus(_) if !is_open => (focused, None),
++        FocusEvent::Focus(window) => (Some(window), focused.filter(|old| *old != window)),
++        FocusEvent::Close(window) => (focused.filter(|old| *old != window), None),
++    }
++}
++
++/// A window is active only while it also holds the focus.
++pub(crate) fn focused_view(view: View, focus: Focus) -> View {
++    View {
++        active: view.active && focus == Focus::Here,
++        ..view
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use FocusEvent::{Close, Focus as Take, Open};
++    use gpui::WindowVisibility::{Hidden, Visible};
++
++    #[rustfmt::skip]
++    #[test]
++    fn focus() {
++        let (a, b) = (1, 2);
++        let rows: [(&str, Option<i32>, FocusEvent<i32>, bool, Option<i32>, Option<i32>); 10] = [
++            ("open with focus, none focused: takes it", None, Open { window: a, wants_focus: true }, true, Some(a), None),
++            ("open with focus, another focused: leaves it", Some(b), Open { window: a, wants_focus: true }, true, Some(b), None),
++            ("open without focus", None, Open { window: a, wants_focus: false }, true, None, None),
++            ("focus from none", None, Take(a), true, Some(a), None),
++            ("focus from another: it loses", Some(b), Take(a), true, Some(a), Some(b)),
++            ("focus the same again", Some(a), Take(a), true, Some(a), None),
++            ("close the focused: none", Some(a), Close(a), true, None, None),
++            ("close another: unchanged", Some(a), Close(b), true, Some(a), None),
++            ("focus a closed window: unchanged", Some(b), Take(a), false, Some(b), None),
++            ("focus a closed window, none focused", None, Take(a), false, None, None),
++        ];
++        for (name, focused, event, is_open, want, lost) in rows {
++            assert_eq!(next_focus(focused, event, is_open), (want, lost), "{name}");
++        }
++    }
++
++    #[rustfmt::skip]
++    #[test]
++    fn view_with_focus() {
++        let view = |visibility, active| View { visibility, active };
++        let rows: [(&str, View, Focus, View); 4] = [
++            ("active, holds focus", view(Visible, true), Focus::Here, view(Visible, true)),
++            ("active, focus elsewhere: inactive", view(Visible, true), Focus::Elsewhere, view(Visible, false)),
++            ("inactive stays inactive", view(Visible, false), Focus::Here, view(Visible, false)),
++            ("hidden, focus elsewhere", view(Hidden, false), Focus::Elsewhere, view(Hidden, false)),
++        ];
++        for (name, before, focus, after) in rows {
++            assert_eq!(focused_view(before, focus), after, "{name}");
++        }
++    }
++}

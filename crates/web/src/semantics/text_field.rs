@@ -15,7 +15,9 @@
 //! is obscured (Flutter leaves every one empty, flutter#147200), and its font is 16 px everywhere (`_applyIosMinimumFontSize`: invisible, and
 //! no framework style ever comes).
 
-use super::dom::{Listener, focus_without_scroll, remove_attribute, set_attribute, set_style};
+use super::dom::{
+    DomIds, Listener, focus_without_scroll, remove_attribute, set_attribute, set_style,
+};
 use super::node::{
     SemanticsAction, SemanticsInputType, SemanticsNodeUpdate, SemanticsRole, Tristate,
 };
@@ -26,7 +28,11 @@ use gpui::accesskit::NodeId;
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 
-/// The `id` the mirror gets while it edits a field, which the field's `aria-owns` names.
+/// The `id` the mirror gets while it edits a field in a page with one window.
+#[deprecated(
+    since = "0.6.2",
+    note = "ids name their window: `DomIds::editing_element`"
+)]
 pub const EDITING_ELEMENT_ID: &str = "px-text-editing-element";
 
 /// The smallest font size that does not make iOS zoom the page when it focuses an editable element.
@@ -38,15 +44,15 @@ const IOS_MINIMUM_EDITABLE_FONT_SIZE: &str = "16px";
 /// `aria-expanded` (a combobox's field, whose popup the mirror must announce) and `role="combobox"` (an editable
 /// combo box, APG's: the role on the input). Add a row to forward another.
 const FIELD_ATTRIBUTES: [AttributeRow; 5] = [
-    ("role", |n| {
+    ("role", |n, _| {
         (n.role == SemanticsRole::ComboBox).then(|| "combobox".to_string())
     }),
-    ("aria-label", |n| n.has_label().then(|| n.label.clone())),
-    ("aria-description", |n| {
+    ("aria-label", |n, _| n.has_label().then(|| n.label.clone())),
+    ("aria-description", |n, _| {
         (!n.hint.trim().is_empty()).then(|| n.hint.clone())
     }),
-    ("aria-required", |n| tristate(n.flags.is_required)),
-    ("aria-expanded", |n| tristate(n.flags.is_expanded)),
+    ("aria-required", |n, _| tristate(n.flags.is_required)),
+    ("aria-expanded", |n, _| tristate(n.flags.is_expanded)),
 ];
 
 /// A flag Flutter may have no opinion on, as an ARIA boolean.
@@ -62,11 +68,11 @@ fn tristate(value: Tristate) -> Option<String> {
 type MirrorAttributes = Vec<(&'static str, Option<String>)>;
 
 /// The names and values of `FIELD_ATTRIBUTES` and `ARIA_STATES` for `node`.
-fn mirror_attributes(node: &SemanticsNodeUpdate) -> MirrorAttributes {
+fn mirror_attributes(node: &SemanticsNodeUpdate, ids: &DomIds) -> MirrorAttributes {
     FIELD_ATTRIBUTES
         .iter()
         .chain(ARIA_STATES.iter())
-        .map(|(name, value)| (*name, value(node)))
+        .map(|(name, value)| (*name, value(node, ids)))
         .collect()
 }
 
@@ -84,13 +90,22 @@ pub struct SemanticsTextEditingStrategy {
     mirror_container: web_sys::EventTarget,
     /// The text field whose DOM element is currently used for editing. If none, no editing takes place.
     active_text_field: RefCell<Option<ActiveTextField>>,
+    /// The window's element ids: the mirror's while it edits.
+    ids: DomIds,
 }
 
 impl SemanticsTextEditingStrategy {
+    /// A strategy whose ids name no window (`DomIds::unscoped`).
     pub fn new(mirror_container: web_sys::EventTarget) -> Self {
+        Self::for_window(mirror_container, DomIds::unscoped())
+    }
+
+    /// A strategy for one of a page's windows, whose ids name it.
+    pub fn for_window(mirror_container: web_sys::EventTarget, ids: DomIds) -> Self {
         Self {
             mirror_container,
             active_text_field: RefCell::new(None),
+            ids,
         }
     }
 
@@ -135,7 +150,8 @@ impl SemanticsTextEditingStrategy {
                 None => remove_attribute(&mirror, name),
             }
         }
-        set_attribute(&mirror, "id", EDITING_ELEMENT_ID);
+        let editing_element = self.ids.editing_element();
+        set_attribute(&mirror, "id", &editing_element);
         let document = mirror.owner_document();
         if document
             .and_then(|document| document.active_element())
@@ -144,7 +160,7 @@ impl SemanticsTextEditingStrategy {
         {
             focus_without_scroll(&mirror);
         }
-        set_attribute(&field.element, "aria-owns", EDITING_ELEMENT_ID);
+        set_attribute(&field.element, "aria-owns", &editing_element);
         // The mirror is the field now: two text boxes would read where there is one.
         field.editable_element.set_hidden(true);
         *self.active_text_field.borrow_mut() = Some(field);
@@ -270,8 +286,8 @@ impl TextField {
         set_style(editable, "height", &format!("{}px", node.rect.height()));
         // Label, hint as aria-description (so validation errors passed as hints are read), required state, and
         // the validation result (`updateValidationResult`'s override: on the `<input>`), with Parallax's states.
-        write_attributes(editable, &FIELD_ATTRIBUTES, node);
-        write_attributes(editable, &ARIA_STATES, node);
+        write_attributes(editable, &FIELD_ATTRIBUTES, node, &cx.env.ids);
+        write_attributes(editable, &ARIA_STATES, node, &cx.env.ids);
         self.update_input_type(node);
         if dirty.is(Field::Value) || dirty.is(Field::Flags) {
             // An obscured field's `<input>` stays empty, as Flutter's always does: no value of a password, even a
@@ -291,7 +307,7 @@ impl TextField {
                         element: element.clone(),
                         editable_element: editable.clone(),
                     },
-                    attributes: mirror_attributes(node),
+                    attributes: mirror_attributes(node, &cx.env.ids),
                 }));
         } else if let Some(strategy) = &cx.env.text_editing {
             strategy.deactivate(node.id);

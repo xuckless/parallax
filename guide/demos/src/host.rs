@@ -1,9 +1,9 @@
-//! The docs site's demo host (docs/docs-site.md). The browser runs one GPUI window for the whole page; the page's
-//! loader (site/docs-gen/assets/islands.js) calls [`mount`] with a demo id and its `<parallax-island>` element as that
-//! element scrolls into view, which moves GPUI's canvas into the element and renders that demo there. Demos keep
-//! their `use_keyed_state` state while hidden. An element may name a look and appearance (`data-look="matter"
-//! data-appearance="light"`, [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): every mount sets
-//! that theme first (the theme is the app's, so one look shows at a time).
+//! The docs site's demo host (docs/docs-site.md, docs/web-islands.md). One GPUI app for the page, one window per
+//! island: the page's loader (site/docs-gen/assets/islands.js) calls [`mount`] with a demo id and its `<parallax-island>`
+//! element as that element nears the viewport, which opens a window whose canvas fills the element. Islands out of
+//! view sleep (gpui_web draws no frames for them) and keep their state.
+//! An element may name a look and appearance (`data-look="matter" data-appearance="light"`,
+//! [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): the host reads them.
 
 use parallax::gpui::{AnyElement, WindowHandle};
 use parallax::platform::behaviour::Behaviour;
@@ -192,11 +192,19 @@ pub fn launch(cx: &mut App) {
     }
 }
 
-/// Opens the page's window: a [`DemoHost`] in a `Root` (overlay demos need it), returned so [`mount`] can switch.
+/// Opens an island's window: a [`DemoHost`] in a `Root` (overlay demos need it), returned so [`mount`] can switch.
 pub fn open_window(cx: &mut App) -> Option<(WindowHandle<Root>, Entity<DemoHost>)> {
     let host = cx.new(|_| DemoHost::default());
     let root_host = host.clone();
-    match cx.open_window(WindowOptions::default(), |window, cx| {
+    // An island opening as the reader scrolls must not take the keyboard from the one in use: a window takes
+    // focus when clicked (docs/web-islands.md). Unfocused, it is still page content in view, so it animates at the
+    // full rate (GPUI's default halves an inactive window's).
+    let options = WindowOptions {
+        focus: false,
+        inactive_frame_interval: None,
+        ..WindowOptions::default()
+    };
+    match cx.open_window(options, |window, cx| {
         cx.new(|cx| Root::new(root_host, window, cx))
     }) {
         Ok(window) => Some((window, host)),
@@ -217,128 +225,192 @@ mod web {
 
     use super::DemoHost;
 
-    /// A `mount` that came before the window opened: the latest one wins.
+    /// A `mount` call: demo `id` in `element`, and its promise's two ends.
     struct Mount {
         id: String,
         element: web_sys::Element,
+        resolve: js_sys::Function,
+        reject: js_sys::Function,
+    }
+
+    /// One island: a GPUI window whose canvas fills a page element.
+    struct Island {
+        element: web_sys::Element,
+        window: WindowHandle<Root>,
+        host: Entity<DemoHost>,
     }
 
     /// The page's GPUI app as `mount` sees it.
     enum Host {
-        /// GPUI is still starting (graphics, fonts): `mount` waits here.
-        Starting { pending: Option<Mount> },
-        /// The window is open and its canvas found.
-        Ready {
-            app: AsyncApp,
-            window: WindowHandle<Root>,
-            host: Entity<DemoHost>,
-            canvas: web_sys::HtmlCanvasElement,
-        },
-        /// No window (no graphics): every `mount` fails.
+        /// GPUI is still starting (graphics, fonts): mounts wait here, in order.
+        Starting { pending: Vec<Mount> },
+        /// Running: one island per mounted element.
+        Ready { app: AsyncApp, islands: Vec<Island> },
+        /// No graphics: every mount fails.
         Failed,
     }
 
     thread_local! {
-        /// Forced by the JS boundary: `mount` is a wasm export the page calls with no GPUI context, so it finds the
-        /// app here. Written by `start` once the window opens, read by each `mount`.
-        static HOST: RefCell<Host> = const { RefCell::new(Host::Starting { pending: None }) };
+        /// Forced by the JS boundary: `mount` and `unmount` are wasm exports the page calls with no GPUI context,
+        /// so they find the app here. Written by `start` once GPUI runs, read by each call.
+        static HOST: RefCell<Host> = const { RefCell::new(Host::Starting { pending: Vec::new() }) };
     }
 
-    /// Moves the canvas into the mount's element and shows its demo, with the app at hand (`cx`): `mount` borrows it
-    /// through the AsyncApp, `start` already holds it.
-    fn show(cx: &mut App, host: &Host, mount: Mount) -> Result<(), JsValue> {
-        let Host::Ready {
+    /// Shows demo `id` in `element`'s island, opening the island (a window whose canvas moves into `element`) the
+    /// first time. A new island is kept only once it shows; on any failure its window closes again.
+    fn show(
+        cx: &mut App,
+        islands: &mut Vec<Island>,
+        id: &str,
+        element: &web_sys::Element,
+    ) -> Result<(), JsValue> {
+        if let Some(island) = islands.iter().find(|island| island.element == *element) {
+            return show_in(cx, island, id);
+        }
+        let (window, host) = super::open_window(cx)
+            .ok_or_else(|| JsValue::from_str("guide demos: cannot open a window"))?;
+        let island = Island {
+            element: element.clone(),
             window,
             host,
-            canvas,
-            ..
-        } = host
-        else {
-            return Err("guide demos: the window is not open".into());
         };
-        // Every mount sets its island's theme: the theme is the app's, so the last island's look would linger.
-        let look = mount
-            .element
-            .get_attribute("data-look")
-            .unwrap_or_else(|| "neutral".into());
-        let appearance = mount.element.get_attribute("data-appearance");
-        let behaviour = parallax::platform::behaviour::current_behaviour()
-            .map_err(|error| JsValue::from(format!("guide demos: {error}")))?;
-        let theme = super::island_theme(&look, appearance.as_deref(), &behaviour)
-            .ok_or_else(|| JsValue::from(format!("guide demos: no look {look:?}")))?;
-        theme.set(cx);
-        mount.element.append_child(canvas)?;
-        let shown = window.update(cx, |_, _, cx| {
-            host.update(cx, |host, cx| host.show(&mount.id, cx))
+        let placed = show_in(cx, &island, id).and_then(|()| {
+            let canvas = parallax::web::window_canvas(window.into())
+                .ok_or_else(|| JsValue::from_str("guide demos: the window has no canvas"))?;
+            element.append_child(&canvas).map(drop)
         });
-        match shown {
+        match placed {
+            Ok(()) => islands.push(island),
+            Err(_) => close(cx, &island),
+        }
+        placed
+    }
+
+    /// Switches `island` to demo `id`.
+    fn show_in(cx: &mut App, island: &Island, id: &str) -> Result<(), JsValue> {
+        let host = island.host.clone();
+        match island
+            .window
+            .update(cx, |_, _, cx| host.update(cx, |host, cx| host.show(id, cx)))
+        {
             Ok(true) => Ok(()),
-            Ok(false) => Err(format!("guide demos: no demo {:?}", mount.id).into()),
+            Ok(false) => Err(format!("guide demos: no demo {id:?}").into()),
             Err(error) => Err(format!("guide demos: {error:#}").into()),
         }
     }
 
-    /// Moves GPUI's canvas into `element` (it fills it) and shows demo `id` there.
+    /// Closes `island`'s window; its canvas goes with it.
+    fn close(cx: &mut App, island: &Island) {
+        if let Err(error) = island
+            .window
+            .update(cx, |_, window, _| window.remove_window())
+        {
+            log::error!("guide demos: cannot close an island: {error:#}");
+        }
+    }
+
+    /// Settles a mount's promise with `shown`.
+    fn settle(mount: &Mount, shown: Result<(), JsValue>) {
+        let settled = match shown {
+            Ok(()) => mount.resolve.call0(&JsValue::NULL),
+            Err(error) => mount.reject.call1(&JsValue::NULL, &error),
+        };
+        if let Err(error) = settled {
+            log::error!("guide demos: cannot settle a mount: {error:?}");
+        }
+    }
+
+    /// Shows demo `id` in `element`: its own GPUI window, whose canvas fills the element (docs/web-islands.md).
+    /// Mounting an element again switches its demo. Resolves once the demo shows; rejects without graphics or for
+    /// an unknown id.
     #[wasm_bindgen]
-    pub fn mount(id: String, element: web_sys::Element) -> Result<(), JsValue> {
-        let mount = Mount { id, element };
-        HOST.with_borrow_mut(|host| match host {
-            Host::Starting { pending } => {
-                *pending = Some(mount);
-                Ok(())
-            }
-            Host::Ready { app, .. } => app.clone().update(|cx| show(cx, host, mount)),
-            Host::Failed => Err("guide demos: no graphics".into()),
+    pub fn mount(id: String, element: web_sys::Element) -> js_sys::Promise {
+        js_sys::Promise::new(&mut |resolve, reject| {
+            let mount = Mount {
+                id: id.clone(),
+                element: element.clone(),
+                resolve,
+                reject,
+            };
+            place(mount);
         })
     }
 
-    /// The canvas gpui_web appended to `<body>` for the window.
-    fn window_canvas() -> Option<web_sys::HtmlCanvasElement> {
-        let document = web_sys::window()?.document()?;
-        document
-            .query_selector("body > canvas")
-            .ok()??
-            .dyn_into()
-            .ok()
+    /// Shows a mount now, or keeps it until GPUI runs.
+    fn place(mount: Mount) {
+        HOST.with_borrow_mut(|host| match host {
+            Host::Starting { pending } => pending.push(mount),
+            Host::Ready { app, islands } => {
+                let shown = app
+                    .clone()
+                    .update(|cx| show(cx, islands, &mount.id, &mount.element));
+                settle(&mount, shown);
+            }
+            Host::Failed => settle(&mount, Err("guide demos: no graphics".into())),
+        });
+    }
+
+    /// Closes `element`'s island, if it has one: its window and canvas go. A mount still waiting for GPUI is
+    /// dropped, its promise rejected.
+    #[wasm_bindgen]
+    pub fn unmount(element: web_sys::Element) {
+        HOST.with_borrow_mut(|host| match host {
+            Host::Starting { pending } => {
+                let (gone, kept) = std::mem::take(pending)
+                    .into_iter()
+                    .partition(|mount| mount.element == element);
+                *pending = kept;
+                for mount in gone {
+                    settle(&mount, Err("guide demos: unmounted".into()));
+                }
+            }
+            Host::Ready { app, islands } => {
+                if let Some(index) = islands.iter().position(|island| island.element == element) {
+                    let island = islands.remove(index);
+                    app.clone().update(|cx| close(cx, &island));
+                }
+            }
+            Host::Failed => {}
+        });
+    }
+
+    /// Ends startup: `Ready` with `app`, or `Failed` without one; the mounts waiting meanwhile are placed.
+    fn started(app: Option<AsyncApp>) {
+        let next = match app {
+            Some(app) => Host::Ready {
+                app,
+                islands: Vec::new(),
+            },
+            None => Host::Failed,
+        };
+        let pending = HOST.with_borrow_mut(|host| match std::mem::replace(host, next) {
+            Host::Starting { pending } => pending,
+            Host::Ready { .. } | Host::Failed => Vec::new(),
+        });
+        pending.into_iter().for_each(place);
     }
 
     /// wasm-bindgen runs it when the page's loader first imports the bundle.
     #[wasm_bindgen(start)]
     pub fn start() {
         parallax::platform::web_init();
-        let started = parallax::run(|cx| {
+        let ran = parallax::run(|cx| {
             parallax::web::set_semantics_mode(cx, parallax::web::SemanticsMode::On);
             super::launch(cx);
-            let opened = super::open_window(cx).zip(window_canvas());
-            let app = cx.to_async();
-            HOST.with_borrow_mut(|host| {
-                let pending = match std::mem::replace(host, Host::Failed) {
-                    Host::Starting { pending } => pending,
-                    Host::Ready { .. } | Host::Failed => None,
-                };
-                if let Some(((window, demo_host), canvas)) = opened {
-                    *host = Host::Ready {
-                        app,
-                        window,
-                        host: demo_host,
-                        canvas,
-                    };
-                }
-                if let Some(mount) = pending
-                    && let Err(error) = show(cx, host, mount)
-                {
-                    log::error!("{error:?}");
-                }
-            });
+            // Islands open after launch, not during it: without graphics gpui_web shows its notice in place of a
+            // window opened at launch, and islands are the page's own HTML (they say so themselves).
+            cx.spawn(async move |cx: &mut AsyncApp| started(Some(cx.clone())))
+                .detach();
         });
-        if let Err(error) = started {
+        if let Err(error) = ran {
             log::error!("guide demos: no web platform: {error}");
+            started(None);
         }
     }
 }
 
 #[cfg(target_family = "wasm")]
-pub use web::mount;
+pub use web::{mount, unmount};
 
 #[cfg(test)]
 mod tests {

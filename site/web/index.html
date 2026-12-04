@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="parallax-islands" content="margin=120px, live=2">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Parallax: one GPUI app, every platform</title>
 <meta name="description" content="One GPUI app, every platform. Write it once in Rust and ship it to desktop, iOS, Android, touchscreen laptops and the web, with five looks, glass and HDR.">
@@ -109,7 +110,7 @@ setTimeout(() => px.classList.contains("px-ran") || px.classList.remove("px-js")
 <li data-tube><button type="button" class="plat" data-look="matter" data-label="Matter, by touch: drag the slider, tap the segments" aria-pressed="false" aria-controls="plat-island"><span class="plat-name" data-z="0.6">Touch</span><span class="plat-logos"><svg viewBox="0 0 96 96" width="34" height="34" role="img" aria-label="Touch" fill="currentColor" fill-rule="evenodd"><path d="M12 12H84V64H12ZM19 19V57H77V19ZM2 68H94V78H2ZM34 24H62V52H34ZM38 28V48H58V28ZM44 34H52V42H44Z"/></svg></span><span class="plat-text"><b>Touchscreen laptops</b>Desktop touch, added as small, gated patches and always compiled in.</span></button></li>
 </ul>
 <div class="plat-live" data-tube>
-<parallax-island id="plat-island" demo="settings_card" data-look="liquid27" data-appearance="dark" style="height:420px"><button class="demo-idle echo" type="button">Run the live card</button></parallax-island>
+<parallax-island id="plat-island" demo="settings_card" data-look="liquid27" data-appearance="dark" style="height:420px"><span class="demo-idle">Live card</span></parallax-island>
 <p class="label" id="plat-look" aria-live="polite">Liquid27: a glass look for 2026-era phones</p>
 </div>
 </div>
@@ -191,7 +192,7 @@ parallax::android_main!(launch, open_window);</code></pre></div>
 </select></label>
 <button type="button" class="toggle echo" data-appearance-for="code-island" aria-pressed="true">Dark</button>
 </div>
-<parallax-island id="code-island" demo="hello" data-look="matter" data-appearance="dark" style="height:300px"><button class="demo-idle echo" type="button">Run this code</button></parallax-island>
+<parallax-island id="code-island" demo="hello" data-look="matter" data-appearance="dark" style="height:300px"><span class="demo-idle">This code, live</span></parallax-island>
 <p class="label" id="code-runs">Runs on iOS, Android, macOS, Windows, Linux, touch and the web</p>
 </div>
 </div>
@@ -206,7 +207,7 @@ parallax::android_main!(launch, open_window);</code></pre></div>
 <button type="button" role="tab" id="tab-motion" aria-selected="false" aria-controls="box-island" data-demo="home_motion" data-note="Fling the sheet and flick the carousel: retargetable springs, Flutter's page physics.">Motion</button>
 <button type="button" role="tab" id="tab-widgets" aria-selected="false" aria-controls="box-island" data-demo="home_widgets" data-note="New in 0.6.1: the time dial, button group and floating toolbar, each a theme given as data.">Widgets</button>
 </div>
-<parallax-island id="box-island" role="tabpanel" aria-labelledby="tab-glass" demo="home_glass" data-look="liquid27" data-appearance="dark" style="height:440px"><button class="demo-idle echo" type="button">Run the live demo</button></parallax-island>
+<parallax-island id="box-island" role="tabpanel" aria-labelledby="tab-glass" demo="home_glass" data-look="liquid27" data-appearance="dark" style="height:440px"><span class="demo-idle">Live demo</span></parallax-island>
 <p class="label" id="box-note" aria-live="polite">Drag the glass panel over the moving stripes: it refracts what is behind it, one shader with a row of parameters per look.</p>
 </div>
 <div class="features">

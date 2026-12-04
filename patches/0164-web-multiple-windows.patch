@@ -1,0 +1,442 @@
+Subject: Many windows on one web page
+
+What: gpui_web opens any number of top-level windows, each on its own canvas (`web_windows.rs`).
+- The platform's graphics are one state, `Graphics { Pending, Ready { context, first_window }, Unavailable }`. The
+  first window takes the canvas graphics initialization made; each later one gets a new canvas: a surface on the
+  shared WebGPU device, or on WebGL2 (a device draws only into its own canvas: wgpu-hal presents through the
+  adapter's GL context) a context of its own, made at once (wgpu-core's requests are ready futures) and lost on
+  purpose (`WEBGL_lose_context`) once the window and its renderer are gone.
+- Each canvas is tagged `data-gpui-window` (empty until its window opens, then the window id);
+  `gpui_web::window_canvas(handle)` finds it, `window_id_of(canvas)` reads it.
+- A failed graphics start still runs the launch callback, so the app learns of it (`GraphicsUnavailable`); the
+  "graphics unavailable" message is shown only for a window opened during that callback, in its place. Windows
+  opened later fail quietly: they may be islands in the page's own HTML, which say so themselves.
+- `active_window` is the first window opened until it closes (a later window does not take it); the pointer
+  leaving a canvas clears the page cursor GPUI set on `<body>`.
+- `WebWindowError::AlreadyOpen` and `ReopeningUnsupported` stay declared, no longer returned.
+
+Why: a docs page, a homepage or a gallery shows many live GPUI views among its HTML. Upstream gpui_web (Zed main,
+2026-12-03) allows one window per page.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+index 0c33526..9b1cec0 100644
+--- a/gpui-pre-web/src/gpui_web.rs
++++ b/gpui-pre-web/src/gpui_web.rs
+@@ -1,7 +1,7 @@
+-//! GPUI's browser platform uses one document-owned canvas and supports one top-level window.
++//! GPUI's browser platform. Each top-level window draws into its own document-owned canvas, which
++//! the app may move anywhere in the page (`window_canvas`, web_windows.rs).
+ //! Browser WebGPU is preferred by default, with an automatic WebGL2 fallback. Applications can
+-//! force either backend with `WebBackendPreference`. Opening a second top-level window, or
+-//! reopening one after it closes, returns `WebWindowError`.
++//! force either backend with `WebBackendPreference`.
+ 
+ #[cfg(target_family = "wasm")]
+ mod a11y_host;
+@@ -57,6 +57,8 @@ mod viewport;
+ #[cfg(target_family = "wasm")]
+ mod webgpu_canvas_probe;
+ #[cfg(target_family = "wasm")]
++mod web_windows;
++#[cfg(target_family = "wasm")]
+ mod window;
+ 
+ #[cfg(target_family = "wasm")]
+@@ -76,4 +78,6 @@ pub use logging::init_logging;
+ #[cfg(target_family = "wasm")]
+ pub use platform::{WebPlatform, WebWindowError};
+ #[cfg(target_family = "wasm")]
++pub use web_windows::{window_canvas, window_id_of};
++#[cfg(target_family = "wasm")]
+ pub use window::WebWindow;
+diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+index b049b27..f9d630d 100644
+--- a/gpui-pre-web/src/platform.rs
++++ b/gpui-pre-web/src/platform.rs
+@@ -42,9 +42,8 @@ pub struct WebPlatform {
+     active_display: Rc<dyn PlatformDisplay>,
+     callbacks: RefCell<WebPlatformCallbacks>,
+     backend_preference: WebBackendPreference,
+-    wgpu_context: Rc<RefCell<Option<WgpuContext>>>,
+-    prepared_window: Rc<RefCell<Option<PreparedWebWindow>>>,
+-    window_lifecycle: Rc<Cell<WebWindowLifecycle>>,
++    /// The graphics windows draw with (web_windows.rs).
++    graphics: Rc<RefCell<Graphics>>,
+     cursor_visible: Rc<Cell<bool>>,
+     last_cursor_css: Rc<Cell<&'static str>>,
+     gestures: Rc<WebGestures>,
+@@ -116,17 +115,26 @@ struct PreparedWebWindow {
+     surface: wgpu::Surface<'static>,
+ }
+ 
+-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+-pub(crate) enum WebWindowLifecycle {
+-    Available,
+-    Open,
+-    Closed,
+-    Unavailable,
++/// The page's graphics, one state for every window (web_windows.rs).
++enum Graphics {
++    /// Initialization is running; windows wait for the `Platform::run` callback.
++    Pending,
++    /// The first window takes the canvas initialization drew into; later ones make their own.
++    Ready {
++        context: WgpuContext,
++        first_window: Option<PreparedWebWindow>,
++    },
++    /// Initialization failed. `message` is the failure while the launch callback runs: a window it opens fails and
++    /// shows it on the page in place of the window. Windows opened later fail without it (they may be islands in
++    /// the page's own HTML, which say so themselves).
++    Unavailable { message: Option<String> },
+ }
+ 
+ #[derive(Debug)]
+ pub enum WebWindowError {
++    /// No longer returned: the web opens any number of windows (web_windows.rs).
+     AlreadyOpen,
++    /// No longer returned: the web opens any number of windows (web_windows.rs).
+     ReopeningUnsupported,
+     UnsupportedWindowKind(&'static str),
+     /// Graphics initialization has not completed yet; retrying after it
+@@ -240,9 +248,7 @@ impl WebPlatform {
+             active_display,
+             callbacks: RefCell::new(WebPlatformCallbacks::default()),
+             backend_preference,
+-            wgpu_context: Rc::new(RefCell::new(None)),
+-            prepared_window: Rc::new(RefCell::new(None)),
+-            window_lifecycle: Rc::new(Cell::new(WebWindowLifecycle::Available)),
++            graphics: Rc::new(RefCell::new(Graphics::Pending)),
+             cursor_visible,
+             last_cursor_css,
+             gestures,
+@@ -386,9 +392,7 @@ impl Platform for WebPlatform {
+     }
+ 
+     fn run(&self, on_finish_launching: Box<dyn 'static + FnOnce()>) {
+-        let wgpu_context = self.wgpu_context.clone();
+-        let prepared_window = self.prepared_window.clone();
+-        let window_lifecycle = self.window_lifecycle.clone();
++        let graphics = self.graphics.clone();
+         let browser_window = self.browser_window.clone();
+         let backend_preference = self.backend_preference;
+         wasm_bindgen_futures::spawn_local(async move {
+@@ -398,14 +402,20 @@ impl Platform for WebPlatform {
+                         "Browser graphics initialized successfully with {:?}",
+                         context.backend()
+                     );
+-                    *wgpu_context.borrow_mut() = Some(context);
+-                    *prepared_window.borrow_mut() = Some(PreparedWebWindow { canvas, surface });
++                    *graphics.borrow_mut() = Graphics::Ready {
++                        context,
++                        first_window: Some(PreparedWebWindow { canvas, surface }),
++                    };
+                     on_finish_launching();
+                 }
+                 Err(error) => {
+-                    window_lifecycle.set(WebWindowLifecycle::Unavailable);
+                     log::error!("Failed to initialize browser graphics: {error:#}");
+-                    show_graphics_unavailable_message(&browser_window, &error);
++                    // The app still launches, so it learns of the failure (`GraphicsUnavailable`).
++                    *graphics.borrow_mut() = Graphics::Unavailable {
++                        message: Some(format!("{error:#}")),
++                    };
++                    on_finish_launching();
++                    *graphics.borrow_mut() = Graphics::Unavailable { message: None };
+                 }
+             }
+         });
+@@ -459,50 +469,41 @@ impl Platform for WebPlatform {
+             }
+         }
+ 
+-        match self.window_lifecycle.get() {
+-            WebWindowLifecycle::Open => return Err(WebWindowError::AlreadyOpen.into()),
+-            WebWindowLifecycle::Closed => {
+-                return Err(WebWindowError::ReopeningUnsupported.into());
+-            }
+-            WebWindowLifecycle::Unavailable => {
++        let (context, first_window) = match &mut *self.graphics.borrow_mut() {
++            Graphics::Pending => return Err(WebWindowError::GraphicsInitializationPending.into()),
++            Graphics::Unavailable { message } => {
++                if let Some(message) = message.take() {
++                    show_graphics_unavailable_message(&self.browser_window, &message);
++                }
+                 return Err(WebWindowError::GraphicsUnavailable.into());
+             }
+-            WebWindowLifecycle::Available => {}
+-        }
+-
+-        let context_ref = self.wgpu_context.borrow();
+-        let context = context_ref
+-            .as_ref()
+-            .ok_or(WebWindowError::GraphicsInitializationPending)?;
+-        let prepared_window = self
+-            .prepared_window
+-            .borrow_mut()
+-            .take()
+-            .ok_or(WebWindowError::GraphicsInitializationPending)?;
+-        let canvas = prepared_window.canvas;
++            Graphics::Ready {
++                context,
++                first_window,
++            } => (context.clone(), first_window.take()),
++        };
++        let (canvas, own_context, surface) = match first_window {
++            Some(PreparedWebWindow { canvas, surface }) => (canvas, None, surface),
++            None => crate::web_windows::later_window_graphics(&self.browser_window, &context)?,
++        };
+         let canvas_for_cleanup = canvas.clone();
+ 
+         let window = WebWindow::new(
+             handle,
+             params,
+-            context,
++            &context,
++            own_context,
+             canvas,
+-            prepared_window.surface,
++            surface,
+             self.browser_window.clone(),
+-            self.window_lifecycle.clone(),
+             self.active_window.clone(),
+             self.a11y_host.borrow().clone(),
+         );
+         match window {
+-            Ok(window) => {
+-                self.window_lifecycle.set(WebWindowLifecycle::Open);
+-                *self.active_window.borrow_mut() = Some(handle);
+-                Ok(Box::new(window))
+-            }
++            Ok(window) => Ok(Box::new(window)),
+             Err(error) => {
+                 let canvas: &web_sys::Element = canvas_for_cleanup.as_ref();
+                 canvas.remove();
+-                self.window_lifecycle.set(WebWindowLifecycle::Unavailable);
+                 Err(error)
+             }
+         }
+@@ -1001,7 +1002,7 @@ fn lifecycle_listeners(
+         .collect()
+ }
+ 
+-fn show_graphics_unavailable_message(browser_window: &web_sys::Window, error: &anyhow::Error) {
++fn show_graphics_unavailable_message(browser_window: &web_sys::Window, error: &str) {
+     let Some(document) = browser_window.document() else {
+         return;
+     };
+diff --git a/gpui-pre-web/src/web_windows.rs b/gpui-pre-web/src/web_windows.rs
+new file mode 100644
+index 0000000..30fd8c9
+--- /dev/null
++++ b/gpui-pre-web/src/web_windows.rs
+@@ -0,0 +1,104 @@
++//! Many top-level windows on one page. Each window draws into its own canvas, which `open_window` appends to
++//! `<body>` tagged `data-gpui-window="<id>"`; the app moves it where the window belongs ([`window_canvas`]). Windows
++//! share the WebGPU device; a WebGL2 device draws only into the canvas it was made on (wgpu-hal presents through the
++//! adapter's GL context), so on WebGL2 each later window gets a context of its own ([`later_window_graphics`]),
++//! lost on purpose when the window closes, as browsers keep few (Chromium 16 per page).
++
++use crate::events::EventListenerHandle;
++use gpui::AnyWindowHandle;
++use gpui_wgpu::{WebBackendPreference, WgpuBackend, WgpuContext, wgpu};
++use wasm_bindgen::prelude::*;
++
++/// The attribute naming a canvas's window: empty until the canvas has one.
++pub(crate) const CANVAS_ATTRIBUTE: &str = "data-gpui-window";
++
++/// The canvas of `window`, which `open_window` appended to `<body>`: move it into the element the window belongs in
++/// (it fills it). None for a closed window or another platform's.
++pub fn window_canvas(window: AnyWindowHandle) -> Option<web_sys::HtmlCanvasElement> {
++    let selector = format!(
++        "canvas[{CANVAS_ATTRIBUTE}=\"{}\"]",
++        window.window_id().as_u64()
++    );
++    web_sys::window()?
++        .document()?
++        .query_selector(&selector)
++        .ok()??
++        .dyn_into()
++        .ok()
++}
++
++/// The id of the window drawing into `canvas` (`WindowId::as_u64`), for DOM a page may hold many windows of.
++pub fn window_id_of(canvas: &web_sys::HtmlCanvasElement) -> Option<u64> {
++    canvas.get_attribute(CANVAS_ATTRIBUTE)?.parse().ok()
++}
++
++/// A later window's canvas and surface, and its own context on WebGL2, made at once: wgpu-core's adapter and device
++/// requests are ready futures.
++pub(crate) fn later_window_graphics(
++    browser_window: &web_sys::Window,
++    shared: &WgpuContext,
++) -> anyhow::Result<(
++    web_sys::HtmlCanvasElement,
++    Option<WgpuContext>,
++    wgpu::Surface<'static>,
++)> {
++    use futures::FutureExt as _;
++    let canvas = crate::window::WebWindow::prepare_canvas(browser_window)?;
++    let made = match shared.backend() {
++        WgpuBackend::Gl => WgpuContext::new_web(&canvas, WebBackendPreference::WebGl)
++            .now_or_never()
++            .unwrap_or_else(|| {
++                Err(anyhow::anyhow!(
++                    "WebGL2 context creation did not finish at once"
++                ))
++            })
++            .map(|prepared| (Some(prepared.context), prepared.surface)),
++        WgpuBackend::BrowserWebGpu | WgpuBackend::Native(_) => shared
++            .instance
++            .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
++            .map(|surface| (None, surface))
++            .map_err(|error| anyhow::anyhow!("Failed to create browser graphics surface: {error}")),
++    };
++    match made {
++        Ok((context, surface)) => Ok((canvas, context, surface)),
++        Err(error) => {
++            let element: &web_sys::Element = canvas.as_ref();
++            element.remove();
++            Err(error)
++        }
++    }
++}
++
++/// Gives a closed window's own WebGL2 context back to the browser (`WEBGL_lose_context`), once its renderer is gone.
++pub(crate) fn lose_webgl_context(canvas: &web_sys::HtmlCanvasElement) {
++    let lose = || -> Result<(), JsValue> {
++        let Some(context) = canvas.get_context("webgl2")? else {
++            return Ok(());
++        };
++        let get_extension: js_sys::Function =
++            js_sys::Reflect::get(&context, &"getExtension".into())?.dyn_into()?;
++        let extension = get_extension.call1(&context, &"WEBGL_lose_context".into())?;
++        if extension.is_null() {
++            return Ok(());
++        }
++        let lose_context: js_sys::Function =
++            js_sys::Reflect::get(&extension, &"loseContext".into())?.dyn_into()?;
++        lose_context.call0(&extension).map(drop)
++    };
++    if let Err(error) = lose() {
++        log::warn!("Failed to release a closed window's WebGL2 context: {error:?}");
++    }
++}
++
++/// Clears the page's cursor when the pointer leaves a canvas: GPUI sets it (on `<body>`) only while a window is
++/// hovered, so with windows among the page's HTML it would otherwise stay on the page around them.
++pub(crate) fn reset_cursor_on_leave(canvas: &web_sys::HtmlCanvasElement) -> EventListenerHandle {
++    EventListenerHandle::add(canvas.as_ref(), "pointerleave", |_: JsValue| {
++        let body = web_sys::window().and_then(|window| window.document()?.body());
++        if let Some(body) = body
++            && let Err(error) = body.style().remove_property("cursor")
++        {
++            log::warn!("Failed to reset the cursor: {error:?}");
++        }
++    })
++}
+diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+index 41f2162..1d91c5b 100644
+--- a/gpui-pre-web/src/window.rs
++++ b/gpui-pre-web/src/window.rs
+@@ -2,8 +2,8 @@ use crate::display::WebDisplay;
+ use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
+ use crate::ime_mirror::ImeMirror;
+ use crate::native_views::NativeViews;
+-use crate::platform::WebWindowLifecycle;
+ use crate::viewport::WebViewport;
++use crate::web_windows::CANVAS_ATTRIBUTE;
+ use std::sync::Arc;
+ use std::{cell::Cell, cell::RefCell, rc::Rc};
+ 
+@@ -107,8 +107,11 @@ pub(crate) struct WebWindowInner {
+ pub struct WebWindow {
+     inner: Rc<WebWindowInner>,
+     display: Rc<dyn PlatformDisplay>,
+-    lifecycle: Rc<Cell<WebWindowLifecycle>>,
++    handle: AnyWindowHandle,
+     active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
++    /// Its own WebGL2 context, for a later window on WebGL2 (web_windows.rs).
++    own_context: Option<WgpuContext>,
++    _cursor_reset: EventListenerHandle,
+     _raf_closure: Closure<dyn FnMut()>,
+     _resize_observer: Option<web_sys::ResizeObserver>,
+     _resize_observer_closure: Closure<dyn FnMut(js_sys::Array)>,
+@@ -131,6 +134,9 @@ impl WebWindow {
+             .dyn_into()
+             .map_err(|error| anyhow::anyhow!("Created element is not a canvas: {error:?}"))?;
+         canvas.set_tab_index(-1);
++        canvas
++            .set_attribute(CANVAS_ATTRIBUTE, "")
++            .map_err(|error| anyhow::anyhow!("Failed to mark the canvas: {error:?}"))?;
+ 
+         let style = canvas.style();
+         for (property, value) in [
+@@ -157,13 +163,13 @@ impl WebWindow {
+     }
+ 
+     pub(crate) fn new(
+-        _handle: AnyWindowHandle,
++        handle: AnyWindowHandle,
+         params: WindowParams,
+         context: &WgpuContext,
++        own_context: Option<WgpuContext>,
+         canvas: web_sys::HtmlCanvasElement,
+         surface: wgpu::Surface<'static>,
+         browser_window: web_sys::Window,
+-        lifecycle: Rc<Cell<WebWindowLifecycle>>,
+         active_window: Rc<RefCell<Option<AnyWindowHandle>>>,
+         a11y_host: Option<crate::A11yHostFactory>,
+     ) -> anyhow::Result<Self> {
+@@ -185,7 +191,15 @@ impl WebWindow {
+             preferred_present_mode: None,
+             dynamic_range: params.dynamic_range,
+         };
+-        let renderer = WgpuRenderer::new_from_surface(context, surface, renderer_config)?;
++        let renderer = WgpuRenderer::new_from_surface(
++            own_context.as_ref().unwrap_or(context),
++            surface,
++            renderer_config,
++        )?;
++        canvas
++            .set_attribute(CANVAS_ATTRIBUTE, &handle.window_id().as_u64().to_string())
++            .map_err(|error| anyhow::anyhow!("Failed to name the canvas's window: {error:?}"))?;
++        let cursor_reset = crate::web_windows::reset_cursor_on_leave(&canvas);
+ 
+         let touch_input = browser_window
+             .match_media("(pointer: coarse)")
+@@ -298,11 +312,15 @@ impl WebWindow {
+             })
+         });
+ 
++        // A new window is the active one only if none is: islands opening around the one in use leave it be.
++        active_window.borrow_mut().get_or_insert(handle);
+         Ok(Self {
+             inner,
+             display,
+-            lifecycle,
++            handle,
+             active_window,
++            own_context,
++            _cursor_reset: cursor_reset,
+             _raf_closure: raf_closure,
+             _resize_observer: resize_observer,
+             _resize_observer_closure: resize_observer_closure,
+@@ -693,8 +711,14 @@ impl Drop for WebWindow {
+         let canvas: &web_sys::Element = self.inner.canvas.as_ref();
+         canvas.remove();
+         self.inner.ime_mirror.remove();
+-        self.active_window.borrow_mut().take();
+-        self.lifecycle.set(WebWindowLifecycle::Closed);
++        if *self.active_window.borrow() == Some(self.handle) {
++            self.active_window.borrow_mut().take();
++        }
++        // A context of its own goes back to the browser, after the renderer drawing with it.
++        if self.own_context.take().is_some() {
++            self.inner.state.borrow_mut().renderer.destroy();
++            crate::web_windows::lose_webgl_context(&self.inner.canvas);
++        }
+     }
+ }
+ 

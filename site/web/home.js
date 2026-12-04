@@ -5,7 +5,7 @@ import { blink, strikeAll } from "./px/flicker.js";
 import { afterimage, tear } from "./px/fx.js";
 import { hero } from "./px/hero.js";
 import { appearanceToggles, page, roving } from "./px/page.js";
-import { islands } from "./docs/islands.js";
+import "./docs/islands.js"; // <parallax-island> elements (docs/web-islands.md)
 
 const { drv, tube, tint } = page("h1 [data-tube], h2[data-tube], .home-top [data-tube], .plat-name");
 
@@ -44,7 +44,6 @@ const pick = (i) => {
 layers.forEach((l, i) => { l.addEventListener("pointerenter", () => pick(i)); l.addEventListener("focus", () => pick(i)); });
 
 // Islands. Every control below changes an island's attributes; islands.js remounts it.
-islands();
 
 // Every platform: pointing at, focusing or tapping a platform re-skins the live card in that platform's look.
 const platIsland = document.getElementById("plat-island");

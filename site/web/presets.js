@@ -2,10 +2,9 @@
 // per look, a compare island and the 0.6.1 widget gallery; every control only sets island attributes (islands.js).
 import { afterimage } from "./px/fx.js";
 import { appearanceToggles, page, roving } from "./px/page.js";
-import { islands } from "./docs/islands.js";
+import "./docs/islands.js"; // <parallax-island> elements (docs/web-islands.md)
 
 page("h1[data-tube], h2[data-tube], .home-top [data-tube]");
-islands();
 appearanceToggles();
 
 // Compare: one radio group picks the island's look.
