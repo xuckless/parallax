@@ -6,7 +6,7 @@ use parallax::widgets::badge::elastic::{
     self as bd, BadgeInput, BadgeMetrics, BadgeModel, BadgeTuning, ElasticBadge,
 };
 use parallax::widgets::feedback::Live;
-use parallax::widgets::slider::elastic::{Part, Rule, elastic_font};
+use parallax::widgets::slider::elastic::{Part, Rule};
 
 use super::feedback::{Widget, boxed};
 use crate::subject::{DynSubject, PartsHook, Path};
@@ -47,9 +47,7 @@ impl Widget for BadgeW {
     }
     fn parts(&self, m: &BadgeModel, origin: Point<Pixels>, window: &Window, cx: &App) -> Vec<Part> {
         let metrics = cx.theme().parts.elastic_badge.metrics;
-        let font = elastic_font(window, cx);
-        let digit = super::text_width(window, &font, "0", metrics.font);
-        bd::badge_parts(m, &bd::Frame { origin, slot: SLOT, digit, scale: window.scale_factor(), metrics })
+        bd::badge_parts(m, &bd::Frame { origin, slot: SLOT, scale: window.scale_factor(), metrics })
     }
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let t = cx.theme().parts.elastic_badge;

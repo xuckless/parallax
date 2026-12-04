@@ -227,3 +227,4 @@ impl RenderOnce for Banner {
 
 #[cfg(test)]
 mod tests;
+pub mod elastic; // the generic banner: grows from nothing, details a beat later

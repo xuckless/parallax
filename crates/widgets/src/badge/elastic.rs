@@ -59,6 +59,10 @@ pub struct BadgeMetrics {
     pub pad: f32,
     /// The "+" mark's stroke: font / 8 = 1.5.
     pub plus_stroke: f32,
+    /// One digit's cell, px: even(font · 0.6) = 8 (a tabular digit is about 0.6 em wide); every digit is centred in it.
+    pub digit: f32,
+    /// Cells the box holds: 3, the widest phase ("99+").
+    pub cells: f32,
 }
 
 impl BadgeMetrics {
@@ -70,6 +74,8 @@ impl BadgeMetrics {
             height: even_const(b.font * b.grid.line),
             pad: 2. * b.grid.u,
             plus_stroke: b.font / 8.,
+            digit: even_const(b.font * 0.6),
+            cells: 3.,
         }
     }
 
@@ -125,16 +131,18 @@ pub fn geometry(m: &BadgeMetrics, t: &BadgeTuning) -> Vec<Rule> {
     vec![
         rule("base", "u (grid unit)", g.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
         rule("badge", "height", m.height, "even(font · √2) = even(16.97)", "A line box (1.3–1.5 band) on an even pixel; Material's badge `largeSize` is 16. Not a touch target (WCAG 2.5.8 exempts a non-interactive label).", When::Always, Measure::Height("badge")),
+        rule("badge", "width", even_const(m.cells * m.digit + 2. * m.pad), "even(3 · digit + 2 · pad) = 32", "Owner's rule: a widget never changes size with its state. The box is sized once for the widest phase (\"99+\", three cells) and every count is centred inside it: no phase resizes it.", When::Always, Measure::Width("badge")),
+        rule("badge", "size constant across phases", 0., "w, h identical in every frame", "The count changes inside the fixed box; the rule above is checked in every recorded frame (red at 0.5 px).", When::Spec, Measure::None),
         rule("badge", "radius", m.height / 2., "r = h / 2", "A real capsule: a circle at one digit that stretches with the count (owner's Avoid #1 allows what the thing really is). Avoid #8: no border.", When::Always, Measure::Radius("badge")),
         rule("badge", "label", m.font, "font = 12", "A caption, two below the 14 px body; tabular digits (Avoid #17: numbers only, never a mono face), so no column jitters as digits roll.", When::Spec, Measure::None),
-        rule("badge", "side padding", m.pad, "2u = 4", "Half the height's radius: the digits stay clear of the capsule's curve. The capsule is at least a circle: width ≥ height.", When::Spec, Measure::None),
+        rule("badge", "side padding", m.pad, "2u = 4", "Half the height's radius: the digits stay clear of the capsule's curve.", When::Spec, Measure::None),
+        rule("badge", "digit cell", m.digit, "even(12 · 0.6) = 8", "A tabular digit is about 0.6 em; one cell per digit, so no column jitters as digits roll, and the glyph is centred in its cell.", When::Spec, Measure::None),
         rule("text", "digits centred across", 0., "text_cx − badge_cx = 0", "The digit block (columns × the tabular width) is centred in the capsule every frame, whatever its width.", When::Always, Measure::Distance(("badge", Side::CentreX), ("text", Side::CentreX))),
         rule("text", "digits centred down", 0., "text_cy − badge_cy = 0", "One centre line: the digit row is the capsule's height, drawn as a line box centred on it. Optical centring of the numerals by cap height is the font's: not adjusted.", When::Always, Measure::Distance(("badge", Side::CentreY), ("text", Side::CentreY))),
         rule("motion", "roll ζ", m.base.roll_zeta, "ζ = 1", "Owner's Encouraged #13: no bounce.", When::Spec, Measure::None),
         rule("motion", "roll time", g.medium, "t = 0.3 s; ω = 5.83/t", "Material medium duration. The number is one spring: it rolls the units, and the tens column turns only for the last tenth of the carry (odometer).", When::Spec, Measure::None),
         rule("motion", "roll spring", t.roll.0, "k = ω²", "From ζ and time.", When::Spec, Measure::None),
         rule("motion", "carry", t.carry, "0.1", "The tens column turns during the last 10% of the units' travel, so it moves with the carry, not before it.", When::Spec, Measure::None),
-        rule("motion", "capsule growth", g.medium, "same spring as the roll", "The capsule widens about its centre as the digits arrive: body and detail move together (one spring), so a digit never sits outside the capsule.", When::Spec, Measure::None),
         rule("motion", "no teleport", 0., "digits crossfade and slide one row; 99+ fades its plus in", "A digit leaves up or down by one row while the next arrives; clipped to the capsule.", When::Spec, Measure::None),
         rule("colour", "contrast", g.text_contrast, "fill: status danger; text: its foreground, else the higher of background/foreground", "WCAG 1.4.3 text contrast 4.5:1, solid roles (Avoid #7). Disabled uses muted roles.", When::Spec, Measure::None),
     ]
@@ -249,8 +257,6 @@ pub struct Frame {
     pub origin: Point<gpui::Pixels>,
     /// The stage slot's width, logical px: the badge is centred in it.
     pub slot: f32,
-    /// One tabular digit's advance, logical px (measured from the font).
-    pub digit: f32,
     /// Device pixels per logical pixel.
     pub scale: f32,
     /// Sizes.
@@ -275,9 +281,9 @@ pub fn layout(model: &BadgeModel, frame: &Frame) -> Layout {
     let s = frame.scale;
     let m = frame.metrics;
     let (ox, oy) = (dev(f32::from(frame.origin.x) * s), dev(f32::from(frame.origin.y) * s));
-    let (h, cw, pad) = (even(m.height * s), dev(frame.digit * s), dev(m.pad * s));
+    let (h, cw, pad) = (even(m.height * s), dev(m.digit * s), dev(m.pad * s));
     let cols = model.columns.x.max(1.) + model.plus.x.clamp(0., 1.);
-    let w = even((cols * cw + 2. * pad).max(h));
+    let w = even(m.cells * cw + 2. * pad);
     let slot = even(frame.slot * s);
     let left = ox + (slot - w) / 2.;
     let centre = left + w / 2.;
@@ -410,9 +416,7 @@ impl RenderOnce for ElasticBadge {
                         let s = window.scale_factor();
                         let (model, disabled) = frame_of(&state, cx);
                         let paints = Paints::of(cx, disabled, metrics.base.grid.text_contrast);
-                        // One tabular digit's advance: every digit is as wide as "0".
-                        let digit = f32::from(shape(window, cx, "0", metrics.font, paints.ink).width);
-                        let frame = Frame { origin: bounds.origin, slot, digit, scale: s, metrics };
+                        let frame = Frame { origin: bounds.origin, slot, scale: s, metrics };
                         let l = layout(&model, &frame);
                         fill_part(window, &l.badge, s, l.badge.size.height / 2., paints.fill);
                         let mask = ContentMask {
@@ -427,7 +431,10 @@ impl RenderOnce for ElasticBadge {
                                 let mut ink = paints.ink;
                                 ink.a *= g.alpha;
                                 let line = shape(window, cx, &g.ch.to_string(), metrics.font, ink);
-                                paint_line(window, cx, &line, point(g.x, g.y), row, s);
+                                // Centred in its cell: a tabular digit's ink is not its advance.
+                                let cell = dev(metrics.digit * s);
+                                let dx = (cell - f32::from(line.width) * s) / 2.;
+                                paint_line(window, cx, &line, point(g.x + dx, g.y), row, s);
                             }
                             let (plus, presence) = l.plus;
                             if presence > 0.001 {

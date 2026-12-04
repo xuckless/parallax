@@ -29,6 +29,7 @@ subjects! {
     level_bar_blocks,
     skeleton,
     badge,
+    banner,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).
