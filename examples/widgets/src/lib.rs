@@ -208,8 +208,8 @@ pub fn open_window(cx: &mut App) {
     cx.activate(true);
 }
 
-/// The launch options' arguments (options.rs): the command line on desktop and iOS, the page's query on the web;
-/// Android's Activity passes none.
+/// The launch options' arguments (options.rs): the command line on desktop and iOS, the page's query on the web,
+/// the Activity's `look` and `appearance` extras on Android.
 fn launch_args() -> Vec<String> {
     #[cfg(target_family = "wasm")]
     let args = web_sys::window()
@@ -217,7 +217,10 @@ fn launch_args() -> Vec<String> {
         .map(|query| options::query_args(&query))
         .unwrap_or_default();
     #[cfg(target_os = "android")]
-    let args = Vec::new();
+    let args = parallax::android::launch_args().unwrap_or_else(|error| {
+        log::error!("widgets: no launch extras: {error}");
+        Vec::new()
+    });
     #[cfg(not(any(target_os = "android", target_family = "wasm")))]
     let args = std::env::args().skip(1).collect();
     args

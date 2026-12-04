@@ -250,6 +250,28 @@ pub fn touch_slop() -> Option<gpui::Pixels> {
         .touch_slop()
 }
 
+/// The newest Activity's launch extras as command-line style arguments (`--look liquid27 --appearance dark` from
+/// `am start --es look liquid27 --es appearance dark`), the extras `ParallaxActivity.LAUNCH_EXTRAS` names, in its
+/// order; empty before an Activity has a window or when none was given. Call it on the main thread.
+///
+/// # Errors
+/// [`Error::NoActivityForWindow`] or [`Error::Jni`] when the Activity cannot be reached.
+#[cfg(target_os = "android")]
+pub fn launch_args() -> Result<Vec<String>, Error> {
+    let Some(window) = host::shell()?.newest_window() else {
+        return Ok(Vec::new());
+    };
+    native_view::with_activity_of(&window, |env, activity| {
+        jni_helpers::framed(env, |env| {
+            let array = env
+                .call_method(activity, "launchArgs", "()[Ljava/lang/String;", &[])?
+                .l()?;
+            jni_helpers::read_string_array(env, &array.into())
+        })
+    })?
+    .map_err(Error::Jni)
+}
+
 /// Android's share sheet for `text`: Flutter's `PlatformPlugin.share` (an `ACTION_SEND` chooser of plain text) on the
 /// newest Activity, as the text field toolbar's Share does (docs/widgets-text-parity.md). Nothing happens before an
 /// Activity has a window. Call it on the main thread.

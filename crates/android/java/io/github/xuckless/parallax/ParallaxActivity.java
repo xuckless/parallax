@@ -92,6 +92,29 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
     return dialogModule;
   }
 
+  // The launch intent's string extras that become command-line style arguments for the app
+  // (`am start --es look liquid27 --es appearance dark`), in this order. Rust reads them through
+  // launchArgs() (crates/android/src/lib.rs). To add one: a name here.
+  static final String[] LAUNCH_EXTRAS = {"look", "appearance"};
+
+  /** The launch extras present on {@code intent} as {@code --name value} pairs, in LAUNCH_EXTRAS order. */
+  static String[] launchArgs(Intent intent) {
+    java.util.List<String> args = new java.util.ArrayList<>();
+    for (String name : LAUNCH_EXTRAS) {
+      String value = intent == null ? null : intent.getStringExtra(name);
+      if (value != null) {
+        args.add("--" + name);
+        args.add(value);
+      }
+    }
+    return args.toArray(new String[0]);
+  }
+
+  /** What this Activity was launched with (see {@link #launchArgs(Intent)}); read by Rust over JNI. */
+  public String[] launchArgs() {
+    return launchArgs(getIntent());
+  }
+
   /** This instance's id from nativeActivityCreated: Rust ignores events from a replaced Activity. */
   private int activity;
 

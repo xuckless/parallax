@@ -1,7 +1,7 @@
 //! The demo's launch options (docs/examples-widgets.md): `--look <name>` and `--appearance <light|dark>`, so Gate 10's
 //! checks (docs/presets-checks.md) open it in a given theme. Desktop and iOS read the command line
 //! (`xcrun simctl launch … --look neutral`); the web reads the page's query (`?look=neutral&appearance=dark`, the
-//! same names); Android starts with the defaults and the checks flip the "Dark theme" switch.
+//! same names); Android reads the Activity's `look` and `appearance` intent extras (`am start --es look neutral`).
 
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{Appearance, Theme};
