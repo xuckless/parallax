@@ -24,7 +24,7 @@ use parallax_motion::{Motion, Transition};
 
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Customize, LayoutDirection,
-    MotionTokens, RoleOverride, State, StateStyle, StyleSheet, StyledExt as _,
+    MotionTokens, RoleOverride, SegmentItem, State, StateStyle, StyleSheet, StyledExt as _,
     measure::measure,
     roving::{self, Arrows, Slot},
 };
@@ -48,7 +48,8 @@ const INNER_CORNER_PRESSED: Pixels = px(4.);
 pub enum ButtonGroupPart {
     /// The row holding the items: gap, padding.
     Root,
-    /// Each item's surface (forwarded to its `ButtonPart::Surface`).
+    /// Each item's surface (forwarded to its `ButtonPart::Surface`). It ignores `State::FocusVisible`: the focus
+    /// ring is the button root's (`ButtonPart::Root`), styled through `theme.styles.button`.
     Item,
 }
 
@@ -77,6 +78,7 @@ impl ButtonGroupKind {
 
 /// What the items choose: nothing (actions), one, or any number.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ButtonGroupSelection {
     /// Plain actions: a toolbar of buttons.
     None,
@@ -122,13 +124,15 @@ enum Edge {
     Inner,
 }
 
-/// Position → (start edge, end edge). Add a position with a row.
-const EDGES: [(Position, Edge, Edge); 4] = [
-    (Position::Only, Edge::Outer, Edge::Outer),
-    (Position::Leading, Edge::Outer, Edge::Inner),
-    (Position::Middle, Edge::Inner, Edge::Inner),
-    (Position::Trailing, Edge::Inner, Edge::Outer),
-];
+/// Position → (start edge, end edge). A new position gets its arm here; the match keeps every one answered.
+fn edges(position: Position) -> (Edge, Edge) {
+    match position {
+        Position::Only => (Edge::Outer, Edge::Outer),
+        Position::Leading => (Edge::Outer, Edge::Inner),
+        Position::Middle => (Edge::Inner, Edge::Inner),
+        Position::Trailing => (Edge::Inner, Edge::Outer),
+    }
+}
 
 fn position(ix: usize, count: usize) -> Position {
     match (ix, count.saturating_sub(1)) {
@@ -160,15 +164,30 @@ enum PressInput {
 }
 
 impl Press {
-    /// `state × input → next`.
+    /// `state × input → next`. A press while another runs takes over; only a held press releases.
     fn step(self, input: PressInput) -> Press {
         match (self, input) {
-            (_, PressInput::Down(ix)) => Press::Held(ix),
+            (
+                Press::Idle | Press::Held(_) | Press::Releasing(_) | Press::Settling(_),
+                PressInput::Down(ix),
+            ) => Press::Held(ix),
             (Press::Held(ix), PressInput::Up) => Press::Releasing(ix),
             (Press::Idle | Press::Releasing(_) | Press::Settling(_), PressInput::Up) => self,
             (Press::Releasing(ix), PressInput::Frame(at)) if at > RELEASE_AT => Press::Settling(ix),
             (Press::Settling(_), PressInput::Frame(at)) if at <= 0. => Press::Idle,
-            (_, PressInput::Frame(_)) => self,
+            (
+                Press::Idle | Press::Held(_) | Press::Releasing(_) | Press::Settling(_),
+                PressInput::Frame(_),
+            ) => self,
+        }
+    }
+
+    /// Whether the press steps on frames, so the group asks for them even when the growth stands still: a release
+    /// waiting for [`RELEASE_AT`], a settle waiting for rest. Held or idle, nothing changes until an input.
+    fn needs_frames(self) -> bool {
+        match self {
+            Press::Releasing(_) | Press::Settling(_) => true,
+            Press::Idle | Press::Held(_) => false,
         }
     }
 
@@ -258,7 +277,7 @@ fn feeder<E>(
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ButtonGroupMotion {
-    /// A pressed item growing and settling back (`theme.motion.toggle`; Compose's fast spatial spring).
+    /// A pressed item growing and settling back (`theme.motion.fast_spatial`, Compose's `FastSpatial`).
     pub press: Transition,
 }
 
@@ -266,43 +285,13 @@ impl ButtonGroupMotion {
     /// The theme's transitions.
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
-            press: motion.toggle.clone(),
+            press: motion.fast_spatial.clone(),
         }
     }
 
     /// The pressed item's growth.
     pub fn press(mut self, transition: impl Into<Transition>) -> Self {
         self.press = transition.into();
-        self
-    }
-}
-
-/// One item: its label (its text and accessible name) and an optional icon before it.
-pub struct ButtonGroupItem {
-    label: SharedString,
-    icon: Option<AnyElement>,
-    disabled: bool,
-}
-
-impl ButtonGroupItem {
-    /// An enabled item.
-    pub fn new(label: impl Into<SharedString>) -> Self {
-        Self {
-            label: label.into(),
-            icon: None,
-            disabled: false,
-        }
-    }
-
-    /// Shows `icon` before the label.
-    pub fn icon(mut self, icon: impl IntoElement) -> Self {
-        self.icon = Some(icon.into_any_element());
-        self
-    }
-
-    /// Sets whether the item ignores input and is skipped by the arrow keys.
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
         self
     }
 }
@@ -322,7 +311,7 @@ pub struct ButtonGroup {
     motion: Option<Customize<ButtonGroupMotion>>,
     kind: ButtonGroupKind,
     selection: ButtonGroupSelection,
-    items: Vec<ButtonGroupItem>,
+    items: Vec<SegmentItem>,
     variant: ButtonVariant,
     size: ControlSize,
     accessibility_label: Option<SharedString>,
@@ -359,14 +348,14 @@ impl ButtonGroup {
         self
     }
 
-    /// Adds an item.
-    pub fn item(mut self, item: ButtonGroupItem) -> Self {
+    /// Adds an item: a [`SegmentItem`], the item a [`SegmentedControl`](crate::SegmentedControl) takes too.
+    pub fn item(mut self, item: SegmentItem) -> Self {
         self.items.push(item);
         self
     }
 
     /// Adds items.
-    pub fn items(mut self, items: impl IntoIterator<Item = ButtonGroupItem>) -> Self {
+    pub fn items(mut self, items: impl IntoIterator<Item = SegmentItem>) -> Self {
         self.items.extend(items);
         self
     }
@@ -401,7 +390,7 @@ crate::state_style::stylable!(
     ButtonGroup,
     ButtonGroupPart,
     parts,
-    "Refines `part` in `state`; `Item` takes the button surface's states (`Hovered`, `Pressed`, `Selected`, `Disabled`).",
+    "Refines `part` in `state`; `Item` takes the button surface's states (`Hovered`, `Pressed`, `Selected`, `Disabled`), not `FocusVisible`.",
     ButtonGroupMotion,
     motion,
     "Changes the transitions, starting from the theme's.",
@@ -428,9 +417,12 @@ impl RenderOnce for ButtonGroup {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let (gap, grows) = self.kind.layout();
         let (group_role, item_role, toggles) = self.selection.roles();
+        // A single choice's chosen item asks nothing: choosing it again changes nothing.
+        let single = matches!(self.selection, ButtonGroupSelection::Single(_));
 
         let count = self.items.len();
         let disabled: Vec<bool> = self.items.iter().map(|item| item.disabled).collect();
+        let pressable: Vec<bool> = disabled.iter().map(|d| grows && !d).collect();
         let handles = roving::focus_handles(
             SharedString::from(format!("{}-items", self.id)),
             count,
@@ -456,11 +448,16 @@ impl RenderOnce for ButtonGroup {
             },
         );
         let widths = state.update(cx, |state, cx| {
+            // A held item that stopped being pressable (disabled, removed) never sees its mouse up: release it here.
+            if matches!(state.press, Press::Held(ix) if pressable.get(ix) != Some(&true)) {
+                state.feed(PressInput::Up, &motion.press);
+            }
             let at = state.growth.value();
             state.feed(PressInput::Frame(at), &motion.press);
             let progress = state.growth.sample(window, cx);
             state.natural.resize(count, 0.);
-            if state.press != Press::Idle && !state.growth.is_animating() {
+            // A moving growth asks for its own frames.
+            if state.press.needs_frames() && !state.growth.is_animating() {
                 window.request_animation_frame();
             }
             state
@@ -473,11 +470,7 @@ impl RenderOnce for ButtonGroup {
         // A connected item's corners: its outer edges full, its inner ones `inner`, start and end mirrored right to
         // left.
         let corners = |position: Position, inner: Pixels| {
-            let (_, start, end) = EDGES
-                .iter()
-                .find(|(p, _, _)| *p == position)
-                .copied()
-                .unwrap_or((position, Edge::Outer, Edge::Outer));
+            let (start, end) = edges(position);
             let size = |edge| match edge {
                 Edge::Outer => full,
                 Edge::Inner => inner,
@@ -518,7 +511,6 @@ impl RenderOnce for ButtonGroup {
                             })
                     }
                 };
-                let pressable = grows && !item.disabled;
                 let button = Button::new(id.clone())
                     .accessibility_id(id)
                     .variant(self.variant)
@@ -526,8 +518,12 @@ impl RenderOnce for ButtonGroup {
                     .disabled(item.disabled)
                     .role(RoleOverride::Role(item_role))
                     .accessibility_label(item.label.clone())
-                    .label(item.label)
                     .when_some(item.icon, |b, icon| b.icon(icon))
+                    // The item's own content replaces its label text; the label stays its name.
+                    .map(|b| match item.content {
+                        Some(content) => b.child(content),
+                        None => b.label(item.label),
+                    })
                     .map(|b| match toggles {
                         true => b.toggled(chosen),
                         false => b,
@@ -536,12 +532,12 @@ impl RenderOnce for ButtonGroup {
                     .tab_stop(stop == Some(ix))
                     .flex_grow(1.)
                     .parts(defaults.then(&forwarded))
-                    .when(!(chosen && item_role == Role::RadioButton), |b| {
+                    .when(!(chosen && single), |b| {
                         b.when_some(on_select.clone(), |b, on_select| {
                             b.on_click(move |_, window, cx| on_select(ix, window, cx))
                         })
                     })
-                    .when(pressable, |b| {
+                    .when(pressable[ix], |b| {
                         let transition = &motion.press;
                         b.on_mouse_down(
                             MouseButton::Left,

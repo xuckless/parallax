@@ -82,16 +82,17 @@ impl SegmentedMotion {
     }
 }
 
-/// One segment: its label (the accessible name, and its text unless [`SegmentItem::content`] replaces it).
+/// One item of a [`SegmentedControl`] or a [`ButtonGroup`](crate::ButtonGroup): its label (the accessible name, and
+/// its text unless [`SegmentItem::content`] replaces it), an optional icon, whether it is disabled.
 pub struct SegmentItem {
-    label: SharedString,
-    icon: Option<AnyElement>,
-    content: Option<AnyElement>,
-    disabled: bool,
+    pub(crate) label: SharedString,
+    pub(crate) icon: Option<AnyElement>,
+    pub(crate) content: Option<AnyElement>,
+    pub(crate) disabled: bool,
 }
 
 impl SegmentItem {
-    /// An enabled segment.
+    /// An enabled item.
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
@@ -101,19 +102,19 @@ impl SegmentItem {
         }
     }
 
-    /// Shows `icon` before the label, in the [`SegmentedPart::Icon`] box.
+    /// Shows `icon` before the label, in the [`SegmentedPart::Icon`] box (a button group's [`ButtonPart::Icon`](crate::ButtonPart::Icon)).
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
         self
     }
 
-    /// The segment's own content (an icon) in place of its label text: the label stays its name.
+    /// The item's own content (an icon) in place of its label text: the label stays its name.
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.content = Some(content.into_any_element());
         self
     }
 
-    /// Sets whether the segment ignores input and is skipped by the arrow keys.
+    /// Sets whether the item ignores input and is skipped by the arrow keys.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

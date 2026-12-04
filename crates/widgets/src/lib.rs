@@ -90,6 +90,7 @@ pub mod avatar;
 pub mod card;
 pub mod carousel;
 pub mod expander;
+pub mod expansion;
 pub mod floating_toolbar;
 pub mod list;
 pub mod refresh;
@@ -126,8 +127,7 @@ pub use banner::{Banner, BannerMotion, BannerPart};
 pub use bottom_app_bar::{BottomAppBar, BottomAppBarPart};
 pub use button::{Button, ButtonMotion, ButtonPart, ButtonVariant};
 pub use button_group::{
-    ButtonGroup, ButtonGroupItem, ButtonGroupKind, ButtonGroupMotion, ButtonGroupPart,
-    ButtonGroupSelection,
+    ButtonGroup, ButtonGroupKind, ButtonGroupMotion, ButtonGroupPart, ButtonGroupSelection,
 };
 pub use calendar::{
     Calendar, CalendarEvent, CalendarItemKind, CalendarMotion, CalendarPart, CalendarState,
@@ -155,9 +155,8 @@ pub use dialog::{
     KeyboardBehavior, Modals, Presentation,
 };
 pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
-pub use floating_toolbar::{
-    Expansion, FloatingToolbar, FloatingToolbarMotion, FloatingToolbarPart,
-};
+pub use expansion::Expansion;
+pub use floating_toolbar::{FloatingToolbar, FloatingToolbarMotion, FloatingToolbarPart};
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};

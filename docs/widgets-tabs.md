@@ -17,6 +17,10 @@ SegmentedControl::new("view").selected(ix).segments(["Day", "Week"].map(SegmentI
 
 Selection is the app's; ids are `<id>-tab-<i>`, `<id>-panel-<i>`, `<id>-list`, `<id>-segment-<i>`.
 
+Segmented control or [button group](widgets-button-group.md)? Both take `SegmentItem`s. Pick `SegmentedControl` for
+exactly one choice of a few shown as one track with a sliding thumb you can drag (iOS's segmented control); pick
+`ButtonGroup` for separate or joined buttons that are actions, one choice or many toggles (Material's button groups).
+
 ## Input
 
 | Input | Tabs | Segmented control |

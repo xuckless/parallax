@@ -16,9 +16,12 @@ use crate::{
     test_support::{init_with_theme, redraw_with_sheet},
 };
 
-/// Day, Week, Month (Month disabled), the app keeping the selection `selection` builds.
+/// Day, Week, Month (the `disabled` indices; Month at first; Day with its own content when `content`), the app
+/// keeping the selection `selection` builds.
 struct Harness {
     selection: ButtonGroupSelection,
+    disabled: Vec<usize>,
+    content: bool,
     kind: ButtonGroupKind,
     picks: Rc<RefCell<Vec<usize>>>,
     sheet: StyleSheet<ButtonGroupPart>,
@@ -33,7 +36,17 @@ impl Render for Harness {
             .selection(self.selection.clone())
             .items(
                 ["Day", "Week", "Month"]
-                    .map(|label| ButtonGroupItem::new(label).disabled(label == "Month")),
+                    .into_iter()
+                    .enumerate()
+                    .map(|(ix, label)| {
+                        let item = SegmentItem::new(label).disabled(self.disabled.contains(&ix));
+                        match self.content && ix == 0 {
+                            true => item.content(
+                                div().debug_selector(|| "day-content".into()).size(px(12.)),
+                            ),
+                            false => item,
+                        }
+                    }),
             )
             .on_select(move |ix, _, _| picks.borrow_mut().push(ix));
         group.parts = group.parts.then(&self.sheet);
@@ -46,16 +59,22 @@ fn open(
     selection: ButtonGroupSelection,
     kind: ButtonGroupKind,
     sheet: StyleSheet<ButtonGroupPart>,
-) -> (&mut VisualTestContext, Rc<RefCell<Vec<usize>>>) {
+) -> (
+    &mut VisualTestContext,
+    Rc<RefCell<Vec<usize>>>,
+    gpui::Entity<Harness>,
+) {
     cx.update(|cx| {
         init_with_theme(cx);
         cx.set_reduce_motion(true);
     });
     let picks: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let (_, cx) = cx.add_window_view({
+    let (view, cx) = cx.add_window_view({
         let picks = picks.clone();
         move |_, _| Harness {
             selection,
+            disabled: vec![2],
+            content: false,
             kind,
             picks,
             sheet,
@@ -63,7 +82,7 @@ fn open(
     });
     cx.simulate_a11y_activation();
     settle(cx);
-    (cx, picks)
+    (cx, picks, view)
 }
 
 /// `ButtonGroupMeasurePolicy`'s widths, the growth rounded to whole pixels as Compose's: (name, widths, pressed,
@@ -114,18 +133,51 @@ fn a_pressed_item_grows_into_its_neighbours() {
     }
 }
 
-/// `EnlargeOnPressNode`: (name, state, input, next, growth target).
+/// `EnlargeOnPressNode`: (name, state, input, next, growth target, steps on frames).
 #[test]
 fn a_press_grows_and_a_release_waits_for_three_quarters() {
     use PressInput::{Down, Frame, Up};
     let rows = [
-        ("a press grows", Press::Idle, Down(1), Press::Held(1), 1.),
+        (
+            "a press grows",
+            Press::Idle,
+            Down(1),
+            Press::Held(1),
+            1.,
+            false,
+        ),
+        (
+            "idle ignores frames",
+            Press::Idle,
+            Frame(0.),
+            Press::Idle,
+            0.,
+            false,
+        ),
+        ("a stray release", Press::Idle, Up, Press::Idle, 0., false),
         (
             "a release keeps growing",
             Press::Held(1),
             Up,
             Press::Releasing(1),
             1.,
+            true,
+        ),
+        (
+            "held ignores frames",
+            Press::Held(2),
+            Frame(1.),
+            Press::Held(2),
+            1.,
+            false,
+        ),
+        (
+            "a second press while held moves",
+            Press::Held(2),
+            Down(0),
+            Press::Held(0),
+            1.,
+            false,
         ),
         (
             "until past three quarters",
@@ -133,6 +185,7 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.5),
             Press::Releasing(1),
             1.,
+            true,
         ),
         (
             "then settles",
@@ -140,6 +193,23 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.8),
             Press::Settling(1),
             0.,
+            true,
+        ),
+        (
+            "a second release while releasing",
+            Press::Releasing(1),
+            Up,
+            Press::Releasing(1),
+            1.,
+            true,
+        ),
+        (
+            "a press while releasing takes over",
+            Press::Releasing(1),
+            Down(2),
+            Press::Held(2),
+            1.,
+            false,
         ),
         (
             "settled at rest",
@@ -147,6 +217,7 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.),
             Press::Idle,
             0.,
+            false,
         ),
         (
             "still settling",
@@ -154,6 +225,15 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Frame(0.3),
             Press::Settling(1),
             0.,
+            true,
+        ),
+        (
+            "a release while settling",
+            Press::Settling(1),
+            Up,
+            Press::Settling(1),
+            0.,
+            true,
         ),
         (
             "another press takes over",
@@ -161,34 +241,30 @@ fn a_press_grows_and_a_release_waits_for_three_quarters() {
             Down(0),
             Press::Held(0),
             1.,
-        ),
-        ("a stray release", Press::Idle, Up, Press::Idle, 0.),
-        (
-            "held ignores frames",
-            Press::Held(2),
-            Frame(1.),
-            Press::Held(2),
-            1.,
+            false,
         ),
     ];
-    for (name, press, input, next, target) in rows {
+    for (name, press, input, next, target, frames) in rows {
         let got = press.step(input);
         assert_eq!(got, next, "{name}");
         assert_eq!(got.target(), target, "{name}");
+        assert_eq!(got.needs_frames(), frames, "{name}: frames");
     }
 }
 
-/// (count, index, position).
+/// A connected item's position and which of its edges are joined: (count, index, position, (start, end)).
 #[test]
-fn positions_by_index() {
+fn positions_and_edges_by_index() {
+    use Edge::{Inner, Outer};
     let rows = [
-        (1, 0, Position::Only),
-        (3, 0, Position::Leading),
-        (3, 1, Position::Middle),
-        (3, 2, Position::Trailing),
+        (1, 0, Position::Only, (Outer, Outer)),
+        (3, 0, Position::Leading, (Outer, Inner)),
+        (3, 1, Position::Middle, (Inner, Inner)),
+        (3, 2, Position::Trailing, (Inner, Outer)),
     ];
-    for (count, ix, at) in rows {
+    for (count, ix, at, sides) in rows {
         assert_eq!(position(ix, count), at, "{ix} of {count}");
+        assert_eq!(edges(at), sides, "{ix} of {count}: edges");
     }
 }
 
@@ -228,7 +304,7 @@ fn the_tree_is_a_toolbar_or_a_radio_group(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selection, group, items) in rows {
-        let (cx, _) = open(
+        let (cx, _, _) = open(
             cx,
             selection,
             ButtonGroupKind::Standard,
@@ -241,6 +317,27 @@ fn the_tree_is_a_toolbar_or_a_radio_group(cx: &mut TestAppContext) {
             assert_eq!(tree.node(id).role(), role, "{name} {id}");
             assert_eq!(tree.node(id).toggled(), toggled, "{name} {id}");
         }
+    }
+}
+
+/// A [`SegmentItem`]'s content takes the place of its label text; the label stays its name. (name, content, drawn)
+#[gpui::test]
+fn an_items_content_replaces_its_text(cx: &mut TestAppContext) {
+    let rows = [("label text", false, false), ("own content", true, true)];
+    for (name, content, drawn) in rows {
+        let (cx, _, view) = open(
+            cx,
+            ButtonGroupSelection::None,
+            ButtonGroupKind::Standard,
+            StyleSheet::default(),
+        );
+        view.update(cx, |h, cx| {
+            h.content = content;
+            cx.notify();
+        });
+        settle(cx);
+        assert_eq!(cx.debug_bounds("day-content").is_some(), drawn, "{name}");
+        assert_eq!(Tree::last(cx).node("g-0").label(), Some("Day"), "{name}");
     }
 }
 
@@ -275,7 +372,7 @@ fn a_click_asks_the_app(cx: &mut TestAppContext) {
         ),
     ];
     for (name, selection, item, expected) in rows {
-        let (cx, picks) = open(
+        let (cx, picks, _) = open(
             cx,
             selection,
             ButtonGroupKind::Standard,
@@ -298,7 +395,7 @@ fn arrows_move_focus_only(cx: &mut TestAppContext) {
         ("home", &["home"], "g-0"),
     ];
     for (name, keys, focused) in rows {
-        let (cx, picks) = open(
+        let (cx, picks, _) = open(
             cx,
             ButtonGroupSelection::Single(Some(1)),
             ButtonGroupKind::Standard,
@@ -315,16 +412,31 @@ fn arrows_move_focus_only(cx: &mut TestAppContext) {
     }
 }
 
+/// How a held press ends.
+#[derive(Clone, Copy)]
+enum End {
+    /// The mouse lifts over the item.
+    MouseUp,
+    /// The app disables the item while it is held, so no mouse up reaches it.
+    Disabled,
+}
+
 /// While held, a standard group's pressed item is wider and its neighbour narrower; a connected one keeps its widths.
-/// (name, kind, first grows)
+/// However the press ends, the item goes back. (name, kind, first grows, end)
 #[gpui::test]
 fn a_held_item_grows_in_a_standard_group(cx: &mut TestAppContext) {
     let rows = [
-        ("standard", ButtonGroupKind::Standard, true),
-        ("connected", ButtonGroupKind::Connected, false),
+        ("standard", ButtonGroupKind::Standard, true, End::MouseUp),
+        ("connected", ButtonGroupKind::Connected, false, End::MouseUp),
+        (
+            "disabled while held",
+            ButtonGroupKind::Standard,
+            true,
+            End::Disabled,
+        ),
     ];
-    for (name, kind, grows) in rows {
-        let (cx, _) = open(cx, ButtonGroupSelection::None, kind, StyleSheet::default());
+    for (name, kind, grows, end) in rows {
+        let (cx, _, view) = open(cx, ButtonGroupSelection::None, kind, StyleSheet::default());
         let before = Tree::last(cx);
         let (first, second) = (before.bounds("g-0"), before.bounds("g-1"));
         cx.simulate_mouse_down(first.center(), MouseButton::Left, Modifiers::none());
@@ -340,7 +452,15 @@ fn a_held_item_grows_in_a_standard_group(cx: &mut TestAppContext) {
             grows,
             "{name}: neighbour"
         );
-        cx.simulate_mouse_up(first.center(), MouseButton::Left, Modifiers::none());
+        match end {
+            End::MouseUp => {
+                cx.simulate_mouse_up(first.center(), MouseButton::Left, Modifiers::none())
+            }
+            End::Disabled => view.update(cx, |h, cx| {
+                h.disabled.push(0);
+                cx.notify();
+            }),
+        }
         settle(cx);
         settle(cx);
         let after = Tree::last(cx);
@@ -365,7 +485,7 @@ fn item_rows_and_sheet_rows_take_effect(cx: &mut TestAppContext) {
             true => StyleSheet::default().part(ButtonGroupPart::Item, |s| s.min_h(px(70.))),
             false => StyleSheet::default(),
         };
-        let (cx, _) = open(
+        let (cx, _, _) = open(
             cx,
             ButtonGroupSelection::None,
             ButtonGroupKind::Connected,
