@@ -23,8 +23,8 @@ for (const select of document.querySelectorAll("[data-look-for]")) {
 }
 
 // Tokens as HTML, from looks.json (guide-demos' look_tokens example, written by scripts/gallery-preview.sh): the
-// colours as swatches, then radii, control height and type. Rows: (label, path in a look's object) → one <dt>/<dd>.
-const COLOURS = ["background", "foreground", "surface", "primary", "secondary", "accent", "muted", "border", "danger", "ring"];
+// colours as swatches (every colour it lists), then radii, control height and type. Rows: (label, path in a look's
+// object) → one <dt>/<dd>.
 const ROWS = [
   ["Radius", (t) => Object.entries(t.radius).map(([k, v]) => `${k} ${v}`).join(" · ")],
   ["Control height", (t) => t["control-height"]],
@@ -38,7 +38,7 @@ fetch("looks.json")
     for (const list of document.querySelectorAll("[data-tokens]")) {
       const look = looks[list.dataset.tokens];
       if (!look) continue;
-      const swatches = (t) => COLOURS.map((c) => `<span class="swatch" style="--c:${esc(t.colors[c])}" title="${c} ${esc(t.colors[c])}"><i></i>${c}</span>`).join("");
+      const swatches = (t) => Object.entries(t.colors).map(([c, v]) => `<span class="swatch" style="--c:${esc(v)}" title="${c} ${esc(v)}"><i></i>${c}</span>`).join("");
       afterimage(list);
       list.innerHTML = ["dark", "light"].map((mode) => `<dt>${mode === "dark" ? "Dark" : "Light"}</dt><dd class="swatches">${swatches(look[mode])}</dd>`).join("")
         + ROWS.map(([label, read]) => `<dt>${label}</dt><dd>${esc(read(look.dark))}</dd>`).join("");
