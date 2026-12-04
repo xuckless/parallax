@@ -55,7 +55,8 @@ each request. `--port` picks the port; `--host 0.0.0.0` (or a LAN address) expos
 one argument, never shell text). Rules: `/` and `…/` are `index.html`, the query is ignored; the path is
 percent-decoded and each segment must be a plain file name, so `..`, `.`, empty segments, backslashes, `:` (Windows
 drives, `/C:/…`) and their encoded forms are refused (404); only `GET` and `HEAD`; a request head over 16 KiB or
-stalled 10 s is dropped; types come from `MIME_TYPES`; `Cache-Control: no-cache`, so a rebuild shows on reload. It is
+stalled 10 s is dropped; types come from `MIME_TYPES`; `Cache-Control: no-cache` with an `ETag` (size and modification time), so a rebuild shows on reload and an unchanged
+file is a `304` from the browser's cache, where Chromium also keeps the compiled `.wasm` (`not_modified_table`). It is
 a development server: no TLS, no compression. Ctrl-C stops it. App arguments after `--` become the page URL's query,
 each `name=value` percent-encoded on both sides of its first `=` (`run web -- offset 'title=a b'` serves
 `/?offset&title=a%20b`); the app reads `location.search`.

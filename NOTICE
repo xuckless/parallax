@@ -294,7 +294,7 @@ The widget checks' stable-element wait (scripts/widgets-checks.py, dev-only) por
 (https://github.com/microsoft/playwright @ 031ea3e), licensed under the Apache License 2.0
 (third_party/playwright/LICENSE, third_party/playwright/PORTED.md). Copyright (c) Microsoft Corporation. Gate 10's
 screenshot tool (crates/shot-diff, dev-only) ports Playwright's stable-screenshot rule and image comparator from the
-same commit.
+same commit, and the web widget checks (scripts/widgets-web.mjs, dev-only) its double animation-frame wait.
 
 crates/shot-diff (dev-only, not published) ports pixelmatch (https://github.com/mapbox/pixelmatch @ v8.0.0), licensed
 under the ISC License (third_party/pixelmatch/LICENSE, third_party/pixelmatch/PORTED.md), Copyright (c) 2025,

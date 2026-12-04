@@ -10,7 +10,8 @@
 //   ["launch", query]          load the page afresh (with the query, if given: the demo's launch options), wait for
 //                              "window open", turn semantics on (the placeholder a screen reader activates, web-a11y.md)
 //   ["dump"]                   every semantics element with an id: [{id, role, name, value, toggled, focused: null, bounds}]
-//   ["click", x, y]            a left mouse click    ["tap", x, y]   a touch tap
+//   ["click", x, y]            a left mouse click    ["tap", x, y]   a touch tap; each returns once the page drew
+//                              the frame after it
 //   ["right-click", x, y]      a right mouse click   ["hold", x, y, ms]   a finger held still for ms (Chromium)
 //   ["key", "Enter"]           a key press (Playwright's key names)    ["type", "Ada"]   text typed
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
@@ -26,6 +27,12 @@ const [url, browser] = process.argv.slice(2);
 const playwright = createRequire(`${process.env.PLAYWRIGHT_DIR}/`)("playwright");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const logs = [];
+// Resolves once the page has drawn the frame after an input: GPUI's web window takes the input on its DOM event and
+// draws (parallax-web's semantics DOM with it) on the next animation frame, so two frames on that frame is done.
+// A wait on a condition instead of a pause, as Playwright's auto-wait: its double rAF, ported from Playwright
+// packages/playwright-core/src/server/frames.ts `rafrafTimeout` @ 031ea3ec9c405e52849267055b08b612bc456483,
+// Copyright (c) Microsoft Corporation, Apache-2.0, see third_party/playwright/PORTED.md.
+const drawn = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
 // The page and how it touches: Chromium through CDP's touch events (the context Playwright attaches to has no touch),
 // Firefox through a context with touch on. `hold` keeps a finger down for `ms`: Chromium only, as Playwright's
@@ -144,13 +151,15 @@ const commands = {
     chooser = null;
     downloads.length = 0;
     // The demo's launch options as the page's query ("?look=neutral&appearance=dark", examples/widgets options.rs).
+    const open = page.waitForEvent("console", { predicate: (m) => m.text().includes("window open"), timeout: 30000 });
     await page.goto(url + query);
-    for (let i = 0; i < 150 && !logs.some((line) => line.includes("window open")); i++) await sleep(200);
-    if (!logs.some((line) => line.includes("window open"))) throw new Error(`no "window open": ${logs.slice(-10).join(" | ")}`);
+    await open.catch(() => {
+      throw new Error(`no "window open": ${logs.slice(-10).join(" | ")}`);
+    });
     await page.waitForSelector("px-semantics-placeholder", { state: "attached", timeout: 20000 });
     await page.evaluate(() => document.querySelector("px-semantics-placeholder").click());
-    await page.waitForSelector("px-semantics-host px-semantics", { state: "attached", timeout: 20000 });
-    await sleep(500);
+    // The first node with an id: the tree is in the DOM; the driver then waits for the node it needs.
+    await page.waitForSelector("px-semantics-host [px-semantics-identifier]", { state: "attached", timeout: 20000 });
   },
   // Names and values as a screen reader gets them (Chromium's accessibility layer reads the same, web-a11y.md):
   // the name is aria-label, else the element's text (parallax-web writes a leaf's label as text). Focus is not
@@ -194,16 +203,22 @@ const commands = {
   click: async (x, y) => {
     await page.mouse.move(x, y);
     await page.mouse.click(x, y, { delay: 50 });
+    await drawn();
+  },
+  tap: async (x, y) => {
+    await touch(x, y);
+    await drawn();
   },
   // Playwright's Mouse.click with the right button: move, down, the delay, up (server/input.ts).
   "right-click": async (x, y) => {
     await page.mouse.move(x, y);
     await page.mouse.click(x, y, { button: "right", delay: 50 });
+    await drawn();
   },
-  tap: (x, y) => touch(x, y),
-  hold: (x, y, ms) => {
+  hold: async (x, y, ms) => {
     if (!hold) throw new Error("widgets-web: no touch hold in Firefox (Playwright's touchscreen only taps)");
-    return hold(x, y, ms);
+    await hold(x, y, ms);
+    await drawn();
   },
   key: (key) => page.keyboard.press(key),
   type: (text) => page.keyboard.type(text),

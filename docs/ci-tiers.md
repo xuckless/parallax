@@ -25,7 +25,7 @@ android-smoke, `gate5-*`, `essentials-*`), are rows of `DEVICE_JOBS` (job → ti
 that each job's `if:` reads. hello and native-view draw the widgets' text field and bind the motion navigator, so
 the jobs that run them are essentials (a core change reaches them through the cascade); only release signing is core.
 They run on pull requests and on the refs above, never on plain branch pushes; start them on a branch with `gh workflow run ci.yml --ref <branch>`. This keeps the slow widget checks
-(Windows about an hour, iOS, web about 90 minutes) to core and essentials changes and to main and tags.
+(Windows about an hour, iOS, the web about 25 minutes in two parallel jobs) to core and essentials changes and to main and tags.
 
 **The diff.** `git diff --name-only --no-renames`, so a moved file counts at both its old and its new path. Pull
 requests: from where the branch left its base (`base...HEAD`). Pushes: from the commit the branch
@@ -61,6 +61,7 @@ publish hook: on `main`, `scripts/ci-docs-publish.sh` runs once it exists (a sit
 
 - Move a path: add a row to `PATHS` above the catch-all, and a row to the table above.
 - Add a job: give it `needs: changes` and its tier's `if:` (a device job: a `DEVICE_JOBS` row and
-  `if: contains(fromJSON(needs.changes.outputs.devices), '<job>')`), and add it to a `tier-*` job's `needs`.
+  `if: contains(fromJSON(needs.changes.outputs.devices), '<job>')`), and add it to a `tier-*` job's `needs`. A
+  job split to run in parallel (essentials-web-chromium, -firefox) is one row per job.
 - `scripts/ci-tiers.py --test` runs the rows of `TESTS` (one per path class and full ref, with a `demo` plugin) and
   checks ci.yml's device jobs against `DEVICE_JOBS`; the `changes` job runs it first. Add a row with every new path row.

@@ -13,8 +13,8 @@
 #           android            a running emulator: --device <serial>, else ANDROID_SERIAL or the only device
 #           ios                macOS: an iOS simulator: --device <name or udid>, else the first iPhone
 #           macos              the app on this Mac, read through the AX API (scripts/a11y-ax.swift), CGEvent input
-#           web                the demo served by `cargo parallax run web` in --browser chromium (default), firefox or
-#                              firefox-touch
+#           web                the demo served by `cargo parallax run web --release` in --browser chromium (default),
+#                              firefox or firefox-touch
 #   check: run only rows whose "widget/input/name" contains one ("popover", "touch").
 #   --driver presets: runs scripts/presets-checks.py (Gate 10's screenshots, docs/presets-checks.md) on the target
 #   set up here instead of widgets-checks.py, the check arguments being its options; presets-checks.sh passes it.
@@ -170,8 +170,10 @@ print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in
     ;;
   web)
     http=${port_base:-8790} cdp=$(( ${port_base:-9239} + 1 ))
+    # A release build: every row loads the page afresh, and the debug .wasm is several times the size (wasm-opt
+    # shrinks it further where binaryen is installed); a 304 from the server's cache then serves the unchanged one.
     "$repo/scripts/run-check.sh" --detach --log "$WIDGETS_OUT/server.log" "$repo/$app_dir" \
-      "at http://127.0.0.1:$http/ " -- cargo parallax run web --port "$http" | tee "$WIDGETS_OUT/run-check.txt"
+      "at http://127.0.0.1:$http/ " -- cargo parallax run web --release --port "$http" | tee "$WIDGETS_OUT/run-check.txt"
     pids=$(sed -n 's/.*left running (pid \([0-9]*\)).*/\1/p' "$WIDGETS_OUT/run-check.txt")
     trap 'kill $pids 2>/dev/null || true' EXIT
     case $browser in

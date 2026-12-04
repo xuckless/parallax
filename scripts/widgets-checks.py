@@ -47,7 +47,11 @@ WHY_NOT = {
     "ax": {"hold": "GPUI's long press comes only from touch; a mouse held down (mac2's press) raises nothing"},
     "web": {"hold": "Playwright's Firefox touchscreen only taps (Chromium holds through CDP)"},
 }
-REPO =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# How long a fresh app pauses after its tab opens, before the row's steps, per backend, seconds: where the input call
+# returns before the app has drawn its answer. The web's click and tap return once the page has drawn the frame after
+# them (widgets-web.mjs `drawn`, Playwright's auto-wait), so it needs none. To extend: a row per backend.
+OPENED_SECONDS = {"atspi": 1, "uia": 1, "web": 0, "android": 1, "idb": 1, "ax": 1}
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
 # Backend → the target name a table's `routes` use (plugins/native-ui/example/checks/expected.json).
 TARGETS = {"atspi": "linux", "uia": "windows", "android": "android", "idb": "ios", "web": "web", "ax": "macos"}
@@ -1266,7 +1270,7 @@ class Run:
         # Open the tab, or press a table's first node when it has no tabs (a status line): Xwayland spends the first
         # pointer press on raising the window.
         self.perform([self.backend.open_verb, first])
-        time.sleep(1)
+        time.sleep(OPENED_SECONDS[self.backend.api])
 
     def report(self, name, problems):
         if problems:
@@ -1524,6 +1528,8 @@ def self_test():
         calls = []
 
         def run(command, **_kwargs):
+            if command[:2] == ["xcrun", "simctl"]:
+                return '{"devices": {}}'  # Idb()'s device-type probe, not an idb read
             calls.append(command)
             if outcomes[len(calls) - 1]:
                 raise RuntimeError(f"{shlex.join(command)}: {outcomes[len(calls) - 1]}")
@@ -1540,6 +1546,7 @@ def self_test():
     # Every backend has its per-backend rows (a backend added without one fails its first step with a KeyError).
     holds = [name for name, backend in BACKENDS.items() if getattr(backend, "hold", None)]
     for table_name, want, table in [("FIND_SECONDS", BACKENDS, FIND_SECONDS), ("TARGETS", BACKENDS, TARGETS),
+                                    ("OPENED_SECONDS", BACKENDS, OPENED_SECONDS),
                                     ("HOLD_SECONDS (with hold)", holds, HOLD_SECONDS)]:
         missing = sorted(set(want) - set(table))
         failed += bool(missing)
@@ -1549,7 +1556,7 @@ def self_test():
               if not getattr(backend, verb.replace("-", "_"), None) and verb not in WHY_NOT.get(backend.api, {})]
     failed += bool(silent)
     print(f"{'FAIL' if silent else 'pass'} [every backend drives each pointer verb or says why not]: {silent}")
-    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + len(IDB_RETRY_ROWS) + 4
+    total = len(STABLE_ROWS) + len(AX_OS_ROWS) + len(UIA_OS_ROWS) + len(IDB_RETRY_ROWS) + 5
     print(f"{total - failed}/{total} rows pass")
     sys.exit(1 if failed else 0)
 
