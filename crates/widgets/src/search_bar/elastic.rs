@@ -16,7 +16,7 @@ pub const CONFIG: Config = Config {
     lead: Lead::Search,
     trail: Trail::None,
     labelled: false,
-    helper: false,
+    helper: true,
 };
 
 /// The search bar's geometry table: the field's with its leading icon rows.

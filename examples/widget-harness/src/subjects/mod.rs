@@ -25,6 +25,7 @@ subjects! {
     select,
     select_list,
     combobox,
+    icons,
 }
 
 /// The width of `text` at `size` in `font`, logical px (the window's text system).

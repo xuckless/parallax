@@ -50,7 +50,7 @@ fn target(open: bool, active: Option<usize>, selected: Option<usize>) -> ListTar
 
 /// Script name → (start list, start field, inputs). Add a row for another motion.
 fn path(name: &str) -> (ListTarget, FieldTarget, Path<SelectInput>) {
-    let field = |focused, filled| FieldTarget { focused, filled, error: false };
+    let field = |focused, filled| FieldTarget { focused, filled, ..Default::default() };
     let list = |t: ListTarget| SelectInput::List(ListIn::Show(t));
     let f = |t: FieldTarget| SelectInput::Field(FieldInput::Show(t));
     let closed = target(false, None, Some(2));
@@ -164,10 +164,12 @@ impl Subject for SelectSubject {
         let m = cx.theme().parts.elastic_select.metrics;
         let d = ListMetrics::derive(m.base);
         let ft = cx.theme().parts.elastic_field.tuning;
-        (
-            el::select_geometry(&m, &self.tuning.get(), &ft),
-            el::select_geometry(&d, &ListTuning::derive(&d.base), &FieldTuning::derive(&d.field)),
-        )
+        let live = cx.theme().colors;
+        let mut set = el::select_geometry(&m, &self.tuning.get(), &ft);
+        set.extend(parallax::widgets::text_field::elastic::contrast_rows(&live, &m.field.base));
+        let mut derived = el::select_geometry(&d, &ListTuning::derive(&d.base), &FieldTuning::derive(&d.field));
+        derived.extend(parallax::widgets::text_field::elastic::contrast_rows(&live, &d.field.base));
+        (set, derived)
     }
     fn script(&self, name: &str, _live: &SelectModel) -> (SelectModel, Path<SelectInput>) {
         let (list, field, path) = path(name);

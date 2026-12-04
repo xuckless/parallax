@@ -30,6 +30,7 @@ parallax-android = { path = "crates/android", version = "0.6.2" }
 parallax-ext = { path = "crates/ext", version = "0.6.2" }
 parallax-motion = { path = "crates/motion", version = "0.6.2" }
 parallax-widgets = { path = "crates/widgets", version = "0.6.2" }
+parallax-icons = { path = "crates/icons", version = "0.6.2" }
 parallax-ios = { path = "crates/ios", version = "0.6.2" }
 parallax-platform = { path = "crates/platform", version = "0.6.2" }
 parallax-web = { path = "crates/web", version = "0.6.2" }

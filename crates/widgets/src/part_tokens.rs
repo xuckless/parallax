@@ -44,6 +44,8 @@ pub struct PartTokens {
     pub elastic_field: crate::text_field::elastic::ElasticFieldTokens,
     /// The elastic select's list sizes and feel (shared by the select list and the combobox).
     pub elastic_select: crate::select::elastic::ElasticSelectTokens,
+    /// The icon set and the look every icon starts from (parallax-icons; installed by `Theme::set`).
+    pub icons: parallax_icons::IconTheme,
 }
 
 /// How a press shows on a part (G1).

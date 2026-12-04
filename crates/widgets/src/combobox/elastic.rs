@@ -193,7 +193,11 @@ impl RenderOnce for ElasticCombobox {
                 };
                 act(&toggle_state, input, window, cx);
             });
-        let total = fm.height;
+        let total = fm.height
+            + match fm.reserve_helper {
+                true => fm.helper_gap + fm.helper_row,
+                false => 0.,
+            };
         let full = total + metrics.gap + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
         let on_parts = self.on_parts;
         let paint_state = state.clone();
@@ -225,7 +229,19 @@ impl RenderOnce for ElasticCombobox {
                 if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
                     window.request_animation_frame();
                 }
-                let Some(panel) = panel.map(|p| logical(&p.bounds, s)) else {
+                // A press outside the field and the list closes it; focus stays in (returns to) the field.
+                let field_rect = gpui::Bounds::new(bounds.origin, gpui::size(px(width), px(fm.height)));
+                let panel_rect = panel.map(|p| logical(&p.bounds, s));
+                let open = model.target.open;
+                let state = paint_state.clone();
+                window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
+                    let inside = field_rect.contains(&event.position)
+                        || panel_rect.is_some_and(|p| p.contains(&event.position));
+                    if phase.bubble() && open && !inside {
+                        act(&state, ListInput::Cancel, window, cx);
+                    }
+                });
+                let Some(panel) = panel_rect else {
                     return;
                 };
                 let tracks = row_layout(&model, &lf);
