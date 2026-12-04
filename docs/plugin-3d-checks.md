@@ -10,7 +10,7 @@ level (`3d: surface WxH`). `--animate` (web: `?animate`, Android: `--ez animate 
 ```sh
 cd plugins/3d/example && cargo parallax run          # desktop; also run android, run web, run ios
 scripts/3d-checks.sh wayland [scale...]              # headless GNOME Shell, lavapipe (default scales 1 and 1.25)
-scripts/3d-checks.sh web                             # Chromium: WebGL2, then WebGPU (--use-angle=gl)
+scripts/3d-checks.sh web                             # Chromium: WebGL2, then WebGPU (SwiftShader Vulkan)
 ```
 
 [3d-checks.sh](../scripts/3d-checks.sh) runs the Wayland session the way
@@ -40,14 +40,17 @@ Where `CI` is set, a missing tool or a compositor that does not start fails the 
 |---|---|---|
 | Linux Wayland, headless GNOME Shell, lavapipe | `3d-checks.sh wayland` | 12/12 at scale 1 and 1.25; 29–30 3D frames/s (the virtual monitor's pace), each one GPUI frame; 126 and 168 sizes while resizing; present mode Mailbox |
 | Web, headless Chromium, WebGL2 | `3d-checks.sh web` | 12/12 |
-| Web, headless Chromium, WebGPU (`--use-angle=gl`, SwiftShader) | `3d-checks.sh web` | 12/12 |
+| Web, headless Chromium, WebGPU (SwiftShader as Chromium's Vulkan, no display) | `3d-checks.sh web` | 12/12 |
 | Android emulator API 35 (`-gpu host`) | `cargo parallax build android`, logcat, screencap | GL first (the emulator's backend row), the host GPU through the emulator's GL translator: 55–59 3D frames/s each with a GPUI frame; Home then back: 0 frames while hidden, drawing again after (`SurfaceWatch`: a new `Surface`); `--ez animate true`: resizes in step, 32–56 frames/s. GL views no sRGB, so the clear colour is linear (darker) |
 | iOS simulator (Mac) | `cargo parallax run ios`, simulator screenshot | Metal, "Apple iOS simulator GPU", 61–63 3D frames/s each with a GPUI frame, cube drawn under the div, no tearing (Mailbox; Immediate tore) |
 | macOS | `cargo clippy -D warnings` for `aarch64-apple-darwin` on the Mac | clean; the runtime run is an owner check (needs a logged-in GUI session) |
 | Windows | `cargo clippy --target x86_64-pc-windows-msvc` on Linux (CI: `parallax-3d-windows-build`) | clean; the runtime run is an owner check |
 
-Headless Chromium with `--enable-features=Vulkan --use-vulkan=native` breaks GPUI's own canvas, as
-[web-webgpu.md](web-webgpu.md) found; the WebGPU row uses `--use-angle=gl`.
+WebGPU's row runs Chromium with `--enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader
+--enable-unsafe-swiftshader`. A CI runner has no display or GPU: `--use-angle=gl` (fine on a desktop,
+[web-webgpu.md](web-webgpu.md)) fails there ("ANGLE Display::initialize error 12289: Could not open the default X
+display", the GPU process exits), and ANGLE's SwiftShader alone gives WebGPU an adapter but no canvas swap chain
+("Could not find SharedImageBackingFactory … WebgpuSwapChainTexture"), so both devices are lost.
 
 CI: `plugin 3d` (clippy, tests, Android clippy, wasm check), the device jobs `parallax-3d-linux` and
 `parallax-3d-web`, and the build jobs `parallax-3d-windows-build` and `parallax-3d-apple-build` ([ci.md](ci.md)).

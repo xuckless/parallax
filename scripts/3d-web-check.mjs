@@ -3,8 +3,8 @@
 // at its element's size with no gap, the cube is drawn and turns, 3D frames keep pace with GPUI's, and a viewport
 // resized every frame (`?animate`) stays in step. Screenshots are read back with scripts/pixels.py.
 // Usage: node scripts/3d-web-check.mjs <example url> <chromium debugging port> <out dir>
-// Chromium as docs/plugin-3d.md says (--headless=new --remote-debugging-port --window-size=900,600, and for WebGPU
-// --enable-unsafe-webgpu). Prints each check; exits 1 if any fails.
+// Chromium as scripts/3d-checks.sh starts it (--headless=new --remote-debugging-port --window-size=900,600, and its
+// WebGPU flags). Prints each check; exits 1 if any fails.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { connect, sleep, until } from "./cdp.mjs";
