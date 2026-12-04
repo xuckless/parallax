@@ -1,5 +1,6 @@
 //! Dev-only widget harness (docs/widget-harness.md): `cargo run -p widget-harness`.
 
+mod glass_page;
 mod harness;
 mod notes;
 mod timeline;
@@ -24,6 +25,12 @@ fn main() -> Result<(), parallax::platform::Error> {
     };
     let script = arg("--script");
     let frame: f64 = arg("--frame").and_then(|f| f.parse().ok()).unwrap_or(0.);
+    if let Some(path) = arg("--glass-shot") {
+        if let Err(e) = twin::glass_shot(&path, 1.) {
+            eprintln!("glass shot: {e}");
+        }
+        return Ok(());
+    }
     parallax::run(move |cx| {
         if let Ok(behaviour) = parallax::platform::behaviour::current_behaviour() {
             Theme::neutral(Appearance::Dark, &behaviour).set(cx);
@@ -37,6 +44,9 @@ fn main() -> Result<(), parallax::platform::Error> {
             },
             |window, cx| {
                 let h = cx.new(|cx| harness::Harness::new(false, window, cx));
+                if std::env::args().any(|a| a == "--glass") {
+                    h.update(cx, |h, cx| h.toggle_page(window, cx));
+                }
                 if report || shot {
                     // Lets the first frame lay the slider out, then runs every scripted motion's report.
                     let target = h.clone();

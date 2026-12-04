@@ -13,6 +13,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ab_glyph"
+version = "0.2.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01c0457472c38ea5bd1c3b5ada5e368271cb550be7a4ca4a0b4634e9913f6cc2"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "owned_ttf_parser",
+]
+
+[[package]]
+name = "ab_glyph_rasterizer"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
+
+[[package]]
 name = "accesskit"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3841,6 +3857,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "owned_ttf_parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
+dependencies = [
+ "ttf-parser",
+]
+
+[[package]]
 name = "page_size"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3903,7 +3928,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-atspi-common"
-version = "0.19.1-parallax.gpui.0.3.16.0.zed.20261203.7.g0ad6d70"
+version = "0.19.1-parallax.gpui.0.3.16.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3915,7 +3940,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-macos"
-version = "0.26.3-parallax.gpui.0.3.16.0.zed.20261203.7.g0ad6d70"
+version = "0.26.3-parallax.gpui.0.3.16.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3927,7 +3952,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-unix"
-version = "0.22.1-parallax.gpui.0.3.16.0.zed.20261203.7.g0ad6d70"
+version = "0.22.1-parallax.gpui.0.3.16.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "async-channel",
@@ -3943,7 +3968,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-accesskit-windows"
-version = "0.34.0-parallax.gpui.0.3.16.0.zed.20261203.7.g0ad6d70"
+version = "0.34.0-parallax.gpui.0.3.16.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3989,7 +4014,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4062,7 +4087,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-apple"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "async-task",
@@ -4100,7 +4125,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-bench-metrics"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "criterion",
@@ -4110,7 +4135,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-derive-refineable"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4119,7 +4144,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-http-client"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4136,7 +4161,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-ios"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -4157,7 +4182,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-linux"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4199,7 +4224,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macos"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -4237,7 +4262,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-macros"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "heck 0.5.0",
  "proc-macro-crate",
@@ -4248,7 +4273,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-platform"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -4263,14 +4288,14 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-refineable"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "parallax-gpui-derive-refineable",
 ]
 
 [[package]]
 name = "parallax-gpui-scheduler"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "async-task",
  "backtrace",
@@ -4284,7 +4309,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-shared-string"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "schemars",
  "serde",
@@ -4293,7 +4318,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-sum-tree"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "heapless",
  "rayon",
@@ -4301,7 +4326,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-util"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "log",
@@ -4311,7 +4336,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-web"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4339,7 +4364,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-wgpu"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -4366,7 +4391,7 @@ dependencies = [
 
 [[package]]
 name = "parallax-gpui-windows"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -7106,6 +7131,7 @@ dependencies = [
 name = "widget-harness"
 version = "0.6.1"
 dependencies = [
+ "ab_glyph",
  "anyhow",
  "env_logger",
  "image",
@@ -8282,16 +8308,16 @@ dependencies = [
 
 [[patch.unused]]
 name = "parallax-gpui-collections"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 
 [[patch.unused]]
 name = "parallax-gpui-zlog"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 
 [[patch.unused]]
 name = "parallax-gpui-ztracing"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"
 
 [[patch.unused]]
 name = "parallax-gpui-ztracing-macro"
-version = "0.3.16-parallax.0.zed.20261203.7.g0ad6d70"
+version = "0.3.16-parallax.0.zed.20261203.8.g0ad6d70"

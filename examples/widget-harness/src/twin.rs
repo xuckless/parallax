@@ -71,3 +71,34 @@ impl Twin {
         cx.capture_screenshot(handle.into())
     }
 }
+
+/// Renders the Glass page offscreen at `scale` once its word is built and its glass has arrived, and saves it.
+pub fn glass_shot(path: &str, scale: f32) -> anyhow::Result<()> {
+    let text = Arc::new(gpui_wgpu::CosmicTextSystem::new("IBM Plex Sans"));
+    let mut cx = HeadlessAppContext::with_platform(
+        text,
+        Arc::new(()),
+        gpui_platform::current_headless_renderer,
+    );
+    let viewport = parallax::gpui::size(parallax::gpui::px(1720.), parallax::gpui::px(1060.));
+    let window = cx.open_window(viewport, |window, cx| {
+        cx.new(|cx| crate::glass_page::GlassPage::new(window, cx))
+    })?;
+    cx.simulate_window_scale_factor_change(window.into(), scale);
+    let began = std::time::Instant::now();
+    loop {
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+        let ready = cx.update(|cx| window.read(cx).map(|p| p.ready()).unwrap_or(false));
+        if ready && began.elapsed().as_secs_f32() > 1.5 {
+            break;
+        }
+        if began.elapsed().as_secs() > 60 {
+            anyhow::bail!("the word shape never arrived");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+    cx.capture_screenshot(window.into())?.save(path)?;
+    Ok(())
+}
