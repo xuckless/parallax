@@ -16,12 +16,12 @@ How the wgpu renderer (Linux, Android, the web) draws `PrimitiveBatch::Backdrops
 
 ## A frame
 
-1. `BackdropRenderer::prepare` walks the batches once. Each `Backdrops` batch gets a capture rect: the union of its
-   backdrops' `reach_bounds()`, clipped to the frame, its origin on the grid of its deepest level (so a pane moving
-   over a still picture builds the same pyramid). Its levels come from its deepest frost (`levels_for`, at most 7).
-2. A second walk hashes, per batch, every primitive drawn under its rect before it (bytes without draw order) and
-   the hashes of earlier batches there. A batch whose pyramid still holds that hash, rect and enough levels
-   **reuses** it; otherwise it **captures**. Off screen it **skips**. One table: `action`.
+1. `BackdropRenderer::prepare` takes GPUI's plan (patch 0156, [material-cache.md](material-cache.md)): the regions
+   each reading batch captures (far-apart panes one rect each, a batch over an unchanged backdrop none), their keys,
+   and each batch's runs. A rect's origin is on the grid of its deepest level (so a pane moving over a still picture
+   builds the same pyramid); its levels come from its deepest frost (`levels_for`, at most 7).
+2. Each region asks the window's `PyramidCache` for the pyramid that holds its key, rect and enough levels: found, it
+   **reuses** it; otherwise it **captures** into a recycled or new one.
 3. The opaque prepass stops at the first capture (`GlobalParams.opaque_cut`); later opaque quads draw in their
    batches. So no quad painted over a backdrop is in its capture ("opaque above" golden row).
 4. At a capturing batch the pass ends, the rect is copied into level 0, each level is one Dual Kawase draw into the
@@ -30,8 +30,9 @@ How the wgpu renderer (Linux, Android, the web) draws `PrimitiveBatch::Backdrops
 5. Surfaces without `COPY_SRC` (GL, WebGL2) draw a capturing frame into `backdrop_indirect_frame` and blit it on at
    the end. A frame that only reuses draws straight onto the surface.
 
-Pyramids (one per batch slot), the off-screen frame and the uniform slots persist and only grow: once warm, a frame
-allocates nothing of its own. Tiers: `gpu_tier` (one table) gives Full on Vulkan, Metal, D3D12, WebGPU and Blur on
+Pyramids (in the cache, LRU by bytes), the off-screen frame and the uniform slots persist: once warm, a frame
+allocates nothing of its own. Frames are timed with timestamp queries where the adapter has them
+(`wgpu_renderer/gpu_timer.rs`) for the frame-time governor. Tiers: `gpu_tier` (one table) gives Full on Vulkan, Metal, D3D12, WebGPU and Blur on
 GL, WebGL2 and software adapters; Blur skips refraction, dispersion and the rims.
 
 ## Numbers
@@ -69,5 +70,5 @@ motion demo's Glass screen under xvfb with WebGL2, a pixel of the frosted pane o
 
 ## Not yet
 
-Layers, ink and water; a tilt-driven light (one constant now); separate captures for far-apart panes of one batch
-(today one union rect). Groups, glow, morph and the mask are patch 0158 ([material-groups.md](material-groups.md)).
+Layers, ink and water; a tilt-driven light (one constant now). Groups, glow, morph and the mask are patch 0158
+([material-groups.md](material-groups.md)).

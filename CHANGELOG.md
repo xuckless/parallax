@@ -98,6 +98,14 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 - `CornerShape` (`Circular`) on `Style` (`Styled::corner_shape`), `PaintQuad`, `Quad` and `Shadow`, so continuous
   corners can arrive as a new variant.
 - Test support: `TestWindow::backdrops()` (the last presented frame's) and `TestWindow::set_gpu_tier`.
+- Backdrop renderer follow-up (fork patch 0156, docs/material-cache.md): one capture plan, `gpui::backdrop_plan`,
+  for wgpu, Metal and Direct3D 11. Far-apart panes of a batch capture a rect each instead of their union; a later
+  batch over an unchanged backdrop reads an earlier capture without splitting the pass again; pyramids are found by
+  what they hold, so a reorder recaptures nothing, kept in an LRU cache bounded at 32 MiB of idle pyramids per window.
+  A frame-time governor, `MaterialGovernor`, steps a window's material tier down (Full → Blur → Solid) when its
+  frames average over 24 ms of GPU time for 45 frames and back up after good windows; it is a fourth input of
+  `tier(gpu, reduce_transparency, cap, governor)`, fed by `PlatformWindow::gpu_frame_time()` (`WgpuRenderer` and
+  `MetalRenderer::gpu_frame_time()`; none on GL or WebGL2). Test support: `TestWindow::set_gpu_frame_time`.
 - Continuous corners (fork patch 0155, docs/corner-shapes.md): `.corner_shape(CornerShape::Continuous)` draws iOS's
   continuous corner, a quarter superellipse reaching 1.528665 times the radius along each edge, on wgpu, Metal and
   Direct3D 11: fills, borders, box shadows, backdrop materials and material shaders (whose prelude gains
@@ -195,6 +203,8 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
   next appearance change.
 - iOS: a presentation of a remote controller (the colour picker, the photo picker) no longer answers `Error::Os`
   while it appears on an iPad.
+- wgpu and Metal: a batch drawn after a custom material in the same pass reads its own globals again, not the
+  material's uniforms (wgpu failed validation on a backdrop reused after one; fork patch 0156).
 - wgpu on GL devices whose buffer bindings must be 16-byte multiples (the Android emulator's GLES): paths draw again;
   such a device carries instance data in a texture, as WebGL2 does (fork patch 0151).
 

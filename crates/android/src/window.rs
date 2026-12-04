@@ -343,6 +343,13 @@ impl PlatformWindow for AndroidWindow {
             .unwrap_or(gpui::GpuTier::None)
     }
 
+    /// The renderer's GPU time per frame, for the frame-time governor (none on GL, which has no timestamps).
+    fn gpu_frame_time(&self) -> Option<std::time::Duration> {
+        self.window
+            .with_renderer(|renderer| renderer.gpu_frame_time())
+            .flatten()
+    }
+
     /// `Display.getHdrSdrRatio` while the window draws to a float surface (API 34+), read on every call so it
     /// follows the display; 1 otherwise or when the call fails (docs/hdr.md).
     fn hdr_headroom(&self) -> f32 {

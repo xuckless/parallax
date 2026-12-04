@@ -262,23 +262,23 @@ index 50128e4..ad928bd 100644
    c = clamp(c + (dot(tint, BACKDROP_LUMA) - dot(c, BACKDROP_LUMA)) * luminosity, 0., 1.);
    c = mix(c, tint, milk) * (1. - dim);
 diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
-index b69415e..31ba554 100644
+index 6cec68e..8979f72 100644
 --- a/gpui-pre-apple/src/metal_backdrop.rs
 +++ b/gpui-pre-apple/src/metal_backdrop.rs
-@@ -689,7 +689,7 @@ fn draw_materials(
+@@ -505,7 +505,7 @@ fn draw_materials(
+     uniforms: &BackdropUniforms,
      backdrops: Range<usize>,
  ) {
-     let uniforms = &batch.uniforms;
 -    // SAFETY: the scene's backdrops were written to `instances` with the shader's layout (152-byte rows, checked
 +    // SAFETY: the scene's backdrops were written to `instances` with the shader's layout (248-byte rows, checked
-     // below), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
+     // by the tests), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
      unsafe {
          encoder.setVertexBuffer_offset_atIndex(
 diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
-index 8add41e..373306d 100644
+index 8175807..eec324d 100644
 --- a/gpui-pre-apple/src/metal_backdrop_tests.rs
 +++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
-@@ -36,6 +36,7 @@ fn backdrop(
+@@ -38,6 +38,7 @@ fn backdrop(
          },
          corner_radii: Corners::all(ScaledPixels(16.)),
          material,
@@ -286,7 +286,7 @@ index 8add41e..373306d 100644
      }
  }
  
-@@ -179,7 +180,7 @@ fn the_pyramid_grows_in_whole_grains() {
+@@ -78,7 +79,7 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
  #[test]
  fn the_shader_reads_the_rust_layouts() {
      // material.metal's BackdropInstance and scene.h's BackdropUniforms.
@@ -665,10 +665,10 @@ index bbd2fce..1d58371 100644
  @group(1) @binding(0) var<storage, read> b_backdrop_texels: array<vec4<u32>>;
  
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-index 2e93703..f963850 100644
+index d346663..1c991a2 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-@@ -182,9 +182,9 @@ fn backdrop_shaders_are_valid_wgsl() {
+@@ -281,9 +281,9 @@ fn backdrop_shaders_are_valid_wgsl() {
  }
  
  #[test]
@@ -681,7 +681,7 @@ index 2e93703..f963850 100644
  }
  
  #[test]
-@@ -240,8 +240,9 @@ fn gpu_tier_rows() {
+@@ -339,8 +339,9 @@ fn gpu_tier_rows() {
      }
  }
  
@@ -693,7 +693,7 @@ index 2e93703..f963850 100644
  /// Run with `scripts/patch-test.sh backdrop_frame_times --ignored --nocapture`.
  #[cfg(target_os = "linux")]
  #[test]
-@@ -252,7 +253,7 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+@@ -351,7 +352,7 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
          width: DevicePixels(1920),
          height: DevicePixels(1080),
      };
@@ -702,7 +702,7 @@ index 2e93703..f963850 100644
          let mut pane = golden_backdrop(BackdropMaterial::glass(), MaterialTier::Full);
          pane.corner_shape = corner_shape;
          pane.content_mask.bounds = Bounds::new(
-@@ -277,6 +278,15 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+@@ -376,6 +377,15 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
                          ),
                          gpui::size(320.0.into(), 360.0.into()),
                      ),
@@ -718,7 +718,7 @@ index 2e93703..f963850 100644
                      ..pane
                  })
                  .collect(),
-@@ -348,18 +358,23 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
+@@ -447,18 +457,23 @@ fn backdrop_frame_times() -> anyhow::Result<()> {
          renderer.core.adapter_info.name, renderer.core.adapter_info.backend
      );
      use CornerShape::{Circular, Continuous};
@@ -752,23 +752,11 @@ index 2e93703..f963850 100644
          (name, [scene(&panes, 0), scene(&panes, 1)], capture)
      });
      // (row name, corner shape)
-diff --git a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-index cdc5ef9..0a841d8 100644
---- a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-+++ b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-@@ -190,6 +190,7 @@ mod tests {
-             content_mask: ContentMask::default(),
-             corner_radii: Corners::default(),
-             material: BackdropMaterial::frosted(frost),
-+            group: gpui::BackdropGroup::NONE,
-         }
-     }
- 
 diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-index 1c7a79b..62cd04e 100644
+index e74cca0..c5e54e7 100644
 --- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-@@ -83,6 +83,7 @@ fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintB
+@@ -82,6 +82,7 @@ fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintB
          content_mask: whole_target(target),
          corner_radii: Corners::all(ScaledPixels(16.)),
          material,
@@ -1027,7 +1015,7 @@ index a9e7a6f..815bb64 100644
      return float4(c, cov * m.surface.w);
  }
 diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
-index d73c385..8fc0003 100644
+index 0416eb4..304bf15 100644
 --- a/gpui-pre/src/material.rs
 +++ b/gpui-pre/src/material.rs
 @@ -4,9 +4,13 @@
@@ -1045,7 +1033,7 @@ index d73c385..8fc0003 100644
  };
  use schemars::JsonSchema;
  use serde::{Deserialize, Serialize};
-@@ -14,8 +18,9 @@ use serde::{Deserialize, Serialize};
+@@ -15,8 +19,9 @@ use std::time::Duration;
  /// The glass material a renderer draws from what is behind an element: blur, refraction at a curved bezel, tint and
  /// rim light.
  ///
@@ -1057,7 +1045,7 @@ index d73c385..8fc0003 100644
  /// change fields with the setters of the same name.
  #[non_exhaustive]
  #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-@@ -63,6 +68,41 @@ pub struct BackdropMaterial {
+@@ -64,6 +69,41 @@ pub struct BackdropMaterial {
      pub tint: Hsla,
      /// What the Solid tier draws instead ([`MaterialTier::Solid`]), and what a look gives for reduced transparency.
      pub fallback: Hsla,
@@ -1099,7 +1087,7 @@ index d73c385..8fc0003 100644
  }
  
  /// One `const fn` setter per field, so a look's material rows stay `const`. Add a row per new field.
-@@ -99,6 +139,22 @@ impl BackdropMaterial {
+@@ -100,6 +140,22 @@ impl BackdropMaterial {
          opacity: 1.,
          tint: hsla(0., 0., 1., 1.),
          fallback: hsla(0., 0., 0.96, 0.92),
@@ -1122,7 +1110,7 @@ index d73c385..8fc0003 100644
      };
  
      /// The house finish (`widgets.ts`'s `GLASS`): a thin squircle bezel over frosted, milky, vivid glass.
-@@ -140,6 +196,48 @@ impl BackdropMaterial {
+@@ -141,6 +197,48 @@ impl BackdropMaterial {
          milk: f32, stain: f32, saturation: f32, luminosity: f32,
          grain: f32, edge: f32, shine: f32, opacity: f32,
          tint: Hsla, fallback: Hsla,
@@ -1171,7 +1159,7 @@ index d73c385..8fc0003 100644
      }
  
      /// How far outside its bounds the material reads the backdrop, in its own units: the blur radius plus the
-@@ -148,13 +246,25 @@ impl BackdropMaterial {
+@@ -149,13 +247,25 @@ impl BackdropMaterial {
          self.frost + self.depth + self.gap
      }
  
@@ -1198,8 +1186,8 @@ index d73c385..8fc0003 100644
              ..self
          }
      }
-@@ -248,6 +358,104 @@ pub fn tier(gpu: GpuTier, reduce_transparency: bool, cap: MaterialTier) -> Mater
-         .fold(MaterialTier::Full, Ord::min)
+@@ -378,6 +488,104 @@ impl MaterialGovernor {
+     }
  }
  
 +/// Backdrops painted inside one element that merge into one piece of glass ([`crate::Styled::backdrop_group`]): their
@@ -1303,7 +1291,7 @@ index d73c385..8fc0003 100644
  /// A backdrop material in the scene: the renderer draws `material` from what it drew before it in `bounds`.
  ///
  /// The scene never holds a Solid one: it inserts that as its fallback quad.
-@@ -266,8 +474,10 @@ pub struct PaintBackdrop {
+@@ -396,8 +604,10 @@ pub struct PaintBackdrop {
      pub content_mask: ContentMask<ScaledPixels>,
      /// The radii of its corners.
      pub corner_radii: Corners<ScaledPixels>,
@@ -1315,7 +1303,7 @@ index d73c385..8fc0003 100644
  }
  
  impl From<PaintBackdrop> for Primitive {
-@@ -277,19 +487,68 @@ impl From<PaintBackdrop> for Primitive {
+@@ -407,19 +617,68 @@ impl From<PaintBackdrop> for Primitive {
  }
  
  impl PaintBackdrop {
@@ -1388,7 +1376,7 @@ index d73c385..8fc0003 100644
              corner_shape: self.corner_shape,
              border_widths: Edges::default(),
              ..Quad::default()
-@@ -411,36 +670,265 @@ mod tests {
+@@ -669,36 +928,265 @@ mod tests {
      }
  
      #[test]
@@ -1496,7 +1484,7 @@ index d73c385..8fc0003 100644
 +                ),
 +                crate::px(10.),
 +                progress,
-             ),
++            ),
 +            ..pane
 +        };
 +        let grouped = PaintBackdrop {
@@ -1511,7 +1499,7 @@ index d73c385..8fc0003 100644
 +                (rect(50., 50., 10., 10.), 4.),
 +                rect(20., 20., 70., 70.),
 +                rect(20., 20., 70., 70.),
-+            ),
+             ),
 +            (
 +                "at the start of a morph, the rect it grows from",
 +                morphing(0.),
@@ -2005,7 +1993,7 @@ index 0b4ebc2..295c2f2 100644
      fn text_style(&mut self) -> &mut TextStyleRefinement {
          let style: &mut StyleRefinement = self.style();
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 84155b1..57af40f 100644
+index 23dd04e..08c5871 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -28,7 +28,9 @@ use crate::{
@@ -2028,7 +2016,7 @@ index 84155b1..57af40f 100644
      pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
      pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
      /// The [`TextInputConfiguration`] most recently forwarded to the platform
-@@ -2831,6 +2835,7 @@ impl Window {
+@@ -2833,6 +2837,7 @@ impl Window {
              element_offset_stack: Vec::new(),
              content_mask_stack: Vec::new(),
              element_opacity: 1.0,
@@ -2036,7 +2024,7 @@ index 84155b1..57af40f 100644
              requested_autoscroll: None,
              last_text_input_configuration: None,
              focused_text_input: None,
-@@ -5866,6 +5871,7 @@ impl Window {
+@@ -5878,6 +5883,7 @@ impl Window {
                      material: material
                          .opacity(material.opacity * opacity)
                          .scale(scale_factor),
@@ -2044,7 +2032,7 @@ index 84155b1..57af40f 100644
                  })
              }
              Backdrop::Custom(material) => {
-@@ -5886,6 +5892,29 @@ impl Window {
+@@ -5898,6 +5904,29 @@ impl Window {
          }
      }
  
