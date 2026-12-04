@@ -110,6 +110,8 @@ struct LookSwitch {
 /// The "Meet the presets" page.
 pub struct PresetsView {
     behaviour: Behaviour,
+    /// The font families this run has (the looks' own may be missing, see `look_theme`).
+    fonts: Vec<String>,
     appearance: Appearance,
     tube: u32,
     started_at: Instant,
@@ -169,6 +171,7 @@ impl PresetsView {
         let now = Instant::now();
         Self {
             behaviour,
+            fonts: cx.text_system().all_font_names(),
             appearance: Appearance::Dark,
             tube,
             started_at: now,
@@ -196,8 +199,13 @@ impl PresetsView {
     }
 
     /// The first look's theme, set before the page first draws.
-    pub fn initial_theme(behaviour: &Behaviour) -> Theme {
-        LOOKS[0].0.theme(Appearance::Dark, behaviour)
+    pub fn initial_theme(behaviour: &Behaviour, cx: &App) -> Theme {
+        look_theme(
+            0,
+            Appearance::Dark,
+            behaviour,
+            &cx.text_system().all_font_names(),
+        )
     }
 
     fn tops(&self) -> [f32; SECTIONS] {
@@ -216,16 +224,21 @@ impl PresetsView {
 
     /// Which look the page should wear: the section under the middle of the screen (the hero keeps the current one).
     fn wanted_look(&self, vh: f32) -> usize {
+        // A section claims the page once the middle of the screen is 48 px into it, so a boundary does not flap.
+        const MARGIN: f32 = 48.0;
         let mid = self.vscroll.current + vh * 0.5;
         let tops = self.tops();
-        (1..SECTIONS)
-            .rev()
-            .find(|&i| mid >= tops[i])
-            .map_or(self.look, |i| i - 1)
+        let at = (1..SECTIONS).rev().find(|&i| mid >= tops[i]);
+        match at {
+            Some(i) if mid >= tops[i] + MARGIN => i - 1,
+            // Inside the margin: keep this section's look if it is already on, else the one above's.
+            Some(i) if i >= 2 && self.look != i - 1 => i - 2,
+            _ => self.look,
+        }
     }
 
     fn start_switch(&mut self, to: usize) {
-        let theme = LOOKS[to].0.theme(self.appearance, &self.behaviour);
+        let theme = look_theme(to, self.appearance, &self.behaviour, &self.fonts);
         let background = theme.colors.background;
         self.switch = Some(LookSwitch {
             to,
@@ -256,7 +269,7 @@ impl PresetsView {
         }
     }
 
-    fn tick(&mut self, vh: f32, reduced: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn tick(&mut self, vh: f32, reduced: bool, cx: &mut Context<Self>) {
         let now = Instant::now();
         let dt = (now.duration_since(self.last_frame).as_secs_f32() * 1000.0).clamp(0.1, 1000.0);
         self.last_frame = now;
@@ -285,8 +298,11 @@ impl PresetsView {
             && let Some(theme) = s.theme.take()
         {
             self.look = s.to;
-            theme.set(cx);
-            window.refresh();
+            // Outside this draw: the global theme changes between frames, then every window redraws.
+            cx.defer(move |cx| {
+                theme.set(cx);
+                cx.refresh_windows();
+            });
         }
         if done {
             self.switch = None;
@@ -806,6 +822,20 @@ impl PresetsView {
     }
 }
 
+/// Look `i`'s theme in `appearance`, with a font this run has: a look whose family is not among `fonts` (a browser
+/// has only the page's embedded Geist; `.SystemUIFont`, Segoe UI Variable and the like never resolve there, and the
+/// text system finds no font), or none (the widgets' default), gets Geist instead.
+fn look_theme(i: usize, appearance: Appearance, behaviour: &Behaviour, fonts: &[String]) -> Theme {
+    let mut theme = LOOKS[i].0.theme(appearance, behaviour);
+    // No family means the widgets' default, `.SystemUIFont`, which a browser never has either.
+    let missing =
+        |f: &parallax::gpui::SharedString| !fonts.iter().any(|n| n.as_str() == f.as_ref());
+    if theme.text.font_family.as_ref().is_none_or(missing) {
+        theme.text.font_family = Some(FONT_SANS.into());
+    }
+    theme
+}
+
 /// The `Look` variant's name, for the section's label.
 fn look_variant(i: usize) -> &'static str {
     [
@@ -846,10 +876,7 @@ impl AppearanceSwitch for Context<'_, PresetsView> {
                     } else {
                         Appearance::Light
                     };
-                    LOOKS[this.look]
-                        .0
-                        .theme(this.appearance, &this.behaviour)
-                        .set(cx);
+                    look_theme(this.look, this.appearance, &this.behaviour, &this.fonts).set(cx);
                     cx.notify();
                 })
                 .ok();
@@ -863,7 +890,7 @@ impl Render for PresetsView {
         let vw = f32::from(vp.width).max(320.0);
         let vh = f32::from(vp.height).max(480.0);
         let reduced = cx.reduce_motion();
-        self.tick(vh, reduced, window, cx);
+        self.tick(vh, reduced, cx);
         // Auto motion keeps frames coming; with reduced motion only a scroll or a switch asks for them.
         if !reduced || self.switch.is_some() || !self.vscroll.at_rest() {
             window.request_animation_frame();

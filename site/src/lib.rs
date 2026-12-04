@@ -98,7 +98,7 @@ pub fn open_window(cx: &mut App) {
                     return;
                 }
             };
-            presets::PresetsView::initial_theme(&behaviour).set(cx);
+            presets::PresetsView::initial_theme(&behaviour, cx).set(cx);
             cx.open_window(options, |window, cx| {
                 let view = cx.new(|cx| presets::PresetsView::new(behaviour, tube, window, cx));
                 cx.new(|cx| parallax::widgets::Root::new(view, window, cx))
