@@ -94,14 +94,21 @@ impl gpui::Render for Host {
                 Carousel::new("photos", &self.state)
                     .accessibility_label("Photos")
                     .h(px(100.))
-                    .children((0..3).map(|ix| div().size_full().child(format!("Photo {ix}")))),
+                    .children((0..3).map(|ix| {
+                        div()
+                            .debug_selector(move || format!("photo-{ix}"))
+                            .size_full()
+                            .child(format!("Photo {ix}"))
+                    })),
             )
             .child(CarouselDots::new(&self.state))
     }
 }
 
+/// A carousel of three pages; `start` is asked for with `scroll_to` before the first render.
 fn harness(
     cx: &mut TestAppContext,
+    start: usize,
 ) -> (
     &mut VisualTestContext,
     Entity<CarouselState>,
@@ -117,6 +124,9 @@ fn harness(
         let (seen, slot) = (seen.clone(), slot.clone());
         move |_, cx| {
             let state = cx.new(CarouselState::new);
+            state.update(cx, |s, cx| {
+                s.scroll_to(start, parallax_motion::Spring::default(), cx)
+            });
             cx.subscribe(&state, move |_, _, event: &CarouselEvent, _| {
                 let CarouselEvent::PageChanged(page) = event;
                 seen.borrow_mut().push(*page);
@@ -141,7 +151,7 @@ fn draw(cx: &mut VisualTestContext) {
 /// Keys and a mouse drag past half a page move a page and report it; the pages lay out side by side.
 #[gpui::test]
 fn keys_and_drags_move_a_page(cx: &mut TestAppContext) {
-    let (cx, state, seen) = harness(cx);
+    let (cx, state, seen) = harness(cx, 0);
     let viewport = cx.debug_bounds("carousel").expect("carousel");
     assert_eq!(viewport.size.width, px(200.));
     cx.simulate_click(viewport.center(), Modifiers::default());
@@ -182,7 +192,7 @@ fn keys_and_drags_move_a_page(cx: &mut TestAppContext) {
 /// mark the page.
 #[gpui::test]
 fn pages_are_named_and_dots_mark_the_page(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (cx, _, _) = harness(cx, 0);
     let update = cx.a11y_tree_updates().pop().expect("a tree update");
     let hidden = |label: &str| {
         update
@@ -204,7 +214,7 @@ fn pages_are_named_and_dots_mark_the_page(cx: &mut TestAppContext) {
 /// The styling contract: (b) a part over every page, (e) a theme sheet row with the app's dot row beating it.
 #[gpui::test]
 fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
-    let (cx, _, _) = harness(cx);
+    let (cx, _, _) = harness(cx, 0);
     redraw_with_sheet(cx, |s| crate::ThemeStyles {
         carousel: s
             .carousel
@@ -222,4 +232,56 @@ fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         Some(px(12.)),
         "rest"
     );
+}
+
+/// A page asked for before the first render is kept; one past the pages is clamped by the render, which reports it
+/// (the ask itself came before the app subscribed). (name, asked, page, reported)
+#[gpui::test]
+fn a_page_asked_before_the_first_render_is_kept(cx: &mut TestAppContext) {
+    let rows: [(&str, usize, usize, &[usize]); 2] = [
+        ("among the pages", 2, 2, &[]),
+        ("past the pages", 5, 2, &[2]),
+    ];
+    for (name, asked, page, reported) in rows {
+        let (cx, state, seen) = harness(cx, asked);
+        assert_eq!(state.read_with(cx, |s, _| s.page()), page, "{name}");
+        assert_eq!(seen.borrow().as_slice(), reported, "{name}");
+    }
+}
+
+/// Pages out of view at rest are not built (PageView's `cacheExtent` 0): no content, so no tab stops.
+#[gpui::test]
+fn pages_out_of_view_at_rest_are_not_built(cx: &mut TestAppContext) {
+    let (cx, _, _) = harness(cx, 0);
+    assert!(cx.debug_bounds("photo-0").is_some(), "the shown page");
+    assert!(cx.debug_bounds("photo-1").is_none(), "a page out of view");
+    assert!(
+        cx.debug_bounds("carousel-page-1").is_some(),
+        "its box keeps the layout"
+    );
+}
+
+/// A held mouse drags only past the slop, so a click on a page stays a click. (name, travel, held)
+#[gpui::test]
+fn a_mouse_drags_only_past_the_slop(cx: &mut TestAppContext) {
+    let rows = [("under the slop", px(1.), false), ("past it", px(3.), true)];
+    for (name, travel, held) in rows {
+        let (cx, state, seen) = harness(cx, 0);
+        let at = cx.debug_bounds("carousel").expect("carousel").center();
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(
+            point(at.x - travel, at.y),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        let drag = state.read_with(cx, |s, _| s.drag);
+        assert_eq!(matches!(drag, Drag::Held { .. }), held, "{name}: {drag:?}");
+        cx.simulate_mouse_up(
+            point(at.x - travel, at.y),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        assert_eq!(state.read_with(cx, |s, _| s.drag), Drag::Idle, "{name}");
+        assert!(seen.borrow().is_empty(), "{name}: no page change");
+    }
 }

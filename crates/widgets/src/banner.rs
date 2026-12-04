@@ -1,6 +1,6 @@
 // Behaviour from libadwaita's public `AdwBanner` documentation (read 2026-12-04, see third_party/libadwaita/PORTED.md):
 // a title and an optional button (`button-label`, a gray or suggested `button-style`, `button-clicked`), hidden by
-// default and shown with `revealed`. libadwaita is LGPL: no source was read. The status role and polite live region
+// default and shown with `revealed`. libadwaita (LGPL): docs only. The status role and polite live region
 // follow WAI-ARIA's `status` role. Written for Parallax on the shared slide-down reveal (reveal.rs).
 
 //! A banner: a strip under a header bar with a title and an optional button, sliding in and out with `revealed`.
@@ -181,6 +181,7 @@ impl RenderOnce for Banner {
                 .debug_selector(|| "banner-button".into())
                 .variant(self.button_variant)
                 .size(ControlSize::Small)
+                .accessibility_label(label.clone())
                 .label(label)
                 .parts(parts.forward(BannerPart::Button, ButtonPart::Surface))
                 .when_some(self.on_button, |button, handler| {

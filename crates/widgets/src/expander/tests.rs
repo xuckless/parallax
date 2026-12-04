@@ -130,13 +130,20 @@ fn the_header_and_switch_report_the_next_state(cx: &mut TestAppContext) {
     }
 }
 
-/// The header is a button named by the title, expanded while the row is.
+/// The header is a button named by the title, expanded while the row is and disabled while it is off. (state,
+/// expanded, disabled)
 #[gpui::test]
-fn the_header_reads_expanded(cx: &mut TestAppContext) {
-    for (state, expanded) in [(Disclosure::Collapsed, false), (Disclosure::Expanded, true)] {
+fn the_header_reads_expanded_and_disabled(cx: &mut TestAppContext) {
+    let rows = [
+        (Disclosure::Collapsed, false, false),
+        (Disclosure::Expanded, true, false),
+        (Disclosure::Off, false, true),
+    ];
+    for (state, expanded, disabled) in rows {
         let cx = open_still(cx, expander(state, Rc::default()));
         let node = a11y_node(cx, A11yRole::Button, "Wi-Fi");
         assert_eq!(node.is_expanded(), Some(expanded), "{state:?}");
+        assert_eq!(node.is_disabled(), disabled, "{state:?}");
     }
 }
 

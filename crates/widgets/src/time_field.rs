@@ -1399,7 +1399,7 @@ pub(crate) fn render_segments(
                 .justify_center()
                 .flex_1()
                 .w_full()
-                .child(triangle(toward, colors.muted_foreground).size(px(8.)))
+                .child(triangle(toward, 0., colors.muted_foreground).size(px(8.)))
                 // The press stops here (no new selection, no jump to the first segment), and the click steps.
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();

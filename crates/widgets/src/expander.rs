@@ -1,7 +1,7 @@
 // Behaviour from libadwaita's public `AdwExpanderRow` documentation (read 2026-12-04, see
 // third_party/libadwaita/PORTED.md): a row with a title and subtitle whose nested rows show while `expanded`, an arrow
 // image, and an optional switch (`show-enable-switch`) setting `enable-expansion`, which disables all the row contains.
-// libadwaita is LGPL: no source was read. Keys and the expanded state follow the WAI-ARIA disclosure pattern (Enter
+// libadwaita (LGPL): docs only. Keys and the expanded state follow the WAI-ARIA disclosure pattern (Enter
 // and Space on the button, `aria-expanded`). Written for Parallax on `Button`, `Switch` and the shared slide-down
 // reveal (reveal.rs).
 //
@@ -10,19 +10,19 @@
 //! An expander row: a header button showing a title, a subtitle and an arrow that turns, the row's content revealed
 //! below it; an optional switch turns the expansion off. See docs/widgets-expander-carousel.md.
 
-use std::{f32::consts::PI, rc::Rc};
+use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
-    PathBuilder, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window, canvas, div,
-    point, prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, Pixels,
+    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
+    px,
 };
 use parallax_motion::Transition;
 
 use crate::{
-    ActiveTheme as _, Button, ButtonPart, ButtonVariant, Customize, MotionTokens, Selectable as _,
-    State, StyleSheet, StyledExt as _, Switch, reveal::reveal, theme_text::Typeset as _,
-    toggle_control::ThumbMotion,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, Customize, MotionTokens, Placement,
+    Selectable as _, State, StyleSheet, StyledExt as _, Switch, part_draw::triangle,
+    reveal::reveal, theme_text::Typeset as _, toggle_control::ThumbMotion,
 };
 
 type ChangeHandler = Rc<dyn Fn(Disclosure, &mut Window, &mut App)>;
@@ -121,7 +121,7 @@ impl ExpanderMotion {
 
 /// An expander row, controlled: the app keeps its [`Disclosure`] and renders it back after
 /// [`Expander::on_change`]. Screen readers hear a button named by the title, expanded or collapsed, then the switch
-/// (named "Enable <title>") and, while expanded, the content.
+/// (named "Enable" and the title) and, while expanded, the content.
 #[derive(IntoElement)]
 pub struct Expander {
     id: ElementId,
@@ -209,33 +209,6 @@ impl Styled for Expander {
     }
 }
 
-/// A down-pointing triangle turned by `turn` (0: down, 1: up), filling its box in `color`.
-fn arrow(turn: f32, color: Hsla) -> impl IntoElement + Styled {
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let centre = bounds.center();
-            let half = bounds.size.width.min(bounds.size.height) / 2.;
-            let (sin, cos) = (turn * PI).sin_cos();
-            // The down triangle's corners about the centre, as fractions of the half size, turned.
-            let at = |x: f32, y: f32| {
-                point(
-                    centre.x + half * (x * cos - y * sin),
-                    centre.y + half * (x * sin + y * cos),
-                )
-            };
-            let mut path = PathBuilder::fill();
-            path.move_to(at(0., 0.5));
-            path.line_to(at(-0.8, -0.4));
-            path.line_to(at(0.8, -0.4));
-            path.close();
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
-        },
-    )
-}
-
 impl RenderOnce for Expander {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         self.parts = cx.theme().styles.expander.then(&self.parts);
@@ -301,10 +274,9 @@ impl RenderOnce for Expander {
                     .part(ButtonPart::Surface, |s| s.justify_start())
                     .then(&parts.forward(ExpanderPart::Header, ButtonPart::Surface)),
             )
-            .when(state != Disclosure::Off, |button| {
-                button.when_some(send(DisclosureEvent::Toggle), |button, toggle| {
-                    button.on_click(move |_, window, cx| toggle(window, cx))
-                })
+            .disabled(state == Disclosure::Off)
+            .when_some(send(DisclosureEvent::Toggle), |button, toggle| {
+                button.on_click(move |_, window, cx| toggle(window, cx))
             })
             .child(
                 div()
@@ -334,8 +306,11 @@ impl RenderOnce for Expander {
                 div()
                     .debug_selector(|| "expander-arrow".into())
                     .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
                     .size(px(10.))
-                    .child(arrow(turn, color).size_full())
+                    .child(triangle(Placement::Bottom, turn, color).w(px(8.)).h(px(5.)))
                     .refine_style(&box_style)
             });
         let switch = enable_switch.then(|| {

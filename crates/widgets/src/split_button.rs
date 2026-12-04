@@ -1,7 +1,7 @@
 // Behaviour from libadwaita's public `AdwSplitButton` documentation (read 2026-12-04, see
 // third_party/libadwaita/PORTED.md): a button joined to a dropdown arrow that pops up a menu (`menu-model`), the
 // `clicked` signal for the main part, a tooltip for the dropdown part (`dropdown-tooltip`), the group role, the nodes
-// `button`, `separator` and the arrow's `menubutton`. libadwaita is LGPL: no source was read. The arrow's
+// `button`, `separator` and the arrow's `menubutton`. libadwaita (LGPL): docs only. The arrow's
 // `aria-haspopup="menu"` and name follow WAI-ARIA's menu button pattern. Written for Parallax on `Button` and
 // `DropdownMenu`.
 
@@ -161,10 +161,9 @@ impl RenderOnce for SplitButton {
                 |s: crate::StateStyle| s.rounded_tr(px(0.)).rounded_br(px(0.)),
             ),
         };
-        let joined = |edge: fn(crate::StateStyle) -> crate::StateStyle, part| {
-            StyleSheet::default()
-                .part(ButtonPart::Surface, edge)
-                .then(&parts.forward(part, ButtonPart::Surface))
+        // Each button's own defaults, then the forwarded part rows over them.
+        let joined = |defaults: StyleSheet<ButtonPart>, part| {
+            defaults.then(&parts.forward(part, ButtonPart::Surface))
         };
         let main = Button::new((self.id.clone(), "main"))
             .debug_selector(|| "split-button-main".into())
@@ -172,7 +171,10 @@ impl RenderOnce for SplitButton {
             .size(self.size)
             .disabled(self.disabled)
             .min_w(px(0.))
-            .parts(joined(main_edge, SplitButtonPart::Main))
+            .parts(joined(
+                StyleSheet::default().part(ButtonPart::Surface, main_edge),
+                SplitButtonPart::Main,
+            ))
             .when_some(self.label.clone(), |b, label| {
                 b.accessibility_label(label.clone()).label(label)
             })
@@ -187,11 +189,15 @@ impl RenderOnce for SplitButton {
             .disabled(self.disabled)
             .min_w(px(0.))
             .accessibility_label(self.dropdown_label)
-            .parts(
-                joined(arrow_edge, SplitButtonPart::Arrow)
-                    .part(ButtonPart::Surface, |s| s.px(px(8.))),
-            )
-            .child(triangle(Placement::Bottom, foreground).w(px(8.)).h(px(5.)));
+            .parts(joined(
+                StyleSheet::default().part(ButtonPart::Surface, move |s| arrow_edge(s).px(px(8.))),
+                SplitButtonPart::Arrow,
+            ))
+            .child(
+                triangle(Placement::Bottom, 0., foreground)
+                    .w(px(8.))
+                    .h(px(5.)),
+            );
         let separator = div()
             .debug_selector(|| "split-button-separator".into())
             .w(size.border_width.max(px(1.)))

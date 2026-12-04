@@ -121,3 +121,17 @@ fn part_and_sheet_styles_take_effect(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// The arrow's padding is a default under the forwarded rows: a sheet row on the arrow sets its width.
+#[gpui::test]
+fn an_arrow_row_beats_its_padding(cx: &mut TestAppContext) {
+    let cx = open_still(cx, || SplitButton::new("s").label("Go").into_any_element());
+    redraw_with_sheet(cx, |s| crate::ThemeStyles {
+        split_button: s.split_button.part(SplitButtonPart::Arrow, |s| {
+            s.px(gpui::px(20.)).min_w(gpui::px(0.))
+        }),
+        ..s
+    });
+    let arrow = cx.debug_bounds("split-button-arrow").expect("arrow");
+    assert!(arrow.size.width >= gpui::px(48.), "{:?}", arrow.size.width);
+}
