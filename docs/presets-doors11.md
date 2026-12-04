@@ -2,7 +2,7 @@
 
 `doors11` in [parallax-presets](../plugins/presets/src/doors11.rs): the Windows 11 look as a [`Theme`](widgets.md), data
 only ([presets.md](presets.md)). `Look::Doors11.theme(..)` uses the default accent and standard contrast;
-`doors11::theme_dynamic(appearance, behaviour, &SystemColors)` takes the OS's: the accent, and under more contrast the
+`Look::Doors11.theme_dynamic(appearance, behaviour, &SystemColors)` takes the OS's: the accent, and under more contrast the
 five system colours the `HighContrast` dictionary is made of (the palette is those poured into the same fields).
 
 ## Sources

@@ -112,7 +112,7 @@ pub(crate) fn theme(appearance: Appearance, behaviour: &Behaviour) -> Theme {
 /// `HighContrast` dictionary is made of (Window = `background`, WindowText and ButtonText = `label`, GrayText =
 /// `secondary_label`, ButtonFace = `secondary_background`). The accent ramp is derived from the one accent
 /// ([`Accent::new`]): `SystemColors` has no `AccentLight1..3` / `AccentDark1..3`. Windows draws them from `UISettings`.
-pub fn theme_dynamic(
+pub(crate) fn theme_dynamic(
     appearance: Appearance,
     behaviour: &Behaviour,
     system: &SystemColors,

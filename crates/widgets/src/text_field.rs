@@ -1,5 +1,5 @@
 //! A text field on GPUI's `EntityInputHandler`, single-line or multi-line ([`TextField::multi_line`]): IME
-//! composition, selection and UTF-16 ranges; Flutter's per-platform keys ([`keys`]), undo history and selection
+//! composition, selection and UTF-16 ranges; Flutter's per-platform keys (`keys`), undo history and selection
 //! gestures and overlay (`parallax_ext::text_selection`, every target but iOS, which keeps UIKit's); a screen reader's
 //! reading and editing (`parallax_ext::text_field_a11y`); and what a form needs: a placeholder, secure input drawn
 //! masked (switchable at runtime), an [`Editing`] state, a max length (Flutter's formatter), a [`MaskPattern`]

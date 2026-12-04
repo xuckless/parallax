@@ -16,7 +16,7 @@ Fork `parallax-gpui*` revision 5 (`0.3.16-parallax.0.zed.20261203.5.g0ad6d70`).
 
 ### Added
 
-- `parallax-presets`: the Doors11 look (Windows 11): `doors11::theme_dynamic`, `on_mica`, `elevation_border`, `text_field_sides`; see [presets-doors11.md](docs/presets-doors11.md).
+- `parallax-presets`: the Doors11 look (Windows 11): `Look::Doors11.theme_dynamic` (accent and high contrast), `doors11::on_mica`, `elevation_border`, `text_field_sides`; see [presets-doors11.md](docs/presets-doors11.md).
 - HDR (fork patch 0160, docs/hdr.md): `WindowOptions::dynamic_range` (`DynamicRange::Standard` by default, or
   `High`) opts a window into a float surface. `Background::brightness(f32)` makes a fill brighter than white
   (linear light, 1.0 by default; an SDR window clamps it). `Window::hdr_headroom()` says how far past white the
