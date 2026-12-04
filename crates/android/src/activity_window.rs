@@ -205,10 +205,15 @@ impl ActivityWindow {
                 "parallax: Activity {:?} appearance {appearance:?}",
                 self.activity
             );
-            self.callbacks
-                .appearance_changed
-                .with(|callback| callback());
+            self.appearance_changed();
         }
+    }
+
+    /// Tells GPUI's appearance observers to read again without a light/dark change: the contrast level changed.
+    pub(crate) fn appearance_changed(&self) {
+        self.callbacks
+            .appearance_changed
+            .with(|callback| callback());
     }
 
     /// GPUI's handle for this Activity's window, once open.

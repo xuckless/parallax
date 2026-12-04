@@ -848,6 +848,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/widgets-checks.sh windows
         timeout-minutes: 90
+      # The OS accent changed while the widgets demo runs: its snapshot and its Accent chip follow (docs/system-colors.md).
+      - if: ${{ !cancelled() }}
+        run: scripts/system-colors-windows-check.sh
+        timeout-minutes: 15
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -855,6 +859,7 @@ jobs:
           path: |
             target/motion-idle-check/
             target/widgets-checks/
+            target/system-colors-checks-windows/
 
   essentials-macos:
     name: essentials macos
@@ -971,6 +976,10 @@ jobs:
           xvfb-run -a scripts/widgets-checks.sh --browser firefox web || failed=1
           xvfb-run -a scripts/widgets-checks.sh --browser firefox-touch web || failed=1
           exit $failed
+      # The motion demo's Glass screen on WebGL2 in Firefox: the frosted pane blurs what is behind it (docs/material-wgpu.md).
+      - if: ${{ !cancelled() }}
+        run: xvfb-run -a scripts/web-glass-check.sh
+        timeout-minutes: 15
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -979,6 +988,7 @@ jobs:
             *-web*.log
             target/motion-idle-check/
             target/widgets-checks/
+            target/web-glass-check/
 
   essentials-android:
     name: essentials android

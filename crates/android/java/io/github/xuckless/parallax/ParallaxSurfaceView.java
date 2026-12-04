@@ -82,6 +82,13 @@ final class ParallaxSurfaceView extends SurfaceView
   // Light or dark, from the constructor and each configuration change (SystemColors.isDarkMode).
   private static native void nativeColorScheme(int activity, boolean dark);
 
+  // The contrast level changed (SystemColors.watchContrast): not a configuration change, so GPUI's
+  // appearance observers are told here and read the new level.
+  private static native void nativeContrastChanged(int activity);
+
+  // SystemColors.watchContrast's handle while attached; null before Android 14.
+  private Object contrastWatch;
+
   private static native void nativeSurfaceChanged(
       int activity, int width, int height, float density, int touchSlop);
 
@@ -383,6 +390,7 @@ final class ParallaxSurfaceView extends SurfaceView
     requestFocus();
     accessibilityManager.addAccessibilityStateChangeListener(this);
     accessibilityManager.addTouchExplorationStateChangeListener(this);
+    contrastWatch = SystemColors.watchContrast(getContext(), () -> nativeContrastChanged(activity));
   }
 
   // As AccessibilityBridge.release.
@@ -390,6 +398,8 @@ final class ParallaxSurfaceView extends SurfaceView
   protected void onDetachedFromWindow() {
     accessibilityManager.removeAccessibilityStateChangeListener(this);
     accessibilityManager.removeTouchExplorationStateChangeListener(this);
+    SystemColors.unwatchContrast(getContext(), contrastWatch);
+    contrastWatch = null;
     super.onDetachedFromWindow();
   }
 

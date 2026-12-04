@@ -33,4 +33,31 @@ final class SystemColors {
     UiModeManager uiModeManager = context.getSystemService(UiModeManager.class);
     return uiModeManager == null ? 0f : uiModeManager.getContrast();
   }
+
+  /**
+   * Runs {@code changed} (on the main thread) each time the contrast level changes: it is not a configuration
+   * change, so the manifest's uiMode handling never hears it. As AndroidX's UiModeManagerCompat, which also
+   * registers {@code UiModeManager.addContrastChangeListener} with the context's main executor (API 34). Returns
+   * the handle for {@link #unwatchContrast}, or null where the OS has no such setting.
+   */
+  static Object watchContrast(Context context, Runnable changed) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      return null;
+    }
+    UiModeManager uiModeManager = context.getSystemService(UiModeManager.class);
+    if (uiModeManager == null) {
+      return null;
+    }
+    UiModeManager.ContrastChangeListener listener = contrast -> changed.run();
+    uiModeManager.addContrastChangeListener(context.getMainExecutor(), listener);
+    return listener;
+  }
+
+  /** Removes what {@link #watchContrast} returned; null is nothing to remove. */
+  static void unwatchContrast(Context context, Object watch) {
+    UiModeManager uiModeManager = context.getSystemService(UiModeManager.class);
+    if (watch instanceof UiModeManager.ContrastChangeListener && uiModeManager != null) {
+      uiModeManager.removeContrastChangeListener((UiModeManager.ContrastChangeListener) watch);
+    }
+  }
 }

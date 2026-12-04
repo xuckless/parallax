@@ -506,6 +506,11 @@ mod shell {
         let focus = cx.new(|_| ShareFocus::Ours);
         let watch = focus.update(cx, |_, cx| {
             cx.observe_window_activation(window, move |focus, window, _| {
+                // In the app's log for the check's dump: on the CI runner no share window was seen to take the focus.
+                log::info!(
+                    "native-ui: share: window active {}",
+                    window.is_window_active()
+                );
                 *focus = match (*focus, window.is_window_active()) {
                     (ShareFocus::Ours, false) => ShareFocus::Away,
                     (ShareFocus::Away, true) => {

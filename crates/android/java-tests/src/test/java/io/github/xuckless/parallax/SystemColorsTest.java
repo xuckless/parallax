@@ -13,6 +13,10 @@ import android.view.ContextThemeWrapper;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import org.junit.Test;
+import org.robolectric.Shadows;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowUIModeManager;
+import android.app.UiModeManager;
 import org.junit.runner.RunWith;
 import org.robolectric.annotation.Config;
 
@@ -74,5 +78,29 @@ public class SystemColorsTest {
   public void contrast_android14_isTheUiModeManagers() {
     // Robolectric's UiModeManager reports the default level.
     assertEquals(0f, SystemColors.contrast(ApplicationProvider.getApplicationContext()), 0f);
+  }
+
+  @Test
+  public void watchContrast_rows() {
+    Context context = ApplicationProvider.getApplicationContext();
+    ShadowUIModeManager shadow = Shadows.shadowOf(context.getSystemService(UiModeManager.class));
+    int[] heard = {0};
+    Object watch = SystemColors.watchContrast(context, () -> heard[0]++);
+    assertNotNull("a listener is registered on Android 14", watch);
+    shadow.setContrast(1f);
+    ShadowLooper.idleMainLooper();
+    assertEquals("a change is heard once, on the main thread", 1, heard[0]);
+    SystemColors.unwatchContrast(context, watch);
+    shadow.setContrast(0f);
+    ShadowLooper.idleMainLooper();
+    assertEquals("a removed listener hears nothing", 1, heard[0]);
+  }
+
+  @Test
+  @Config(sdk = 33)
+  public void watchContrast_beforeAndroid14_isNothing() {
+    Context context = ApplicationProvider.getApplicationContext();
+    assertEquals(null, SystemColors.watchContrast(context, () -> {}));
+    SystemColors.unwatchContrast(context, null);
   }
 }

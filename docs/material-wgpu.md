@@ -56,7 +56,8 @@ WebGPU and WebGL2 hold 16.6 ms (60 Hz, vsync-bound); the headless Android emulat
 `an_opaque_quad_above_glass_does_not_bleed`, `a_pyramid_is_reused_while_nothing_under_it_changes`,
 `backdrop_shaders_are_valid_wgsl` (both transports), `gpu_tier_rows`, `instance_data_transport` (a GL device whose
 bindings must be 16-byte multiples takes the texture transport, so paths draw on the emulator), and `backdrop.rs`'s
-tables. GL is checked on the Android emulator and WebGL2 in the browsers.
+tables. GL is checked on the Android emulator and WebGL2 in the browsers (Chromium by the widgets checks; Firefox by `scripts/web-glass-check.sh`, CI `essentials web`: the
+motion demo's Glass screen under xvfb with WebGL2, a pixel of the frosted pane over the dark bar must differ from the bar).
 
 ## Not yet
 

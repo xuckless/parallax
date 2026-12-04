@@ -241,6 +241,8 @@ public static class Win32Ui {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int max);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    public static long Foreground() { return GetForegroundWindow().ToInt64(); }
     public static List<long> Popups(uint pid) {
         var found = new List<long>();
         EnumWindows((h, l) => {
@@ -271,7 +273,7 @@ function OsWindow($element, $mine, $class) {
             $items += ,([ordered]@{ id = $null; role = 'MenuItem'; name = $row[0]; value = $null; bounds = @($row[1], $row[2], $row[3], $row[4]) })
         }
     }
-    [ordered]@{ hwnd = $c.NativeWindowHandle; pid = $c.ProcessId; class = $class; name = $c.Name; mine = $mine; items = $items }
+    [ordered]@{ hwnd = $c.NativeWindowHandle; pid = $c.ProcessId; class = $class; name = $c.Name; mine = $mine; foreground = ([Win32Ui]::Foreground() -eq [long]$c.NativeWindowHandle); items = $items }
 }
 
 # The OS UI outside the app's tree is searched from the desktop root, not the app's window: Appium's NovaWindows

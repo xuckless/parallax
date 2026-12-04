@@ -24,7 +24,7 @@ portal, an older browser). A pure `resolve` reads it; the target's shell only an
 |---|---|---|---|
 | macOS | `NSColor` semantic names (react-native-macos), sRGB inside the view's effective appearance ([macos.rs](../crates/platform/src/system_colors/macos.rs)) | `NSSystemColorsDidChangeNotification`, accessibility display options, appearance | `accessibilityDisplayShouldIncreaseContrast` |
 | iOS | asset catalog, then `UIColor` semantic names (RN `RCTConvert`), resolved with the view's trait collection ([ios.rs](../crates/platform/src/system_colors/ios.rs)) | gpui_ios's trait change (style and contrast) | `accessibilityContrast` |
-| Android | resource paths through `ColorPropConverter.java` (RN, ported): Material 3's dynamic `system_*` colours ([android.rs](../crates/platform/src/system_colors/android.rs)) | `onConfigurationChanged` → the window's appearance (parallax-android) | `UiModeManager.getContrast()` (API 34) |
+| Android | resource paths through `ColorPropConverter.java` (RN, ported): Material 3's dynamic `system_*` colours ([android.rs](../crates/platform/src/system_colors/android.rs)) | `onConfigurationChanged` and `UiModeManager.addContrastChangeListener` (API 34, `SystemColors.watchContrast`) → the window's appearance (parallax-android) | `UiModeManager.getContrast()` (API 34) |
 | Windows | `UISettings` colour types and element colours, WinUI resources (RNW's resolver, [windows_names.rs](../crates/platform/src/system_colors/windows_names.rs)) | `UISettings::ColorValuesChanged` (background thread, sent to the foreground) | `SPI_GETHIGHCONTRAST` |
 | Linux | the portal's `org.freedesktop.appearance` `accent-color` via ashpd; libadwaita's named colours otherwise ([linux.rs](../crates/platform/src/system_colors/linux.rs)) | `SettingChanged` | portal `contrast` |
 | Web | CSS system colours from a probe element in the window's colour scheme ([web.rs](../crates/platform/src/system_colors/web.rs)) | `prefers-contrast` and `prefers-color-scheme` | `prefers-contrast: more` |
@@ -59,5 +59,10 @@ constructor and every configuration change; the window's appearance changes only
 - macOS: `cargo test -p parallax-platform system_colors` on a Mac resolves names under AppKit's Aqua and DarkAqua
   appearances (no window server). iOS: run the demo on a simulator and switch `xcrun simctl ui <udid> appearance` and
   `increase_contrast`.
+- Windows: `scripts/system-colors-windows-check.sh` (CI `essentials windows`) changes the accent live (the Explorer\Accent
+  registry values, then `WM_SETTINGCHANGE` "ImmersiveColorSet") under the running widgets demo and checks its snapshot
+  log and its Accent chip pixels.
+- Android: the contrast level is no configuration change; `SystemColors.watchContrast` (`UiModeManager`'s contrast
+  listener, API 34) tells the window's appearance observers. Robolectric: `SystemColorsTest.watchContrast_rows`.
 
 Ledgers: [third_party/react-native/PORTED.md](../third_party/react-native/PORTED.md).
