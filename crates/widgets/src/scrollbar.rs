@@ -25,8 +25,9 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 use web_time::Instant;
 
+use crate::part_draw::triangle;
 use crate::{
-    ActiveTheme as _, Customize, LayoutDirection, MotionTokens, State, StyleSheet, StyledExt as _,
+    ActiveTheme as _, Customize, Placement, LayoutDirection, MotionTokens, State, StyleSheet, StyledExt as _,
 };
 
 /// A scroll position a scrollbar reads and sets (gpui-kit's `ScrollbarHandle`).
@@ -205,6 +206,18 @@ pub(crate) fn page_toward(
     let to = match click < thumb_start {
         true => offset + page,
         false => offset - page,
+    };
+    to.clamp(-extent.max(px(0.)), px(0.))
+}
+
+/// G28: what a click on a scrollbar arrow scrolls, a line (browsers' and Windows' 40 px wheel notch).
+pub(crate) const ARROW_LINE: Pixels = px(40.);
+
+/// A click on an arrow: one line toward the start (`true`, offset up toward zero) or the end, clamped.
+pub(crate) fn line_toward(offset: Pixels, toward_start: bool, extent: Pixels) -> Pixels {
+    let to = match toward_start {
+        true => offset + ARROW_LINE,
+        false => offset - ARROW_LINE,
     };
     to.clamp(-extent.max(px(0.)), px(0.))
 }
@@ -412,6 +425,7 @@ fn bar_geometry(
     thickness: Pixels,
     both: bool,
     min_thumb: Pixels,
+    arrow: Pixels,
 ) -> Option<ThumbGeometry> {
     let (view, total, origin, length) = match axis {
         Axis::Vertical => (
@@ -427,6 +441,8 @@ fn bar_geometry(
             viewport.size.width,
         ),
     };
+    // G28: the arrows take the track's ends, so the thumb travels between them.
+    let (origin, length) = (origin + arrow, length - arrow * 2.);
     // Nothing to scroll: no bar (gpui-kit's `no_overflow_has_no_interactive_track`).
     (total > view + px(0.5)).then(|| {
         let margin_end = if both { thickness } else { px(0.) };
@@ -517,6 +533,10 @@ impl RenderOnce for Scrollbar {
         let content = handle.content_size();
         let thickness = lists.scrollbar_thumb_active + lists.scrollbar_inset * 2.;
         let both = self.axis == ScrollbarAxis::Both;
+        let arrow = cx.theme().parts.scrollbar_arrows.size;
+        // G28: the arrows show while the pointer is over the view or drags the thumb.
+        let arrows = (arrow > px(0.) && (state.read(cx).hovered || drag.is_some()))
+            .then_some((arrow, colors.muted_foreground));
         let geometries = [Axis::Vertical, Axis::Horizontal].map(|axis| {
             let shown = self.axis.axes().contains(&axis);
             shown
@@ -528,6 +548,7 @@ impl RenderOnce for Scrollbar {
                         thickness,
                         both,
                         lists.scrollbar_min_thumb,
+                        arrow,
                     )
                 })
                 .flatten()
@@ -540,6 +561,10 @@ impl RenderOnce for Scrollbar {
                 Axis::Horizontal => offset.x,
             };
             let start = geometry.start(along);
+            let edge = match axis {
+                Axis::Vertical => viewport.top(),
+                Axis::Horizontal => viewport.left(),
+            };
             let states: Vec<State> = [
                 (thumb_hovered == Some(axis)).then_some(State::Hovered),
                 drag.is_some_and(|drag| drag.axis == axis)
@@ -551,7 +576,8 @@ impl RenderOnce for Scrollbar {
             Some(bar(
                 axis,
                 geometry,
-                start - geometry.origin,
+                start - edge,
+                arrows,
                 width,
                 thickness,
                 lists.scrollbar_inset,
@@ -587,6 +613,7 @@ fn bar(
     axis: Axis,
     geometry: ThumbGeometry,
     thumb_start: Pixels,
+    arrows: Option<(Pixels, Hsla)>,
     width: Pixels,
     thickness: Pixels,
     inset: Pixels,
@@ -676,6 +703,42 @@ fn bar(
             }
         })
         .child(thumb)
+        .children(arrows.map(|(size, color)| {
+            let arrow = |part, toward_start: bool| {
+                let toward = match (axis, toward_start) {
+                    (Axis::Vertical, true) => Placement::Top,
+                    (Axis::Vertical, false) => Placement::Bottom,
+                    (Axis::Horizontal, true) => Placement::Left,
+                    (Axis::Horizontal, false) => Placement::Right,
+                };
+                let (state, handle) = (state.clone(), handle.clone());
+                div()
+                    .debug_selector(move || format!("scrollbar-arrow-{toward_start}"))
+                    .absolute()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .map(|this| match (axis, toward_start) {
+                        (Axis::Vertical, true) => this.top_0().h(size).w_full(),
+                        (Axis::Vertical, false) => this.bottom_0().h(size).w_full(),
+                        (Axis::Horizontal, true) => this.left_0().w(size).h_full(),
+                        (Axis::Horizontal, false) => this.right_0().w(size).h_full(),
+                    })
+                    .child(triangle(toward, color).size(size * 0.4))
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        cx.stop_propagation();
+                        let offset = handle.offset();
+                        let to = line_toward(along(axis, offset), toward_start, geometry.extent);
+                        handle.set_offset(with_along(axis, offset, to));
+                        state.update(cx, |_, cx| cx.notify());
+                    })
+                    .refine_style(&parts.resolve(part, states))
+            };
+            [
+                arrow(ScrollbarPart::ArrowStart, true),
+                arrow(ScrollbarPart::ArrowEnd, false),
+            ]
+        }).into_iter().flatten())
         // A finger on the thumb claims the touch and drags it.
         .child(
             canvas(
