@@ -9,7 +9,7 @@ toolbar. They sit next to the OS-look widgets of the same names (`<widget>/elast
   indicator whose leading edge moves first and trailing edge a beat later), and springs only where a finger drives
   (the drawer, the app bar's title). Any time can be replayed.
 - **Look** is data: each widget returns `Piece`s (bounds in device px, a `Look`, a colour `Tone`, a `Hit`); one painter
-  draws them with theme roles. Icons are stroke segments drawn in code ([icons/overlays.rs](../crates/widgets/src/icons/overlays.rs)).
+  draws them with theme roles. Icons come from parallax-icons ([icons.md](icons.md)), by name or as a morph pair ([overlays.rs](../crates/widgets/src/overlays.rs)).
 - **Numbers** are fields: `<Widget>Metrics` / `<Widget>Tuning` derived from `OverlayBase`, in `theme.parts.<widget>`.
   Each model's `rules()` is its geometry table (value, formula, reason); the harness checks it on every frame.
 - **Never resizes with state**: triggers, rows, tabs and bars are one box in every phase; only surfaces grow from their

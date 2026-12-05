@@ -46,7 +46,8 @@ docs.js, toggled by the button and closed by a tap outside, Escape or a picked l
 its own GPUI window in one wasm app, mounted as it nears the viewport by [islands.js](../site/docs-gen/assets/islands.js),
 which [docs.js](../site/docs-gen/assets/docs.js) imports. Every demo in view is live; those out of view sleep. Each
 demo's height is reserved in the HTML (`DEMO_HEIGHTS` in markdown.rs, 160 px otherwise), so mounting never shifts
-the page. Semantics are on, so each demo is in the accessibility tree where it stands. A vertical swipe over a demo
+the page. Every demo but the looks page's (`DEMOS_IN_OS_LOOKS`) carries `data-theme="site"`, so its widgets draw in the docs' own palette, type and square corners
+(the homepage's theme, [site_theme.rs](../guide/demos/src/site_theme.rs): the docs CSS uses the same tokens). Semantics are on, so each demo is in the accessibility tree where it stands. A vertical swipe over a demo
 scrolls the page (islands.js sets `touch-action: pan-y`); taps and sideways drags reach the demo, and demos that
 scroll inside (`DEMOS_THAT_SCROLL` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
 a demo says so in its box. CI's `docs site` job builds the site and runs [islands-check.sh](../scripts/islands-check.sh).

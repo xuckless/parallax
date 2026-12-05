@@ -8,7 +8,7 @@ depth and ghosting.
 
 | Page | File | What it is |
 |---|---|---|
-| `/` | [web/index.html](../site/web/index.html), [home.css](../site/web/home.css), [home.js](../site/web/home.js) | The homepage: the canvas hero, platforms, how it works, code, features, start, footer |
+| `/` | [home/index.html](../site/home/index.html), [site.tsx](../site/home/src/parallax/site.tsx), [parallax.css](../site/home/src/parallax/parallax.css) | The homepage, static HTML and CSS built by Vite: the hero, platforms, how it works, code, features, start, footer |
 | `/presets.html` | [web/presets.html](../site/web/presets.html), [presets.js](../site/web/presets.js), [presets.css](../site/web/presets.css) | Meet the presets: one section per look (tokens as HTML, a live island), a compare strip, the 0.6.1 widget gallery. Local preview only, never deployed or linked until the looks reach parity (owner, 2026-12-04) |
 
 ## The motion language (the owner's design)

@@ -2,56 +2,65 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-`List` holds sections of `ListRow`s in a `ListStyle` (`Plain`, `Grouped` or `InsetGrouped`). A row has a title, subtitle,
-trailing content, an accessory and swipe actions.
+The generic containers live in `parallax::widgets::containers`. Each keeps its motion in a
+`ContainerState` made once with the window, over a model: `ContainerState::new(ListModel::new(rows, selected, 0.), cx)`.
+
+`ElasticList`: rows of (title, detail) text; one highlight travels to the selected row, a second follows the pointer.
+Arrow keys move the selection; read it back as `list.read(cx).model.selected`.
 
 ```rust demo=list
-fn demo_list(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    List::new("settings").list_style(ListStyle::InsetGrouped).section(
-        ListSection::new("about")
-            .header("About")
-            .row(ListRow::new("model").title("Model").subtitle("Parallax One"))
-            .row(ListRow::new("version").title("Version")),
-    )
+fn demo_list(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::containers::{kit::ContainerState, list::{ElasticList, ListModel}}};
+    let rows = [("Wi-Fi", "Home"), ("Bluetooth", "On"), ("Battery", "82%")];
+    let list = window.use_keyed_state("settings", cx, |_, cx| ContainerState::new(ListModel::new(rows.len(), 0, 0.), cx));
+    ElasticList::new(&list, rows.map(|(title, detail)| (title.into(), detail.into())).to_vec())
 }
 ```
 
 ## Long lists
 
-`VirtualList` draws only the visible rows of a `VirtualListState` (row counts per section). Sticky headers, pull to
-refresh, swipe actions, reordering and type-to-find are options.
+`ElasticVirtualList` builds only the visible rows. `VirtualMetrics::derive(base, view_height, rows)` sizes it; its
+state is a `ContainerState` over `ScrollModel::new(metrics.scroll, 0.)`, the same scroll physics as `ElasticScroll`.
 
 ```rust demo=virtual_list
 fn demo_virtual_list(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let inbox = window.use_keyed_state("inbox", cx, |_, cx| VirtualListState::new([500], cx));
-    VirtualList::new("inbox", &inbox)
-        .accessibility_label("Inbox")
-        .h(px(200.))
-        .row(|ix: RowIndex, _, _| ListRow::new(("mail", ix.row)).title(format!("Message {}", ix.row + 1)))
+    use parallax::{prelude::*, widgets::containers::{kit::{Base, ContainerState}, scroll::ScrollModel}};
+    use parallax::widgets::containers::virtual_list::{ElasticVirtualList, VirtualMetrics};
+    let metrics = VirtualMetrics::derive(Base::DEFAULT, 200., 500);
+    let inbox = window.use_keyed_state("inbox", cx, |_, cx| ContainerState::new(ScrollModel::new(metrics.scroll, 0.), cx));
+    ElasticVirtualList::new(&inbox, metrics, |row, _| {
+        div().h_full().px_3().flex().items_center().child(format!("Message {}", row + 1)).into_any_element()
+    })
 }
 ```
 
-| Call | Does |
+| Container | Does |
 |---|---|
-| `VirtualListState::new([n, m], cx).with_headers(true)` | two sections |
-| `.selection_mode(SelectionMode::Single)` | selectable rows |
-| `ListRow::trailing_actions([SwipeAction::new(label, f)])` | swipe actions |
-| `VirtualList::on_refresh(…)`, `.on_reorder(…)` | pull to refresh, reorder |
+| `scroll::ElasticScroll` | children in a viewport, with overscroll and fling |
+| `refresh::ElasticRefresh` | pull to refresh over its children |
+| `swipe::ElasticSwipe` | a row with swipe actions |
+| `expander::ElasticExpander` | a header that opens and closes its content |
+| `carousel::ElasticCarousel` | pages that follow the finger and snap |
+
+Every container takes `.tuning(..)` for one instance (card, avatar, list and expander `.metrics(..)` too) and reads
+`theme.parts.containers.*` otherwise ([hackable widgets](widgets-hackable.md)).
 
 ## Cards and avatars
 
 ```rust demo=card_avatar
-fn demo_card_avatar(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
+fn demo_card_avatar(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::containers::{kit::ContainerState, avatar::{AvatarModel, ElasticAvatar}}};
+    use parallax::widgets::containers::card::{CardModel, ElasticCard};
+    let card = window.use_keyed_state("trip", cx, |_, cx| ContainerState::new(CardModel::new(0.), cx));
+    let avatar = window.use_keyed_state("ada", cx, |_, cx| ContainerState::new(AvatarModel::new(0.), cx));
     div().flex().items_center().gap_4()
-        .child(Card::new("trip").header("Lisbon").child("Three days by the sea"))
-        .child(Avatar::new().name("Ada Lovelace").status(AvatarStatus::Online))
+        .child(ElasticCard::new(&card).width(240.).pressable(true).child("Lisbon").child("Three days by the sea"))
+        .child(ElasticAvatar::new(&avatar, "Ada Lovelace"))
 }
 ```
 
-`AvatarGroup` stacks several. Wrap long content in `ScrollView` for keyboard scrolling and pull to refresh.
+`ElasticCard` holds any children and sinks a little when `.pressable(true)` and pressed. `ElasticAvatar` shows the
+initials of its name, or a picture from `.src(..)` that fades in over them.
 
 Reference: [lists](../docs/widgets-lists.md), [card and avatar](../docs/widgets-card-avatar.md).
 

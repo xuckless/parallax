@@ -6,6 +6,11 @@
 WAI-ARIA, touch works through GPUI's touch-to-mouse, screen readers read the [accessibility tree](accessibility.md),
 every open and close runs on [motion](motion.md).
 
+The pages show the generic widgets: `ElasticSlider`, `ElasticSwitch` and the rest, or a widget's `elastic` module
+(`calendar::elastic`). Every number they draw with is a field you can change, app-wide in `theme.parts` or per
+instance with `.metrics(..)` and `.tuning(..)` ([hackable widgets](widgets-hackable.md)). The OS
+[looks](looks.md) dress the older styled widgets (`Button`, `Switch`, `Slider`, …).
+
 ## Start-up, once per process
 
 ```rust
@@ -27,18 +32,20 @@ cx.open_window(WindowOptions::default(), |window, cx| {
 
 | Family | Widgets |
 |---|---|
-| [Buttons](widgets-buttons.md) | `Button` |
-| [Toggles](widgets-toggles.md) | `Switch`, `Checkbox`, `Radio`, `RadioGroup` |
-| [Sliders and progress](widgets-sliders.md) | `Slider`, `ProgressBar`, `Spinner` |
-| [Text input](widgets-text.md) | `TextField` |
-| [Select, combobox, menu](widgets-select.md) | `Select`, `Combobox`, `DropdownMenu` |
-| [Overlays](widgets-overlays.md) | `Popover`, `Tooltip`, `Dialog`, sheets, `Toast` |
-| [Lists](widgets-lists.md) | `List`, `VirtualList`, `Card`, `Avatar` |
-| [Navigation](widgets-navigation.md) | `Tabs`, `SegmentedControl`, `TabBar`, `AppBar` |
-| [Dates and time](widgets-dates.md) | `Calendar`, `DatePicker`, `TimeField` |
-| [Colour picker](widgets-color.md) | `ColorPicker` |
+| [Buttons](widgets-buttons.md) | `ElasticButton` |
+| [Toggles](widgets-toggles.md) | `ElasticSwitch`, `ElasticCheckbox`, `ElasticRadioGroup` |
+| [Sliders and progress](widgets-sliders.md) | `ElasticSlider`, `ElasticProgress`, `ElasticSpinner` |
+| [Text input](widgets-text.md) | `ElasticField` |
+| [Select, combobox, menu](widgets-select.md) | `ElasticSelect`, `ElasticCombobox`, `menu::elastic` |
+| [Overlays](widgets-overlays.md) | `popover::elastic`, `ElasticTooltip`, `dialog::elastic`, `ElasticToast`, `ElasticBanner` |
+| [Lists](widgets-lists.md) | `ElasticList`, `ElasticVirtualList`, `ElasticCard`, `ElasticAvatar` |
+| [Navigation](widgets-navigation.md) | `tabs::elastic`, `ElasticSegmented`, `tab_bar::elastic`, `app_bar::elastic` |
+| [Dates and time](widgets-dates.md) | `calendar::elastic`, `date_picker::elastic`, `time_field::elastic` |
+| [Colour picker](widgets-color.md) | `color_picker::elastic` |
 
-Also in the crate: `ScrollView`, `Scrollbar`, `Skeleton`, `Badge`, `DateField`, `ContextMenu`
+Also in the crate: `ElasticButtonGroup`, `ElasticSplitButton`, `ElasticSpinButton`, `ElasticSearchBar`,
+`ElasticBadge`, `ElasticSkeleton`, `ElasticLevelBar`, `time_dial::elastic`, `navigation_drawer::elastic`, and the
+containers `ElasticScroll`, `ElasticCarousel`, `ElasticExpander`, `ElasticRefresh`, `ElasticSwipe`
 ([widgets reference](../docs/widgets.md)).
 
 API: [docs.rs/parallax-widgets](https://docs.rs/parallax-widgets), [api/parallax-widgets.txt](../api/parallax-widgets.txt).

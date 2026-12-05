@@ -23,7 +23,7 @@ The theme holds the set, an `IconSet`; replace a built-in or add a name with pat
 
 ```rust
 theme.parts.icons.set = theme.parts.icons.set
-    .with("search", &["M11 4a7 7 0 1 0 0 14"])        // path data on the 24 grid
+    .with("search", &["M11 4a7 7 0 1 0 0 14"])?       // path data on the 24 grid
     .with_svg("logo", include_str!("logo.svg"))?;     // a 24 x 24 SVG of strokes
 ```
 
@@ -33,7 +33,8 @@ theme.parts.icons.set = theme.parts.icons.set
 ## Morph
 
 Paired icons share one skeleton, so `Icon::morph("plus", "x", t)` blends them instead of jumping: plus and x, menu
-and x, chevron down and up, arrow and check, play and pause. Under reduce motion pass `t` as 0 or 1.
+and x, menu and arrow left, chevron down and up, arrow right and check, play and pause. Under reduce motion pass
+`t` as 0 or 1.
 
 Next: [Theming](theming.md). Up: [Widgets](widgets.md).
 

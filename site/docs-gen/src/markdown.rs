@@ -13,20 +13,23 @@ const CLASS_STYLE: ClassStyle = ClassStyle::SpacedPrefixed { prefix: "hl-" };
 
 /// A demo's reserved height, so mounting it never shifts the page: (id, px) for demos taller than [`DEMO_HEIGHT`]
 /// (overlays open inside the demo's box). Add a row when a demo needs more room.
-const DEMO_HEIGHTS: [(&str, u32); 14] = [
+const DEMO_HEIGHTS: [(&str, u32); 17] = [
+    ("tabs", 200),
+    ("app_bar", 390),
+    ("radio", 180),
     ("select", 260),
     ("combobox", 300),
-    ("menu", 260),
-    ("popover", 220),
-    ("dialog", 300),
+    ("menu", 320),
+    ("popover", 280),
+    ("dialog", 408),
     ("sheet", 380),
     ("toast", 220),
     ("list", 280),
     ("virtual_list", 280),
     ("card_avatar", 220),
     ("tab_bar", 200),
-    ("calendar", 380),
-    ("date_picker", 420),
+    ("calendar", 384),
+    ("date_picker", 440),
     ("color_picker", 360),
 ];
 
@@ -35,7 +38,11 @@ const DEMO_HEIGHT: u32 = 160;
 
 /// Demos that scroll inside, so they keep every touch (`touch="demo"`); a vertical swipe over any other demo scrolls
 /// the page. Add a demo's id when it scrolls.
-const DEMOS_THAT_SCROLL: [&str; 1] = ["virtual_list"];
+const DEMOS_THAT_SCROLL: [&str; 2] = ["virtual_list", "app_bar"];
+
+/// Demos that show the OS looks themselves, so they skip the docs theme (`data-theme="site"`); add a demo whose
+/// page is about the looks.
+const DEMOS_IN_OS_LOOKS: [&str; 1] = ["looks"];
 
 /// Where a link to a repo file (`../docs/x.md`, `demos/src/lib.rs`) goes: the file on GitHub.
 const REPO_BLOB: &str = "https://github.com/xuckless/parallax/blob/main/";
@@ -139,10 +146,14 @@ fn code_block(code: &str, info: &str, syntaxes: &SyntaxSet) -> Result<String> {
             true => " touch=\"demo\"",
             false => "",
         };
+        let theme = match DEMOS_IN_OS_LOOKS.contains(&id) {
+            true => "",
+            false => " data-theme=\"site\"",
+        };
         let id = escape(id);
         html.push_str(&format!(
             "<figure class=\"demo\"><figcaption>This code creates:</figcaption>\
-             <parallax-island id=\"demo-{id}\" demo=\"{id}\"{touch} style=\"height:{height}px\">\
+             <parallax-island id=\"demo-{id}\" demo=\"{id}\"{theme}{touch} style=\"height:{height}px\">\
              </parallax-island></figure>\n"
         ));
     }
@@ -190,7 +201,10 @@ pub fn render(
 ) -> Result<Page> {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
     let (markdown, stamp) = match markdown.find(STAMP) {
-        Some(at) => (&markdown[..at + 1], Some(markdown[at + "\n---\n".len()..].trim())),
+        Some(at) => (
+            &markdown[..at + 1],
+            Some(markdown[at + "\n---\n".len()..].trim()),
+        ),
         None => (markdown, None),
     };
     let mut out: Vec<Event> = Vec::new();
@@ -422,7 +436,7 @@ mod tests {
                 "demo with the default height",
                 "# Hi\n\n```rust demo=button\nlet x = 1;\n```\n",
                 Some(&[
-                    "<parallax-island id=\"demo-button\" demo=\"button\" style=\"height:160px\">",
+                    "<parallax-island id=\"demo-button\" demo=\"button\" data-theme=\"site\" style=\"height:160px\">",
                     "This code creates:",
                 ]),
             ),

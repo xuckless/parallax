@@ -33,161 +33,173 @@ pub mod site_theme;
 pub mod gallery;
 
 #[rustfmt::skip]
-pub fn demo_button(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    Button::new("save")
-        .variant(ButtonVariant::Primary)
-        .child("Save")
-        .on_click(|_, _, _| log::info!("saved"))
+pub fn demo_button(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::prelude::*;
+    use parallax::widgets::button::elastic::{ButtonClicked, ElasticButton, ElasticButtonState, Icon, Phase};
+    let save = window.use_keyed_state("save", cx, |_, cx| {
+        cx.subscribe_self(|save: &mut ElasticButtonState, _: &ButtonClicked, cx| {
+            let next = if save.phase() == Phase::Done { Phase::Idle } else { Phase::Done };
+            save.set_phase(next, cx);
+        }).detach();
+        ElasticButtonState::new(Icon::ArrowUp, cx)
+    });
+    ElasticButton::new(&save, "Save").phase_labels("Saving", "Saved").icon(Icon::ArrowUp)
 }
 
 #[rustfmt::skip]
-pub fn demo_button_variants(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    div().flex().flex_wrap().gap_2().children([
-        Button::new("primary").variant(ButtonVariant::Primary).child("Primary"),
-        Button::new("secondary").variant(ButtonVariant::Secondary).child("Secondary"),
-        Button::new("outline").variant(ButtonVariant::Outline).child("Outline"),
-        Button::new("ghost").variant(ButtonVariant::Ghost).child("Ghost"),
-        Button::new("danger").variant(ButtonVariant::Danger).child("Danger"),
-        Button::new("off").disabled(true).child("Disabled"),
-    ])
+pub fn demo_button_variants(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::prelude::*;
+    use parallax::widgets::button::elastic::{ElasticButton, ElasticButtonState, Icon, Variant};
+    let off = window.use_keyed_state("off", cx, |_, cx| {
+        let mut state = ElasticButtonState::new(Icon::Plus, cx);
+        state.disabled = true;
+        state
+    });
+    let mut state = |key: &'static str| window.use_keyed_state(key, cx, |_, cx| ElasticButtonState::new(Icon::Plus, cx));
+    div().flex().flex_wrap().items_center().gap_2()
+        .child(ElasticButton::new(&state("primary"), "Primary").variant(Variant::Primary))
+        .child(ElasticButton::new(&state("secondary"), "Secondary").variant(Variant::Secondary).icon(Icon::Plus))
+        .child(ElasticButton::new(&state("ghost"), "Ghost").variant(Variant::Ghost))
+        .child(ElasticButton::new(&state("next"), "Next").trailing_icon(Icon::ArrowRight))
+        .child(ElasticButton::new(&state("add"), "Add").icon_only(Icon::Plus))
+        .child(ElasticButton::new(&state("info"), "Info").variant(Variant::Ghost).icon_only_named("info"))
+        .child(ElasticButton::new(&off, "Disabled"))
 }
 
 #[rustfmt::skip]
 pub fn demo_switch(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::*};
-    let on = window.use_keyed_state("wifi", cx, |_, _| false);
-    Switch::new("wifi")
-        .checked(*on.read(cx))
-        .child("Wi-Fi")
-        .on_change(move |value, _, _, cx| on.update(cx, |on, cx| { *on = value; cx.notify(); }))
+    let wifi = window.use_keyed_state("wifi", cx, |_, cx| ElasticSwitchState::new(true, cx));
+    ElasticSwitch::new(&wifi).label("Wi-Fi")
 }
 
 #[rustfmt::skip]
 pub fn demo_checkbox(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let state = window.use_keyed_state("files", cx, |_, _| CheckboxState::Indeterminate);
-    Checkbox::new("files")
-        .state(*state.read(cx))
-        .child("All files")
-        .on_change(move |value, _, _, cx| state.update(cx, |state, cx| { *state = value; cx.notify(); }))
+    use parallax::prelude::*;
+    use parallax::widgets::checkbox::elastic::{Check, CheckboxState, ElasticCheckbox};
+    let files = window.use_keyed_state("files", cx, |_, cx| CheckboxState::checkbox(Check::Mixed, cx));
+    ElasticCheckbox::new(&files).label("All files")
 }
 
 #[rustfmt::skip]
 pub fn demo_radio(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let chosen = window.use_keyed_state("size", cx, |_, _| 1usize);
-    RadioGroup::new("size")
-        .accessibility_label("Size")
-        .selected_index(Some(*chosen.read(cx)))
-        .on_change(move |ix, _, _, cx| chosen.update(cx, |chosen, cx| { *chosen = ix; cx.notify(); }))
-        .radios(["Small", "Medium", "Large"].map(|label| Radio::new(label).child(label)))
+    use parallax::prelude::*;
+    use parallax::widgets::radio::elastic::{ElasticRadioGroup, RadioState};
+    let size = window.use_keyed_state("size", cx, |_, cx| RadioState::radio(3, Some(1), cx));
+    ElasticRadioGroup::new(&size, vec!["Small".into(), "Medium".into(), "Large".into()])
 }
 
 #[rustfmt::skip]
 pub fn demo_slider(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::*};
-    let volume = window.use_keyed_state("volume", cx, |_, _| {
-        SliderState::new().min(0.).max(10.).step(1.).default_value(4.)
-    });
-    Slider::new(&volume)
-        .accessibility_label("Volume")
-        .value_text(|value| format!("{value} of 10").into())
+    let volume = window.use_keyed_state("volume", cx, |_, cx| ElasticSliderState::new(40., cx));
+    ElasticSlider::new(&volume).label("Volume")
 }
 
 #[rustfmt::skip]
-pub fn demo_progress(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    div().flex().flex_col().gap_2()
-        .child(ProgressBar::new("upload").accessibility_label("Upload").value(Some(60.)))
-        .child(ProgressBar::new("busy").accessibility_label("Syncing"))
-}
-
-#[rustfmt::skip]
-pub fn demo_spinner(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
+pub fn demo_progress(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::prelude::*;
+    use parallax::widgets::{feedback::Live, progress::elastic::{ElasticProgress, ProgressModel}};
+    let upload = window.use_keyed_state("upload", cx, |_, _| Live::new(|t| ProgressModel::new(0.6, t)));
     div().flex().items_center().gap_4()
-        .child(Spinner::new("circular").accessibility_label("Loading").look(SpinnerLook::Circular))
-        .child(Spinner::new("spokes").accessibility_label("Refreshing").look(SpinnerLook::Spokes))
+        .child(ElasticProgress::bar(&upload, 240.).label("Upload"))
+        .child(ElasticProgress::ring(&upload).label("Upload"))
+}
+
+#[rustfmt::skip]
+pub fn demo_spinner(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::prelude::*;
+    use parallax::widgets::{feedback::Live, spinner::elastic::{ElasticSpinner, SpinnerModel}};
+    let busy = window.use_keyed_state("busy", cx, |_, _| Live::new(SpinnerModel::new));
+    let done = window.use_keyed_state("done", cx, |_, _| Live::new(|t| SpinnerModel::at(true, t)));
+    div().flex().items_center().gap_4()
+        .child(ElasticSpinner::new(&busy).label("Loading"))
+        .child(ElasticSpinner::new(&done).label("Loaded"))
 }
 
 #[rustfmt::skip]
 pub fn demo_text_field(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    window.use_keyed_state("name", cx, |_, cx| {
-        text_field::TextField::new("name", cx).label("Name").placeholder("Ada")
-    })
+    use parallax::prelude::*;
+    use parallax::widgets::text_field::{TextField, elastic::{ElasticField, ElasticFieldState}};
+    let name = window.use_keyed_state("name", cx, |_, cx| {
+        let editor = cx.new(|cx| TextField::new("name", cx).placeholder("Ada"));
+        ElasticFieldState::new(editor, cx)
+    });
+    ElasticField::new(&name).label("Name")
 }
 
 #[rustfmt::skip]
 pub fn demo_select(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
+    use parallax::{prelude::*, widgets::*, widgets::select::elastic::{ElasticSelect, ElasticSelectState}};
     let fruit = window.use_keyed_state("fruit", cx, |_, cx| {
         let items = ["Apple", "Banana", "Cherry"].map(SelectItem::new);
-        SelectState::new(items.to_vec(), Some(1), cx)
+        let select = cx.new(|cx| SelectState::new(items.to_vec(), Some(1), cx));
+        ElasticSelectState::new(select, cx)
     });
-    Select::new("fruit", &fruit).label("Fruit").placeholder("Pick a fruit")
+    // The list opens below the field, so the field sits at the top.
+    div().h_full().child(ElasticSelect::new(&fruit).label("Fruit").placeholder("Pick a fruit").width(300.))
 }
 
 #[rustfmt::skip]
 pub fn demo_combobox(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
+    use parallax::{prelude::*, widgets::*, widgets::combobox::elastic::{ElasticCombobox, ElasticComboboxState}};
     let language = window.use_keyed_state("language", cx, |window, cx| {
         let items = ["Rust", "Ruby", "Python", "Swift"].map(SelectItem::new);
-        ComboboxState::new(
-            items.to_vec(),
-            None,
-            |cx| text_field::TextField::new("language-field", cx).label("Language"),
-            window,
-            cx,
-        )
-    });
-    Combobox::new("language", &language).label("Language").cleanable(true)
-}
-
-#[rustfmt::skip]
-pub fn demo_menu(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    DropdownMenu::new("edit")
-        .trigger(Button::new("edit-button").variant(ButtonVariant::Secondary).child("Edit"))
-        .items([
-            MenuItem::new("Cut").shortcut("Ctrl+X").on_select(|_, _| log::info!("cut")),
-            MenuItem::new("Delete").danger().on_select(|_, _| log::info!("delete")),
-            MenuItem::separator(),
-            MenuItem::submenu("Share", [MenuItem::new("Mail").on_select(|_, _| log::info!("mail"))]),
-        ])
-}
-
-#[rustfmt::skip]
-pub fn demo_popover(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    Popover::new("details")
-        .trigger(Button::new("details-button").variant(ButtonVariant::Secondary).child("Details"))
-        .content(|_, _, _| div().p_3().child("Saved files stay on this device."))
-}
-
-#[rustfmt::skip]
-pub fn demo_tooltip(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    Tooltip::new("bold-tip", "Bold text").trigger(Button::new("bold").child("B"))
-}
-
-#[rustfmt::skip]
-pub fn demo_dialog(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    Button::new("delete").variant(ButtonVariant::Danger).child("Delete…").on_click(|_, window, cx| {
-        let opened = Modals::open(window, cx, |dialog: Dialog, _, _| {
-            dialog
-                .alert()
-                .title("Delete the file?")
-                .description("This cannot be undone.")
-                .footer(Button::new("cancel").child("Cancel"))
+        let combo = cx.new(|cx| {
+            ComboboxState::new(
+                items.to_vec(),
+                None,
+                |cx| text_field::TextField::new("language-field", cx).placeholder("Type to filter"),
+                window,
+                cx,
+            )
         });
-        if let Err(error) = opened {
-            log::error!("cannot open the dialog: {error}");
-        }
-    })
+        ElasticComboboxState::new(combo, cx)
+    });
+    div().h_full().child(ElasticCombobox::new(&language).label("Language").width(300.))
+}
+
+#[rustfmt::skip]
+pub fn demo_menu(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
+    let menu = window.use_keyed_state("accent", cx, |_, cx| OverlayState::new(OverlayKind::Menu, cx));
+    ElasticOverlay::new(&menu).label("Accent")
+}
+
+#[rustfmt::skip]
+pub fn demo_popover(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
+    let details = window.use_keyed_state("details", cx, |_, cx| {
+        let mut popover = OverlayState::new(OverlayKind::Popover, cx);
+        popover.content.title = "Where files go".into();
+        popover.content.lines = vec!["Saved files stay".into(), "on this device.".into()];
+        popover
+    });
+    ElasticOverlay::new(&details).label("Details")
+}
+
+#[rustfmt::skip]
+pub fn demo_tooltip(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::{feedback::Live, tooltip::elastic::{ElasticTooltip, TooltipModel}}};
+    use parallax::widgets::button::elastic::{ElasticButton, ElasticButtonState, Icon, Variant};
+    let bold = window.use_keyed_state("bold", cx, |_, cx| ElasticButtonState::new(Icon::Dot, cx));
+    let tip = window.use_keyed_state("bold-tip", cx, |_, _| Live::new(TooltipModel::new));
+    let button = ElasticButton::new(&bold, "Bold").icon_only_named("bold").variant(Variant::Secondary);
+    ElasticTooltip::new(&tip, button).text("Bold text")
+}
+
+#[rustfmt::skip]
+pub fn demo_dialog(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
+    let delete = window.use_keyed_state("delete", cx, |_, cx| {
+        let mut dialog = OverlayState::new(OverlayKind::Dialog, cx);
+        dialog.content.action = "Delete…".into();
+        dialog.content.title = "Delete the file?".into();
+        dialog.content.lines = vec!["This cannot be undone.".into()];
+        dialog.content.items = vec!["Cancel".into(), "Delete".into()];
+        dialog
+    });
+    ElasticOverlay::new(&delete).label("Delete the file?")
 }
 
 #[rustfmt::skip]
@@ -208,112 +220,119 @@ pub fn demo_sheet(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
 }
 
 #[rustfmt::skip]
-pub fn demo_toast(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    Button::new("toast").variant(ButtonVariant::Primary).child("Show toast").on_click(|_, window, cx| {
-        let toast = Toast::new("Saved").description("The file is on this device.").status(Status::Success);
-        if let Err(error) = Toasts::show(window, cx, toast) {
-            log::error!("cannot show the toast: {error}");
-        }
-    })
+pub fn demo_toast(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::{feedback::Live, toast::elastic::{ElasticToast, ToastInput, ToastModel}}};
+    use parallax::widgets::button::elastic::{ButtonClicked, ElasticButton, ElasticButtonState, Icon, Variant};
+    let show = window.use_keyed_state("show-toast", cx, |_, cx| ElasticButtonState::new(Icon::Check, cx));
+    let toast = window.use_keyed_state("saved", cx, |_, cx| {
+        // A click shows the toast; a swipe or Escape puts it away.
+        cx.subscribe(&show, |toast: &mut Live<ToastModel>, _, _: &ButtonClicked, cx| toast.input(ToastInput::Show, cx))
+            .detach();
+        Live::new(|t| ToastModel::new(false, t))
+    });
+    div().flex().flex_col().items_center().gap_4()
+        .child(ElasticButton::new(&show, "Show toast").variant(Variant::Primary))
+        .child(ElasticToast::new(&toast).message("Saved to this device"))
 }
 
 #[rustfmt::skip]
-pub fn demo_list(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    List::new("settings").list_style(ListStyle::InsetGrouped).section(
-        ListSection::new("about")
-            .header("About")
-            .row(ListRow::new("model").title("Model").subtitle("Parallax One"))
-            .row(ListRow::new("version").title("Version")),
-    )
+pub fn demo_list(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::containers::{kit::ContainerState, list::{ElasticList, ListModel}}};
+    let rows = [("Wi-Fi", "Home"), ("Bluetooth", "On"), ("Battery", "82%")];
+    let list = window.use_keyed_state("settings", cx, |_, cx| ContainerState::new(ListModel::new(rows.len(), 0, 0.), cx));
+    ElasticList::new(&list, rows.map(|(title, detail)| (title.into(), detail.into())).to_vec())
 }
 
 #[rustfmt::skip]
 pub fn demo_virtual_list(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let inbox = window.use_keyed_state("inbox", cx, |_, cx| VirtualListState::new([500], cx));
-    VirtualList::new("inbox", &inbox)
-        .accessibility_label("Inbox")
-        .h(px(200.))
-        .row(|ix: RowIndex, _, _| ListRow::new(("mail", ix.row)).title(format!("Message {}", ix.row + 1)))
+    use parallax::{prelude::*, widgets::containers::{kit::{Base, ContainerState}, scroll::ScrollModel}};
+    use parallax::widgets::containers::virtual_list::{ElasticVirtualList, VirtualMetrics};
+    let metrics = VirtualMetrics::derive(Base::DEFAULT, 200., 500);
+    let inbox = window.use_keyed_state("inbox", cx, |_, cx| ContainerState::new(ScrollModel::new(metrics.scroll, 0.), cx));
+    ElasticVirtualList::new(&inbox, metrics, |row, _| {
+        div().h_full().px_3().flex().items_center().child(format!("Message {}", row + 1)).into_any_element()
+    })
 }
 
 #[rustfmt::skip]
-pub fn demo_card_avatar(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
+pub fn demo_card_avatar(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::containers::{kit::ContainerState, avatar::{AvatarModel, ElasticAvatar}}};
+    use parallax::widgets::containers::card::{CardModel, ElasticCard};
+    let card = window.use_keyed_state("trip", cx, |_, cx| ContainerState::new(CardModel::new(0.), cx));
+    let avatar = window.use_keyed_state("ada", cx, |_, cx| ContainerState::new(AvatarModel::new(0.), cx));
     div().flex().items_center().gap_4()
-        .child(Card::new("trip").header("Lisbon").child("Three days by the sea"))
-        .child(Avatar::new().name("Ada Lovelace").status(AvatarStatus::Online))
+        .child(ElasticCard::new(&card).width(240.).pressable(true).child("Lisbon").child("Three days by the sea"))
+        .child(ElasticAvatar::new(&avatar, "Ada Lovelace"))
 }
 
 #[rustfmt::skip]
 pub fn demo_tabs(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let section = window.use_keyed_state("section", cx, |_, _| 0usize);
-    let panels = [("Overview", "A light, fast laptop."), ("Specs", "16 GB, 1 TB.")];
-    Tabs::new("sections")
-        .selected(*section.read(cx))
-        .tabs(panels.map(|(label, panel)| TabItem::new(label).panel(div().py_2().child(panel))))
-        .on_change(move |ix, _, cx| section.update(cx, |section, cx| { *section = ix; cx.notify(); }))
+    use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
+    let sections = window.use_keyed_state("sections", cx, |_, cx| {
+        let mut tabs = OverlayState::new(OverlayKind::Tabs, cx);
+        tabs.content.items = vec!["Overview".into(), "Specs".into(), "Reviews".into()];
+        tabs.content.lines = vec!["A light, fast laptop".into(), "16 GB, 1 TB".into(), "Loved by its owners".into()];
+        tabs
+    });
+    ElasticOverlay::new(&sections).label("Sections")
 }
 
 #[rustfmt::skip]
 pub fn demo_segmented(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let view = window.use_keyed_state("view", cx, |_, _| 0usize);
-    SegmentedControl::new("view")
-        .selected(*view.read(cx))
-        .segments(["Day", "Week", "Month"].map(SegmentItem::new))
-        .on_change(move |ix, _, cx| view.update(cx, |view, cx| { *view = ix; cx.notify(); }))
+    use parallax::{prelude::*, widgets::choice_kit::ChoiceState};
+    use parallax::widgets::segmented::elastic::{ElasticSegmented, SegmentedModel};
+    let view = window.use_keyed_state("view", cx, |_, cx| ChoiceState::new(|t| SegmentedModel::new(3, 0, t), cx));
+    ElasticSegmented::new(&view, ["Day", "Week", "Month"].map(SharedString::from).to_vec())
 }
 
 #[rustfmt::skip]
 pub fn demo_tab_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let selected = window.use_keyed_state("tab", cx, |_, _| 0usize);
-    TabBar::new("tabs")
-        .safe_area(false)
-        .selected(*selected.read(cx))
-        .item(TabBarItem::new("Feed").icon(div().size_full().border_2().rounded_full()))
-        .item(TabBarItem::new("Inbox").icon(div().size_full().border_2()).badge("2"))
-        .on_select(move |ix, _, cx| selected.update(cx, |selected, cx| { *selected = ix; cx.notify(); }))
+    use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
+    let tabs = window.use_keyed_state("tabs", cx, |_, cx| OverlayState::new(OverlayKind::TabBar, cx));
+    ElasticOverlay::new(&tabs).label("Sections")
 }
 
 #[rustfmt::skip]
-pub fn demo_app_bar(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    AppBar::new("feed").title("Feed").safe_area(false)
+pub fn demo_app_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
+    let bar = window.use_keyed_state("inbox-bar", cx, |_, cx| OverlayState::new(OverlayKind::AppBar, cx));
+    ElasticOverlay::new(&bar).label("Inbox")
 }
 
 #[rustfmt::skip]
 pub fn demo_calendar(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let calendar = window.use_keyed_state("calendar", cx, |window, cx| CalendarState::new(window, cx));
-    Calendar::new("calendar", &calendar)
+    use parallax::{prelude::*, widgets::pickers::{Picker, PickerState}};
+    use parallax::widgets::calendar::elastic::{CalendarModel, CalendarTuning};
+    let calendar = window.use_keyed_state("calendar", cx, |_, cx| {
+        PickerState::new(CalendarModel::new(CalendarTuning::default(), 0.), cx)
+    });
+    Picker::new(&calendar, 308.).label("Calendar")
 }
 
 #[rustfmt::skip]
 pub fn demo_date_picker(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let picker = window.use_keyed_state("picker", cx, |window, cx| DatePickerState::new(window, cx));
-    DatePicker::new("date", &picker).label("Pick a date").cleanable(true)
+    use parallax::{prelude::*, widgets::pickers::{Picker, PickerState}};
+    use parallax::widgets::date_picker::elastic::{DatePickerModel, DatePickerTuning};
+    let picker = window.use_keyed_state("picker", cx, |_, cx| {
+        PickerState::new(DatePickerModel::new(DatePickerTuning::default(), 0.), cx)
+    });
+    Picker::new(&picker, 316.).label("Pick a date")
 }
 
 #[rustfmt::skip]
 pub fn demo_time_field(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let time = window.use_keyed_state("time", cx, |window, cx| TimeFieldState::new(window, cx));
-    TimeField::new("time", &time).label("Start time")
+    use parallax::{prelude::*, widgets::pickers::{Picker, PickerState}};
+    use parallax::widgets::time_field::elastic::{FieldModel, FieldTuning};
+    let time = window.use_keyed_state("time", cx, |_, cx| PickerState::new(FieldModel::time(FieldTuning::default(), 0.), cx));
+    Picker::new(&time, 160.).label("Start time")
 }
 
 #[rustfmt::skip]
 pub fn demo_color_picker(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let picker = window.use_keyed_state("color", cx, |_, cx| {
-        ColorPickerState::new("color", cx).default_value(rgb(0x3366cc))
-    });
-    ColorPicker::new(&picker)
+    use parallax::{prelude::*, widgets::pickers::{Picker, PickerState}};
+    use parallax::widgets::color_picker::elastic::{ColourModel, ColourTuning};
+    let picker = window.use_keyed_state("color", cx, |_, cx| PickerState::new(ColourModel::new(ColourTuning::default(), 0.), cx));
+    Picker::new(&picker, 256.).label("Colour")
 }
 
 #[rustfmt::skip]

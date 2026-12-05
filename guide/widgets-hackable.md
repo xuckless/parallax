@@ -2,8 +2,9 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-The generic widgets are a brand baseline: restyle them to the last pixel without forking. Today that is the elastic
-slider (`ElasticSlider`) and switch (`ElasticSwitch`); the OS looks keep `Slider` and `Switch`.
+The generic widgets are a brand baseline: restyle them to the last pixel without forking. Every one works the same
+way; this page uses the slider (`ElasticSlider`) and switch (`ElasticSwitch`) as the example. The OS looks keep
+`Slider` and `Switch`.
 
 - **Every number is a named field**: sizes, times, springs, contrast.
 - **Every default is derived** from a few base numbers: the grid unit `u` (2 px), the touch target (44), the golden
@@ -14,7 +15,7 @@ slider (`ElasticSlider`) and switch (`ElasticSwitch`); the OS looks keep `Slider
 |---|---|---|
 | Base | `ElasticBase` / `SwitchBase` | `u`, `target`, `phi`, `font`, `settle_zeta`, `settle_time`, `stretch_max`, `squash` |
 | Metrics | `ElasticMetrics` / `SwitchMetrics` | sizes in px: `track`, `thumb`, `bubble` / `track_h`, `track_w`, `inset`, `press_w` |
-| Tuning | `ElasticTuning` / `SwitchTuning` | the feel: `settle`, `stretch_spring`, `stretch_speed`, `release_squash`, `slop` |
+| Tuning | `ElasticTuning` / `SwitchTuning` | the feel: `settle`, `stretch_spring`, `stretch_speed`, `release_squash`; the switch's `slop` |
 
 ## Precedence: instance, then theme, then derived
 
@@ -31,6 +32,11 @@ ElasticSwitch::new(&state).metrics(SwitchMetrics { track_h: 32., ..m })
 
 The slider is the same: `theme.parts.elastic_slider`, `ElasticSlider::metrics(..)` and `.tuning(..)`. Setting one
 field moves one number; changing the base moves every number that hangs off it.
+
+The other generic widgets follow the pattern with their own types: `theme.parts.elastic_button`,
+`theme.parts.elastic_checkbox` and the like; `theme.parts.containers.card`, `.list`, `.avatar` and the other
+containers (`CardMetrics`, `CardTuning`, …); `theme.parts.pickers.calendar`, `.field`, `.date_picker` and `.colour`
+for the pickers, whose shared element `pickers::Picker` takes `.metrics(..)` and `.tuning(..)`.
 
 ## Try it
 

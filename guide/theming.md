@@ -22,12 +22,16 @@ theme.set(cx);
 | `size`, `radius`, `shadow` | control sizes, touch target minimum, corner radii, elevations |
 | `motion` | open, close, hover, toggle transitions; timed or spring; `reduce_motion` |
 | `material` (`MaterialTokens`) | what each surface is made of: `Solid` or `Backdrop` ([Glass](glass.md)) |
-| `parts` (`PartTokens`) | optional extras a look adds: ripple, press morph, rings, arrows; every number of the generic slider and switch ([hackable widgets](widgets-hackable.md)) |
+| `parts` (`PartTokens`) | optional extras a look adds: ripple, press morph, rings, arrows; every number of the generic widgets (`elastic_slider`, `elastic_switch`, `containers`, `pickers`, …) and the icons (`icons`) ([hackable widgets](widgets-hackable.md)) |
 | `styles` | the theme sheet: part and state styles per widget |
 
 ## Restyle one widget
 
-Every widget has parts and states. `StyleSheet` rows layer in one fixed order: theme, theme sheet, your style on the
+A generic widget (`ElasticSwitch`, `ElasticCard`, …) is restyled by its numbers: `.metrics(..)` and `.tuning(..)` on
+one instance, or its entry in `theme.parts` app-wide ([hackable widgets](widgets-hackable.md)). The styled widgets the
+OS [looks](looks.md) dress take style sheets instead.
+
+Every styled widget has parts and states. `StyleSheet` rows layer in one fixed order: theme, theme sheet, your style on the
 widget, your part styles, disabled last.
 
 ```rust

@@ -2,28 +2,33 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-`text_field::TextField` is an entity: make it once (here with `use_keyed_state`) and use it as a child. It uses
-the platform's keyboard and IME.
+`ElasticField` is a filled field with a floating label around the `text_field::TextField` editor. Make the editor
+and its `ElasticFieldState` once (here with `use_keyed_state`). The editor uses the platform's keyboard and IME.
 
 ```rust demo=text_field
 fn demo_text_field(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    window.use_keyed_state("name", cx, |_, cx| {
-        text_field::TextField::new("name", cx).label("Name").placeholder("Ada")
-    })
+    use parallax::prelude::*;
+    use parallax::widgets::text_field::{TextField, elastic::{ElasticField, ElasticFieldState}};
+    let name = window.use_keyed_state("name", cx, |_, cx| {
+        let editor = cx.new(|cx| TextField::new("name", cx).placeholder("Ada"));
+        ElasticFieldState::new(editor, cx)
+    });
+    ElasticField::new(&name).label("Name")
 }
 ```
 
 | Call | Does |
 |---|---|
-| `.label(text)`, `.description(text)`, `.placeholder(text)` | the texts around the field |
-| `.required(true)` | marks it required |
-| `.multi_line(min_rows, max_rows, submit_chord)` | grows between the row counts |
-| `.configuration(TextInputConfiguration { secure: true, ..Default::default() })` | a password field |
-| `field.text()` | the current text |
-| `field.set_invalid(Some(message), cx)` | shows an error |
+| `ElasticField::label(text)`, `.width(px)` | the floating label and the width (300 by default) |
+| `.helper_slot(true)`, `state.set_helper(Some(text), cx)` | room for a helper line under the field, and its text |
+| `state.set_error(Some(message), cx)` | an error that slides in over the helper |
+| `.lead(Lead::Search)` | a magnifier that turns into a clear × |
+| `.metrics(…)`, `.tuning(…)` | sizes and feel for this one, over `theme.parts.elastic_field` ([Hackable widgets](widgets-hackable.md)) |
+| `TextField::placeholder(text)`, `.multi_line(min_rows, max_rows, submit_chord)` | on the editor: placeholder, rows |
+| `.configuration(TextInputConfiguration { secure: true, ..Default::default() })` | on the editor: a password field |
+| `editor.read(cx).text()` | the current text (the editor is `state.field`) |
 
-React to edits with `cx.subscribe(&field, …)` and `TextFieldEvent::{Change, Blur, …}`.
+React to edits with `cx.subscribe(&editor, …)` and `TextFieldEvent::{Change, Blur, …}`.
 
 Reference: [docs/widgets-text-field.md](../docs/widgets-text-field.md). Selection:
 [docs/text-selection.md](../docs/text-selection.md).

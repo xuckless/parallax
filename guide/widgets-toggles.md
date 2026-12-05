@@ -2,54 +2,51 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-`Switch`, `Checkbox`, `Radio` and `RadioGroup` hold no state: you pass the value and write it back in `on_change`.
-Keep it in a view field or `window.use_keyed_state`.
+The generic toggles are `ElasticSwitch`, `ElasticCheckbox` and `ElasticRadioGroup`. Each draws over a state entity
+that holds the value and its motion: make it once (a view field or `window.use_keyed_state`) and pass it in.
 
 ```rust demo=switch
 fn demo_switch(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::*};
-    let on = window.use_keyed_state("wifi", cx, |_, _| false);
-    Switch::new("wifi")
-        .checked(*on.read(cx))
-        .child("Wi-Fi")
-        .on_change(move |value, _, _, cx| on.update(cx, |on, cx| { *on = value; cx.notify(); }))
+    let wifi = window.use_keyed_state("wifi", cx, |_, cx| ElasticSwitchState::new(true, cx));
+    ElasticSwitch::new(&wifi).label("Wi-Fi")
 }
 ```
 
 ```rust demo=checkbox
 fn demo_checkbox(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let state = window.use_keyed_state("files", cx, |_, _| CheckboxState::Indeterminate);
-    Checkbox::new("files")
-        .state(*state.read(cx))
-        .child("All files")
-        .on_change(move |value, _, _, cx| state.update(cx, |state, cx| { *state = value; cx.notify(); }))
+    use parallax::prelude::*;
+    use parallax::widgets::checkbox::elastic::{Check, CheckboxState, ElasticCheckbox};
+    let files = window.use_keyed_state("files", cx, |_, cx| CheckboxState::checkbox(Check::Mixed, cx));
+    ElasticCheckbox::new(&files).label("All files")
 }
 ```
 
-`CheckboxState` is `Unchecked`, `Checked` or `Indeterminate`.
+The checkbox holds a `Check`: `Off`, `On` or `Mixed` (the dash); a click on `Mixed` makes it `On`.
+`CheckboxState` here is `checkbox::elastic::CheckboxState`, not the old widget's enum of the same name.
 
 ```rust demo=radio
 fn demo_radio(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    let chosen = window.use_keyed_state("size", cx, |_, _| 1usize);
-    RadioGroup::new("size")
-        .accessibility_label("Size")
-        .selected_index(Some(*chosen.read(cx)))
-        .on_change(move |ix, _, _, cx| chosen.update(cx, |chosen, cx| { *chosen = ix; cx.notify(); }))
-        .radios(["Small", "Medium", "Large"].map(|label| Radio::new(label).child(label)))
+    use parallax::prelude::*;
+    use parallax::widgets::radio::elastic::{ElasticRadioGroup, RadioState};
+    let size = window.use_keyed_state("size", cx, |_, cx| RadioState::radio(3, Some(1), cx));
+    ElasticRadioGroup::new(&size, vec!["Small".into(), "Medium".into(), "Large".into()])
 }
 ```
 
-`RadioGroup` owns the selection by index and reports it in `on_change`.
+The radio group holds the chosen index (`Option<usize>`); arrow keys move it.
 
 | Call | Does |
 |---|---|
-| `Switch::label_side(LabelSide::Start)` | label before the switch, as a settings row |
-| `.disabled(true)` | disabled, announced as such |
-| `.accessibility_label(text)` | the screen reader's name |
+| `state.read(cx).on()` (switch), `state.read(cx).value()` (checkbox, radio) | the current value |
+| `cx.subscribe(&state, …)` | hear changes: `SwitchChanged(bool)`, or `choice_kit::Changed(value)` |
+| `.label(text)` (switch, checkbox), `.width(px)` | the label and the row's width (300 by default) |
+| `state.disabled = true` | disabled: no input, muted colours |
+| `.metrics(…)`, `.tuning(…)` | sizes and feel for this one, over `theme.parts.elastic_switch` (`_checkbox`, `_radio`) ([Hackable widgets](widgets-hackable.md)) |
 
-Reference: [docs/widgets-toggles.md](../docs/widgets-toggles.md).
+The OS looks keep the old `Switch`, `Checkbox` and `RadioGroup`.
+
+Reference: [docs/widgets-toggles.md](../docs/widgets-toggles.md), [docs/widgets-choice.md](../docs/widgets-choice.md).
 
 Next: [Sliders and progress](widgets-sliders.md). Up: [Widgets](widgets.md).
 

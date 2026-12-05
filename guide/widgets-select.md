@@ -2,61 +2,68 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-`Select` is a dropdown over a `SelectState` (items plus the chosen index). Arrows, Home/End and letters move;
-Enter chooses.
+`ElasticSelect` is the generic dropdown: a field that grows into its list. Its `ElasticSelectState` wraps a
+`SelectState` (items plus the chosen index), which keeps the behaviour: arrows, Home/End and letters move; Enter
+chooses.
 
 ```rust demo=select
 fn demo_select(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
+    use parallax::{prelude::*, widgets::*, widgets::select::elastic::{ElasticSelect, ElasticSelectState}};
     let fruit = window.use_keyed_state("fruit", cx, |_, cx| {
         let items = ["Apple", "Banana", "Cherry"].map(SelectItem::new);
-        SelectState::new(items.to_vec(), Some(1), cx)
+        let select = cx.new(|cx| SelectState::new(items.to_vec(), Some(1), cx));
+        ElasticSelectState::new(select, cx)
     });
-    Select::new("fruit", &fruit).label("Fruit").placeholder("Pick a fruit")
+    // The list opens below the field, so the field sits at the top.
+    div().h_full().child(ElasticSelect::new(&fruit).label("Fruit").placeholder("Pick a fruit").width(300.))
 }
 ```
 
-`SelectItem::new(label)` also takes `.disabled(…)`, `.group(region)` and `.description(text)`.
+`SelectItem::new(label)` also takes `.disabled(…)`. Subscribe to the `SelectState` for `SelectEvent::Change`;
+`set_error(…)` on the elastic state shows an error line. Sizes and feel come from `theme.parts.elastic_select`;
+`.metrics(…)` and `.tuning(…)` override them for one select.
 
-`Combobox` is a select you can type into; typing filters the list.
+`ElasticCombobox` is a select you can type into; typing filters the list. Its state wraps a `ComboboxState`, which
+sends `ComboboxEvent::Change` and `ComboboxEvent::Query`.
 
 ```rust demo=combobox
 fn demo_combobox(window: &mut Window, cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
+    use parallax::{prelude::*, widgets::*, widgets::combobox::elastic::{ElasticCombobox, ElasticComboboxState}};
     let language = window.use_keyed_state("language", cx, |window, cx| {
         let items = ["Rust", "Ruby", "Python", "Swift"].map(SelectItem::new);
-        ComboboxState::new(
-            items.to_vec(),
-            None,
-            |cx| text_field::TextField::new("language-field", cx).label("Language"),
-            window,
-            cx,
-        )
+        let combo = cx.new(|cx| {
+            ComboboxState::new(
+                items.to_vec(),
+                None,
+                |cx| text_field::TextField::new("language-field", cx).placeholder("Type to filter"),
+                window,
+                cx,
+            )
+        });
+        ElasticComboboxState::new(combo, cx)
     });
-    Combobox::new("language", &language).label("Language").cleanable(true)
+    div().h_full().child(ElasticCombobox::new(&language).label("Language").width(300.))
 }
 ```
 
-`DropdownMenu` opens a menu from a trigger: rows, a shortcut hint, a danger row, separators and submenus.
-`MenuItem::checkbox(label, checked)` makes a check row; `ContextMenu` is the right-click form.
+The generic menu is an overlay widget: an `OverlayState` of `OverlayKind::Menu`, drawn by `ElasticOverlay`. A
+trigger opens a surface of rows, and one highlight travels between them. The rows are the state's `content.items`
+(as many as `MenuMetrics::items`); subscribe to the state for `OverlayEvent::Chosen(i)` and `OverlayEvent::Opened(…)`.
+Sizes and feel come from `theme.parts.menu`.
 
 ```rust demo=menu
-fn demo_menu(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
-    use parallax::{prelude::*, widgets::*};
-    DropdownMenu::new("edit")
-        .trigger(Button::new("edit-button").variant(ButtonVariant::Secondary).child("Edit"))
-        .items([
-            MenuItem::new("Cut").shortcut("Ctrl+X").on_select(|_, _| log::info!("cut")),
-            MenuItem::new("Delete").danger().on_select(|_, _| log::info!("delete")),
-            MenuItem::separator(),
-            MenuItem::submenu("Share", [MenuItem::new("Mail").on_select(|_, _| log::info!("mail"))]),
-        ])
+fn demo_menu(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
+    let menu = window.use_keyed_state("accent", cx, |_, cx| OverlayState::new(OverlayKind::Menu, cx));
+    ElasticOverlay::new(&menu).label("Accent")
 }
 ```
 
-These open overlays: the window's view must be wrapped in `Root` ([Widgets](widgets.md)).
+The OS looks keep `Select`, `Combobox`, `DropdownMenu` (shortcut hints, danger rows, submenus) and `ContextMenu`;
+those open in `Root` ([Widgets](widgets.md)).
 
-Reference: [select](../docs/widgets-select.md), [menu](../docs/widgets-menu.md).
+Reference: [select](../docs/widgets-select.md), [menu](../docs/widgets-menu.md),
+[elastic overlays](../docs/widgets-elastic-overlays.md).
 
 Next: [Overlays](widgets-overlays.md). Up: [Widgets](widgets.md).
 
