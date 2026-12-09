@@ -2509,7 +2509,7 @@ async fn live_regions_announce() {
                 .into_iter()
                 .map(|(id, node)| (NodeId(id), node))
                 .collect(),
-            tree: first.then(|| gpui::accesskit::Tree::new(NodeId(0))),
+            tree: first.then(|| gpui::accesskit::TreeInfo::new(NodeId(0))),
             tree_id: gpui::accesskit::TreeId::ROOT,
             focus: NodeId(0),
         };

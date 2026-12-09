@@ -9,7 +9,7 @@
 // the LICENSE-MIT file), at your option.
 
 use accesskit::{Action, Point};
-use accesskit_consumer::{FilterResult, Node};
+use accesskit_consumer::{FilterResult, NodeRef};
 use std::iter::successors;
 
 pub(crate) use accesskit_consumer::common_filter as filter;
@@ -50,7 +50,7 @@ impl Exposure {
 /// which hid that child from VoiceOver; Parallax shows the node beside its
 /// children, as Flutter shows every node with children. Likewise a labelled
 /// node with such a child, which AccessKit made a container nobody reads.
-pub(crate) fn exposure(node: &Node) -> Exposure {
+pub(crate) fn exposure(node: &NodeRef) -> Exposure {
     match filter(node) {
         FilterResult::Include => {}
         FilterResult::ExcludeNode => return Exposure::Container,
@@ -97,7 +97,7 @@ pub(crate) fn exposure(node: &Node) -> Exposure {
     Exposure::Leaf
 }
 
-fn has_actionable_or_container_child(node: &Node) -> bool {
+fn has_actionable_or_container_child(node: &NodeRef) -> bool {
     node.filtered_children(&filter).any(|child| {
         NodeWrapper(&child).has_non_scroll_action()
             || matches!(
@@ -107,7 +107,7 @@ fn has_actionable_or_container_child(node: &Node) -> bool {
     })
 }
 
-fn has_focusable_child_or_any_grandchild(node: &Node) -> bool {
+fn has_focusable_child_or_any_grandchild(node: &NodeRef) -> bool {
     node.filtered_children(&filter).any(|child| {
         NodeWrapper(&child).can_be_focused() || child.filtered_children(&filter).next().is_some()
     })
@@ -120,7 +120,7 @@ fn has_focusable_child_or_any_grandchild(node: &Node) -> bool {
 /// Parallax: the outermost leaf around the hit wins, as it hides what is
 /// under it; with none, the nearest element shown beside its children (a hit
 /// on a select, not on its Clear button).
-pub(crate) fn element_at_point<'a>(root: Node<'a>, point: Point) -> Option<Node<'a>> {
+pub(crate) fn element_at_point<'a>(root: NodeRef<'a>, point: Point) -> Option<NodeRef<'a>> {
     let hit = root.node_at_point(point, &filter).unwrap_or(root);
     let around_hit = || successors(Some(hit), |node| node.filtered_parent(&filter));
     around_hit()
@@ -132,7 +132,9 @@ pub(crate) fn element_at_point<'a>(root: Node<'a>, point: Point) -> Option<Node<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use accesskit::{Action, Node as NodeBuilder, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
+    use accesskit::{
+        Action, Node as NodeBuilder, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate,
+    };
 
     const ROOT_ID: NodeId = NodeId(0);
     const CHILD_1_ID: NodeId = NodeId(1);
@@ -147,7 +149,7 @@ mod tests {
     ) -> accesskit_consumer::Tree {
         let update = TreeUpdate {
             nodes,
-            tree: Some(Tree::new(ROOT_ID)),
+            tree: Some(TreeInfo::new(ROOT_ID)),
             tree_id: TreeId::ROOT,
             focus: focus.unwrap_or(ROOT_ID),
         };

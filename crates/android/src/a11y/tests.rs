@@ -4,7 +4,7 @@
 
 use accesskit::{
     Action, ActionData, ActionRequest, Live, Node, NodeId, Orientation, Rect, Role, ScrollUnit,
-    Tree, TreeId, TreeUpdate,
+    TreeId, TreeInfo, TreeUpdate,
 };
 use jni::sys::jint;
 
@@ -75,7 +75,7 @@ fn tree(change: impl FnOnce(&mut Vec<(NodeId, Node)>), focus: NodeId) -> TreeUpd
     change(&mut nodes);
     TreeUpdate {
         nodes,
-        tree: Some(Tree::new(ROOT)),
+        tree: Some(TreeInfo::new(ROOT)),
         tree_id: TreeId::ROOT,
         focus,
     }
@@ -574,7 +574,7 @@ fn a_grafted_password_reaches_the_adapter_masked(cx: &mut gpui::TestAppContext) 
         field.add_action(Action::SetValue);
         let graft = TreeUpdate {
             nodes: vec![(ROOT, page), (FIELD, field)],
-            tree: Some(Tree::new(ROOT)),
+            tree: Some(TreeInfo::new(ROOT)),
             tree_id: TreeId::ROOT,
             focus: ROOT,
         };
@@ -959,7 +959,7 @@ fn form_states_reach_the_node_info() {
         root.set_children(vec![BUTTON]);
         let update = TreeUpdate {
             nodes: vec![(ROOT, root), (BUTTON, node)],
-            tree: Some(Tree::new(ROOT)),
+            tree: Some(TreeInfo::new(ROOT)),
             tree_id: TreeId::ROOT,
             focus: ROOT,
         };
@@ -992,7 +992,7 @@ fn custom_actions_reach_the_node_info() {
         root.set_children(vec![BUTTON]);
         let update = TreeUpdate {
             nodes: vec![(ROOT, root), (BUTTON, node)],
-            tree: Some(Tree::new(ROOT)),
+            tree: Some(TreeInfo::new(ROOT)),
             tree_id: TreeId::ROOT,
             focus: ROOT,
         };

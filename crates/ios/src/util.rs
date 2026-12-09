@@ -8,11 +8,11 @@
 // the LICENSE-MIT file), at your option.
 
 use accesskit::Point;
-use accesskit_consumer::Node;
+use accesskit_consumer::NodeRef;
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_ui_kit::{UIAccessibilityConvertFrameToScreenCoordinates, UICoordinateSpace, UIView};
 
-pub(crate) fn from_cg_point(view: &UIView, node: &Node, point: CGPoint) -> Option<Point> {
+pub(crate) fn from_cg_point(view: &UIView, node: &NodeRef, point: CGPoint) -> Option<Point> {
     let window = view.window()?;
     let screen_space = window.screen().coordinateSpace();
     let local_point = view.convertPoint_fromCoordinateSpace(point, &screen_space);

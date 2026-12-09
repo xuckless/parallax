@@ -100,7 +100,7 @@ pub(crate) extern "system" fn create_node_info<'local>(
         &host,
         |env, adapter, handlers, window| {
             let native_view =
-                |node: &accesskit_consumer::Node<'_>| window.native_views.a11y_view(node);
+                |node: &accesskit_consumer::NodeRef<'_>| window.native_views.a11y_view(node);
             adapter.create_accessibility_node_info(
                 handlers,
                 env,
@@ -127,7 +127,7 @@ pub(crate) extern "system" fn find_focus<'local>(
         &host,
         |env, adapter, handlers, window| {
             let native_view =
-                |node: &accesskit_consumer::Node<'_>| window.native_views.a11y_view(node);
+                |node: &accesskit_consumer::NodeRef<'_>| window.native_views.a11y_view(node);
             adapter.find_focus(handlers, env, &host, focus_type, &native_view)
         },
     );
@@ -179,7 +179,7 @@ pub(crate) extern "system" fn hover<'local>(
 ) -> jint {
     let hover = with_adapter(&mut env, activity, &host, |_, adapter, handlers, window| {
         let is_native_view =
-            |node: &accesskit_consumer::Node<'_>| window.native_views.a11y_view(node).is_some();
+            |node: &accesskit_consumer::NodeRef<'_>| window.native_views.a11y_view(node).is_some();
         adapter.on_hover_event(handlers, action, x, y, &is_native_view)
     });
     let (events, answer) = match hover.flatten() {

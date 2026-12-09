@@ -21,11 +21,10 @@
 // found in the LICENSE.chromium file.
 
 use accesskit::{
-    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Live, Node as NodeData,
-    NodeId as LocalNodeId, Orientation, Point, Role, ScrollUnit, TextSelection, Tree as TreeData,
-    TreeId, TreeUpdate,
+    Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, Live, Node, NodeId,
+    Orientation, Point, Role, ScrollUnit, TextSelection, TreeId, TreeInfo, TreeUpdate,
 };
-use accesskit_consumer::{FilterResult, Node, TextPosition, Tree, TreeChangeHandler};
+use accesskit_consumer::{FilterResult, NodeRef, TextPosition, Tree, TreeChangeHandler};
 use jni::{
     JNIEnv,
     objects::JObject,
@@ -65,7 +64,7 @@ fn enqueue_window_content_changed(events: &mut Vec<QueuedEvent>) {
 fn enqueue_focus_event_if_applicable(
     events: &mut Vec<QueuedEvent>,
     node_id_map: &mut NodeIdMap,
-    node: &Node,
+    node: &NodeRef,
 ) {
     if node.is_root() && node.role() == Role::Window {
         return;
@@ -108,7 +107,7 @@ impl AdapterChangeHandler<'_> {
         self.enqueued_window_content_changed = true;
     }
 
-    fn enqueue_live_region_changed(&mut self, node: &Node) {
+    fn enqueue_live_region_changed(&mut self, node: &NodeRef) {
         let id = self.node_id_map.get_or_create_java_id(node);
         self.events.push(QueuedEvent::WindowContentChanged {
             virtual_view_id: id,
@@ -117,7 +116,7 @@ impl AdapterChangeHandler<'_> {
 }
 
 impl TreeChangeHandler for AdapterChangeHandler<'_> {
-    fn node_added(&mut self, node: &Node) {
+    fn node_added(&mut self, node: &NodeRef) {
         self.enqueue_window_content_changed_if_needed();
         if filter(node) != FilterResult::Include {
             return;
@@ -127,7 +126,7 @@ impl TreeChangeHandler for AdapterChangeHandler<'_> {
         }
     }
 
-    fn node_updated(&mut self, old_node: &Node, new_node: &Node) {
+    fn node_updated(&mut self, old_node: &NodeRef, new_node: &NodeRef) {
         self.enqueue_window_content_changed_if_needed();
         if filter(new_node) != FilterResult::Include {
             return;
@@ -215,19 +214,19 @@ impl TreeChangeHandler for AdapterChangeHandler<'_> {
         // TODO: other events
     }
 
-    fn focus_moved(&mut self, _old_node: Option<&Node>, new_node: Option<&Node>) {
+    fn focus_moved(&mut self, _old_node: Option<&NodeRef>, new_node: Option<&NodeRef>) {
         if let Some(new_node) = new_node {
             enqueue_focus_event_if_applicable(self.events, self.node_id_map, new_node);
         }
     }
 
-    fn node_removed(&mut self, _node: &Node) {
+    fn node_removed(&mut self, _node: &NodeRef) {
         self.enqueue_window_content_changed_if_needed();
         // TODO: other events?
     }
 }
 
-const PLACEHOLDER_ROOT_ID: LocalNodeId = LocalNodeId(0);
+const PLACEHOLDER_ROOT_ID: NodeId = NodeId(0);
 
 #[derive(Debug, Default)]
 enum State {
@@ -248,8 +247,8 @@ impl State {
                     Some(initial_state) => Self::Active(Tree::new(initial_state, true)),
                     None => {
                         let placeholder_update = TreeUpdate {
-                            nodes: vec![(PLACEHOLDER_ROOT_ID, NodeData::new(Role::Window))],
-                            tree: Some(TreeData::new(PLACEHOLDER_ROOT_ID)),
+                            nodes: vec![(PLACEHOLDER_ROOT_ID, Node::new(Role::Window))],
+                            tree: Some(TreeInfo::new(PLACEHOLDER_ROOT_ID)),
                             tree_id: TreeId::ROOT,
                             focus: PLACEHOLDER_ROOT_ID,
                         };
@@ -664,7 +663,7 @@ impl Adapter {
         selection_factory: F,
     ) -> Option<Extra>
     where
-        for<'a> F: FnOnce(&'a Node<'a>) -> Option<(TextPosition<'a>, TextPosition<'a>, Extra)>,
+        for<'a> F: FnOnce(&'a NodeRef<'a>) -> Option<(TextPosition<'a>, TextPosition<'a>, Extra)>,
     {
         let tree = self.state.get_full_tree()?;
         let tree_state = tree.state();
@@ -1019,14 +1018,14 @@ impl Adapter {
 #[cfg(test)]
 impl Adapter {
     /// The Java id of node `id` of tree `tree_id`, handed out now if the node has none yet.
-    pub(crate) fn java_id(&mut self, id: LocalNodeId, tree_id: TreeId) -> Option<jint> {
+    pub(crate) fn java_id(&mut self, id: NodeId, tree_id: TreeId) -> Option<jint> {
         let tree = self.state.get_full_tree()?;
         let node = tree.state().node_by_tree_local_id(id, tree_id)?;
         Some(self.node_id_map.get_or_create_java_id(&node))
     }
 
     /// The node Java id `java_id` stands for.
-    pub(crate) fn node_of(&mut self, java_id: jint) -> Option<(LocalNodeId, TreeId)> {
+    pub(crate) fn node_of(&mut self, java_id: jint) -> Option<(NodeId, TreeId)> {
         let id = self.node_id_map.get_accesskit_id(java_id)?;
         self.state.get_full_tree()?.state().locate_node(id)
     }

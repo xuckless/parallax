@@ -42,7 +42,7 @@
 // found in the LICENSE.chromium file.
 
 use accesskit::{Action, Live, Role, Toggled};
-use accesskit_consumer::Node;
+use accesskit_consumer::NodeRef;
 use jni::{
     JNIEnv,
     objects::{GlobalRef, JObject},
@@ -63,12 +63,12 @@ pub(crate) fn add_action(env: &mut JNIEnv, node_info: &JObject, action: jint) ->
 }
 
 /// Parallax's seam for native views: the app's real Android `View` that a node stands for, if any.
-pub(crate) type NativeViewOf<'a> = &'a dyn Fn(&Node) -> Option<GlobalRef>;
+pub(crate) type NativeViewOf<'a> = &'a dyn Fn(&NodeRef) -> Option<GlobalRef>;
 
 /// Parallax's seam for hovers: whether a node stands for a native `View` (whose own hover handling reads it).
-pub(crate) type IsNativeView<'a> = &'a dyn Fn(&Node) -> bool;
+pub(crate) type IsNativeView<'a> = &'a dyn Fn(&NodeRef) -> bool;
 
-pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
 
 /// A list's size in a node info's `CollectionInfo` (never hierarchical).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,7 +85,7 @@ pub(crate) struct CollectionItem {
 }
 
 /// Whether `node` scrolls sideways only (Flutter: `SCROLL_LEFT` or `SCROLL_RIGHT`, no vertical scrolling).
-fn is_horizontal(node: &Node) -> bool {
+fn is_horizontal(node: &NodeRef) -> bool {
     let supports = |action| node.supports_action(action, &filter);
     (supports(Action::ScrollLeft) || supports(Action::ScrollRight))
         && !(supports(Action::ScrollUp) || supports(Action::ScrollDown))

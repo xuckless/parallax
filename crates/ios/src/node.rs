@@ -19,7 +19,7 @@
 // found in the LICENSE.chromium file.
 
 use accesskit::{Action, ActionData, ActionRequest, Live, Rect, Role, Toggled};
-use accesskit_consumer::{Node, NodeId, Tree};
+use accesskit_consumer::{FullNodeId, NodeRef, Tree};
 use objc2::{
     ClassType, DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -116,7 +116,7 @@ fn is_radio(role: Role) -> bool {
     matches!(role, Role::RadioButton | Role::MenuItemRadio)
 }
 
-pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
 
 impl NodeWrapper<'_> {
     pub(crate) fn label(&self) -> Option<String> {
@@ -280,7 +280,7 @@ impl NodeWrapper<'_> {
 #[derive(Debug)]
 pub(crate) struct PlatformNodeIvars {
     context: Weak<Context>,
-    node_id: NodeId,
+    node_id: FullNodeId,
 }
 
 define_class!(
@@ -534,8 +534,13 @@ define_class!(
 
         #[unsafe(method_id(accessibilityIdentifier))]
         fn identifier(&self) -> Option<Retained<NSString>> {
-            self.resolve(|node| node.author_id().map(NSString::from_str))
-                .flatten()
+            // AccessKit #776: an HTML id wins over the author id.
+            self.resolve(|node| {
+                node.html_id()
+                    .or_else(|| node.author_id())
+                    .map(NSString::from_str)
+            })
+            .flatten()
         }
     }
 );
@@ -549,7 +554,7 @@ impl PlatformNode {
 
     pub(crate) fn new(
         context: &Rc<Context>,
-        node_id: NodeId,
+        node_id: FullNodeId,
         text_input: bool,
     ) -> Option<Retained<Self>> {
         // UIAccessibilityElement's designated initializer is
@@ -584,7 +589,7 @@ impl PlatformNode {
         &self,
         action: Action,
         data: Option<ActionData>,
-        allowed: impl FnOnce(&Node) -> bool,
+        allowed: impl FnOnce(&NodeRef) -> bool,
     ) -> bool {
         let pending = self
             .resolve_with_context(|node, tree, context| {
@@ -617,7 +622,7 @@ impl PlatformNode {
 
     pub(crate) fn resolve<F, T>(&self, f: F) -> Option<T>
     where
-        F: FnOnce(&Node) -> T,
+        F: FnOnce(&NodeRef) -> T,
     {
         let context = self.ivars().context.upgrade()?;
         let tree = context.tree.borrow();
@@ -628,7 +633,7 @@ impl PlatformNode {
 
     pub(crate) fn resolve_with_context<F, T>(&self, f: F) -> Option<T>
     where
-        F: FnOnce(&Node, &Tree, &Rc<Context>) -> T,
+        F: FnOnce(&NodeRef, &Tree, &Rc<Context>) -> T,
     {
         let context = self.ivars().context.upgrade()?;
         let tree = context.tree.borrow();
@@ -656,14 +661,16 @@ impl PlatformNode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use accesskit::{Action, Node as NodeBuilder, NodeId, Rect, Toggled, Tree, TreeId, TreeUpdate};
+    use accesskit::{
+        Action, Node as NodeBuilder, NodeId, Rect, Toggled, TreeId, TreeInfo, TreeUpdate,
+    };
 
     const ROOT_ID: NodeId = NodeId(0);
 
     fn build_tree(nodes: Vec<(NodeId, NodeBuilder)>) -> accesskit_consumer::Tree {
         let update = TreeUpdate {
             nodes,
-            tree: Some(Tree::new(ROOT_ID)),
+            tree: Some(TreeInfo::new(ROOT_ID)),
             tree_id: TreeId::ROOT,
             focus: ROOT_ID,
         };
@@ -672,7 +679,7 @@ mod tests {
 
     fn with_single<F, R>(node: &NodeBuilder, f: F) -> R
     where
-        F: FnOnce(&Node) -> R,
+        F: FnOnce(&NodeRef) -> R,
     {
         let tree = build_tree(vec![(ROOT_ID, node.clone())]);
         let state = tree.state();

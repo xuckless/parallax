@@ -518,7 +518,7 @@ impl ActionTarget {
 /// A node's id in the semantics tree, unique across the window's tree and the trees grafted into it: the window's
 /// nodes keep their AccessKit ids (so `px-semantic-node-N` is GPUI's id), a graft's are mixed with its tree's
 /// index. `accesskit_consumer`'s id is `local << 64 | tree index` as a `u128`.
-pub fn semantics_id(id: accesskit_consumer::NodeId) -> NodeId {
+pub fn semantics_id(id: accesskit_consumer::FullNodeId) -> NodeId {
     let id = u128::from(id);
     let (local, tree_index) = ((id >> 64) as u64, id as u64);
     match tree_index {
@@ -579,7 +579,7 @@ impl SemanticsNodeUpdate {
     /// Flutter's fields from AccessKit's node `node` of the consumer tree `state` (bounds in window coordinates, focus
     /// from the tree; a graft node's child is its tree's root). The one place that reads AccessKit properties.
     pub fn from_node(
-        node: &accesskit_consumer::Node,
+        node: &accesskit_consumer::NodeRef,
         state: &accesskit_consumer::TreeState,
     ) -> Self {
         let data = node.data();
@@ -744,7 +744,7 @@ impl SemanticsNodeUpdate {
             position_in_set: data.position_in_set().map(|index| index + 1),
             size_of_set: data.position_in_set().and_then(|_| {
                 data.size_of_set().or_else(|| {
-                    node.size_of_set_from_container(&|_: &accesskit_consumer::Node| {
+                    node.size_of_set_from_container(&|_: &accesskit_consumer::NodeRef| {
                         accesskit_consumer::FilterResult::Include
                     })
                 })

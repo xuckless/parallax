@@ -11,7 +11,7 @@ use std::{cell::RefCell, ffi::c_void, rc::Rc};
 
 use accesskit::{
     Action, ActionHandler, ActionRequest, ActivationHandler, Node, NodeId, Rect, Role, Toggled,
-    Tree, TreeId, TreeUpdate,
+    TreeId, TreeInfo, TreeUpdate,
 };
 use objc2::rc::{Retained, Weak, autoreleasepool};
 use objc2::runtime::{AnyObject, Bool, NSObject, Sel};
@@ -240,7 +240,7 @@ fn fixture_with(
     let actions = Rc::new(RefCell::new(Vec::new()));
     let update = TreeUpdate {
         nodes,
-        tree: Some(Tree::new(ROOT)),
+        tree: Some(TreeInfo::new(ROOT)),
         tree_id: TreeId::ROOT,
         focus,
     };

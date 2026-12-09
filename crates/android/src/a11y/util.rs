@@ -12,7 +12,7 @@
 // the LICENSE-MIT file), at your option.
 
 use accesskit::Role;
-use accesskit_consumer::{Node, NodeId};
+use accesskit_consumer::{FullNodeId, NodeRef};
 use jni::{
     JNIEnv,
     objects::JObject,
@@ -104,7 +104,7 @@ pub(crate) struct Range {
 }
 
 impl Range {
-    pub(crate) fn from_node(node: &Node) -> Option<Self> {
+    pub(crate) fn from_node(node: &NodeRef) -> Option<Self> {
         if node.has_value() {
             return None;
         }
@@ -165,17 +165,17 @@ impl Range {
 
 #[derive(Debug, Default)]
 pub(crate) struct NodeIdMap {
-    java_to_accesskit: HashMap<jint, NodeId>,
-    accesskit_to_java: HashMap<NodeId, jint>,
+    java_to_accesskit: HashMap<jint, FullNodeId>,
+    accesskit_to_java: HashMap<FullNodeId, jint>,
     next_java_id: jint,
 }
 
 impl NodeIdMap {
-    pub(crate) fn get_accesskit_id(&self, java_id: jint) -> Option<NodeId> {
+    pub(crate) fn get_accesskit_id(&self, java_id: jint) -> Option<FullNodeId> {
         self.java_to_accesskit.get(&java_id).copied()
     }
 
-    pub(crate) fn get_or_create_java_id(&mut self, node: &Node) -> jint {
+    pub(crate) fn get_or_create_java_id(&mut self, node: &NodeRef) -> jint {
         if node.is_root() {
             return HOST_VIEW_ID;
         }

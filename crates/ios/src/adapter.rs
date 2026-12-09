@@ -18,7 +18,7 @@
 
 use accesskit::{
     ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node as NodeProvider,
-    NodeId, Role, Tree as TreeData, TreeId, TreeUpdate,
+    NodeId, Role, TreeId, TreeInfo, TreeUpdate,
 };
 use accesskit_consumer::{FilterResult, Tree};
 // objc2 0.6 renamed `WeakId` to `Weak`; the alias keeps AccessKit's name, apart from `std::rc::Weak`.
@@ -206,7 +206,7 @@ fn placeholder_context(
 ) -> Rc<Context> {
     let placeholder_update = TreeUpdate {
         nodes: vec![(PLACEHOLDER_ROOT_ID, NodeProvider::new(Role::Window))],
-        tree: Some(TreeData::new(PLACEHOLDER_ROOT_ID)),
+        tree: Some(TreeInfo::new(PLACEHOLDER_ROOT_ID)),
         tree_id: TreeId::ROOT,
         focus: PLACEHOLDER_ROOT_ID,
     };
@@ -340,7 +340,7 @@ impl StatusObserver {
 ///    [`Adapter::is_accessibility_element`].
 /// 3. Override `accessibilityElements` to return the result of
 ///    [`Adapter::accessibility_elements`].
-/// 4. Override `accessibilityHitTest:` to return the result of
+/// 4. Override `accessibilityHitTest:withEvent:` to return the result of
 ///    [`Adapter::hit_test`].
 /// 5. In `viewDidAppear:`, call [`Adapter::view_did_appear`] and raise
 ///    the returned events.
@@ -537,7 +537,7 @@ impl Adapter {
     // UIAccessibilityHitTest methods
 
     /// Returns the accessibility element at the specified point.
-    /// This corresponds to `accessibilityHitTest:`.
+    /// This corresponds to `accessibilityHitTest:withEvent:`.
     pub fn hit_test(&self, point: CGPoint) -> *mut NSObject {
         let context = get_or_init_context(&self.state, &self.activation_handler);
         let view = match context.view.load() {

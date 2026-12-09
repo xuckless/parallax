@@ -11,7 +11,7 @@
 //! (`Context::listed`). Every other node keeps AccessKit's rule: an element hides its children, a container is no
 //! element.
 
-use accesskit_consumer::{Node, NodeId};
+use accesskit_consumer::{FullNodeId, NodeRef};
 use objc2::{
     DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -27,7 +27,7 @@ use crate::{context::Context, util::to_screen_rect};
 #[derive(Debug)]
 pub(crate) struct NodeContainerIvars {
     context: Weak<Context>,
-    node_id: NodeId,
+    node_id: FullNodeId,
 }
 
 define_class!(
@@ -97,7 +97,7 @@ define_class!(
 );
 
 impl NodeContainer {
-    pub(crate) fn new(context: &Rc<Context>, node_id: NodeId) -> Option<Retained<Self>> {
+    pub(crate) fn new(context: &Rc<Context>, node_id: FullNodeId) -> Option<Retained<Self>> {
         let view = context.view.load()?;
         let placeholder = Retained::into_super(Retained::into_super(Retained::into_super(view)));
         let this = Self::alloc(context.mtm).set_ivars(NodeContainerIvars {
@@ -110,7 +110,7 @@ impl NodeContainer {
     }
 
     /// Runs `f` on the node under the tree's borrow; `None` once the adapter or the node is gone.
-    fn resolve<T>(&self, f: impl FnOnce(&Node, &Rc<Context>) -> Option<T>) -> Option<T> {
+    fn resolve<T>(&self, f: impl FnOnce(&NodeRef, &Rc<Context>) -> Option<T>) -> Option<T> {
         let context = self.ivars().context.upgrade()?;
         let tree = context.tree.borrow();
         let node = tree.state().node_by_id(self.ivars().node_id)?;

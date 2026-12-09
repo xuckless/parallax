@@ -257,7 +257,7 @@ impl NativeViews {
 
     /// The View accessibility `node` stands for, which its parent's node info adds as a real child
     /// (`addChild(View)`), so TalkBack reads the View's own tree in reading order (docs/android-a11y.md#native-views).
-    pub(crate) fn a11y_view(&self, node: &accesskit_consumer::Node) -> Option<GlobalRef> {
+    pub(crate) fn a11y_view(&self, node: &accesskit_consumer::NodeRef) -> Option<GlobalRef> {
         let handle = self.stitched.borrow().view_at(node)?;
         self.attached()
             .into_iter()

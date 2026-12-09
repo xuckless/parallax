@@ -14,9 +14,9 @@ categories = ["gui", "accessibility", "wasm"]
 workspace = true
 
 [dependencies]
-# GPUI's AccessKit types (gpui re-exports accesskit 0.24) and the consumer that tracks the tree and its changes.
+# GPUI's AccessKit types (gpui re-exports accesskit 0.25) and the consumer that tracks the tree and its changes.
 gpui.workspace = true
-accesskit_consumer = "0.38"
+accesskit_consumer = "0.39"
 log = "0.4"
 
 [target.'cfg(target_family = "wasm")'.dependencies]

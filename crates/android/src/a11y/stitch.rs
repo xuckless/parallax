@@ -5,7 +5,7 @@
 //! in native_view.rs. How it fits together: docs/android-a11y.md#native-views.
 
 use accesskit::{NodeId, TreeId};
-use accesskit_consumer::Node;
+use accesskit_consumer::NodeRef;
 
 /// `View.IMPORTANT_FOR_ACCESSIBILITY_*`: whether a native View is read. Discriminants are Android's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +25,7 @@ pub(crate) struct Stitched(pub(crate) Vec<(NodeId, i32)>);
 
 impl Stitched {
     /// The handle of the View `node` stands for: a placeholder of the window's own tree (not a grafted tree's node).
-    pub(crate) fn view_at(&self, node: &Node) -> Option<i32> {
+    pub(crate) fn view_at(&self, node: &NodeRef) -> Option<i32> {
         let (id, tree) = node.locate();
         self.0
             .iter()
