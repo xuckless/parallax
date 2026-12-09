@@ -178,6 +178,8 @@ pub struct Screens {
     pub(crate) catalogue: crate::catalogue::Catalogue,
     /// Catalogue tab: the Material 3 pages beside Compose's catalogue (material.rs).
     pub(crate) material: crate::material::Material,
+    /// The form page's sign-up values (form.rs).
+    pub(crate) form: crate::form::SignUp,
 }
 
 impl Screens {
@@ -296,6 +298,7 @@ impl Screens {
             gallery: crate::gallery::Gallery::new(cx),
             catalogue: crate::catalogue::Catalogue::new(window, cx),
             material: crate::material::Material::new(window, cx),
+            form: crate::form::SignUp::new(),
         }
     }
 }
