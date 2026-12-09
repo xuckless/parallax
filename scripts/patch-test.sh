@@ -3,11 +3,12 @@
 # On Linux it also runs parallax-gpui-linux's lib tests (host_backends below).
 # The crate can't run them as shipped, so this tests a scratch copy of build/parallax-gpui/ in build/patch-tests/
 # (generated, git-ignored, rebuilt every run) with three test-only changes, and never touches build/parallax-gpui/:
-#   - stand-in fonts at the paths svg_renderer.rs and gpui_wgpu's cosmic_text_system.rs include from Zed's assets/,
-#     which is not vendored;
-#   - gpui_wgpu's `naga` dev-dependency (its shader tests), which the published crate drops;
-#   - a crates/gpui link to parallax-gpui, the path gpui_wgpu's tests include gpui's test_fonts/ by.
-# Then it tests the pure modules of gpui_windows, gpui_d3d11, gpui_ios and others (pure_crates below) on the host as scratch crates.
+#   - stand-in fonts at the paths svg_renderer.rs and gpui_renderer_wgpu's cosmic_text_system.rs include from
+#     GPUI's assets/, which is not vendored;
+#   - the dev-dependencies upstream tests use (naga, async-io; `dev_deps` below), which vendoring drops;
+#   - a crates/gpui link to parallax-gpui, the path gpui_renderer_wgpu's tests include gpui's test_fonts/ by.
+# Then it tests the pure modules of gpui_platform_windows, gpui_renderer_d3d11, gpui_platform_ios and others
+# (pure_crates below) on the host as scratch crates.
 # Usage: scripts/patch-test.sh [libtest args...]   e.g. scripts/patch-test.sh pointer_source
 # Needs GNU sed (sed -i). Run scripts/apply-patches.sh first. See docs/patch-tests.md.
 set -euo pipefail
@@ -25,7 +26,7 @@ mkdir -p "$out"
 cp -a "$in" "$out/crates"
 
 # svg_renderer.rs and cosmic_text_system.rs include "../../../assets/fonts/<path>" from crates/<crate>/src/, so
-# assets/ sits in $out. Any fonts do; the tests that need Zed's own are in `skips` and `backend_skips`.
+# assets/ sits in $out. Any fonts do; the tests that need GPUI's own are in `skips` and `backend_skips`.
 included=(ibm-plex-sans/IBMPlexSans-Regular.ttf lilex/Lilex-Regular.ttf lilex/Lilex-Bold.ttf)
 mapfile -t fonts < <(find /usr/share/fonts -name '*.ttf' | LC_ALL=C sort | head -n 3)
 (( ${#fonts[@]} == 3 )) || die "need three .ttf files under /usr/share/fonts as stand-in fonts (Ubuntu: fonts-dejavu-core)"
@@ -33,7 +34,7 @@ for i in 0 1 2; do
     mkdir -p "$(dirname "$out/assets/fonts/${included[$i]}")"
     cp "${fonts[$i]}" "$out/assets/fonts/${included[$i]}"
 done
-# gpui_wgpu's cosmic_text_system.rs tests include "../../gpui/test_fonts/GpuiTestColor.ttf"; in the fork workspace
+# gpui_renderer_wgpu's cosmic_text_system.rs tests include "../../gpui/test_fonts/GpuiTestColor.ttf"; in the fork workspace
 # the crate directory is parallax-gpui/.
 ln -s parallax-gpui "$out/crates/gpui"
 # The renderers' backdrop golden rows read goldens/ from "../../goldens/" of their crate (patch 0151); a link, so a
@@ -66,7 +67,8 @@ done
 
 "${test_cmd[@]}" "${skip_args[@]}" "$@"
 
-# gpui_windows, gpui_d3d11, gpui_ios and gpui_apple build only on their own OS and gpui_web only on wasm32, so their pure decision modules
+# gpui_platform_windows, gpui_renderer_d3d11, gpui_platform_ios and gpui_platform_apple build only on their own OS and
+# gpui_platform_web only on wasm32, so their pure decision modules
 # (plain values, no `windows`, objc2 or `web_sys` crate) are tested here as one host crate per backend on
 # parallax-gpui, members of the scratch workspace.
 # One row per backend: "scratch crate:fork crate:modules", each module its path under the crate's src/ without
@@ -113,14 +115,23 @@ host_backends=()
 [[ $(uname -s) == Linux ]] && host_backends+=(parallax-gpui-linux)   # 0022's Wayland and 0023's X11 touch tables
 [[ $(uname -s) == Linux ]] && host_backends+=(parallax-gpui-wgpu)    # 0047's native view hole (headless renderer)
 
-# gpui_wgpu's shader tests parse with `naga`, a dev-dependency the published crate drops; the scratch copy gets it.
-wgpu_manifest="$out/crates/parallax-gpui-wgpu/Cargo.toml"
-grep -q '^\[dev-dependencies\]' "$wgpu_manifest" && die "parallax-gpui-wgpu has dev-dependencies now: update this script"
-printf '\n[dev-dependencies]\nnaga = { version = "30", features = ["wgsl-in"] }\n' >> "$wgpu_manifest"
+# Dev-dependencies the backends' own tests use, which vendoring drops (sync-upstream.sh); the scratch copies get them
+# back. One row per crate: "fork crate|dependency line", as GPUI's manifest has it. Add a row when an upstream test
+# needs another.
+dev_deps=(
+    'parallax-gpui-wgpu|naga = { version = "30", features = ["wgsl-in"] }'   # shader tests (wgpu 30's Naga, 0000-wgpu-30)
+    'parallax-gpui-linux|async-io = "2.6"'                                   # power.rs's logind test
+)
+for row in "${dev_deps[@]}"; do
+    IFS='|' read -r crate dep <<<"$row"
+    manifest="$out/crates/$crate/Cargo.toml"
+    grep -q '^\[dev-dependencies\]' "$manifest" && die "$crate has dev-dependencies now: update this script"
+    printf '\n[dev-dependencies]\n%s\n' "$dep" >> "$manifest"
+done
 
 # Backend tests skipped, one row each with the reason, as `skips` above. A row may name a whole test module.
 backend_skips=(
-    # Every one shapes text in Zed's IBM Plex Sans or Lilex, found by family name; the stand-ins have other names.
+    # Every one shapes text in GPUI's IBM Plex Sans or Lilex, found by family name; the stand-ins have other names.
     cosmic_text_system::tests::
 )
 for crate in "${host_backends[@]}"; do
