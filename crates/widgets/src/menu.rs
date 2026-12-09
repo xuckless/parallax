@@ -718,6 +718,8 @@ enum Placing {
     SheetClosed,
     /// In the native presenter's menu, which answers once.
     Native,
+    /// Under a lifted preview of the context menu's element, painted here before the lift (docs/widgets-menu-preview.md).
+    Preview(Bounds<Pixels>),
 }
 
 /// The menu's lifecycle.
@@ -930,6 +932,10 @@ pub struct MenuState {
     parts: Rc<StyleSheet<MenuPart>>,
     /// Where the menu landed against its trigger or point, for the grow from the anchor (G9).
     anchored: AnchoredCell,
+    /// How far a context menu's element is lifted into its preview, 0 to 1 (springs past 1): `preview.open`/`close`.
+    lift: Motion<f32>,
+    /// This render's preview tokens: the context menu's, else the theme's.
+    preview: MenuPreviewTokens,
 }
 
 impl MenuState {
@@ -946,6 +952,8 @@ impl MenuState {
             motion: MenuMotion::from_theme(&cx.theme().motion),
             parts: Rc::default(),
             anchored: AnchoredCell::default(),
+            lift: Motion::new(0.).with_reduce_motion(cx.theme().motion.reduce_motion),
+            preview: cx.theme().parts.menu_preview,
         }
     }
 
@@ -1043,7 +1051,9 @@ impl MenuState {
                 present_native(overlay, answer, window, cx);
                 Placing::Native
             }
-            Placing::Trigger | Placing::At(_) | Placing::SheetClosed => placing,
+            Placing::Trigger | Placing::At(_) | Placing::SheetClosed | Placing::Preview(_) => {
+                placing
+            }
         };
         level.focus.focus(window, cx);
         self.stage = Stage::Open {
@@ -1058,6 +1068,15 @@ impl MenuState {
             tooltips.update(cx, |tooltips, cx| tooltips.dismiss(cx));
         }
         self.reveal.to(1., self.motion.open.clone());
+        // Only a preview lifts; a menu reopened elsewhere (a right click over a lifted one) lets it down.
+        match placing {
+            Placing::Preview(_) => self.lift.to(1., self.preview.open),
+            Placing::Trigger
+            | Placing::At(_)
+            | Placing::Sheet
+            | Placing::SheetClosed
+            | Placing::Native => self.lift.to(0., self.preview.close),
+        }
         if !reopened {
             self.announce(true, window, cx);
         }
@@ -1082,7 +1101,11 @@ impl MenuState {
                 let _ = Modals::close(window, cx);
                 Placing::SheetClosed
             }
-            Placing::Trigger | Placing::At(_) | Placing::SheetClosed | Placing::Native => placing,
+            Placing::Trigger
+            | Placing::At(_)
+            | Placing::SheetClosed
+            | Placing::Native
+            | Placing::Preview(_) => placing,
         };
         let had_focus = window.focused(cx).is_none()
             || levels
@@ -1097,6 +1120,7 @@ impl MenuState {
         self.stage = Stage::Closing { placing };
         self.grace = None;
         self.reveal.to(0., self.motion.close.clone());
+        self.lift.to(0., self.preview.close);
         self.announce(false, window, cx);
         cx.notify();
     }
@@ -1412,8 +1436,9 @@ fn prepare(
         state.parts = Rc::new(std::mem::take(&mut options.parts));
         state.options = options;
         let reveal = state.reveal.sample(window, cx);
-        // Drawn while closing until it has faded out (at once if it never showed).
-        if matches!(state.stage, Stage::Closing { .. }) && reveal <= 0. {
+        let lift = state.lift.sample(window, cx);
+        // Drawn while closing until it has faded out and its preview is down (at once if it never showed).
+        if matches!(state.stage, Stage::Closing { .. }) && reveal <= 0. && lift <= 0. {
             state.stage = Stage::Closed;
         }
         // Items can change while open: drop levels whose submenu row is gone.
@@ -2052,7 +2077,7 @@ impl RenderOnce for DropdownMenu {
         };
         let content = match content {
             Placing::Trigger | Placing::At(_) => render_menu(&state, reveal, window, cx),
-            Placing::Sheet | Placing::SheetClosed | Placing::Native => None,
+            Placing::Sheet | Placing::SheetClosed | Placing::Native | Placing::Preview(_) => None,
         };
         let presentation = self.presentation;
         let trigger = self.trigger.map(|trigger| {
@@ -2172,9 +2197,14 @@ fn item_at(items: &[MenuItem], path: &[usize]) -> Option<MenuItem> {
     }
 }
 
+/// What [`ContextMenu::preview`] keeps: the app's preview, built once when it is drawn.
+type BuildPreview = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
+
 /// A menu that opens on an element: a right click or long press at the pointer, Shift+F10 or the Menu key at the
 /// element's bottom start corner while focus is in it. A region with an empty menu lets the press through to an
 /// enclosing context menu; a long press another widget claimed first (a text field selecting) never opens it.
+/// A touch long press lifts the element into a preview over what is behind it, blurred and dimmed, with the menu
+/// under it (iOS's Haptic Touch; [`PreviewOn`] says when, [`ContextMenu::preview`] draws another preview).
 ///
 /// ```ignore
 /// ContextMenu::new("row-menu").label("Row").child(row).items([MenuItem::new("Delete").danger(), …])
@@ -2184,6 +2214,9 @@ pub struct ContextMenu {
     id: ElementId,
     options: MenuOptions,
     children: Vec<AnyElement>,
+    preview_on: PreviewOn,
+    preview: Option<BuildPreview>,
+    preview_tokens: Option<Box<dyn FnOnce(MenuPreviewTokens) -> MenuPreviewTokens>>,
 }
 
 impl ContextMenu {
@@ -2193,7 +2226,52 @@ impl ContextMenu {
             id: id.into(),
             options: MenuOptions::default(),
             children: Vec::new(),
+            preview_on: PreviewOn::default(),
+            preview: None,
+            preview_tokens: None,
         }
+    }
+
+    /// When the element lifts into a preview: a touch long press by default; [`PreviewOn::TouchAndMouse`] lifts on
+    /// a right click too, [`PreviewOn::Never`] keeps the plain menu.
+    pub fn preview_on(mut self, on: PreviewOn) -> Self {
+        self.preview_on = on;
+        self
+    }
+
+    /// Draws this in the lifted preview instead of the element (in the element's box; the element hides meanwhile),
+    /// as UIKit's `previewProvider`.
+    pub fn preview<E: IntoElement>(
+        mut self,
+        build: impl FnOnce(&mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.preview = Some(Box::new(move |window, cx| {
+            build(window, cx).into_any_element()
+        }));
+        self
+    }
+
+    /// Changes this menu's preview tokens, starting from the theme's (`.preview_tokens(|mut t| { t.lift = 1.1; t })`).
+    pub fn preview_tokens(
+        mut self,
+        change: impl FnOnce(MenuPreviewTokens) -> MenuPreviewTokens + 'static,
+    ) -> Self {
+        self.preview_tokens = Some(Box::new(change));
+        self
+    }
+}
+
+/// How `opener` opens a context menu at `position`: lifted from `region` when `on` says so and the element has been
+/// painted, else at the pointer.
+fn opening(
+    on: PreviewOn,
+    opener: Opener,
+    region: Option<Bounds<Pixels>>,
+    position: Point<Pixels>,
+) -> Placing {
+    match (on.lifts(opener), region) {
+        (true, Some(region)) => Placing::Preview(region),
+        (true, None) | (false, _) => Placing::At(position),
     }
 }
 
@@ -2225,13 +2303,24 @@ fn keyboard_corner(region: Bounds<Pixels>, rtl: bool) -> Point<Pixels> {
 }
 
 impl RenderOnce for ContextMenu {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| MenuState::new(cx));
         let direction = LayoutDirection::global(cx);
         let region = state.read(cx).region.clone();
         let corner = region
             .get()
             .map(|region| Placing::At(keyboard_corner(region, direction.is_rtl())));
+        let theme_preview = cx.theme().parts.menu_preview;
+        let tokens = match self.preview_tokens.take() {
+            Some(change) => change(theme_preview),
+            None => theme_preview,
+        };
+        // Under a preview the menu takes the generic menu's look, under the app's own part styles.
+        if lifted(&state.read(cx).stage).is_some() {
+            let parts = std::mem::take(&mut self.options.parts);
+            self.options.parts = elastic_parts(&cx.theme().parts.menu.metrics).then(&parts);
+        }
+        state.update(cx, |state, _| state.preview = tokens);
         let reveal = prepare(&state, self.options, corner, window, cx);
         let content = render_menu(&state, reveal, window, cx);
         let at = match state.read(cx).stage {
@@ -2241,7 +2330,82 @@ impl RenderOnce for ContextMenu {
         let margin = cx.theme().size.overlay_margin;
         let anchor = logical_anchor(Anchor::TopLeft, direction);
         let anchored = state.read(cx).anchored.clone();
+        let preview_on = self.preview_on;
+        // A lifted element: the layer with its preview (the element itself unless the app gave one) and the menu
+        // hanging under it; the element's place keeps its size meanwhile.
+        let (children, layer) = match lifted(&state.read(cx).stage) {
+            Some(target) => {
+                let (open, lift) = (state.read(cx).is_open(), state.read(cx).lift.value());
+                let (in_place, shown) = match self.preview.take() {
+                    Some(build) => (
+                        div().opacity(0.).children(self.children).into_any_element(),
+                        build(window, cx),
+                    ),
+                    None => (
+                        div()
+                            .w(target.size.width)
+                            .h(target.size.height)
+                            .into_any_element(),
+                        div().size_full().children(self.children).into_any_element(),
+                    ),
+                };
+                let menu = anchored.get().map(|anchored| anchored.popup.size);
+                let dismiss = state.clone();
+                let (layer, lifted_bounds, align) = preview_layer(
+                    &tokens,
+                    target,
+                    menu,
+                    lift,
+                    open,
+                    shown,
+                    move |window, cx| dismiss.update(cx, |state, cx| state.close(window, cx)),
+                    window,
+                );
+                let align = direction.mirror(align);
+                (vec![in_place], Some((layer, lifted_bounds, align)))
+            }
+            None => (self.children, None),
+        };
+        // The menu: at its point, or under the lifted preview (flipping above it when there is no room below).
+        let menu = content.and_then(|content| match (at, &layer) {
+            (Placing::At(point), _) => Some(
+                Positioner::corner(anchor, point)
+                    .on_position(move |position| {
+                        anchored.set(Some(Anchored::new(
+                            position,
+                            Bounds::new(point, gpui::Size::default()),
+                        )))
+                    })
+                    .margin(margin)
+                    .occlude()
+                    .child(room_cap(content, window, cx)),
+            ),
+            (Placing::Preview(_), Some((_, lifted_bounds, align))) => {
+                let lifted_bounds = *lifted_bounds;
+                Some(
+                    Positioner::side(lifted_bounds)
+                        .placement(Placement::Bottom)
+                        .align(*align)
+                        .offset(px(tokens.gap))
+                        .on_position(move |position| {
+                            anchored.set(Some(Anchored::new(position, lifted_bounds)))
+                        })
+                        .margin(px(tokens.edge))
+                        .occlude()
+                        .child(room_cap(content, window, cx)),
+                )
+            }
+            (
+                Placing::Trigger
+                | Placing::Sheet
+                | Placing::SheetClosed
+                | Placing::Native
+                | Placing::Preview(_),
+                _,
+            ) => None,
+        });
         let (mouse, keyboard, touch) = (state.clone(), state.clone(), state);
+        let (touch_region, mouse_region) = (region.clone(), region.clone());
         div()
             .id(self.id)
             .key_context(CONTEXT_MENU_CONTEXT)
@@ -2258,14 +2422,22 @@ impl RenderOnce for ContextMenu {
                     },
                     move |_, hitbox, window, _| {
                         let touch = touch.clone();
+                        let region = touch_region.clone();
                         window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
                             // Hovered, not just inside: a dialog or popup covering the element has the press.
+                            // Claiming it plays the platform's long-press haptic (iOS: heavy, as Flutter's menu).
                             if phase.bubble()
                                 && event.phase == TouchPhase::Started
                                 && hitbox.is_hovered(window)
                                 && !window.default_prevented()
                                 && touch.update(cx, |state, cx| {
-                                    state.open(Placing::At(event.position), None, window, cx)
+                                    let placing = opening(
+                                        preview_on,
+                                        Opener::LongPress,
+                                        region.get(),
+                                        event.position,
+                                    );
+                                    state.open(placing, None, window, cx)
                                 })
                             {
                                 window.prevent_default();
@@ -2278,10 +2450,16 @@ impl RenderOnce for ContextMenu {
                 .top_0()
                 .left_0(),
             )
-            .children(self.children)
+            .children(children)
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                 if mouse.update(cx, |state, cx| {
-                    state.open(Placing::At(event.position), None, window, cx)
+                    let placing = opening(
+                        preview_on,
+                        Opener::RightClick,
+                        mouse_region.get(),
+                        event.position,
+                    );
+                    state.open(placing, None, window, cx)
                 }) {
                     cx.stop_propagation();
                 }
@@ -2296,31 +2474,28 @@ impl RenderOnce for ContextMenu {
                     cx.propagate();
                 }
             })
-            .when_some(
-                content.zip(match at {
-                    Placing::At(point) => Some(point),
-                    Placing::Trigger | Placing::Sheet | Placing::SheetClosed | Placing::Native => {
-                        None
-                    }
-                }),
-                |this, (content, point)| {
-                    this.child(
-                        deferred(
-                            Positioner::corner(anchor, point)
-                                .on_position(move |position| {
-                                    anchored.set(Some(Anchored::new(
-                                        position,
-                                        Bounds::new(point, gpui::Size::default()),
-                                    )))
-                                })
-                                .margin(margin)
-                                .occlude()
-                                .child(room_cap(content, window, cx)),
-                        )
-                        .with_priority(POPUP_PRIORITY),
-                    )
-                },
-            )
+            // The layer first: deferred draws of one priority paint in order, so the menu lands above it.
+            .when_some(layer, |this, (layer, ..)| {
+                this.child(deferred(layer).with_priority(POPUP_PRIORITY))
+            })
+            .when_some(menu, |this, menu| {
+                this.child(deferred(menu).with_priority(POPUP_PRIORITY))
+            })
+    }
+}
+
+/// The element a context menu has lifted into its preview, while open or closing.
+fn lifted(stage: &Stage) -> Option<Bounds<Pixels>> {
+    match stage {
+        Stage::Open { placing, .. } | Stage::Closing { placing } => match placing {
+            Placing::Preview(target) => Some(*target),
+            Placing::Trigger
+            | Placing::At(_)
+            | Placing::Sheet
+            | Placing::SheetClosed
+            | Placing::Native => None,
+        },
+        Stage::Closed => None,
     }
 }
 
@@ -2329,3 +2504,7 @@ mod tests;
 
 /// The generic (neutral) version: the owner's overlay motion, every number a derived field.
 pub mod elastic;
+
+/// A context menu's lifted preview: its tokens and layout rules (Flutter's `CupertinoContextMenu`).
+pub mod preview;
+use preview::{MenuPreviewTokens, Opener, PreviewOn, elastic_parts, preview_layer};

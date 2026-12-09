@@ -272,6 +272,7 @@ How the code works:
 | [widgets-a11y-actions.md](widgets-a11y-actions.md) | Screen-reader custom actions (`aria_custom_action`, patch 0120): what each platform's reader gets and how to invoke them |
 | [widgets-tooltip.md](widgets-tooltip.md) | `Tooltip`: hover and keyboard-focus delay, grace switching, long press on touch, Escape, described-by, the window's tooltip layer |
 | [widgets-menu.md](widgets-menu.md) | `DropdownMenu` and `ContextMenu`: items as data (check, radio, separator, label, submenu, shortcut hint), WAI-ARIA menu keys, type-ahead, RTL, screen-reader roles |
+| [widgets-menu-preview.md](widgets-menu-preview.md) | `ContextMenu`'s lifted preview on a long press (iOS Haptic Touch): `PreviewOn`, `.preview`, `MenuPreviewTokens`, blur and dim, menu placement (Flutter's `CupertinoContextMenu`) |
 | [widgets-dialog.md](widgets-dialog.md) | `Modals`, `Dialog`: modal and alert dialogs and sheets, focus in/trapped/returned, close reasons, platform back, the scrolling body, sizes, safe area and keyboard, parts and motion |
 | [widgets-dialog-parity.md](widgets-dialog-parity.md) | How `Dialog` compares with gpui-kit, Flutter, Radix / React Aria and React Native's sheets; what is deferred |
 | [widgets-sheet.md](widgets-sheet.md) | Bottom sheets: detents (fraction, height, fit content), Flutter's drag, snap and scroll hand-off, undimmed detents, keyboard modes, the adjustable grabber, parity with UIKit and gorhom |

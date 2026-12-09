@@ -92,7 +92,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 
 - [x] **SizeClass** (moved up from #5, owner decision 2026-12-08): Compact, Medium, Expanded from the available width,
       one table (Flutter `flutter_adaptive_scaffold`: 600 / 840). #10, #4 and #5 read it.
-- [ ] **Context menu preview.** A long press lifts the element, blurs what is behind it and shows a preview with the
+- [x] **Context menu preview.** A long press lifts the element, blurs what is behind it and shows a preview with the
       menu under it (iOS Haptic Touch), drawn by GPUI in the generic `ContextMenu` on every target (owner decision,
       2026-12-08).
 - [ ] **Tap the status bar to scroll to the top (iOS).** The nearest scroll view scrolls to its start. Port Flutter's

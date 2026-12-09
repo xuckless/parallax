@@ -184,6 +184,7 @@ pub use list::{
 };
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
+    preview::{MenuPreviewTokens, PreviewOn},
 };
 pub use navigation_drawer::{NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart};
 pub use part_tokens::{
