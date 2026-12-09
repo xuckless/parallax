@@ -61,12 +61,12 @@ constructor and every configuration change; the window's appearance changes only
   `increase_contrast`.
 - Windows: `scripts/system-colors-windows-check.sh` (CI `essentials windows`) changes the accent live (the Explorer\Accent
   registry values, then `WM_SETTINGCHANGE` "ImmersiveColorSet") under the running widgets demo and checks its snapshot
-  log and its Accent chip pixels.
+  log and its Accent chip pixels (the old accent may not fill a 20 px row or column: ClearType text fringes match it).
 - Android: the contrast level is no configuration change; `SystemColors.watchContrast` (`UiModeManager`'s contrast
   listener, API 34) tells the window's appearance observers. Robolectric: `SystemColorsTest.watchContrast_rows`.
 
 Ledgers: [third_party/react-native/PORTED.md](../third_party/react-native/PORTED.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

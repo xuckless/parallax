@@ -40,17 +40,22 @@ expect_snapshot() {
   sleep 0.5 # the frame after the snapshot
   inject screenshot "$(cygpath -w "$out/$2")"
 }
-# The accent chip's colour on screen: present (200 px or more) or absent.
+# The accent chip's colour on screen: present (200 px or more) or absent (no row or column of 20 px: ClearType
+# fringes dark text with blue pixels close to Windows' default accent, about 240 on this page, so a plain count
+# sees the old accent where nothing draws it).
 has_colour() {
-  local count
+  local count box
   count=$(python3 -I "$repo/scripts/pixels.py" "$out/$1" count "$2")
-  echo "  $1: $count px of #$2"
-  (($3 ? count >= 200 : count < 200)) || { echo "FAIL: $1 #$2 expected $3" >&2; exit 1; }
+  box=$(python3 -I "$repo/scripts/pixels.py" "$out/$1" bbox "$2" 2>/dev/null) || box=
+  echo "  $1: $count px of #$2${box:+, a surface at $box}"
+  (($3 ? count >= 200 : ${#box} == 0)) || { echo "FAIL: $1 #$2 expected $3" >&2; exit 1; }
 }
 accent_in_log() { grep 'widgets: system colours' "$out/widgets.log" | tail -1 | sed -n 's/.*Accent #\([0-9A-Fa-f]\{6\}\).*/\1/p'; }
 
 expect_snapshot 1 before.raw
 before=$(accent_in_log)
+# The demo logs more than one snapshot at startup: wait for one past those, not for the second overall.
+snapshots=$(grep -c 'widgets: system colours' "$out/widgets.log")
 echo "accent before: #$before"
 # Dark red (#c42b1c), unless that is what it already is: the palette's eight entries (R, G, B, 255 each; UISettings
 # reads Accent from the fourth) and AccentColorMenu (ABGR).
@@ -71,7 +76,7 @@ $r = [IntPtr]::Zero
 PS1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$out/broadcast.ps1")"
 
-expect_snapshot 2 accent.raw
+expect_snapshot $((snapshots + 1)) accent.raw
 now=$(accent_in_log)
 echo "accent after: #$now"
 [[ ${now,,} == "$new" ]] || { echo "FAIL: the snapshot carries #$now, not #$new" >&2; exit 1; }
