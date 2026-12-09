@@ -93,11 +93,16 @@ trait Controlled: EventEmitter<Self::Event> + Sized + 'static {
 }
 
 /// A builder's memory between frames, kept by `window.use_keyed_state`: the elastic state, the value the app passed
-/// last and its handler (both replaced each render, so the handler always sees the app's latest closure).
+/// last and its handler (both replaced each render, so the handler always sees the app's latest closure), and the
+/// last sync with the app.
 struct Binding<S: Controlled> {
     state: Entity<S>,
     passed: S::Value,
     on_change: Option<OnChange<S::Value>>,
+    /// (the app's value, what the widget showed for it) at the last frame no pointer held it. A model may show a value
+    /// other than the app's (a slider off its step grid, a tab past the count): while neither side moves from this
+    /// pair, there is nothing to show, so such a value is not shown again on every frame.
+    synced: (S::Value, S::Value),
     _changes: Subscription,
 }
 
@@ -125,23 +130,35 @@ fn bind<S: Controlled>(
                 on_change(&value, window, cx);
             }
         });
+        let shown = state.read(cx).shown();
         Binding {
             state,
-            passed: first,
+            passed: first.clone(),
             on_change: None,
+            synced: (first, shown),
             _changes: changes,
         }
     });
-    let state = binding.update(cx, |b, _| {
+    let (state, synced) = binding.update(cx, |b, _| {
         b.passed = value.clone();
         b.on_change = on_change;
-        b.state.clone()
+        (b.state.clone(), b.synced.clone())
     });
-    state.update(cx, |s, cx| {
-        if !s.held() && s.shown() != value {
-            s.show(value, window, cx);
+    // Show the app's value when it changed, or when the widget moved off what it showed for it (the user's change
+    // the app ignored springs back); never while a pointer holds it.
+    let shown = state.update(cx, |s, cx| {
+        if s.held() {
+            return None;
         }
+        let (app, showed) = &synced;
+        if s.shown() != value && (*app != value || s.shown() != *showed) {
+            s.show(value.clone(), window, cx);
+        }
+        Some(s.shown())
     });
+    if let Some(shown) = shown {
+        binding.update(cx, |b, _| b.synced = (value, shown));
+    }
     state
 }
 
@@ -215,10 +232,17 @@ impl Controlled for ElasticSliderState {
         matches!(self.model.hold, Hold::Held { .. })
     }
     fn show(&mut self, value: f32, _: &mut Window, cx: &mut Context<Self>) {
-        // Through the input path, so the slider's last-emitted value moves too; its change event is the app's own
-        // value and `report` drops it.
+        // Beside the input path, as the choice widgets' `show_choice`: the app's value is not the user's, so no
+        // start, release or change event leaves and the journal stays the user's. The last-emitted value moves
+        // with it, so the next user change is measured from the app's value.
         let fraction = (value - self.min) / (self.max - self.min);
-        self.input(Input::Jump(fraction.clamp(0., 1.)), cx);
+        let t = self.clock.now();
+        self.model.apply(Timed {
+            t,
+            input: Input::Jump(fraction.clamp(0., 1.)),
+        });
+        self.last = self.value();
+        cx.notify();
     }
 }
 
@@ -1472,7 +1496,8 @@ impl Controlled for OverlayState {
         self.model.chosen()
     }
     fn held(&self) -> bool {
-        self.held()
+        // An open menu is the person choosing: a pick from the app now would close it under them.
+        self.held() || self.model.open()
     }
     fn show(&mut self, chosen: usize, _: &mut Window, cx: &mut Context<Self>) {
         let t = self.clock.now();

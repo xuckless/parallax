@@ -17,7 +17,7 @@ reaches; add a class with its starting width.
   measured each frame with [measure.rs](../crates/widgets/src/measure.rs) and kept under `id`; a change redraws the
   next frame, so a new layout's first frame uses the window's width. Its child must not set the box's width.
 
-Form (#4), AutoGrid and NavigationShell (#5) read it.
+[Form](widgets-form.md) (#4), AutoGrid and NavigationShell (#5) read it.
 
 ## Adaptive overlays
 
@@ -44,6 +44,8 @@ desktop window keeps its popover. The device is `Window::pointer_source` inside 
   label, `NativeOverlayRow`s) and calls `answer` once with the chosen row's path, or `None`. `parallax_native_ui::init`
   installs one (its `popup_menu` under the trigger) where the popup-menu route is `Native` (macOS, Windows, iOS,
   Android); elsewhere, or without the plugin, `Native` is a sheet. A combobox and the date picker have no native form.
+  The hook is app-wide, kept in a GPUI global as the theme is (the dependency direction, not the OS, forces it); the
+  last presenter installed wins.
 - The date picker's `PickerPresentation::Auto` reads the same table (its native row is its sheet).
 
 **The generic widgets.** `ElasticSelect`, `ElasticCombobox` and the elastic menu (`ElasticOverlay` of the menu kind)

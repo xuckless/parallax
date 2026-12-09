@@ -143,7 +143,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       and muted text resolve against the surface they sit on. The tier is passed down as a value, no patch and no state
       on `Window` (owner decision, 2026-12-08). Sources: Material 3 surface-container tones
       (material-color-utilities, Apache-2.0), Apple's base versus elevated colours.
-- [ ] **4. Form and FormRow.** `FormRow::new("Email", TextField::…)` with help and error slots. Wide: labels in a
+- [x] **4. Form and FormRow.** `FormRow::new("Email", TextField::…)` with help and error slots. Wide: labels in a
       shared left column. Compact: labels above controls, with no width branches in app code. On the widgets' invalid
       and required states and patches 0108 / 0109. Sources: gpui-component Form / Field, React Aria Form, SwiftUI
       `LabeledContent`.

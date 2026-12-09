@@ -1182,7 +1182,9 @@ pub struct ElasticSliderState {
     /// Every input since recording began, when recording.
     pub journal: Option<Vec<Timed>>,
     focus: FocusHandle,
-    last: f32,
+    /// The value last emitted as a change: the controlled builder (`generic::Slider`) moves it with the app's value,
+    /// so the app's own value is never reported back.
+    pub(crate) last: f32,
     /// A finger's drag on the track, which the model takes as a press, moves and a release.
     touch: TouchHold,
 }

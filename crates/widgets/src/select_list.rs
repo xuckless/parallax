@@ -553,6 +553,11 @@ impl ListSurface {
         self.popup.is_open() && self.shown == ListShown::Popover
     }
 
+    /// Whether the (opening) list shows in the native presenter's menu, which holds no focus of the list's.
+    pub(crate) fn shows_native(&self) -> bool {
+        self.shown == ListShown::Native
+    }
+
     /// A generic widget's frame: where its list shows, and what a sheet holds.
     pub(crate) fn set_generic(&mut self, presentation: OverlayPresentation, look: SheetLook) {
         self.presentation = presentation;
