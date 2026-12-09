@@ -212,7 +212,7 @@ How the code works:
 | [android-fonts.md](android-fonts.md) | Android system fonts: fonts.xml parser, fallback table, runtime locale changes, the FontSystem from patch 0002 |
 | [ios-text-selection.md](ios-text-selection.md) | Patch 0038: UIKit's own selection UI on iOS (`UITextInteraction`): what each gesture does, how the text input view covers GPUI's view and claims only touches on the text, geometry from the input handler, checks, what is not done |
 | [ios-text-input.md](ios-text-input.md) | Patches 0028–0030, 0036, 0037: Flutter's `FlutterTextInputPluginTest.mm` cases as a table against gpui_ios's `UITextInput` view on the simulator (ios-text-oracle.sh), the failures and Flutter's fixes (edit actions, content type), cases left out, the size limit |
-| [ios-a11y.md](ios-a11y.md) | parallax-ios: AccessKit's iOS adapter ported to objc2 0.6 on the 0.24 line, the 0.25 fixes ported in (#782, #815, #839, #862, #873), its two adapters, running its tests on the simulator |
+| [ios-a11y.md](ios-a11y.md) | parallax-ios: AccessKit's iOS adapter ported to objc2 0.6 (`accesskit_ios` 0.3.0, AccessKit 0.25), fixes from `main` ported in (#782, #815, #839, #862, #873), its two adapters, running its tests on the simulator |
 | [ios-a11y-wiring.md](ios-a11y-wiring.md) | Patch 0082: gpui_ios's accessibility host and GPUI's view's forwards, the facade installing parallax-ios, and what parallax-ios adds (text fields, native views, show on screen) |
 | [ios-a11y-oracle.md](ios-a11y-oracle.md) | Flutter's `SemanticsObjectTest` and `accessibility_bridge_test` as 35 rows on the simulator, the four decided differences, what is not ported |
 | [ios-a11y-checks.md](ios-a11y-checks.md) | hello's VoiceOver elements through idb against expected.json (ios-a11y-checks.sh, CI), Dynamic Type (patch 0083), the owner's VoiceOver check |
@@ -302,5 +302,5 @@ How the code works:
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

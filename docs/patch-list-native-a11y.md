@@ -52,5 +52,5 @@ How to write one: [patches.md](patches.md).
 | [0094](../patches/0094-a11y-activation-whole-tree.patch) | core: on Android, the web and the test platform, accessibility activation answers with the window's whole tree, drawn on the spot on the window's thread (the root alone elsewhere), grafts right after, so one-shot clients such as uiautomator without TalkBack read every node ([a11y-activation.md](a11y-activation.md)) |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

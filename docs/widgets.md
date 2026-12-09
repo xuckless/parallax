@@ -80,5 +80,5 @@ modes, the touch-target minimum and its parts: [widgets-button.md](widgets-butto
    `button::tests::tap`), tree; set up with `test_support::init_with_theme`. Run: `cargo test -p parallax-widgets`.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

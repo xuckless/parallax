@@ -62,5 +62,5 @@ parallax-android predictive_back` (a row per state and step), `scripts/java-test
   of the window, Android's own rule.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

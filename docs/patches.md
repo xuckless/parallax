@@ -49,5 +49,5 @@ One row per patch: [patch-list.md](patch-list.md) (0001–0046), [patch-list-nat
 and [patch-list-motion.md](patch-list-motion.md) (0096 on).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

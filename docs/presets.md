@@ -27,5 +27,5 @@ Licence: Apache-2.0 until a look ports code under another licence
 ([AGENTS.md](../AGENTS.md) porting rules 5 and 11).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

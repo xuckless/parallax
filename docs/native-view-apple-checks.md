@@ -67,5 +67,5 @@ resizing the window) and runs the frame check on it, steps in `/Users/Shared/par
 on pixl-mac.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

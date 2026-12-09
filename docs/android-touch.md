@@ -57,5 +57,5 @@ truth](../AGENTS.md#flutter-is-the-second-source-of-truth); the ledger rows are 
   `scripts/java-test.sh` (Flutter's `AndroidTouchProcessorTest` on Robolectric, [android-tests.md](android-tests.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

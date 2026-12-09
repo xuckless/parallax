@@ -48,5 +48,5 @@ Cost on the owner's session (debug build, 10 s each, window 900×600 with a 640�
 | page at 120 fps | 0 | 8.1 % | 2.5 % |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

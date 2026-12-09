@@ -8,10 +8,10 @@ Flutter's test rows: [ios-a11y-oracle.md](ios-a11y-oracle.md); live checks and D
 
 ## What was ported, and why a port
 
-Upstream GPUI pins AccessKit 0.24 (`accesskit` 0.24.1, `accesskit_consumer` 0.38). The 0.24 line's iOS adapter
-(`accesskit_ios` 0.1.2) uses objc2 0.5; `gpui_ios` uses objc2 0.6, and the newer adapters need AccessKit 0.25. So the
-0.1.2 code is copied into `parallax-ios` and moved to objc2 0.6, and the fixes that only shipped on 0.25 are ported in
-from AccessKit's `main` @ `0977e030`, one commit each:
+Upstream GPUI pins AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39) since gpui-pre 0.3.16. AccessKit's
+iOS adapter uses objc2 0.5; `gpui_ios` uses objc2 0.6. So its code is copied into `parallax-ios` and moved to objc2
+0.6: first `accesskit_ios` 0.1.2 on the 0.24 line, now 0.3.0, with fixes from AccessKit's `main` @ `0977e030` ported
+in, one commit each:
 
 | Fix | What changes for VoiceOver |
 |---|---|
@@ -21,8 +21,9 @@ from AccessKit's `main` @ `0977e030`, one commit each:
 | #862 | Hit testing returns only accessibility elements, never a container or a button's label |
 | #873 | A focusable container (list box) exposes its options instead of hiding them |
 
-Left out: #776's `html_id` (a 0.25-only property). Ledger, with every change per file:
-[third_party/accesskit/PORTED.md](../third_party/accesskit/PORTED.md). Licences: [NOTICE](../NOTICE).
+#776's `html_id` came in at the 0.25 move: it is the `accessibilityIdentifier` before the author id. Ledger, with
+every change per file: [third_party/accesskit/PORTED.md](../third_party/accesskit/PORTED.md). Licences:
+[NOTICE](../NOTICE).
 
 The port keeps AccessKit's files, names and comments so later AccessKit fixes diff in. Parallax changes, each in
 the ledger: panics become [`Error`](../crates/ios/src/lib.rs); the iOS 15/16 `dlsym` lookups go (the minimum is
@@ -76,5 +77,5 @@ cargo clippy -p parallax-ios --target aarch64-apple-ios-sim --all-targets
 owner's check (Gate 6).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -71,5 +71,5 @@ since `simctl` has no input, and the web example was not run. Re-check every row
 - Upstream notes, add: the vendored `gpui-pre-ios` example does not build (uses `gpui_platform`, not a dev-dependency); macOS, Windows and Linux AccessKit adapters exist.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

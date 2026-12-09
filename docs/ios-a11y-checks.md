@@ -49,5 +49,5 @@ the rotor and Braille are the owner's checks on the iPad: `/Users/Shared/paralla
 Mac, built from this branch and signed like Wave 16's device run.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

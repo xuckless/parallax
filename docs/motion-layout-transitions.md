@@ -62,5 +62,5 @@ The hero lane's rect maths: `Lerp for Bounds<Pixels>` ([lerp.rs](../crates/motio
 `Motion<Bounds<Pixels>>`; `LayoutTransition::plan` + `Steps` if a flight wants a Reanimated preset.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

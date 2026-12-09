@@ -23,5 +23,5 @@ Rows that fail every run because of a product bug found by the check, released o
 | Windows (`essentials windows`) | `scripts/system-colors-windows-check.sh`: `FAIL: accent.raw #0067C0 expected 0` | after the accent changes live to #C42B1C, 2447 px show the new accent and 243 px still the old #0067C0 ([system-colors.md](system-colors.md)) | 47272891848 (a8549e33, v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1) | find which part keeps the old accent (a cached colour or a frame not redrawn) |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

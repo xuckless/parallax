@@ -54,5 +54,5 @@ times" is read without moving focus. On macOS also run `scripts/widgets-checks.s
 keyboard and a Sidecar touch. On the iPad: touch, a hardware keyboard and VoiceOver.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

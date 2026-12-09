@@ -64,5 +64,5 @@ right button, `hold` its touch held 1 s (the context menu's long press). A locat
 Owner checks (by hand): the share window by eye with a real target, menus with Narrator, the menu bar's Alt key.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

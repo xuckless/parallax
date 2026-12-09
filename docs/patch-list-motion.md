@@ -56,5 +56,5 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0172](../patches/0172-cosmic-text-variable-weight.patch) | gpui_wgpu's cosmic-text system (Linux, Android, web): a variable font draws, shapes and measures at the requested weight on its `wght` axis, one `FontId` per weight ([upstream-notes-2.md](upstream-notes-2.md)) |
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -20,5 +20,5 @@ Custom actions: the `custom_actions*` rows (macOS only built); the widgets demo'
 ([widgets-checks.md](widgets-checks.md)). Owed by ear: a row's custom actions under VoiceOver, Orca and TalkBack.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

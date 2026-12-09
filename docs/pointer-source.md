@@ -39,5 +39,5 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
   which means ~95 struct literals across every backend. That is why 0003 is a per-dispatch query, not a field.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

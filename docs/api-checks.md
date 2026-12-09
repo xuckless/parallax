@@ -5,7 +5,7 @@ stability policy, `docs/api-stability.md`). Two tools check it, both reading rus
 JSON from one pinned nightly, and CI's `api` job runs them in the essentials tier ([ci-tiers.md](ci-tiers.md)).
 
 The pins and the crate list live in [api/tools.env](../api/tools.env): `API_CRATES` (every Tier A crate the facade
-re-exports: the facade, widgets, motion, platform, ext and android), `API_NIGHTLY`, `CARGO_PUBLIC_API`,
+re-exports: the facade, widgets, icons, motion, platform, ext and android; the native-ui and presets plugins), `API_NIGHTLY`, `CARGO_PUBLIC_API`,
 `CARGO_SEMVER_CHECKS`. Add a crate there to check it; bump the nightly together
 with the tools (cargo-public-api's README lists which nightlies each version reads) and rewrite the snapshots.
 Why a nightly: cargo-public-api asks for one, and a pin keeps the JSON format fixed (stable with `RUSTC_BOOTSTRAP=1`
@@ -63,5 +63,5 @@ crate behind the facade (`--manifest-path` for a plugin outside the workspace: e
 `plugin` row.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

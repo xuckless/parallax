@@ -60,5 +60,5 @@ Add a hackable widget: every number a field of a base, metrics or tuning struct 
 comment; tokens in `theme.parts`; instance setters that win; a harness page ([widget-harness.md](widget-harness.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -1510,6 +1510,12 @@ impl core::convert::From<parallax_motion::LinearTransition> for parallax_motion:
 pub fn parallax_motion::LayoutTransition::from(parallax_motion::LinearTransition) -> Self
 impl core::convert::From<parallax_motion::SequencedTransition> for parallax_motion::LayoutTransition
 pub fn parallax_motion::LayoutTransition::from(parallax_motion::SequencedTransition) -> Self
+impl core::convert::From<parallax_motion::Spring> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Spring) -> Self
+impl core::convert::From<parallax_motion::Timing> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Timing) -> Self
+impl core::convert::From<parallax_motion::Transition> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Transition) -> Self
 impl core::default::Default for parallax_motion::LayoutTransition
 pub fn parallax_motion::LayoutTransition::default() -> Self
 pub enum parallax_motion::implicit::Phase
@@ -1530,6 +1536,21 @@ pub parallax_motion::implicit::Step::Hold(core::time::Duration)
 pub parallax_motion::implicit::Step::To(f32, parallax_motion::Transition)
 impl core::clone::Clone for parallax_motion::implicit::Step
 pub fn parallax_motion::implicit::Step::clone(&self) -> Self
+pub struct parallax_motion::implicit::AnimatedLayout<E>
+impl<E: gpui::element::ParentElement> parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::keyed_child(self, impl core::convert::Into<gpui::window::ElementId>, impl gpui::element::IntoElement) -> Self
+pub fn parallax_motion::AnimatedLayout<E>::keyed_children<K: core::convert::Into<gpui::window::ElementId>, C: gpui::element::IntoElement>(self, impl core::iter::traits::collect::IntoIterator<Item = (K, C)>) -> Self
+pub fn parallax_motion::AnimatedLayout<E>::with_reduce_motion(self, parallax_motion::ReduceMotion) -> Self
+impl<E: gpui::element::IntoElement> gpui::element::IntoElement for parallax_motion::AnimatedLayout<E>
+pub type parallax_motion::AnimatedLayout<E>::Element = <E as gpui::element::IntoElement>::Element
+pub fn parallax_motion::AnimatedLayout<E>::into_element(self) -> Self::Element
+impl<E: gpui::element::ParentElement> gpui::element::ParentElement for parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl<E: gpui::elements::div::InteractiveElement> gpui::elements::div::InteractiveElement for parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl<E: gpui::elements::div::StatefulInteractiveElement> gpui::elements::div::StatefulInteractiveElement for parallax_motion::AnimatedLayout<E>
+impl<E: gpui::styled::Styled> gpui::styled::Styled for parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::style(&mut self) -> &mut gpui::style::StyleRefinement
 pub struct parallax_motion::implicit::AnimatedSize
 impl gpui::element::Element for parallax_motion::implicit::AnimatedSize
 pub type parallax_motion::implicit::AnimatedSize::PrepaintState = ()
@@ -1601,6 +1622,8 @@ pub fn parallax_motion::JumpingTransition::delay(self, core::time::Duration) -> 
 pub fn parallax_motion::JumpingTransition::duration(self, core::time::Duration) -> Self::Output
 pub fn parallax_motion::JumpingTransition::edit_base(self, impl core::ops::function::FnOnce(&mut parallax_motion::chain::Base)) -> parallax_motion::JumpingTransition
 pub struct parallax_motion::implicit::LayoutAnimated
+impl parallax_motion::implicit::LayoutAnimated
+pub fn parallax_motion::implicit::LayoutAnimated::with_reduce_motion(self, parallax_motion::ReduceMotion) -> Self
 impl gpui::element::Element for parallax_motion::implicit::LayoutAnimated
 pub type parallax_motion::implicit::LayoutAnimated::PrepaintState = f32
 pub type parallax_motion::implicit::LayoutAnimated::RequestLayoutState = ()
@@ -1648,6 +1671,10 @@ pub fn parallax_motion::implicit::Steps<T>::new(T, T, alloc::vec::Vec<alloc::vec
 impl<T: parallax_motion::motion::MotionValue> parallax_motion::Driver<T> for parallax_motion::implicit::Steps<T>
 pub fn parallax_motion::implicit::Steps<T>::frame(&mut self, core::time::Duration) -> parallax_motion::motion::Frame<T>
 pub fn parallax_motion::implicit::Steps<T>::reduced(&self, &T) -> T
+pub trait parallax_motion::implicit::AnimatedLayoutExt: gpui::element::ParentElement + core::marker::Sized
+pub fn parallax_motion::implicit::AnimatedLayoutExt::animated_layout(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<parallax_motion::LayoutTransition>) -> parallax_motion::AnimatedLayout<Self>
+impl<E: gpui::element::ParentElement> parallax_motion::AnimatedLayoutExt for E
+pub fn E::animated_layout(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<parallax_motion::LayoutTransition>) -> parallax_motion::AnimatedLayout<Self>
 pub trait parallax_motion::implicit::ImplicitExt
 pub fn parallax_motion::implicit::ImplicitExt::animated<T: parallax_motion::motion::MotionValue>(&mut self, impl core::convert::Into<gpui::window::ElementId>, T, impl core::convert::Into<parallax_motion::Transition>, &mut gpui::app::App) -> T
 impl parallax_motion::implicit::ImplicitExt for gpui::window::Window
@@ -1788,6 +1815,8 @@ impl core::convert::From<parallax_motion::Spring> for parallax_motion::Transitio
 pub fn parallax_motion::Transition::from(parallax_motion::Spring) -> Self
 impl core::convert::From<parallax_motion::Timing> for parallax_motion::Transition
 pub fn parallax_motion::Transition::from(parallax_motion::Timing) -> Self
+impl core::convert::From<parallax_motion::Transition> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Transition) -> Self
 pub struct parallax_motion::motion::AnimationController
 pub parallax_motion::motion::AnimationController::duration: core::option::Option<core::time::Duration>
 pub parallax_motion::motion::AnimationController::kind: parallax_motion::MotionKind
@@ -1961,6 +1990,8 @@ impl core::cmp::PartialEq for parallax_motion::Spring
 pub fn parallax_motion::Spring::eq(&self, &Self) -> bool
 impl core::convert::From<gpui::spring::SpringConfig> for parallax_motion::Spring
 pub fn parallax_motion::Spring::from(gpui::spring::SpringConfig) -> Self
+impl core::convert::From<parallax_motion::Spring> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Spring) -> Self
 impl core::convert::From<parallax_motion::Spring> for parallax_motion::Transition
 pub fn parallax_motion::Transition::from(parallax_motion::Spring) -> Self
 impl core::default::Default for parallax_motion::Spring
@@ -1976,6 +2007,8 @@ impl parallax_motion::Timing
 pub fn parallax_motion::Timing::new(core::time::Duration, impl parallax_motion::curves::Curve + 'static) -> Self
 impl core::clone::Clone for parallax_motion::Timing
 pub fn parallax_motion::Timing::clone(&self) -> Self
+impl core::convert::From<parallax_motion::Timing> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Timing) -> Self
 impl core::convert::From<parallax_motion::Timing> for parallax_motion::Transition
 pub fn parallax_motion::Transition::from(parallax_motion::Timing) -> Self
 pub const parallax_motion::motion::MAX_COMPONENTS: usize
@@ -2276,6 +2309,21 @@ pub fn parallax_motion::navigator::may_move_focus(&gpui::window::FocusHandle, &g
 pub type parallax_motion::navigator::PageBuilder = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_motion::navigator::RouteContext, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
 pub type parallax_motion::navigator::PopInvokedCallback = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_motion::navigator::PopInvoked<'_>, &mut gpui::window::Window, &mut gpui::app::App)>
 pub type parallax_motion::navigator::TransitionBuilder = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_motion::navigator::RouteContext, gpui::element::AnyElement, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
+pub mod parallax_motion::touch_physics
+pub struct parallax_motion::touch_physics::SpringState
+pub parallax_motion::touch_physics::SpringState::v: f32
+pub parallax_motion::touch_physics::SpringState::x: f32
+impl core::clone::Clone for parallax_motion::touch_physics::SpringState
+pub fn parallax_motion::touch_physics::SpringState::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::touch_physics::SpringState
+pub fn parallax_motion::touch_physics::SpringState::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_motion::touch_physics::SpringState
+pub fn parallax_motion::touch_physics::SpringState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::touch_physics::SpringState
+impl core::marker::StructuralPartialEq for parallax_motion::touch_physics::SpringState
+pub fn parallax_motion::touch_physics::band(f32, f32) -> f32
+pub fn parallax_motion::touch_physics::band_clamp(f32, f32, f32, f32) -> f32
+pub fn parallax_motion::touch_physics::spring_step(&mut parallax_motion::touch_physics::SpringState, f32, f32, f32, f32) -> bool
 pub mod parallax_motion::transitions
 pub enum parallax_motion::transitions::PageTransition
 pub parallax_motion::transitions::PageTransition::Cupertino
@@ -2456,6 +2504,12 @@ impl core::convert::From<parallax_motion::LinearTransition> for parallax_motion:
 pub fn parallax_motion::LayoutTransition::from(parallax_motion::LinearTransition) -> Self
 impl core::convert::From<parallax_motion::SequencedTransition> for parallax_motion::LayoutTransition
 pub fn parallax_motion::LayoutTransition::from(parallax_motion::SequencedTransition) -> Self
+impl core::convert::From<parallax_motion::Spring> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Spring) -> Self
+impl core::convert::From<parallax_motion::Timing> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Timing) -> Self
+impl core::convert::From<parallax_motion::Transition> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Transition) -> Self
 impl core::default::Default for parallax_motion::LayoutTransition
 pub fn parallax_motion::LayoutTransition::default() -> Self
 #[non_exhaustive] pub enum parallax_motion::MotionKind
@@ -2611,6 +2665,8 @@ impl core::convert::From<parallax_motion::Spring> for parallax_motion::Transitio
 pub fn parallax_motion::Transition::from(parallax_motion::Spring) -> Self
 impl core::convert::From<parallax_motion::Timing> for parallax_motion::Transition
 pub fn parallax_motion::Transition::from(parallax_motion::Timing) -> Self
+impl core::convert::From<parallax_motion::Transition> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Transition) -> Self
 pub struct parallax_motion::Animate<E>
 impl<E: gpui::element::IntoElement + 'static> gpui::element::Element for parallax_motion::Animate<E>
 pub type parallax_motion::Animate<E>::PrepaintState = ()
@@ -2704,6 +2760,21 @@ pub fn parallax_motion::AnimateList::slide_y(self, impl core::convert::Into<core
 pub fn parallax_motion::AnimateList::then(self) -> Self
 pub fn parallax_motion::AnimateList::tint(self, impl core::convert::Into<core::option::Option<gpui::color::Hsla>>, impl core::convert::Into<core::option::Option<f32>>, impl core::convert::Into<core::option::Option<f32>>) -> Self
 pub fn parallax_motion::AnimateList::untint(self, impl core::convert::Into<core::option::Option<gpui::color::Hsla>>, impl core::convert::Into<core::option::Option<f32>>, impl core::convert::Into<core::option::Option<f32>>) -> Self
+pub struct parallax_motion::AnimatedLayout<E>
+impl<E: gpui::element::ParentElement> parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::keyed_child(self, impl core::convert::Into<gpui::window::ElementId>, impl gpui::element::IntoElement) -> Self
+pub fn parallax_motion::AnimatedLayout<E>::keyed_children<K: core::convert::Into<gpui::window::ElementId>, C: gpui::element::IntoElement>(self, impl core::iter::traits::collect::IntoIterator<Item = (K, C)>) -> Self
+pub fn parallax_motion::AnimatedLayout<E>::with_reduce_motion(self, parallax_motion::ReduceMotion) -> Self
+impl<E: gpui::element::IntoElement> gpui::element::IntoElement for parallax_motion::AnimatedLayout<E>
+pub type parallax_motion::AnimatedLayout<E>::Element = <E as gpui::element::IntoElement>::Element
+pub fn parallax_motion::AnimatedLayout<E>::into_element(self) -> Self::Element
+impl<E: gpui::element::ParentElement> gpui::element::ParentElement for parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl<E: gpui::elements::div::InteractiveElement> gpui::elements::div::InteractiveElement for parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl<E: gpui::elements::div::StatefulInteractiveElement> gpui::elements::div::StatefulInteractiveElement for parallax_motion::AnimatedLayout<E>
+impl<E: gpui::styled::Styled> gpui::styled::Styled for parallax_motion::AnimatedLayout<E>
+pub fn parallax_motion::AnimatedLayout<E>::style(&mut self) -> &mut gpui::style::StyleRefinement
 pub struct parallax_motion::AnimationController
 pub parallax_motion::AnimationController::duration: core::option::Option<core::time::Duration>
 pub parallax_motion::AnimationController::kind: parallax_motion::MotionKind
@@ -3098,6 +3169,8 @@ impl core::cmp::PartialEq for parallax_motion::Spring
 pub fn parallax_motion::Spring::eq(&self, &Self) -> bool
 impl core::convert::From<gpui::spring::SpringConfig> for parallax_motion::Spring
 pub fn parallax_motion::Spring::from(gpui::spring::SpringConfig) -> Self
+impl core::convert::From<parallax_motion::Spring> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Spring) -> Self
 impl core::convert::From<parallax_motion::Spring> for parallax_motion::Transition
 pub fn parallax_motion::Transition::from(parallax_motion::Spring) -> Self
 impl core::default::Default for parallax_motion::Spring
@@ -3113,6 +3186,8 @@ impl parallax_motion::Timing
 pub fn parallax_motion::Timing::new(core::time::Duration, impl parallax_motion::curves::Curve + 'static) -> Self
 impl core::clone::Clone for parallax_motion::Timing
 pub fn parallax_motion::Timing::clone(&self) -> Self
+impl core::convert::From<parallax_motion::Timing> for parallax_motion::LayoutTransition
+pub fn parallax_motion::LayoutTransition::from(parallax_motion::Timing) -> Self
 impl core::convert::From<parallax_motion::Timing> for parallax_motion::Transition
 pub fn parallax_motion::Transition::from(parallax_motion::Timing) -> Self
 pub struct parallax_motion::Tween<T>
@@ -3179,6 +3254,10 @@ pub trait parallax_motion::AnimateListExt: core::iter::traits::collect::IntoIter
 pub fn parallax_motion::AnimateListExt::animate_list(self, impl core::convert::Into<gpui::window::ElementId>, core::time::Duration) -> parallax_motion::AnimateList
 impl<I: core::iter::traits::collect::IntoIterator<Itemgpui::element::IntoElement>> parallax_motion::AnimateListExt for I
 pub fn I::animate_list(self, impl core::convert::Into<gpui::window::ElementId>, core::time::Duration) -> parallax_motion::AnimateList
+pub trait parallax_motion::AnimatedLayoutExt: gpui::element::ParentElement + core::marker::Sized
+pub fn parallax_motion::AnimatedLayoutExt::animated_layout(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<parallax_motion::LayoutTransition>) -> parallax_motion::AnimatedLayout<Self>
+impl<E: gpui::element::ParentElement> parallax_motion::AnimatedLayoutExt for E
+pub fn E::animated_layout(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<parallax_motion::LayoutTransition>) -> parallax_motion::AnimatedLayout<Self>
 pub trait parallax_motion::AnimationBuilder: core::convert::Into<parallax_motion::chain::LayoutAnimation>
 pub fn parallax_motion::AnimationBuilder::damping(self, f32) -> parallax_motion::chain::LayoutAnimation
 pub fn parallax_motion::AnimationBuilder::damping_ratio(self, f32) -> parallax_motion::chain::LayoutAnimation

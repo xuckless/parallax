@@ -71,5 +71,5 @@ The extra features fill gaps in the crate's own test build (upstream's tests nee
 simulator, build with `--target aarch64-apple-ios-sim --no-run` and run the binary with `xcrun simctl spawn`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

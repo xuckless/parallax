@@ -1,11 +1,20 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, and from 0.6.1 the plugin `parallax-3d`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, and from 0.7.0 `parallax-icons`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-08
+
+The layout and app-shell line: GPUI synced to gpui-pre 0.3.16 (Zed `344bcda`), AccessKit 0.25, windows opened
+asynchronously, the layout and app-shell buildout in `parallax-widgets` and the facade, and the whole Lucide icon set
+(`parallax-icons`). A breaking line (0.6.3 was prepared but never published: its changes ship here): see
+docs/migrations/0.7.md.
+
+Fork `parallax-gpui*` revision 2 of 0.3.16 (`0.3.16-parallax.2`).
 
 ### Added
 

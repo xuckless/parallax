@@ -6,8 +6,8 @@
 version, a Parallax widget stands in.
 
 ```toml
-parallax = "0.6"
-parallax-native-ui = "0.6"
+parallax = "0.7"
+parallax-native-ui = "0.7"
 ```
 
 ```rust
@@ -46,5 +46,5 @@ Write your own: `cargo parallax new --plugin <name>`.
 Next: [Platforms](platforms.md). Up: [The facade](facade.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

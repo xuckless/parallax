@@ -68,5 +68,5 @@ Android CI (`essentials android`): `sheet/touch/detents: the close button closes
 The Linux fixes and the causes of the failing rows: [widgets-checks-results-causes.md](widgets-checks-results-causes.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -2,6 +2,7 @@ pub mod parallax
 pub use parallax::Error
 pub use parallax::ext
 pub use parallax::gpui
+pub use parallax::icons
 pub use parallax::motion
 pub use parallax::platform
 pub use parallax::widgets
@@ -25,8 +26,10 @@ pub use parallax::prelude::ActiveTheme
 pub use parallax::prelude::Animatable
 pub use parallax::prelude::AnimateExt
 pub use parallax::prelude::AnimateListExt
+pub use parallax::prelude::AnimatedLayoutExt
 pub use parallax::prelude::AnyElement
 pub use parallax::prelude::App
+pub use parallax::prelude::AppBar
 pub use parallax::prelude::Appearance
 pub use parallax::prelude::Button
 pub use parallax::prelude::ButtonVariant
@@ -53,6 +56,7 @@ pub use parallax::prelude::MenuBuilder
 pub use parallax::prelude::MotionExt
 pub use parallax::prelude::Pixels
 pub use parallax::prelude::Root
+pub use parallax::prelude::Scaffold
 pub use parallax::prelude::Selectable
 pub use parallax::prelude::SharedString
 pub use parallax::prelude::Stateful
@@ -71,8 +75,41 @@ pub use parallax::prelude::px
 pub use parallax::prelude::rems
 pub use parallax::prelude::rgb
 pub use parallax::prelude::size
+pub mod parallax::prelude::app
+pub enum parallax::prelude::app::AppBody
+pub parallax::prelude::app::AppBody::Fixed
+pub parallax::prelude::app::AppBody::Scrolls
+impl core::clone::Clone for parallax::AppBody
+pub fn parallax::AppBody::clone(&self) -> Self
+impl core::cmp::Eq for parallax::AppBody
+impl core::cmp::PartialEq for parallax::AppBody
+pub fn parallax::AppBody::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax::AppBody
+pub fn parallax::AppBody::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax::AppBody
+impl core::marker::StructuralPartialEq for parallax::AppBody
+pub fn parallax::prelude::app::app<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub fn parallax::prelude::app::app_fixed<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub fn parallax::prelude::app<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub fn parallax::prelude::app_fixed<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::prelude::run(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub macro parallax::android_app!
+pub macro parallax::android_app_fixed!
 pub macro parallax::android_main!
+pub enum parallax::AppBody
+pub parallax::AppBody::Fixed
+pub parallax::AppBody::Scrolls
+impl core::clone::Clone for parallax::AppBody
+pub fn parallax::AppBody::clone(&self) -> Self
+impl core::cmp::Eq for parallax::AppBody
+impl core::cmp::PartialEq for parallax::AppBody
+pub fn parallax::AppBody::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax::AppBody
+pub fn parallax::AppBody::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax::AppBody
+impl core::marker::StructuralPartialEq for parallax::AppBody
+pub fn parallax::app<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
+pub fn parallax::app_fixed<V: gpui::element::Render>(impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::run(impl core::ops::function::FnOnce(&mut gpui::app::App) + 'static) -> core::result::Result<(), parallax_platform::Error>
 pub fn parallax::set_gesture_tuning(&mut gpui::app::App, gpui::gestures::GestureTuning)
 pub fn parallax::set_platform_gesture_tuning(&mut gpui::app::App) -> core::result::Result<(), parallax_platform::Error>

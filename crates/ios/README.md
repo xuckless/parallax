@@ -2,8 +2,8 @@
 
 VoiceOver for GPUI on iOS, part of [Parallax](https://github.com/xuckless/parallax), built on GPUI
 (`parallax-gpui`: upstream `gpui-pre` plus Parallax patches). It is AccessKit's iOS adapter (`accesskit_ios`) moved
-to objc2 0.6, the objc2 `gpui_ios` uses, on the AccessKit 0.24 line upstream GPUI pins, with the iOS fixes from
-AccessKit's `main` ported in. It turns an AccessKit `TreeUpdate` into UIKit accessibility elements on a `UIView` and
+to objc2 0.6, the objc2 `gpui_ios` uses, on the AccessKit 0.25 line upstream GPUI pins (`accesskit_ios` 0.3.0), with
+the iOS fixes from AccessKit's `main` ported in. It turns an AccessKit `TreeUpdate` into UIKit accessibility elements on a `UIView` and
 VoiceOver's actions back into AccessKit `ActionRequest`s. It is `gpui_ios`'s accessibility host (`host_factory`),
 which `parallax-platform` installs, and adds Flutter's iOS text field semantics, native views at their tree position
 and show-on-screen.

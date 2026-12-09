@@ -72,5 +72,5 @@ rebase the patches, drop any AccessKit itself now has, and update the ledger's t
 gpui-pre 0.3.16 (Zed `344bcda`): the ports of #782 and #788 were dropped, #821 kept as a test.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

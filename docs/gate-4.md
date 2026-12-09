@@ -45,5 +45,5 @@ end. Patch 0036 now sends will before and did after each action; a Parallax orac
 - macOS Japanese IME in hello (candidate window at the caret, commit, focus change).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

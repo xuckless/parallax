@@ -53,10 +53,11 @@ Each wave starts with its parity audit and freezes its scope (wave rules: [AGENT
 
 ### First: touch does nothing on the first tap, and drags don't reach the elastic widgets
 
-Found on the homepage islands on a phone (owner, 2026-12-08). It ships on its own, before the buildout below, as a
-patch release, and covers every affected widget (owner decision, 2026-12-08).
+Found on the homepage islands on a phone (owner, 2026-12-08). It was to ship on its own, before the buildout below, as a
+patch release (0.6.3), and covers every affected widget (owner decision, 2026-12-08). 0.6.3 was never published: it is
+folded into 0.7.0 with the buildout (owner decision, 2026-12-08).
 
-- [ ] **A. A tap needs two touches.** A touch `Tap` sends its synthesized `MouseDownEvent` and `MouseUpEvent` one
+- [x] **A. A tap needs two touches.** A touch `Tap` sends its synthesized `MouseDownEvent` and `MouseUpEvent` one
       after the other against the same rendered frame ([window.rs](build/gpui-patched/gpui-pre/src/window.rs),
       `RecognizedTouchGesture::Tap`). The elastic widgets add their `MouseUpEvent` (and `MouseMoveEvent`) listener only
       on the frame after they become held, so the first tap's up is lost and the widget stays held until a second tap.
@@ -64,13 +65,13 @@ patch release, and covers every affected widget (owner decision, 2026-12-08).
       (`crates/widgets/src/{slider,switch}/elastic.rs`), button, toast, checkbox, radio and segmented
       ([choice_kit.rs](crates/widgets/src/choice_kit.rs)), carousel ([containers/kit.rs](crates/widgets/src/containers/kit.rs)).
       Fix: register the up listener every frame and let the model ignore an up it isn't holding for.
-- [ ] **B. Touch drags never reach the elastic widgets.** On the web, touch pointers become `TouchEvent`s only; past
+- [x] **B. Touch drags never reach the elastic widgets.** On the web, touch pointers become `TouchEvent`s only; past
       touch slop GPUI's recognizer turns them into a `TouchDragEvent` (only for an element that called
       `compete_for_touch_drag`) or a scroll. The old slider used `touch_drag_layer`
       ([slider.rs](crates/widgets/src/slider.rs)); `ElasticSlider`, `ElasticSwitch`, the carousel, the toast and the
       site glass (`guide/demos/src/showcase.rs`) do not, so a finger drag scrolls instead. Fix: every draggable
       elastic part competes for the touch drag, as the old slider did.
-- [ ] **C. Islands on the web.**
+- [x] **C. Islands on the web.**
       - [islands.js](site/docs-gen/assets/islands.js) sets `touch-action: pan-y pinch-zoom` unless the island has
         `touch="demo"`. No homepage island has it, so a slightly diagonal drag (the glass lens needs both axes) is
         taken by the browser for scrolling, and the canvas gets `pointercancel`. Fix: every homepage island gets

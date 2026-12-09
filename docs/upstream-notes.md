@@ -76,5 +76,5 @@ commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Workflow).
 | 2026-12-03 | wgpu 30.0.2 | wgpu's GL backend reports surface usages `RENDER_ATTACHMENT` only (no `COPY_SRC`), so a backdrop on GL and WebGL2 draws its frame off screen and blits it (patch 0151). A headless Android emulator (no display) starts only with `-gpu swangle_indirect` (`-gpu host` needs X11). |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

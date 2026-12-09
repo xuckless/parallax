@@ -5,11 +5,11 @@ description: Build, theme, animate and ship cross-platform GPUI apps with Parall
 
 # Parallax
 
-One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. Guide: https://xuckless.github.io/parallax/docs/README.html
+One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7. Guide: https://xuckless.github.io/parallax/docs/README.html
 
 ## Rules for building an app
 
-1. **Depend on `parallax` only** (`parallax = "0.6"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
+1. **Depend on `parallax` only** (`parallax = "0.7"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
    `parallax-motion` or `parallax-platform`. GPUI is `parallax::gpui`; most daily names are in `parallax::prelude`.
    Plugins (`parallax-native-ui`, `parallax-presets`) are separate dependencies on the same line.
 2. **Use the CLI**: `cargo parallax run [android|ios|web|macos|windows|linux]`, `cargo parallax build <target>`,
@@ -176,5 +176,5 @@ Each guide page that shows a widget has a runnable snippet: a block marked `rust
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

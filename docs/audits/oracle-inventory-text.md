@@ -48,5 +48,5 @@ the 11 trait cases find a gap, not a bug.
 Area total: 11 rows / 16 files, 919 cases; EASY 2, MAPPED 5, HARD 4 (rows); ~208 cases salvageable (54 iOS, 50 web, 103 Android port, 1 iOS keys).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

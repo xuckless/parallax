@@ -56,5 +56,5 @@ To extend it, at a sync that vendors a new `gpui-pre-*` crate: read its `zed-cra
 `untranslatable` table next to it when a sync finds a new packaging-only or gpui-pre-only file.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

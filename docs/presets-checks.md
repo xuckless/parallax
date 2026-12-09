@@ -80,5 +80,5 @@ macOS has no screenshot step yet (`screencapture` needs Screen Recording). iOS, 
 by table rows, not yet by a device run. GTK's and WinUI's reference apps were not built when this was written.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

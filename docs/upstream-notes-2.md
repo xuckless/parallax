@@ -30,5 +30,5 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-08 | patch 0111 | Our reveal write-back in `Div::prepaint` stored the offset read before the children prepainted, undoing a `ScrollHandle::set_offset` a child made meanwhile (upstream has no write-back). 0111 now stores only when no child changed it. |
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

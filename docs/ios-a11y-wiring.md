@@ -47,5 +47,5 @@ and typing reach the same `EntityInputHandler` as the keyboard; `parallax-ext`'s
 role, value and selection.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
