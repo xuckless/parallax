@@ -8,7 +8,7 @@ What: a `DynamicRange::High` window (patch 0160) gets a float swap chain on Dire
   pyramids, custom materials and native-view composition surfaces take the swap chain's format. Headroom: the
   output's `MaxLuminance` over the SDR white level while Windows HDR is on (`IDXGIOutput6::GetDesc1` and the
   DisplayConfig query, ported from wgpu-hal's `auxil/dxgi/hdr.rs` @ 30.0.2), read at creation, on resize and on
-  every `hdr_headroom`. `windows` gains `Win32_Devices_Display`.
+  every `hdr_headroom`. gpui_d3d11's `windows` gains `Win32_Devices_Display`.
 - The renderer lives in gpui_d3d11: `D3D11Session::create_renderer` takes the window's `DynamicRange`, and
   `D3D11Renderer::hdr_headroom` / `refresh_display` are public for gpui_windows (stubbed in its `graphics.rs` for
   builds without d3d11).
@@ -18,6 +18,18 @@ before.
 
 Upstream: not filed (patch rule 14).
 
+diff --git a/gpui-pre-d3d11/Cargo.toml b/gpui-pre-d3d11/Cargo.toml
+index 1fb7207..b068a5a 100644
+--- a/gpui-pre-d3d11/Cargo.toml
++++ b/gpui-pre-d3d11/Cargo.toml
+@@ -93,6 +93,7 @@ version = "0.12.1"
+ [target.'cfg(target_os = "windows")'.dependencies.windows]
+ version = "0.62"
+ features = [
++    "Win32_Devices_Display",
+     "Win32_Foundation",
+     "Win32_Graphics_Gdi",
+     "Win32_Security",
 diff --git a/gpui-pre-d3d11/build.rs b/gpui-pre-d3d11/build.rs
 index 24c1a9f..639039f 100644
 --- a/gpui-pre-d3d11/build.rs
@@ -1257,18 +1269,6 @@ index 679fa3f..cbbd413 100644
 +    float alpha = color.a > 0.0 ? color.a : 1.0;
 +    return float4(extended_srgb_to_linear(straight) * hdr_sdr_white_scale * alpha, color.a);
 +}
-diff --git a/gpui-pre-windows/Cargo.toml b/gpui-pre-windows/Cargo.toml
-index d77815e..779c903 100644
---- a/gpui-pre-windows/Cargo.toml
-+++ b/gpui-pre-windows/Cargo.toml
-@@ -176,6 +176,7 @@ features = [
-     "UI_Notifications",
-     "UI_ViewManagement",
-     "Wdk_System_SystemServices",
-+    "Win32_Devices_Display",
-     "Win32_Graphics_DirectManipulation",
-     "Win32_Graphics_DirectWrite",
-     "Win32_Graphics_Dwm",
 diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
 index 0f6b88f..e2085d6 100644
 --- a/gpui-pre-windows/src/events.rs

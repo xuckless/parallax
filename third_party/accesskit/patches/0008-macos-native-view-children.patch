@@ -65,7 +65,7 @@ index 86b4b00..bd01d63 100644
 +    /// # Safety
 +    ///
 +    /// Every pointer must be a valid, unreleased `NSView`.
-+    pub unsafe fn set_native_views(&mut self, views: &[(LocalNodeId, *mut c_void)]) {
++    pub unsafe fn set_native_views(&mut self, views: &[(NodeId, *mut c_void)]) {
 +        let views = views
 +            .iter()
 +            .filter_map(|&(node_id, view)| {
@@ -246,7 +246,7 @@ index 0000000..3f95084
 +//! accessibility parent), and hit tests and focus on the placeholder go into the view. The view answers for its own
 +//! content.
 +
-+use accesskit::{NodeId as LocalNodeId, TreeId};
++use accesskit::{NodeId, TreeId};
 +use accesskit_consumer::{NodeRef, Tree};
 +use hashbrown::HashMap;
 +use objc2::{msg_send, msg_send_id, rc::Id, runtime::AnyObject};
@@ -256,11 +256,11 @@ index 0000000..3f95084
 +
 +/// Placeholder node in the window's own tree → the view. AppKit asks on the main thread only.
 +#[derive(Debug, Default)]
-+pub(crate) struct NativeViews(RefCell<HashMap<LocalNodeId, Id<NSView>>>);
++pub(crate) struct NativeViews(RefCell<HashMap<NodeId, Id<NSView>>>);
 +
 +impl NativeViews {
 +    /// Replaces the views with `views`: the placeholder's node id and the view.
-+    pub(crate) fn set(&self, views: Vec<(LocalNodeId, Id<NSView>)>) {
++    pub(crate) fn set(&self, views: Vec<(NodeId, Id<NSView>)>) {
 +        *self.0.borrow_mut() = views.into_iter().collect();
 +    }
 +

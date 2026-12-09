@@ -876,6 +876,18 @@ index 0000000..78de5fb
 +        Ok(())
 +    }
 +}
+diff --git a/gpui-pre-d3d11/Cargo.toml b/gpui-pre-d3d11/Cargo.toml
+index 1f347fa..1fb7207 100644
+--- a/gpui-pre-d3d11/Cargo.toml
++++ b/gpui-pre-d3d11/Cargo.toml
+@@ -109,6 +109,7 @@ features = [
+     "Win32_UI_Shell_PropertiesSystem",
+     "Win32_UI_WindowsAndMessaging",
+     "Win32_Graphics_Direct3D",
++    "Win32_Graphics_Direct3D_Fxc",
+     "Win32_Graphics_Direct3D11",
+     "Win32_Graphics_DirectComposition",
+     "Win32_Graphics_Dxgi_Common",
 diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
 index 2811717..335c4bb 100644
 --- a/gpui-pre-d3d11/src/directx_renderer.rs
