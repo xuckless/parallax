@@ -1100,14 +1100,15 @@ impl MenuState {
             tooltips.update(cx, |tooltips, cx| tooltips.dismiss(cx));
         }
         self.reveal.to(1., self.motion.open.clone());
-        // Only a preview lifts; a menu reopened elsewhere (a right click over a lifted one) lets it down.
+        // Only a preview lifts. Only a `Preview` placing draws the lift, so a menu reopened elsewhere (a right click
+        // over a lifted one) drops it at once rather than animating a lift nobody sees.
         match placing {
             Placing::Preview(_) => self.lift.to(1., self.preview.open),
             Placing::Trigger
             | Placing::At(_)
             | Placing::Sheet
             | Placing::SheetClosed
-            | Placing::Native => self.lift.to(0., self.preview.close),
+            | Placing::Native => self.lift.set(0.),
         }
         if !reopened {
             self.announce(true, window, cx);
