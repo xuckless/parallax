@@ -2531,7 +2531,7 @@ index 0000000..eacc870
 +    Ok(())
 +}
 diff --git a/gpui-pre/Cargo.toml b/gpui-pre/Cargo.toml
-index 7b5d32b..96d6cc7 100644
+index 6a26311..0c3cc50 100644
 --- a/gpui-pre/Cargo.toml
 +++ b/gpui-pre/Cargo.toml
 @@ -406,6 +406,10 @@ default-features = false
@@ -2547,7 +2547,7 @@ index 7b5d32b..96d6cc7 100644
  
 @@ -578,6 +582,14 @@ optional = true
  [dev-dependencies.accesskit_consumer]
- version = "0.38"
+ version = "0.39"
  
 +[dev-dependencies.naga]
 +version = "30.0.1"

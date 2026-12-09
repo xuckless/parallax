@@ -562,7 +562,7 @@ index 0000000..2ac8733
 +    }
 +}
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index b4587d8..ff0b88b 100644
+index f68a016..cf598ce 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
 +++ b/gpui-pre-apple/src/metal_renderer.rs
 @@ -9,7 +9,7 @@ use gpui::{
@@ -574,7 +574,7 @@ index b4587d8..ff0b88b 100644
  use objc2_core_video::{
      CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture, CVPixelBufferGetHeight,
      CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth,
-@@ -47,6 +47,8 @@ const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
+@@ -51,6 +51,8 @@ const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
  
  #[path = "metal_backdrop.rs"]
  mod backdrop;
@@ -583,7 +583,7 @@ index b4587d8..ff0b88b 100644
  
  pub type Context = Arc<Mutex<InstanceBufferPool>>;
  pub type Renderer = MetalRenderer;
-@@ -55,8 +57,9 @@ pub fn new_renderer(
+@@ -59,8 +61,9 @@ pub fn new_renderer(
      context: self::Context,
      transparent: bool,
      use_display_p3: bool,
@@ -594,7 +594,7 @@ index b4587d8..ff0b88b 100644
  }
  
  pub struct InstanceBufferPool {
-@@ -158,6 +161,8 @@ pub struct MetalRenderer {
+@@ -162,6 +165,8 @@ pub struct MetalRenderer {
      /// The GPU time of the latest finished frame in nanoseconds, 0 once read: written by each frame's completion
      /// handler, taken by the window's frame-time governor (patch 0156).
      gpu_frame_nanos: Arc<AtomicU64>,
@@ -603,7 +603,7 @@ index b4587d8..ff0b88b 100644
  }
  
  impl MetalRenderer {
-@@ -166,11 +171,19 @@ impl MetalRenderer {
+@@ -170,11 +175,19 @@ impl MetalRenderer {
          instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
          transparent: bool,
          use_display_p3: bool,
@@ -625,7 +625,7 @@ index b4587d8..ff0b88b 100644
      }
  
      /// Creates a renderer for a CAMetalLayer owned by a platform view, such as
-@@ -180,28 +193,35 @@ impl MetalRenderer {
+@@ -184,28 +197,35 @@ impl MetalRenderer {
          instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
          layer: &CAMetalLayer,
          transparent: bool,
@@ -671,7 +671,7 @@ index b4587d8..ff0b88b 100644
              }
          }
          // Support direct-to-display rendering if the window is not transparent
-@@ -229,8 +249,19 @@ impl MetalRenderer {
+@@ -233,8 +253,19 @@ impl MetalRenderer {
      /// window, or AppKit. Use `render_scene_to_image()` to render scenes.
      #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
      pub fn new_headless(instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>) -> Result<Self> {
@@ -692,7 +692,7 @@ index b4587d8..ff0b88b 100644
      }
  
      #[cfg(target_os = "macos")]
-@@ -267,7 +298,9 @@ impl MetalRenderer {
+@@ -271,7 +302,9 @@ impl MetalRenderer {
          layer: Option<Retained<CAMetalLayer>>,
          opaque: bool,
          instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
@@ -702,7 +702,7 @@ index b4587d8..ff0b88b 100644
          #[cfg(feature = "runtime_shaders")]
          let library = device
              .newLibraryWithSource_options_error(
-@@ -297,7 +330,7 @@ impl MetalRenderer {
+@@ -301,7 +334,7 @@ impl MetalRenderer {
              "path_tiles",
              "path_tile_vertex",
              "path_tile_fragment",
@@ -711,7 +711,7 @@ index b4587d8..ff0b88b 100644
              true,
          )?;
          let shadows_pipeline_state = build_pipeline_state(
-@@ -306,7 +339,7 @@ impl MetalRenderer {
+@@ -310,7 +343,7 @@ impl MetalRenderer {
              "shadows",
              "shadow_vertex",
              "shadow_fragment",
@@ -720,7 +720,7 @@ index b4587d8..ff0b88b 100644
              true,
          )?;
          let quads_pipeline_state = build_pipeline_state(
-@@ -315,7 +348,7 @@ impl MetalRenderer {
+@@ -319,7 +352,7 @@ impl MetalRenderer {
              "quads",
              "quad_vertex",
              "quad_fragment",
@@ -729,7 +729,7 @@ index b4587d8..ff0b88b 100644
              true,
          )?;
          let opaque_quads_pipeline_state = build_pipeline_state(
-@@ -324,7 +357,7 @@ impl MetalRenderer {
+@@ -328,7 +361,7 @@ impl MetalRenderer {
              "opaque_quads",
              "opaque_quad_vertex",
              "opaque_quad_fragment",
@@ -738,7 +738,7 @@ index b4587d8..ff0b88b 100644
              false,
          )?;
          let underlines_pipeline_state = build_pipeline_state(
-@@ -333,7 +366,7 @@ impl MetalRenderer {
+@@ -337,7 +370,7 @@ impl MetalRenderer {
              "underlines",
              "underline_vertex",
              "underline_fragment",
@@ -747,7 +747,7 @@ index b4587d8..ff0b88b 100644
              true,
          )?;
          let monochrome_sprites_pipeline_state = build_pipeline_state(
-@@ -342,7 +375,7 @@ impl MetalRenderer {
+@@ -346,7 +379,7 @@ impl MetalRenderer {
              "monochrome_sprites",
              "monochrome_sprite_vertex",
              "monochrome_sprite_fragment",
@@ -756,7 +756,7 @@ index b4587d8..ff0b88b 100644
              true,
          )?;
          let polychrome_sprites_pipeline_state = build_pipeline_state(
-@@ -351,7 +384,7 @@ impl MetalRenderer {
+@@ -355,7 +388,7 @@ impl MetalRenderer {
              "polychrome_sprites",
              "polychrome_sprite_vertex",
              "polychrome_sprite_fragment",
@@ -765,7 +765,7 @@ index b4587d8..ff0b88b 100644
              true,
          )?;
          let surfaces_pipeline_state = build_pipeline_state(
-@@ -360,7 +393,7 @@ impl MetalRenderer {
+@@ -364,7 +397,7 @@ impl MetalRenderer {
              "surfaces",
              "surface_vertex",
              "surface_fragment",
@@ -774,7 +774,7 @@ index b4587d8..ff0b88b 100644
              true,
          )?;
          // Blending is off so that the transparent output replaces what was drawn beneath it.
-@@ -370,11 +403,11 @@ impl MetalRenderer {
+@@ -374,11 +407,11 @@ impl MetalRenderer {
              "native_views",
              "native_view_vertex",
              "native_view_fragment",
@@ -788,7 +788,7 @@ index b4587d8..ff0b88b 100644
          let depth_write_state = build_depth_stencil_state(&device, true)?;
          let depth_test_state = build_depth_stencil_state(&device, false)?;
  
-@@ -428,6 +461,7 @@ impl MetalRenderer {
+@@ -432,6 +465,7 @@ impl MetalRenderer {
              headless_render_target: None,
              custom_materials: Default::default(),
              gpu_frame_nanos: Arc::default(),
@@ -796,7 +796,7 @@ index b4587d8..ff0b88b 100644
          })
      }
  
-@@ -665,6 +699,17 @@ impl MetalRenderer {
+@@ -669,6 +703,17 @@ impl MetalRenderer {
      /// back, without presenting anything.
      #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
      fn render_offscreen(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<RgbaImage> {
@@ -814,7 +814,7 @@ index b4587d8..ff0b88b 100644
          if size.width.0 <= 0 || size.height.0 <= 0 {
              anyhow::bail!("Invalid size for render_offscreen: {:?}", size);
          }
-@@ -675,7 +720,7 @@ impl MetalRenderer {
+@@ -679,7 +724,7 @@ impl MetalRenderer {
              texture_descriptor.setWidth(size.width.0 as usize);
              texture_descriptor.setHeight(size.height.0 as usize);
          }
@@ -823,7 +823,7 @@ index b4587d8..ff0b88b 100644
          texture_descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
          // Like the atlas, only Apple GPUs can create shared textures on macOS;
          // Intel Macs cannot, even with unified memory. iOS has no managed storage.
-@@ -706,7 +751,7 @@ impl MetalRenderer {
+@@ -710,7 +755,7 @@ impl MetalRenderer {
          command_buffer.commit();
          command_buffer.waitUntilCompleted();
  
@@ -832,7 +832,7 @@ index b4587d8..ff0b88b 100644
      }
  
      /// Renders a scene to a reused offscreen texture without reading pixels
-@@ -733,7 +778,7 @@ impl MetalRenderer {
+@@ -741,7 +786,7 @@ impl MetalRenderer {
                      texture_descriptor.setWidth(size.width.0 as usize);
                      texture_descriptor.setHeight(size.height.0 as usize);
                  }
@@ -841,7 +841,7 @@ index b4587d8..ff0b88b 100644
                  texture_descriptor
                      .setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
                  texture_descriptor.setStorageMode(MTLStorageMode::Private);
-@@ -772,7 +817,7 @@ impl MetalRenderer {
+@@ -780,7 +825,7 @@ impl MetalRenderer {
          let alpha = if self.opaque { 1. } else { 0. };
          let depth_texture = self.depth_texture_matching(texture)?;
          self.custom_materials
@@ -850,7 +850,7 @@ index b4587d8..ff0b88b 100644
  
          let mut command_encoder = new_command_encoder_for_texture(
              &command_buffer,
-@@ -899,7 +944,7 @@ impl MetalRenderer {
+@@ -907,7 +952,7 @@ impl MetalRenderer {
                          scene,
                          shader,
                          range,
@@ -859,7 +859,7 @@ index b4587d8..ff0b88b 100644
                          [
                              i32::from(viewport_size.width) as f32,
                              i32::from(viewport_size.height) as f32,
-@@ -1442,6 +1487,15 @@ fn bind_globals(
+@@ -1450,6 +1495,15 @@ fn bind_globals(
  fn read_texture_to_image(texture: &ProtocolObject<dyn MTLTexture>) -> Result<RgbaImage> {
      let width = texture.width() as u32;
      let height = texture.height() as u32;
@@ -875,7 +875,7 @@ index b4587d8..ff0b88b 100644
      let bytes_per_row = width as usize * 4;
      let mut pixels = vec![0u8; height as usize * bytes_per_row];
  
-@@ -1817,7 +1871,12 @@ mod tests {
+@@ -1917,7 +1971,12 @@ mod tests {
  
      #[test]
      fn render_to_image_rejects_zero_sized_layer() -> Result<()> {
@@ -1054,6 +1054,82 @@ index 3bd893f..af080b8 100644
          }
      }
  }
+diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
+index 815bb64..6b278f5 100644
+--- a/gpui-pre-d3d11/src/material.hlsl
++++ b/gpui-pre-d3d11/src/material.hlsl
+@@ -375,5 +375,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+     c = lerp(c, tint, m.show.x) * (1.0 - dim);
+     // Stained glass filters light.
+     c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add + glow;
+-    return float4(c, cov * m.surface.w);
++    // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
++    return float4(saturate(c), cov * m.surface.w);
+ }
+diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
+index e60b41e..679fa3f 100644
+--- a/gpui-pre-d3d11/src/shaders.hlsl
++++ b/gpui-pre-d3d11/src/shaders.hlsl
+@@ -65,7 +65,8 @@ struct Background {
+     Hsla solid;
+     float gradient_angle_or_pattern_height;
+     LinearColorStop colors[2];
+-    uint pad;
++    // How many times SDR white's light (1 = as the colours say).
++    float brightness;
+ };
+ 
+ struct PreparedBackground {
+@@ -347,6 +348,23 @@ float quad_sdf(float2 pt, Bounds bounds, Corners corner_radii, uint corner_shape
+     return corner_sdf(corner_center_to_point, corner_radius, corner_shape);
+ }
+ 
++// The fill's brightness scales linear light exactly: these colours reach the
++// frame encoded, and the scRGB decode pass decodes them with the sRGB curve
++// (mirrored below 0, continued above 1, as extended_srgb_to_linear), so they
++// are decoded with it, scaled and encoded again. Brightness 1 leaves them
++// untouched, so SDR output is bit for bit as before.
++float3 brighten(float3 encoded, float brightness) {
++    if (brightness == 1.0) {
++        return encoded;
++    }
++    float3 magnitude = abs(encoded);
++    float3 light = sign(encoded) * brightness *
++        (magnitude < 0.04045 ? magnitude / 12.92 : pow((magnitude + 0.055) / 1.055, 2.4));
++    magnitude = abs(light);
++    return sign(light) *
++        (magnitude < 0.0031308 ? magnitude * 12.92 : 1.055 * pow(magnitude, 1.0 / 2.4) - 0.055);
++}
++
+ PreparedBackground prepare_background(Background background) {
+     PreparedBackground output;
+     output.tag = background.tag;
+@@ -355,6 +373,8 @@ PreparedBackground prepare_background(Background background) {
+     if (background.tag == 1) {
+         output.color0 = hsla_to_rgba(background.colors[0].color);
+         output.color1 = hsla_to_rgba(background.colors[1].color);
++        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
++        output.color1.rgb = brighten(output.color1.rgb, background.brightness);
+         // Interpolating in Oklab means converting the endpoints once rather
+         // than at every stop evaluation.
+         if (background.color_space == 1) {
+@@ -363,6 +383,7 @@ PreparedBackground prepare_background(Background background) {
+         }
+     } else {
+         output.color0 = hsla_to_rgba(background.solid);
++        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
+     }
+ 
+     return output;
+@@ -905,7 +926,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
+ 
+     output.position = to_device_position_impl(vertex.position);
+     output.position.z = quad_depth(quad_id);
+-    output.color = hsla_to_rgba(quad.background.solid);
++    output.color = prepare_background(quad.background).color0;
+     return output;
+ }
+ 
 diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
 index 61cd470..1e3eb36 100644
 --- a/gpui-pre-ios/src/ios/window.rs
@@ -1089,7 +1165,7 @@ index 61cd470..1e3eb36 100644
          // iOS handles IME positioning automatically
      }
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index 8ccd71c..145e36c 100644
+index ae52c0c..3bf3d46 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
 @@ -1046,6 +1046,7 @@ impl MacWindow {
@@ -1211,82 +1287,6 @@ index 66f9595..ba940d4 100644
          ),
          Hsla(values7.x, values7.y, values7.z, values7.w),
          Corners(values8.x, values8.y, values8.z, values8.w),
-diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
-index 815bb64..6b278f5 100644
---- a/gpui-pre-d3d11/src/material.hlsl
-+++ b/gpui-pre-d3d11/src/material.hlsl
-@@ -375,5 +375,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
-     c = lerp(c, tint, m.show.x) * (1.0 - dim);
-     // Stained glass filters light.
-     c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add + glow;
--    return float4(c, cov * m.surface.w);
-+    // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
-+    return float4(saturate(c), cov * m.surface.w);
- }
-diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
-index dde7e83..be0698a 100644
---- a/gpui-pre-d3d11/src/shaders.hlsl
-+++ b/gpui-pre-d3d11/src/shaders.hlsl
-@@ -67,7 +67,8 @@ struct Background {
-     Hsla solid;
-     float gradient_angle_or_pattern_height;
-     LinearColorStop colors[2];
--    uint pad;
-+    // How many times SDR white's light (1 = as the colours say).
-+    float brightness;
- };
- 
- struct PreparedBackground {
-@@ -349,6 +350,23 @@ float quad_sdf(float2 pt, Bounds bounds, Corners corner_radii, uint corner_shape
-     return corner_sdf(corner_center_to_point, corner_radius, corner_shape);
- }
- 
-+// The fill's brightness scales linear light exactly: these colours reach the
-+// frame encoded, and the scRGB decode pass decodes them with the sRGB curve
-+// (mirrored below 0, continued above 1, as extended_srgb_to_linear), so they
-+// are decoded with it, scaled and encoded again. Brightness 1 leaves them
-+// untouched, so SDR output is bit for bit as before.
-+float3 brighten(float3 encoded, float brightness) {
-+    if (brightness == 1.0) {
-+        return encoded;
-+    }
-+    float3 magnitude = abs(encoded);
-+    float3 light = sign(encoded) * brightness *
-+        (magnitude < 0.04045 ? magnitude / 12.92 : pow((magnitude + 0.055) / 1.055, 2.4));
-+    magnitude = abs(light);
-+    return sign(light) *
-+        (magnitude < 0.0031308 ? magnitude * 12.92 : 1.055 * pow(magnitude, 1.0 / 2.4) - 0.055);
-+}
-+
- PreparedBackground prepare_background(Background background) {
-     PreparedBackground output;
-     output.tag = background.tag;
-@@ -357,6 +375,8 @@ PreparedBackground prepare_background(Background background) {
-     if (background.tag == 1) {
-         output.color0 = hsla_to_rgba(background.colors[0].color);
-         output.color1 = hsla_to_rgba(background.colors[1].color);
-+        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
-+        output.color1.rgb = brighten(output.color1.rgb, background.brightness);
-         // Interpolating in Oklab means converting the endpoints once rather
-         // than at every stop evaluation.
-         if (background.color_space == 1) {
-@@ -365,6 +385,7 @@ PreparedBackground prepare_background(Background background) {
-         }
-     } else {
-         output.color0 = hsla_to_rgba(background.solid);
-+        output.color0.rgb = brighten(output.color0.rgb, background.brightness);
-     }
- 
-     return output;
-@@ -907,7 +928,7 @@ OpaqueQuadFragmentInput opaque_quad_vertex(uint vertex_id: SV_VertexID, uint ins
- 
-     output.position = to_device_position_impl(vertex.position);
-     output.position.z = quad_depth(quad_id);
--    output.color = hsla_to_rgba(quad.background.solid);
-+    output.color = prepare_background(quad.background).color0;
-     return output;
- }
- 
 diff --git a/gpui-pre/src/color.rs b/gpui-pre/src/color.rs
 index 3bd893f..535f274 100644
 --- a/gpui-pre/src/color.rs
@@ -1355,7 +1355,7 @@ index a42ce4f..b434974 100644
  pub use gpui_macros::{
 diff --git a/gpui-pre/src/hdr.rs b/gpui-pre/src/hdr.rs
 new file mode 100644
-index 0000000..90cf864
+index 0000000..e1136e7
 --- /dev/null
 +++ b/gpui-pre/src/hdr.rs
 @@ -0,0 +1,146 @@
@@ -1432,7 +1432,7 @@ index 0000000..90cf864
 +                ..Default::default()
 +            };
 +            let window = cx
-+                .update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Empty)))
++                .update(|cx| cx.open_window_sync(options, |_, cx| cx.new(|_| Empty)))
 +                .unwrap();
 +            cx.test_window(window.into()).set_display_headroom(display);
 +            let headroom = window
@@ -1506,7 +1506,7 @@ index 0000000..90cf864
 +    }
 +}
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 96c4663..1e9a775 100644
+index 1992eb8..1d02f37 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
 @@ -1584,6 +1584,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
@@ -1522,7 +1522,7 @@ index 96c4663..1e9a775 100644
      fn update_ime_position(&self, _bounds: Bounds<Pixels>);
  
      // Mobile platform methods.
-@@ -3037,6 +3043,9 @@ pub struct WindowOptions {
+@@ -3066,6 +3072,9 @@ pub struct WindowOptions {
  
      /// Whether to render the window using the Display P3 color space on macOS.
      pub use_display_p3: bool,
@@ -1532,7 +1532,7 @@ index 96c4663..1e9a775 100644
  }
  
  /// The variables that can be configured when creating a new window
-@@ -3106,6 +3115,9 @@ pub struct WindowParams {
+@@ -3135,6 +3144,9 @@ pub struct WindowParams {
      #[cfg(target_os = "macos")]
      pub use_display_p3: bool,
  
@@ -1542,7 +1542,7 @@ index 96c4663..1e9a775 100644
      /// The tuning the window's gesture recognizer runs with ([`crate::App::gesture_tuning`]).
      /// A backend that mirrors a recognizer rule, such as the web's tap slop, reads it here.
      pub gesture_tuning: GestureTuning,
-@@ -3174,6 +3186,7 @@ impl Default for WindowOptions {
+@@ -3203,6 +3215,7 @@ impl Default for WindowOptions {
              window_decorations: None,
              tabbing_identifier: None,
              use_display_p3: false,
@@ -1551,7 +1551,7 @@ index 96c4663..1e9a775 100644
      }
  }
 diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
-index 7ba10e9..2fb59c2 100644
+index 624fcab..7208e7c 100644
 --- a/gpui-pre/src/platform/test/window.rs
 +++ b/gpui-pre/src/platform/test/window.rs
 @@ -6,7 +6,7 @@ use crate::{
@@ -1572,7 +1572,7 @@ index 7ba10e9..2fb59c2 100644
      backdrops: Vec<PaintBackdrop>,
      custom_materials: Vec<PaintCustomMaterial>,
  }
-@@ -144,6 +146,8 @@ impl TestWindow {
+@@ -152,6 +154,8 @@ impl TestWindow {
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
              gpu_frame_time: None,
@@ -1581,7 +1581,7 @@ index 7ba10e9..2fb59c2 100644
              backdrops: Vec::new(),
              custom_materials: Vec::new(),
              virtual_keyboard_dismissals: 0,
-@@ -267,6 +271,11 @@ impl TestWindow {
+@@ -275,6 +279,11 @@ impl TestWindow {
          self.0.lock().gpu_tier = gpu_tier;
      }
  
@@ -1593,7 +1593,7 @@ index 7ba10e9..2fb59c2 100644
      /// Makes the window report `gpu_frame_time` for every frame from the next draw on, as a renderer timing its
      /// frames would.
      pub fn set_gpu_frame_time(&self, gpu_frame_time: Option<std::time::Duration>) {
-@@ -861,6 +870,11 @@ impl PlatformWindow for TestWindow {
+@@ -869,6 +878,11 @@ impl PlatformWindow for TestWindow {
          self.0.lock().gpu_frame_time
      }
  
@@ -1606,7 +1606,7 @@ index 7ba10e9..2fb59c2 100644
          self.0.lock().decorations
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 8bff0a7..ab878e1 100644
+index 2b09e3f..082f40b 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -2019,6 +2019,7 @@ impl Window {

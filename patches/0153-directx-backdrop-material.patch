@@ -1094,10 +1094,10 @@ index 0000000..4556a89
 +mod tests;
 diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
 new file mode 100644
-index 0000000..c0bf14b
+index 0000000..25ded53
 --- /dev/null
 +++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,405 @@
 +//! Backdrop rows drawn by the real renderer into an offscreen composition swap chain (never presented, no window) on
 +//! the machine's first Direct3D 11 adapter: WARP ("Microsoft Basic Render Driver") on CI's runners. Run with
 +//! `cargo test -p parallax-gpui-d3d11 --features test-support --lib directx_backdrop`, with the repository's
@@ -1112,6 +1112,10 @@ index 0000000..c0bf14b
 +    MaterialTier, Quad, ScaledPixels, hsla, point, size,
 +};
 +use windows::Win32::Foundation::S_OK;
++use windows::Win32::Graphics::Direct3D11::{
++    D3D11_QUERY_DATA_TIMESTAMP_DISJOINT, D3D11_QUERY_DESC, D3D11_QUERY_TIMESTAMP,
++    D3D11_QUERY_TIMESTAMP_DISJOINT, ID3D11Query,
++};
 +
 +const RED: Hsla = hsla(0., 1., 0.5, 1.);
 +const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);

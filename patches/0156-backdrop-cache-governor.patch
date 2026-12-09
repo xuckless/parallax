@@ -2477,7 +2477,7 @@ index add1122..c410870 100644
          Ok(())
      }
 diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
-index 965727c..d8ac7d0 100644
+index 11cd84f..230ffaf 100644
 --- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -11,7 +11,6 @@ use gpui::{
@@ -2485,10 +2485,10 @@ index 965727c..d8ac7d0 100644
      MaterialTier, Quad, ScaledPixels, hsla, point, size,
  };
 -use windows::Win32::Foundation::S_OK;
- 
- const RED: Hsla = hsla(0., 1., 0.5, 1.);
- const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
-@@ -180,29 +179,65 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
+ use windows::Win32::Graphics::Direct3D11::{
+     D3D11_QUERY_DATA_TIMESTAMP_DISJOINT, D3D11_QUERY_DESC, D3D11_QUERY_TIMESTAMP,
+     D3D11_QUERY_TIMESTAMP_DISJOINT, ID3D11Query,
+@@ -184,29 +183,65 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
          scene.finish();
          scene
      };
@@ -2567,7 +2567,7 @@ index 965727c..d8ac7d0 100644
      ];
      for (name, holds) in rows {
          anyhow::ensure!(holds, "{name}");
-@@ -210,8 +245,8 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
+@@ -214,8 +249,8 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
      Ok(())
  }
  
@@ -2578,7 +2578,7 @@ index 965727c..d8ac7d0 100644
  #[test]
  fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
      const SIZE: [u32; 2] = [256, 160];
-@@ -247,8 +282,8 @@ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
+@@ -251,8 +286,8 @@ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
          ("the scene has two backdrop batches", batches == 2),
          ("the frame draws", drawn.is_ok()),
          (
@@ -2589,7 +2589,7 @@ index 965727c..d8ac7d0 100644
          ),
      ];
      for (name, holds) in rows {
-@@ -377,25 +412,12 @@ impl GpuTimer {
+@@ -381,25 +416,12 @@ impl GpuTimer {
      }
  }
  
