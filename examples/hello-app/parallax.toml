@@ -1,0 +1,8 @@
+# cargo parallax reads this on every target (docs/getting-started.md; keys: docs/cli.md).
+[app]
+name = "Hello"
+id = "io.github.xuckless.parallax.helloapp"
+icon = "../../assets/brand/parallax-app-icon.svg"
+
+[web]
+title = "Parallax hello app"

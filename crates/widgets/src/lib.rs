@@ -108,6 +108,7 @@ pub mod floating_toolbar;
 pub mod list;
 pub mod refresh;
 mod reorder;
+pub mod scaffold;
 pub mod scroll_view;
 pub mod scrollbar;
 pub mod swipe;
@@ -205,6 +206,7 @@ pub use radio::{Radio, RadioGroup};
 pub use refresh::RefreshState;
 pub use root::{Root, RootPlugin};
 pub use scroll_link::ScrollBehavior;
+pub use scaffold::{Scaffold, ScaffoldTokens, WindowChrome};
 pub use scroll_view::{
     IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
 };

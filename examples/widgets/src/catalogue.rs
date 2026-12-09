@@ -30,7 +30,7 @@ pub struct Page {
 }
 
 /// The pages, named as the reference app's. To add one: a row.
-pub const PAGES: [Page; 17] = [
+pub const PAGES: [Page; 18] = [
     Page {
         name: "buttons",
         draw: buttons,
@@ -118,6 +118,12 @@ pub const PAGES: [Page; 17] = [
     Page {
         name: "form",
         draw: crate::form::draw,
+        open: None,
+    },
+    // Not a reference app page: the Scaffold, its slots and the drawer's edge swipe (docs/widgets-scaffold.md).
+    Page {
+        name: "scaffold",
+        draw: crate::scaffold::draw,
         open: None,
     },
 ];

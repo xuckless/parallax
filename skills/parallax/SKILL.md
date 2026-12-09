@@ -14,7 +14,14 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    Plugins (`parallax-native-ui`, `parallax-presets`) are separate dependencies on the same line.
 2. **Use the CLI**: `cargo parallax run [android|ios|web|macos|windows|linux]`, `cargo parallax build <target>`,
    `--release`. No target means this machine's desktop. Config is `parallax.toml` next to `Cargo.toml`.
-3. **Start-up, once**: `parallax::widgets::init(cx)`, then set a theme. No theme is chosen for you.
+3. **Start-up, once**: the quickest app is `fn main() -> Result<(), parallax::Error> { parallax::app("Hello",
+   Hello::new) }` (`parallax::android_app!("Hello", Hello::new);` on Android; on the web call it from
+   `#[wasm_bindgen(start)]` after `parallax::platform::web_init()`): it inits widgets, picks the neutral look, loads a
+   web fallback font and shows your view as the scrolling body of a `Scaffold` with an app bar
+   ([facade-app.md](../../docs/facade-app.md)). With `parallax::run` instead: `parallax::widgets::init(cx)`, then set
+   a theme (none is chosen for you), and wrap the screen in `Scaffold::new("home").app_bar(..).bottom_bar(..)
+   .drawer(..).child(..)` for ground, insets, keyboard avoidance and a scrolling body (`.fixed()` for full-height
+   layouts) ([widgets-scaffold.md](../../docs/widgets-scaffold.md)).
 4. **Theme through data**: `Theme::neutral(appearance, &row).set(cx)` or a look,
    `Look::X.theme(appearance, &row).set(cx)`. Never hard-code a colour or size in a widget; change a token, or
    restyle a part with `.part(...)`.
@@ -140,7 +147,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 
 | Crate | Tier | Is |
 |---|---|---|
-| `parallax` | Core | the facade; entry points `run`, `android_main!`; `parallax::{gpui, widgets, motion, platform, ext, prelude}` |
+| `parallax` | Core | the facade; entry points `app`, `android_app!`, `run`, `android_main!`; `parallax::{gpui, widgets, motion, platform, ext, prelude}` |
 | `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext` | Core | the GPUI fork and backends, behind the facade |
 | `cargo-parallax` | Core | the CLI |
 | `parallax-widgets`, `parallax-motion` | Essentials | widgets and theme; motion and navigator (both via the facade) |
