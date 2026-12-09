@@ -63,10 +63,15 @@ Automation's screen coordinates were used as client-area coordinates (fixed in f
 Windows CI: `toast/mouse/click shows it, its close button closes it` clicked the close button at y 1007 (rest: 929).
 Fixed in 0.4.1: the runner reduces motion (animations off), and a toast, placed by last frame's size, asked for no frame after its first; it now asks when its size changes (run 47070877508; `a_toast_asks_for_the_frames_that_place_it`).
 
-Android CI (`essentials android`): `sheet/touch/detents: the close button closes` intermittently finds no node `sheet-details-close` to tap. It failed on a8549e33 (v0.6.0, run 47272891848) and 59c7e5c2 (0.6.1, run 47324167347) and passed on d7b8f26b (run 47298457287); every other row passed. Follow-up: wait for the node, as the other sheet rows do, or find why the sheet's accessibility tree comes late on the emulator.
+Android CI (`essentials android`): `sheet/touch/detents: the close button closes` intermittently finds no node `sheet-details-close` to tap. It failed on a8549e33 (v0.6.0, run 47272891848) and 59c7e5c2 (0.6.1, run 47324167347) and passed on d7b8f26b (run 47298457287); every other row passed. 0.7.0 (099150ae, run 48343002962) adds `combobox/touch/tap the field, type, tap an option`,
+the combobox's sheet with the keyboard up. Cause, from both rows' logcat: once the soft keyboard opens in a sheet,
+the app's main thread answers almost nothing for about 25 s (GPUI logs `Accessibility activated` 6 to 10 s after a
+`uiautomator dump` starts; the app's `IME_INSETS_SHOW_ANIMATION` is force-finished), so most dumps carry no app nodes.
+Not a check-timing problem: both rows pass on a GPU emulator (`-gpu host`) with the node in every dump; CI's runner has no GPU
+(`-gpu auto` falls back to software rendering). Follow-up: why a sheet over the keyboard stalls the main thread on a software GPU.
 
 The Linux fixes and the causes of the failing rows: [widgets-checks-results-causes.md](widgets-checks-results-causes.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
