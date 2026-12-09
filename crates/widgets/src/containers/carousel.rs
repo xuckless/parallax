@@ -371,7 +371,6 @@ impl Motion for CarouselModel {
         }
     }
     fn input(&mut self, input: Act<CarouselIn>) {
-        let tune = self.tuning.axis;
         let here = self
             .axis
             .rest
