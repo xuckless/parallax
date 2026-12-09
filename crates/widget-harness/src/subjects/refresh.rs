@@ -1,9 +1,9 @@
 //! The generic pull-to-refresh on the harness.
 
 use parallax::widgets::containers::refresh::{self as r, ElasticRefresh, RefreshIn, RefreshMetrics, RefreshModel, RefreshTuning};
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Pixels, Point, SharedString, Styled as _, Window, div, px};
+use parallax::gpui::{AnyElement, App, Entity, IntoElement as _, ParentElement as _, Pixels, Point, Styled as _, Window, div, px};
 use parallax::widgets::ActiveTheme as _;
-use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
+use parallax::widgets::containers::kit::{Act, ContainerState, Part, Rule};
 
 use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};

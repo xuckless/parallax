@@ -1,9 +1,9 @@
 //! The generic carousel on the harness.
 
 use parallax::widgets::containers::carousel::{self as c, CarouselIn, CarouselMetrics, CarouselModel, CarouselTuning, ElasticCarousel};
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Pixels, Point, SharedString, Styled as _, Window, div, px};
+use parallax::gpui::{AnyElement, App, Entity, IntoElement as _, ParentElement as _, Pixels, Point, Styled as _, Window, div, px};
 use parallax::widgets::ActiveTheme as _;
-use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
+use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Rule, When};
 
 use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};

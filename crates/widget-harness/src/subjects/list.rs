@@ -1,9 +1,9 @@
 //! The generic list on the harness.
 
 use parallax::widgets::containers::list::{self as l, ElasticList, ListIn, ListMetrics, ListModel, ListTuning};
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Pixels, Point, SharedString, Styled as _, Window, div, px};
+use parallax::gpui::{AnyElement, App, Entity, IntoElement as _, Pixels, Point, SharedString, Window};
 use parallax::widgets::ActiveTheme as _;
-use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Rule, elastic_font};
+use parallax::widgets::containers::kit::{Act, ContainerState, Part, Rule, elastic_font};
 
 use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};

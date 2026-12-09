@@ -1,7 +1,7 @@
 //! The generic scroll view and scrollbar on the harness.
 
 use parallax::widgets::containers::scroll::{self as s, ElasticScroll, ScrollIn, ScrollMetrics, ScrollModel, ScrollTuning};
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Pixels, Point, SharedString, Styled as _, Window, div, px};
+use parallax::gpui::{AnyElement, App, Entity, IntoElement as _, ParentElement as _, Pixels, Point, Styled as _, Window, div, px};
 use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
 

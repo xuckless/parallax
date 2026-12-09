@@ -2,9 +2,9 @@
 
 use parallax::widgets::containers::kit::elastic_font;
 use parallax::widgets::containers::swipe::{self as sw, ElasticSwipe, SwipeIn, SwipeMetrics, SwipeModel, SwipeTuning};
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Pixels, Point, SharedString, Styled as _, Window, div, px};
+use parallax::gpui::{AnyElement, App, Entity, IntoElement as _, Pixels, Point, SharedString, Window};
 use parallax::widgets::ActiveTheme as _;
-use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
+use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Rule, When};
 
 use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};

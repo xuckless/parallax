@@ -3,9 +3,9 @@
 use parallax::widgets::containers::kit::{Base, elastic_font};
 use parallax::widgets::containers::scroll::{ScrollIn, ScrollModel, ScrollTuning};
 use parallax::widgets::containers::virtual_list::{self as v, ElasticVirtualList, VirtualMetrics};
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Pixels, Point, SharedString, Styled as _, Window, div, px};
+use parallax::gpui::{AnyElement, App, Entity, IntoElement as _, ParentElement as _, Pixels, Point, SharedString, Styled as _, Window, div, px};
 use parallax::widgets::ActiveTheme as _;
-use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule, When};
+use parallax::widgets::containers::kit::{Act, ContainerState, Part, Ptr, Rule};
 
 use parallax::widgets::containers::kit::Row;
 use super::container::{self, Spec, path};

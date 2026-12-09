@@ -5,12 +5,12 @@ use std::sync::Arc;
 use parallax::gpui::{ImageSource, RenderImage};
 use parallax::widgets::containers::avatar::{self as a, AvatarMetrics, AvatarModel, AvatarTuning, ElasticAvatar};
 use parallax::widgets::containers::kit::elastic_font;
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Pixels, Point, Styled as _, Window, div, px};
+use parallax::gpui::{AnyElement, App, Entity, IntoElement as _, Pixels, Point, Window};
 use parallax::widgets::ActiveTheme as _;
-use parallax::widgets::containers::kit::{Act, ContainerState, Motion as _, Part, Ptr, Rule};
+use parallax::widgets::containers::kit::{Act, ContainerState, Part, Rule};
 
 use parallax::widgets::containers::kit::Row;
-use super::container::{self, Spec, path};
+use super::container::{self, Spec};
 use crate::subject::{DynSubject, PartsHook, Path};
 
 const NAME: &str = "Ada Lovelace";

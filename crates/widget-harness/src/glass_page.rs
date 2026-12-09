@@ -739,7 +739,10 @@ impl GlassPage {
         lens.bezel = r;
         lens.gap = LENS_DIST * r;
         let clean_m = self.material(Target::Clean);
-        let (cw_, ch_) = (680. / (1.618_034f32 * 1.618_034), 92.);
+        let (cw_, ch_) = (
+            680. / (std::f32::consts::GOLDEN_RATIO * std::f32::consts::GOLDEN_RATIO),
+            92.,
+        );
         div()
             .id("lens-stage")
             .absolute()

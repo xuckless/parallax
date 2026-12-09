@@ -1,4 +1,8 @@
 //! Dev-only widget harness (docs/widget-harness.md): `cargo run -p widget-harness`.
+#![allow(
+    clippy::type_complexity,
+    reason = "the subject tables hold plain fn pointers, spelled out so each row reads alone"
+)]
 
 #[cfg(target_os = "linux")]
 mod choice_subject;
