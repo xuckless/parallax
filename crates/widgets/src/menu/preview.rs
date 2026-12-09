@@ -245,7 +245,10 @@ pub(crate) fn preview_layer(
     let safe_area = inset_bounds(viewport, window_margin(window, px(0.), None));
     let scale = lift_scale(target, safe_area, t);
     let screen = inset_bounds(viewport, window_margin(window, px(t.edge), None));
-    let origin = preview_origin(target, target.size, scale, menu, screen, px(t.gap));
+    let lifted = preview_origin(target, target.size, scale, menu, screen, px(t.gap));
+    // The element travels to its lifted place with the lift, so it neither jumps there on the first frame nor back
+    // when the close ends.
+    let origin = target.origin + (lifted - target.origin) * shown;
     let placed = Bounds::new(origin, target.size);
     let backdrop = BackdropMaterial::frosted(t.blur * shown).fallback(transparent_black());
     let dim = Hsla {
@@ -301,7 +304,7 @@ pub(crate) fn preview_layer(
             .position(point(px(0.), px(0.)))
             .child(layer)
             .into_any_element(),
-        scaled(placed, scale),
+        scaled(Bounds::new(lifted, target.size), scale),
         menu_align(target, viewport.width),
     )
 }
