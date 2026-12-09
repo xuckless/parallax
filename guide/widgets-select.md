@@ -62,11 +62,28 @@ fn demo_menu(window: &mut Window, cx: &mut App) -> impl IntoElement {
 The OS looks keep `Select`, `Combobox`, `DropdownMenu` (shortcut hints, danger rows, submenus) and `ContextMenu`;
 those open in `Root` ([Widgets](widgets.md)).
 
+A long press on a `ContextMenu`'s element lifts it into a preview over a blurred, dimmed window, with the menu
+under it (iOS's Haptic Touch). A right click opens the plain menu at the pointer unless `.preview_on(PreviewOn::
+TouchAndMouse)` says otherwise, as here; `.preview(|window, cx| …)` draws another preview.
+
+```rust demo=context_menu
+fn demo_context_menu(_window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::{ContextMenu, MenuItem, PreviewOn}};
+    let colors = cx.theme().colors;
+    let photo = div().size(px(120.)).rounded(px(12.)).bg(colors.primary).flex().items_center().justify_center()
+        .text_color(colors.primary_foreground).child("Photo");
+    div().size_full().flex().justify_center().pt(px(40.)).child(
+        ContextMenu::new("photo").accessibility_label("Photo").preview_on(PreviewOn::TouchAndMouse).child(photo)
+            .items([MenuItem::new("Copy"), MenuItem::new("Share"), MenuItem::separator(), MenuItem::new("Delete").danger()]),
+    )
+}
+```
+
 Reference: [select](../docs/widgets-select.md), [menu](../docs/widgets-menu.md),
 [elastic overlays](../docs/widgets-elastic-overlays.md).
 
 Next: [Overlays](widgets-overlays.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

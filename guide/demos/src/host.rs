@@ -48,6 +48,9 @@ pub const DEMOS: &[(&str, Demo)] = &[
         crate::demo_combobox(w, cx).into_any_element()
     }),
     ("menu", |w, cx| crate::demo_menu(w, cx).into_any_element()),
+    ("context_menu", |w, cx| {
+        crate::demo_context_menu(w, cx).into_any_element()
+    }),
     ("popover", |w, cx| {
         crate::demo_popover(w, cx).into_any_element()
     }),

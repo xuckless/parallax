@@ -167,6 +167,18 @@ pub fn demo_menu(window: &mut Window, cx: &mut App) -> impl IntoElement {
 }
 
 #[rustfmt::skip]
+pub fn demo_context_menu(_window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::{ContextMenu, MenuItem, PreviewOn}};
+    let colors = cx.theme().colors;
+    let photo = div().size(px(120.)).rounded(px(12.)).bg(colors.primary).flex().items_center().justify_center()
+        .text_color(colors.primary_foreground).child("Photo");
+    div().size_full().flex().justify_center().pt(px(40.)).child(
+        ContextMenu::new("photo").accessibility_label("Photo").preview_on(PreviewOn::TouchAndMouse).child(photo)
+            .items([MenuItem::new("Copy"), MenuItem::new("Share"), MenuItem::separator(), MenuItem::new("Delete").danger()]),
+    )
+}
+
+#[rustfmt::skip]
 pub fn demo_popover(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
     let details = window.use_keyed_state("details", cx, |_, cx| {
