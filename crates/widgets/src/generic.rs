@@ -1096,6 +1096,27 @@ impl TextField {
         self.disabled = disabled;
         self
     }
+
+    /// Invalid with no message of its own: the error look while `true` ([`ElasticField::invalid`]).
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.edits.push(Box::new(move |e| e.invalid(invalid)));
+        self
+    }
+
+    /// Whether the helper row's room is kept while no helper or error shows ([`ElasticField::reserve_helper`]).
+    pub fn reserve_helper(mut self, reserve: bool) -> Self {
+        self.edits
+            .push(Box::new(move |e| e.reserve_helper(reserve)));
+        self
+    }
+}
+
+/// In a form row, as the elastic field ([`FormRow::field`](crate::layout::FormRow::field)).
+impl crate::layout::FormControl for TextField {
+    fn form_link(mut self, link: crate::layout::FormLink) -> Self {
+        self.edits.push(Box::new(move |e| e.form_link(link)));
+        self
+    }
 }
 
 impl RenderOnce for TextField {

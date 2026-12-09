@@ -30,6 +30,7 @@ are GPUI's (`StatefulInteractiveElement`), several added by our fork: [patch 010
 | Menu (fix-menu) | submenu item | `aria_has_popup(Menu)` (web: wins over Flutter's guess from `expanded`) |
 | Dialog, sheets (fix-dialog) | dialog node | `aria_modal(true)` in place of `a11y_synthetic_children(…set_modal())`; 0110 then hides the page under it |
 | DatePicker (fix-dates) | trigger | `aria_has_popup(Dialog)` (APG date picker dialog), `aria_expanded`, `aria_controls(calendar)` |
+| Form, FormRow (form-a11y) | form; label, message; control or its group | `Role::Form`; `Role::Label` + `accessibility_id`; `aria_labelled_by`, `aria_described_by`, `aria_invalid`, `aria_required` ([widgets-form.md](widgets-form.md)) |
 | TextField (fix-text) | field | `aria_required`, `aria_invalid` with the message as `aria_description` |
 | ScrollView, VirtualList (lists) | Refresh button | `aria_busy` while refreshing |
 | VirtualList (lists) | highlighted row | `aria_active_descendant_for(&list_focus)`; the sticky header copy `aria_hidden(true)` |

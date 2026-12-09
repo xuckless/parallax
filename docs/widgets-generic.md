@@ -24,7 +24,7 @@ Switch::new("big", self.big).label("Big").on_change(cx.listener(|this, on: &bool
 | `Segmented::new(id, chosen, labels)` | `usize` | `&usize` | `ElasticSegmented` |
 | `SpinButton::new(id, value, label)`, `.range(min, max, step)` | `i32` | `&i32` | `ElasticSpinButton` |
 | `Button::new(id, label)`, `.phase(Phase)` | the work phase | `&ButtonClicked` (`on_click`) | `ElasticButton` |
-| `TextField::new(id, text)`, `TextField::search(id, text)` | text | `&SharedString` | `ElasticField` |
+| `TextField::new(id, text)`, `TextField::search(id, text)`, `.invalid(bool)` (the error look, no message), `.reserve_helper(bool)` | text | `&SharedString` | `ElasticField` |
 | `Select::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` | `ElasticSelect` |
 | `Combobox::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` (`None`: emptied) | `ElasticCombobox` |
 | `Tabs::new(id, chosen, labels)`, `TabBar::new(…)`, `Menu::new(…)` | `usize` | `&usize` | `ElasticOverlay` |

@@ -50,7 +50,7 @@ pub fn draw(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElem
     let s = &demo.screens.form;
     let form = Form::new("sign-up")
         .row(
-            FormRow::new(
+            FormRow::field(
                 "Full name",
                 TextField::new("form-name", s.name.clone()).on_change(cx.listener(
                     |demo, text: &SharedString, _, cx| {
@@ -62,7 +62,7 @@ pub fn draw(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElem
             .required(true),
         )
         .row(
-            FormRow::new(
+            FormRow::field(
                 "Email",
                 TextField::new("form-email", s.email.clone()).on_change(cx.listener(
                     |demo, text: &SharedString, _, cx| {
@@ -76,7 +76,7 @@ pub fn draw(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElem
             .error(s.email_error()),
         )
         .row(
-            FormRow::new(
+            FormRow::field(
                 "Password",
                 TextField::new("form-password", s.password.clone()).on_change(cx.listener(
                     |demo, text: &SharedString, _, cx| {

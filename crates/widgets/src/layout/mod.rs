@@ -10,7 +10,7 @@ mod split;
 mod stack;
 
 pub use divider::Divider;
-pub use form::{Form, FormRow, FormTokens, LabelAlign};
+pub use form::{Form, FormControl, FormLink, FormRow, FormTokens, LabelAlign};
 pub use section::Section;
 pub use split::Split;
 pub use stack::{Cluster, HStack, Spacer, Stack, VStack};

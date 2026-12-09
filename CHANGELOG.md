@@ -32,6 +32,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Fork patch 0109 extended (revision 12): `aria_labelled_by(id)` and `aria_described_by(id)`, resolved through the
   same `accessibility_id` table as `aria_controls`, to AccessKit's `labelled_by` / `described_by`; the web semantics
   DOM writes them as `aria-labelledby` / `aria-describedby` ([widgets-a11y-props.md](docs/widgets-a11y-props.md)).
+- parallax-widgets forms: `FormRow::field(label, control)` for a `FormControl` (the generic and elastic text field):
+  the row's visible label names the control and its help line or error describes it on the control's own node
+  (`FormLink`), the field turns red with the row's error and keeps no empty helper room under it. The form is a
+  `Role::Form` landmark; `FormRow::new` keeps any element, its group now labelled and described by the same
+  relations ([widgets-form.md](docs/widgets-form.md)).
+- parallax-widgets: `.invalid(bool)` (the error look with no message) and `.reserve_helper(bool)` on the generic
+  `TextField` and `ElasticField`.
 
 ### Changed
 
