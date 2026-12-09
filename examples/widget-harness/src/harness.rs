@@ -953,7 +953,11 @@ impl Harness {
                     button(
                         "review-filter".into(),
                         "Not approved only (F)".into(),
-                        if review.filter == Filter::Open { ink.guide } else { ink.edge },
+                        if review.filter == Filter::Open {
+                            ink.guide
+                        } else {
+                            ink.edge
+                        },
                     )
                     .on_click(cx.listener(|h, _: &ClickEvent, w, cx| h.toggle_filter(w, cx))),
                 )

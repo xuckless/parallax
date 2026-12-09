@@ -8,14 +8,14 @@ pub use gpui;
 
 /// The OS extension traits on GPUI elements (text selection, formatters).
 pub use ::parallax_ext as ext;
+/// Icons as editable SVG path data, stroked crisply; morph pairs.
+pub use ::parallax_icons as icons;
 /// Motion: curves, springs, implicit and layout transitions, the navigator, heroes.
 pub use ::parallax_motion as motion;
 /// The target → platform table and the platform behaviour table.
 pub use ::parallax_platform as platform;
 /// The widget library and its theme.
 pub use ::parallax_widgets as widgets;
-/// Icons as editable SVG path data, stroked crisply; morph pairs.
-pub use ::parallax_icons as icons;
 
 /// Android hooks an app may call (JNI, surfaces, sharing).
 #[cfg(target_os = "android")]
