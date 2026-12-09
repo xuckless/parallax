@@ -34,6 +34,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - The docs site: every page ends with a small "last updated / raise an issue" stamp, and the guide has pages for web
   islands, hackable widgets and icons.
 
+### Fixed
+
+- A touch tap presses and releases the elastic widgets (button, slider, switch, toast, checkbox, radio, segmented,
+  pickers, containers) in one go; it no longer takes a second tap.
+- A finger drag reaches the elastic slider, switch, toast swipe, carousel, swipe actions, scroll view, pull to refresh,
+  time dial and colour picker: each competes for the touch drag on its axis ([touch-drag.md](docs/touch-drag.md)).
+- Web: a clicked window is active for that same pointerdown, a touch's first tap included (fork patch 0166,
+  revision 9).
+
 ## [0.6.2] - 2026-12-04
 
 ### Added
