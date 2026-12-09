@@ -111,8 +111,8 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       outer gaps, every edge on whole device pixels. Density is chosen once per device at start (touch screen or
       fine pointer), from a visible table row, so a hybrid laptop never reflows on a mouse ↔ touch switch (owner
       decision, 2026-12-08). Source: Flutter `VisualDensity`.
-- [x] **11. Layout motion between siblings.** `.animated_layout()` on plain elements and lists (on `VStack` once #3
-      lands in Tier 2), so siblings spring to their new places when a banner closes, an expander opens or a row
+- [x] **11. Layout motion between siblings.** `.animated_layout()` on plain elements and lists (on `VStack` too: a stack is a
+      `ParentElement`), so siblings spring to their new places when a banner closes, an expander opens or a row
       moves; an app bar title that collapses as you scroll. On `parallax-motion`'s `implicit.rs` (Reanimated layout presets, `AnimatedSize`) and patch 0096. Source:
       Flutter `flexible_space_bar.dart`.
 - [x] **10. Adaptive overlays.** One (size class × pointer device) → presentation table: a popover for a precise
@@ -130,7 +130,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       `.max_w(…)`. No `.w(px(300.))` in widgets, no width arithmetic in app code. Shrink guards built in (`min_w_0` on
       text, `flex_none` on icons), so long labels wrap or truncate. Shared first baseline across labels, inputs,
       buttons and values. Sources: Capsize (MIT) for the text-box trim, Taffy `AlignItems::Baseline`.
-- [ ] **3. Container-owned spacing.** Leaf widgets have no outer margin. `VStack` / `HStack` (gap token, cross
+- [x] **3. Container-owned spacing.** Leaf widgets have no outer margin. `VStack` / `HStack` (gap token, cross
       alignment, `min_h_0` / `min_w_0` set so a scroll view or virtual list inside a stack scrolls), `Cluster`
       (wrapping row of chips and buttons), `Section` (title, description and body gaps as data, first and last edges
       trimmed), `Split`, `Spacer`, `Divider` (one device pixel). Sources: Braid (MIT) Stack / Inline / ContentBlock,

@@ -55,7 +55,8 @@ look neutral --es appearance dark`). A wrong option logs an error and opens no w
 twin of the GTK reference app's page of the same name, under its ids, so a look is measured against the OS's own
 widgets ([presets-donux.md](presets-donux.md)). Overlay pages (alert, sheet, toast) open theirs with the window.
 `--page type-space` is Parallax's own: every text role, prose and the spacing steps per density
-([widgets-typography.md](widgets-typography.md), [widgets-space.md](widgets-space.md)).
+([widgets-typography.md](widgets-typography.md), [widgets-space.md](widgets-space.md)); so is `--page layout`, the
+layout containers in a `Split` ([widgets-layout.md](widgets-layout.md)).
 
 ## Running it
 

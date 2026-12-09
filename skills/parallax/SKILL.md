@@ -22,6 +22,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    set size, line height, colour and the OS text scale for you (no `text_size(px(..) * scale)`); gaps and padding
    come from `Space::{Inline, Tight, Related, Group, Section, Page}.px(window, cx)`, sized by the device's density
    ([widgets-typography.md](../../docs/widgets-typography.md), [widgets-space.md](../../docs/widgets-space.md)).
+   **Containers own spacing**: widgets have no outer margin; lay them out with `VStack::new(Space::Related)`,
+   `HStack`, `Cluster` (wraps), `Section::new("Title").description(…)`, `Spacer`, `Divider::horizontal()` and
+   `Split::horizontal(id, a, b)`. A scroll view or list that should take the rest of a stack and scroll goes in with
+   `.fill(…)`, not `.child(…)` ([widgets-layout.md](../../docs/widgets-layout.md)).
 5. **Overlays** (popover, menu, dialog, sheet, toast) need the window's view wrapped in `Root`.
 6. **Keep state yourself**: widgets take the value and report changes. Use a view field or
    `window.use_keyed_state(key, cx, init)`. The generic widgets do it as builders in `parallax::widgets::generic`
