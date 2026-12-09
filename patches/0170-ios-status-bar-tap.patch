@@ -1,0 +1,307 @@
+iOS status-bar tap: tell GPUI when the user taps the status bar, so the app can scroll to the top.
+
+What: a new input, `PlatformInput::StatusBarTap(StatusBarTapEvent)` (new file status_bar.rs; the struct is
+`#[non_exhaustive]`, built with `StatusBarTapEvent::new()`). It is a `MouseEvent` with no position: every mouse
+listener hears it (capture back to front, then bubble front to back) and the window's pointer does not move;
+`Window::pointer_source()` reports a synthesized touch. gpui_ios (new file window/status_bar.rs) adds Flutter's
+hidden scroll view: a zero-height `UIScrollView` with `scrollsToTop` (UIKit's default), a 2 x 2 pt content size
+and a non-zero content offset, at the top of GPUI's view; its delegate answers `scrollViewShouldScrollToTop:` with
+NO and sends the event through the window's input callback. Hooks in window.rs: the module, one field, its
+creation, its window pointer in `register`, its frame in `handle_layout_change`. Cargo.toml enables objc2-ui-kit's
+`UIScrollView` feature. Other platforms never send the event.
+
+Why: iOS has no API for status-bar taps since iOS 13; UIKit only asks a scroll view with `scrollsToTop` whether it
+may scroll to the top, and GPUI draws its scroll containers itself. Parallax's scroll views listen for the event and
+animate to their start (Flutter's `Scaffold.handleStatusBarTap`: 1000 ms, `Curves.easeOutCirc`). A new input, not a
+window callback, so the frontmost scroll view takes it by stopping propagation, as Flutter's fake touches at the
+origin once did.
+
+Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm
+(`loadView`'s scroll view, `viewDidLayoutSubviews`, `scrollViewShouldScrollToTop:`, `kScrollViewContentSize`)
+@ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
+third_party/flutter/LICENSE. Left out: the engine check, the white background (offscreen); the engine's
+`handleScrollToTop` status-bar channel message is the GPUI input.
+
+Test: none (owner rule, 2026-12-04). Checked on the iOS simulator.
+
+Upstream PR: not filed yet.
+
+diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+index 231cd58..075f6fd 100644
+--- a/gpui-pre-ios/Cargo.toml
++++ b/gpui-pre-ios/Cargo.toml
+@@ -180,6 +180,7 @@ features = [
+     "UISceneOptions",
+     "UISceneSession",
+     "UIScreen",
++    "UIScrollView",
+     "UITextInput",
+     "UITextInputTraits",
+     "UITextInteraction",
+diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+index 1e3eb36..41c7ff3 100644
+--- a/gpui-pre-ios/src/ios/window.rs
++++ b/gpui-pre-ios/src/ios/window.rs
+@@ -14,6 +14,7 @@ use super::events::*;
+ mod a11y;
+ mod native_views;
+ mod rotation;
++mod status_bar;
+ use super::keyboard::{KeyResponder, Press, PressPhase, Primary};
+ use super::keyboard_inset::{
+     InsetSample, KeyboardInsetAction, KeyboardInsetManager, KeyboardNotification, KeyboardSpring,
+@@ -430,6 +431,8 @@ pub(crate) struct IosWindowState {
+     rotation: Cell<Rotation>,
+     /// The accessibility host GPUI's view forwards to (a11y.rs).
+     a11y: RefCell<a11y::WindowA11y>,
++    /// The hidden scroll view that hears status-bar taps (status_bar.rs).
++    status_bar: status_bar::StatusBarTap,
+ }
+ 
+ impl IosWindow {
+@@ -563,6 +566,7 @@ impl IosWindow {
+         let keyboard_animation_view = UIView::new(main_thread);
+         keyboard_animation_view.setHidden(true);
+         view.addSubview(&keyboard_animation_view);
++        let status_bar = status_bar::StatusBarTap::new(&view, main_thread);
+ 
+         let state = IosWindowState {
+             platform: Rc::downgrade(platform),
+@@ -604,6 +608,7 @@ impl IosWindow {
+             native_views: RefCell::default(),
+             rotation: Cell::new(Rotation::Settled),
+             a11y: RefCell::new(a11y::WindowA11y::new(platform.a11y_host.borrow().clone())),
++            status_bar,
+         };
+ 
+         Ok(Self {
+@@ -619,6 +624,7 @@ impl IosWindow {
+         let window = Rc::downgrade(&self.state);
+         *self.view_controller.ivars().0.borrow_mut() = window.clone();
+         *self.view.ivars().0.borrow_mut() = window.clone();
++        self.status_bar.set_window(window.clone());
+         self.text_input_view.set_window(window);
+ 
+         self.state.register_keyboard_observers();
+@@ -1134,6 +1140,7 @@ impl IosWindowState {
+         }
+         let scale = display.scale() as f64;
+         self.update_hole_inset();
++        self.status_bar.layout(view_bounds.size.width);
+ 
+         let width = view_bounds.size.width as f32;
+         let height = view_bounds.size.height as f32;
+diff --git a/gpui-pre-ios/src/ios/window/status_bar.rs b/gpui-pre-ios/src/ios/window/status_bar.rs
+new file mode 100644
+index 0000000..0ddc5da
+--- /dev/null
++++ b/gpui-pre-ios/src/ios/window/status_bar.rs
+@@ -0,0 +1,90 @@
++//! Tap the status bar to scroll to the top, kept out of upstream's window.rs behind small hooks.
++//!
++//! Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterViewController.mm
++//! (`loadView`'s scroll view, `viewDidLayoutSubviews`, `scrollViewShouldScrollToTop:`, `kScrollViewContentSize`)
++//! @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
++//! third_party/flutter/LICENSE.
++//!
++//! "This scroll view is a workaround to accommodate iOS 13 and higher. There isn't a way to get touches on the
++//! status bar to trigger scrolling to the top of a scroll view. We place a UIScrollView with height zero and a
++//! content offset so we can get those events" (Flutter; flutter/flutter#35050). UIKit asks the scroll view's
++//! delegate whether to scroll to the top; the delegate tells GPUI ([`gpui::StatusBarTapEvent`]) and answers no, so
++//! the hidden view never moves. Flutter's engine sends the framework `handleScrollToTop` on its status-bar channel;
++//! here the window's input callback takes the event. Left out: the engine check (the window is the engine here)
++//! and the white background (offscreen).
++
++use super::{IosWindowState, WindowReference};
++use gpui::{PlatformInput, StatusBarTapEvent};
++use objc2::rc::Retained;
++use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
++use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
++use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
++use objc2_ui_kit::{UIScrollView, UIScrollViewDelegate, UIView, UIViewAutoresizing};
++use std::rc::Weak;
++
++/// "This is an arbitrary small size" for the content, and "an arbitrary offset that is not CGPointZero": UIKit only
++/// asks a scroll view that is not already at its top.
++const SCROLL_VIEW_CONTENT_SIZE: CGFloat = 2.0;
++
++define_class!(
++    // Flutter's view controller is the scroll view's delegate; here a small object of its own keeps the delegate
++    // out of upstream's view controller.
++    #[unsafe(super = NSObject)]
++    #[thread_kind = MainThreadOnly]
++    #[name = "GPUIStatusBarTapDelegate"]
++    #[ivars = WindowReference]
++    struct TapDelegate;
++
++    unsafe impl NSObjectProtocol for TapDelegate {}
++
++    unsafe impl UIScrollViewDelegate for TapDelegate {
++        #[unsafe(method(scrollViewShouldScrollToTop:))]
++        fn scroll_view_should_scroll_to_top(&self, _scroll_view: &UIScrollView) -> bool {
++            self.ivars().with_window(|window| {
++                window
++                    .input_callback
++                    .with(|callback| callback(PlatformInput::StatusBarTap(StatusBarTapEvent::new())));
++            });
++            false
++        }
++    }
++);
++
++/// The hidden scroll view and its delegate (UIKit keeps the delegate weakly, so the window owns it).
++pub(super) struct StatusBarTap {
++    scroll_view: Retained<UIScrollView>,
++    delegate: Retained<TapDelegate>,
++}
++
++impl StatusBarTap {
++    /// Flutter's `loadView` part: a zero-height scroll view, scrolled off its top, at the top of `view`.
++    pub(super) fn new(view: &UIView, main_thread: MainThreadMarker) -> Self {
++        let delegate = TapDelegate::alloc(main_thread).set_ivars(WindowReference::default());
++        // SAFETY: NSObject's designated initializer, on an allocated instance with its ivars set.
++        let delegate: Retained<TapDelegate> = unsafe { msg_send![super(delegate), init] };
++        let scroll_view = UIScrollView::new(main_thread);
++        scroll_view.setAutoresizingMask(UIViewAutoresizing::FlexibleWidth);
++        // SAFETY: the delegate lives as long as the window state that owns this struct; UIKit holds it weakly.
++        unsafe { scroll_view.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
++        scroll_view.setContentSize(CGSize::new(SCROLL_VIEW_CONTENT_SIZE, SCROLL_VIEW_CONTENT_SIZE));
++        scroll_view.setContentOffset(CGPoint::new(SCROLL_VIEW_CONTENT_SIZE, SCROLL_VIEW_CONTENT_SIZE));
++        view.addSubview(&scroll_view);
++        Self {
++            scroll_view,
++            delegate,
++        }
++    }
++
++    /// Points the delegate at its window, once the window state exists.
++    pub(super) fn set_window(&self, window: Weak<IosWindowState>) {
++        *self.delegate.ivars().0.borrow_mut() = window;
++    }
++
++    /// Flutter's `viewDidLayoutSubviews` part: "purposefully place this not visible", the view's width at height 0.
++    pub(super) fn layout(&self, width: CGFloat) {
++        self.scroll_view
++            .setFrame(CGRect::new(CGPoint::new(0., 0.), CGSize::new(width, 0.)));
++        self.scroll_view
++            .setContentOffset(CGPoint::new(SCROLL_VIEW_CONTENT_SIZE, SCROLL_VIEW_CONTENT_SIZE));
++    }
++}
+diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+index 19cbc70..af946c9 100644
+--- a/gpui-pre/src/gpui.rs
++++ b/gpui-pre/src/gpui.rs
+@@ -60,6 +60,7 @@ mod platform_scheduler;
+ mod scene;
+ mod shared_uri;
+ mod spring;
++mod status_bar;
+ mod style;
+ mod styled;
+ mod subscription;
+@@ -143,6 +144,7 @@ pub use hdr::*;
+ pub use hdr_image::{HdrImage, HdrImageError, HeadroomStep, tone_map};
+ pub use gestures::*;
+ pub use global::*;
++pub use status_bar::StatusBarTapEvent;
+ pub use gpui_macros::{
+     AppContext, IntoElement, Render, VisualContext, bench, property_test, register_action, test,
+ };
+diff --git a/gpui-pre/src/interactive.rs b/gpui-pre/src/interactive.rs
+index 65d2fcc..9deaa10 100644
+--- a/gpui-pre/src/interactive.rs
++++ b/gpui-pre/src/interactive.rs
+@@ -933,6 +933,8 @@ pub enum PlatformInput {
+     FileDrop(FileDropEvent),
+     /// A raw touch event on a touch screen.
+     Touch(TouchEvent),
++    /// The status bar was tapped (iOS): scroll the main content to the top.
++    StatusBarTap(crate::StatusBarTapEvent),
+ }
+ 
+ impl PlatformInput {
+@@ -953,6 +955,7 @@ impl PlatformInput {
+             PlatformInput::BackGesture(event) => Some(event),
+             PlatformInput::FileDrop(event) => Some(event),
+             PlatformInput::Touch(_) => None,
++            PlatformInput::StatusBarTap(event) => Some(event),
+         }
+     }
+ 
+@@ -973,6 +976,7 @@ impl PlatformInput {
+             PlatformInput::BackGesture(_) => None,
+             PlatformInput::FileDrop(_) => None,
+             PlatformInput::Touch(_) => None,
++            PlatformInput::StatusBarTap(_) => None,
+         }
+     }
+ 
+@@ -995,6 +999,7 @@ impl PlatformInput {
+             PlatformInput::BackGesture(_) => "back_gesture",
+             PlatformInput::FileDrop(_) => "file_drop",
+             PlatformInput::Touch(_) => "touch",
++            PlatformInput::StatusBarTap(_) => "status_bar_tap",
+         }
+     }
+ 
+diff --git a/gpui-pre/src/status_bar.rs b/gpui-pre/src/status_bar.rs
+new file mode 100644
+index 0000000..517e73c
+--- /dev/null
++++ b/gpui-pre/src/status_bar.rs
+@@ -0,0 +1,28 @@
++//! The status-bar tap: iOS's "tap the status bar to scroll to the top".
++
++use crate::{InputEvent, MouseEvent, PlatformInput, seal::Sealed};
++
++/// The user tapped the status bar (iOS). The platform asks the app to scroll its main content to
++/// the top; no element is under the tap, so every mouse listener hears it, front to back in the
++/// bubble phase, and the first scroll view that takes it stops propagation.
++///
++/// Built with [`StatusBarTapEvent::new`]: the struct is `#[non_exhaustive]`, so a new field is
++/// not a breaking change.
++#[derive(Clone, Debug, Default)]
++#[non_exhaustive]
++pub struct StatusBarTapEvent {}
++
++impl StatusBarTapEvent {
++    /// A status-bar tap's event.
++    pub fn new() -> Self {
++        Self {}
++    }
++}
++
++impl Sealed for StatusBarTapEvent {}
++impl InputEvent for StatusBarTapEvent {
++    fn to_platform_input(self) -> PlatformInput {
++        PlatformInput::StatusBarTap(self)
++    }
++}
++impl MouseEvent for StatusBarTapEvent {}
+diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+index 1b4ff26..5103f3a 100644
+--- a/gpui-pre/src/window.rs
++++ b/gpui-pre/src/window.rs
+@@ -2014,7 +2014,9 @@ fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
+         | PlatformInput::FileDrop(_) => (PointerDevice::Mouse, false),
+         PlatformInput::Touch(touch) => (touch.device, false),
+         // The platform recognized these from touches it does not name.
+-        PlatformInput::LongPress(_) | PlatformInput::TouchDrag(_) => (PointerDevice::Touch, true),
++        PlatformInput::LongPress(_) | PlatformInput::TouchDrag(_) | PlatformInput::StatusBarTap(_) => {
++            (PointerDevice::Touch, true)
++        }
+         PlatformInput::BackGesture(back) => match back.source {
+             BackGestureSource::EdgeSwipe => (PointerDevice::Touch, true),
+             BackGestureSource::Key => return None,
+@@ -7324,7 +7326,10 @@ impl Window {
+                 self.mouse_position = back.start_position;
+                 PlatformInput::BackGesture(back)
+             }
+-            PlatformInput::KeyDown(_) | PlatformInput::KeyUp(_) => event,
++            // The status bar is outside the window's content: the pointer does not move.
++            PlatformInput::KeyDown(_) | PlatformInput::KeyUp(_) | PlatformInput::StatusBarTap(_) => {
++                event
++            }
+         };
+ 
+         if let Some(any_mouse_event) = event.mouse_event() {
