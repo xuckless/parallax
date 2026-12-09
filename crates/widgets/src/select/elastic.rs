@@ -1571,6 +1571,20 @@ impl RenderOnce for ElasticSelect {
             .size_full()
             .absolute();
         let list_focus_node = div().track_focus(&list_focus).size(px(0.));
+        // The field paints in place, in its layer's order (inside a sheet, over the sheet's surface); while its list
+        // shows it floats as a popup over every layer but toasts and tooltips. A deferred draw at the default
+        // priority would paint before any dialog layer and vanish under a sheet that holds it.
+        let lifted = {
+            let list = &state.read(cx).model.list;
+            list.target.open || list.opened() > 0.
+        };
+        let panel = div()
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .w_full()
+            .h(px(full))
+            .child(panel);
         let root = div().id(("elastic-select", state.entity_id())).relative();
         // Hugging (by choice): the field's least width; the trigger has no content width of its own.
         let min = fm.min_width();
@@ -1590,15 +1604,10 @@ impl RenderOnce for ElasticSelect {
             })
             // In a sheet, the list's focus is there.
             .when(!in_sheet, |this| this.child(list_focus_node))
-            .child(deferred(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .w_full()
-                    .h(px(full))
-                    .child(panel),
-            ))
+            .map(|this| match lifted {
+                true => this.child(deferred(panel).with_priority(crate::popup::POPUP_PRIORITY)),
+                false => this.child(panel),
+            })
     }
 }
 
