@@ -297,6 +297,35 @@ pub fn demo_card_avatar(window: &mut Window, cx: &mut App) -> impl IntoElement {
 }
 
 #[rustfmt::skip]
+pub fn demo_zoom(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use std::sync::Arc;
+    use parallax::{gpui::{Image, ImageFormat, ObjectFit, img}, prelude::*, widgets::ZoomView};
+    let bytes = include_bytes!("../../../site/web/og.png");
+    let photo = window.use_keyed_state("photo", cx, |_, _| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
+    let scale = window.use_keyed_state("scale", cx, |_, _| 1f32);
+    let shown = format!("{:.0}%", *scale.read(cx) * 100.);
+    div().flex().flex_col().gap_2().w(px(360.))
+        .child(div().h(px(190.)).rounded_lg().overflow_hidden().child(
+            ZoomView::new("photo", img(photo.read(cx).clone()).size_full().object_fit(ObjectFit::Cover))
+                .on_change(window.listener_for(&scale, |scale, now: &f32, _, cx| { *scale = *now; cx.notify() }))))
+        .child(shown)
+}
+
+#[rustfmt::skip]
+pub fn demo_zoom_in_scroll(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use std::sync::Arc;
+    use parallax::{gpui::{Image, ImageFormat, ObjectFit, img}, prelude::*, widgets::{ScrollView, ZoomView}};
+    let bytes = include_bytes!("../../../site/web/og.png");
+    let photo = window.use_keyed_state("photo", cx, |_, _| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
+    let photo = photo.read(cx).clone();
+    div().w(px(360.)).h(px(320.)).child(ScrollView::new("feed").child(
+        div().flex().flex_col().gap_3().children((0..4usize).map(|n| {
+            div().flex_none().h(px(180.)).rounded_lg().overflow_hidden()
+                .child(ZoomView::new(("post", n), img(photo.clone()).size_full().object_fit(ObjectFit::Cover)))
+        }))))
+}
+
+#[rustfmt::skip]
 pub fn demo_tabs(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::overlays::{ElasticOverlay, OverlayKind, OverlayState}};
     let sections = window.use_keyed_state("sections", cx, |_, cx| {
