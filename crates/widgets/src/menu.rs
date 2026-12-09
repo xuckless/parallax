@@ -56,7 +56,7 @@ use crate::adaptive::{
 };
 use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
-    A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover, Detent,
+    A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, Modals, POPUP_PRIORITY, Placement, Popup, Positioner,
     Selectable as _,
     actions::{
@@ -722,6 +722,18 @@ enum Placing {
     Preview(Bounds<Pixels>),
 }
 
+impl Placing {
+    /// Where a dropdown menu asked as `presentation` opens now, by the device dispatching (a press or a key).
+    fn presented(presentation: OverlayPresentation, window: &Window, cx: &App) -> Placing {
+        // Surface → placing. Add a row with a new surface.
+        match presentation.resolve(window, cx) {
+            OverlaySurface::Popover => Placing::Trigger,
+            OverlaySurface::Sheet => Placing::Sheet,
+            OverlaySurface::Native => Placing::Native,
+        }
+    }
+}
+
 /// The menu's lifecycle.
 enum Stage {
     Closed,
@@ -1014,7 +1026,17 @@ impl MenuState {
         }
         // Reopening (a second right click, Shift+F10 inside the menu) keeps the focus the menu first took over.
         let (previous_focus, reopened) = match std::mem::replace(&mut self.stage, Stage::Closed) {
-            Stage::Open { previous_focus, .. } => (previous_focus, true),
+            Stage::Open {
+                previous_focus,
+                placing,
+                ..
+            } => {
+                // The sheet it was in goes, so a reopened menu never leaves one behind.
+                if matches!(placing, Placing::Sheet) {
+                    let _ = Modals::close(window, cx);
+                }
+                (previous_focus, true)
+            }
             Stage::Closed | Stage::Closing { .. } => (window.focused(cx), false),
         };
         let highlighted = nav.and_then(|nav| navigate(&self.items, None, nav));
@@ -1039,6 +1061,16 @@ impl MenuState {
                 let state = cx.entity();
                 let answer: NativeOverlayAnswer = Box::new(move |path, window, cx| {
                     let handler = state.update(cx, |state, cx| {
+                        // A menu code closed (or reopened elsewhere) while the OS menu was up takes no pick.
+                        if !matches!(
+                            state.stage,
+                            Stage::Open {
+                                placing: Placing::Native,
+                                ..
+                            }
+                        ) {
+                            return None;
+                        }
                         let item = path.and_then(|path| item_at(&state.items, &path));
                         state.close(window, cx);
                         item.filter(MenuItem::choosable)
@@ -1068,14 +1100,15 @@ impl MenuState {
             tooltips.update(cx, |tooltips, cx| tooltips.dismiss(cx));
         }
         self.reveal.to(1., self.motion.open.clone());
-        // Only a preview lifts; a menu reopened elsewhere (a right click over a lifted one) lets it down.
+        // Only a preview lifts. Only a `Preview` placing draws the lift, so a menu reopened elsewhere (a right click
+        // over a lifted one) drops it at once rather than animating a lift nobody sees.
         match placing {
             Placing::Preview(_) => self.lift.to(1., self.preview.open),
             Placing::Trigger
             | Placing::At(_)
             | Placing::Sheet
             | Placing::SheetClosed
-            | Placing::Native => self.lift.to(0., self.preview.close),
+            | Placing::Native => self.lift.set(0.),
         }
         if !reopened {
             self.announce(true, window, cx);
@@ -2087,11 +2120,7 @@ impl RenderOnce for DropdownMenu {
                 .aria_has_popup(HasPopup::Menu)
                 .on_click(move |event, window, cx| {
                     let nav = event.is_keyboard().then_some(Nav::First);
-                    let placing = match presentation.resolve(window, cx) {
-                        OverlaySurface::Popover => Placing::Trigger,
-                        OverlaySurface::Sheet => Placing::Sheet,
-                        OverlaySurface::Native => Placing::Native,
-                    };
+                    let placing = Placing::presented(presentation, window, cx);
                     state.update(cx, |state, cx| match state.is_open() {
                         true => state.close(window, cx),
                         false => {
@@ -2120,47 +2149,49 @@ impl RenderOnce for DropdownMenu {
             .on_position(record_anchor(&anchored, None))
             .key_context(BUTTON_CONTEXT)
             .on_action(move |_: &SelectDown, window, cx| {
+                let placing = Placing::presented(presentation, window, cx);
                 down.update(cx, |state, cx| {
-                    state.open(Placing::Trigger, Some(Nav::First), window, cx)
+                    state.open(placing, Some(Nav::First), window, cx)
                 });
             })
             .on_action(move |_: &SelectUp, window, cx| {
+                let placing = Placing::presented(presentation, window, cx);
                 up.update(cx, |state, cx| {
-                    state.open(Placing::Trigger, Some(Nav::Last), window, cx)
+                    state.open(placing, Some(Nav::Last), window, cx)
                 });
             })
             .when_some(content, |popup, content| popup.content(content))
     }
 }
 
-/// Opens the bottom sheet a dropdown menu shows in (React Spectrum's tray): the menu's label as its title, the menu
-/// (and its open submenus) as its body, fitting its content. Without a `Root` there is no sheet, and the menu hangs
+/// Opens the bottom sheet a dropdown menu shows in (the shared [`crate::adaptive::open_sheet`]): the menu's label as
+/// its title, the menu (and its open submenus) as its body. Without a `Root` there is no sheet, and the menu hangs
 /// from its trigger.
 fn open_sheet(state: Entity<MenuState>, window: &mut Window, cx: &mut App) -> Placing {
-    let opened = Modals::open(window, cx, move |dialog, window, cx| {
-        let reveal = state.read(cx).reveal.value();
-        let label = state.read(cx).options.label.clone();
-        let closed = state.clone();
-        let dialog = dialog
-            .sheet(Placement::Bottom)
-            .detents([Detent::FitContent])
-            .on_close(move |_, window, cx| {
-                closed.update(cx, |state, cx| {
-                    if let Stage::Open { placing, .. } = &mut state.stage {
-                        *placing = Placing::SheetClosed;
-                    }
-                    state.close(window, cx);
-                })
+    let label = state.read(cx).options.label.clone();
+    let closed = state.clone();
+    let opened = crate::adaptive::open_sheet(
+        label,
+        move |window, cx| {
+            let reveal = state.read(cx).reveal.value();
+            render_menu(&state, reveal, window, cx)
+                .into_iter()
+                .collect()
+        },
+        move |window, cx| {
+            closed.update(cx, |state, cx| {
+                if let Stage::Open { placing, .. } = &mut state.stage {
+                    *placing = Placing::SheetClosed;
+                }
+                state.close(window, cx);
             })
-            .children(render_menu(&state, reveal, window, cx));
-        match label {
-            Some(label) => dialog.title(label),
-            None => dialog,
-        }
-    });
+        },
+        window,
+        cx,
+    );
     match opened {
-        Ok(()) => Placing::Sheet,
-        Err(_) => Placing::Trigger,
+        true => Placing::Sheet,
+        false => Placing::Trigger,
     }
 }
 

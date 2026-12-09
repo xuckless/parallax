@@ -702,6 +702,7 @@ fn overlay_items(rows: &[NativeOverlayRow], prefix: &str) -> Vec<NativeMenuItem>
                     disabled,
                     checked,
                     destructive,
+                    ..
                 } => {
                     let item = NativeMenuItem::new(path, label.clone()).disabled(*disabled);
                     let item = match checked {

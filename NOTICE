@@ -161,7 +161,8 @@ in the parallax-android, parallax-platform, parallax-ext, parallax-web, parallax
 parallax-gpui-ios, parallax-gpui-macos, parallax-gpui-web, parallax-gpui-windows and cargo-parallax packages).
 parallax-web's semantics tree ports Flutter's web engine semantics (lib/web_ui/lib/src/engine/semantics/);
 parallax-ios ports Flutter's iOS text field semantics (TextInputSemanticsObject.mm) and parts of SemanticsObject.mm,
-and parallax-gpui-ios its Dynamic Type text scale (FlutterViewController.mm, patch 0083).
+and parallax-gpui-ios its Dynamic Type text scale (FlutterViewController.mm, patch 0083) and its status-bar tap
+(FlutterViewController.mm's hidden scrollsToTop scroll view, FlutterEngine.mm, patch 0171).
 Copyright 2014 The Flutter Authors. All rights reserved.
 Parallax is not affiliated with or endorsed by Google or the Flutter project.
 
@@ -262,8 +263,10 @@ selection/useTypeSelect.ts; combobox text rules, react-stately combobox/useCombo
 rules and spin button semantics, react-stately datepicker/useDateFieldState.ts and react-aria datepicker/
 useDateSegment.ts; list keyboard and selection rules, gridlist/useGridList.ts and react-stately selection; the spin
 button's keys and steppers, spinbutton/useSpinButton.ts, and its semantics on the focused entry,
-numberfield/useNumberField.ts), licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets,
-third_party/react-aria/LICENSE, third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
+numberfield/useNumberField.ts; the adaptive overlay rule, a tray on a small screen and a popover otherwise,
+@adobe/react-spectrum picker/Picker.tsx, menu/MenuTrigger.tsx, combobox/ComboBox.tsx and utils/useIsMobileDevice.ts),
+licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets, third_party/react-aria/LICENSE,
+third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
 
 parallax-widgets includes code ported from AndroidX (https://github.com/androidx/androidx @
 5086ec67fb0ed9263046241f1efff502af9cf5ba: graphics/graphics-shapes' rounded polygons, cubics, measuring, feature
@@ -301,7 +304,10 @@ third_party/react-native-gesture-handler/LICENSE, third_party/react-native-gestu
 
 parallax-widgets ports Flutter's pull to refresh (packages/flutter/lib/src/material/refresh_indicator.dart,
 cupertino/refresh.dart), full-swipe rule (widgets/dismissible.dart) and the app bar's flexible title collapse
-(material/flexible_space_bar.dart, material/app_bar.dart), 3.50.1, under the BSD 3-Clause License
+(material/flexible_space_bar.dart, material/app_bar.dart), the context menu's lifted preview
+(cupertino/context_menu.dart) and the status-bar tap's scroll to the top (material/scaffold.dart,
+handleStatusBarTap), 3.50.1, and the size-class breakpoints of flutter/packages flutter_adaptive_scaffold
+(lib/src/breakpoints.dart @ 6e26197, Copyright 2013 The Flutter Authors), under the BSD 3-Clause License
 (LICENSE-FLUTTER in parallax-widgets, third_party/flutter/LICENSE). Copyright 2014 The Flutter Authors.
 
 parallax-ext and parallax-platform port Flutter's LengthLimitingTextInputFormatter

@@ -44,6 +44,8 @@ desktop window keeps its popover. The device is `Window::pointer_source` inside 
   label, `NativeOverlayRow`s) and calls `answer` once with the chosen row's path, or `None`. `parallax_native_ui::init`
   installs one (its `popup_menu` under the trigger) where the popup-menu route is `Native` (macOS, Windows, iOS,
   Android); elsewhere, or without the plugin, `Native` is a sheet. A combobox and the date picker have no native form.
+  The hook is app-wide, kept in a GPUI global as the theme is (the dependency direction, not the OS, forces it); the
+  last presenter installed wins.
 - The date picker's `PickerPresentation::Auto` reads the same table (its native row is its sheet).
 
 **The generic widgets.** `ElasticSelect`, `ElasticCombobox` and the elastic menu (`ElasticOverlay` of the menu kind)
