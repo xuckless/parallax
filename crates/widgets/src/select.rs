@@ -20,13 +20,14 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ControlSize, Customize, SelectRoot, State, StyleSheet, StyledExt as _,
+    ActiveTheme as _, ControlSize, Customize, OverlayPresentation, SelectRoot, State, StyleSheet,
+    StyledExt as _,
     actions::{SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp},
     root::advance_focus,
     select_list::{
         ClearAction, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT, Outline,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
-        TypeAhead, TypeSpace, anchored_list, resolve, trailing, transition, trigger_box,
+        TypeAhead, TypeSpace, anchored_list, present, resolve, trailing, transition, trigger_box,
         trigger_states, type_ahead, typed_text,
     },
     theme_text::Typeset as _,
@@ -216,7 +217,10 @@ impl ListOwner for SelectState {
             &enabled,
             self.surface.loading,
         );
-        match (self.surface.popup().is_open(), popup.is_open()) {
+        let change = (self.surface.popup().is_open(), popup.is_open());
+        // First, so a sheet records the trigger as where focus goes back to.
+        present(self, change, true, None, window, cx);
+        match change {
             (false, true) => self.list_focus.focus(window, cx),
             (true, false) => {
                 self.type_ahead = TypeAhead::Idle;
@@ -280,6 +284,7 @@ pub struct Select {
     styles: StyleSheet<SelectPart>,
     motion: Option<Customize<SelectMotion>>,
     render_value: Option<RenderValue>,
+    presentation: OverlayPresentation,
     style: StyleRefinement,
 }
 
@@ -310,8 +315,16 @@ impl Select {
             styles: StyleSheet::default(),
             motion: None,
             render_value: None,
+            presentation: OverlayPresentation::Auto,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// What the open list shows as: by the size class and the opening device ([`OverlayPresentation::Auto`], the
+    /// default: a sheet for touch on a compact window, a popover otherwise), or the one the app forces.
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.presentation = presentation;
+        self
     }
 
     /// The name screen readers give the select and its list.
@@ -457,6 +470,7 @@ impl RenderOnce for Select {
             read.list_focus.clone(),
         );
         let look = ListLook {
+            presentation: self.presentation,
             label: self.label.clone(),
             accessibility_id: self.accessibility_id.clone(),
             size: self.size,

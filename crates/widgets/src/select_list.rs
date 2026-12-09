@@ -16,24 +16,30 @@
 use std::{cell::Cell, ops::Range, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    KeyBinding, ListSizingBehavior, MouseButton, ParentElement as _, Pixels, Role, ScrollStrategy,
-    SharedString, StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, Window,
-    canvas, div, prelude::FluentBuilder as _, relative, uniform_list,
+    Anchor, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, KeyBinding, ListSizingBehavior, MouseButton,
+    ParentElement as _, Pixels, Role, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, Window, canvas, div,
+    prelude::FluentBuilder as _, relative, uniform_list,
 };
 
 use parallax_motion::{Motion, Transition};
 
+use crate::adaptive::{
+    NativeOverlay, NativeOverlayAnswer, NativeOverlayRow, OverlayPresentation, OverlaySurface,
+    present_native,
+};
 use crate::part_draw::{
     AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
 };
 use crate::{
-    A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
-    LayoutDirection, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
+    A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, Detent, GlobalState,
+    LayoutDirection, Modals, MotionTokens, Placement, Popup, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
     ink::pressable,
     part_style::{Pointer, PointerStyle, apply_part, bare},
     roving::{self, Ends, Rule, Step},
+    text_field::TextField,
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
 };
@@ -457,10 +463,30 @@ pub(crate) struct ListSurface {
     scroll_to: Option<usize>,
     /// More options are on their way: the list shows a loading row and opens even while empty.
     pub loading: bool,
-    /// The trigger's width as last laid out: the list is as wide unless the widget sets a width.
-    pub trigger_width: Rc<Cell<Pixels>>,
+    /// The trigger's bounds as last laid out: the list is as wide unless the widget sets a width, and a native menu
+    /// hangs from it.
+    pub trigger: Rc<Cell<Bounds<Pixels>>>,
     /// Where the list landed against its trigger, for the grow from the anchor (G9).
     pub anchored: AnchoredCell,
+    /// What the widget asks the open list to show as (its `presentation`), from its last frame.
+    pub presentation: OverlayPresentation,
+    /// Where the open (or last opened) list shows.
+    shown: ListShown,
+    /// The widget's look and focus from its last frame: what a sheet, built on every render, draws the list with.
+    look: Option<Rc<(ListLook, FocusHandle)>>,
+}
+
+/// Where the open (or last opened) list shows: chosen as it opens ([`present`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ListShown {
+    /// Anchored to the trigger.
+    Popover,
+    /// In a bottom sheet the list opened.
+    Sheet,
+    /// In a sheet the person closed (a drag, the scrim, back): closing the list has no sheet left to close.
+    SheetClosed,
+    /// In the native presenter's menu, which answers once.
+    Native,
 }
 
 impl ListSurface {
@@ -474,13 +500,23 @@ impl ListSurface {
             scroll: UniformListScrollHandle::new(),
             scroll_to: None,
             loading: false,
-            trigger_width: Rc::default(),
+            trigger: Rc::default(),
             anchored: AnchoredCell::default(),
+            // A popover until a themed widget's frame says otherwise: the elastic select and combobox drive this
+            // state but draw their own list (they do not adapt yet).
+            presentation: OverlayPresentation::Popover,
+            shown: ListShown::Popover,
+            look: None,
         }
     }
 
     pub fn popup(&self) -> ListPopup {
         self.popup
+    }
+
+    /// Whether the open list shows in a sheet the list opened.
+    pub fn in_sheet(&self) -> bool {
+        self.popup.is_open() && self.shown == ListShown::Sheet
     }
 
     /// Whether the list is drawn: while open, and while it fades out after closing.
@@ -551,6 +587,7 @@ pub(crate) trait ListOwner: Sized + 'static {
 }
 
 /// How a select or combobox is drawn this frame.
+#[derive(Clone)]
 pub(crate) struct ListLook {
     pub label: Option<SharedString>,
     /// The widget's accessibility id: the list is `<id>-listbox`, each option `<id>-option-<index>`.
@@ -575,6 +612,8 @@ pub(crate) struct ListLook {
     pub styles: Rc<StyleSheet<SelectPart>>,
     /// The transitions: the theme's with the widget's override.
     pub motion: SelectMotion,
+    /// What the open list shows as: by the adaptive table, or forced.
+    pub presentation: OverlayPresentation,
 }
 
 /// The trigger's visible box: input-like (gpui-kit's select look) — `colors.input` outline, `colors.ring` while
@@ -741,24 +780,17 @@ pub(crate) fn anchored_list<S: ListOwner>(
     window: &mut Window,
     cx: &mut App,
 ) -> Popup {
-    let ((opacity, highlight), scroll_to) = state.update(cx, |state, cx| {
+    let (opacity, highlight) = state.update(cx, |state, cx| {
         let surface = state.surface_mut();
         surface.motion = Some(look.motion.clone());
-        (surface.sample(window, cx), surface.scroll_to.take())
+        surface.presentation = look.presentation;
+        surface.look = Some(Rc::new((look.clone(), focus_handle.clone())));
+        surface.sample(window, cx)
     });
-    let theme = cx.theme();
-    let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-    let (menu_material, shadow) = (theme.material.menu, theme.shadow.md.clone());
-    let metrics = size.control(look.size);
-    let (label, small, scale) = (
-        theme.text.control(look.size),
-        theme.text.body_small,
-        cx.text_scale_factor(),
-    );
-    let rtl = LayoutDirection::global(cx).is_rtl();
+    let size = cx.theme().size;
     let read = state.read(cx);
     let open = read.surface().popup().is_open();
-    let trigger_width = read.surface().trigger_width.clone();
+    let trigger_bounds = read.surface().trigger.clone();
 
     let trigger = div()
         .id("trigger")
@@ -785,11 +817,11 @@ pub(crate) fn anchored_list<S: ListOwner>(
             })
         })
         .child(visual)
-        // The trigger's width, each frame before the list is laid out: the list matches it from the first frame.
+        // The trigger's bounds, each frame before the list is laid out: the list matches its width from the first
+        // frame.
         .child({
-            let trigger_width = trigger_width.clone();
             canvas(
-                move |bounds, _, _| trigger_width.set(bounds.size.width),
+                move |bounds, _, _| trigger_bounds.set(bounds),
                 |_, _, _, _| {},
             )
             .absolute()
@@ -802,9 +834,49 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .anchor(Anchor::TopLeft)
         .offset(size.overlay_offset)
         .on_position(record_anchor(&anchored, None));
-    if !read.surface().is_shown() {
+    // A list in a sheet or a native menu leaves the trigger bare.
+    if !read.surface().is_shown() || read.surface().shown != ListShown::Popover {
         return popup;
     }
+    let list = list_body(
+        state,
+        &look,
+        focus_handle,
+        OverlaySurface::Popover,
+        (opacity, highlight),
+        cx,
+    );
+    popup.content(grow_from_anchor(
+        list,
+        cx.theme().parts.menu_open,
+        opacity,
+        &anchored,
+    ))
+}
+
+/// The themed listbox of `state`'s rows (see [`anchored_list`]), for a popover (the menu surface: material, border,
+/// shadow, the trigger's width, a press outside closes) or a sheet (bare and full width: the sheet is the surface).
+/// `opacity` and `highlight` are this frame's reveal and highlight strength.
+fn list_body<S: ListOwner>(
+    state: &Entity<S>,
+    look: &ListLook,
+    focus_handle: &FocusHandle,
+    surface: OverlaySurface,
+    (opacity, highlight): (f32, f32),
+    cx: &mut App,
+) -> AnyElement {
+    let scroll_to = state.update(cx, |state, _| state.surface_mut().scroll_to.take());
+    let theme = cx.theme();
+    let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+    let (menu_material, shadow) = (theme.material.menu, theme.shadow.md.clone());
+    let metrics = size.control(look.size);
+    let (label, small, scale) = (
+        theme.text.control(look.size),
+        theme.text.body_small,
+        cx.text_scale_factor(),
+    );
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let read = state.read(cx);
 
     let rows = read.rows();
     let (active, selected, count) = (read.surface().popup().active(), read.selected(), rows.len());
@@ -821,7 +893,9 @@ pub(crate) fn anchored_list<S: ListOwner>(
     let small_font = small.size * scale;
     let row_height = size.min_touch_target.max(metrics.height)
         + if described { small_font } else { Pixels::ZERO };
-    let width = look.width.unwrap_or(trigger_width.get());
+    let width = look
+        .width
+        .unwrap_or(read.surface().trigger.get().size.width);
     let max_height = look.max_height.unwrap_or(size.list_max_height);
     let scroll = read.surface().scroll.clone();
 
@@ -1034,42 +1108,49 @@ pub(crate) fn anchored_list<S: ListOwner>(
         .role(Role::ListBox)
         // More options on their way (patch 0110): screen readers say the list is busy.
         .aria_busy(loading)
-        .when_some(look.list_focus, |this, focus| this.track_focus(&focus))
+        .when_some(look.list_focus.clone(), |this, focus| {
+            this.track_focus(&focus)
+        })
         .when(look.typing, |this| this.key_context(TYPING_CONTEXT))
-        .when_some(look.label, |this, label| this.aria_label(label))
-        .when_some(look.accessibility_id, |this, id| {
+        .when_some(look.label.clone(), |this, label| this.aria_label(label))
+        .when_some(look.accessibility_id.clone(), |this, id| {
             this.accessibility_id(format!("{id}-listbox"))
         })
-        .opacity(opacity)
-        .when(width > Pixels::ZERO, |this| this.w(width))
         // The popup caps its content at the room beside the trigger: the list shrinks to it and scrolls.
         .flex()
         .flex_col()
         .min_h_0()
         .max_h(max_height)
         .overflow_hidden()
-        .material(menu_material)
-        .text_color(colors.surface_foreground)
-        .border(size.border_width)
-        .border_color(colors.border)
-        .rounded(radius.lg)
-        .shadow(shadow)
-        .p(size.border_width)
-        .refine_style(&look.styles.resolve(
-            SelectPart::Surface,
-            &trigger_states([
-                (false, State::FocusVisible),
-                (true, State::Open),
-                (loading, State::Busy),
-                (false, State::Disabled),
-            ]),
-        ))
-        .occlude()
-        .on_mouse_down_out({
-            let state = state.clone();
-            move |_, window, cx| {
-                state.update(cx, |state, cx| state.apply(ListInput::Cancel, window, cx))
-            }
+        // Surface → the list's own chrome. A sheet is the surface itself; a native menu never draws this list.
+        .map(|this| match surface {
+            OverlaySurface::Popover => this
+                .opacity(opacity)
+                .when(width > Pixels::ZERO, |this| this.w(width))
+                .material(menu_material)
+                .text_color(colors.surface_foreground)
+                .border(size.border_width)
+                .border_color(colors.border)
+                .rounded(radius.lg)
+                .shadow(shadow)
+                .p(size.border_width)
+                .refine_style(&look.styles.resolve(
+                    SelectPart::Surface,
+                    &trigger_states([
+                        (false, State::FocusVisible),
+                        (true, State::Open),
+                        (loading, State::Busy),
+                        (false, State::Disabled),
+                    ]),
+                ))
+                .occlude()
+                .on_mouse_down_out({
+                    let state = state.clone();
+                    move |_, window, cx| {
+                        state.update(cx, |state, cx| state.apply(ListInput::Cancel, window, cx))
+                    }
+                }),
+            OverlaySurface::Sheet | OverlaySurface::Native => this.w_full(),
         })
         .child(
             uniform_list("options", lines.len(), draw_lines)
@@ -1091,12 +1172,121 @@ pub(crate) fn anchored_list<S: ListOwner>(
             &scroll,
             crate::ScrollbarAxis::Vertical,
         ));
-    popup.content(grow_from_anchor(
-        list.into_any_element(),
-        cx.theme().parts.menu_open,
-        opacity,
-        &anchored,
-    ))
+    list.into_any_element()
+}
+
+/// As the list opens or closes (`change`: was open, is open): picks where it shows and opens its sheet or native
+/// menu, or closes the sheet it opened. The owner calls it from `apply` before it moves focus, so a sheet gives focus
+/// back to the trigger. `native`: the widget has a native form (a select; a combobox filters as you type, which
+/// native menus cannot). `header`: what a sheet shows above the list (a combobox's field, moved into it).
+pub(crate) fn present<S: ListOwner>(
+    owner: &mut S,
+    change: (bool, bool),
+    native: bool,
+    header: Option<Entity<TextField>>,
+    window: &mut Window,
+    cx: &mut Context<S>,
+) {
+    let shown = match (change, owner.surface().shown) {
+        ((false, true), _) => match owner.surface().presentation.resolve_for(native, window, cx) {
+            OverlaySurface::Popover => ListShown::Popover,
+            OverlaySurface::Sheet => open_sheet(cx.entity(), header, window, cx),
+            OverlaySurface::Native => {
+                let selected = owner.selected();
+                let rows = owner
+                    .rows()
+                    .iter()
+                    .map(|(ix, item)| NativeOverlayRow::Choice {
+                        label: item.label.clone(),
+                        disabled: item.disabled,
+                        checked: Some(selected == Some(*ix)),
+                        destructive: false,
+                    })
+                    .collect();
+                let overlay = NativeOverlay {
+                    anchor: owner.surface().trigger.get(),
+                    label: owner
+                        .surface()
+                        .look
+                        .as_ref()
+                        .and_then(|drawn| drawn.0.label.clone()),
+                    rows,
+                };
+                let state = cx.entity();
+                let answer: NativeOverlayAnswer = Box::new(move |path, window, cx| {
+                    let input = match path.as_deref() {
+                        Some(&[row]) => ListInput::Pick(row),
+                        Some(_) | None => ListInput::Cancel,
+                    };
+                    state.update(cx, |state, cx| state.apply(input, window, cx));
+                });
+                present_native(overlay, answer, window, cx);
+                ListShown::Native
+            }
+        },
+        ((true, false), ListShown::Sheet) => {
+            // The sheet is the newest dialog: nothing opens over a list's sheet while it is up.
+            let _ = Modals::close(window, cx);
+            ListShown::SheetClosed
+        }
+        ((true, false), shown) | ((false, false) | (true, true), shown) => shown,
+    };
+    owner.surface_mut().shown = shown;
+}
+
+/// Opens the bottom sheet the list shows in (React Spectrum's tray): the list's label as its title, `header` above
+/// the list, fitting its content. Without a `Root` there is no sheet, and the list stays anchored.
+fn open_sheet<S: ListOwner>(
+    state: Entity<S>,
+    header: Option<Entity<TextField>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> ListShown {
+    // The sheet takes focus as it opens; the field moved into it keeps it (leaving the field closes the list).
+    let keep_focus = header.as_ref().map(|field| field.focus_handle(cx));
+    let opened = Modals::open(window, cx, move |dialog, _, cx| {
+        let read = state.read(cx);
+        let (drawn, highlight) = (
+            read.surface().look.clone(),
+            read.surface().highlight.value(),
+        );
+        let Some(drawn) = drawn else {
+            return dialog;
+        };
+        let (look, focus) = &*drawn;
+        let closed = state.clone();
+        let dialog = dialog
+            .sheet(Placement::Bottom)
+            .detents([Detent::FitContent])
+            .on_close(move |_, window, cx| {
+                closed.update(cx, |state, cx| {
+                    state.surface_mut().shown = ListShown::SheetClosed;
+                    state.apply(ListInput::Cancel, window, cx);
+                })
+            })
+            .children(header.clone())
+            .child(list_body(
+                &state,
+                look,
+                focus,
+                OverlaySurface::Sheet,
+                (1., highlight),
+                cx,
+            ));
+        match look.label.clone() {
+            Some(label) => dialog.title(label),
+            None => dialog,
+        }
+    });
+    match opened {
+        Ok(()) => {
+            if let Some(focus) = keep_focus {
+                focus.focus(window, cx);
+            }
+            ListShown::Sheet
+        }
+        Err(_) => ListShown::Popover,
+    }
 }
 
 #[cfg(test)]
