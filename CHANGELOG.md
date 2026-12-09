@@ -51,12 +51,56 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - parallax-widgets: `ZoomView` and `ZoomTuning`, pinch, double tap and Ctrl/Cmd + wheel zoom ported from Flutter's
   `InteractiveViewer` ([widgets-zoom.md](docs/widgets-zoom.md)).
 - parallax-platform: `DeviceInput` and `behaviour::device_behaviour()`, the behaviour row with its `primary_input`
-  probed from the device once at start (a touch screen on Windows and Linux, the primary pointer on the web).
+  probed from the device once at start (a touch screen on Windows and Linux, any coarse pointer on the web).
+- parallax-platform: `PrimaryInput` (touch or fine pointer) per behaviour row, picking Flutter's `VisualDensity`
+  for the spacing steps ([widgets-space.md](docs/widgets-space.md)).
+- parallax-widgets: semantic typography, `Heading`, `Text`, `Prose`, `TextKind` and `Numerals`, sized from the
+  theme's type ramp ([widgets-type-and-material.md](docs/widgets-type-and-material.md)).
+- parallax-widgets: spacing tokens, `Space` and `SpaceTokens` (`theme.space`), derived from the base numbers and the
+  device's density ([widgets-space.md](docs/widgets-space.md)).
+- parallax-widgets: size classes (`SizeClass`, `AvailableWidth`, `SizeClassLayout`) and the adaptive overlay table
+  (`OverlayPresentation`, `OverlaySurface`, `set_native_overlay_presenter`): select, combobox and dropdown menu lists
+  open as a popover, a sheet or the OS menu by size class; parallax-native-ui fills the OS menu
+  ([widgets-adaptive.md](docs/widgets-adaptive.md)).
+- parallax-widgets: value-in, closure-out builders for the generic widgets (`Switch::new("big", self.big)
+  .on_change(..)`): slider, switch, text field, search bar, lists, tabs, tab bar, menu, button group, carousel and
+  date picker take the app's value and report changes ([widgets-generic.md](docs/widgets-generic.md)).
+- parallax-widgets: `ContextMenu` lifts a preview of its target on a touch long press (`PreviewOn`,
+  `MenuPreviewTokens`; [widgets-menu-preview.md](docs/widgets-menu-preview.md)).
+- iOS status-bar tap (fork patch 0171, revision 11): `ScrollView`, `VirtualList` and `ElasticScroll` scroll to the
+  top; `.scrolls_to_top(false)` opts out ([widgets-scroll-view.md](docs/widgets-scroll-view.md)).
+- parallax-motion: `animated_layout` (`AnimatedLayoutExt`, in the prelude) springs every child of a parent to its
+  new place; list rows use it. `AppBar::flexible_title(FlexibleTitle)`: a title that scales into the toolbar as the
+  content scrolls.
+- parallax-widgets: layout containers `VStack`, `HStack`, `Stack`, `Cluster`, `Section`, `Spacer`, `Divider` and
+  `Split` (a draggable two-pane split), spaced by `Space` steps ([widgets-layout.md](docs/widgets-layout.md)).
+- parallax-widgets: surface tiers (`SurfaceTier`, `SurfaceTokens`, `theme.surfaces`, `Theme::colors_on`): cards,
+  sheets, dialogs, popovers and the drawer step a Material 3 tone up, and the controls inside resolve their colours
+  against their tier; `Theme::resolve` works the tiers out once ([widgets-surface.md](docs/widgets-surface.md)).
+- parallax-widgets: `Form`, `FormRow` and `FormControl`: labels beside or above controls by the form's size class,
+  on a shared first baseline ([widgets-form.md](docs/widgets-form.md)).
+- parallax-widgets: fluid sizing (`Width::{Hug, Fill, Fixed}`, `.sizing(..)`, `.max_w(..)`) with shrink guards, and
+  Capsize-trimmed baselines so labels and controls share a first baseline ([widgets-fluid.md](docs/widgets-fluid.md)).
+- parallax-widgets: `AutoGrid`, as many equal columns as its width holds ([widgets-grid.md](docs/widgets-grid.md)).
+- parallax-widgets: `NavigationShell` (`NavigationDestination`): a tab bar, rail or sidebar by size class, after
+  Flutter's `AdaptiveScaffold` ([widgets-navigation-shell.md](docs/widgets-navigation-shell.md)).
+- parallax-widgets: the layout inspector in debug builds (Ctrl/Cmd+Shift+I, Alt+Shift+I on the web) on GPUI's own:
+  padding, gaps, overflowing children, baselines, small tap targets and low contrast ([inspector.md](docs/inspector.md)).
+- parallax: `parallax::app_fixed` and `android_app_fixed!` (`AppBody`), `parallax::app` with a fixed body for a
+  `NavigationShell`, `Split` or other full-height root ([facade-app.md](docs/facade-app.md)).
+- parallax-widgets: `.scrollbar(Scrollbars)` on the generic `ElasticScroll` and `ElasticVirtualList` (`Auto` keeps
+  the fading overlay thumb; `Hover`, `Always`, `Hidden`) and on `Scaffold`, passed to its scrolling body
+  ([widgets-scrollbar.md](docs/widgets-scrollbar.md)).
 
 ### Changed
 
 - A touch long press on a `ContextMenu` now lifts a preview by default (`PreviewOn::Touch`); a right click still
   opens the plain menu.
+- The elastic widgets fill their column by default (`Width::Fill`) instead of a fixed 300 px; switches and
+  checkboxes with a label fill, without one they hug. `.width(px)` still fixes a width. Migration below.
+- The generic `Button` is label-only by default: no icon and no icon slot; `.icon(..)` adds one.
+- Scroll views (`ScrollView`, `ElasticScroll`, pull to refresh) compete for vertical touch drags, so a horizontal
+  control inside them keeps its own drag.
 - `OverlayPresentation`, `OverlaySurface`, `PreviewOn`, `TextKind` (parallax-widgets) and `PrimaryInput`
   (parallax-platform) are `#[non_exhaustive]`, so new variants can come in a patch release. Migration: a `match` on
   one outside its crate needs a `_ =>` arm.
@@ -78,6 +122,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   as in Flutter's gesture arena (fork patch 0170, revision 10; [touch-drag.md](docs/touch-drag.md)). A listener of
   `TouchDragEvent` that competes now hears drags of other kinds win: it checks the kind in
   `TouchDragStart::PastSlop(kind)`.
+
+### Migration
+
+- To keep an elastic widget at its old 300 px: `.width(300.)` on it, or `.max_w(300.)` to fill up to 300 px
+  ([widgets-fluid.md](docs/widgets-fluid.md)).
 
 ## [0.6.2] - 2026-12-04
 

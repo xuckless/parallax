@@ -15,7 +15,7 @@ use gpui::{
 use super::kit::*;
 pub use super::scroll::{ScrollIn, ScrollModel, ScrollTokens, ScrollTuning};
 use super::scroll::{ScrollMetrics, paint_thumb, scroll_parts};
-use crate::ActiveTheme as _;
+use crate::{ActiveTheme as _, Scrollbars};
 
 /// The virtual list's sizes: the scroll view's, with rows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,6 +126,7 @@ pub struct ElasticVirtualList {
     label: SharedString,
     row: RowFn,
     tuning: Option<ScrollTuning>,
+    scrollbars: Scrollbars,
     on_parts: Option<PartsHook>,
 }
 
@@ -143,6 +144,7 @@ impl ElasticVirtualList {
             label: "List".into(),
             row: Rc::new(row),
             tuning: None,
+            scrollbars: Scrollbars::Auto,
             on_parts: None,
         }
     }
@@ -154,6 +156,11 @@ impl ElasticVirtualList {
     /// The feel for this instance, over the theme's.
     pub fn tuning(mut self, t: ScrollTuning) -> Self {
         self.tuning = Some(t);
+        self
+    }
+    /// When the thumb shows, as [`ElasticScroll::scrollbar`](super::scroll::ElasticScroll::scrollbar).
+    pub fn scrollbar(mut self, scrollbars: Scrollbars) -> Self {
+        self.scrollbars = scrollbars;
         self
     }
     /// Debug hook: every drawn part each paint, device px.
@@ -169,13 +176,14 @@ impl RenderOnce for ElasticVirtualList {
             .tuning
             .unwrap_or(cx.theme().parts.containers.scroll.tuning);
         let state = self.state.clone();
-        let (width, m) = (self.width, self.metrics);
+        let (width, m, scrollbars) = (self.width, self.metrics, self.scrollbars);
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.tuning = tuning;
             s.model.width = width;
             s.model.metrics = m.scroll;
+            s.model.scrollbar = scrollbars;
         });
         let model = state.read(cx).model.clone();
         let c = cx.theme().colors;

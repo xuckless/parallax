@@ -74,7 +74,7 @@ impl Render for Hello {
             .size_full().flex().flex_col().gap_4()
             .items_center().justify_center()
             .child(div().text_size(px(size)).whitespace_nowrap().child(text))
-            .child(Switch::new("big", self.big).label("Big").width(120.).on_change(
+            .child(Switch::new("big", self.big).label("Big").on_change(
                 cx.listener(|this, on: &bool, _, cx| {
                     this.big = *on;
                     cx.notify();
@@ -87,13 +87,8 @@ impl Render for Hello {
     }
 }
 
-fn main() {
-    let _ = parallax::run(|cx| {
-        parallax::widgets::init(cx);
-        let _ = cx.open_window(WindowOptions::default(), |_, cx| {
-            cx.new(|_| Hello { taps: 0, big: false })
-        });
-    });
+fn main() -> Result<(), parallax::Error> {
+    parallax::app_fixed("Hello", |_, _| Hello { taps: 0, big: false })
 }`;
 const WORDS = ["Desktop", "iOS", "Android", "Web", "Touch"];
 const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);

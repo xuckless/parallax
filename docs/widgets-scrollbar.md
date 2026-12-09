@@ -11,8 +11,8 @@ TextField::new(..).multi_line(3, Some(8), None).scrollbar(Scrollbars::Hidden)
 div().relative().child(scrolled).child(Scrollbar::new("bar", &handle).axis(ScrollbarAxis::Both))
 ```
 
-- **Where it is**: `ScrollView`, `VirtualList` and a multi-line `TextField` take `.scrollbar(Scrollbars)`;
-  menus and Select/Combobox lists always show `Scrollbars::Auto`. Anything else: `Scrollbar::new(id, &handle)` as an
+- **Where it is**: `ScrollView`, `VirtualList`, a multi-line `TextField` and a scrolling `Scaffold` body take
+  `.scrollbar(Scrollbars)`; menus and Select/Combobox lists always show `Scrollbars::Auto`. Anything else: `Scrollbar::new(id, &handle)` as an
   absolutely positioned child of a box that holds the scrolled element at the same size. `ScrollbarHandle` covers
   `ScrollHandle`, `UniformListScrollHandle` and `ListState`.
 - **Pieces**: a track along the trailing edge (the left edge in right-to-left layouts) and the bottom, with a thumb
@@ -25,6 +25,10 @@ div().relative().child(scrolled).child(Scrollbar::new("bar", &handle).axis(Scrol
   `Scrolling` (fades in on a scroll, out `lists.scrollbar_idle` = 2 s later). `Scrollbars::Auto` picks by pointer
   type from one table, `ScrollbarMode::for_pointer`: a finger gets `Scrolling` (iOS and Android overlay
   indicators), a mouse or pen gets `Always` (desktop bars). A hidden bar takes no clicks.
+- **Generic scroll** (`containers::scroll::ElasticScroll`, `ElasticVirtualList`): the same `.scrollbar(Scrollbars)`
+  drives its overlay thumb (`ScrollModel::show_target`, one table). `Auto` is `Scrolling` there, its default: shown
+  while moving, faded `ScrollMetrics::idle` (0.8 s) after. `Hover` also while the pointer is over the view, `Always`
+  always, `Hidden` no thumb and no grab zone (the whole width scrolls the content).
 - **Screen readers** never see it (`aria_hidden`): the scroll container's own node reports the position and takes
   the scroll actions, as UIKit's, Android's and the web's scroll indicators stay out of the tree.
 
@@ -54,5 +58,5 @@ visibility rows, track side in LTR and RTL, thumb drags by mouse and finger, the
 readers, a `hide` override. Demo: the Lists screen ([examples-widgets.md](examples-widgets.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

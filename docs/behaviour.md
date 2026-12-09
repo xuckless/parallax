@@ -52,8 +52,8 @@ deceleration), 50 / 8000 for `Clamping`; drag start threshold 3.5 for bouncing, 
   Android and iOS, `FinePointer` on macOS, Windows and Linux, the web its host's); `current_behaviour()` is the pure row and `device_behaviour()`, called
   once at start where the theme is built, fills it from the device ([device_input.rs](../crates/platform/src/device_input.rs)): Windows `SM_MAXIMUMTOUCHES` > 0, Linux
   a udev `ID_INPUT_TOUCHSCREEN` device (what libinput and every compositor read, Wayland or X11) → `Touch`; the web's
-  `(pointer: coarse)` / `(pointer: fine)` on the primary pointer; macOS, iOS and Android keep the row. A probe that
-  finds nothing (no udev in a sandbox, `pointer: none`) keeps the row. `PrimaryInput::density()` is Flutter's
+  `(any-pointer: coarse)` → `Touch`, else `(any-pointer: fine)` (any pointer, so a touch laptop is `Touch` as natively); macOS, iOS and Android keep the row. A probe that
+  finds nothing (no udev in a sandbox, no pointer) keeps the row. `PrimaryInput::density()` is Flutter's
   `defaultDensityForPlatform` (touch `Standard`, fine pointer `Compact`), read once at start for the spacing steps,
   so a hybrid laptop never reflows on a mouse ↔ touch switch. [widgets-space.md](widgets-space.md).
 - **Not in the table:** reduce motion and reduce transparency are the user's OS settings, read at runtime on every

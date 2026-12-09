@@ -10,7 +10,7 @@ parallax-native-ui = "0.4"
 ```
 
 ```rust
-parallax::widgets::init(cx);
+parallax::widgets::init(cx);            // and a theme: Theme::neutral(..).set(cx) (widgets-theme.md)
 parallax_native_ui::init(cx);            // after the widgets: the fallbacks draw with them
 let answer = alert(window, cx, Alert::new("Delete the file?").message("This cannot be undone.")
     .button(AlertButton::cancel("Cancel")).button(AlertButton::destructive("Delete")));
@@ -63,5 +63,5 @@ module `parallax_native_ui`), declared in `[package.metadata.parallax]`. Android
 [gate-9.md](gate-9.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

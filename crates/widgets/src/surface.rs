@@ -97,47 +97,83 @@ impl SurfaceTokens {
     }
 }
 
+/// Every tier's colour roles, worked out once from a theme's `colors` and `surfaces` ([`Theme::resolve`]): every
+/// text and tiered control reads them each render, and a stepped tier costs a tone search and a contrast solve.
+/// `from` is what they were worked out from, so a theme changed in place after is never read stale.
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedTiers {
+    from: (ColorTokens, SurfaceTokens),
+    tiers: [ColorTokens; 5],
+}
+
+impl ResolvedTiers {
+    /// The tiers of `colors` stepped by `surfaces`.
+    pub(crate) fn of(colors: ColorTokens, surfaces: SurfaceTokens) -> Self {
+        Self {
+            from: (colors, surfaces),
+            tiers: SurfaceTier::ALL.map(|tier| solve_tier(colors, surfaces, tier)),
+        }
+    }
+}
+
+/// `colors` for something on `tier`, stepped by `surfaces` ([`Theme::colors_on`] says how).
+fn solve_tier(colors: ColorTokens, surfaces: SurfaceTokens, tier: SurfaceTier) -> ColorTokens {
+    let c = colors;
+    let delta = surfaces.tones[tier.index()];
+    if delta == 0. {
+        return c;
+    }
+    let step = |role: Hsla| with_tone(role, tone(role) + delta);
+    let surface = step(c.surface);
+    // Muted text moves with its surface, then keeps the ratio (Material's DynamicColor contrast solve).
+    let muted = step(c.muted_foreground);
+    let muted_foreground = match contrast(muted, surface) >= surfaces.muted_contrast {
+        true => muted,
+        false => {
+            let (under, ratio) = (tone(surface), surfaces.muted_contrast);
+            let solved = match tone(muted) > under {
+                true => lighter(under, ratio),
+                false => darker(under, ratio),
+            };
+            solved.map_or(c.foreground, |t| with_tone(muted, t))
+        }
+    };
+    // The roles measured from what they sit on. Add a role here when it is drawn relative to its surface.
+    ColorTokens {
+        background: step(c.background),
+        surface,
+        secondary: step(c.secondary),
+        secondary_hover: step(c.secondary_hover),
+        secondary_active: step(c.secondary_active),
+        muted: step(c.muted),
+        muted_foreground,
+        accent: step(c.accent),
+        border: step(c.border),
+        input: step(c.input),
+        ..c
+    }
+}
+
 impl Theme {
     /// The colour roles for something sitting on `tier`. Where the tier's tone step is 0 (Ground and Raised1 by
     /// default) that is `self.colors` unchanged; above it every role measured from what it sits on (background,
     /// surface, secondary, muted, accent, border, input) moves by the step, so a control keeps the same step from
     /// its surface, and muted text is pushed to `surfaces.muted_contrast` against the stepped surface. Accents and
-    /// text on fills stay.
+    /// text on fills stay. A lookup in the tiers [`Theme::resolve`] worked out; worked out on the spot if `colors`
+    /// or `surfaces` changed since.
     pub fn colors_on(&self, tier: SurfaceTier) -> ColorTokens {
-        let c = self.colors;
-        let delta = self.surfaces.tones[tier.index()];
-        if delta == 0. {
-            return c;
+        let r = &self.resolved;
+        match r.from == (self.colors, self.surfaces) {
+            true => r.tiers[tier.index()],
+            false => solve_tier(self.colors, self.surfaces, tier),
         }
-        let step = |role: Hsla| with_tone(role, tone(role) + delta);
-        let surface = step(c.surface);
-        // Muted text moves with its surface, then keeps the ratio (Material's DynamicColor contrast solve).
-        let muted = step(c.muted_foreground);
-        let muted_foreground = match contrast(muted, surface) >= self.surfaces.muted_contrast {
-            true => muted,
-            false => {
-                let (under, ratio) = (tone(surface), self.surfaces.muted_contrast);
-                let solved = match tone(muted) > under {
-                    true => lighter(under, ratio),
-                    false => darker(under, ratio),
-                };
-                solved.map_or(c.foreground, |t| with_tone(muted, t))
-            }
-        };
-        // The roles measured from what they sit on. Add a role here when it is drawn relative to its surface.
-        ColorTokens {
-            background: step(c.background),
-            surface,
-            secondary: step(c.secondary),
-            secondary_hover: step(c.secondary_hover),
-            secondary_active: step(c.secondary_active),
-            muted: step(c.muted),
-            muted_foreground,
-            accent: step(c.accent),
-            border: step(c.border),
-            input: step(c.input),
-            ..c
-        }
+    }
+
+    /// Works out every tier's colours ([`Theme::colors_on`]) from `colors` and `surfaces`. The presets,
+    /// [`Theme::set`] and [`Theme::set_for_window`] call it; call it yourself after changing `colors` or `surfaces`
+    /// on an installed theme in place (`cx.global_mut::<Theme>()`), or every `colors_on` works them out per call.
+    pub fn resolve(&mut self) {
+        self.resolved = ResolvedTiers::of(self.colors, self.surfaces);
     }
 
     /// The colour a control on `tier` actually sits on: the background on Ground, the tier's surface above it.

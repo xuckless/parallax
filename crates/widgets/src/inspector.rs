@@ -165,12 +165,101 @@ impl Finding {
     }
 }
 
-/// The inspector's per-app state: which windows have it open, with the stacks they reported this frame. Open here
-/// mirrors GPUI's inspector being open on that window; [`toggle`] changes both together. A GPUI global, so stacks
-/// built anywhere in the window can report without a handle.
+/// Whether GPUI's inspector still runs on an open window. GPUI keeps its open flag private; what it shows is that
+/// it calls [`panel`] once per frame while open. So a stack's report schedules one check after the frame, and a
+/// check that finds no panel call since the last one closes the window's entry (GPUI's inspector was closed another
+/// way). Transitions: [`Watch::next`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Watch {
+    /// No check scheduled, no panel call since the last check.
+    Quiet,
+    /// No check scheduled; the panel ran.
+    PanelRan,
+    /// A check is scheduled for after this frame; whether the panel ran since the last check.
+    Scheduled { panel_ran: bool },
+}
+
+/// What happens to a window's [`Watch`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WatchEvent {
+    /// GPUI called [`panel`]: its inspector is open.
+    Panel,
+    /// A stack reported this frame.
+    Report,
+    /// The scheduled check ran.
+    Check,
+}
+
+/// What a [`Watch`] transition asks for besides the next state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WatchAct {
+    None,
+    /// Schedule the check for after this frame.
+    Schedule,
+    /// GPUI's inspector is closed: drop the window's entry.
+    Close,
+}
+
+impl Watch {
+    /// state × event → (next, act), the one place the watch changes.
+    fn next(self, event: WatchEvent) -> (Self, WatchAct) {
+        use {Watch::*, WatchAct as A, WatchEvent as E};
+        match (self, event) {
+            (Quiet | PanelRan, E::Panel) => (PanelRan, A::None),
+            (Scheduled { .. }, E::Panel) => (Scheduled { panel_ran: true }, A::None),
+            (Quiet, E::Report) => (Scheduled { panel_ran: false }, A::Schedule),
+            (PanelRan, E::Report) => (Scheduled { panel_ran: true }, A::Schedule),
+            (Scheduled { .. }, E::Report) => (self, A::None),
+            (Scheduled { panel_ran: true }, E::Check) => (Quiet, A::None),
+            (Scheduled { panel_ran: false }, E::Check) => (Quiet, A::Close),
+            // Only a report schedules a check, so these do not happen; nothing to do.
+            (Quiet | PanelRan, E::Check) => (self, A::None),
+        }
+    }
+}
+
+/// An open window's inspection: the stacks it reported this frame and the watch on GPUI's inspector.
+struct OpenWindow {
+    records: Vec<StackRecord>,
+    watch: Watch,
+}
+
+impl OpenWindow {
+    fn new() -> Self {
+        Self {
+            records: Vec::new(),
+            watch: Watch::Quiet,
+        }
+    }
+}
+
+/// The inspector's per-app state: which windows have it open, with what they reported. GPUI's inspector is the
+/// source of truth: [`panel`] opens an entry GPUI opened another way, the [`Watch`] closes one GPUI closed, and a
+/// closed window's entry goes with it. A GPUI global, so stacks built anywhere in the window can report without a
+/// handle (allowed by AGENTS.md's exception for the inspector).
 struct Inspection {
-    open: HashMap<WindowId, Vec<StackRecord>>,
+    open: HashMap<WindowId, OpenWindow>,
     tokens: InspectorTokens,
+}
+
+/// Feeds `event` to `id`'s watch and does what it asks; nothing for a window without an entry.
+fn watch(id: WindowId, event: WatchEvent, window: &Window, cx: &mut App) {
+    let Some(entry) = inspection(cx).and_then(|inspection| inspection.open.get_mut(&id)) else {
+        return;
+    };
+    let (next, act) = entry.watch.next(event);
+    entry.watch = next;
+    match act {
+        WatchAct::None => {}
+        WatchAct::Schedule => {
+            window.on_next_frame(move |window, cx| watch(id, WatchEvent::Check, window, cx))
+        }
+        WatchAct::Close => {
+            if let Some(inspection) = inspection(cx) {
+                inspection.open.remove(&id);
+            }
+        }
+    }
 }
 
 impl Global for Inspection {}
@@ -194,6 +283,13 @@ pub(crate) fn init(cx: &mut App) {
     });
     cx.set_inspector_renderer(Box::new(panel));
     cx.register_inspector_element(|_, _| picked);
+    // A closed window's entry goes with it (its id is never reused for a live window it could confuse).
+    cx.on_window_closed(|cx, id| {
+        if let Some(inspection) = inspection(cx) {
+            inspection.open.remove(&id);
+        }
+    })
+    .detach();
 }
 
 /// Replaces the inspector's look for every window.
@@ -209,7 +305,7 @@ pub fn toggle(window: &mut Window, cx: &mut App) {
     if let Some(inspection) = inspection(cx)
         && inspection.open.remove(&id).is_none()
     {
-        inspection.open.insert(id, Vec::new());
+        inspection.open.insert(id, OpenWindow::new());
     }
     window.toggle_inspector(cx);
 }
@@ -239,15 +335,15 @@ pub(crate) fn probe_stack(stack: Div, window: &Window, cx: &App) -> Div {
                 return;
             };
             let padding = padding_px(&padding, bounds.size.width, window.rem_size());
-            if let Some(records) =
-                inspection(cx).and_then(|inspection| inspection.open.get_mut(&id))
+            if let Some(entry) = inspection(cx).and_then(|inspection| inspection.open.get_mut(&id))
             {
-                records.push(StackRecord {
+                entry.records.push(StackRecord {
                     bounds,
                     padding,
                     children,
                 });
             }
+            watch(id, WatchEvent::Report, window, cx);
         })
 }
 
@@ -392,16 +488,18 @@ fn panel(
 ) -> AnyElement {
     let id = window.window_handle().window_id();
     let (records, tokens) = match inspection(cx) {
-        Some(inspection) => (
-            inspection
-                .open
-                .get_mut(&id)
-                .map(std::mem::take)
-                .unwrap_or_default(),
-            inspection.tokens,
-        ),
+        Some(inspection) => {
+            // GPUI runs the panel only while its inspector is open: an entry missing here was opened another way, so
+            // open it and draw once more for the stacks to report.
+            let entry = inspection.open.entry(id).or_insert_with(|| {
+                window.on_next_frame(|window, _| window.refresh());
+                OpenWindow::new()
+            });
+            (std::mem::take(&mut entry.records), inspection.tokens)
+        }
         None => (Vec::new(), InspectorTokens::derive()),
     };
+    watch(id, WatchEvent::Panel, window, cx);
     let mode = InspectorMode::of(inspector);
     let culprits: Vec<(Bounds<Pixels>, Pixels)> = records
         .iter()
