@@ -66,6 +66,7 @@ impl SizeClass {
 
 /// The width a [`SizeClassLayout`] was given, and its class.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct AvailableWidth {
     /// The width in logical pixels, as last laid out (the window's width on the first frame).
     pub width: Pixels,
@@ -258,6 +259,7 @@ impl OverlayPresentation {
 #[derive(Clone, Debug, PartialEq)]
 pub enum NativeOverlayRow {
     /// A row the person can choose.
+    #[non_exhaustive]
     Choice {
         /// What the row says.
         label: SharedString,
@@ -281,6 +283,7 @@ pub enum NativeOverlayRow {
 
 /// What a widget asks the native presenter to show.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct NativeOverlay {
     /// The trigger, in window coordinates: the menu hangs from it.
     pub anchor: Bounds<Pixels>,

@@ -68,6 +68,7 @@ impl PreviewOn {
 /// [`ContextMenu::preview_tokens`](super::ContextMenu::preview_tokens)). Precedence: the menu's, then the theme's, then
 /// [`MenuPreviewTokens::derive`]. Lengths are logical px.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MenuPreviewTokens {
     /// How much the element grows when lifted: 1.15 (Flutter's `_kOpenScale`, eyeballed from iOS 13.1.2).
     pub lift: f32,
