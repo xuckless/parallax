@@ -93,7 +93,7 @@ impl Global for Theme {}
 
 impl Theme {
     /// The neutral built-in preset (gpui-base's palette) in `appearance`, with the touch-target minimum of the
-    /// platform behaviour row `behaviour` (`parallax_platform::behaviour::current_behaviour()?` for this target) and
+    /// platform behaviour row `behaviour` (`parallax_platform::behaviour::device_behaviour()?` for this device, once at start) and
     /// the spacing of its density.
     pub fn neutral(appearance: Appearance, behaviour: &Behaviour) -> Self {
         // Preset table: appearance → palette. Add a palette as a `ColorTokens` const and a row here.
@@ -136,7 +136,7 @@ impl Theme {
     /// it only for System).
     ///
     /// ```ignore
-    /// let row = *parallax_platform::behaviour::current_behaviour()?;
+    /// let row = parallax_platform::behaviour::device_behaviour()?;
     /// let sync = Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row));
     /// ```
     pub fn sync_system_appearance(

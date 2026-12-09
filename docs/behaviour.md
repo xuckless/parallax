@@ -49,8 +49,8 @@ deceleration), 50 / 8000 for `Clamping`; drag start threshold 3.5 for bouncing, 
   is `shouldChangeUndoStack`: `Kept` (composing text is undo history) on Android, `Skipped` elsewhere; the web takes
   its host's. [widgets-text-keys.md](widgets-text-keys.md).
 - **Density:** `primary_input` is what the device is mainly pointed with; the row holds the default (`Touch` on
-  Android and iOS, `FinePointer` on macOS, Windows and Linux, the web its host's) and `current_behaviour()` fills it
-  from the device ([device_input.rs](../crates/platform/src/device_input.rs)): Windows `SM_MAXIMUMTOUCHES` > 0, Linux
+  Android and iOS, `FinePointer` on macOS, Windows and Linux, the web its host's); `current_behaviour()` is the pure row and `device_behaviour()`, called
+  once at start where the theme is built, fills it from the device ([device_input.rs](../crates/platform/src/device_input.rs)): Windows `SM_MAXIMUMTOUCHES` > 0, Linux
   a udev `ID_INPUT_TOUCHSCREEN` device (what libinput and every compositor read, Wayland or X11) → `Touch`; the web's
   `(pointer: coarse)` / `(pointer: fine)` on the primary pointer; macOS, iOS and Android keep the row. A probe that
   finds nothing (no udev in a sandbox, `pointer: none`) keeps the row. `PrimaryInput::density()` is Flutter's

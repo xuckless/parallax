@@ -1038,7 +1038,7 @@ impl Harness {
         } else {
             Appearance::Light
         };
-        if let Ok(behaviour) = parallax::platform::behaviour::current_behaviour() {
+        if let Ok(behaviour) = parallax::platform::behaviour::device_behaviour() {
             Theme::neutral(appearance, &behaviour).set(cx);
         }
     }
