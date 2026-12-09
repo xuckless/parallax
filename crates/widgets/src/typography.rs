@@ -92,6 +92,7 @@ pub struct Text {
     numerals: Numerals,
     id: ElementId,
     style: StyleRefinement,
+    tier: crate::surface::SurfaceTier,
 }
 
 impl Text {
@@ -108,7 +109,15 @@ impl Text {
             numerals: Numerals::Proportional,
             id: ElementId::Integer(hash.finish()),
             style: StyleRefinement::default(),
+            tier: crate::surface::SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the text sits on: inside a card, sheet or popover, that container's inner tier (`tier.up()`); muted
+    /// and caption text keep their contrast against it (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// Running text.
@@ -197,7 +206,7 @@ impl RenderOnce for Text {
         let text = div()
             .min_w_0()
             .typeset(role(&theme.text), cx.text_scale_factor())
-            .text_color(color(&theme.colors))
+            .text_color(color(&theme.colors_on(self.tier)))
             .when_some(mono, |this, family| this.font_family(family))
             .when(self.numerals == Numerals::Tabular, |this| {
                 this.font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))

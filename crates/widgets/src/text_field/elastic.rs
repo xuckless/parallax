@@ -854,6 +854,7 @@ pub struct ElasticField {
     metrics: Option<FieldMetrics>,
     tuning: Option<FieldTuning>,
     on_parts: Option<PartsHook>,
+    tier: crate::surface::SurfaceTier,
 }
 
 impl ElasticField {
@@ -869,7 +870,15 @@ impl ElasticField {
             metrics: None,
             tuning: None,
             on_parts: None,
+            tier: crate::surface::SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the field sits on: inside a card, sheet or popover, that container's inner tier (`tier.up()`); its
+    /// fill, track and text resolve against it (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// The floating label; empty for none.
@@ -940,7 +949,8 @@ impl RenderOnce for ElasticField {
             helper: config.helper || metrics.reserve_helper || helper.is_some() || error.is_some(),
             ..config
         };
-        let paints = Paints::of(cx, disabled, &metrics.base);
+        let colors = cx.theme().colors_on(self.tier);
+        let paints = Paints::from_colors(&colors, disabled, &metrics.base).0;
         let text_size = px(metrics.font);
         let row = px(metrics.value_row);
         // The editor, borderless and unfilled, on the value row: the field draws the surface, the label, the

@@ -979,7 +979,17 @@ pub struct Paints {
 impl Paints {
     /// From the theme for `variant`, enabled or disabled, the label held to `min_contrast` on the fill.
     pub fn of(cx: &App, variant: Variant, disabled: bool, min_contrast: f32) -> Self {
-        let c = cx.theme().colors;
+        Self::from_colors(&cx.theme().colors, variant, disabled, min_contrast)
+    }
+
+    /// From colour roles (`theme.colors_on(tier)` for a button on a raised surface) for `variant`.
+    pub fn from_colors(
+        c: &crate::theme_tokens::ColorTokens,
+        variant: Variant,
+        disabled: bool,
+        min_contrast: f32,
+    ) -> Self {
+        let c = *c;
         let clear = |h: Hsla| Hsla { a: 0., ..h };
         // Variant → (rest, hover, label role). Add a variant with a row.
         let (rest, hover, label) = match (variant, disabled) {
@@ -1107,6 +1117,7 @@ pub struct ElasticButton {
     metrics: Option<ButtonMetrics>,
     tuning: Option<ButtonTuning>,
     on_parts: Option<PartsHook>,
+    tier: crate::surface::SurfaceTier,
 }
 
 impl ElasticButton {
@@ -1123,7 +1134,15 @@ impl ElasticButton {
             metrics: None,
             tuning: None,
             on_parts: None,
+            tier: crate::surface::SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the button sits on: inside a card, sheet or popover, that container's inner tier (`tier.up()`); its
+    /// fill, track and text resolve against it (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// The labels while loading and when done (the owner's "Publishing", "Published").
@@ -1249,7 +1268,8 @@ impl RenderOnce for ElasticButton {
                 };
             });
         }
-        let paints = Paints::of(cx, self.variant, disabled, metrics.base.contrast);
+        let colors = cx.theme().colors_on(self.tier);
+        let paints = Paints::from_colors(&colors, self.variant, disabled, metrics.base.contrast);
         let mut font = elastic_font(window, cx);
         font.weight = FontWeight(metrics.base.weight);
         let font_id = window.text_system().resolve_font(&font);

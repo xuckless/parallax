@@ -339,6 +339,13 @@ impl Switch {
         self
     }
 
+    /// The tier it sits on: a container's inner tier (`tier.up()`) inside a card, sheet or popover
+    /// (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.edits.push(Box::new(move |e| e.tier(tier)));
+        self
+    }
+
     /// Disabled: no input, muted colours.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -410,6 +417,13 @@ impl Slider {
     /// The feel for this instance, over the theme's.
     pub fn tuning(mut self, tuning: ElasticTuning) -> Self {
         self.edits.push(Box::new(move |e| e.tuning(tuning)));
+        self
+    }
+
+    /// The tier it sits on: a container's inner tier (`tier.up()`) inside a card, sheet or popover
+    /// (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.edits.push(Box::new(move |e| e.tier(tier)));
         self
     }
 }
@@ -524,6 +538,13 @@ impl Button {
     /// The feel for this instance, over the theme's.
     pub fn tuning(mut self, tuning: ButtonTuning) -> Self {
         self.edits.push(Box::new(move |e| e.tuning(tuning)));
+        self
+    }
+
+    /// The tier it sits on: a container's inner tier (`tier.up()`) inside a card, sheet or popover
+    /// (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.edits.push(Box::new(move |e| e.tier(tier)));
         self
     }
 
