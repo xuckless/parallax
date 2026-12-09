@@ -102,11 +102,11 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       `window.use_keyed_state(id)`. An explicit `&Entity<*State>` stays available for programmatic control and harness
       recording. Source: Flutter's controlled widgets (`value` + `onChanged`). The touch fix above is not part of #8.
       The `parallax::app` entry point lands with the Scaffold in Tier 2 (owner decision, 2026-12-08).
-- [ ] **6. Semantic typography.** `Heading::display`, `Heading::h1..h3`, `Text::body`, `muted`, `caption`, `mono`,
+- [x] **6. Semantic typography.** `Heading::display`, `Heading::h1..h3`, `Text::body`, `muted`, `caption`, `mono`,
       and `Prose`, which caps line length at about 65ch. They take the look's type scale, line height, text scale,
       tabular numerals and wrapping. On `TextTokens` / `Typeset`. Sources: Radix Themes scale (third_party/radix),
       Tailwind Typography (MIT), Flutter `TextTheme`.
-- [ ] **7. Spacing tokens.** `Space::{Inline, Tight, Related, Group, Section, Page}` from `ElasticBase`'s base numbers
+- [x] **7. Spacing tokens.** `Space::{Inline, Tight, Related, Group, Section, Page}` from `ElasticBase`'s base numbers
       (u = 2, T = 44, φ), scaled by density: compact for a mouse, roomier for touch. Inner padding always smaller than
       outer gaps, every edge on whole device pixels. Density is chosen once per device at start (touch screen or
       fine pointer), from a visible table row, so a hybrid laptop never reflows on a mouse ↔ touch switch (owner

@@ -1,5 +1,11 @@
 // Shape after Flutter's `TextTheme` (material/text_theme.dart: display, title, body and label roles, each a size,
 // weight and line height). No code is ported; the neutral sizes are the ones widgets used before the ramp.
+//
+// The heading, code and prose rows: ported from radix-ui/themes packages/radix-ui-themes/src/styles/tokens/
+// typography.css and components/code.css @ 3.3.0 (the font size and heading line height steps, the code size adjust
+// and code family stack). Copyright (c) 2023 WorkOS. MIT, see third_party/radix-themes/LICENSE. And from
+// tailwindlabs/tailwindcss-typography src/styles.js @ v0.5.20 (the prose measure, 65ch, and the paragraph gap, 20 px
+// over 16). Copyright (c) Tailwind Labs, Inc. MIT, see third_party/tailwindcss-typography/LICENSE.
 
 //! The type ramp: one [`TypeStyle`] per text role, read by every widget (docs/widgets-type-and-material.md).
 
@@ -29,6 +35,36 @@ impl TypeStyle {
         }
     }
 }
+
+/// Radix Themes' text size 2 (`--font-size-2`, 14 px): its scale's UI text, which the neutral body matches, so the
+/// heading rows below are Radix's steps as ratios over it.
+const RADIX_BODY: f32 = 14.;
+
+/// Radix Themes' heading rows over [`RADIX_BODY`]: `(--font-size-n, --heading-line-height-n)` px for h1, h2 and h3, its
+/// steps 7, 6 and 5. Add a row (and a field) for an h4: step 4, (18, 24).
+const RADIX_HEADINGS: [(f32, f32); 3] = [(28., 36.), (24., 30.), (20., 26.)];
+
+/// Radix Themes' code size: `--code-font-size-adjust` (0.95) times code.css's own 0.95 for its variants.
+const RADIX_CODE: f32 = 0.95 * 0.95;
+
+/// Radix Themes' `--code-font-family` (Menlo, Consolas, Bitstream Vera Sans Mono), with each OS's own monospaced
+/// family where Radix leaves it to CSS's `monospace`: DejaVu Sans Mono (Bitstream Vera's successor, on Linux), Droid
+/// Sans Mono (Android's `monospace`), then Lilex (GPUI's `.ZedMono`). The window's [`Root`](crate::Root) picks the
+/// first the text system has. Add a family where an OS has none of these.
+const MONO_FAMILIES: &[&str] = &[
+    "Menlo",
+    "Consolas",
+    "Bitstream Vera Sans Mono",
+    "DejaVu Sans Mono",
+    "Droid Sans Mono",
+    "Lilex",
+];
+
+/// Tailwind Typography's `maxWidth: '65ch'`: the longest prose line, in widths of "0".
+const PROSE_MEASURE: f32 = 65.;
+
+/// Tailwind Typography's paragraph margin, `em(20, 16)`: the gap between paragraphs in em of the body size.
+const PROSE_PARAGRAPH_GAP: f32 = 20. / 16.;
 
 /// GPUI's default line height (`gpui::phi()`), kept by the roles for running text so text that inherited it before the
 /// ramp keeps its lines.
@@ -61,6 +97,21 @@ pub struct TextTokens {
     pub caption: TypeStyle,
     /// The smallest text: a badge's count.
     pub caption_small: TypeStyle,
+    /// A page's first heading, [`Heading::h1`](crate::Heading::h1). Derived: [`TextTokens::headings`].
+    pub h1: TypeStyle,
+    /// A section heading, [`Heading::h2`](crate::Heading::h2).
+    pub h2: TypeStyle,
+    /// A sub-section heading, [`Heading::h3`](crate::Heading::h3).
+    pub h3: TypeStyle,
+    /// Code and other monospaced text, [`Text::mono`](crate::Text::mono). Derived: [`TextTokens::code`].
+    pub mono: TypeStyle,
+    /// Monospaced families for [`TextTokens::mono`], tried in order; the window's [`Root`](crate::Root) sets the first
+    /// the text system has, none: the window's family.
+    pub mono_families: &'static [&'static str],
+    /// The longest line of [`Prose`](crate::Prose), in widths of the body font's "0" (CSS's `ch`).
+    pub measure: f32,
+    /// The gap between [`Prose`](crate::Prose) paragraphs, in em of the body size.
+    pub paragraph_gap: f32,
 }
 
 impl TextTokens {
@@ -79,10 +130,42 @@ impl TextTokens {
         label_small: TypeStyle::new(13., FontWeight::NORMAL, 1.),
         caption: TypeStyle::new(12., FontWeight::NORMAL, 1.2),
         caption_small: TypeStyle::new(11., FontWeight::NORMAL, 1.),
+        h1: Self::headings(14.)[0],
+        h2: Self::headings(14.)[1],
+        h3: Self::headings(14.)[2],
+        mono: Self::code(14., PHI),
+        mono_families: MONO_FAMILIES,
+        measure: PROSE_MEASURE,
+        paragraph_gap: PROSE_PARAGRAPH_GAP,
     };
 
+    /// h1, h2 and h3 for a body of `body` px: Radix Themes' heading steps scaled by `body` over Radix's 14 px text,
+    /// on whole px, with Radix's heading line heights and its bold weight (14 px body: 28, 24 and 20 px).
+    pub const fn headings(body: f32) -> [TypeStyle; 3] {
+        let mut out = [TypeStyle::new(0., FontWeight::BOLD, 1.); 3];
+        let mut i = 0;
+        while i < out.len() {
+            let (size, line) = RADIX_HEADINGS[i];
+            out[i] = TypeStyle::new(
+                (body * size / RADIX_BODY).round(),
+                FontWeight::BOLD,
+                line / size,
+            );
+            i += 1;
+        }
+        out
+    }
+
+    /// Code for a body of `body` px with lines `line_height` apart: Radix Themes' code size (0.95 × 0.95 of the text
+    /// it sits in) on whole px, so lines of code keep the body's rhythm (14 px body: 13 px).
+    pub const fn code(body: f32, line_height: f32) -> TypeStyle {
+        let size = (body * RADIX_CODE).round();
+        TypeStyle::new(size, FontWeight::NORMAL, line_height * body / size)
+    }
+
     /// A ramp in `family` (then `fallbacks`): one `(size, weight, line height)` row per role, in field order (display,
-    /// title, body, body_small, label_large, label, label_small, caption, caption_small).
+    /// title, body, body_small, label_large, label, label_small, caption, caption_small). The headings and code are
+    /// derived from the body row ([`TextTokens::headings`], [`TextTokens::code`]); set them after to change them.
     pub fn with_ramp(
         family: &str,
         fallbacks: &[&str],
@@ -99,6 +182,8 @@ impl TextTokens {
             caption,
             caption_small,
         ] = ramp.map(|(size, weight, line_height)| TypeStyle::new(size, weight, line_height));
+        let body_size = body.size.as_f32();
+        let [h1, h2, h3] = Self::headings(body_size);
         TextTokens {
             font_family: Some(family.to_string().into()),
             font_fallbacks: Some(FontFallbacks::from_fonts(
@@ -113,7 +198,22 @@ impl TextTokens {
             label_small,
             caption,
             caption_small,
+            h1,
+            h2,
+            h3,
+            mono: Self::code(body_size, body.line_height),
+            mono_families: MONO_FAMILIES,
+            measure: PROSE_MEASURE,
+            paragraph_gap: PROSE_PARAGRAPH_GAP,
         }
+    }
+
+    /// The first of [`TextTokens::mono_families`] the text system has (`have`), none: `None` (the window's family).
+    pub(crate) fn usable_mono(&self, have: &[String]) -> Option<SharedString> {
+        self.mono_families
+            .iter()
+            .find(|family| have.iter().any(|name| name == *family))
+            .map(|family| SharedString::from(*family))
     }
 
     /// The family a window's text is set in, given the families the text system has (`have`): the theme's own

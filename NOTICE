@@ -302,6 +302,18 @@ parallax-ext and parallax-platform port Flutter's LengthLimitingTextInputFormatt
 (packages/flutter/lib/src/services/text_formatter.dart, 3.50.1, with text_formatter_test.dart), under the BSD
 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
 
+parallax-platform ports Flutter's VisualDensity (packages/flutter/lib/src/material/theme_data.dart, 3.50.1: the named
+densities, their 4 px interval and the per-platform default), under the BSD 3-Clause License (LICENSE-FLUTTER).
+Copyright 2014 The Flutter Authors.
+
+parallax-widgets' type ramp takes its heading, code and monospaced family values from Radix Themes
+(https://github.com/radix-ui/themes @ 3.3.0: styles/tokens/typography.css, components/code.css), licensed under the
+MIT License (LICENSE-RADIX-THEMES in parallax-widgets, third_party/radix-themes/LICENSE,
+third_party/radix-themes/PORTED.md). Copyright (c) 2023 WorkOS. Its prose measure and paragraph gap come from Tailwind
+Typography (https://github.com/tailwindlabs/tailwindcss-typography @ v0.5.20: src/styles.js), licensed under the MIT
+License (LICENSE-TAILWIND-TYPOGRAPHY in parallax-widgets, third_party/tailwindcss-typography/LICENSE,
+third_party/tailwindcss-typography/PORTED.md). Copyright (c) Tailwind Labs, Inc.
+
 parallax-widgets ports Flutter's bottom sheet drag rule (packages/flutter/lib/src/material/bottom_sheet.dart, 3.50.1),
 its dropdown menu's open-on-tap (packages/flutter/lib/src/material/dropdown_menu.dart, 3.50.1)
 and its text field's undo history, per-platform editing shortcuts and caret reveal (widgets/undo_history.dart,

@@ -17,6 +17,8 @@ use crate::{
     Error,
     color_picker::ColorPickerTokens,
     part_tokens::PartTokens,
+    slider::elastic::ElasticBase,
+    space::SpaceTokens,
     theme_feedback::FeedbackTokens,
     theme_lists::ListTokens,
     theme_styles::ThemeStyles,
@@ -60,6 +62,8 @@ pub struct Theme {
     pub size: SizeTokens,
     /// Corner radii.
     pub radius: RadiusTokens,
+    /// The spacing steps containers pad and gap with (docs/widgets-space.md).
+    pub space: SpaceTokens,
     /// Drop shadows by elevation.
     pub shadow: ShadowTokens,
     /// Default transitions, reduced motion and tooltip timing.
@@ -83,7 +87,8 @@ impl Global for Theme {}
 
 impl Theme {
     /// The neutral built-in preset (gpui-base's palette) in `appearance`, with the touch-target minimum of the
-    /// platform behaviour row `behaviour` (`parallax_platform::behaviour::current_behaviour()?` for this target).
+    /// platform behaviour row `behaviour` (`parallax_platform::behaviour::current_behaviour()?` for this target) and
+    /// the spacing of its density.
     pub fn neutral(appearance: Appearance, behaviour: &Behaviour) -> Self {
         // Preset table: appearance → palette. Add a palette as a `ColorTokens` const and a row here.
         let colors = match appearance {
@@ -96,6 +101,8 @@ impl Theme {
             text: TextTokens::NEUTRAL,
             size: SizeTokens::neutral(behaviour.min_touch_target),
             radius: RadiusTokens::NEUTRAL,
+            // The device's density, read once from the row: a hybrid laptop never reflows on a mouse ↔ touch switch.
+            space: SpaceTokens::derive(&ElasticBase::DEFAULT, behaviour.primary_input.density()),
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),

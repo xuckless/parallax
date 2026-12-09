@@ -18,6 +18,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
 4. **Theme through data**: `Theme::neutral(appearance, &row).set(cx)` or a look,
    `Look::X.theme(appearance, &row).set(cx)`. Never hard-code a colour or size in a widget; change a token, or
    restyle a part with `.part(...)`.
+   **Text and spacing by role**: `Heading::h1("…")`, `Text::body` / `muted` / `caption` / `mono`, `Prose::new([..])`
+   set size, line height, colour and the OS text scale for you (no `text_size(px(..) * scale)`); gaps and padding
+   come from `Space::{Inline, Tight, Related, Group, Section, Page}.px(window, cx)`, sized by the device's density
+   ([widgets-typography.md](../../docs/widgets-typography.md), [widgets-space.md](../../docs/widgets-space.md)).
 5. **Overlays** (popover, menu, dialog, sheet, toast) need the window's view wrapped in `Root`.
 6. **Keep state yourself**: widgets take the value and report changes. Use a view field or
    `window.use_keyed_state(key, cx, init)`.

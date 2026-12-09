@@ -54,6 +54,8 @@ look neutral --es appearance dark`). A wrong option logs an error and opens no w
 `--page <name>` opens one page of [catalogue.rs](../examples/widgets/src/catalogue.rs) in place of the tabs: the
 twin of the GTK reference app's page of the same name, under its ids, so a look is measured against the OS's own
 widgets ([presets-donux.md](presets-donux.md)). Overlay pages (alert, sheet, toast) open theirs with the window.
+`--page type-space` is Parallax's own: every text role, prose and the spacing steps per density
+([widgets-typography.md](widgets-typography.md), [widgets-space.md](widgets-space.md)).
 
 ## Running it
 
@@ -62,5 +64,5 @@ run [linux|macos|windows|web|android|ios]`. Logs (`widgets: window open`, `widge
 desktop and iOS, logcat tag `parallax` on Android, the console on the web.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

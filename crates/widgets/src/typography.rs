@@ -1,0 +1,276 @@
+// The roles follow Radix Themes' `Heading`, `Text` and `Code` (radix-ui/themes packages/radix-ui-themes/src/components,
+// @ 3.3.0; MIT, see third_party/radix-themes/LICENSE) and Flutter's `TextTheme` (display, headline, body roles); the
+// prose block follows Tailwind Typography's `prose` (tailwindcss-typography src/styles.js @ v0.5.20; MIT, see
+// third_party/tailwindcss-typography/LICENSE). Their numbers live in the type ramp (theme_text.rs); this file holds no
+// ported code beyond CSS's rule for an unmeasurable `ch` (CSS Values and Units 4, §6.1.1: 0.5em).
+
+//! Semantic typography: [`Heading`], [`Text`] and [`Prose`] set themselves from the theme's type ramp, colours and the
+//! OS text scale, so app code names a role, never a size (docs/widgets-typography.md).
+
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::panic::Location;
+
+use gpui::{
+    AnyElement, App, ElementId, FontFeatures, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+};
+
+use crate::theme_text::Typeset as _;
+use crate::{ActiveTheme as _, ColorTokens, Root, StyledExt as _, TextTokens, TypeStyle};
+
+/// What a [`Text`] is: picks its ramp role, colour, family and accessibility role ([`TextKind::look`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextKind {
+    /// The largest heading: a screen's large title ([`Heading::display`]).
+    Display,
+    /// A page's first heading ([`Heading::h1`]).
+    H1,
+    /// A section heading ([`Heading::h2`]).
+    H2,
+    /// A sub-section heading ([`Heading::h3`]).
+    H3,
+    /// Running text ([`Text::body`]).
+    Body,
+    /// Secondary running text, in the muted colour ([`Text::muted`]).
+    Muted,
+    /// Small secondary text: a timestamp, a count, a hint ([`Text::caption`]).
+    Caption,
+    /// Code and other monospaced text ([`Text::mono`]).
+    Mono,
+}
+
+/// How a [`Text`]'s digits are spaced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Numerals {
+    /// The font's own digits (most are proportional).
+    Proportional,
+    /// Equal-width digits (OpenType `tnum`), so a changing number never shifts; a font without them keeps its own.
+    Tabular,
+}
+
+/// The family a role is set in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Family {
+    /// The window's family.
+    Window,
+    /// The monospaced family the window's [`Root`] resolved ([`TextTokens::mono_families`]).
+    Mono,
+}
+
+/// One kind's look: its ramp role, its colour, its family and its heading level (none: not a heading).
+type Look = (
+    fn(&TextTokens) -> TypeStyle,
+    fn(&ColorTokens) -> Hsla,
+    Family,
+    Option<usize>,
+);
+
+impl TextKind {
+    /// Kind → look. Add a row with a new kind.
+    fn look(self) -> Look {
+        match self {
+            TextKind::Display => (|t| t.display, |c| c.foreground, Family::Window, Some(1)),
+            TextKind::H1 => (|t| t.h1, |c| c.foreground, Family::Window, Some(1)),
+            TextKind::H2 => (|t| t.h2, |c| c.foreground, Family::Window, Some(2)),
+            TextKind::H3 => (|t| t.h3, |c| c.foreground, Family::Window, Some(3)),
+            TextKind::Body => (|t| t.body, |c| c.foreground, Family::Window, None),
+            TextKind::Muted => (|t| t.body, |c| c.muted_foreground, Family::Window, None),
+            TextKind::Caption => (|t| t.caption, |c| c.muted_foreground, Family::Window, None),
+            TextKind::Mono => (|t| t.mono, |c| c.foreground, Family::Mono, None),
+        }
+    }
+}
+
+/// A run of text in one ramp role: its size and weight (times the OS text scale), line height, colour and family come
+/// from the theme. It shrinks below its content's width in a flex row (`min_w_0`), so long text wraps instead of
+/// pushing past its parent. Style it like a `div` to override (the app's styles win).
+#[derive(IntoElement)]
+pub struct Text {
+    kind: TextKind,
+    text: SharedString,
+    numerals: Numerals,
+    id: ElementId,
+    style: StyleRefinement,
+}
+
+impl Text {
+    #[track_caller]
+    fn new(kind: TextKind, text: SharedString) -> Self {
+        // A heading's accessibility node needs an id: the call site and the text, as GPUI's `text!` takes the call
+        // site, so headings made in one loop differ.
+        let at = Location::caller();
+        let mut hash = DefaultHasher::new();
+        (at.file(), at.line(), at.column(), text.as_ref()).hash(&mut hash);
+        Self {
+            kind,
+            text,
+            numerals: Numerals::Proportional,
+            id: ElementId::Integer(hash.finish()),
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// Running text.
+    #[track_caller]
+    pub fn body(text: impl Into<SharedString>) -> Self {
+        Self::new(TextKind::Body, text.into())
+    }
+
+    /// Secondary running text, in the muted colour.
+    #[track_caller]
+    pub fn muted(text: impl Into<SharedString>) -> Self {
+        Self::new(TextKind::Muted, text.into())
+    }
+
+    /// Small secondary text in the muted colour: a timestamp, a count, a hint.
+    #[track_caller]
+    pub fn caption(text: impl Into<SharedString>) -> Self {
+        Self::new(TextKind::Caption, text.into())
+    }
+
+    /// Code and other monospaced text, in the first of the theme's monospaced families the window has.
+    #[track_caller]
+    pub fn mono(text: impl Into<SharedString>) -> Self {
+        Self::new(TextKind::Mono, text.into())
+    }
+
+    /// Equal-width digits, for numbers that change (a timer, a total).
+    pub fn tabular(mut self) -> Self {
+        self.numerals = Numerals::Tabular;
+        self
+    }
+
+    /// The id of a heading's accessibility node, in place of the one made from its call site and text: keep a
+    /// heading's node across text changes.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = id.into();
+        self
+    }
+}
+
+/// Headings: each constructor makes a [`Text`] in a heading role, with an accessibility heading node of its level.
+pub enum Heading {}
+
+impl Heading {
+    /// The largest heading: a screen's large title (the ramp's `display`), heading level 1.
+    #[track_caller]
+    pub fn display(text: impl Into<SharedString>) -> Text {
+        Text::new(TextKind::Display, text.into())
+    }
+
+    /// A page's first heading, level 1.
+    #[track_caller]
+    pub fn h1(text: impl Into<SharedString>) -> Text {
+        Text::new(TextKind::H1, text.into())
+    }
+
+    /// A section heading, level 2.
+    #[track_caller]
+    pub fn h2(text: impl Into<SharedString>) -> Text {
+        Text::new(TextKind::H2, text.into())
+    }
+
+    /// A sub-section heading, level 3.
+    #[track_caller]
+    pub fn h3(text: impl Into<SharedString>) -> Text {
+        Text::new(TextKind::H3, text.into())
+    }
+}
+
+impl Styled for Text {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Text {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (role, color, family, heading_level) = self.kind.look();
+        let theme = cx.theme();
+        let mono = match family {
+            Family::Window => None,
+            Family::Mono => Root::read(window, cx)
+                .ok()
+                .and_then(|root| root.mono_family().cloned()),
+        };
+        let text = div()
+            .min_w_0()
+            .typeset(role(&theme.text), cx.text_scale_factor())
+            .text_color(color(&theme.colors))
+            .when_some(mono, |this, family| this.font_family(family))
+            .when(self.numerals == Numerals::Tabular, |this| {
+                this.font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
+            })
+            .refine_style(&self.style)
+            .child(self.text);
+        match heading_level {
+            Some(level) => text
+                .id(self.id)
+                .role(Role::Heading)
+                .aria_level(level)
+                .into_any_element(),
+            None => text.into_any_element(),
+        }
+    }
+}
+
+/// Paragraphs of running text, each a [`Text::body`], set as a reading column: lines no longer than the theme's
+/// measure ([`TextTokens::measure`], about 65 characters) and paragraphs [`TextTokens::paragraph_gap`] apart. It fills
+/// its parent up to the measure.
+#[derive(IntoElement)]
+pub struct Prose {
+    paragraphs: Vec<AnyElement>,
+    measure: Option<f32>,
+    style: StyleRefinement,
+}
+
+impl Prose {
+    /// A block of `paragraphs`.
+    pub fn new(paragraphs: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
+        Self {
+            paragraphs: paragraphs
+                .into_iter()
+                .map(|text| Text::body(text).into_any_element())
+                .collect(),
+            measure: None,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// The longest line in widths of "0", over the theme's [`TextTokens::measure`].
+    pub fn measure(mut self, ch: f32) -> Self {
+        self.measure = Some(ch);
+        self
+    }
+}
+
+impl Styled for Prose {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Prose {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let text = &cx.theme().text;
+        let size = text.body.size * cx.text_scale_factor();
+        let measure = self.measure.unwrap_or(text.measure);
+        // CSS's `ch`: the advance of "0" in the font the text is set in; 0.5em where it cannot be measured.
+        let font = window.text_style().font();
+        let system = window.text_system();
+        let ch = system
+            .ch_advance(system.resolve_font(&font), size)
+            .unwrap_or(size * 0.5);
+        let gap: Pixels = px((size * text.paragraph_gap).as_f32().round());
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .min_w_0()
+            .max_w(ch * measure)
+            .gap(gap)
+            .refine_style(&self.style)
+            .children(self.paragraphs)
+    }
+}

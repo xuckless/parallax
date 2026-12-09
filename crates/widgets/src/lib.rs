@@ -31,6 +31,7 @@ pub mod theme;
 mod theme_styles;
 mod theme_text;
 pub mod theme_tokens;
+pub mod typography;
 mod type_ahead;
 
 // Foundation widgets.
@@ -48,6 +49,7 @@ mod press_track;
 pub mod radio;
 pub mod overlays;
 pub mod slider;
+pub mod space;
 pub mod spin_button;
 pub mod switch;
 pub mod pickers;
@@ -207,6 +209,7 @@ pub use select_list::{
 };
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
+pub use space::{Space, SpaceTokens};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
@@ -256,6 +259,7 @@ pub use toast::{
 };
 pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
+pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;
 pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
 
