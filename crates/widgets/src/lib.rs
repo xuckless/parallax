@@ -7,6 +7,7 @@
 mod a11y_disabled;
 pub mod actions;
 pub mod adaptive;
+pub mod capsize;
 pub mod component_traits;
 /// 8-bit colour channels and `#RRGGBB` text: the one rounding rule the colour picker and plugins (an OS colour
 /// picker's answer) share.
@@ -15,6 +16,7 @@ pub mod color8 {
 }
 pub mod choice_kit;
 pub mod containers;
+pub mod fluid;
 pub mod focus_trap;
 pub mod geometry;
 mod global_state;
@@ -175,6 +177,7 @@ pub use dialog::{
 pub use expander::{Disclosure, Expander, ExpanderMotion, ExpanderPart};
 pub use expansion::Expansion;
 pub use floating_toolbar::{FloatingToolbar, FloatingToolbarMotion, FloatingToolbarPart};
+pub use fluid::Width;
 pub use focus_trap::FocusTrapElement;
 pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};

@@ -567,6 +567,8 @@ impl RenderOnce for ElasticSegmented {
             .aria_disabled(disabled)
             .relative()
             .w(px(width))
+            // It hugs its segments: siblings never squeeze its box under what it paints.
+            .flex_none()
             .h(px(height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx)) {

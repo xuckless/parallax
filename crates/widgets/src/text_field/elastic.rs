@@ -19,6 +19,8 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use super::{Editing, TextField};
+use crate::capsize::first_baseline;
+use crate::fluid::Width;
 use crate::part_draw::stroke_polyline;
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const, rect,
@@ -173,6 +175,11 @@ impl FieldMetrics {
             Trail::None => self.pad_x,
             Trail::Chevron => self.pad_x + self.icon + self.icon_gap,
         }
+    }
+
+    /// Its least width while filling: both icon columns and one target (T) of text between them.
+    pub fn min_width(&self) -> f32 {
+        self.value_left(Lead::Search) + self.value_right(Trail::Chevron) + self.base.target
     }
 }
 
@@ -877,6 +884,29 @@ pub(crate) fn paint_text(
     }
 }
 
+/// How far the value row moves so an unlabelled field's text sits on the shared first baseline
+/// ([`first_baseline`]): its caps centred as the button's label, where the row centres its line box. Whole device
+/// pixels; 0 with a floating label (two rows, not a one-line control).
+pub(crate) fn value_shift(window: &Window, font: &Font, m: &FieldMetrics, labelled: bool) -> f32 {
+    if labelled {
+        return 0.;
+    }
+    let scale = window.scale_factor();
+    let ts = window.text_system();
+    let id = ts.resolve_font(font);
+    let size = px(m.font);
+    let (ascent, descent, cap) = (
+        f32::from(ts.ascent(id, size)),
+        f32::from(ts.descent(id, size)),
+        f32::from(ts.cap_height(id, size)),
+    );
+    let top = (m.label_rest_top() * scale).round() / scale;
+    // Where the row puts the baseline: GPUI centres ascent + descent in the line height.
+    let line_baseline = top + (m.value_row - ascent - descent.abs()) / 2. + ascent;
+    let shift = first_baseline(0., m.height, cap, scale) - line_baseline;
+    (shift * scale).round() / scale
+}
+
 /// The width of `text` at `size`, logical px.
 pub(crate) fn text_width(window: &Window, text: &SharedString, font: &Font, size: f32) -> f32 {
     let run = TextRun {
@@ -983,7 +1013,8 @@ type TrailHook = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct ElasticField {
     state: Entity<ElasticFieldState>,
     label: SharedString,
-    width: f32,
+    width: Width,
+    max_w: Option<f32>,
     config: Config,
     trail_turn: f32,
     on_trail: Option<TrailHook>,
@@ -994,12 +1025,13 @@ pub struct ElasticField {
 }
 
 impl ElasticField {
-    /// A field over `state`, 300 px wide, no label.
+    /// A field over `state`, filling its column, no label.
     pub fn new(state: &Entity<ElasticFieldState>) -> Self {
         Self {
             state: state.clone(),
             label: SharedString::default(),
-            width: 300.,
+            width: Width::Fill,
+            max_w: None,
             config: Config::default(),
             trail_turn: 0.,
             on_trail: None,
@@ -1024,9 +1056,21 @@ impl ElasticField {
         self
     }
 
-    /// The field's width, logical px.
+    /// The field's width, logical px: fixed, over filling the column.
     pub fn width(mut self, width: f32) -> Self {
+        self.width = Width::Fixed(width);
+        self
+    }
+
+    /// How it takes its width, over filling the column.
+    pub fn sizing(mut self, width: Width) -> Self {
         self.width = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -1074,12 +1118,7 @@ impl RenderOnce for ElasticField {
         let tokens = cx.theme().parts.elastic_field;
         let metrics = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
-        let (state, config, label, width) = (
-            self.state.clone(),
-            self.config,
-            self.label.clone(),
-            self.width,
-        );
+        let (state, config, label) = (self.state.clone(), self.config, self.label.clone());
         let disabled = state.read(cx).disabled;
         let field = state.read(cx).field.clone();
         let (helper, error) = {
@@ -1157,13 +1196,14 @@ impl RenderOnce for ElasticField {
         };
         let vleft = (metrics.value_left(config.lead) * scale).round() / scale;
         let vright = (metrics.value_right(config.trail) * scale).round() / scale;
-        let vtop = (metrics.value_top(config.labelled) * scale).round() / scale;
+        let font = elastic_font(window, cx);
+        let vtop = (metrics.value_top(config.labelled) * scale).round() / scale
+            + value_shift(window, &font, &metrics, config.labelled);
         let total = metrics.height
             + match config.helper {
                 true => metrics.helper_gap + metrics.helper_row,
                 false => 0.,
             };
-        let font = elastic_font(window, cx);
         let paint_state = state.clone();
         let press_state = state.clone();
         let on_trail = self.on_trail;
@@ -1172,10 +1212,11 @@ impl RenderOnce for ElasticField {
         let press_field = field.clone();
         let lead = config.lead;
         let trail = config.trail;
-        div()
-            .id(("elastic-field", state.entity_id()))
-            .relative()
-            .w(px(width))
+        let root = div().id(("elastic-field", state.entity_id())).relative();
+        // Hugging (by choice): the least width; a field has no content width of its own.
+        let min = metrics.min_width();
+        self.width
+            .apply(root, min, min, self.max_w)
             .h(px(total))
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 if press_state.read(cx).disabled {
@@ -1190,6 +1231,7 @@ impl RenderOnce for ElasticField {
                     },
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
+                        let width = f32::from(bounds.size.width);
                         let (model, helper, error, last_error) = {
                             let st = paint_state.read(cx);
                             (
@@ -1347,7 +1389,7 @@ impl RenderOnce for ElasticField {
                     .absolute()
                     .left(px(vleft))
                     .top(px(vtop))
-                    .w(px((width - vleft - vright).max(0.)))
+                    .right(px(vright))
                     .h(row)
                     .overflow_hidden()
                     .opacity(editor_alpha)

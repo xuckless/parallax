@@ -21,6 +21,7 @@ use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
 use super::{SliderEvent, SliderValue};
 use crate::ActiveTheme as _;
+use crate::fluid::{Width, fitted_line};
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 /// The fixed physics step: 0.25 ms, so a quarter of a 240 Hz frame is still a whole number of steps.
@@ -155,6 +156,11 @@ impl ElasticMetrics {
     /// The widget's height.
     pub const fn height(&self) -> f32 {
         self.label_row + self.gap + self.area
+    }
+
+    /// Its least width while filling: the thumb and one target (T) of travel, so a drag still moves it = 68.
+    pub const fn min_width(&self) -> f32 {
+        self.thumb + self.base.target
     }
 }
 
@@ -1312,7 +1318,8 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticSlider {
     state: Entity<ElasticSliderState>,
     label: SharedString,
-    width: f32,
+    width: Width,
+    max_w: Option<f32>,
     metrics: Option<ElasticMetrics>,
     tuning: Option<ElasticTuning>,
     on_parts: Option<PartsHook>,
@@ -1320,12 +1327,14 @@ pub struct ElasticSlider {
 }
 
 impl ElasticSlider {
-    /// A slider over `state`, 300 px wide, labelled "Volume" as the owner's design.
+    /// A slider over `state`, labelled "Volume" as the owner's design, filling its column (the owner's design at
+    /// 300 px in a 300 px column).
     pub fn new(state: &Entity<ElasticSliderState>) -> Self {
         Self {
             state: state.clone(),
             label: "Volume".into(),
-            width: 300.,
+            width: Width::Fill,
+            max_w: None,
             metrics: None,
             tuning: None,
             on_parts: None,
@@ -1358,9 +1367,21 @@ impl ElasticSlider {
         self
     }
 
-    /// The width, logical px.
+    /// The width, logical px: fixed, over filling the column.
     pub fn width(mut self, width: f32) -> Self {
+        self.width = Width::Fixed(width);
+        self
+    }
+
+    /// How it takes its width, over filling the column.
+    pub fn sizing(mut self, width: Width) -> Self {
         self.width = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -1409,17 +1430,19 @@ impl RenderOnce for ElasticSlider {
         };
         let font = elastic_font(window, cx);
         let label = self.label.clone();
-        let width = self.width;
         let on_parts = self.on_parts;
         let held = matches!(model.hold, Hold::Held { .. });
         let paint_state = state.clone();
         let key_state = state.clone();
-        div()
+        let root = div()
             .id(("elastic-slider", state.entity_id()))
             .track_focus(&focus)
             .role(Role::Slider)
-            .aria_label(label.clone())
-            .w(px(width))
+            .aria_label(label.clone());
+        // Hugging (by choice only): the least width; it has no content width of its own.
+        let min = metrics.min_width();
+        self.width
+            .apply(root, min, min, self.max_w)
             .h(px(metrics.height()))
             .on_key_down(move |event, _, cx| key_state.update(cx, |s, cx| s.key(event, cx)))
             .child(
@@ -1451,9 +1474,18 @@ impl RenderOnce for ElasticSlider {
                                     .shape_line(text, px(size), &[run], None)
                             };
                         let value_text: SharedString = format!("{value}").into();
-                        let label_line = shape(label.clone(), metrics.font, paints.label, window);
                         let value_line =
                             shape(value_text.clone(), metrics.font, paints.value, window);
+                        // The label takes the row less the value and a gap, cut with an ellipsis past that.
+                        let label_line = fitted_line(
+                            window,
+                            &label,
+                            &font,
+                            metrics.font,
+                            paints.label,
+                            f32::from(bounds.size.width - value_line.width) - metrics.gap,
+                        );
+                        let label = label_line.text.clone();
                         let bubble_line =
                             shape(value_text, metrics.bubble_font, paints.bubble_text, window);
                         let track_px = f32::from(bounds.size.width);

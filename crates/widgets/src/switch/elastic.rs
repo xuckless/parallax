@@ -15,16 +15,18 @@ use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement as _, Pixels, Point, RenderOnce, Rgba, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Toggled, TouchDragKind,
-    Window, canvas, div, point, px, size,
+    StatefulInteractiveElement as _, Styled as _, TextAlign, Toggled, TouchDragKind, Window,
+    canvas, div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
+use crate::fluid::{Width, fitted_line};
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const,
     kick_for, rect, rule, spring_for,
 };
+use crate::text_field::elastic::text_width;
 use crate::theme_tokens::ColorTokens;
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
@@ -143,6 +145,17 @@ impl SwitchMetrics {
     /// The knob's travel at rest: track_w − 2·inset − knob_d (structural: equal inset at both ends).
     pub fn travel(&self) -> f32 {
         (self.track_w - 2. * self.inset - self.knob_d()).max(0.)
+    }
+
+    /// The least room between the label and the track: ring_gap + ring_w = 6, so the focus ring never touches the
+    /// label.
+    pub fn label_gap(&self) -> f32 {
+        self.ring_gap + self.ring_w
+    }
+
+    /// A labelled row's least width: one target (T) of label (an ellipsis and a few letters), the gap and the track.
+    pub fn min_row(&self) -> f32 {
+        self.height + self.label_gap() + self.track_w
     }
 }
 
@@ -1083,7 +1096,9 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticSwitch {
     state: Entity<ElasticSwitchState>,
     label: SharedString,
-    width: f32,
+    /// None: by the label ([`Width::row`]): a bare switch hugs, a labelled one fills its column.
+    width: Option<Width>,
+    max_w: Option<f32>,
     metrics: Option<SwitchMetrics>,
     tuning: Option<SwitchTuning>,
     on_parts: Option<PartsHook>,
@@ -1091,12 +1106,14 @@ pub struct ElasticSwitch {
 }
 
 impl ElasticSwitch {
-    /// A switch over `state`, 300 px wide, labelled "Elastic mode" as the owner's design.
+    /// A switch over `state`, labelled "Elastic mode" as the owner's design: a row that fills its column (the
+    /// owner's design at 300 px in a 300 px column); with an empty label it hugs the track.
     pub fn new(state: &Entity<ElasticSwitchState>) -> Self {
         Self {
             state: state.clone(),
             label: "Elastic mode".into(),
-            width: 300.,
+            width: None,
+            max_w: None,
             metrics: None,
             tuning: None,
             on_parts: None,
@@ -1129,9 +1146,21 @@ impl ElasticSwitch {
         self
     }
 
-    /// The row's width, logical px.
+    /// The row's width, logical px: fixed, over the hug or fill default.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.width = Some(Width::Fixed(width));
+        self
+    }
+
+    /// How it takes its width, over the default (a bare switch hugs, a labelled one fills).
+    pub fn sizing(mut self, width: Width) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -1165,19 +1194,29 @@ impl RenderOnce for ElasticSwitch {
         let paints = Paints::from_colors(&colors, ground, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
         let label = self.label.clone();
-        let width = self.width;
+        let sizing = self.width.unwrap_or(Width::row(&label));
+        // Hugging: the label (whole), the gap and the track; a bare switch is its track.
+        let hug = match label.is_empty() {
+            true => metrics.track_w,
+            false => {
+                text_width(window, &label, &font, metrics.font)
+                    + metrics.label_gap()
+                    + metrics.track_w
+            }
+        };
         let on_parts = self.on_parts;
         let paint_state = state.clone();
         let key_state = state.clone();
         let ring_focus = focus.clone();
-        div()
+        let root = div()
             .id(("elastic-switch", state.entity_id()))
             .track_focus(&focus)
             .role(Role::Switch)
             .aria_label(label.clone())
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            .aria_disabled(disabled)
-            .w(px(width))
+            .aria_disabled(disabled);
+        sizing
+            .apply(root, hug, metrics.min_row(), self.max_w)
             .h(px(metrics.height))
             .on_key_down(move |event, _, cx| {
                 if key_state.update(cx, |s, cx| s.key(event, cx)) {
@@ -1191,19 +1230,15 @@ impl RenderOnce for ElasticSwitch {
                     },
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
-                        let run = TextRun {
-                            len: label.len(),
-                            font: font.clone(),
-                            color: paints.label,
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        };
-                        let label_line = window.text_system().shape_line(
-                            label.clone(),
-                            px(metrics.font),
-                            &[run],
-                            None,
+                        let width = f32::from(bounds.size.width);
+                        // The label takes what the track and its gap leave, cut with an ellipsis past that.
+                        let label_line = fitted_line(
+                            window,
+                            &label,
+                            &font,
+                            metrics.font,
+                            paints.label,
+                            width - metrics.track_w - metrics.label_gap(),
                         );
                         let travel = metrics.travel();
                         if paint_state.read(cx).model.width != travel {

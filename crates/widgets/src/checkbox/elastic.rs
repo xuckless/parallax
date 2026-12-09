@@ -18,13 +18,15 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
     ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_fill, paint_ring, paint_text, rows,
-    shape, stroke_round, trim, wire,
+    stroke_round, trim, wire,
 };
+use crate::fluid::{Width, fitted_line};
 use crate::icons::choice::tick_dash;
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
+use crate::text_field::elastic::text_width;
 
 /// What a checkbox holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +102,17 @@ impl CheckboxMetrics {
     /// Where the ring reaches outside the box: gap + width.
     pub fn ring(&self) -> f32 {
         self.ring_gap + self.ring_w
+    }
+
+    /// A bare checkbox's width: the box with its ring room on both sides.
+    pub fn bare_width(&self) -> f32 {
+        2. * self.ring() + self.box_d
+    }
+
+    /// A labelled row's least width: the ring room, the box, the gap and one target (T) of label (an ellipsis and a
+    /// few letters).
+    pub fn min_row(&self) -> f32 {
+        self.ring() + self.box_d + self.gap + self.height
     }
 }
 
@@ -457,19 +470,23 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticCheckbox {
     state: Entity<CheckboxState>,
     label: SharedString,
-    width: f32,
+    /// None: by the label ([`Width::row`]): a bare checkbox hugs, a labelled one fills its column.
+    width: Option<Width>,
+    max_w: Option<f32>,
     metrics: Option<CheckboxMetrics>,
     tuning: Option<CheckboxTuning>,
     on_parts: Option<PartsHook>,
 }
 
 impl ElasticCheckbox {
-    /// A checkbox over `state`, 300 px wide.
+    /// A checkbox over `state`, labelled "Remember me": a row that fills its column; with an empty label it hugs
+    /// the box.
     pub fn new(state: &Entity<CheckboxState>) -> Self {
         Self {
             state: state.clone(),
             label: "Remember me".into(),
-            width: 300.,
+            width: None,
+            max_w: None,
             metrics: None,
             tuning: None,
             on_parts: None,
@@ -494,9 +511,21 @@ impl ElasticCheckbox {
         self
     }
 
-    /// The row's width, logical px.
+    /// The row's width, logical px: fixed, over the hug or fill default.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.width = Some(Width::Fixed(width));
+        self
+    }
+
+    /// How it takes its width, over the default (a bare checkbox hugs, a labelled one fills).
+    pub fn sizing(mut self, width: Width) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -521,10 +550,20 @@ impl RenderOnce for ElasticCheckbox {
         };
         let paints = Paints::of(cx, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
-        let (label, width, on_parts) = (self.label.clone(), self.width, self.on_parts);
+        let (label, on_parts) = (self.label.clone(), self.on_parts);
+        let sizing = self.width.unwrap_or(Width::row(&label));
+        let hug = match label.is_empty() {
+            true => metrics.bare_width(),
+            false => {
+                metrics.ring()
+                    + metrics.box_d
+                    + metrics.gap
+                    + text_width(window, &label, &font, metrics.font)
+            }
+        };
         let paint_state = state.clone();
         let key_state = state.clone();
-        div()
+        let root = div()
             .id(("elastic-checkbox", state.entity_id()))
             .track_focus(&focus)
             .role(Role::CheckBox)
@@ -534,8 +573,9 @@ impl RenderOnce for ElasticCheckbox {
                 Check::On => Toggled::True,
                 Check::Mixed => Toggled::Mixed,
             })
-            .aria_disabled(disabled)
-            .w(px(width))
+            .aria_disabled(disabled);
+        sizing
+            .apply(root, hug, metrics.min_row(), self.max_w)
             .h(px(metrics.height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx)) {
@@ -547,7 +587,11 @@ impl RenderOnce for ElasticCheckbox {
                     move |bounds, window, _| hitbox(bounds, window),
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
-                        let line = shape(window, &label, metrics.font, paints.label, &font);
+                        let width = f32::from(bounds.size.width);
+                        // The label takes the row after the box and its gap, cut with an ellipsis past that.
+                        let room = width - metrics.ring() - metrics.box_d - metrics.gap;
+                        let line =
+                            fitted_line(window, &label, &font, metrics.font, paints.label, room);
                         let model = paint_state.read(cx).model.clone();
                         let frame = Frame {
                             origin: bounds.origin,

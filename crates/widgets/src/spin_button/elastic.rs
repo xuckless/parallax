@@ -547,6 +547,8 @@ impl RenderOnce for ElasticSpinButton {
             .aria_disabled(disabled)
             .relative()
             .w(px(width))
+            // A fixed box: siblings never squeeze it under what it paints.
+            .flex_none()
             .h(px(height))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx)) {

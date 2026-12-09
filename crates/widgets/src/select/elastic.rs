@@ -23,6 +23,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use super::SelectState;
 use crate::ActiveTheme as _;
 use crate::adaptive::OverlayPresentation;
+use crate::fluid::{Width, fitted_line};
 use crate::select_list::{ListInput, ListOwner as _, SheetBody, SheetLook, Target, typed_text};
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, rect, rule,
@@ -1126,7 +1127,8 @@ pub struct ElasticSelect {
     state: Entity<ElasticSelectState>,
     label: SharedString,
     placeholder: SharedString,
-    width: f32,
+    width: Width,
+    max_w: Option<f32>,
     metrics: Option<ListMetrics>,
     tuning: Option<ListTuning>,
     presentation: OverlayPresentation,
@@ -1135,13 +1137,14 @@ pub struct ElasticSelect {
 }
 
 impl ElasticSelect {
-    /// A select over `state`, 300 px wide.
+    /// A select over `state`, filling its column.
     pub fn new(state: &Entity<ElasticSelectState>) -> Self {
         Self {
             state: state.clone(),
             label: SharedString::default(),
             placeholder: SharedString::default(),
-            width: 300.,
+            width: Width::Fill,
+            max_w: None,
             metrics: None,
             tuning: None,
             presentation: OverlayPresentation::Auto,
@@ -1177,9 +1180,21 @@ impl ElasticSelect {
         self
     }
 
-    /// The width, logical px.
+    /// The width, logical px: fixed, over filling the column.
     pub fn width(mut self, width: f32) -> Self {
+        self.width = Width::Fixed(width);
+        self
+    }
+
+    /// How it takes its width, over filling the column.
+    pub fn sizing(mut self, width: Width) -> Self {
         self.width = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -1275,8 +1290,10 @@ impl RenderOnce for ElasticSelect {
         let colors = cx.theme().colors_on(self.tier);
         let paints = Paints::from_colors(&colors, disabled, &fm.base).0;
         let font = elastic_font(window, cx);
-        let width = self.width;
         let (label, placeholder) = (self.label.clone(), self.placeholder.clone());
+        // With no label the value is the only row: centred on the shared first baseline, the placeholder always shown.
+        let labelled = !label.is_empty();
+        let value_dy = crate::text_field::elastic::value_shift(window, &font, &fm, labelled);
         let helper_room = fm.reserve_helper || state.read(cx).helper.is_some() || has_error;
         let total = fm.height
             + match helper_room {
@@ -1306,6 +1323,7 @@ impl RenderOnce for ElasticSelect {
                         )
                     };
                     let error_text = if error.is_empty() { last_error } else { error };
+                    let width = f32::from(bounds.size.width);
                     let frame =
                         crate::text_field::elastic::Frame {
                             origin: bounds.origin,
@@ -1313,6 +1331,7 @@ impl RenderOnce for ElasticSelect {
                             scale: s,
                             config: Config {
                                 helper: helper_room,
+                                labelled,
                                 ..SELECT_CONFIG
                             },
                             label: &label,
@@ -1325,7 +1344,7 @@ impl RenderOnce for ElasticSelect {
                     let part = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
                     let lf = ListFrame {
                         origin: bounds.origin,
-                        width,
+                        width: f32::from(bounds.size.width),
                         scale: s,
                         head: fm.height,
                     };
@@ -1365,41 +1384,47 @@ impl RenderOnce for ElasticSelect {
                     }
                     if let Some(p) = part("value") {
                         let b = logical(&p.bounds, s);
+                        let origin = point(b.origin.x, b.origin.y + px(value_dy));
                         // Changing text crossfades in place: the old and the new at one x and baseline.
                         let (old, new) = paint_state.read(cx).value.clone();
                         let v = model.field.value_fade();
-                        let hint = |t: &SharedString| {
-                            if t.is_empty() {
+                        // A long value is cut with an ellipsis before the chevron.
+                        let room = f32::from(b.size.width);
+                        let hint = |t: &SharedString, window: &mut Window| {
+                            let t = if t.is_empty() {
                                 placeholder.clone()
                             } else {
                                 t.clone()
-                            }
+                            };
+                            fitted_line(window, &t, &font, fm.font, paints.text, room).text
                         };
+                        let shown = if labelled { f } else { 1. };
                         let tone = |t: &SharedString| {
                             if t.is_empty() {
-                                fade(paints.quiet, f)
+                                fade(paints.quiet, shown)
                             } else {
                                 paints.text
                             }
                         };
+                        let (old_text, new_text) = (hint(&old, window), hint(&new, window));
                         paint_text(
                             window,
                             cx,
-                            &hint(&old),
+                            &old_text,
                             &font,
                             fm.font,
                             fade(tone(&old), 1. - v),
-                            b.origin,
+                            origin,
                             b.size.height,
                         );
                         paint_text(
                             window,
                             cx,
-                            &hint(&new),
+                            &new_text,
                             &font,
                             fm.font,
                             fade(tone(&new), v),
-                            b.origin,
+                            origin,
                             b.size.height,
                         );
                     }
@@ -1546,10 +1571,11 @@ impl RenderOnce for ElasticSelect {
             .size_full()
             .absolute();
         let list_focus_node = div().track_focus(&list_focus).size(px(0.));
-        div()
-            .id(("elastic-select", state.entity_id()))
-            .relative()
-            .w(px(width))
+        let root = div().id(("elastic-select", state.entity_id())).relative();
+        // Hugging (by choice): the field's least width; the trigger has no content width of its own.
+        let min = fm.min_width();
+        self.width
+            .apply(root, min, min, self.max_w)
             .h(px(total))
             .track_focus(&focus)
             .role(gpui::Role::ComboBox)
@@ -1569,7 +1595,7 @@ impl RenderOnce for ElasticSelect {
                     .absolute()
                     .top(px(0.))
                     .left(px(0.))
-                    .w(px(width))
+                    .w_full()
                     .h(px(full))
                     .child(panel),
             ))

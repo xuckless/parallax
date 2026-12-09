@@ -1108,6 +1108,15 @@ impl ElasticButtonState {
 /// The parts hook: called each paint with the drawn parts (debug harnesses).
 type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 
+/// What the element holds: an icon in one of its layouts, or only its label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    /// An icon (or the spinner and tick in its slot) where the layout puts it.
+    Icon(Layout),
+    /// The label alone, centred; the spinner and tick take the centre while it fades.
+    Label,
+}
+
 /// The elastic button element.
 #[derive(IntoElement)]
 pub struct ElasticButton {
@@ -1115,7 +1124,7 @@ pub struct ElasticButton {
     labels: [SharedString; 3],
     icon: Option<Icon>,
     glyph: Option<&'static str>,
-    layout: Layout,
+    holds: Holds,
     variant: Variant,
     metrics: Option<ButtonMetrics>,
     tuning: Option<ButtonTuning>,
@@ -1132,7 +1141,7 @@ impl ElasticButton {
             labels: [label.clone(), label.clone(), label],
             icon: None,
             glyph: None,
-            layout: Layout::Leading,
+            holds: Holds::Icon(Layout::Leading),
             variant: Variant::Primary,
             metrics: None,
             tuning: None,
@@ -1162,21 +1171,21 @@ impl ElasticButton {
     /// An icon before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
-        self.layout = Layout::Leading;
+        self.holds = Holds::Icon(Layout::Leading);
         self
     }
 
     /// An icon after the label (the owner's Publish arrow).
     pub fn trailing_icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
-        self.layout = Layout::Trailing;
+        self.holds = Holds::Icon(Layout::Trailing);
         self
     }
 
     /// Only an icon; the label names it for assistive tech.
     pub fn icon_only(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
-        self.layout = Layout::IconOnly;
+        self.holds = Holds::Icon(Layout::IconOnly);
         self
     }
 
@@ -1185,7 +1194,15 @@ impl ElasticButton {
     pub fn icon_only_named(mut self, name: &'static str) -> Self {
         self.icon = Some(Icon::Dot);
         self.glyph = Some(name);
-        self.layout = Layout::IconOnly;
+        self.holds = Holds::Icon(Layout::IconOnly);
+        self
+    }
+
+    /// Only the label: no icon and no icon slot, so the label is centred and the button hugs it. While loading or
+    /// done, the label fades out and the spinner and tick take the centre (MUI's `LoadingButton`,
+    /// `loadingPosition="center"`). An icon setter after this one brings the icon back.
+    pub fn label_only(mut self) -> Self {
+        self.holds = Holds::Label;
         self
     }
 
@@ -1304,7 +1321,20 @@ impl RenderOnce for ElasticButton {
             shape(&self.labels[1], window),
             shape(&self.labels[2], window),
         ];
-        let (layout, glyph) = (self.layout, self.glyph);
+        let glyph = self.glyph;
+        // Holds → (layout, the slot's metrics, the rest width): a label-only button lays out as a leading one with
+        // a zero slot, its box the idle label (or the spinner, if wider) and the padding.
+        let (layout, slot_metrics) = match self.holds {
+            Holds::Icon(layout) => (layout, metrics),
+            Holds::Label => (
+                Layout::Leading,
+                ButtonMetrics {
+                    icon: 0.,
+                    gap: 0.,
+                    ..metrics
+                },
+            ),
+        };
         let icon_only = layout == Layout::IconOnly;
         let label_widths = lines
             .each_ref()
@@ -1312,8 +1342,12 @@ impl RenderOnce for ElasticButton {
         // Each phase's slot (its icon, or the spinner and tick) and rest width.
         // One size for every phase: the widest label with the icon slot (owner's review, 2026-12-04).
         let slots = [true; 3];
-        let widest = label_widths.iter().fold(0f32, |a, b| a.max(*b));
-        let widths = [rest_width(&metrics, layout, widest, true); 3];
+        let widest = match self.holds {
+            Holds::Icon(_) => label_widths.iter().fold(0f32, |a, b| a.max(*b)),
+            Holds::Label => label_widths[0].max(metrics.icon),
+        };
+        let widths = [rest_width(&slot_metrics, layout, widest, true); 3];
+        let holds = self.holds;
         state.update(cx, |s, cx| {
             if s.model.rest != widths || s.model.slots != slots.map(|on| f32::from(u8::from(on))) {
                 s.input(ButtonInput::Rest(widths, slots), cx);
@@ -1333,6 +1367,8 @@ impl RenderOnce for ElasticButton {
             .aria_label(label)
             .aria_disabled(disabled)
             .w(px(shown_w.max(metrics.height)))
+            // It hugs its label: siblings never squeeze its box under what it paints.
+            .flex_none()
             .h(px(metrics.height))
             .on_hover(move |on, _, cx| {
                 hover_state.update(cx, |s, cx| s.input(ButtonInput::Hover(*on), cx))
@@ -1353,7 +1389,7 @@ impl RenderOnce for ElasticButton {
                         let frame = Frame {
                             origin: bounds.origin,
                             scale: s,
-                            metrics,
+                            metrics: slot_metrics,
                             label_widths,
                             cap,
                             layout,
@@ -1374,8 +1410,26 @@ impl RenderOnce for ElasticButton {
                             });
                             px((metrics.radius - shrink + grow).max(0.))
                         };
+                        // A label-only button: the spinner and tick on the button's centre, in the icon's size.
+                        let centre = bg.map(|g| {
+                            let d = even(metrics.icon * s);
+                            Bounds::new(
+                                point(
+                                    g.origin.x + (g.size.width - d) / 2.,
+                                    g.origin.y + (g.size.height - d) / 2.,
+                                ),
+                                size(d, d),
+                            )
+                        });
                         for part in parts.iter().filter(|p| p.opacity > 0.) {
-                            let b = logical(&part.bounds);
+                            // (holds, part) → drawn where: a label-only button has no icon and shows only its idle
+                            // label; its spinner sits on the centre.
+                            let at = match (holds, part.name) {
+                                (Holds::Label, "icon" | "label-loading" | "label-done") => continue,
+                                (Holds::Label, "spinner") => centre.unwrap_or(part.bounds),
+                                (Holds::Label | Holds::Icon(_), _) => part.bounds,
+                            };
+                            let b = logical(&at);
                             // Part → how it is drawn. A new part adds a row.
                             match part.name {
                                 "pulse" => {

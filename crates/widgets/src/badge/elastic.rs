@@ -648,6 +648,8 @@ impl RenderOnce for ElasticBadge {
             .role(Role::Status)
             .aria_label(format!("{}: {text}", self.label))
             .w(px(slot))
+            // It hugs its count: siblings never squeeze its box under what it paints.
+            .flex_none()
             .h(px(metrics.height))
             .child(
                 canvas(
