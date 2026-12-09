@@ -38,8 +38,11 @@ T moves by Flutter's `VisualDensity.baseSizeAdjustment`, 4 px per step, and the 
 | `Compact` (fine pointer) | 36 | 4, 6, 8, 14, 22, 36 |
 
 The density is chosen once per device, at start, from the behaviour row's `primary_input`
-([behaviour.md](behaviour.md)): `Theme::neutral` derives `theme.space` from it. Nothing re-derives it on a pointer
-switch, so a hybrid laptop never reflows when the user moves from touch to mouse (owner decision, 2026-12-08).
+([behaviour.md](behaviour.md)), which `current_behaviour()` fills from the device: a touch screen on Windows or
+Linux, a coarse primary pointer on the web → `Touch`, so a touch laptop gets `Standard`; the table's value holds
+where nothing is probed. `Theme::neutral` derives `theme.space` from it. Nothing re-derives it on a pointer switch, so
+a hybrid laptop never reflows when the user moves from touch to mouse (owner decision, 2026-12-08). An app picks
+for itself with `Theme::neutral(appearance, &Behaviour { primary_input: PrimaryInput::FinePointer, ..row })`.
 
 ## Overriding
 

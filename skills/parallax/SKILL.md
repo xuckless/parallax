@@ -20,7 +20,7 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    restyle a part with `.part(...)`.
    **Text and spacing by role**: `Heading::h1("…")`, `Text::body` / `muted` / `caption` / `mono`, `Prose::new([..])`
    set size, line height, colour and the OS text scale for you (no `text_size(px(..) * scale)`); gaps and padding
-   come from `Space::{Inline, Tight, Related, Group, Section, Page}.px(window, cx)`, sized by the device's density
+   come from `Space::{Inline, Tight, Related, Group, Section, Page}.px(window, cx)`, sized by the device's density (touch screen or fine pointer, probed once at start)
    ([widgets-typography.md](../../docs/widgets-typography.md), [widgets-space.md](../../docs/widgets-space.md)).
    **Containers own spacing**: widgets have no outer margin; lay them out with `VStack::new(Space::Related)`,
    `HStack`, `Cluster` (wraps), `Section::new("Title").description(…)`, `Spacer`, `Divider::horizontal()` and
