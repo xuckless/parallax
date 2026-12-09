@@ -43,7 +43,7 @@ cp "$CARGO_TARGET_DIR/aarch64-apple-ios-sim/debug/native-view" "$app/"
 # Upstream's example plist, renamed. UIDeviceFamily [1, 2] (Xcode adds it): without it the iPad runs the app as a
 # scaled 320 x 480 iPhone app.
 sed -e 's#gpui_ios_example#native-view#' -e "s#dev.zed.gpui-ios-example#$id#" -e 's#GPUIIosExample#NativeView#' \
-    -e 's#<string>15.0</string>#<string>17.0</string>#' upstream/gpui-pre-ios/examples/ios/app/Info.plist >"$app/Info.plist"
+    -e 's#<string>15.0</string>#<string>17.0</string>#' upstream/gpui_platform_ios/examples/ios/app/Info.plist >"$app/Info.plist"
 plutil -insert UIDeviceFamily -json '[1,2]' "$app/Info.plist"
 codesign --force --sign - "$app" >/dev/null 2>&1
 

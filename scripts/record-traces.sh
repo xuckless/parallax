@@ -187,7 +187,7 @@ PATH=\$bin:\$PATH RUSTC=\$bin/rustc \$bin/cargo build --quiet -p hello --bin hel
 cp \$CARGO_TARGET_DIR/aarch64-apple-ios-sim/debug/hello $mac_dir/Hello.app/hello
 # Upstream's example plist, renamed: the scene delegate gpui_ios registers.
 sed -e 's#gpui_ios_example#hello#' -e 's#dev.zed.gpui-ios-example#$app#' -e 's#GPUIIosExample#Hello#' \
-  -e 's#<string>15.0</string>#<string>17.0</string>#' upstream/gpui-pre-ios/examples/ios/app/Info.plist \
+  -e 's#<string>15.0</string>#<string>17.0</string>#' upstream/gpui_platform_ios/examples/ios/app/Info.plist \
   >$mac_dir/Hello.app/Info.plist
 codesign --force --sign - $mac_dir/Hello.app
 xcrun simctl boot "$simulator" 2>/dev/null || true
