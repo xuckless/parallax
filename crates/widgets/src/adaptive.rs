@@ -308,7 +308,8 @@ struct NativeOverlays {
 impl Global for NativeOverlays {}
 
 /// Installs the presenter that shows [`OverlaySurface::Native`] overlays (`parallax-native-ui`'s `init` installs
-/// the OS menus where it has them). It must call the answer once, later or at once.
+/// the OS menus where it has them). It must call the answer once, later or at once. One per app: a later call
+/// replaces the presenter.
 pub fn set_native_overlay_presenter(
     cx: &mut App,
     presenter: impl Fn(NativeOverlay, NativeOverlayAnswer, &mut Window, &mut App) + 'static,
