@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::kit::*;
-use crate::ActiveTheme as _;
+use crate::{ActiveTheme as _, surface::SurfaceTier};
 
 /// The card's sizes: every field derives from [`Base`] ([`CardMetrics::derive`]); its row in [`geometry`] says how.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -321,6 +321,7 @@ pub struct ElasticCard {
     tuning: Option<CardTuning>,
     on_parts: Option<PartsHook>,
     children: Vec<AnyElement>,
+    tier: SurfaceTier,
 }
 
 impl ElasticCard {
@@ -335,7 +336,14 @@ impl ElasticCard {
             tuning: None,
             on_parts: None,
             children: Vec::new(),
+            tier: SurfaceTier::Ground,
         }
+    }
+    /// The tier the card sits on; it paints the next one up, and controls inside take `tier.up()`
+    /// (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
     /// Sizes for this instance, over the theme's.
     pub fn metrics(mut self, m: CardMetrics) -> Self {
@@ -391,7 +399,8 @@ impl RenderOnce for ElasticCard {
             }
         });
         let press = state.read(cx).model.press.x;
-        let c = cx.theme().colors;
+        // The card's ground is the tier above the one it sits on.
+        let c = cx.theme().colors_on(self.tier.up());
         let shadow = if dis {
             Vec::new()
         } else {
@@ -404,11 +413,11 @@ impl RenderOnce for ElasticCard {
         // The fill sinks toward the darkest of the page roles, by a solid role mix (never opacity, never a glow).
         let sunk = [c.background, c.muted, c.secondary]
             .into_iter()
-            .fold(c.surface, |a, b| if b.l < a.l { b } else { a });
+            .fold(c.background, |a, b| if b.l < a.l { b } else { a });
         let surface = if dis {
             c.muted
         } else {
-            mix(c.surface, sunk, press * tuning.darken)
+            mix(c.background, sunk, press * tuning.darken)
         };
         let base = m.base;
         let card_r = m.radius();

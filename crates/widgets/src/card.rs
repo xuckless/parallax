@@ -21,6 +21,7 @@ use crate::{
     part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
     pointer::hover_by_touch,
+    surface::SurfaceTier,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -103,6 +104,7 @@ pub struct Card {
     disabled: bool,
     label: Option<SharedString>,
     accessibility_id: Option<SharedString>,
+    tier: SurfaceTier,
 }
 
 impl Card {
@@ -121,7 +123,15 @@ impl Card {
             disabled: false,
             label: None,
             accessibility_id: None,
+            tier: SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the card sits on (Ground unless it sits in another container); it paints the next one up, and
+    /// controls inside take `tier.up()` (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// The header slot at the top (a title).
@@ -211,7 +221,8 @@ impl RenderOnce for Card {
             .then(&StyleSheet::instance(CardPart::Root, &self.style))
             .then(&self.parts);
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        // The card's own ground is the tier above the one it sits on; everything on it resolves against that.
+        let (colors, size, radius) = (theme.colors_on(self.tier.up()), theme.size, theme.radius);
         let ring = ring_style(theme, false);
         let padding = theme.lists.card_padding;
         let shadow = theme.shadow.sm.clone();
@@ -226,7 +237,7 @@ impl RenderOnce for Card {
             (false, true) => Activity::Pressable,
             (false, false) => Activity::Static,
         };
-        let rest = colors.surface;
+        let rest = colors.background;
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| CardState {
             focus: cx.focus_handle().tab_stop(true),
             hovered: false,

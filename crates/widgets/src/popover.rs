@@ -29,6 +29,7 @@ use crate::{
     actions::{Cancel, Confirm},
     glass::morph_material,
     popup::OnPosition,
+    surface::SurfaceTier,
     theme_tokens::MaterialExt as _,
 };
 
@@ -344,6 +345,7 @@ pub struct Popover {
     parts: StyleSheet<PopoverPart>,
     motion: Option<Customize<PopoverMotion>>,
     on_open_change: Option<OpenChangeHandler>,
+    tier: SurfaceTier,
 }
 
 impl Popover {
@@ -369,7 +371,15 @@ impl Popover {
             parts: StyleSheet::default(),
             motion: None,
             on_open_change: None,
+            tier: SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the popover's trigger sits on (Ground by default); the popover paints the next one up, and
+    /// controls inside take `tier.up()` (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// The side of the trigger it opens on and how it aligns (default `TopLeft`: below, start-aligned).
@@ -548,8 +558,12 @@ impl RenderOnce for Popover {
         let shown = state.read(cx).is_shown();
         let focus_handle = state.read(cx).focus_handle(cx);
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let (surface, shadow) = (theme.material.popover, theme.shadow.md.clone());
+        // The surface paints the tier above its trigger's; its text and lines resolve against it.
+        let (colors, size, radius) = (theme.colors_on(self.tier.up()), theme.size, theme.radius);
+        let (surface, shadow) = (
+            theme.material_on(theme.material.popover, self.tier),
+            theme.shadow.md.clone(),
+        );
         let (arrow, menu_open) = (theme.parts.arrow.size, theme.parts.menu_open);
         let anchored = state.read(cx).anchored.clone();
         let surface = match (theme.material.glass.morph, anchored.get()) {
@@ -658,7 +672,7 @@ impl RenderOnce for Popover {
             None => content.into_any_element(),
             Some(place) => {
                 let style = self.parts.resolve(PopoverPart::Arrow, &[]);
-                let color = solid_background(&style).unwrap_or(colors.surface);
+                let color = solid_background(&style).unwrap_or(colors.background);
                 div()
                     .relative()
                     .child(content)

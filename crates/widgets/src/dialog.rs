@@ -61,6 +61,7 @@ use crate::{
     glass::{Arrival, arrive_material, detent_material},
     measure::measure,
     pointer::press_by_touch,
+    surface::SurfaceTier,
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
 };
@@ -299,6 +300,7 @@ pub struct Dialog {
     on_cancel: Decision,
     on_close: Closed,
     on_detent_change: Option<DetentChanged>,
+    tier: SurfaceTier,
 }
 
 impl Dialog {
@@ -332,7 +334,15 @@ impl Dialog {
             on_cancel: Rc::new(|_, _| true),
             on_close: Rc::new(|_, _, _| {}),
             on_detent_change: None,
+            tier: SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the dialog or sheet floats over (Ground by default); it paints the next one up, and controls inside
+    /// take `tier.up()` (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// An alert dialog: `Role::AlertDialog`; neither the scrim nor a drag closes it, and it has no close button
@@ -1631,14 +1641,20 @@ impl LayerView {
             .collect();
         let style = |part| parts.resolve(part, &states);
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        // The surface paints the tier above the one it floats over; its text and lines resolve against it.
+        let (colors, size, radius) = (theme.colors_on(dialog.tier.up()), theme.size, theme.radius);
         // Presentation → surface role: a centred dialog is `surface`, a sheet `sheet`.
         let surface = match dialog.presentation {
             Presentation::Center => theme.material.surface,
             Presentation::Sheet(_) => theme.material.sheet,
         };
+        let surface = theme.material_on(surface, dialog.tier);
         let (scrim, shadow) = (theme.material.scrim, theme.shadow.lg.clone());
-        let sheet_full = theme.material.glass.sheet_full;
+        let sheet_full = theme
+            .material
+            .glass
+            .sheet_full
+            .map(|full| theme.material_on(full, dialog.tier));
         let body_metrics = size.control(ControlSize::Medium);
         let (title_role, body_role, scale) =
             (theme.text.title, theme.text.body, cx.text_scale_factor());
