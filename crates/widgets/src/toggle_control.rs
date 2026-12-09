@@ -12,8 +12,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, HitboxBehavior, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, SharedString,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, HitboxBehavior,
+    Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, SharedString,
     Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent,
     TouchDragKind, TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
     transparent_black,
@@ -221,10 +221,11 @@ pub(crate) enum Hold<G> {
     Idle,
     /// A mouse holds the thumb.
     Pointer(G),
-    /// A touch on the control was offered as a drag and the control competes for it, until it travels past the
-    /// slop (so a tap stays a tap).
+    /// A touch on the control was offered as a drag and the control competes for it with `kind`, until it travels
+    /// past the slop (so a tap stays a tap).
     TouchOffered {
         start_position: Point<Pixels>,
+        kind: TouchDragKind,
     },
     /// A touch drag won. Every event of one drag carries the same start.
     Touch {
@@ -238,7 +239,7 @@ pub(crate) enum Hold<G> {
 pub(crate) enum TouchStep {
     /// The offer at touch down: compete for the drag.
     Offer,
-    /// The drag this control competed for won past the slop.
+    /// The drag this control competed for won past the slop: one of its kind.
     Win,
     Move,
     End,
@@ -254,9 +255,12 @@ impl<G> Hold<G> {
             (TouchPhase::Started, TouchDragStart::Down, _) => TouchStep::Offer,
             (
                 TouchPhase::Started,
-                TouchDragStart::PastSlop(_),
-                Hold::TouchOffered { start_position },
-            ) if *start_position == start => TouchStep::Win,
+                TouchDragStart::PastSlop(won),
+                Hold::TouchOffered {
+                    start_position,
+                    kind,
+                },
+            ) if *start_position == start && won == *kind => TouchStep::Win,
             (TouchPhase::Moved, _, Hold::Touch { start_position, .. })
                 if *start_position == start =>
             {
@@ -272,59 +276,87 @@ impl<G> Hold<G> {
     }
 }
 
-/// A won touch drag as the press, moves and release of a pointer, for the elastic widgets: their models take a
-/// mouse's inputs, so a finger feeds the same ones.
+/// One step of a won touch drag as a pointer's, for [`on_touch_pointer`]: widgets that take a mouse's press, moves
+/// and release feed a finger's through the same inputs.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum TouchPointer {
-    /// The drag won past the slop: press where the finger came down, then move to where it is.
-    Down {
-        start: Point<Pixels>,
-        at: Point<Pixels>,
-    },
+pub enum TouchPointer {
+    /// The drag won past the slop: the press, where the finger came down. A `Move` to where it is follows at once.
+    Down(Point<Pixels>),
+    /// The finger moved here.
     Move(Point<Pixels>),
+    /// The finger lifted, or the touch was cancelled.
     Up,
 }
 
-impl Hold<()> {
-    /// Follows one touch drag for a control that competes for `kind` when the touch comes down on it (`hit`): the
-    /// pointer step `event` makes, if the drag is this control's.
-    pub(crate) fn touch_pointer(
-        &mut self,
-        event: &TouchDragEvent,
-        hit: bool,
-        kind: TouchDragKind,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<TouchPointer> {
-        let start_position = event.start_position;
-        // Step → next hold and pointer step. A step this hold did not start is ignored.
-        let (next, pointer) = match self.touch_step(event) {
-            TouchStep::Offer if hit && !window.default_prevented() => {
-                window.compete_for_touch_drag(kind);
-                (Hold::TouchOffered { start_position }, None)
-            }
-            TouchStep::Offer => (Hold::Idle, None),
-            TouchStep::Win => (
-                Hold::Touch {
-                    start_position,
-                    grip: (),
-                },
-                Some(TouchPointer::Down {
-                    start: start_position,
-                    at: event.position,
-                }),
-            ),
-            TouchStep::Move => (*self, Some(TouchPointer::Move(event.position))),
-            TouchStep::End => (Hold::Idle, Some(TouchPointer::Up)),
-            TouchStep::Ignore => (*self, None),
-        };
-        if pointer.is_some() {
-            // The drag is this control's: what holds it must not hear it too.
-            cx.stop_propagation();
+/// Where a widget that follows a finger drag ([`on_touch_pointer`]) is in that drag. Keep one per widget, in the
+/// state its listener updates; it starts at [`TouchHold::IDLE`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TouchHold(Hold<()>);
+
+impl TouchHold {
+    /// No touch: nothing offered, nothing won.
+    pub const IDLE: TouchHold = TouchHold(Hold::Idle);
+}
+
+/// Lets `state` follow a finger drag along `kind` as a pointer, for one frame: call it from a paint callback, as
+/// GPUI's listeners are registered. GPUI gives a finger drag only to an element that competes for it, else what holds
+/// it pans (docs/touch-drag.md). When a touch comes down where `hit` says (and no deeper element claimed it), the
+/// widget competes with `kind`; once its drag wins past the slop, `feed` gets the press, each move and the release, and
+/// their propagation stops. `hold` names the widget's [`TouchHold`]. Every element under the touch competes with its
+/// own kind, and the axis the finger moves along picks the winner, so a horizontal slider in a vertical scroll view
+/// takes sideways drags and the scroll view vertical ones.
+pub fn on_touch_pointer<S: 'static>(
+    window: &mut Window,
+    state: &Entity<S>,
+    kind: TouchDragKind,
+    hold: fn(&mut S) -> &mut TouchHold,
+    hit: impl Fn(&S, &TouchDragEvent, &Window) -> bool + 'static,
+    feed: impl Fn(&mut S, TouchPointer, &mut Window, &mut Context<S>) + 'static,
+) {
+    let state = state.clone();
+    window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+        if !phase.bubble() {
+            return;
         }
-        *self = next;
-        pointer
-    }
+        state.update(cx, |s, cx| {
+            let start_position = event.start_position;
+            let held = hold(s).0;
+            // Step → next hold and the pointer steps it makes. A step this hold did not start is ignored.
+            let (next, pointer) = match held.touch_step(event) {
+                TouchStep::Offer if hit(s, event, window) && !window.default_prevented() => {
+                    window.compete_for_touch_drag(kind);
+                    (
+                        Hold::TouchOffered {
+                            start_position,
+                            kind,
+                        },
+                        None,
+                    )
+                }
+                TouchStep::Offer => (Hold::Idle, None),
+                TouchStep::Win => (
+                    Hold::Touch {
+                        start_position,
+                        grip: (),
+                    },
+                    Some(TouchPointer::Down(start_position)),
+                ),
+                TouchStep::Move => (held, Some(TouchPointer::Move(event.position))),
+                TouchStep::End => (Hold::Idle, Some(TouchPointer::Up)),
+                TouchStep::Ignore => (held, None),
+            };
+            *hold(s) = TouchHold(next);
+            let Some(pointer) = pointer else {
+                return;
+            };
+            // The drag is this widget's: what holds it must not hear it too.
+            cx.stop_propagation();
+            feed(s, pointer, window, cx);
+            if let TouchPointer::Down(_) = pointer {
+                feed(s, TouchPointer::Move(event.position), window, cx);
+            }
+        });
+    });
 }
 
 /// A layer over a control that hears GPUI's touch drags (`on_drag` is mouse-only): `on_drag` gets each event and

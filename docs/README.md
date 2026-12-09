@@ -118,6 +118,7 @@ How the code works:
 | [patch-tests.md](patch-tests.md) | patch-test.sh: running GPUI's own lib tests (every patch's tests) on the fork crate, stand-in fonts, skipped tests, the CI job |
 | [gesture-recognizers.md](gesture-recognizers.md) | Patch 0013: Flutter's recognizer tests as table rows through the test platform, the tuning, slop, per-target tap-count and fling-distance fixes, the touch trace format for trace replay |
 | [touch-drag.md](touch-drag.md) | Patches 0044–0045: claiming a touch drag at touch down or competing for it past the slop (Flutter's tap-and-drag recognizers), the slop per `TouchDragKind`, who uses it, the tests |
+| [touch-drag-axis.md](touch-drag-axis.md) | Patch 0170: every element under a touch competes for its drag on its own axis, the innermost per kind; the axis the finger moves along picks the winner (Flutter's arena) |
 | [patch-translation.md](patch-translation.md) | patch-paths.sh: vendored ↔ Zed layout, refused files, the crate table |
 | [platform.md](platform.md) | Target → platform table, how an app gets its GPUI platform, adding a target, errors on unsupported targets |
 | [api-surface-core.md](api-surface-core.md) | What the core crates (platform, android, ios, web) expose, what is hidden, `#[non_exhaustive]` rules, GPUI types our patches grow |

@@ -24,6 +24,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   GPUI: `icon("search")`, `IconStyle` (every number a field: instance over `theme.parts.icons` over default), `IconSet`
   to override or add icons by path data or SVG, and morph pairs (`Icon::morph`). Lucide is ISC-licensed and credited in
   `NOTICE` and `third_party/lucide`.
+- parallax-widgets: `on_touch_pointer`, `TouchHold` and `TouchPointer`: a widget follows a won finger drag as a
+  pointer's press, moves and release, the wiring every elastic widget uses ([touch-drag.md](docs/touch-drag.md)).
 - The dev widget harness (`cargo run -p widget-harness`): a subject registry (one file and one line per widget), the
   slider, switch, button, icons, glass and review pages, scrubbable timelines and an alignment report
   ([widget-harness.md](docs/widget-harness.md)).

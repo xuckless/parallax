@@ -16,14 +16,15 @@ At touch down the window offers the drag: listeners get a `Started` `TouchDragEv
 | `window.compete_for_touch_drag(kind)` | a tap-and-drag recognizer competing with the tap, long press and pan | stays a tap or long press to be; the drag wins once the touch passes `kind`'s slop |
 
 A competing drag that wins gets a second `Started` event, `start: TouchDragStart::PastSlop(kind)`, at the touch's
-position (`start_position` is still where it went down), then `Moved` events and `Ended` or `Cancelled`. One that
-loses (a tap, a claimed long press, the pan, a held scroll) gets nothing more. A claim beats any competitor; the
-deepest element to compete gets the drag.
+position (`start_position` is still where it went down), then `Moved` events and `Ended` or `Cancelled`. Every
+listener hears them: one that competed with another kind lost, and ignores them. A touch that ends as a tap, a
+claimed long press, the pan or a held scroll sends no more. A claim beats any competitor. Several elements compete
+per axis, the innermost per kind: [touch-drag-axis.md](touch-drag-axis.md).
 
 ## When the drag wins
 
-On every move of a pending touch the competing drag runs first (Flutter routes the deeper recognizer first, so on a
-move both accept, the drag wins), then the pan. The drag adds Flutter's `_globalDistanceMoved` per move and wins
+On every move of a pending touch the competing drags run first (Flutter routes the deeper recognizer first, so on a
+move both accept, the drag wins), then the pan. Each adds Flutter's `_globalDistanceMoved` per move and accepts
 when it passes the slop (`gpui::slops` from the window's `GestureTuning::touch_slop`):
 
 | `TouchDragKind` | Flutter recognizer | Travel counted | Wins past |
@@ -46,7 +47,8 @@ The last row is Flutter's arena: a `PanGestureRecognizer` beats a competing drag
 touch slop only alone, once the tap and long press have left. So in a vertical list a horizontal drag wins sideways
 moves, a `Vertical` drag (a vertical slider) wins vertical ones as the deeper drag, and a `Pan` drag (a desktop
 field) wins a mostly horizontal one past 36 px; outside a one-axis container a `Pan` drag wins any move past 36 px.
-`list()` reports y, its one axis, the same way. To add a kind: one arm in each of `TouchDragKind`'s two methods.
+`list()` reports y, its one axis, the same way. To add a kind: one arm in each of `TouchDragKind`'s two methods and in
+the arena's `moved_by`, and a place in every `win_order` row.
 A touch the pan has not taken yet is no tap or long press once it strays past `touch_slop` from where it went down
 (`PressSlop`, Flutter's `preAcceptSlopTolerance`): a sideways swipe in a vertical list never clicks its row.
 
@@ -58,8 +60,9 @@ with it for every touch on the field that isn't on a handle or the toolbar, then
 engine as a touch press at the start and its moves ([text-selection.md](text-selection.md)).
 The elastic widgets compete on their axis (slider, switch, toast swipe, carousel and swipe actions `Horizontal`; scroll
 view and pull to refresh `Vertical`; time dial and colour picker `Pan`) and feed the won drag to their models as the
-mouse's press, moves and release, through one step table, `Hold::touch_pointer` in
-[toggle_control.rs](../crates/widgets/src/toggle_control.rs); a container or picker model names its kind in `TOUCH_DRAG`.
+mouse's press, moves and release through one public listener, `parallax::widgets::on_touch_pointer`
+([toggle_control.rs](../crates/widgets/src/toggle_control.rs)), as the site's glass stage does; a container or
+picker model names its kind in `TOUCH_DRAG` (containers: [touch-drag-axis.md](touch-drag-axis.md)).
 
 ## Tests
 

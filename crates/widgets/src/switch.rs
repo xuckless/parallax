@@ -379,6 +379,7 @@ fn drag_handlers(
                     Some(match offered {
                         true => Hold::TouchOffered {
                             start_position: event.start_position,
+                            kind: TouchDragKind::Horizontal,
                         },
                         false => Hold::Idle,
                     })

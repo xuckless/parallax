@@ -6,19 +6,21 @@
 //! with a clock, focus and a journal, and [`Picker`] draws any subject on a canvas, so the calendar, the fields, the
 //! date picker, the time dial and the colour picker share one element, one paint table and one input path.
 
+use std::rc::Rc;
+
 use gpui::{
-    App, Bounds, Context, ContentMask, Entity, EventEmitter, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, TouchDragEvent, TouchDragKind,
-    Window, canvas, div, point, px, size,
+    App, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, TouchDragKind, Window,
+    canvas, div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::slider::elastic::{Clock, Part, Rule, Timed, elastic_font};
 use crate::switch::elastic::{contrast, mix};
-use crate::toggle_control::{Hold as TouchHold, TouchPointer};
+use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 /// The picker family's base numbers. Every widget's metrics and tuning derive from these, as the switch's do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -398,7 +400,7 @@ pub struct PickerState<S: Subject> {
     /// Keyboard focus.
     pub focus: FocusHandle,
     /// A finger's drag, which the model takes as the pointer's down, moves and up.
-    touch: TouchHold<()>,
+    touch: TouchHold,
 }
 
 /// The value changed.
@@ -418,7 +420,7 @@ impl<S: Subject> PickerState<S> {
             journal: None,
             disabled: false,
             focus: cx.focus_handle(),
-            touch: TouchHold::Idle,
+            touch: TouchHold::IDLE,
         }
     }
 
@@ -649,59 +651,56 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         let rel = move |p: Point<Pixels>| {
                             (f32::from(p.x - origin.x), f32::from(p.y - origin.y))
                         };
-                        // Touch: GPUI gives a finger drag only to a widget that competes for it, else what holds
-                        // it scrolls. Won past the slop, it feeds the mouse's down, moves and up.
+                        // One pointer step into the model, the mouse's or a finger's: a press, then moves and the
+                        // release while held.
+                        let step = Rc::new(
+                            move |st: &mut PickerState<S>,
+                                  ptr: Ptr,
+                                  cx: &mut Context<PickerState<S>>| {
+                                if !matches!(ptr, Ptr::Down(..)) && !st.model.held() {
+                                    return;
+                                }
+                                let frame = Frame {
+                                    origin,
+                                    width,
+                                    scale: s,
+                                    ring: false,
+                                    measure: &measure,
+                                };
+                                for input in st.model.pointer(&metrics, &frame, ptr) {
+                                    st.input(input, cx);
+                                }
+                            },
+                        );
+                        // Touch: a won finger drag feeds the mouse's down, moves and up.
                         if let Some(kind) = S::TOUCH_DRAG {
-                            let touch_state = paint_state.clone();
-                            let touch_measure = measure.clone();
                             let touch_hit = hitbox.clone();
-                            window.on_mouse_event(
-                                move |event: &TouchDragEvent, phase, window, cx| {
-                                    if !phase.bubble() {
-                                        return;
-                                    }
-                                    let hit = touch_hit.is_hovered(window);
-                                    touch_state.update(cx, |st, cx| {
-                                        let hit = hit && !st.disabled;
-                                        let step =
-                                            st.touch.touch_pointer(event, hit, kind, window, cx);
-                                        let ptrs = match step {
-                                            Some(TouchPointer::Down { start, at }) => {
-                                                window.focus(&st.focus, cx);
-                                                let ((x0, y0), (x, y)) = (rel(start), rel(at));
-                                                vec![Ptr::Down(x0, y0), Ptr::Move(x, y)]
-                                            }
-                                            Some(TouchPointer::Move(at)) => {
-                                                let (x, y) = rel(at);
-                                                vec![Ptr::Move(x, y)]
-                                            }
-                                            Some(TouchPointer::Up) => vec![Ptr::Up],
-                                            None => Vec::new(),
-                                        };
-                                        let frame = Frame {
-                                            origin,
-                                            width,
-                                            scale: s,
-                                            ring: false,
-                                            measure: &touch_measure,
-                                        };
-                                        // In order: each pointer step reads the model the one before left. As the
-                                        // mouse's, moves and the release count only while held.
-                                        for ptr in ptrs {
-                                            if matches!(ptr, Ptr::Down(..)) || st.model.held() {
-                                                let inputs =
-                                                    st.model.pointer(&metrics, &frame, ptr);
-                                                for input in inputs {
-                                                    st.input(input, cx);
-                                                }
-                                            }
+                            let touch_step = step.clone();
+                            on_touch_pointer(
+                                window,
+                                &paint_state,
+                                kind,
+                                |st| &mut st.touch,
+                                move |st, _, window| touch_hit.is_hovered(window) && !st.disabled,
+                                move |st, pointer, window, cx| {
+                                    let ptr = match pointer {
+                                        TouchPointer::Down(at) => {
+                                            window.focus(&st.focus, cx);
+                                            let (x, y) = rel(at);
+                                            Ptr::Down(x, y)
                                         }
-                                    });
+                                        TouchPointer::Move(at) => {
+                                            let (x, y) = rel(at);
+                                            Ptr::Move(x, y)
+                                        }
+                                        TouchPointer::Up => Ptr::Up,
+                                    };
+                                    touch_step(st, ptr, cx);
                                 },
                             );
                         }
                         let press_state = paint_state.clone();
-                        let press_measure = measure.clone();
+                        let press_step = step.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase.bubble()
                                 && event.button == MouseButton::Left
@@ -709,72 +708,28 @@ impl<S: Subject> RenderOnce for Picker<S> {
                                 && !press_state.read(cx).disabled
                             {
                                 let (x, y) = rel(event.position);
-                                let frame = Frame {
-                                    origin,
-                                    width,
-                                    scale: s,
-                                    ring: false,
-                                    measure: &press_measure,
-                                };
-                                let inputs = press_state
-                                    .read(cx)
-                                    .model
-                                    .pointer(&metrics, &frame, Ptr::Down(x, y));
                                 press_state.update(cx, |st, cx| {
                                     window.focus(&st.focus, cx);
-                                    for input in inputs {
-                                        st.input(input, cx);
-                                    }
+                                    press_step(st, Ptr::Down(x, y), cx);
                                 });
                             }
                         });
                         if model.held() {
                             let move_state = paint_state.clone();
-                            let move_measure = measure.clone();
+                            let move_step = step.clone();
                             window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                                 if phase.bubble() {
                                     let (x, y) = rel(event.position);
-                                    let frame = Frame {
-                                        origin,
-                                        width,
-                                        scale: s,
-                                        ring: false,
-                                        measure: &move_measure,
-                                    };
-                                    let inputs = move_state
-                                        .read(cx)
-                                        .model
-                                        .pointer(&metrics, &frame, Ptr::Move(x, y));
-                                    move_state.update(cx, |st, cx| {
-                                        for input in inputs {
-                                            st.input(input, cx);
-                                        }
-                                    });
+                                    move_state
+                                        .update(cx, |st, cx| move_step(st, Ptr::Move(x, y), cx));
                                 }
                             });
                         }
                         // Every frame: a touch tap's up comes in the same frame as its down.
                         let up_state = paint_state.clone();
-                        let up_measure = measure.clone();
                         window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                            if phase.bubble()
-                                && event.button == MouseButton::Left
-                                && up_state.read(cx).model.held()
-                            {
-                                let frame = Frame {
-                                    origin,
-                                    width,
-                                    scale: s,
-                                    ring: false,
-                                    measure: &up_measure,
-                                };
-                                let inputs =
-                                    up_state.read(cx).model.pointer(&metrics, &frame, Ptr::Up);
-                                up_state.update(cx, |st, cx| {
-                                    for input in inputs {
-                                        st.input(input, cx);
-                                    }
-                                });
+                            if phase.bubble() && event.button == MouseButton::Left {
+                                up_state.update(cx, |st, cx| step(st, Ptr::Up, cx));
                             }
                         });
                     },
