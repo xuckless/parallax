@@ -40,6 +40,12 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    **Forms**: `Form::new(id).row(FormRow::new("Email", control).help(…).error(Option<…>).required(true))`: labels
    beside the controls on a wide form, above on a compact one, by the form's own width; never branch on width
    ([widgets-form.md](../../docs/widgets-form.md)).
+   **Grids**: `AutoGrid::min_col("cards", px(240.)).children(cards)` fits as many equal columns as its own width
+   holds (one at least); never compute columns from the window ([widgets-grid.md](../../docs/widgets-grid.md)).
+   **App navigation**: `NavigationShell::new("app", self.place).destination(NavigationDestination::new("inbox",
+   "Inbox", "mail", |_, _| inbox())).on_change(…)` shows a bottom tab bar, a rail or a sidebar by window size class;
+   each destination's content scrolls itself. Mount it in `Root` from `parallax::run`, not inside `parallax::app`
+   ([widgets-navigation-shell.md](../../docs/widgets-navigation-shell.md)).
    **Surface depth**: a container's `.content(|tier, window, cx| …)` hands you the tier inside it; pass it to the
    controls: `Card::new("c").content(|tier, _, _| Switch::new("s", on).tier(tier))` (a nested container takes
    `.tier(tier)`; Popover: `.content_on`). Controls with no tier are Ground
@@ -128,6 +134,8 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | ContextMenu long-press preview (`.preview_on(PreviewOn::…)`, `.preview(…)`, `.preview_tokens(…)`) | [widgets-menu-preview](../../docs/widgets-menu-preview.md) |
 | Size classes, adaptive overlays (`SizeClass`, `SizeClassLayout`, `.presentation(OverlayPresentation::…)`) | [widgets-adaptive](../../docs/widgets-adaptive.md) |
 | Form, FormRow (labels beside or above, help, error, required) | [widgets-form](../../docs/widgets-form.md) |
+| AutoGrid (`min_col`, auto-fit columns) | [widgets-grid](../../docs/widgets-grid.md) |
+| NavigationShell (tab bar, rail or sidebar by size class) | [widgets-navigation-shell](../../docs/widgets-navigation-shell.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
 | List (`animated_layout`), VirtualList, Card, Avatar, pinch to zoom (`ZoomView`) | [widgets-lists](../../guide/widgets-lists.md) |
 | ScrollView: pull to refresh, iOS status-bar tap to the top (`.scrolls_to_top(false)` opts out) | [widgets-scroll-view](../../docs/widgets-scroll-view.md) |
