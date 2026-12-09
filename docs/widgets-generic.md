@@ -23,7 +23,7 @@ Switch::new("big", self.big).label("Big").on_change(cx.listener(|this, on: &bool
 | `RadioGroup::new(id, chosen, labels)` | `Option<usize>` (`None` clears) | `&usize` | `ElasticRadioGroup` |
 | `Segmented::new(id, chosen, labels)` | `usize` | `&usize` | `ElasticSegmented` |
 | `SpinButton::new(id, value, label)`, `.range(min, max, step)` | `i32` | `&i32` | `ElasticSpinButton` |
-| `Button::new(id, label)` (label only; `.icon(…)` adds one), `.phase(Phase)` | the work phase | `&ButtonClicked` (`on_click`) | `ElasticButton` |
+| `Button::new(id, label)` (label only; `.icon(…)` adds one), `.phase(Phase)`, `.size(ControlSize)` | the work phase | `&ButtonClicked` (`on_click`) | `ElasticButton` |
 | `TextField::new(id, text)`, `TextField::search(id, text)`, `.invalid(bool)` (the error look, no message), `.reserve_helper(bool)` | text | `&SharedString` | `ElasticField` |
 | `Select::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` | `ElasticSelect` |
 | `Combobox::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` (`None`: emptied) | `ElasticCombobox` |
@@ -33,13 +33,10 @@ Switch::new("big", self.big).label("Big").on_change(cx.listener(|this, on: &bool
 | `DatePicker::new(id, date)` | `Option<jiff::civil::Date>` | `&Option<Date>` | the elastic `Picker` |
 
 Every builder mirrors its elastic widget's look setters (`.label`, `.width`, `.metrics`, `.tuning`, …) and
-`.disabled(bool)`. `Button` also takes `.size(ControlSize)`, the themed `Button`'s enum: medium is the theme's
-`elastic_button.metrics`; small and large re-derive them with the target and font scaled by the theme's control-size
-and label ratios (`ButtonMetrics::sized`); `.metrics(..)` wins over it. Its tap area grows to the theme's
-`size.min_touch_target` on any axis it is drawn smaller on, centred, as a hitbox only: the layout keeps the drawn size,
-and where two areas overlap the one drawn later wins. Each hugs its content or fills its column, with `.max_w(px)` and `.sizing(Width)`
-([widgets-fluid.md](widgets-fluid.md)). `Select`, `Combobox` and `Menu` take `.presentation(OverlayPresentation)`
-([widgets-adaptive.md](widgets-adaptive.md)): in place, a sheet, or the OS menu.
+`.disabled(bool)`. A `Button`'s `.size` scales the theme's metrics by its control sizes (`ButtonMetrics::sized`); its
+tap area is at least `size.min_touch_target`, as the themed one's. Each hugs its content or fills its column, with
+`.max_w(px)` and `.sizing(Width)` ([widgets-fluid.md](widgets-fluid.md)). `Select`, `Combobox` and `Menu` take
+`.presentation(OverlayPresentation)` ([widgets-adaptive.md](widgets-adaptive.md)): in place, a sheet, or the OS menu.
 
 ## How it works
 
@@ -65,10 +62,9 @@ setting text moves the caret to the end. The search bar's clear × reports the e
 
 ## Names and the old widgets
 
-The OS-look widgets keep `Switch`, `Slider`, `Button`, `Checkbox`, `RadioGroup`, `Select`, `TextField`, … at the crate
-root and in the prelude, so these builders live in `widgets::generic`. Import them by name: an explicit `use` wins
-over the prelude's glob. The `Elastic*` widgets over an explicit `Entity<*State>` stay for programmatic control and
-harness recording.
+The OS-look widgets keep `Switch`, `Button`, `Select`, … at the crate root and in the prelude, so these builders live
+in `widgets::generic`; import them by name (an explicit `use` wins over the prelude's glob). The `Elastic*` widgets
+over an explicit `Entity<*State>` stay for programmatic control and harness recording.
 
 ## Not covered
 

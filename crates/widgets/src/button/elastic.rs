@@ -1396,7 +1396,9 @@ impl RenderOnce for ElasticButton {
         let hover_state = state.clone();
         let ring_focus = focus.clone();
         let label = self.labels[phase.index()].clone();
-        div()
+        // The tap area: at least the theme's `min_touch_target` on each axis, the drawn button centred in it, taking
+        // layout room as the themed Button's (Flutter's `MaterialTapTargetSize.padded`), so areas never overlap.
+        let button = div()
             .id(("elastic-button", state.entity_id()))
             .track_focus(&focus)
             .role(Role::Button)
@@ -1417,9 +1419,7 @@ impl RenderOnce for ElasticButton {
             .child(
                 canvas(
                     move |bounds, window, _| {
-                        // The tap area grows to the theme's `min_touch_target` on each axis the drawn button is
-                        // smaller on, centred, as the themed Button's; as a hitbox only, so the layout keeps the
-                        // drawn size and the area overlaps neighbours (the topmost hitbox wins where two meet).
+                        // The hitbox fills the tap area around the drawn button (the outer box gives it the room).
                         let grow = |drawn: Pixels| ((target - drawn) / 2.).max(Pixels::ZERO);
                         let (x, y) = (grow(bounds.size.width), grow(bounds.size.height));
                         let hit = bounds.extend(gpui::Edges {
@@ -1627,6 +1627,14 @@ impl RenderOnce for ElasticButton {
                     },
                 )
                 .size_full(),
-            )
+            );
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .min_w(target)
+            .min_h(target)
+            .child(button)
     }
 }
