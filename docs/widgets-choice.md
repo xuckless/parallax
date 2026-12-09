@@ -14,3 +14,7 @@ structs derived from one base, carried in `theme.parts.elastic_*`.
   widget in `examples/widget-harness/src/subjects/`; `--checkbox`, `--radio`, `--segmented`, `--button_group`,
   `--split_button`, `--spin_button` open its page.
 - To add a choice widget: a model implementing `Motion`, a parts function, a geometry table, then a `Spec`.
+
+---
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

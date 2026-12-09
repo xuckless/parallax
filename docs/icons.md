@@ -42,3 +42,7 @@ the Lucide icons of the same name. Reduced motion may pass t = 0 or 1.
 
 Harness page: `cargo run -p widget-harness -- --icons` (grid with names, size, stroke, colour, keylines, morph
 scrubber). Credits: [NOTICE](../NOTICE).
+
+---
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
