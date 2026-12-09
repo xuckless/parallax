@@ -53,6 +53,7 @@ pub mod radio;
 pub mod overlays;
 pub mod slider;
 pub mod space;
+pub mod surface;
 pub mod spin_button;
 pub mod switch;
 pub mod pickers;
@@ -218,6 +219,7 @@ pub use select_list::{
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
 pub use space::{Space, SpaceTokens};
+pub use surface::{SurfaceTier, SurfaceTokens};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};

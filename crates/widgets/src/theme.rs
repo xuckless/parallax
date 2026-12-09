@@ -19,6 +19,7 @@ use crate::{
     part_tokens::PartTokens,
     slider::elastic::ElasticBase,
     space::SpaceTokens,
+    surface::SurfaceTokens,
     theme_feedback::FeedbackTokens,
     theme_lists::ListTokens,
     theme_styles::ThemeStyles,
@@ -64,6 +65,8 @@ pub struct Theme {
     pub radius: RadiusTokens,
     /// The spacing steps containers pad and gap with (docs/widgets-space.md).
     pub space: SpaceTokens,
+    /// How far each surface tier's ground steps from the background (docs/widgets-surface.md).
+    pub surfaces: SurfaceTokens,
     /// Drop shadows by elevation.
     pub shadow: ShadowTokens,
     /// Default transitions, reduced motion and tooltip timing.
@@ -103,6 +106,7 @@ impl Theme {
             radius: RadiusTokens::NEUTRAL,
             // The device's density, read once from the row: a hybrid laptop never reflows on a mouse ↔ touch switch.
             space: SpaceTokens::derive(&ElasticBase::DEFAULT, behaviour.primary_input.density()),
+            surfaces: SurfaceTokens::material3(appearance),
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),
