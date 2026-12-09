@@ -2,7 +2,7 @@
 
 How the Metal renderer (macOS, iOS) draws the backdrop materials of [material.md](material.md). Fork patch
 [0152](../patches/0152-metal-backdrop-material.patch): `material.metal` (the shader) and `metal_backdrop.rs` (capture,
-pyramid, plan) in `gpui-pre-apple`, ported from the owner's glass shader (private) @ 8bba8d9
+pyramid, plan) in `gpui_platform_apple`, ported from the owner's glass shader (private) @ 8bba8d9
 ([ledger](../third_party/owner-glass/PORTED.md)).
 
 ## A batch, step by step
@@ -71,5 +71,5 @@ The extra features fill gaps in the crate's own test build (upstream's tests nee
 simulator, build with `--target aarch64-apple-ios-sim --no-run` and run the binary with `xcrun simctl spawn`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

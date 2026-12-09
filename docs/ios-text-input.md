@@ -1,7 +1,7 @@
 # iOS text input: Flutter's oracle
 
 Flutter's [`FlutterTextInputPluginTest.mm`](https://github.com/flutter/flutter/blob/3.50.1/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterTextInputPluginTest.mm)
-cases run against upstream gpui_ios's `UITextInput` view ([text_input.rs](../upstream/gpui-pre-ios/src/ios/text_input.rs)).
+cases run against upstream gpui_ios's `UITextInput` view ([text_input.rs](../upstream/gpui_platform_ios/src/ios/text_input.rs)).
 Patch [0028](../patches/0028-ios-text-input-flutter-oracle.patch) adds the table; [0029](../patches/0029-ios-text-input-flutter-editing.patch),
 [0030](../patches/0030-ios-keyboard-type-secure-entry.patch), [0036](../patches/0036-ios-edit-actions.patch) and
 [0037](../patches/0037-ios-text-content-type.patch) port Flutter's fixes for the rows that failed. Selection UI:

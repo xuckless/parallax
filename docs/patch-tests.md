@@ -26,10 +26,10 @@ plus the test-only changes the crates need because they can't run their own test
 
 | Shipped crate lacks | The scratch copy gets |
 |---|---|
-| `assets/fonts/…` that `svg_renderer.rs` and gpui_wgpu's `cosmic_text_system.rs` tests `include_bytes!` from Zed's repo | the first three `.ttf` files under `/usr/share/fonts`, as stand-ins (Ubuntu: `fonts-dejavu-core`) |
-| gpui_wgpu's `naga` dev-dependency (its shader tests) | `naga` 30 with `wgsl-in`; the script fails once the crate ships dev-dependencies of its own |
-| `gpui/test_fonts/` at the path gpui_wgpu's `cosmic_text_system.rs` tests include it from (`../../gpui/`) | a `crates/gpui` link to `parallax-gpui` |
-| the backdrop golden set gpui_wgpu's golden rows read from `../../goldens/` ([material-goldens.md](material-goldens.md)) | a `goldens` link to the repository's `goldens/`, so a new row's image lands there |
+| `assets/fonts/…` that `svg_renderer.rs` and gpui_renderer_wgpu's `cosmic_text_system.rs` tests `include_bytes!` from GPUI's repo | the first three `.ttf` files under `/usr/share/fonts`, as stand-ins (Ubuntu: `fonts-dejavu-core`) |
+| gpui_renderer_wgpu's `naga` dev-dependency (its shader tests; the sync drops dev-dependencies) | `naga` 30 (wgpu 30's, [patch 0000-wgpu-30](../patches/0000-wgpu-30.patch)) with `wgsl-in`; the script fails if the crate ships dev-dependencies of its own |
+| `gpui/test_fonts/` at the path gpui_renderer_wgpu's `cosmic_text_system.rs` tests include it from (`../../gpui/`) | a `crates/gpui` link to `parallax-gpui` |
+| the backdrop golden set gpui_renderer_wgpu's golden rows read from `../../goldens/` ([material-goldens.md](material-goldens.md)) | a `goldens` link to the repository's `goldens/`, so a new row's image lands there |
 
 ## Skipped tests
 
@@ -38,22 +38,22 @@ tests that look IBM Plex Sans and Lilex up by family name, which the stand-ins d
 pass. Add a row only for a test this setup can't run, never for one a patch broke; fix the patch instead.
 libtest's `--skip` matches substrings, so the script lists the tests first (`--list`) and fails unless each row
 names exactly one test; your own filters still pass straight to libtest. `backend_skips` does the same for the backend
-crates, where a row may name a whole module: today gpui_wgpu's `cosmic_text_system::tests::`, which shape text in
-Zed's fonts by family name.
+crates, where a row may name a whole module: today gpui_renderer_wgpu's `cosmic_text_system::tests::`, which shape text in
+GPUI's fonts by family name.
 
 ## Backends' pure modules
 
-gpui_windows, gpui_d3d11, gpui_ios and gpui_apple compile only on their own OS and gpui_web only on wasm32, and CI never builds a dependency's
+gpui_platform_windows, gpui_renderer_d3d11, gpui_platform_ios and gpui_platform_apple compile only on their own OS and gpui_platform_web only on wasm32, and CI never builds a dependency's
 tests on those rows. Their pure decision modules (plain values, no `windows`, objc2 or `web_sys` crate) therefore run
 here: after GPUI's tests, the script adds one scratch crate per `pure_crates` row (`windows-pure`, `d3d11-pure`, `web-pure`,
 `ios-pure`, `apple-pure`) to the scratch workspace, with each module of the row included by `#[path]` on `parallax-gpui`, and runs
-its lib tests, in the backend's own edition (read from its fork manifest). Today: gpui_windows's `pointer.rs`
+its lib tests, in the backend's own edition (read from its fork manifest). Today: gpui_platform_windows's `pointer.rs`
 ([desktop-touch-windows.md](desktop-touch-windows.md)) and `accessibility_display.rs` ([os-settings.md](os-settings.md));
-gpui_d3d11's `native_views.rs` ([native-view-windows.md](native-view-windows.md)), `directx_renderer/backdrop_plan.rs`
-([material-directx.md](material-directx.md)) and `directx_renderer/hdr_plan.rs`; gpui_web's `text_editing.rs` and `ime_edit_range.rs`
+gpui_renderer_d3d11's `native_views.rs` ([native-view-windows.md](native-view-windows.md)), `directx_renderer/backdrop_plan.rs`
+([material-directx.md](material-directx.md)) and `directx_renderer/hdr_plan.rs`; gpui_platform_web's `text_editing.rs` and `ime_edit_range.rs`
 ([web-text-input.md](web-text-input.md)), `page_lifecycle.rs`, `keyboard_inset.rs` and `browser_history.rs` ([web-history.md](web-history.md))
-([web-lifecycle.md](web-lifecycle.md)), `native_view_layout.rs` ([native-view-web.md](native-view-web.md)); gpui_ios's `ios/keyboard.rs`, `ios/keyboard_inset.rs` and `ios/spring_animation.rs`
-([ios-keyboard.md](ios-keyboard.md)) and `ios/native_view_state.rs` ([native-view-apple.md](native-view-apple.md)), `ios/alert.rs`, `ios/document_picker.rs` and `ios/app_menu.rs` ([os-dialogs.md](os-dialogs.md)); gpui_apple's `native_view_placement.rs` ([native-view-apple.md](native-view-apple.md)) and `path_filter_types.rs` ([os-dialogs.md](os-dialogs.md)). A listed module must use only `gpui` and `std`.
+([web-lifecycle.md](web-lifecycle.md)), `native_view_layout.rs` ([native-view-web.md](native-view-web.md)); gpui_platform_ios's `ios/keyboard.rs`, `ios/keyboard_inset.rs` and `ios/spring_animation.rs`
+([ios-keyboard.md](ios-keyboard.md)) and `ios/native_view_state.rs` ([native-view-apple.md](native-view-apple.md)), `ios/alert.rs`, `ios/document_picker.rs` and `ios/app_menu.rs` ([os-dialogs.md](os-dialogs.md)); gpui_platform_apple's `native_view_placement.rs` ([native-view-apple.md](native-view-apple.md)) and `path_filter_types.rs` ([os-dialogs.md](os-dialogs.md)). A listed module must use only `gpui` and `std`.
 
 ## CI
 
@@ -61,5 +61,5 @@ The `patch-tests` job in [ci.yml](../.github/workflows/ci.yml) ([ci.md](ci.md)) 
 from the per-target build matrix.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

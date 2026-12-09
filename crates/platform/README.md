@@ -2,7 +2,7 @@
 
 Picks the GPUI platform for the current target from one table: upstream `gpui_platform` on desktop, web and iOS,
 [parallax-android](https://crates.io/crates/parallax-android) on Android. Part of
-[Parallax](https://github.com/xuckless/parallax), built on GPUI (`parallax-gpui`: upstream `gpui-pre` plus Parallax patches).
+[Parallax](https://github.com/xuckless/parallax), built on GPUI (`parallax-gpui`: `zed-industries/gpui` plus Parallax patches).
 
 It also holds the target → behaviour table: Flutter's per-platform gesture slops, timeouts, scroll physics, overscroll,
 haptics and touch-target minimum. The `parallax` facade's entry points (`parallax::run`, `parallax::android_main!`)

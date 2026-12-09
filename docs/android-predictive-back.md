@@ -1,7 +1,7 @@
 # Android predictive back
 
 How Android 13+'s back reaches the app: the back button and the predictive back swipe (API 34+: the page follows the
-finger, the page below peeks) become GPUI [`BackGestureEvent`](../upstream/gpui-pre/src/gestures.rs)s for the
+finger, the page below peeks) become GPUI [`BackGestureEvent`](../upstream/gpui/src/gestures.rs)s for the
 navigator ([motion-navigator.md](motion-navigator-back.md)). Below API 33 back is a key ([android-keys.md](android-back-key.md)).
 Ported from Flutter 3.50.1's FlutterActivity; ledger rows in [PORTED.md](../third_party/flutter/PORTED.md).
 

@@ -22,7 +22,7 @@ main bundle's Info.plist).
 
 ## The glue
 
-`GPUITouchRecognizer` (`gpui-pre-macos/src/window/touch_recognizer.rs`) is an `NSGestureRecognizer` subclass on
+`GPUITouchRecognizer` (`gpui_platform_macos/src/window/touch_recognizer.rs`) is an `NSGestureRecognizer` subclass on
 every GPUIView, added only when `isOperatingSystemAtLeastVersion(27.0)`. AppKit calls each `touches…WithEvent:`
 callback that a touch of the event is in, all with the same event (a finger landing while another moves calls
 `touchesBegan` and `touchesMoved`), so each callback (`handle_touches::<PHASE>`) takes only the event's touches in

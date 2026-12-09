@@ -36,9 +36,9 @@ example or plugin needs is added to its target module by name, not as the whole 
 ## GPUI's macros without `use parallax::gpui`
 
 GPUI's macros (`actions!`, `#[derive(IntoElement)]`, `#[derive(Action)]`, `#[parallax::gpui::test]`) emit `gpui::`
-paths. Fork patch [0123](../patches/0123-macros-parallax-facade.patch) extends gpui-pre's facade rewrite
-(`gpui_pre_facade_paths.rs`, which knew only `gpui-kit`) with a row for `parallax`: when the calling crate depends
-on `parallax`, those paths become `parallax::gpui::`. [tests/macros.rs](../crates/parallax/tests/macros.rs) checks
+paths. Fork patch [0123](../patches/0123-macros-parallax-facade.patch) adds gpui-kit's facade rewrite
+(`facade_paths.rs`, which gpui-pre carried and official GPUI does not) with a row for `parallax`: when the calling
+crate depends on `parallax`, those paths (`::gpui::` included, after a keyword or an arrow too) become `parallax::gpui::`. [tests/macros.rs](../crates/parallax/tests/macros.rs) checks
 it. Caveat: the lookup reads the calling crate's Cargo.toml, dev-dependencies included, so a crate with `parallax`
 only in `[dev-dependencies]` must not use GPUI's macros in its library code.
 
@@ -59,5 +59,5 @@ the module itself (`use parallax::parallax_widgets;`); a path through it compile
 but the check above rejects it in examples and plugins.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

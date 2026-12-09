@@ -7,7 +7,7 @@ How the wgpu renderer (Linux, Android, the web) draws `PrimitiveBatch::Backdrops
 
 ## Files
 
-| File (in `gpui-pre-wgpu/src/`) | What |
+| File (in `gpui_renderer_wgpu/src/`) | What |
 |---|---|
 | `wgpu_renderer/backdrop.rs` | the frame plan, the capture, the blur pyramid, the off-screen frame; its pure tables and their tests |
 | `shaders_material.wgsl` | the material (`fs_backdrop`), one pyramid step (`fs_backdrop_build`), the off-screen blit |

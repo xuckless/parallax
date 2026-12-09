@@ -14,8 +14,8 @@ reaches crates.io users, so both are forked: `parallax-accesskit-unix` depends o
 
 | Path | What |
 |---|---|
-| [`third_party/accesskit/upstream/`](../third_party/accesskit/upstream/) | `accesskit_macos` 0.27.3, `accesskit_windows` 0.35.3, `accesskit_unix` 0.24.2 and `accesskit_atspi_common` 0.21.2 (the AccessKit 0.25 line) as crates.io ships them (the versions upstream GPUI's lock resolves), and `UPSTREAM`: each crate's version, `.crate` sha256 and tag. Never hand-edited |
-| [`third_party/accesskit/patches/`](../third_party/accesskit/patches/) | `NNNN-*.patch`, paths relative to `upstream/` (`a/accesskit_macos/src/node.rs`), applied in order. A series of its own: never filed with Zed, numbered apart from `patches/` |
+| [`third_party/accesskit/upstream/`](../third_party/accesskit/upstream/) | `accesskit_macos` 0.27.3, `accesskit_windows` 0.35.3, `accesskit_unix` 0.24.2 and `accesskit_atspi_common` 0.21.2 (the AccessKit 0.25 line, which [patch 0000-accesskit-0.25](../patches/0000-accesskit-0.25.patch) keeps GPUI on) as crates.io ships them, and `UPSTREAM`: each crate's version, `.crate` sha256 and tag. Never hand-edited |
+| [`third_party/accesskit/patches/`](../third_party/accesskit/patches/) | `NNNN-*.patch`, paths relative to `upstream/` (`a/accesskit_macos/src/node.rs`), applied in order. A series of its own: never filed upstream, numbered apart from `patches/` |
 | `build/accesskit-patched/` | pristine + patches, made by [apply-patches.sh](../scripts/apply-patches.sh) (generated) |
 | `build/parallax-gpui/parallax-accesskit-*` | the fork crates, made by [fork-crates.sh](../scripts/fork-crates.sh) beside `parallax-gpui*`, one workspace, so [publish-fork.sh](../scripts/publish-fork.sh) packages and publishes them in dependency order |
 
@@ -49,11 +49,12 @@ ships `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium` (AccessKit's node c
 ## Versions
 
 `<AccessKit version>-parallax.gpui.<the parallax-gpui version, "-parallax." made ".">`, e.g.
-`0.26.3-parallax.gpui.0.3.15.0.zed.20261128.3.gec7624f`: one revision for the whole fork
+`0.27.3-parallax.gpui.0.3.1.0.gpui.20261209.1.g322df1c` for `parallax-gpui`
+`0.3.1-parallax.0.gpui.20261209.1.g322df1c`: one revision for the whole fork
 ([fork-version.sh](../scripts/fork-version.sh) `fork_accesskit_version`). The fork's content hash covers
 `third_party/accesskit/upstream/UPSTREAM` and these patches too, so changing one means `fork-version.sh bump`, as for
-a GPUI patch ([gpui-fork-versions.md](gpui-fork-versions.md)). The GPUI crates pin them exactly; Zed's manifest change
-([patches/zed/0090](../patches/zed/0090-desktop-accesskit-fork-crates.manifest.patch)) takes any revision's build.
+a GPUI patch ([gpui-fork-versions.md](gpui-fork-versions.md)). The GPUI crates pin them exactly; GPUI's manifest change
+([patches/gpui/0090](../patches/gpui/0090-desktop-accesskit-fork-crates.manifest.patch)) takes any revision's build.
 
 ## Making a patch
 
@@ -69,8 +70,10 @@ When upstream GPUI moves to a new `accesskit_macos` / `accesskit_windows` / `acc
 0095's manifest hunks stop applying: run `scripts/sync-accesskit.sh <crate> <version>` (crates.io, checked against the
 index's checksum; with accesskit_unix, also the `accesskit_atspi_common` its lock resolves, and patch 0010's pin),
 rebase the patches, drop any AccessKit itself now has, and update the ledger's tags. GPUI moved to the 0.25 line at
-gpui-pre 0.3.16 (Zed `344bcda`): the ports of #782 and #788 were dropped, #821 kept as a test.
+gpui-pre 0.3.16 (Zed `344bcda`): the ports of #782 and #788 were dropped, #821 kept as a test. Official GPUI
+(`322df1c`) is still on 0.24; patch 0000-accesskit-0.25 keeps the 0.25 line until upstream moves (owner decision
+pending).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

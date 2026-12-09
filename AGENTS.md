@@ -15,9 +15,9 @@ Upstream GPUI already covers a lot. Parallax fills only the gaps:
 
 | Area | Upstream GPUI has | Parallax adds |
 |---|---|---|
-| iOS | `gpui_ios` (UIKit, Metal, CoreText, text input, safe area) | Nothing new. Patches only for gaps found. |
+| iOS | `gpui_platform_ios` (UIKit, Metal, CoreText, text input, safe area) | Nothing new. Patches only for gaps found. |
 | Touch + gestures | `TouchEvent`, `gestures.rs` (tap→mouse, long press, pan, drag), `ScrollPhysics`, `SpringConfig` | Flutter's velocity tracker, scroll simulations, recognizer tuning, scale (pinch) and overscroll maths, ported into the fork; one platform behaviour table |
-| Web | `gpui_web` (WebGPU/WebGL2, touch, IME mirror) | `parallax-web`: semantics DOM for screen readers, other gaps |
+| Web | `gpui_platform_web` (WebGPU/WebGL2, touch, IME mirror) | `parallax-web`: semantics DOM for screen readers, other gaps |
 | Android | Nothing | `parallax-android`: whole backend, built on Flutter's ported Android embedding |
 | Desktop touch | Nothing on Windows, Linux, macOS | Patches feeding `TouchEvent` from each OS |
 | Accessibility | AccessKit tree in core; macOS, Windows and Linux adapters | Android adapter, iOS adapter (`parallax-ios`), web semantics DOM, gaps elsewhere |
@@ -38,15 +38,15 @@ does not reinvent that. It ports Flutter's work, credits it, and keeps tracking 
 |---|---|
 | Android embedding, self-contained files (Java): `InputConnectionAdaptor`, `ListenableEditingState`, `TextEditingDelta`, `FlutterTextUtils`, `AndroidTouchProcessor`, `MotionEventTracker`, `KeyboardManager` (plus the input parts of `TextInputPlugin`) | **Ported as Java**, near-verbatim, in `crates/android/java/`. `MethodChannel` calls become JNI calls into Rust. |
 | Android embedding, engine-bound files: `FlutterActivity`, `FlutterView`, `FlutterSurfaceView` | **Reference only.** Parallax writes its own small Activity and View, reading Flutter's for lifecycle, surface and inset handling. |
-| iOS text input (`FlutterTextInputPlugin.mm` and its tests) | **Test oracle.** Its test cases become table-driven tests against upstream `gpui_ios`; failures get Flutter's fix as a patch to our fork. |
-| Web text editing (`text_editing.dart`: per-browser strategies) | Test oracle for upstream `gpui_web`; fixes as patches or in `parallax-web`. |
+| iOS text input (`FlutterTextInputPlugin.mm` and its tests) | **Test oracle.** Its test cases become table-driven tests against upstream `gpui_platform_ios`; failures get Flutter's fix as a patch to our fork. |
+| Web text editing (`text_editing.dart`: per-browser strategies) | Test oracle for upstream `gpui_platform_web`; fixes as patches or in `parallax-web`. |
 | Framework algorithms (`velocity_tracker.dart`, `lsq_solver.dart`, `scroll_physics.dart`, `scroll_simulation.dart`, `friction_simulation.dart`, `scale.dart`, `overscroll_indicator.dart`, `constants.dart`) | Tests first run against upstream `gestures.rs` / `ScrollPhysics` / `SpringConfig`; where upstream fails or lacks the feature, Flutter's code is ported into the fork. Upstream's spring passed Flutter's cases, so it stays. |
 | Platform behaviour (`TargetPlatform` defaults, selection handles, magnifier, text toolbar, haptics, touch-target minimums) | Ported as behaviour plus one target → behaviour table. No Material or Cupertino widgets: `parallax-widgets` has no fixed look, and the OS style presets draw each OS's look as theme data over them (owner decision, 2026-11-27). |
 | Accessibility (`AccessibilityBridge.java`, `SemanticsObject.mm`) | Oracle only. Adapters come from AccessKit (`accesskit_android`, others). |
 
 Rules for ported code:
 
-1. **Upstream GPUI first, Flutter second.** Never build a parallel system next to upstream's. Flutter fixes go in as patches to our fork (filing with Zed is paused, patch rule 14).
+1. **Upstream GPUI first, Flutter second.** Never build a parallel system next to upstream's. Flutter fixes go in as patches to our fork (filing upstream is paused, patch rule 14).
 2. **Port, don't paraphrase.** Java stays Java with Flutter's structure, names and comments, so later Flutter fixes can be diffed in. Code translated to Rust keeps Flutter's names, constants and comments (see rule 9).
 3. **Header on every ported file:** `Ported from flutter/flutter <path> @ <commit>. Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.`
 4. **Ledger:** add a row to `third_party/flutter/PORTED.md` for every ported file or test table.
@@ -67,23 +67,23 @@ Rules for ported code:
 | Topic | Decision |
 |---|---|
 | Published GPUI | Our patched GPUI fork, published as `parallax-gpui*` crates; all Parallax crates depend on it (patch rule 11). Rebuilt from upstream + patches at each sync; patches upstream fixed are dropped. |
-| Upstream source | `gpui-pre-*` crates from crates.io: weekly snapshots of Zed's GPUI (a few files adapted to build standalone, each marked `// Modified for gpui-pre`), standalone-buildable, iOS and web included. Switch to `zed-industries/gpui` once it holds code. Not `gpui-ce`: it has no iOS and is diverging from Zed. |
-| Upstream handling | `upstream/` is a pristine copy (`cargo vendor` of the pinned `gpui-pre-*` version), never hand-edited. `patches/*.patch` are applied by script into `build/gpui-patched/`, which `scripts/fork-crates.sh` turns into the `parallax-gpui*` fork crates in `build/parallax-gpui/` (both generated, git-ignored). Parallax crates depend on the fork crates, published to crates.io as `parallax-gpui*`; for local builds the workspace points at `build/parallax-gpui/` via `[patch]`. Upstream filing (against `zed-industries/zed`, never the snapshot crates) is paused (patch rule 14). |
-| Sync cadence | Every two weeks: move to the latest `gpui-pre` snapshot. |
+| Upstream source | Official [`zed-industries/gpui`](https://github.com/zed-industries/gpui), pinned to one commit (`upstream/UPSTREAM`): Zed's GPUI with its history, standalone-buildable, iOS and web included (from 2026-12-09; before that the `gpui-pre-*` snapshot crates). Not `gpui-ce`: it has no iOS and is diverging from Zed. |
+| Upstream handling | `upstream/` is a pristine copy (the pinned commit's crates, packaged by `scripts/sync-upstream.sh`), never hand-edited. `patches/*.patch` are applied by script into `build/gpui-patched/`, which `scripts/fork-crates.sh` turns into the `parallax-gpui*` fork crates in `build/parallax-gpui/` (both generated, git-ignored). Parallax crates depend on the fork crates, published to crates.io as `parallax-gpui*`; for local builds the workspace points at `build/parallax-gpui/` via `[patch]`. Upstream filing (against `zed-industries/gpui`) is paused (patch rule 14). |
+| Sync cadence | Every two weeks: move to the latest `zed-industries/gpui` main commit (or release). |
 | Toolchain | Same `rust-toolchain.toml` channel and edition as upstream. Bump only when upstream bumps. |
-| Renderer | iOS: upstream Metal (`gpui_apple`). Android: `gpui_wgpu` on Vulkan, GL fallback; GL first on emulators. Web: upstream `gpui_web`. Desktop: upstream renderers. No hand-written Vulkan or Metal backends. |
+| Renderer | iOS: upstream Metal (`gpui_platform_apple`). Android: `gpui_renderer_wgpu` on Vulkan, GL fallback; GL first on emulators. Web: upstream `gpui_platform_web`. Desktop: upstream renderers. No hand-written Vulkan or Metal backends. |
 | Web threading | Single-threaded on stable: `gpui_platform` without its `multithreaded` feature on wasm32. Revisit when upstream threads work on stable. |
 | Text | Upstream per platform: CoreText on Apple (macOS needs `gpui_platform`'s `font-kit` feature, set in the workspace), cosmic-text on Android, Linux and web. |
 | Minimum OS | iOS 17. Android API 28 (Android 9). |
 | Android glue | Own small Activity and View; Flutter's self-contained touch, keyboard and text-input files ported as Java; Rust over JNI. No GameActivity. |
-| Android threading | GPUI runs on the Android main (UI) thread, like `gpui_ios` on UIKit's. IME queries are answered synchronously. No second UI thread. |
+| Android threading | GPUI runs on the Android main (UI) thread, like `gpui_platform_ios` on UIKit's. IME queries are answered synchronously. No second UI thread. |
 | Flutter | Second source of truth: port its platform glue and behaviour, use its tests as the oracle for upstream (see below). Pinned commit in `third_party/flutter/PORTED.md`. |
 | App build tooling | `cargo-parallax` CLI driven by a declarative `parallax.toml`. Generates Xcode/Gradle projects. |
 | Touch → mouse | On by default (upstream behaviour) on every target, explicit opt-out per element (`.on_touch`, deepest wins). Every pointer event's device (mouse, touch, pen) and whether it was synthesized are queryable; see [pointer-source.md](docs/pointer-source.md). |
 | Platform feel | One visible target → behaviour table ([behaviour.md](docs/behaviour.md)), Flutter's per-platform values (they win over GPUI's until upstream matures on touch). Applied automatically by every Parallax entry point (`parallax::run`, the facade's `android_main!`) before app code; apps override with `parallax::set_gesture_tuning(cx, …)`, which keeps the override across device touch slop changes. |
 | Desktop touch | First-class and always compiled in. No `touch` cargo feature. Behaviour depends on pointer type at runtime, never on OS. |
 | Gesture parity | Checked by replaying recorded touch traces (Android emulator, iOS simulator, browser until the owner has devices) through the gesture and physics test tables; outcomes must match on every platform. |
-| iOS text input limit | Fixes go in as patches to `gpui_ios` until they total about 800 lines (ported test tables don't count) (the "Zed rejects 3" trigger returns if upstreaming resumes). Past that, iOS text input moves into its own Parallax crate. |
+| iOS text input limit | Fixes go in as patches to `gpui_platform_ios` until they total about 800 lines (ported test tables don't count) (the "Zed rejects 3" trigger returns if upstreaming resumes). Past that, iOS text input moves into its own Parallax crate. |
 | Releases | The API rule (owner decision, 2026-12-02; from 0.4.0): apps and plugin crates depend on the facade `parallax` only; Parallax's own API (Tier A) is source-compatible within a line (`cargo-semver-checks` in CI, `#[deprecated]` shims living at least two lines); GPUI is re-exported as `parallax::gpui`, not wrapped; any breaking change opens the next 0.N line, patch releases only add or fix; a breaking line opens at most every 6–8 weeks; fixes for the current line ship from `release/0.N`. Details: ROADMAP, Releases and the API rule; what counts as breaking, tiers and deprecation: [api-stability.md](docs/api-stability.md); line → fork, Zed commit, toolchain, minimum OS: [compatibility.md](docs/compatibility.md); plugins: [plugins.md](docs/plugins.md). |
 | Accessibility | AccessKit adapters plus a web semantics DOM, native views in the tree (a placeholder node per view, or a graft of its own tree) on every target. AccessKit follows upstream's line (0.25 from the 0.7 line, owner decision 2026-12-08); fixes newer than upstream's line are ported as named commits (ledger `third_party/accesskit/PORTED.md`). iOS: `accesskit_ios` ported to objc2 0.6 in `parallax-ios`, with a small hook patch to `gpui_ios`. Web: Flutter's web engine semantics ported, turned on by Flutter's enabler, apps can force it. Desktop reading order: fork crates `parallax-accesskit-macos` / `-windows`. Text scale filled on Android, iOS and the web (owner decisions, 2026-11-28). |
 | Motion | `parallax-motion`, on GPUI's own animation element and springs, never beside them; GPUI patches only for small hooks. A small page stack (Flutter's `Navigator` core) gives per-platform page transitions and back; apps may drive pages themselves (owner decisions, 2026-12-01). |
@@ -100,7 +100,7 @@ Rules for ported code:
 ## Repo layout
 
 ```
-upstream/      pristine GPUI copy (vendored gpui-pre-* snapshot), never hand-edited
+upstream/      pristine GPUI copy (zed-industries/gpui at the pinned commit), never hand-edited
 patches/       numbered diffs against upstream (0001-….patch), applied in order; FORK_REVISION pins the fork version
 build/         generated: gpui-patched/ (upstream + patches) and parallax-gpui/ (fork crates). Git-ignored. Never edit.
 crates/
@@ -110,7 +110,7 @@ crates/
     java/      Flutter's Android embedding, ported as Java
     java-tests/ Flutter's Android tests, ported (Robolectric)
   ios/         parallax-ios: accessibility on iOS (accesskit_ios ported to objc2 0.6)
-  web/         parallax-web: gaps on top of gpui_web (semantics DOM, …)
+  web/         parallax-web: gaps on top of gpui_platform_web (semantics DOM, …)
   ext/         parallax-ext: extension traits on GPUI elements, the text selection engine
   motion/      parallax-motion: motion library and page stack
   widgets/     parallax-widgets: stylable widgets, theme as data
@@ -136,7 +136,7 @@ third_party/
    Near-verbatim ports of proven code (Flutter, winit, other mature crates) are exempt from the size limit: one patch per port, whatever its size (owner decisions, 2026-11-26 and 2026-11-27).
    **Survive upstream syncs** (owner decision, 2026-11-27, from the upstream rehearsal): put new code in new files and keep
    the hooks into upstream files small; keep our own ids out of ranges upstream uses (Windows messages in `WM_APP + n`,
-   never `WM_USER + n`; likewise for other id spaces). A weekly CI job applies every patch to Zed `main` and reports drift
+   never `WM_USER + n`; likewise for other id spaces). A weekly CI job applies every patch to GPUI's `main` and reports drift
    ([upstream.md](docs/upstream.md)).
 5. **Each patch has a header:** what it changes, why, and the upstream PR link once filed.
 6. **Upstream what you can.** Every patch is written so it could be filed upstream (filing is paused, see rule 14). When upstream merges it, delete it at the next sync.
@@ -144,18 +144,19 @@ third_party/
 8. **Licenses.** Every vendored dependency keeps its license file. Flag anything not Apache-compatible before it lands. Keep `NOTICE` current.
 9. **Naming.** "Parallax, built on GPUI". Never "Zed" or "GPUI" in a product name. One exception: our published
    GPUI fork crates are named `parallax-gpui*` (rule 11), so it is clear they are Parallax's build of GPUI.
-10. **One patch, two layouts.** Patches are written against the vendored `gpui-pre` layout; `scripts/patch-paths.sh` translates them to Zed's `crates/gpui*` layout for filing upstream.
+10. **One patch, two layouts.** Patches are written against the vendored layout (one directory per package); `scripts/patch-paths.sh` translates them to `zed-industries/gpui`'s `crates/` layout for filing upstream.
 11. **We publish our own GPUI fork.** Published Parallax crates depend on our patched GPUI, published to crates.io as
-    `parallax-gpui*` crates (one per `gpui-pre-*` crate), built from `upstream/` + `patches/` at each sync. Every patch
+    `parallax-gpui*` crates (one per upstream GPUI crate), built from `upstream/` + `patches/` at each sync. Every patch
     therefore reaches crates.io users. When upstream fixes something a patch did, the patch is dropped at the next sync.
-    The fork crates keep upstream's code and licence (Apache-2.0) and credit Zed in their README and `NOTICE`; a fork crate
+    The fork crates keep upstream's code and licence (Apache-2.0) and credit Zed and `zed-industries/gpui` in their README and `NOTICE`; a fork crate
     that carries Flutter-ported code is `Apache-2.0 AND BSD-3-Clause` and ships `LICENSE-FLUTTER` (porting rule 5).
 12. **Core-type changes are patches.** Changes to GPUI's own types (pointer device tags, touch opt-out, keyboard type)
     go in as patches to the fork like any other; no side-channel API is needed.
 13. **Drafts before anything public.** Upstream issues, PRs and discussions are drafted in `drafts/upstream/` (git-ignored, owner-only)
     and shown to the owner before they are opened.
-14. **Our Zed fork carries the patches; upstreaming is paused.** `xuckless/zed` keeps a `parallax` branch: the snapshot
-    commit from `upstream/UPSTREAM` plus every patch, rebuilt by `scripts/sync-fork.sh` at each sync. The owner has
+14. **Our GPUI fork carries the patches; upstreaming is paused.** A fork of `zed-industries/gpui` keeps a `parallax`
+    branch: the commit from `upstream/UPSTREAM` plus every patch, rebuilt by `scripts/sync-fork.sh` at each sync (until
+    2026-12-09 this was `xuckless/zed`'s `parallax` branch on Zed's monorepo). The owner has
     paused contacting Zed (2026-11-26): Zed's AI policy wants PRs and posts written and opened by a person, so agents
     only keep patches, the fork branch and notes in `drafts/upstream/` (git-ignored, owner-only) ready. Apps get every patch through our published
     `parallax-gpui*` crates (rule 11).

@@ -1,7 +1,7 @@
 # parallax-android
 
 GPUI's `Platform` and `PlatformWindow` for Android, part of [Parallax](https://github.com/xuckless/parallax), built
-on GPUI (`parallax-gpui`: upstream `gpui-pre` plus Parallax patches). GPUI runs on the Android main Looper and draws with `gpui_wgpu` (Vulkan, GL fallback).
+on GPUI (`parallax-gpui`: `zed-industries/gpui` plus Parallax patches). GPUI runs on the Android main Looper and draws with `gpui_wgpu` (Vulkan, GL fallback).
 `java/` holds `ParallaxActivity` and Flutter's touch, keyboard, text-input and autofill handling, ported as Java.
 It covers touch, mouse and trackpad, hardware keys and Back, IME text input (Gboard, CJK composing), autofill,
 system fonts with locale fallback, colour emoji drawn by Android, lifecycle and device-loss recovery.

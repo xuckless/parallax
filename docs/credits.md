@@ -6,8 +6,8 @@ ported file carries a header naming its source and commit; every port has a row 
 
 ## GPUI (Zed Industries), the base
 
-Parallax is built on [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) (Apache-2.0), taken from the
-`gpui-pre` snapshot crates ([upstream.md](upstream.md)) and shipped with Parallax's patches as the `parallax-gpui*`
+Parallax is built on [GPUI](https://github.com/zed-industries/gpui) (Apache-2.0), taken from the official
+zed-industries/gpui repository at a pinned commit ([upstream.md](upstream.md)) and shipped with Parallax's patches as the `parallax-gpui*`
 crates ([gpui-fork-crates.md](gpui-fork-crates.md)). Not affiliated with or endorsed by Zed Industries.
 
 ## Ported code
@@ -26,7 +26,7 @@ crates ([gpui-fork-crates.md](gpui-fork-crates.md)). Not affiliated with or endo
 | [winit](https://github.com/rust-windowing/winit) v0.30.13 (Apache-2.0) | Windows touch and pen (`WM_POINTER`), Wayland `wl_touch`, X11 XInput 2 touch | patches [0021](../patches/0021-touch-windows.patch), [0022](../patches/0022-touch-wayland.patch), [0023](../patches/0023-touch-x11.patch) and [NOTICE](../NOTICE) |
 | [wgpu](https://github.com/gfx-rs/wgpu) wgpu-hal v30.0.2 (MIT OR Apache-2.0, used under Apache-2.0) | The DXGI display HDR query (peak nits, SDR white level) for Direct3D 11 headroom | patch [0163](../patches/0163-hdr-d3d11.patch), [third_party/wgpu/PORTED.md](../third_party/wgpu/PORTED.md) |
 | [page-lifecycle](https://github.com/GoogleChromeLabs/page-lifecycle) 0.1.2 (Apache-2.0) | The web page lifecycle state machine | patch [0035](../patches/0035-web-lifecycle-and-keyboard-inset.patch), [web-lifecycle.md](web-lifecycle.md) and [NOTICE](../NOTICE) |
-| [GPUI Kit](https://github.com/longbridge/gpui-kit) (Apache-2.0) | The staging step that builds `upstream/` from Zed's tree (`scripts/vendor-zed.py`, tooling only) | [third_party/gpui-kit/PORTED.md](../third_party/gpui-kit/PORTED.md) |
+| [GPUI Kit](https://github.com/longbridge/gpui-kit) (Apache-2.0) | The facade-path module of its GPUI staging script, so GPUI's macros resolve through `parallax::gpui` (`facade_paths.rs`, patch 0123, fork crate `parallax-gpui-macros`) | [third_party/gpui-kit/PORTED.md](../third_party/gpui-kit/PORTED.md) |
 
 ## Read as references
 
@@ -55,5 +55,5 @@ carries which is in [NOTICE](../NOTICE). "Flutter" and Google marks never appear
 is not affiliated with or endorsed by Google or the Flutter project.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

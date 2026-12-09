@@ -20,7 +20,7 @@ Salvage figures are estimates from test names and bodies, not runs.
 ## Risks
 
 1. **Test access to upstream.** Every gesture oracle targets private code in
-   [gestures.rs](../../upstream/gpui-pre/src/gestures.rs) (`VelocityTracker`, `ScrollPhysics::fling_*`,
+   [gestures.rs](../../upstream/gpui/src/gestures.rs) (`VelocityTracker`, `ScrollPhysics::fling_*`,
    `pub(crate) TouchGestureRecognizer`). Tests from outside need either a patch adding an in-crate test module or
    a public seam. Not decided here; it is a patch-policy question for the owner.
 
@@ -46,7 +46,7 @@ come along; 8 cases pin `sdk` 24/25, below Parallax's API 28 minimum, and get ra
 
 | Bucket | Cases | Portable? |
 |---|---|---|
-| `UITextInput` behaviour: text/range/marked text, delete, composed characters, `firstRectForRange` (12), `closestPosition`/`selectionRects` (6), tokenizer (4), edit actions | 39 | yes, as behaviour tables against [text_input.rs](../../upstream/gpui-pre-ios/src/ios/text_input.rs) |
+| `UITextInput` behaviour: text/range/marked text, delete, composed characters, `firstRectForRange` (12), `closestPosition`/`selectionRects` (6), tokenizer (4), edit actions | 39 | yes, as behaviour tables against [text_input.rs](../../upstream/gpui_platform_ios/src/ios/text_input.rs) |
 | Text traits (keyboard type, secure, autocorrect, spellcheck, inline prediction, return key) | 11 | mapped via `TextInputConfiguration`; finds gaps (no keyboard-type field) |
 | Update-once / no-echo of framework changes | 4 | mapped to `InputHandler` call counts |
 | Delta generation | 6 | no (GPUI has no delta model) |

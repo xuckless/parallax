@@ -17,7 +17,7 @@ another clock base (a remote display) and gives `None`, so GPUI times the touch 
 ## Wayland
 
 [Patch 0022](../patches/0022-touch-wayland.patch) binds `wl_touch` in `gpui_linux`'s Wayland client
-([client.rs](../upstream/gpui-pre-linux/src/linux/wayland/client.rs), which upstream left with pointer and keyboard
+([client.rs](../upstream/gpui_platform_linux/src/linux/wayland/client.rs), which upstream left with pointer and keyboard
 only). The logic is `wayland/touch.rs`, ported from winit's
 [seat/touch/mod.rs](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform_impl/linux/wayland/seat/touch/mod.rs),
 with Flutter's [fl_touch_manager.cc](https://github.com/flutter/flutter/blob/3.50.1/engine/src/flutter/shell/platform/linux/fl_touch_manager.cc)

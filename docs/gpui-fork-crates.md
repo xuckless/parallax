@@ -6,12 +6,16 @@ rule 11). They are built from [`upstream/`](../upstream/) + patches at each sync
 
 ## What they are
 
-One fork crate per vendored `gpui-pre*` crate (20 at gpui-pre 0.3.16, `parallax-gpui-d3d11` among them), named by one rule in
-[`fork-crates.sh`](../scripts/fork-crates.sh): `gpui-pre` → `parallax-gpui`, `gpui-pre-<x>` → `parallax-gpui-<x>`.
-That is the one product-name exception to patch rule 9: the name says these are Parallax's build of GPUI.
+One fork crate per vendored crate of [zed-industries/gpui](https://github.com/zed-industries/gpui) (19 at
+`322df1c`, `parallax-gpui-d3d11` among them), named by the `forks` table in [`fork-crates.sh`](../scripts/fork-crates.sh):
+`gpui` → `parallax-gpui`, `gpui_platform_ios` → `parallax-gpui-ios`, `gpui_renderer_wgpu` → `parallax-gpui-wgpu`, ….
+The names predate GPUI's renames of its platform, renderer and scheduler crates and are kept, so a sync never renames
+a published crate; a crate a sync adds needs a row. That is the one product-name exception to patch rule 9: the name
+says these are Parallax's build of GPUI.
 Each keeps upstream's code, `[lib] name` (code still says `gpui`, `gpui_platform`, …), Apache-2.0 licence, licence
-file and metadata. Changed: name, version, deps on each other, description, repository, and a README listing the
-upstream version, Zed commit and applied patches, crediting Zed. [`NOTICE`](../NOTICE) credits Zed too. The other
+file and metadata. Changed: name, version, deps on each other, description, repository, and a README naming
+`zed-industries/gpui@<rev>`, the crate's directory there and the applied patches, crediting Zed Industries.
+[`NOTICE`](../NOTICE) credits them too. The other
 sources our patches port code into the crates are one table, `ported` in the script (one row per source: its crates,
 the licence term it adds, the licence file each ships, the README credit), read by one loop:
 
@@ -27,8 +31,9 @@ Each crate credits its sources in its README. Beside them the script builds the 
 
 ## Versioning
 
-`<gpui-pre version>-parallax.<revision>`, or `<next patch>-parallax.0.zed.<YYYYMMDD>.<revision>.g<rev>` for a Zed-main
-snapshot, pinned exactly; how they sort, and how the revision and its content hash move: [gpui-fork-versions.md](gpui-fork-versions.md).
+`<GPUI release>-parallax.<revision>`, or `<next patch>-parallax.0.gpui.<YYYYMMDD>.<revision>.g<rev>` for a snapshot
+of GPUI main, pinned exactly; how they sort (and why today's sort below the 0.7.0 fork's `0.3.16-parallax.8`), and
+how the revision and its content hash move: [gpui-fork-versions.md](gpui-fork-versions.md).
 
 ## Generate
 
@@ -36,9 +41,9 @@ snapshot, pinned exactly; how they sort, and how the revision and its content ha
 is a separate script because a patch session edits `build/gpui-patched/` and regenerates only the fork crates
 ([patches.md](patches.md#making-one-from-a-change-in-buildgpui-patched)). Output: `build/parallax-gpui/<crate>/` and a
 workspace manifest of all of them. Deps between fork crates carry the exact version and a sibling `path` (cargo drops
-the path on publish); every exact pin is rewritten, so a patch's manifest hunk may name the gpui-pre version it was
-written on. It fails loudly on a stale pin, a leftover `gpui-pre` name, a missing licence file, or a fork
-crate some manifest names that is not vendored (optional deps included; add a vendor root in `sync-upstream.sh`).
+the path on publish); every exact pin is rewritten, so a patch's manifest hunk may name the upstream version it was
+written on. It fails loudly on a stale pin, a dep still pinned to the vendored version, a crate with no `forks` row,
+a missing licence file, or a fork crate some manifest names that is not built (optional deps included).
 
 ## Publishing
 
@@ -54,7 +59,7 @@ scripts/publish-fork.sh --published                             # 0 all on crate
 - The real publish goes in topological order computed from `cargo metadata` (`tsort`), skips any version already
   on the [sparse index](https://index.crates.io), and on HTTP 429 sleeps until crates.io's "try again after" time,
   then retries. crates.io lets few **new** crate names through at once, then about one per 10 minutes: the first
-  publish of all 24 names takes about 3 hours. Later versions of existing names go fast.
+  publish of all 23 names (19 GPUI, 4 AccessKit) took hours. Later versions of existing names go fast.
 
 ## CI
 
@@ -69,5 +74,5 @@ scripts/publish-fork.sh --published                             # 0 all on crate
 So publish the fork crates first, then land the pin bump or Parallax release that needs them.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

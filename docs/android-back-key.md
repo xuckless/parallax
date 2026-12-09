@@ -10,7 +10,7 @@ through the Activity's back callback, which is registered only while the app say
 ([android-predictive-back.md](android-predictive-back.md)). Without the call, back finishes the Activity there.
 
 `KEYCODE_BACK` (Flutter's `goBack`; below API 33, or 33+ while no callback is registered) becomes upstream's
-[`BackGestureEvent`](../upstream/gpui-pre/src/gestures.rs): `Started` on the press, at
+[`BackGestureEvent`](../upstream/gpui/src/gestures.rs): `Started` on the press, at
 `BackGestureEvent::key_press_position` (the window's left edge, mid-height: GPUI hit-tests back gestures and a key has
 no position), with `source: BackGestureSource::Key`, so
 `Window::pointer_source()` is `None` during it ([patch 0008](../patches/0008-back-gesture-source.patch), [0003](pointer-source.md)). An element with `on_back_gesture` claims it

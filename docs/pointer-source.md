@@ -34,7 +34,7 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
     `Touch`, `PT_PEN` is `Pen`; mouse and touchpad stay on the mouse path ([desktop-touch-windows.md](desktop-touch-windows.md)).
     A hovering pen (in range, not touching) is sent as mouse moves, so it reads as `Mouse` until it touches.
   - Later patches that build a `TouchEvent` or `BackGestureEvent` literal set the new field (0008 does in 0006's test).
-- **Limit:** web pens arrive on the mouse path ([events.rs](../upstream/gpui-pre-web/src/events.rs) treats only
+- **Limit:** web pens arrive on the mouse path ([events.rs](../upstream/gpui_platform_web/src/events.rs) treats only
   `pointerType == "touch"` as a touch), so they read as `Mouse`. Fixing that needs a device field on mouse events,
   which means ~95 struct literals across every backend. That is why 0003 is a per-dispatch query, not a field.
 

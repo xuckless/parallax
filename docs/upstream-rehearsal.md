@@ -1,7 +1,10 @@
 # Upstream rehearsal: Zed main through the fallback
 
+*Historical record (2026-11-27, gpui-pre era). Since 2026-12-09 `upstream/` comes from zed-industries/gpui
+([upstream.md](upstream.md)); the fallback, `vendor-zed.py` and `sync-upstream.sh --zed` described here are gone.*
+
 On 2026-11-27 the owner asked for a trial sync, to see whether a future rebase would go smoothly. gpui-pre had no
-release after 0.3.14 (Zed `f126950`, 2026-11-22), so it ran the fallback ([vendor-zed.md](vendor-zed.md)) to Zed main
+release after 0.3.14 (Zed `f126950`, 2026-11-22), so it ran the fallback (`vendor-zed.py`, since deleted) to Zed main
 `11e4141` (2026-11-27) on branch `rehearsal-upstream-zed-main`, never merged. Five days of Zed: 48 files in the
 vendored crates, +5472 −1183, and Rust 1.98.1 → 1.100.0 (followed).
 
@@ -74,5 +77,5 @@ area.
    `text_scale_factor`), and consider reading text scale on our targets.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

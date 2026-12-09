@@ -34,7 +34,7 @@ truth](../AGENTS.md#flutter-is-the-second-source-of-truth); the ledger rows are 
    `CLOCK_MONOTONIC` ([touch-time-stamps.md](touch-time-stamps.md)). A move or up for a pointer that never went down
    is dropped.
 5. **GPUI.** Each event goes to the window as `PlatformInput::Touch` through `Callbacks::input`, in packet order.
-   Upstream's [gestures.rs](../upstream/gpui-pre/src/gestures.rs) recognizes taps (synthesized mouse down/up, so
+   Upstream's [gestures.rs](../upstream/gpui/src/gestures.rs) recognizes taps (synthesized mouse down/up, so
    `on_click` fires), pans (scroll events with touch phases) and long presses, unless an `on_touch` element claims
    the touch (deepest handler wins, [core-patches.md](core-patches.md#0004-touch-opt-out)). Every finger of a
    multi-touch arrives as its own touch, so two or more on an `on_pinch` element pinch it ([pinch.md](pinch.md)).
