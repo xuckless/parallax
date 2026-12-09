@@ -13,6 +13,7 @@ mod lists;
 mod material;
 mod materials;
 mod options;
+mod scaffold;
 mod screens;
 mod surface;
 mod type_space;
