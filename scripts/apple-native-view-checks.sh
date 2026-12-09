@@ -59,7 +59,7 @@ idb() { "$tools/idb-venv/bin/idb" --companion localhost:$port "$@"; }
 
 xcrun simctl install "$udid" "$app"
 : >"$run/app.log"
-SIMCTL_CHILD_RUST_LOG=warn,native_view=info,hello=info,gpui_apple=info \
+SIMCTL_CHILD_RUST_LOG=warn,native_view=info,hello=info,gpui_platform_apple=info \
     xcrun simctl launch --terminate-running-process --stderr="$run/app.log" "$udid" "$id" >/dev/null
 sleep 6
 

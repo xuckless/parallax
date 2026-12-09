@@ -28,7 +28,7 @@ Shared, patches [0059](../patches/0059-apple-native-view-placement.patch)–[006
   `Rotation::resamples` in `native_view_state.rs`; exact at 2x and 3x otherwise. macOS has no API for a scaled
   display mode's resampling, so it never insets.
 - **Alpha mode logged:** `metal layer alpha: opaque` / `premultiplied, native views show through` (target
-  `gpui_apple`, info), each time a view shows or goes.
+  `gpui_platform_apple`, info), each time a view shows or goes.
 
 Who takes input over a view (`NativeViewInput`, iOS's `Window`) is patch
 [0049](../patches/0049-native-view-input-occlusion.patch)'s: [native-view.md](native-view.md#input). Lifecycle, clipping
@@ -75,5 +75,5 @@ fork crate (patch [0065](../patches/0065-macos-native-view-examples.patch)):
 `cargo run --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui --example native_view`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

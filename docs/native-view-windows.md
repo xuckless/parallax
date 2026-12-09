@@ -46,7 +46,7 @@ surface (committed with the views' removal) and presented to the swap chain; the
 chain, which then already holds a current frame, so no stale one flashes. Logged at info: `native views: GPUI's
 frame shows through a composition surface, alpha mode Premultiplied` and back. A view dropped while the window draws
 leaves the tree at the next frame's start.
-Each copy logs at debug (`gpui_d3d11::directx_renderer::native_view_surface`), which the checks count.
+Each copy logs at debug (`gpui_renderer_d3d11::directx_renderer::native_view_surface`), which the checks count.
 
 ## Checks
 
@@ -71,5 +71,5 @@ Cross-checking on Linux: `cargo clippy --target x86_64-pc-windows-gnu` works wit
 on `PATH` (gpui's build script embeds a manifest; `cargo check` never links it).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -199,7 +199,7 @@ fn argument(name: &str) -> Option<String> {
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn main() -> Result<(), parallax::platform::Error> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(
-        "warn,parallax_3d_example=info,parallax_3d=debug,gpui_wgpu::wgpu_renderer=info",
+        "warn,parallax_3d_example=info,parallax_3d=debug,gpui_renderer_wgpu::wgpu_renderer=info",
     ))
     .init();
     let options = Options::parse(argument);
