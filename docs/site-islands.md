@@ -24,7 +24,7 @@ which the page shows verbatim and a test runs) and `GALLERY` ([gallery.rs](../gu
 
 The homepage shows only the generic widgets, neutral, in the site theme ([showcase.rs](../guide/demos/src/showcase.rs)).
 Every homepage island says `touch="demo"`: a finger on an island drives the demo on both axes (the glass lens needs
-them), and the page scrolls from outside the islands.
+them), and the page scrolls from outside the islands. The Motion and viewpoints pickers pick on hover, focus, tap and click.
 
 To add an island: a demo row in `SITE_DEMOS` (or `GALLERY`), then the element with its height in the page.
 `every_demo_draws` renders every row of every table. Docs pages mount the guide's demos the same way.

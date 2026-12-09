@@ -318,7 +318,7 @@ function Viewpoints() {
       <div class="px-view">
         <ol class="px-layers">
           {LAYERS.map((l, i) => (
-            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => pick(i)} onFocus={() => pick(i)}>
+            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => pick(i)} onFocus={() => pick(i)} onClick={() => pick(i)}>
               <h3>{l.name}</h3>
               <p>{l.text}</p>
             </li>
@@ -385,7 +385,7 @@ function Motion() {
         </div>
         <ol class="px-layers">
           {MOTION.map((x, i) => (
-            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => setHot(i)} onFocus={() => setHot(i)}>
+            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => setHot(i)} onFocus={() => setHot(i)} onClick={() => setHot(i)}>
               <h3>{x.name}</h3>
               <p>{x.text}</p>
             </li>
