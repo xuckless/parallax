@@ -345,12 +345,7 @@ pub fn paint_line(
 
 /// Text on `fill`: the higher-contrast of the theme's background and foreground (WCAG 1.4.3).
 pub fn ink_on(cx: &App, fill: Hsla) -> Hsla {
-    let c = cx.theme().colors;
-    if contrast(c.background, fill) >= contrast(c.foreground, fill) {
-        c.background
-    } else {
-        c.foreground
-    }
+    crate::surface::ink_on(&cx.theme().colors, fill)
 }
 
 /// The first of `candidates`, quietest first, with at least `min` contrast on `on`; else the last. To extend, add a

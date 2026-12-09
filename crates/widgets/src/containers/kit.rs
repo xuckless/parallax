@@ -611,19 +611,7 @@ pub fn paint_cap_centred(
     }
 }
 
-/// WCAG 2 contrast ratio of two colours.
-pub fn contrast(a: Hsla, b: Hsla) -> f32 {
-    crate::switch::elastic::contrast(a, b)
-}
-
-/// The higher-contrast of the theme's background and foreground roles on `on` (text and icons on a fill).
-pub fn ink_on(c: &crate::theme_tokens::ColorTokens, on: Hsla) -> Hsla {
-    if contrast(c.background, on) >= contrast(c.foreground, on) {
-        c.background
-    } else {
-        c.foreground
-    }
-}
+pub use crate::surface::{contrast, ink_on};
 
 /// Strokes the polyline `pts` (round-ish: the path builder's joins) `width` px wide in `color`.
 pub fn stroke_polyline(window: &mut Window, pts: &[gpui::Point<Pixels>], width: f32, color: Hsla) {
