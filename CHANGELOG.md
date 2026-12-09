@@ -125,6 +125,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- Linux, Android and the web: a variable font (one file for every weight) draws bold, and any other weight, at the
+  weight asked for; it drew and measured at its default weight (fork patch 0172, revision 2).
+- A scroll view keeps an offset set while its children lay out (`ScrollHandle::set_offset` during prepaint); fork
+  patch 0111's reveal wrote the old offset back over it (revision 2).
 - A touch tap presses and releases the elastic widgets (button, slider, switch, toast, checkbox, radio, segmented,
   pickers, containers) in one go; it no longer takes a second tap.
 - A finger drag reaches the elastic slider, switch, toast swipe, carousel, swipe actions, scroll view, pull to refresh,

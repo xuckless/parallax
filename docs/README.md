@@ -75,7 +75,7 @@ How the code works:
 | [patches.md](patches.md) | Writing, numbering and making patches |
 | [patch-list.md](patch-list.md) | The patch table, 0001–0046: one row per patch (core, touch, gestures, text input, OS settings) |
 | [patch-list-native-a11y.md](patch-list-native-a11y.md) | The patch table, 0047–0095: native views and accessibility |
-| [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks, the widgets' accessibility setters |
+| [patch-list-motion.md](patch-list-motion.md) | The patch table, 0096 on: motion hooks, the widgets' accessibility setters, later core fixes |
 | [motion-layout-hooks.md](motion-layout-hooks.md) | Patches 0096–0098: bounds history (`record_bounds`, `previous_bounds`), the hero flight layer from upstream `deferred`, public subtree opacity, paint transforms (uniform scale and translation, no renderer change); how motion uses them, limits |
 | [os-dialogs.md](os-dialogs.md) | Patches 0128–0131: file-type filters on path prompts, the iOS alert, document picker and iPad menu bar; what each platform does with them |
 | [hdr.md](hdr.md) | Patch 0160: HDR windows and colours brighter than white: `WindowOptions::dynamic_range`, `Background::brightness`, `Window::hdr_headroom`, the Metal float surface, checks |
