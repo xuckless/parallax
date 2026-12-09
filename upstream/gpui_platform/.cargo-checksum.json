@@ -1,0 +1,19 @@
+{
+"files": {
+"Cargo.lock": "4c450e77e083963632ef0b1a4154ef69e49094aeac1e624daca51fc8554e78a0",
+"Cargo.toml": "37efd1b8af4485c6ebd3472ef5501d0c693c9131d358dbcbdd83768e1c532344",
+"Cargo.toml.orig": "b57744215b673c77e68dac08a37a45a84800c83fc789df34173b81f671fb1439",
+"LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
+"README.md": "7965b6f4703c4052849233d8b1f4fde59553aacd420ec5d468abb90feac0c3c7",
+"benches/atlas_upload.rs": "a768880d85a8d33dc2034fbe9a989870e53096fea8eddea25573063afd5eace8",
+"benches/dashboard_table.rs": "bd4bc79532e671aefde86f4b87925be4b6077948ed143917998a974d13c80c60",
+"benches/focus_cleanup.rs": "e6b98a08fe04314d6d0c1a0068c8d8a7cef095588d8d79ffe788723b2d140ab4",
+"benches/inspector_render.rs": "fe2978276f855beec657e9eb5c39796d41387dac64a816049789d4d29c07f414",
+"benches/primitives.rs": "eaf4a8afc0c969ca40a2505d8d9b22250081d64b58aa16fe119ee50b99fe4406",
+"benches/randomized_element_tree.rs": "2774c30e1944ff6693ecb4a8f3c36fcd0df9553d103cf20df60d79a30b3af0b9",
+"benches/realistic_ui.rs": "78c52d14518066e81d91a775fc37f8257029762fd012b5946991fc8c1eb6c1e1",
+"examples/platform_smoke.rs": "b760b0d121ab130c068ce897d6cb84e8424efc28afd5252931c1549b6accddf3",
+"src/gpui_platform.rs": "c68d78d7e8545392db37af6b14160a4699b540d59ddc00509cfaccabc8112242"
+},
+"package": "491501fed50da9bcbc6ab260df57e51d14d9db5480a9a289a0e95cb0fec89d8a"
+}

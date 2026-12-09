@@ -17,11 +17,11 @@ Why: with many windows on a page (patch 0164) exactly one has the keyboard, as o
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-web/src/focus_registry.rs b/gpui-pre-web/src/focus_registry.rs
+diff --git a/gpui_platform_web/src/focus_registry.rs b/gpui_platform_web/src/focus_registry.rs
 new file mode 100644
 index 0000000..398a0f2
 --- /dev/null
-+++ b/gpui-pre-web/src/focus_registry.rs
++++ b/gpui_platform_web/src/focus_registry.rs
 @@ -0,0 +1,120 @@
 +//! The DOM side of window_focus.rs: the page's open windows and which holds the focus, shared by the platform
 +//! (`Platform::active_window`) and every window. The registry changes at once; the windows whose view changed hear it
@@ -143,10 +143,10 @@ index 0000000..398a0f2
 +        ]
 +    }
 +}
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index bd0b21f..2600fd4 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -19,6 +19,8 @@ mod dispatcher;
  mod display;
  #[cfg(target_family = "wasm")]
@@ -165,10 +165,10 @@ index bd0b21f..2600fd4 100644
  mod window_sight;
  #[cfg(target_family = "wasm")]
  mod window;
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
 index 054ef83..06e5169 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -38,7 +38,8 @@ pub struct WebPlatform {
      background_executor: BackgroundExecutor,
      foreground_executor: ForegroundExecutor,
@@ -206,10 +206,10 @@ index 054ef83..06e5169 100644
              self.a11y_host.borrow().clone(),
          );
          match window {
-diff --git a/gpui-pre-web/src/sight_watch.rs b/gpui-pre-web/src/sight_watch.rs
+diff --git a/gpui_platform_web/src/sight_watch.rs b/gpui_platform_web/src/sight_watch.rs
 index 24cfb8b..9959488 100644
---- a/gpui-pre-web/src/sight_watch.rs
-+++ b/gpui-pre-web/src/sight_watch.rs
+--- a/gpui_platform_web/src/sight_watch.rs
++++ b/gpui_platform_web/src/sight_watch.rs
 @@ -4,6 +4,7 @@
  use crate::page_lifecycle::PageState;
  use crate::platform::page_document;
@@ -231,10 +231,10 @@ index 24cfb8b..9959488 100644
      }
  
      /// Tells GPUI what changed between the view it last heard and the view now ([`reports`]).
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index fa0bc1e..2dcbcc6 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -1,10 +1,12 @@
  use crate::display::WebDisplay;
  use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
@@ -362,11 +362,11 @@ index fa0bc1e..2dcbcc6 100644
      }
  
      fn is_active(&self) -> bool {
-diff --git a/gpui-pre-web/src/window_focus.rs b/gpui-pre-web/src/window_focus.rs
+diff --git a/gpui_platform_web/src/window_focus.rs b/gpui_platform_web/src/window_focus.rs
 new file mode 100644
 index 0000000..34e97c3
 --- /dev/null
-+++ b/gpui-pre-web/src/window_focus.rs
++++ b/gpui_platform_web/src/window_focus.rs
 @@ -0,0 +1,96 @@
 +//! Which of a page's windows holds its focus, as pure tables (focus_registry.rs is the DOM side; tested on any host
 +//! by patch-test.sh's web-pure crate). The focused window is the last one clicked or focused, as a desktop's key

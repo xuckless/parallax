@@ -35,12 +35,12 @@ Parallax crate nor an extension trait can change them. cfg: the crate's own (iOS
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
-index a6e2e68..c7e2332 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
-@@ -122,6 +122,8 @@ default-features = false
- version = "0.3.2"
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
+index 832d608..a44d2e8 100644
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
+@@ -118,6 +118,8 @@ default-features = false
+ version = "=0.3.2"
  features = [
      "std",
 +    "CAAnimation",
@@ -48,7 +48,7 @@ index a6e2e68..c7e2332 100644
      "CALayer",
      "CAMetalLayer",
      "objc2-metal",
-@@ -141,6 +143,7 @@ features = [
+@@ -137,6 +139,7 @@ features = [
      "UICommand",
      "UICornerConfiguration",
      "UICornerRadius",
@@ -56,10 +56,10 @@ index a6e2e68..c7e2332 100644
      "UIEvent",
      "UIFeedbackGenerator",
      "UIImpactFeedbackGenerator",
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index 7de9471..e3d1b02 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -4,7 +4,9 @@ mod application;
  mod display;
  mod events;
@@ -70,10 +70,10 @@ index 7de9471..e3d1b02 100644
  mod text_input;
  mod window;
  
-diff --git a/gpui-pre-ios/src/ios/application.rs b/gpui-pre-ios/src/ios/application.rs
-index addd040..e557131 100644
---- a/gpui-pre-ios/src/ios/application.rs
-+++ b/gpui-pre-ios/src/ios/application.rs
+diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
+index a767971..76c7be3 100644
+--- a/gpui_platform_ios/src/ios/application.rs
++++ b/gpui_platform_ios/src/ios/application.rs
 @@ -289,9 +289,12 @@ define_class!(
          }
  
@@ -89,11 +89,11 @@ index addd040..e557131 100644
              }
          }
      }
-diff --git a/gpui-pre-ios/src/ios/keyboard_inset.rs b/gpui-pre-ios/src/ios/keyboard_inset.rs
+diff --git a/gpui_platform_ios/src/ios/keyboard_inset.rs b/gpui_platform_ios/src/ios/keyboard_inset.rs
 new file mode 100644
-index 0000000..a99aede
+index 0000000..2b420c0
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/keyboard_inset.rs
++++ b/gpui_platform_ios/src/ios/keyboard_inset.rs
 @@ -0,0 +1,794 @@
 +// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/KeyboardInsetManager.swift
 +// and the keyboard test cases of FlutterViewControllerTest.mm @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
@@ -889,11 +889,11 @@ index 0000000..a99aede
 +        assert!(!manager.finish(1), "a second completion");
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/spring_animation.rs b/gpui-pre-ios/src/ios/spring_animation.rs
+diff --git a/gpui_platform_ios/src/ios/spring_animation.rs b/gpui_platform_ios/src/ios/spring_animation.rs
 new file mode 100644
 index 0000000..1fc1499
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/spring_animation.rs
++++ b/gpui_platform_ios/src/ios/spring_animation.rs
 @@ -0,0 +1,139 @@
 +// Ported from flutter/flutter engine/src/flutter/third_party/spring_animation/spring_animation.mm and
 +// SpringAnimationTest.mm @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7), which Flutter derived from
@@ -1034,10 +1034,10 @@ index 0000000..1fc1499
 +        assert!(animation.curve_function(0.6) < to_value1);
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index 3ab94f6..a672da5 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index e164820..7b11dca 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -11,6 +11,10 @@
  
  use super::events::*;

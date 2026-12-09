@@ -54,10 +54,10 @@ from the size limit).
 Upstream PR: not filed yet.
 
 
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 7ef84a0..f165502 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -6,6 +6,7 @@
  //! [`ScrollEvent`](crate::ScrollEvent)s, including post-release
  //! momentum. Long presses and touch drags can be claimed by element listeners.
@@ -1236,11 +1236,11 @@ index 7ef84a0..f165502 100644
  
          assert!(recognizer.offer_long_press(completed_touch).is_none());
          assert!(recognizer.offer_long_press(replacement_touch).is_some());
-diff --git a/gpui-pre/src/gestures/constants.rs b/gpui-pre/src/gestures/constants.rs
+diff --git a/gpui/src/gestures/constants.rs b/gpui/src/gestures/constants.rs
 new file mode 100644
 index 0000000..8addabb
 --- /dev/null
-+++ b/gpui-pre/src/gestures/constants.rs
++++ b/gpui/src/gestures/constants.rs
 @@ -0,0 +1,119 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/constants.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -1361,11 +1361,11 @@ index 0000000..8addabb
 +
 +/// Like [`kScaleSlop`], but for more precise pointers like mice and trackpads.
 +pub const kPrecisePointerScaleSlop: Pixels = kPrecisePointerHitSlop; // Logical pixels
-diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/recognizer_tests.rs
+diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
 new file mode 100644
 index 0000000..54ed332
 --- /dev/null
-+++ b/gpui-pre/src/gestures/recognizer_tests.rs
++++ b/gpui/src/gestures/recognizer_tests.rs
 @@ -0,0 +1,884 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/tap_test.dart, double_tap_test.dart,
 +// long_press_test.dart and drag_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
@@ -1379,7 +1379,7 @@ index 0000000..54ed332
 +
 +use std::{cell::RefCell, rc::Rc, time::Duration};
 +
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +
 +use crate::{
 +    App, Bounds, Context, DispatchPhase, GestureTuning, HitboxBehavior, InputEvent as _,
@@ -2251,10 +2251,10 @@ index 0000000..54ed332
 +        failures.join("\n")
 +    );
 +}
-diff --git a/gpui-pre/src/gestures/scroll_physics.rs b/gpui-pre/src/gestures/scroll_physics.rs
+diff --git a/gpui/src/gestures/scroll_physics.rs b/gpui/src/gestures/scroll_physics.rs
 index 2fedf54..819458e 100644
---- a/gpui-pre/src/gestures/scroll_physics.rs
-+++ b/gpui-pre/src/gestures/scroll_physics.rs
+--- a/gpui/src/gestures/scroll_physics.rs
++++ b/gpui/src/gestures/scroll_physics.rs
 @@ -1,7 +1,7 @@
  // Ported from flutter/flutter packages/flutter/lib/src/widgets/scroll_physics.dart @ 3.50.1
 -// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `ScrollDecelerationRate`, `ScrollPhysics`' spring, drag threshold and
@@ -2312,10 +2312,10 @@ index 2fedf54..819458e 100644
      /// The minimum amount of pixel distance drags must move by to start motion
      /// the first time or after each time the drag motion stopped.
      ///
-diff --git a/gpui-pre/src/test.rs b/gpui-pre/src/test.rs
+diff --git a/gpui/src/test.rs b/gpui/src/test.rs
 index c1c8e66..79e37b0 100644
---- a/gpui-pre/src/test.rs
-+++ b/gpui-pre/src/test.rs
+--- a/gpui/src/test.rs
++++ b/gpui/src/test.rs
 @@ -25,13 +25,17 @@
  //!   assert!(true)
  //! }
@@ -2387,10 +2387,10 @@ index c1c8e66..79e37b0 100644
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index ac32001..b6ad55d 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -3917,6 +3917,13 @@ impl Window {
          self.long_press_capture == Some(entity.entity_id())
      }

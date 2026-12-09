@@ -21,10 +21,10 @@ an extension trait can add it. No cfg: the field is core; each backend fills it 
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/src/ios/events.rs b/gpui-pre-ios/src/ios/events.rs
+diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
 index 7205282..df20a16 100644
---- a/gpui-pre-ios/src/ios/events.rs
-+++ b/gpui-pre-ios/src/ios/events.rs
+--- a/gpui_platform_ios/src/ios/events.rs
++++ b/gpui_platform_ios/src/ios/events.rs
 @@ -5,10 +5,12 @@ use gpui::{
      ScrollDelta, ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
  };
@@ -59,10 +59,10 @@ index 7205282..df20a16 100644
  /// The device behind a touch: Apple Pencil is a pen, and an iPad pointer's
  /// click arrives as an indirect-pointer touch.
  pub fn touch_device(touch: &UITouch) -> PointerDevice {
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index a49cc22..ce42ad2 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -535,8 +535,8 @@ impl IosWindowState {
  
      /// Delivers a UIKit touch through GPUI's platform-neutral touch API.
@@ -82,10 +82,10 @@ index a49cc22..ce42ad2 100644
          };
          self.handle_keyboard_dismiss_touch(&event);
          self.input_callback
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index 5a9d908..a390963 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -1,5 +1,5 @@
  use gpui_util::collections::FxHashMap;
 -use std::rc::Rc;
@@ -164,10 +164,10 @@ index 5a9d908..a390963 100644
  fn pointer_position_in_element(event: &web_sys::PointerEvent) -> Point<Pixels> {
      let mouse_event: &web_sys::MouseEvent = event.as_ref();
      mouse_position_in_element(mouse_event)
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index d60d462..069f392 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -5394,6 +5394,7 @@ mod tests {
                          predicted_position: None,
                          force: None,
@@ -216,10 +216,10 @@ index d60d462..069f392 100644
              }
              .to_platform_input()
          };
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 18bf459..a14dd14 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -649,6 +649,10 @@ impl TouchGestureRecognizer {
          now: Instant,
          target: TapTarget,
@@ -334,10 +334,10 @@ index 18bf459..a14dd14 100644
          }
      }
  }
-diff --git a/gpui-pre/src/gestures/pinch.rs b/gpui-pre/src/gestures/pinch.rs
+diff --git a/gpui/src/gestures/pinch.rs b/gpui/src/gestures/pinch.rs
 index 72a35f8..099a82a 100644
---- a/gpui-pre/src/gestures/pinch.rs
-+++ b/gpui-pre/src/gestures/pinch.rs
+--- a/gpui/src/gestures/pinch.rs
++++ b/gpui/src/gestures/pinch.rs
 @@ -155,6 +155,9 @@ impl PinchArena {
          now: Instant,
          touch_slop: Pixels,
@@ -348,10 +348,10 @@ index 72a35f8..099a82a 100644
          let mut step = PinchStep {
              to_recognizer: true,
              won: SmallVec::new(),
-diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/recognizer_tests.rs
+diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
 index 54ed332..eeaf8e0 100644
---- a/gpui-pre/src/gestures/recognizer_tests.rs
-+++ b/gpui-pre/src/gestures/recognizer_tests.rs
+--- a/gpui/src/gestures/recognizer_tests.rs
++++ b/gpui/src/gestures/recognizer_tests.rs
 @@ -183,6 +183,7 @@ impl TraceEvent {
              predicted_position: None,
              force: None,
@@ -360,10 +360,10 @@ index 54ed332..eeaf8e0 100644
          }
      }
  
-diff --git a/gpui-pre/src/input.rs b/gpui-pre/src/input.rs
+diff --git a/gpui/src/input.rs b/gpui/src/input.rs
 index 734dce0..0c25b89 100644
---- a/gpui-pre/src/input.rs
-+++ b/gpui-pre/src/input.rs
+--- a/gpui/src/input.rs
++++ b/gpui/src/input.rs
 @@ -606,6 +606,7 @@ mod tests {
                                  predicted_position: None,
                                  force: None,
@@ -372,15 +372,15 @@ index 734dce0..0c25b89 100644
                              };
                              window.dispatch_event(touch.to_platform_input(), cx);
                          }
-diff --git a/gpui-pre/src/interactive.rs b/gpui-pre/src/interactive.rs
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
 index f8323cb..e57d2bd 100644
---- a/gpui-pre/src/interactive.rs
-+++ b/gpui-pre/src/interactive.rs
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
 @@ -2,6 +2,7 @@ use crate::{
      BackGestureEvent, Bounds, Capslock, Context, Empty, IntoElement, Keystroke, LongPressEvent,
      Modifiers, Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,
  };
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
  use smallvec::SmallVec;
  use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
  
@@ -399,10 +399,10 @@ index f8323cb..e57d2bd 100644
  }
  
  /// The kind of device behind a pointer event.
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index b884fd9..e5925a5 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -10909,6 +10909,7 @@ mod tests {
              predicted_position: None,
              force: None,

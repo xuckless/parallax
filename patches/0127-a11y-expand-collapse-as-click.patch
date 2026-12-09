@@ -21,10 +21,10 @@ closes, a node's own Expand listener is not pressed as well); its first two rows
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window/a11y/expand_as_click.rs b/gpui-pre/src/window/a11y/expand_as_click.rs
+diff --git a/gpui/src/window/a11y/expand_as_click.rs b/gpui/src/window/a11y/expand_as_click.rs
 new file mode 100644
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/expand_as_click.rs
++++ b/gpui/src/window/a11y/expand_as_click.rs
 @@ -0,0 +1,124 @@
 +//! `Expand` and `Collapse` on a node that only takes `Click`.
 +//!
@@ -150,9 +150,9 @@ new file mode 100644
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -103,6 +103,7 @@
  pub(crate) mod activation;
  pub(crate) mod announce;
@@ -161,9 +161,9 @@ diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
  pub(crate) mod form;
  #[cfg(test)]
  mod form_tests;
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -8575,6 +8575,10 @@
          if let Some(step) = self.set_value_as_step(&request) {
              return self.handle_a11y_action(step, cx);

@@ -1,6 +1,6 @@
 # Desktop accessibility: what works, what is patched, what is left
 
-Upstream GPUI builds one AccessKit tree per window ([window/a11y.rs](../upstream/gpui-pre/src/window/a11y.rs)) and
+Upstream GPUI builds one AccessKit tree per window ([window/a11y.rs](../upstream/gpui/src/window/a11y.rs)) and
 hands it to AccessKit's adapters, all Parallax fork crates ([accesskit-fork-crates.md](accesskit-fork-crates.md)):
 `accesskit_unix` 0.22 on `accesskit_atspi_common` 0.19 on Linux (X11 and Wayland), `accesskit_macos` 0.26 on macOS
 and `accesskit_windows` 0.34 on Windows.

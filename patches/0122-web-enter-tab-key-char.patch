@@ -17,10 +17,10 @@ unchanged; `scripts/web-checks.mjs` covers typing, Enter and the software keyboa
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index 9c33b5a..83595d0 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -787,7 +787,7 @@ impl WebWindowInner {
                  && !modifiers.platform
                  && !modifiers.control
@@ -50,10 +50,10 @@ index 9c33b5a..83595d0 100644
      let raw_key = event.key();
  
      if raw_key.len() == 1 {
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index ca2219f..a9583e7 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -28,6 +28,7 @@ mod ime_mirror;
  #[cfg(target_family = "wasm")]
  mod keyboard;
@@ -62,11 +62,11 @@ index ca2219f..a9583e7 100644
  mod keyboard_inset;
  #[cfg(target_family = "wasm")]
  mod logging;
-diff --git a/gpui-pre-web/src/key_char.rs b/gpui-pre-web/src/key_char.rs
+diff --git a/gpui_platform_web/src/key_char.rs b/gpui_platform_web/src/key_char.rs
 new file mode 100644
 index 0000000..9a60698
 --- /dev/null
-+++ b/gpui-pre-web/src/key_char.rs
++++ b/gpui_platform_web/src/key_char.rs
 @@ -0,0 +1,80 @@
 +//! The `key_char` of a named key that is text to macOS: Enter's "\n" and Tab's "\t" (AppKit's `characters`). GPUI
 +//! reads a keystroke with no `key_char` as an IME composition (`Keystroke::is_ime_in_progress`), so without these

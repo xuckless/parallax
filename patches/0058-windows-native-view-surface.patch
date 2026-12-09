@@ -25,10 +25,10 @@ any of 100 screenshots while the view slides, nor after a resize; one surface co
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
 index a18f7bc..9f80f7c 100644
---- a/gpui-pre-d3d11/src/directx_renderer.rs
-+++ b/gpui-pre-d3d11/src/directx_renderer.rs
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -69,6 +69,7 @@ use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
  use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree, NativeViews};
  use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
@@ -37,11 +37,11 @@ index a18f7bc..9f80f7c 100644
  mod native_view_tree;
  
  const RENDER_TARGET_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
-diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_surface.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_surface.rs
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
 new file mode 100644
 index 0000000..42febcb
 --- /dev/null
-+++ b/gpui-pre-d3d11/src/directx_renderer/native_view_surface.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
 @@ -0,0 +1,146 @@
 +//! GPUI's frame while native views show (docs/native-view-windows.md in Parallax): copied into a DirectComposition
 +//! surface, which changes only on `Commit`, so the frame, its holes and the views' placement reach the screen in the
@@ -189,10 +189,10 @@ index 0000000..42febcb
 +    log::debug!("native views: GPUI frame copied into the surface");
 +    Ok(())
 +}
-diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 index 566ba7f..655bc8a 100644
---- a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
-+++ b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+--- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -28,7 +28,8 @@ use super::{
      create_opaque_blend_state, create_render_target_and_its_view,
      create_swap_chain_for_composition, shader_resources::ShaderModule,
@@ -262,10 +262,10 @@ index 566ba7f..655bc8a 100644
              // SAFETY: plain call on a live device.
              unsafe { composition.comp_device.Commit() }?;
          }
-diff --git a/gpui-pre-d3d11/src/native_views.rs b/gpui-pre-d3d11/src/native_views.rs
+diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
 index 5c1ac59..1455dbf 100644
---- a/gpui-pre-d3d11/src/native_views.rs
-+++ b/gpui-pre-d3d11/src/native_views.rs
+--- a/gpui_renderer_d3d11/src/native_views.rs
++++ b/gpui_renderer_d3d11/src/native_views.rs
 @@ -31,6 +31,48 @@ impl Placement {
      }
  }

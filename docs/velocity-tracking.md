@@ -1,14 +1,14 @@
 # Velocity tracking
 
 How fast a finger was moving when it lifted decides whether a touch pan flings, and how far. GPUI's touch recognizer
-in [gestures.rs](../upstream/gpui-pre/src/gestures.rs) estimated that with its own least-squares fit. Patch
+in [gestures.rs](../upstream/gpui/src/gestures.rs) estimated that with its own least-squares fit. Patch
 [0011](../patches/0011-flutter-velocity-tracker.patch) replaces it with Flutter's velocity trackers, ported to Rust
 (rules: [AGENTS.md, Flutter](../AGENTS.md#flutter-is-the-second-source-of-truth); ledger rows in
 [PORTED.md](../third_party/flutter/PORTED.md)).
 
 ## What came from where
 
-| Parallax (in `gpui-pre/src/gestures/`, via the patch) | Flutter 3.50.1 |
+| Parallax (in `gpui/src/gestures/`, via the patch) | Flutter 3.50.1 |
 |---|---|
 | `velocity_tracker.rs`: `VelocityTracker`, `VelocityTrackerKind` | [velocity_tracker.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/lib/src/gestures/velocity_tracker.dart) |
 | `lsq_solver.rs`: `LeastSquaresSolver`, `PolynomialFit` | [lsq_solver.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/lib/src/gestures/lsq_solver.dart) |

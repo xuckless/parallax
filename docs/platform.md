@@ -39,7 +39,7 @@ iOS row's platform is built here too (both are `UpstreamWithHost` rows): `gpui_i
 VoiceOver reads GPUI's tree ([ios-a11y-wiring.md](ios-a11y-wiring.md)); `gpui_platform` is not a dependency on iOS.
 
 `current_platform(headless)` looks up the current row. For `Upstream` rows it calls upstream
-[`gpui_platform::current_platform`](../upstream/gpui-pre-platform/src/gpui_platform.rs), which builds the backend
+[`gpui_platform::current_platform`](../upstream/gpui_platform/src/gpui_platform.rs), which builds the backend
 itself. Parallax does not build upstream backends a second way. For the `Parallax` row (Android) it calls
 [`parallax_android::current_platform`](../crates/android/src/lib.rs) (`headless` is ignored: the Activity owns the
 window). On Android an app does not call it directly: `android_main!` starts GPUI ([android-entry-point.md](android-entry-point.md)).

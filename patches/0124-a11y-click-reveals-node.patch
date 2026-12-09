@@ -25,10 +25,10 @@ the handler runs, the button ends at the view's bottom edge; and inside a cached
 refresh); fails without this patch.
 
 Upstream PR: not filed (filing paused, patch rule 14).
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 1b08cd3..9516ee6 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -8579,6 +8579,8 @@ impl Window {
          // Fall back to built-in action handling.
          match request.action {
@@ -38,10 +38,10 @@ index 1b08cd3..9516ee6 100644
                  if let Some(bounds) = self.a11y.node_bounds.get(&request.target_node).copied() {
                      let center = bounds.center();
                      let mouse_down = PlatformInput::MouseDown(crate::MouseDownEvent {
-diff --git a/gpui-pre/src/window/a11y/scroll.rs b/gpui-pre/src/window/a11y/scroll.rs
+diff --git a/gpui/src/window/a11y/scroll.rs b/gpui/src/window/a11y/scroll.rs
 index 50c79a6..f04eb35 100644
---- a/gpui-pre/src/window/a11y/scroll.rs
-+++ b/gpui-pre/src/window/a11y/scroll.rs
+--- a/gpui/src/window/a11y/scroll.rs
++++ b/gpui/src/window/a11y/scroll.rs
 @@ -270,7 +270,22 @@ impl Window {
          moved
      }
@@ -75,10 +75,10 @@ index 50c79a6..f04eb35 100644
              }
              ancestor = self.a11y.nodes.parents.get(&id).copied();
          }
-diff --git a/gpui-pre/src/window/a11y/scroll/tests.rs b/gpui-pre/src/window/a11y/scroll/tests.rs
+diff --git a/gpui/src/window/a11y/scroll/tests.rs b/gpui/src/window/a11y/scroll/tests.rs
 index 6592d7e..044ee77 100644
---- a/gpui-pre/src/window/a11y/scroll/tests.rs
-+++ b/gpui-pre/src/window/a11y/scroll/tests.rs
+--- a/gpui/src/window/a11y/scroll/tests.rs
++++ b/gpui/src/window/a11y/scroll/tests.rs
 @@ -1,5 +1,5 @@
  use crate::{
 -    Context, Div, InteractiveElement as _, IntoElement, ListAlignment, ListState,

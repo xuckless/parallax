@@ -210,11 +210,6 @@ whose code samples are licensed under the BSD 3-Clause License. See third_party/
 (LICENSE-FLUTTER-WEBSITE in the cargo-parallax package) and third_party/flutter-website/PORTED.md.
 Copyright 2012, the project authors.
 
-scripts/vendor-zed.py ports the staging step of GPUI Kit's script/bump-gpui.ts
-(https://github.com/longbridge/gpui-kit, commit 85c05bf), the script that publishes the gpui-pre crates, licensed
-under the Apache License 2.0. Copyright the GPUI Kit authors (Longbridge). It is a repository script; no published
-crate contains it.
-
 parallax-android's file prompts (FilePicker.java) port Tauri's dialog plugin
 (https://github.com/tauri-apps/plugins-workspace) @ dialog-v3.0.0-alpha.4: plugins/dialog/android/src/main/java/
 DialogPlugin.kt and FilePickerUtils.kt, licensed under the Apache License 2.0 or the MIT License, used under the
@@ -240,9 +235,9 @@ Apache License 2.0 (license text inside the jar, META-INF/LICENSE). Copyright Gr
 assets/brand/ holds the Parallax brand mark, copyright Syed Ali (xuckless), the owner's own brand
 and not under the Apache License 2.0; see assets/brand/README.md.
 
-scripts/vendor-zed.py (tooling, not in any published crate) is ported from GPUI Kit
-(https://github.com/longbridge/gpui-kit) script/bump-gpui.ts @ 85c05bf, licensed under the Apache License 2.0
-(third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
+parallax-gpui-macros (patch 0123, src/facade_paths.rs) ports the facade module GPUI Kit's script/bump-gpui.ts
+(https://github.com/longbridge/gpui-kit @ 85c05bf) injected into the gpui-pre macros, licensed under the Apache
+License 2.0 (third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
 parallax-widgets includes code ported from GPUI Kit's gpui-base (https://github.com/longbridge/gpui-kit,
 crates/base @ 57db94a: theme tokens, root, positioner, popup, focus trap, popover, button, tooltip, dialog, alert

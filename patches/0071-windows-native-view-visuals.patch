@@ -27,23 +27,212 @@ them back through `WebMessageReceived`), and GPUI draws 0 frames per second whil
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
-index 9f80f7c..a96d2e0 100644
---- a/gpui-pre-d3d11/src/directx_renderer.rs
-+++ b/gpui-pre-d3d11/src/directx_renderer.rs
-@@ -385,7 +385,7 @@ impl D3D11Renderer {
-             let mut composition =
-                 DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), self.hwnd)?;
-             composition.set_swap_chain(&resources.swap_chain)?;
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index 526b861..a77e790 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -43,11 +43,12 @@ impl NativeViewId {
+ ///
+ /// macOS shows an `NSView`, iOS a `UIView`, Windows DirectComposition
+ /// content (usually a composition swap chain), Wayland a `wl_surface` the
+-/// app created on GPUI's own connection, and the web a DOM element under the
+-/// canvas. [`NativeView::new`] fails on every other platform.
++/// app created on GPUI's own connection, Android a `SurfaceControl` or a
++/// `View`, and the web a DOM element under the canvas. [`NativeView::new`]
++/// fails on X11 and wherever the window can't show one.
+ ///
+ /// On a platform whose native views take no input of their own
+-/// ([`crate::NativeViewInput::Window`]: iOS, Windows, Wayland), pointer input
++/// ([`crate::NativeViewInput::Window`]: iOS, Windows, Wayland, Android), pointer input
+ /// over the view is hit-tested like any solid element's: listeners added to
+ /// the element this handle becomes (`view.into_element().on_mouse_move(…)`)
+ /// and its ancestors hear it, elements painted before the view hear nothing
+@@ -123,8 +124,9 @@ impl NativeView {
+     ///
+     /// # Errors
+     ///
+-    /// Fails on platforms that cannot composite native views, which is every
+-    /// platform but macOS for now.
++    /// Fails where the window cannot composite native views: on X11, on Wayland
++    /// without `wl_subcompositor` and `wp_viewporter` or with a window surface
++    /// that can't blend, on Windows with DirectComposition turned off.
+     ///
+     /// # Safety
+     ///
+@@ -132,7 +134,9 @@ impl NativeView {
+     /// embeds, which is an `NSView` on macOS, and that view must not be in
+     /// another view hierarchy. On iOS it is a `UIView`. On Windows it is a
+     /// COM object (`IUnknown`) that `IDCompositionVisual::SetContent` takes,
+-    /// usually a composition swap chain the app presents to on its own.
++    /// usually a composition swap chain the app presents to on its own, or an
++    /// `IDCompositionVisual` made on the window's own DirectComposition device
++    /// (`gpui_platform_windows::composition_device`), such as WebView2's root visual target.
+     /// On Wayland it is a `wl_proxy` of a `wl_surface`
+     /// made on the window's own `wl_display`, with no role, no `wp_viewport`
+     /// and no subsurfaces of its own; GPUI makes it a subsurface of the window
+diff --git a/gpui_platform_windows/src/events.rs b/gpui_platform_windows/src/events.rs
+index af770b8..1a7087c 100644
+--- a/gpui_platform_windows/src/events.rs
++++ b/gpui_platform_windows/src/events.rs
+@@ -1580,6 +1580,8 @@ impl WindowsWindowInner {
+         if let Err(err) = graphics.recover_renderer(&mut self.state.renderer.borrow_mut()) {
+             panic!("Device lost: {err}");
+         }
++        // A visual the app made on the lost composition device can't join the new tree: the app makes it again.
++        crate::native_view_host::composition_device_changed(self);
+         // Make sure the first `draw_window` after recovery (whether it comes
+         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
+         // between) is treated as a forced render so it both clears
+diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
+index 56371e1..6298c97 100644
+--- a/gpui_platform_windows/src/gpui_platform_windows.rs
++++ b/gpui_platform_windows/src/gpui_platform_windows.rs
+@@ -13,6 +13,7 @@ mod graphics;
+ mod keyboard;
+ mod platform;
+ mod native_view_attachment;
++mod native_view_host;
+ mod pointer;
+ mod system_notifications;
+ mod system_settings;
+@@ -36,6 +37,7 @@ pub(crate) use vsync::*;
+ pub(crate) use window::*;
+ pub(crate) use wrapper::*;
+ 
++pub use native_view_host::{composition_device, on_composition_device_changed};
+ pub use platform::WindowsPlatform;
+ 
+ // `cfg(test)` here doesn't build `gpui_renderer_d3d11`'s headless renderer; only its features do.
+diff --git a/gpui_platform_windows/src/graphics.rs b/gpui_platform_windows/src/graphics.rs
+index 2696959..dad531d 100644
+--- a/gpui_platform_windows/src/graphics.rs
++++ b/gpui_platform_windows/src/graphics.rs
+@@ -89,6 +89,24 @@ mod unavailable {
+         pub(crate) fn detach_native_view(&mut self, _id: gpui::NativeViewId) -> Result<()> {
+             match *self {}
+         }
++
++        pub(crate) fn composition_device(
++            &self,
++        ) -> Option<windows::Win32::Graphics::DirectComposition::IDCompositionDevice> {
++            match *self {}
++        }
++
++        pub(crate) fn on_composition_device_changed(&mut self, _callback: Box<dyn FnMut()>) -> bool {
++            match *self {}
++        }
++
++        pub(crate) fn take_composition_device_changed(&mut self) -> Vec<Box<dyn FnMut()>> {
++            match *self {}
++        }
++
++        pub(crate) fn restore_composition_device_changed(&mut self, _callbacks: Vec<Box<dyn FnMut()>>) {
++            match *self {}
++        }
+     }
+ }
+ pub(crate) const WINDOWING_REQUIRES_D3D11: &str = "Windows windowing requires the `d3d11` feature";
+diff --git a/gpui_platform_windows/src/native_view_host.rs b/gpui_platform_windows/src/native_view_host.rs
+new file mode 100644
+index 0000000..f11a2bd
+--- /dev/null
++++ b/gpui_platform_windows/src/native_view_host.rs
+@@ -0,0 +1,64 @@
++//! GPUI's DirectComposition device, for apps that host content which wants a visual in the window's own tree rather
++//! than content for one: WebView2's `CreateCoreWebView2CompositionController` renders into a `RootVisualTarget`
++//! visual, which must be made on the device of the tree it joins (docs/native-view-windows.md in Parallax). The app
++//! makes a visual on this device and hands it to `NativeView::new`; `NativeViewTree::attach` then adds it under the
++//! view's clip instead of setting it as content.
++
++use raw_window_handle::{HasWindowHandle, RawWindowHandle};
++use windows::Win32::{Foundation::HWND, Graphics::DirectComposition::IDCompositionDevice};
++
++use crate::{WindowsWindowInner, window_from_hwnd};
++
++/// The DirectComposition device of GPUI's window behind `window` (a `gpui::Window`, through its window handle).
++/// `None` off the main thread's own windows, when GPUI_DISABLE_DIRECT_COMPOSITION turned DirectComposition off, or
++/// while the window draws. A lost GPU device makes a new one: a visual made on the old device cannot join the new tree
++/// ([`on_composition_device_changed`]).
++pub fn composition_device(window: &impl HasWindowHandle) -> Option<IDCompositionDevice> {
++    let window = windows_window(window)?;
++    let renderer = window.state.renderer.try_borrow().ok()?;
++    renderer.composition_device()
++}
++
++/// Calls `callback` each time the window behind `window` gets a new DirectComposition device (GPUI recovered from a
++/// lost GPU device), once the new device's tree is in place. A visual made on the old device
++/// ([`composition_device`]) cannot join the new tree, so its native view shows nothing until the app makes its visual
++/// again on the new device (WebView2: a new composition controller) and attaches a new `NativeView`. The callback runs
++/// inside GPUI's handling of the device loss: schedule that work (an `AsyncApp` spawn), don't do it there. Returns
++/// false where [`composition_device`] gives `None`.
++pub fn on_composition_device_changed(
++    window: &impl HasWindowHandle,
++    callback: impl FnMut() + 'static,
++) -> bool {
++    let Some(window) = windows_window(window) else {
++        return false;
++    };
++    let Ok(mut renderer) = window.state.renderer.try_borrow_mut() else {
++        return false;
++    };
++    renderer.on_composition_device_changed(Box::new(callback))
++}
++
++/// After a device loss was recovered, outside the renderer's borrow: tells the app
++/// ([`on_composition_device_changed`]). Callbacks registered meanwhile are kept too.
++pub(crate) fn composition_device_changed(window: &WindowsWindowInner) {
++    let mut callbacks = window
++        .state
++        .renderer
++        .borrow_mut()
++        .take_composition_device_changed();
++    for callback in &mut callbacks {
++        callback();
++    }
++    window
++        .state
++        .renderer
++        .borrow_mut()
++        .restore_composition_device_changed(callbacks);
++}
++
++fn windows_window(window: &impl HasWindowHandle) -> Option<std::rc::Rc<WindowsWindowInner>> {
++    let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
++        return None;
++    };
++    window_from_hwnd(HWND(handle.hwnd.get() as _))
++}
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index 951887e..4e3a77d 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -1060,7 +1060,8 @@ impl PlatformWindow for WindowsWindow {
+     }
+ 
+     /// `view` is any COM object `IDCompositionVisual::SetContent` takes, usually a composition swap chain the app
+-    /// presents to on its own device; it shows under GPUI's content through DirectComposition, never a child window.
++    /// presents to on its own device, or an `IDCompositionVisual` made on [`crate::composition_device`] (WebView2's
++    /// root visual target); it shows under GPUI's content through DirectComposition, never a child window.
+     unsafe fn attach_native_view(
+         &self,
+         id: NativeViewId,
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
+index c4001b6..43d8139 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
+@@ -455,7 +455,7 @@ impl D3D11Renderer {
+ 
+         let mut direct_composition = create_direct_composition(&devices, &resources, target)?;
+         if let Some(composition) = &mut direct_composition {
 -            composition.reattach_native_views(&self.native_views)?;
 +            composition.reattach_native_views(&self.native_views);
-             Some(composition)
-         };
+         }
  
-diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+         self.atlas
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 index 655bc8a..0af7569 100644
---- a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
-+++ b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+--- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -10,6 +10,7 @@
  use std::{cell::RefCell, ops::Range, rc::Rc};
  
@@ -148,192 +337,3 @@ index 655bc8a..0af7569 100644
      /// Takes the view out of the tree at once, as a dropped `NSView` leaves its window, and releases its content.
      pub fn detach_native_view(&mut self, id: NativeViewId) -> Result<()> {
          self.native_views.contents.retain(|(view, _)| *view != id);
-diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index adc7881..1a84135 100644
---- a/gpui-pre-windows/src/events.rs
-+++ b/gpui-pre-windows/src/events.rs
-@@ -1583,6 +1583,8 @@ impl WindowsWindowInner {
-         if let Err(err) = graphics.recover_renderer(&mut self.state.renderer.borrow_mut()) {
-             panic!("Device lost: {err}");
-         }
-+        // A visual the app made on the lost composition device can't join the new tree: the app makes it again.
-+        crate::native_view_host::composition_device_changed(self);
-         // Make sure the first `draw_window` after recovery (whether it comes
-         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
-         // between) is treated as a forced render so it both clears
-diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
-index 1efa49d..e56f625 100644
---- a/gpui-pre-windows/src/gpui_windows.rs
-+++ b/gpui-pre-windows/src/gpui_windows.rs
-@@ -13,6 +13,7 @@ mod graphics;
- mod keyboard;
- mod platform;
- mod native_view_attachment;
-+mod native_view_host;
- mod pointer;
- mod system_notifications;
- mod system_settings;
-@@ -36,6 +37,7 @@ pub(crate) use vsync::*;
- pub(crate) use window::*;
- pub(crate) use wrapper::*;
- 
-+pub use native_view_host::{composition_device, on_composition_device_changed};
- pub use platform::WindowsPlatform;
- 
- pub(crate) use windows::Win32::Foundation::HWND;
-diff --git a/gpui-pre-windows/src/graphics.rs b/gpui-pre-windows/src/graphics.rs
-index 8968db2..a6ab6c7 100644
---- a/gpui-pre-windows/src/graphics.rs
-+++ b/gpui-pre-windows/src/graphics.rs
-@@ -87,6 +87,24 @@ mod unavailable {
-         pub(crate) fn detach_native_view(&mut self, _id: gpui::NativeViewId) -> Result<()> {
-             match *self {}
-         }
-+
-+        pub(crate) fn composition_device(
-+            &self,
-+        ) -> Option<windows::Win32::Graphics::DirectComposition::IDCompositionDevice> {
-+            match *self {}
-+        }
-+
-+        pub(crate) fn on_composition_device_changed(&mut self, _callback: Box<dyn FnMut()>) -> bool {
-+            match *self {}
-+        }
-+
-+        pub(crate) fn take_composition_device_changed(&mut self) -> Vec<Box<dyn FnMut()>> {
-+            match *self {}
-+        }
-+
-+        pub(crate) fn restore_composition_device_changed(&mut self, _callbacks: Vec<Box<dyn FnMut()>>) {
-+            match *self {}
-+        }
-     }
- }
- pub(crate) const WINDOWING_REQUIRES_D3D11: &str = "Windows windowing requires the `d3d11` feature";
-diff --git a/gpui-pre-windows/src/native_view_host.rs b/gpui-pre-windows/src/native_view_host.rs
-new file mode 100644
-index 0000000..f11a2bd
---- /dev/null
-+++ b/gpui-pre-windows/src/native_view_host.rs
-@@ -0,0 +1,64 @@
-+//! GPUI's DirectComposition device, for apps that host content which wants a visual in the window's own tree rather
-+//! than content for one: WebView2's `CreateCoreWebView2CompositionController` renders into a `RootVisualTarget`
-+//! visual, which must be made on the device of the tree it joins (docs/native-view-windows.md in Parallax). The app
-+//! makes a visual on this device and hands it to `NativeView::new`; `NativeViewTree::attach` then adds it under the
-+//! view's clip instead of setting it as content.
-+
-+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-+use windows::Win32::{Foundation::HWND, Graphics::DirectComposition::IDCompositionDevice};
-+
-+use crate::{WindowsWindowInner, window_from_hwnd};
-+
-+/// The DirectComposition device of GPUI's window behind `window` (a `gpui::Window`, through its window handle).
-+/// `None` off the main thread's own windows, when GPUI_DISABLE_DIRECT_COMPOSITION turned DirectComposition off, or
-+/// while the window draws. A lost GPU device makes a new one: a visual made on the old device cannot join the new tree
-+/// ([`on_composition_device_changed`]).
-+pub fn composition_device(window: &impl HasWindowHandle) -> Option<IDCompositionDevice> {
-+    let window = windows_window(window)?;
-+    let renderer = window.state.renderer.try_borrow().ok()?;
-+    renderer.composition_device()
-+}
-+
-+/// Calls `callback` each time the window behind `window` gets a new DirectComposition device (GPUI recovered from a
-+/// lost GPU device), once the new device's tree is in place. A visual made on the old device
-+/// ([`composition_device`]) cannot join the new tree, so its native view shows nothing until the app makes its visual
-+/// again on the new device (WebView2: a new composition controller) and attaches a new `NativeView`. The callback runs
-+/// inside GPUI's handling of the device loss: schedule that work (an `AsyncApp` spawn), don't do it there. Returns
-+/// false where [`composition_device`] gives `None`.
-+pub fn on_composition_device_changed(
-+    window: &impl HasWindowHandle,
-+    callback: impl FnMut() + 'static,
-+) -> bool {
-+    let Some(window) = windows_window(window) else {
-+        return false;
-+    };
-+    let Ok(mut renderer) = window.state.renderer.try_borrow_mut() else {
-+        return false;
-+    };
-+    renderer.on_composition_device_changed(Box::new(callback))
-+}
-+
-+/// After a device loss was recovered, outside the renderer's borrow: tells the app
-+/// ([`on_composition_device_changed`]). Callbacks registered meanwhile are kept too.
-+pub(crate) fn composition_device_changed(window: &WindowsWindowInner) {
-+    let mut callbacks = window
-+        .state
-+        .renderer
-+        .borrow_mut()
-+        .take_composition_device_changed();
-+    for callback in &mut callbacks {
-+        callback();
-+    }
-+    window
-+        .state
-+        .renderer
-+        .borrow_mut()
-+        .restore_composition_device_changed(callbacks);
-+}
-+
-+fn windows_window(window: &impl HasWindowHandle) -> Option<std::rc::Rc<WindowsWindowInner>> {
-+    let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
-+        return None;
-+    };
-+    window_from_hwnd(HWND(handle.hwnd.get() as _))
-+}
-diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 951887e..4e3a77d 100644
---- a/gpui-pre-windows/src/window.rs
-+++ b/gpui-pre-windows/src/window.rs
-@@ -1060,7 +1060,8 @@ impl PlatformWindow for WindowsWindow {
-     }
- 
-     /// `view` is any COM object `IDCompositionVisual::SetContent` takes, usually a composition swap chain the app
--    /// presents to on its own device; it shows under GPUI's content through DirectComposition, never a child window.
-+    /// presents to on its own device, or an `IDCompositionVisual` made on [`crate::composition_device`] (WebView2's
-+    /// root visual target); it shows under GPUI's content through DirectComposition, never a child window.
-     unsafe fn attach_native_view(
-         &self,
-         id: NativeViewId,
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
-index 526b861..a77e790 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
-@@ -43,11 +43,12 @@ impl NativeViewId {
- ///
- /// macOS shows an `NSView`, iOS a `UIView`, Windows DirectComposition
- /// content (usually a composition swap chain), Wayland a `wl_surface` the
--/// app created on GPUI's own connection, and the web a DOM element under the
--/// canvas. [`NativeView::new`] fails on every other platform.
-+/// app created on GPUI's own connection, Android a `SurfaceControl` or a
-+/// `View`, and the web a DOM element under the canvas. [`NativeView::new`]
-+/// fails on X11 and wherever the window can't show one.
- ///
- /// On a platform whose native views take no input of their own
--/// ([`crate::NativeViewInput::Window`]: iOS, Windows, Wayland), pointer input
-+/// ([`crate::NativeViewInput::Window`]: iOS, Windows, Wayland, Android), pointer input
- /// over the view is hit-tested like any solid element's: listeners added to
- /// the element this handle becomes (`view.into_element().on_mouse_move(…)`)
- /// and its ancestors hear it, elements painted before the view hear nothing
-@@ -123,8 +124,9 @@ impl NativeView {
-     ///
-     /// # Errors
-     ///
--    /// Fails on platforms that cannot composite native views, which is every
--    /// platform but macOS for now.
-+    /// Fails where the window cannot composite native views: on X11, on Wayland
-+    /// without `wl_subcompositor` and `wp_viewporter` or with a window surface
-+    /// that can't blend, on Windows with DirectComposition turned off.
-     ///
-     /// # Safety
-     ///
-@@ -132,7 +134,9 @@ impl NativeView {
-     /// embeds, which is an `NSView` on macOS, and that view must not be in
-     /// another view hierarchy. On iOS it is a `UIView`. On Windows it is a
-     /// COM object (`IUnknown`) that `IDCompositionVisual::SetContent` takes,
--    /// usually a composition swap chain the app presents to on its own.
-+    /// usually a composition swap chain the app presents to on its own, or an
-+    /// `IDCompositionVisual` made on the window's own DirectComposition device
-+    /// (`gpui_windows::composition_device`), such as WebView2's root visual target.
-     /// On Wayland it is a `wl_proxy` of a `wl_surface`
-     /// made on the window's own `wl_display`, with no role, no `wp_viewport`
-     /// and no subsurfaces of its own; GPUI makes it a subsurface of the window

@@ -17,10 +17,10 @@ GPUI's `on_text_scale_factor_change` observers run (docs/web-a11y.md, scripts/we
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index 95a8602..db15683 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -42,6 +42,8 @@ mod run_replacements;
  #[cfg(target_family = "wasm")]
  mod text_editing;
@@ -30,10 +30,10 @@ index 95a8602..db15683 100644
  mod text_system;
  #[cfg(target_family = "wasm")]
  mod viewport;
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
 index 3b513f9..4580859 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -55,6 +55,8 @@ pub struct WebPlatform {
      accessibility_display_listeners: RefCell<Vec<EventListenerHandle>>,
      /// Makes each window's accessibility adapter (`set_a11y_host`); none until the app's platform installs one.
@@ -76,11 +76,11 @@ index 3b513f9..4580859 100644
      fn accessibility_display_settings(&self) -> Option<AccessibilityDisplaySettings> {
          Some(accessibility_display_settings(&self.browser_window))
      }
-diff --git a/gpui-pre-web/src/text_scale.rs b/gpui-pre-web/src/text_scale.rs
+diff --git a/gpui_platform_web/src/text_scale.rs b/gpui_platform_web/src/text_scale.rs
 new file mode 100644
 index 0000000..cc02cbf
 --- /dev/null
-+++ b/gpui-pre-web/src/text_scale.rs
++++ b/gpui_platform_web/src/text_scale.rs
 @@ -0,0 +1,148 @@
 +// `find_browser_text_scale_factor`, `parse_font_size` and `TypographyObserver::new` are ported from flutter/flutter
 +// engine/src/flutter/lib/web_ui/lib/src/engine/platform_dispatcher.dart (`findBrowserTextScaleFactor`,

@@ -24,7 +24,7 @@ How to write one: [patches.md](patches.md).
 | [0062](../patches/0062-ios-native-view.patch) | iOS native views: the app's `UIView` under GPUI's view, placed per scene, touches stay GPUI's ([native-view-apple.md](native-view-apple.md)) |
 | [0063](../patches/0063-ios-native-view-rotation.patch) | iOS: GPUI's view in a host view, a rotation that turns content, holes and views as one ([native-view-apple.md](native-view-apple.md)) |
 | [0064](../patches/0064-ios-native-view-keyboard.patch) | iOS: keyboard input to a native view, handed back to GPUI when focus returns or the view is dropped ([native-view-apple.md](native-view-apple.md#keyboard-on-ios)) |
-| [0065](../patches/0065-macos-native-view-examples.patch) | macOS dev-dependencies (`gpui_platform`, `objc2`) the gpui-pre package dropped, so upstream's `native_view` examples build from the fork crate ([native-view-apple.md](native-view-apple.md)) |
+| [0065](../patches/0065-macos-native-view-examples.patch) | macOS dev-dependencies (`gpui_platform`, `objc2`) the vendored package drops, so upstream's `native_view` examples build from the fork crate ([native-view-apple.md](native-view-apple.md)) |
 | [0066](../patches/0066-native-view-occluders.patch) | `PlatformWindow::on_native_view_occluders`: where GPUI's own content takes mouse input over shown views ([native-view-web.md](native-view-web.md)) |
 | [0067](../patches/0067-web-native-view-slots.patch) | web `NativeView`: the app's DOM element in a slot under the canvas (Flutter's `content_manager.dart` / `slots.dart`), placed in GPUI's frame ([native-view-web.md](native-view-web.md)) |
 | [0068](../patches/0068-web-native-view-pointer.patch) | web: the canvas's `pointer-events` toggled by GPUI's hit test, shields where GPUI's content covers a view, pointer and wheel routing ([native-view-web.md](native-view-web.md)) |
@@ -52,5 +52,5 @@ How to write one: [patches.md](patches.md).
 | [0094](../patches/0094-a11y-activation-whole-tree.patch) | core: on Android, the web and the test platform, accessibility activation answers with the window's whole tree, drawn on the spot on the window's thread (the root alone elsewhere), grafts right after, so one-shot clients such as uiautomator without TalkBack read every node ([a11y-activation.md](a11y-activation.md)) |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

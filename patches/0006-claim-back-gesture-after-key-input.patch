@@ -16,10 +16,10 @@ test's gesture.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index eb24700..6e4ff9f 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -428,7 +428,11 @@ impl Interactivity {
      ) {
          self.back_gesture_listeners
@@ -33,10 +33,10 @@ index eb24700..6e4ff9f 100644
                      (listener)(event, window, cx);
                      window.prevent_default();
                      cx.stop_propagation();
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 7a38464..54c50b8 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -10372,6 +10372,62 @@ mod tests {
          assert_eq!(claims.borrow().as_slice(), ["inner", "outer"]);
      }

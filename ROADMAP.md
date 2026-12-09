@@ -58,7 +58,7 @@ patch release (0.6.3), and covers every affected widget (owner decision, 2026-12
 folded into 0.7.0 with the buildout (owner decision, 2026-12-08).
 
 - [x] **A. A tap needs two touches.** A touch `Tap` sends its synthesized `MouseDownEvent` and `MouseUpEvent` one
-      after the other against the same rendered frame ([window.rs](upstream/gpui-pre/src/window.rs),
+      after the other against the same rendered frame ([window.rs](upstream/gpui/src/window.rs),
       `RecognizedTouchGesture::Tap`). The elastic widgets add their `MouseUpEvent` (and `MouseMoveEvent`) listener only
       on the frame after they become held, so the first tap's up is lost and the widget stays held until a second tap.
       A mouse hides it, because a frame paints between down and up. Affected: slider and switch
@@ -235,9 +235,13 @@ camera capture, rich clipboard, secure storage, OAuth sessions, print, mail, in-
 - [ ] Is a touchscreen laptop available for desktop traces? Still none; synthetic injection only. macOS touch comes
       from the owner's iPad through Sidecar.
 - [ ] Which patches to file upstream first (when upstreaming resumes).
-- [ ] When `zed-industries/gpui` holds code, move `upstream/` to it. Same code as `gpui-pre`, so only the source changes.
-- [ ] `gpui-pre` is published by one person. If its snapshots stop, fall back to vendoring Zed `crates/gpui*` with a
-      generated manifest ([vendor-zed.md](docs/vendor-zed.md)).
+- [ ] Move `upstream/` to `zed-industries/gpui` (pinned 322df1c, 2026-12-09; branch `upstream/official-gpui`, under
+      review; tick at merge). The gpui-pre fallback (`vendor-zed.py`) went with it.
+- [ ] Fork versions of GPUI main snapshots (`0.3.1-parallax.0.gpui.…`) sort below the published `0.3.16-parallax.8`
+      until GPUI's own version passes 0.3.16 ([gpui-fork-versions.md](docs/gpui-fork-versions.md)); exact pins keep
+      resolution right. Keep the scheme, or pick one that sorts above?
+- [ ] Which repository holds the GPUI fork's `parallax` branch (`scripts/sync-fork.sh` names `xuckless/gpui`, which
+      does not exist yet; `xuckless/zed`'s branch is on Zed's monorepo)?
 - [ ] `cargo parallax migrate` with a rename table per line (optional in Wave 20, not built): worth it before 0.5?
 - [ ] Will Zed accept patches whose code is BSD-3 (Flutter-derived) into an Apache-2.0 crate? Paused with
       upstreaming; notes in `drafts/upstream/` (git-ignored).

@@ -4,9 +4,10 @@ What each release line is built on. A line is one tested set: `parallax` and its
 exact `parallax-gpui*` pin and one Rust toolchain. Rules: [api-stability.md](api-stability.md). Plugins put a
 "plugin ↔ parallax line" table in their README ([plugins.md](plugins.md)).
 
-| Line | Fork `parallax-gpui*` | Zed commit (gpui-pre) | Rust | Min iOS | Min Android |
+| Line | Fork `parallax-gpui*` | Upstream commit | Rust | Min iOS | Min Android |
 |---|---|---|---|---|---|
-| 0.7.x | `0.3.16-parallax.8` | `344bcda` (2026-12-06, gpui-pre 0.3.16) | 1.100.0 | 17 | API 28 |
+| 0.7.1 | `0.3.1-parallax.0.gpui.20261209.1.g322df1c` | zed-industries/gpui `322df1c` (2026-12-09) | 1.100.0 | 17 | API 28 |
+| 0.7.0 | `0.3.16-parallax.8` | Zed `344bcda` (2026-12-06, gpui-pre 0.3.16) | 1.100.0 | 17 | API 28 |
 | 0.6.x | `0.3.16-parallax.0.zed.20261203.12.g0ad6d70` (0.6.2: `.7`) | `0ad6d70` (2026-12-03) | 1.100.0 | 17 | API 28 |
 | 0.4.x | `0.3.16-parallax.0.zed.20261203.3.g0ad6d70` (0.4.0: `.1`) | `0ad6d70` (2026-12-03) | 1.100.0 | 17 | API 28 |
 | 0.3.x | `0.3.15-parallax.0.zed.20261128.5.gec7624f` | `ec7624f` (2026-11-28) | 1.100.0 | 17 | API 28 |
@@ -22,8 +23,8 @@ releases are in [CHANGELOG.md](../CHANGELOG.md).
 | Column | Source |
 |---|---|
 | Fork | the `=` pins in [Cargo.toml](../Cargo.toml), revision in [patches/FORK_REVISION](../patches/FORK_REVISION) ([gpui-fork-versions.md](gpui-fork-versions.md)) |
-| Zed commit | [upstream/UPSTREAM](../upstream/UPSTREAM) |
-| Rust | [rust-toolchain.toml](../rust-toolchain.toml), Zed's toolchain at that commit |
+| Upstream commit | [upstream/UPSTREAM](../upstream/UPSTREAM): zed-industries/gpui from 0.7.1; before, Zed's monorepo through the gpui-pre snapshots |
+| Rust | [rust-toolchain.toml](../rust-toolchain.toml), upstream's toolchain at that commit |
 | Min iOS, Android | AGENTS.md "Minimum OS"; `ios.min_ios` and `android.min_sdk` floors in [config.rs](../crates/cli/src/config.rs) |
 
 Every release adds or updates its line's row in the same commit as the version bump. `cargo parallax new --plugin`

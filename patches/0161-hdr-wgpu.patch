@@ -19,10 +19,10 @@ draws exactly as before.
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
 index 35da2f4..0fbf36d 100644
---- a/gpui-pre-linux/src/linux/wayland/window.rs
-+++ b/gpui-pre-linux/src/linux/wayland/window.rs
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
 @@ -589,6 +589,7 @@ impl WaylandWindowState {
                  transparent: true,
                  // Prefer Mailbox to avoid blocking. Falls back to FIFO if Mailbox is unsupported.
@@ -45,10 +45,10 @@ index 35da2f4..0fbf36d 100644
      fn play_system_bell(&self) {
          let state = self.borrow();
          let surface = if state.surface_state.toplevel().is_some() {
-diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
 index 945fdd6..2ac113e 100644
---- a/gpui-pre-linux/src/linux/x11/window.rs
-+++ b/gpui-pre-linux/src/linux/x11/window.rs
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
 @@ -767,6 +767,7 @@ impl X11WindowState {
                      // too
                      transparent: false,
@@ -73,10 +73,10 @@ index 945fdd6..2ac113e 100644
      fn play_system_bell(&self) {
          // Volume 0% means don't increase or decrease from system volume
          let _ = self.0.xcb.bell(0);
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 969ac3b..41f2162 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -183,6 +183,7 @@ impl WebWindow {
              },
              transparent: false,
@@ -98,10 +98,10 @@ index 969ac3b..41f2162 100644
      /// Puts the IME mirror on the caret, so a desktop IME's candidate window
      /// opens there (Flutter's `placeElement`). Not mid-composition (Flutter's
      /// `updateElementPlacement`: moving a composing element disturbs the IME),
-diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders.wgsl b/gpui_renderer_wgpu/src/shaders.wgsl
 index 6ce8953..ad8aa72 100644
---- a/gpui-pre-wgpu/src/shaders.wgsl
-+++ b/gpui-pre-wgpu/src/shaders.wgsl
+--- a/gpui_renderer_wgpu/src/shaders.wgsl
++++ b/gpui_renderer_wgpu/src/shaders.wgsl
 @@ -442,6 +442,22 @@ struct PreparedBackground {
      tag: u32,
  }
@@ -146,11 +146,11 @@ index 6ce8953..ad8aa72 100644
      }
  
      return result;
-diff --git a/gpui-pre-wgpu/src/shaders_hdr_output.wgsl b/gpui-pre-wgpu/src/shaders_hdr_output.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_hdr_output.wgsl b/gpui_renderer_wgpu/src/shaders_hdr_output.wgsl
 new file mode 100644
 index 0000000..1740c10
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/shaders_hdr_output.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_hdr_output.wgsl
 @@ -0,0 +1,32 @@
 +// High dynamic range output (patch 0161): decodes a frame drawn with GPUI's gamma-encoded colours for a surface that
 +// takes linear light (extended linear sRGB, scRGB). Everything else draws and blends encoded, as on SDR.
@@ -184,10 +184,10 @@ index 0000000..1740c10
 +    }
 +    return vec4<f32>(extended_srgb_to_linear(color.rgb), color.a);
 +}
-diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
 index 18d3eee..a5ea39a 100644
---- a/gpui-pre-wgpu/src/wgpu_context.rs
-+++ b/gpui-pre-wgpu/src/wgpu_context.rs
+--- a/gpui_renderer_wgpu/src/wgpu_context.rs
++++ b/gpui_renderer_wgpu/src/wgpu_context.rs
 @@ -678,19 +678,9 @@ impl WgpuContext {
          let (device, queue, dual_source_blending, color_atlas_texture_format) =
              Self::create_device(adapter).await?;
@@ -211,10 +211,10 @@ index 18d3eee..a5ea39a 100644
  
          Ok((
              device,
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 index d83e1d0..1994596 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -20,6 +20,8 @@ use std::sync::Arc;
  mod backdrop;
  mod custom_material;
@@ -473,7 +473,7 @@ index d83e1d0..1994596 100644
 +        size: Size<DevicePixels>,
 +        clear_color: wgpu::Color,
 +        queries: Option<&mut (dyn FrameQueries + 'static)>,
-+    ) -> Result<wgpu::SubmissionIndex> {
++    ) -> Result<()> {
 +        match output {
 +            SurfaceOutput::Standard | SurfaceOutput::ExtendedSrgb => {
 +                self.render_frame(scene, surface, size, clear_color, queries)
@@ -699,11 +699,11 @@ index d83e1d0..1994596 100644
                  22.0_f32.to_bits(),
                  23.0_f32.to_bits(),
                  24.0_f32.to_bits(),
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/hdr_output.rs b/gpui-pre-wgpu/src/wgpu_renderer/hdr_output.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/hdr_output.rs b/gpui_renderer_wgpu/src/wgpu_renderer/hdr_output.rs
 new file mode 100644
 index 0000000..a19e40d
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/hdr_output.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/hdr_output.rs
 @@ -0,0 +1,377 @@
 +//! High dynamic range output (patch 0161): the surface a window with [`gpui::DynamicRange::High`] gets, the headroom
 +//! it reports, and the final pass that decodes a frame for a linear surface. See Parallax's docs/hdr.md.
@@ -1082,11 +1082,11 @@ index 0000000..a19e40d
 +        }
 +    }
 +}
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_output.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_output.rs
 new file mode 100644
 index 0000000..da92a5d
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_output.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_output.rs
 @@ -0,0 +1,94 @@
 +use super::*;
 +use gpui::{Background, Scene};

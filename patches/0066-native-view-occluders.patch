@@ -13,10 +13,10 @@ Why: 0068's shields stand over these regions, and the occluders need GPUI's hitb
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index 1093847..a693ada 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -1442,6 +1442,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
          _callback: Box<dyn FnMut(Point<Pixels>) -> Option<crate::NativeViewId>>,
      ) {
@@ -30,10 +30,10 @@ index 1093847..a693ada 100644
      /// Registers the callback invoked when the user moves keyboard input to
      /// a native view through the platform, such as by clicking in it.
      fn on_native_view_focused(&self, _callback: Box<dyn FnMut(crate::NativeViewId)>) {}
-diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
 index 1598927..dc62421 100644
---- a/gpui-pre/src/platform/test/window.rs
-+++ b/gpui-pre/src/platform/test/window.rs
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
 @@ -38,6 +38,7 @@ pub(crate) struct TestWindowState {
      focused_native_view: Option<NativeViewId>,
      native_view_input: NativeViewInput,
@@ -79,10 +79,10 @@ index 1598927..dc62421 100644
      fn on_native_view_focused(&self, callback: Box<dyn FnMut(NativeViewId)>) {
          self.0.lock().native_view_focused_callback = Some(callback);
      }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 93f6675..78f24fb 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -2656,6 +2656,14 @@ impl Window {
                      .flatten()
              })
@@ -98,10 +98,10 @@ index 93f6675..78f24fb 100644
          platform_window.on_key_down_before_native_view({
              let mut cx = cx.to_async();
              Box::new(move |event| {
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
 index d956e8f..2f200d8 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
 @@ -1,8 +1,9 @@
  use crate::{Action, KeyBinding, KeyDownEvent, Keystroke, PlatformInput};
  use crate::{

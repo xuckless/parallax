@@ -33,10 +33,10 @@ Linux/FreeBSD with the `x11` feature.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-linux/src/linux/x11/client.rs b/gpui-pre-linux/src/linux/x11/client.rs
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
 index f4c36d9..9072ee3 100644
---- a/gpui-pre-linux/src/linux/x11/client.rs
-+++ b/gpui-pre-linux/src/linux/x11/client.rs
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
 @@ -40,12 +40,14 @@ use xim::{AttributeName, Client, InputStyle, x11rb::X11rbClient};
  use xkbc::x11::ffi::{XKB_X11_MIN_MAJOR_XKB_VERSION, XKB_X11_MIN_MINOR_XKB_VERSION};
  use xkbcommon::xkb::{self as xkbc, STATE_LAYOUT_EFFECTIVE};
@@ -190,10 +190,10 @@ index f4c36d9..9072ee3 100644
              is_bgr,
          )?;
          check_reply(
-diff --git a/gpui-pre-linux/src/linux/x11/event.rs b/gpui-pre-linux/src/linux/x11/event.rs
+diff --git a/gpui_platform_linux/src/linux/x11/event.rs b/gpui_platform_linux/src/linux/x11/event.rs
 index 3fb9164..94c1515 100644
---- a/gpui-pre-linux/src/linux/x11/event.rs
-+++ b/gpui-pre-linux/src/linux/x11/event.rs
+--- a/gpui_platform_linux/src/linux/x11/event.rs
++++ b/gpui_platform_linux/src/linux/x11/event.rs
 @@ -3,7 +3,11 @@ use x11rb::protocol::{
      xproto::{self, ModMask},
  };
@@ -565,10 +565,10 @@ index 3fb9164..94c1515 100644
      #[test]
      fn test_get_valuator_axis_index() {
          assert!(get_valuator_axis_index(&vec![0b11], 0) == Some(0));
-diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
 index fc280b8..a4db836 100644
---- a/gpui-pre-linux/src/linux/x11/window.rs
-+++ b/gpui-pre-linux/src/linux/x11/window.rs
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
 @@ -33,7 +33,7 @@ use std::{
      cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc,
  };

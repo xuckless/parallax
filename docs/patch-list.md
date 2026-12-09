@@ -6,6 +6,8 @@ accessibility (0047–0095): [patch-list-native-a11y.md](patch-list-native-a11y.
 
 | Patch | Concern |
 |---|---|
+| [0000-accesskit-0.25](../patches/0000-accesskit-0.25.patch) | keep AccessKit 0.25 (Parallax 0.7's line; official GPUI is on 0.24), adapters on their 0.25-line releases ([accesskit-fork-crates.md](accesskit-fork-crates.md)) |
+| [0000-wgpu-30](../patches/0000-wgpu-30.patch) | keep wgpu 30 (Parallax 0.7's; official GPUI is on 31): wgpu reaches apps, so 31 waits for the next breaking line |
 | [0001](../patches/0001-export-priority-queue-android.patch) | export `PriorityQueueSender`/`Receiver` on Android |
 | [0002](../patches/0002-cosmic-text-system-with-font-system.patch) | `CosmicTextSystem::new_with_font_system` |
 | [0003](../patches/0003-pointer-source.patch) | `TouchEvent::device`, `Window::pointer_source()` ([core-patches.md](core-patches.md)) |
@@ -54,5 +56,5 @@ accessibility (0047–0095): [patch-list-native-a11y.md](patch-list-native-a11y.
 | [0046](../patches/0046-web-ime-mirror-os.patch) | web: the browser's OS read once per window; the IME mirror lets clicks through (`pointer-events: none`) ([web-text-input.md](web-text-input.md)) |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

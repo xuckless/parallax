@@ -1,6 +1,6 @@
-# Weekly upstream drift report (docs/upstream-drift.md): vendor Zed main through the gpui-pre fallback,
-# rebase every patch onto it, build the Zed fork branch without pushing, and list the files Zed changed under each
-# patch. Report only: it pushes, publishes and commits nothing. It fails when a patch stops applying to Zed main.
+# Weekly upstream drift report (docs/upstream-drift.md): vendor zed-industries/gpui main, rebase every patch onto it,
+# build the GPUI fork branch without pushing, and list the files GPUI changed under each patch. Report only: it
+# pushes, publishes and commits nothing. It fails when a patch stops applying to GPUI main.
 name: Upstream drift
 
 on:
@@ -8,7 +8,6 @@ on:
   push:
     paths:
       - .github/workflows/upstream-drift.yml
-      - scripts/vendor-zed.py
       - scripts/sync-upstream.sh
       - scripts/rebase-patches.sh
       - scripts/sync-fork.sh
@@ -18,8 +17,8 @@ on:
     - cron: "17 6 * * 1"
   workflow_dispatch:
     inputs:
-      zed_ref:
-        description: Zed commit or branch to check against
+      gpui_ref:
+        description: zed-industries/gpui commit or branch to check against
         default: main
 
 # Its own group: never cancels, or is cancelled by, the ci-${ref} runs.
@@ -32,9 +31,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  ZED_REF: ${{ inputs.zed_ref || 'main' }}
+  GPUI_REF: ${{ inputs.gpui_ref || 'main' }}
   REPORT: ${{ github.workspace }}/drift-report
-  # sync-fork.sh commits each patch in its scratch Zed checkout (never pushed with --no-push); git needs a name.
+  # sync-fork.sh commits each patch in its scratch GPUI checkout (never pushed with --no-push); git needs a name.
   GIT_AUTHOR_NAME: parallax-drift
   GIT_AUTHOR_EMAIL: parallax-drift@localhost
   GIT_COMMITTER_NAME: parallax-drift
@@ -46,7 +45,7 @@ defaults:
 
 jobs:
   drift:
-    name: drift vs zed ${{ inputs.zed_ref || 'main' }}
+    name: drift vs gpui ${{ inputs.gpui_ref || 'main' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -54,34 +53,34 @@ jobs:
       - run: mkdir -p "$REPORT"
       # Fails only when vendoring fails. Patches that no longer apply are the next steps' report; sync-upstream.sh's
       # own exit status (it stops at its patch check) is recorded, not enforced.
-      - name: vendor zed
+      - name: vendor gpui
         run: |
-          old="$(sed -n 's/^Zed commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)"
-          echo "OLD_ZED=$old" >> "$GITHUB_ENV"
+          old="$(sed -n 's/^GPUI commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)"
+          echo "OLD_GPUI=$old" >> "$GITHUB_ENV"
           status=0
-          scripts/sync-upstream.sh --zed "$ZED_REF" > "$REPORT/sync-upstream.txt" 2>&1 || status=$?
+          scripts/sync-upstream.sh "$GPUI_REF" > "$REPORT/sync-upstream.txt" 2>&1 || status=$?
           cat "$REPORT/sync-upstream.txt"
           echo "sync-upstream.sh exit status: $status" >> "$REPORT/sync-upstream.txt"
-          grep -q '^replaced upstream/' "$REPORT/sync-upstream.txt" || { echo "::error::vendoring Zed $ZED_REF failed"; exit 1; }
-          echo "NEW_ZED=$(sed -n 's/^Zed commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)" >> "$GITHUB_ENV"
+          grep -q '^replaced upstream/' "$REPORT/sync-upstream.txt" || { echo "::error::vendoring GPUI $GPUI_REF failed"; exit 1; }
+          echo "NEW_GPUI=$(sed -n 's/^GPUI commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)" >> "$GITHUB_ENV"
       - name: rebase patches
         id: rebase
         run: scripts/rebase-patches.sh report 2>&1 | tee "$REPORT/rebase-patches.txt"
       # Uses the patches rebase-patches.sh regenerated (fuzz); stops at the first that does not apply.
-      - name: zed fork branch (no push)
-        if: ${{ !cancelled() && env.NEW_ZED != '' }}
+      - name: gpui fork branch (no push)
+        if: ${{ !cancelled() && env.NEW_GPUI != '' }}
         run: scripts/sync-fork.sh --no-push 2>&1 | tee "$REPORT/sync-fork.txt"
       - name: patch drift
-        if: ${{ !cancelled() && env.NEW_ZED != '' }}
+        if: ${{ !cancelled() && env.NEW_GPUI != '' }}
         run: |
-          scripts/patch-drift.sh "$OLD_ZED" "$NEW_ZED" --diff > "$REPORT/patch-drift-full.txt"
+          scripts/patch-drift.sh "$OLD_GPUI" "$NEW_GPUI" --diff > "$REPORT/patch-drift-full.txt"
           sed '/^diff --git /,$d' "$REPORT/patch-drift-full.txt" | tee "$REPORT/patch-drift.txt"
           cp -a patches "$REPORT/patches-rebased"
       - name: summary
         if: ${{ !cancelled() }}
         run: |
           {
-            echo "## Upstream drift: Zed \`${OLD_ZED:0:7}\` → \`${NEW_ZED:0:7}\` ($ZED_REF)"
+            echo "## Upstream drift: GPUI \`${OLD_GPUI:0:7}\` → \`${NEW_GPUI:0:7}\` ($GPUI_REF)"
             for part in rebase-patches sync-fork patch-drift sync-upstream; do
               [[ -f $REPORT/$part.txt ]] || continue
               echo "### $part"
@@ -89,7 +88,7 @@ jobs:
               tail -n 80 "$REPORT/$part.txt"
               echo '```'
             done
-            echo "Full logs, Zed's diff of every listed file and the rebased patches: the drift-report artifact."
+            echo "Full logs, GPUI's diff of every listed file and the rebased patches: the drift-report artifact."
           } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2

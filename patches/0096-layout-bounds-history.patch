@@ -20,9 +20,9 @@ element again after it moves to another parent or another page; an id the app pi
 
 Upstream could take it as is (no platform code). Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -74,6 +74,7 @@
  use uuid::Uuid;
  
@@ -87,10 +87,10 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
              self.text_system.truncate_layouts(index.line_layout_index);
          }
          result
-diff --git a/gpui-pre/src/window/bounds_history.rs b/gpui-pre/src/window/bounds_history.rs
+diff --git a/gpui/src/window/bounds_history.rs b/gpui/src/window/bounds_history.rs
 new file mode 100644
 --- /dev/null
-+++ b/gpui-pre/src/window/bounds_history.rs
++++ b/gpui/src/window/bounds_history.rs
 @@ -0,0 +1,474 @@
 +//! Layout bounds history: an element that opts in records its window-space bounds while it
 +//! prepaints, and any element can read where that id was on the frame before. Layout transitions

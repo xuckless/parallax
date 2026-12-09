@@ -28,10 +28,10 @@ Why: the wgpu renderer ignored `PrimitiveBatch::NativeViews`, so no wgpu target 
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-wgpu/src/gpui_wgpu.rs b/gpui-pre-wgpu/src/gpui_wgpu.rs
+diff --git a/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs b/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
 index 29a79af..04196ee 100644
---- a/gpui-pre-wgpu/src/gpui_wgpu.rs
-+++ b/gpui-pre-wgpu/src/gpui_wgpu.rs
+--- a/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
++++ b/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
 @@ -12,4 +12,6 @@ pub use wgpu_context::*;
      any(test, feature = "bench-support", feature = "test-support")
  ))]
@@ -40,11 +40,11 @@ index 29a79af..04196ee 100644
 +pub use wgpu_renderer::{
 +    GpuContext, NativeViewSupport, NativeViewsUnsupported, WgpuRenderer, WgpuSurfaceConfig,
 +};
-diff --git a/gpui-pre-wgpu/src/shaders_native_view.wgsl b/gpui-pre-wgpu/src/shaders_native_view.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_native_view.wgsl b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
 new file mode 100644
 index 0000000..8367052
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/shaders_native_view.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_native_view.wgsl
 @@ -0,0 +1,20 @@
 +// --- native view holes --- //
 +
@@ -66,10 +66,10 @@ index 0000000..8367052
 +fn fs_native_view_hole() -> @location(0) vec4<f32> {
 +    return vec4<f32>(0.0);
 +}
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 index feb8cde..2bb463a 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 @@ -17,6 +17,9 @@ use std::ops::Range;
  use std::rc::Rc;
  use std::sync::Arc;
@@ -407,11 +407,11 @@ index feb8cde..2bb463a 100644
      use gpui::{
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
          PathPaint, PathTile, Point, PolychromeSprite, Quad, Shadow, Size, SubpixelSprite,
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/native_view_hole.rs b/gpui-pre-wgpu/src/wgpu_renderer/native_view_hole.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
 new file mode 100644
 index 0000000..715851c
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/native_view_hole.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/native_view_hole.rs
 @@ -0,0 +1,103 @@
 +//! Native views: the hole the renderer cuts where one shows. The platform composites the view
 +//! beneath the window (a Wayland subsurface, an Android SurfaceView, a DOM element under the
@@ -516,11 +516,11 @@ index 0000000..715851c
 +        Err(unsupported) => log::warn!("native views: {unsupported}"),
 +    }
 +}
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/native_view_hole.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/native_view_hole.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 new file mode 100644
 index 0000000..2cdc4b6
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/native_view_hole.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 @@ -0,0 +1,190 @@
 +use super::*;
 +use gpui::{PlatformHeadlessRenderer, Scene};
@@ -712,10 +712,10 @@ index 0000000..2cdc4b6
 +        assert_eq!(got[0].bounds.size, Size { width: ew.into(), height: eh.into() }, "{name}");
 +    }
 +}
-diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
 index b9f2d82..7f29057 100644
---- a/gpui-pre/src/scene.rs
-+++ b/gpui-pre/src/scene.rs
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
 @@ -64,6 +64,10 @@ pub struct Scene {
      pub polychrome_sprites: Vec<PolychromeSprite>,
      pub surfaces: Vec<PaintSurface>,
@@ -727,10 +727,10 @@ index b9f2d82..7f29057 100644
      animations: Vec<SpriteAnimation>,
  }
  
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index f34be10..0abccbf 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -4458,6 +4458,10 @@ impl Window {
  
          self.layout_engine.as_mut().unwrap().clear();

@@ -47,11 +47,11 @@ luminosity, milk, the house glass, an opaque quad over the glass, no bleed from 
 
 Upstream: not filed (patch rule 14). Docs: docs/material-metal.md.
 
-diff --git a/gpui-pre-apple/build.rs b/gpui-pre-apple/build.rs
-index fe51195..c3e94da 100644
---- a/gpui-pre-apple/build.rs
-+++ b/gpui-pre-apple/build.rs
-@@ -65,6 +65,8 @@ mod apple_build {
+diff --git a/gpui_platform_apple/build.rs b/gpui_platform_apple/build.rs
+index 6c2bf95..a7d34da 100644
+--- a/gpui_platform_apple/build.rs
++++ b/gpui_platform_apple/build.rs
+@@ -81,6 +81,8 @@ mod apple_build {
              "SurfaceInputIndex".into(),
              "SurfaceBounds".into(),
              "TransformationMatrix".into(),
@@ -60,7 +60,7 @@ index fe51195..c3e94da 100644
          ]);
          config.no_includes = true;
          config.enumeration.prefix_with_name = true;
-@@ -83,7 +85,10 @@ mod apple_build {
+@@ -99,7 +101,10 @@ mod apple_build {
          ];
  
          // Source files from this crate
@@ -72,8 +72,8 @@ index fe51195..c3e94da 100644
  
          for src_path in gpui_src_paths.iter().chain(local_src_paths.iter()) {
              println!("cargo:rerun-if-changed={}", src_path.display());
-@@ -106,6 +111,21 @@ mod apple_build {
-         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("vendor/gpui")
+@@ -151,6 +156,21 @@ mod apple_build {
+             .to_path_buf()
      }
  
 +    /// shaders.metal followed by the backdrop material (material.metal), which uses its helpers: one source, so one
@@ -94,7 +94,7 @@ index fe51195..c3e94da 100644
      /// To enable runtime compilation, we need to "stitch" the shaders file with the generated header
      /// so that it is self-contained.
      #[cfg(feature = "runtime_shaders")]
-@@ -119,10 +139,8 @@ mod apple_build {
+@@ -164,10 +184,8 @@ mod apple_build {
              std::fs::write(&out_path, stitched_contents)?;
              Ok(out_path)
          }
@@ -106,7 +106,7 @@ index fe51195..c3e94da 100644
      }
  
      #[cfg(not(feature = "runtime_shaders"))]
-@@ -157,18 +175,15 @@ mod apple_build {
+@@ -202,18 +220,15 @@ mod apple_build {
              OsString::from(sdk)
          };
  
@@ -126,11 +126,11 @@ index fe51195..c3e94da 100644
  
          // When targeting macOS 12+, both `metal` and `metallib` also record
          // their working directory in the metallib. Run them from OUT_DIR so
-diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
+diff --git a/gpui_platform_apple/src/material.metal b/gpui_platform_apple/src/material.metal
 new file mode 100644
 index 0000000..d05f9e0
 --- /dev/null
-+++ b/gpui-pre-apple/src/material.metal
++++ b/gpui_platform_apple/src/material.metal
 @@ -0,0 +1,221 @@
 +// Ported from the owner's glass shader (private) @ 8bba8d9 (shader.ts: sdgBox, bend, hit, tent, back, finish and
 +// the build mode); the Parallax owner's own code, contributed under Apache-2.0.
@@ -353,11 +353,11 @@ index 0000000..d05f9e0
 +  c = c * mix(float3(1.), tint, stain * cov) + add;
 +  return float4(c, cov * opacity);
 +}
-diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
+diff --git a/gpui_platform_apple/src/metal_backdrop.rs b/gpui_platform_apple/src/metal_backdrop.rs
 new file mode 100644
 index 0000000..ea9209a
 --- /dev/null
-+++ b/gpui-pre-apple/src/metal_backdrop.rs
++++ b/gpui_platform_apple/src/metal_backdrop.rs
 @@ -0,0 +1,644 @@
 +//! Backdrop materials on Metal: capture what was drawn under a batch of backdrops, blur it into a pyramid, draw each
 +//! material from it (material.metal).
@@ -1003,11 +1003,11 @@ index 0000000..ea9209a
 +#[cfg(test)]
 +#[path = "metal_backdrop_tests.rs"]
 +mod tests;
-diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
+diff --git a/gpui_platform_apple/src/metal_backdrop_tests.rs b/gpui_platform_apple/src/metal_backdrop_tests.rs
 new file mode 100644
 index 0000000..b9af2c4
 --- /dev/null
-+++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
++++ b/gpui_platform_apple/src/metal_backdrop_tests.rs
 @@ -0,0 +1,723 @@
 +use super::*;
 +use gpui::{BackdropMaterial, ContentMask, CornerShape, Corners, Hsla, MaterialTier, hsla};
@@ -1732,11 +1732,11 @@ index 0000000..b9af2c4
 +        }
 +    }
 +}
-diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index b4ff3af..02e6a69 100644
---- a/gpui-pre-apple/src/metal_renderer.rs
-+++ b/gpui-pre-apple/src/metal_renderer.rs
-@@ -42,6 +42,9 @@ const SHADERS_SOURCE_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/stitch
+diff --git a/gpui_platform_apple/src/metal_renderer.rs b/gpui_platform_apple/src/metal_renderer.rs
+index 38b88dc..2069c66 100644
+--- a/gpui_platform_apple/src/metal_renderer.rs
++++ b/gpui_platform_apple/src/metal_renderer.rs
+@@ -46,6 +46,9 @@ const SHADERS_SOURCE_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/stitch
  const INSTANCE_BUFFER_ALIGNMENT: usize = 256;
  const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
  
@@ -1746,7 +1746,7 @@ index b4ff3af..02e6a69 100644
  pub type Context = Arc<Mutex<InstanceBufferPool>>;
  pub type Renderer = MetalRenderer;
  
-@@ -139,6 +142,7 @@ pub struct MetalRenderer {
+@@ -143,6 +146,7 @@ pub struct MetalRenderer {
      depth_write_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
      depth_test_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
      depth_texture: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
@@ -1754,7 +1754,7 @@ index b4ff3af..02e6a69 100644
      instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
      sprite_atlas: Arc<MetalAtlas>,
      core_video_texture_cache: CFRetained<CVMetalTextureCache>,
-@@ -362,6 +366,7 @@ impl MetalRenderer {
+@@ -366,6 +370,7 @@ impl MetalRenderer {
              false,
          )?;
  
@@ -1762,7 +1762,7 @@ index b4ff3af..02e6a69 100644
          let depth_write_state = build_depth_stencil_state(&device, true)?;
          let depth_test_state = build_depth_stencil_state(&device, false)?;
  
-@@ -407,6 +412,7 @@ impl MetalRenderer {
+@@ -411,6 +416,7 @@ impl MetalRenderer {
              depth_write_state,
              depth_test_state,
              depth_texture: None,
@@ -1770,7 +1770,7 @@ index b4ff3af..02e6a69 100644
              instance_buffer_pool,
              sprite_atlas,
              core_video_texture_cache,
-@@ -500,6 +506,11 @@ impl MetalRenderer {
+@@ -504,6 +510,11 @@ impl MetalRenderer {
                  }
              );
          }
@@ -1782,7 +1782,7 @@ index b4ff3af..02e6a69 100644
          let with_transaction = self.presents_with_transaction || places_native_views;
          if layer.presentsWithTransaction() != with_transaction {
              layer.setPresentsWithTransaction(with_transaction);
-@@ -744,11 +755,12 @@ impl MetalRenderer {
+@@ -752,11 +763,12 @@ impl MetalRenderer {
          let alpha = if self.opaque { 1. } else { 0. };
          let depth_texture = self.depth_texture_matching(texture)?;
  
@@ -1796,7 +1796,7 @@ index b4ff3af..02e6a69 100644
              MTLClearColor {
                  red: 0.,
                  green: 0.,
-@@ -757,22 +769,11 @@ impl MetalRenderer {
+@@ -765,22 +777,11 @@ impl MetalRenderer {
              },
          )?;
          let depth_scale = quad_depth_scale(scene.quads.len());
@@ -1823,7 +1823,7 @@ index b4ff3af..02e6a69 100644
          command_encoder.setDepthStencilState(Some(&self.depth_test_state));
  
          let mut quad_cursor: u32 = 0;
-@@ -848,9 +849,22 @@ impl MetalRenderer {
+@@ -856,9 +857,22 @@ impl MetalRenderer {
                      self.draw_native_views(range, instance_bindings, &command_encoder)
                  }
                  PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
@@ -1849,7 +1849,7 @@ index b4ff3af..02e6a69 100644
                  // Kinds newer than this renderer draw nothing.
                  _ => {}
              }
-@@ -896,19 +910,20 @@ impl MetalRenderer {
+@@ -904,19 +918,20 @@ impl MetalRenderer {
  
      fn draw_opaque_quads(
          &self,
@@ -1873,7 +1873,7 @@ index b4ff3af..02e6a69 100644
          unsafe {
              command_encoder.setVertexBuffer_offset_atIndex(
                  Some(&instance_bindings.quads.buffer),
-@@ -924,7 +939,7 @@ impl MetalRenderer {
+@@ -932,7 +947,7 @@ impl MetalRenderer {
                  MTLPrimitiveType::TriangleStrip,
                  0,
                  4,
@@ -1882,7 +1882,7 @@ index b4ff3af..02e6a69 100644
                  0,
              );
          }
-@@ -1321,6 +1336,7 @@ fn new_command_encoder_for_texture(
+@@ -1329,6 +1344,7 @@ fn new_command_encoder_for_texture(
      texture: &ProtocolObject<dyn MTLTexture>,
      depth_texture: &ProtocolObject<dyn MTLTexture>,
      viewport_size: Size<DevicePixels>,
@@ -1890,7 +1890,7 @@ index b4ff3af..02e6a69 100644
      clear_color: MTLClearColor,
  ) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>> {
      let render_pass_descriptor = MTLRenderPassDescriptor::new();
-@@ -1332,7 +1348,7 @@ fn new_command_encoder_for_texture(
+@@ -1340,7 +1356,7 @@ fn new_command_encoder_for_texture(
      };
      color_attachment.setTexture(Some(texture));
      color_attachment.setStoreAction(MTLStoreAction::Store);
@@ -1899,7 +1899,7 @@ index b4ff3af..02e6a69 100644
      color_attachment.setClearColor(clear_color);
  
      let depth_attachment = render_pass_descriptor.depthAttachment();
-@@ -1356,6 +1372,28 @@ fn new_command_encoder_for_texture(
+@@ -1364,6 +1380,28 @@ fn new_command_encoder_for_texture(
      Ok(command_encoder)
  }
  
@@ -1928,7 +1928,7 @@ index b4ff3af..02e6a69 100644
  #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
  fn read_texture_to_image(texture: &ProtocolObject<dyn MTLTexture>) -> Result<RgbaImage> {
      let width = texture.width() as u32;
-@@ -1454,6 +1492,7 @@ struct InstanceBindings {
+@@ -1462,6 +1500,7 @@ struct InstanceBindings {
      polychrome_sprites: InstanceBinding,
      surfaces: InstanceBinding,
      native_views: InstanceBinding,
@@ -1936,7 +1936,7 @@ index b4ff3af..02e6a69 100644
  }
  
  fn write_instances(
-@@ -1493,6 +1532,7 @@ fn write_instances(
+@@ -1501,6 +1540,7 @@ fn write_instances(
                  content_mask: native_view.content_mask,
              }
          }))?,
@@ -1944,10 +1944,10 @@ index b4ff3af..02e6a69 100644
      })
  }
  
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index c416416..4e19e61 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 527bb34..fdfa5e4 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -1445,6 +1445,10 @@ impl PlatformWindow for IosWindow {
          None
      }
@@ -1959,10 +1959,10 @@ index c416416..4e19e61 100644
      fn update_ime_position(&self, _bounds: Bounds<Pixels>) {
          // iOS handles IME positioning automatically
      }
-diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index ac7a1ca..7efed21 100644
---- a/gpui-pre-macos/src/window.rs
-+++ b/gpui-pre-macos/src/window.rs
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 8c9470e..c405981 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
 @@ -2351,6 +2351,10 @@ impl PlatformWindow for MacWindow {
          None
      }

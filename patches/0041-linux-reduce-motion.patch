@@ -20,11 +20,11 @@ private to gpui_linux, so a Parallax crate cannot listen on it.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-linux/src/linux/platform.rs b/gpui-pre-linux/src/linux/platform.rs
-index ed77695..58d44c3 100644
---- a/gpui-pre-linux/src/linux/platform.rs
-+++ b/gpui-pre-linux/src/linux/platform.rs
-@@ -36,11 +36,12 @@ use crate::linux::{
+diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
+index 7c555a2..134f605 100644
+--- a/gpui_platform_linux/src/linux/platform.rs
++++ b/gpui_platform_linux/src/linux/platform.rs
+@@ -32,11 +32,12 @@ use crate::linux::{
      select_backend,
  };
  use gpui::{
@@ -42,7 +42,7 @@ index ed77695..58d44c3 100644
  };
  #[cfg(any(feature = "wayland", feature = "x11"))]
  use gpui::{Pixels, Point, px};
-@@ -74,6 +75,93 @@ pub(crate) struct PlatformHandlers {
+@@ -70,6 +71,93 @@ pub(crate) struct PlatformHandlers {
      pub(crate) system_wake: Option<Box<dyn FnMut()>>,
      pub(crate) power_mode_change: Option<Box<dyn FnMut()>>,
      pub(crate) displays_changed: Option<Box<dyn FnMut()>>,
@@ -136,7 +136,7 @@ index ed77695..58d44c3 100644
  }
  
  /// A system power change, forwarded from D-Bus to the client's event loop.
-@@ -110,6 +198,8 @@ pub(crate) struct LinuxCommon {
+@@ -108,6 +196,8 @@ pub(crate) struct LinuxCommon {
      power_mode: PowerMode,
      #[cfg(any(feature = "wayland", feature = "x11"))]
      power_mode_listener: Option<Task<()>>,
@@ -145,15 +145,15 @@ index ed77695..58d44c3 100644
      /// Runs after each foreground runnable registered by [`LinuxCommon::register_sources`].
      ///
      /// X11 uses this to handle events that a runnable's requests read into xcb's queue, where
-@@ -156,6 +246,7 @@ impl LinuxCommon {
-             power_sender,
-             power_listener_started: false,
+@@ -155,6 +245,7 @@ impl LinuxCommon {
+             #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+             power_event_listener: None,
              power_mode: PowerMode::Unknown,
 +            portal_motion: None,
              #[cfg(any(feature = "wayland", feature = "x11"))]
              power_mode_listener: None,
              after_runnable: None,
-@@ -226,6 +317,38 @@ impl LinuxCommon {
+@@ -220,6 +311,38 @@ impl LinuxCommon {
          Ok(())
      }
  
@@ -192,7 +192,7 @@ index ed77695..58d44c3 100644
      /// Runs the app's power callback, without `common` borrowed, since the callback
      /// can call back into the platform.
      fn handle_system_power_event(common: &RefCell<Self>, event: SystemPowerEvent) {
-@@ -607,6 +730,17 @@ impl Platform for LinuxPlatform {
+@@ -601,6 +724,17 @@ impl Platform for LinuxPlatform {
          ThermalState::Nominal
      }
  
@@ -210,7 +210,7 @@ index ed77695..58d44c3 100644
      fn power_mode(&self) -> PowerMode {
          self.with_common(|common| common.power_mode)
      }
-@@ -1806,6 +1940,93 @@ mod tests {
+@@ -1802,6 +1936,93 @@ mod tests {
          Ok(())
      }
  
@@ -304,11 +304,11 @@ index ed77695..58d44c3 100644
      #[cfg(any(feature = "wayland", feature = "x11"))]
      #[test]
      fn rejects_null_xkb_context() {
-diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
-index 2ff149f..d372e4a 100644
---- a/gpui-pre-linux/src/linux/wayland/client.rs
-+++ b/gpui-pre-linux/src/linux/wayland/client.rs
-@@ -1222,6 +1222,12 @@ impl WaylandConnection {
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
+index 49c4788..60013d9 100644
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -1224,6 +1224,12 @@ impl WaylandConnection {
                              }
                          }
                      }
@@ -321,11 +321,11 @@ index 2ff149f..d372e4a 100644
                  }
              }),
              "failed to register desktop portal source",
-diff --git a/gpui-pre-linux/src/linux/x11/client.rs b/gpui-pre-linux/src/linux/x11/client.rs
-index 9072ee3..d2a9fbb 100644
---- a/gpui-pre-linux/src/linux/x11/client.rs
-+++ b/gpui-pre-linux/src/linux/x11/client.rs
-@@ -632,6 +632,10 @@ impl X11Client {
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+index 857d111..ba36a26 100644
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
+@@ -634,6 +634,10 @@ impl X11Client {
                              // noop, the desktop already folds this into `Xft.dpi`, which
                              // the scale factor comes from.
                          }
@@ -336,11 +336,11 @@ index 9072ee3..d2a9fbb 100644
                      }
                  }
              })
-diff --git a/gpui-pre-linux/src/linux/xdg_desktop_portal.rs b/gpui-pre-linux/src/linux/xdg_desktop_portal.rs
-index f0ab207..417709e 100644
---- a/gpui-pre-linux/src/linux/xdg_desktop_portal.rs
-+++ b/gpui-pre-linux/src/linux/xdg_desktop_portal.rs
-@@ -10,6 +10,8 @@ use smol::stream::StreamExt;
+diff --git a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
+index 8d7b029..811089c 100644
+--- a/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
++++ b/gpui_platform_linux/src/linux/xdg_desktop_portal.rs
+@@ -10,6 +10,8 @@ use futures::future::BoxFuture;
  
  use gpui::{BackgroundExecutor, Task, WindowAppearance};
  

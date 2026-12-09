@@ -1,0 +1,6 @@
+GPUI's manifest change for patches/0156-backdrop-cache-governor.patch, which patch-paths.sh cannot translate:
+Metal reads each command buffer's GPU start and end time (`gpu_frame_time`), which needs objc2-metal's
+`objc2-core-foundation` feature. None: zed-industries/gpui's gpui_platform_apple already lists it in its objc2-metal
+features (so does the vendored manifest; the vendored hunk only repeats it). sync-fork.sh translates the patch with
+--fork and appends this file's diff (none) (docs/patch-translation.md). Change it only when the patch's Cargo.toml
+hunk changes.

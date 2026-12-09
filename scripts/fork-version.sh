@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The one fork-version rule (fork_forms below): parallax-gpui* crates are <gpui-pre version>-parallax.<revision>, or
-# <next gpui-pre patch>-parallax.0.zed.<YYYYMMDD>.<revision>.g<short rev> for a Zed-main snapshot, so a snapshot sorts
-# below the real gpui-pre fork of its base. The gpui-pre version comes from upstream/UPSTREAM, the revision from
+# The one fork-version rule (fork_forms below): parallax-gpui* crates are <GPUI release>-parallax.<revision>, or
+# <next GPUI patch>-parallax.0.gpui.<YYYYMMDD>.<revision>.g<short rev> for a snapshot of GPUI's main, so a snapshot
+# sorts below the fork of the release after it. The GPUI version comes from upstream/UPSTREAM, the revision from
 # patches/FORK_REVISION; scripts/fork-version-order.py checks the order. See docs/gpui-fork-versions.md.
 # Usage: scripts/fork-version.sh          print the fork version
 #        scripts/fork-version.sh bump     revision + 1 (patches changed between syncs)
@@ -17,8 +17,8 @@ fork_die() { echo "fork-version: $*" >&2; exit 1; }
 
 fork_upstream_version() {
     local version
-    version="$(sed -n 's/^gpui-pre version: *\([^ ]*\)$/\1/p' "$fork_root/upstream/UPSTREAM")"
-    [[ -n $version ]] || fork_die "no gpui-pre version in upstream/UPSTREAM"
+    version="$(sed -n 's/^GPUI version: *\([^ ]*\)$/\1/p' "$fork_root/upstream/UPSTREAM")"
+    [[ -n $version ]] || fork_die "no GPUI version in upstream/UPSTREAM"
     echo "$version"
 }
 
@@ -32,8 +32,8 @@ fork_revision() {
 # Upstream version form -> fork version, one sed row each (REV: the revision). To add a form, add a row here and a
 # row to fork-version-order.py's table; an upstream version no row matches fails.
 fork_forms=(
-    's/^([0-9]+\.[0-9]+\.[0-9]+)$/\1-parallax.REV/p'                                          # gpui-pre release
-    's/^([0-9]+\.[0-9]+\.[0-9]+)-zed\.([0-9]{8})\.(g[0-9a-f]{7,})$/\1-parallax.0.zed.\2.REV.\3/p' # Zed-main snapshot
+    's/^([0-9]+\.[0-9]+\.[0-9]+)$/\1-parallax.REV/p'                                             # GPUI release
+    's/^([0-9]+\.[0-9]+\.[0-9]+)-gpui\.([0-9]{8})\.(g[0-9a-f]{7,})$/\1-parallax.0.gpui.\2.REV.\3/p' # main snapshot
 )
 
 fork_version() {
@@ -44,7 +44,7 @@ fork_version() {
         version="$(sed -n -E "${row//REV/$revision}" <<< "$upstream")"
         [[ -z $version ]] || { echo "$version"; return; }
     done
-    fork_die "upstream/UPSTREAM's gpui-pre version '$upstream' matches no form in fork_forms"
+    fork_die "upstream/UPSTREAM's GPUI version '$upstream' matches no form in fork_forms"
 }
 
 # The AccessKit fork crates (parallax-accesskit-*, docs/accesskit-fork-crates.md) are published with the GPUI fork

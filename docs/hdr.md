@@ -51,7 +51,7 @@ let headroom = window.hdr_headroom();
   (`alpha_correction.hlsl`) and blending therefore see the values they see on SDR. On D3D11 the pass also scales by
   the SDR white level over 80 nits, so white matches the Windows desktop. wgpu: `wgpu_renderer/hdr_output.rs`;
   D3D11: `directx_renderer/hdr_plan.rs` (decisions), `hdr_display.rs` (ported from wgpu-hal), `hdr_output.rs`.
-- **One surface format per renderer.** `metal_hdr.rs` in `gpui-pre-apple` (added by the patch) maps
+- **One surface format per renderer.** `metal_hdr.rs` in `gpui_platform_apple` (added by the patch) maps
   (range, Display P3) to the layer, one table row per pair. Every pipeline,
   the backdrop pyramid and custom-material pipelines take its pixel format. A capture is a blit, so the pyramid
   holds the target's format.
@@ -79,5 +79,5 @@ let headroom = window.hdr_headroom();
   and SDR content looks the same in both.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

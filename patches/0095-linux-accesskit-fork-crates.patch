@@ -2,8 +2,8 @@ gpui_linux uses Parallax's AccessKit fork crate parallax-accesskit-unix.
 
 What: the `accesskit_unix` dependency names the package `parallax-accesskit-unix` 0.24.2 (the version upstream's lock
 resolves), keeping the library name, so no code changes. fork-crates.sh pins it to its fork version and a sibling
-path, as 0090 does for macOS and Windows; Zed's manifest change is
-patches/zed/0095-linux-accesskit-fork-crates.manifest.patch.
+path, as 0090 does for macOS and Windows; GPUI's manifest change is
+patches/gpui/0095-linux-accesskit-fork-crates.manifest.patch.
 
 Why: Orca read no heading level, "of 3" on a list item's label, a disabled button as available, and a slider with
 no bounds as unbounded: all in accesskit_atspi_common, which accesskit_unix depends on. The owner chose a fork crate
@@ -13,18 +13,17 @@ parallax-accesskit-unix depends on it (AccessKit patch 0010), since a `[patch]` 
 
 Upstream PR: none; the fixes belong in AccessKit.
 
-diff --git a/gpui-pre-linux/Cargo.toml b/gpui-pre-linux/Cargo.toml
-index 7e0cffb..1f687f5 100644
---- a/gpui-pre-linux/Cargo.toml
-+++ b/gpui-pre-linux/Cargo.toml
-@@ -85,9 +85,9 @@ features = ["enumn"]
- package = "accesskit"
+diff --git a/gpui_platform_linux/Cargo.toml b/gpui_platform_linux/Cargo.toml
+index 1efd570..ca9196f 100644
+--- a/gpui_platform_linux/Cargo.toml
++++ b/gpui_platform_linux/Cargo.toml
+@@ -78,8 +78,9 @@ version = "0.25.2"
+ features = ["enumn"]
  
  [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.accesskit_unix]
 -version = "0.24.1"
 +version = "=0.24.2"
  optional = true
--package = "accesskit_unix"
 +package = "parallax-accesskit-unix"
  
  [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.anyhow]

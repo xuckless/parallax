@@ -203,7 +203,7 @@ TESTS = [
     ("guide demos and docs-gen are docs", ["guide/demos/src/lib.rs", "site/docs-gen/src/main.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("site pages and the gallery preview are docs", ["site/home/src/parallax/site.tsx", "scripts/gallery-preview.sh"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=[])),
     ("crate readme is docs", ["crates/widgets/README.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),
-    ("upstream markdown is core", ["upstream/gpui-pre-zlog/README.md"], PR, dict(core=True, essentials=True, devices=CORE)),
+    ("upstream markdown is core", ["upstream/gpui_util/README.md"], PR, dict(core=True, essentials=True, devices=CORE)),
     ("accesskit copy is core", ["third_party/accesskit/upstream/accesskit_unix/CHANGELOG.md"], PR, dict(core=True, essentials=True, devices=CORE)),
     ("cli template markdown is core", ["crates/cli/templates/plugin/README.md"], PR, dict(core=True, essentials=True, docs=True, devices=CORE)),
     ("flutter ledger is docs", ["third_party/flutter/PORTED.md"], PR, dict(core=False, essentials=False, docs=True, devices=NONE)),

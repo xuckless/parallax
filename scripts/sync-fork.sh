@@ -1,46 +1,46 @@
 #!/usr/bin/env bash
-# Rebuild the `parallax` branch of our Zed fork: the Zed commit in upstream/UPSTREAM plus one commit per
-# patches/*.patch (translated with patch-paths.sh to-zed --fork, plus its hand-written Zed manifest change
-# from patches/zed/<name>.manifest.patch when it has a */Cargo.toml section), then force-push that one branch.
+# Rebuild the `parallax` branch of our GPUI fork: the zed-industries/gpui commit in upstream/UPSTREAM plus one commit
+# per patches/*.patch (translated with patch-paths.sh to-gpui --fork, plus its hand-written GPUI manifest change
+# from patches/gpui/<name>.manifest.patch when it has a */Cargo.toml section), then force-push that one branch.
 # Run after each sync.
-# Usage: scripts/sync-fork.sh [--no-push] [DIR]    (DIR: scratch Zed checkout, default build/zed-fork; reused)
-#   --no-push builds the branch in DIR and stops: the check that every patch translates and applies to Zed.
+# Usage: scripts/sync-fork.sh [--no-push] [DIR]    (DIR: scratch GPUI checkout, default build/gpui-fork; reused)
+#   --no-push builds the branch in DIR and stops: the check that every patch translates and applies to GPUI.
 # Idempotent: commit dates are pinned to the base commit's, so an unchanged input rebuilds the same SHAs.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-zed_url="https://github.com/zed-industries/zed.git"
-fork_url="https://github.com/xuckless/zed.git"
+gpui_url="https://github.com/zed-industries/gpui.git"
+fork_url="https://github.com/xuckless/gpui.git"
 branch="parallax"
 push=yes
 if [[ ${1:-} == --no-push ]]; then push=no; shift; fi
-dir="$(realpath -m "${1:-$root/build/zed-fork}")"
+dir="$(realpath -m "${1:-$root/build/gpui-fork}")"
 
 die() { echo "sync-fork: $*" >&2; exit 1; }
 
-base="$(sed -n 's/^Zed commit: *\([0-9a-f]\{40\}\).*/\1/p' "$root/upstream/UPSTREAM")"
-[[ -n $base ]] || die "no Zed commit in upstream/UPSTREAM"
+base="$(sed -n 's/^GPUI commit: *\([0-9a-f]\{40\}\).*/\1/p' "$root/upstream/UPSTREAM")"
+[[ -n $base ]] || die "no GPUI commit in upstream/UPSTREAM"
 
-# Zed is huge: shallow, blobless fetch of the one base commit; sparse checkout pulls blobs only for files we touch.
+# Shallow, blobless fetch of the one base commit; sparse checkout pulls blobs only for files we touch.
 [[ -d $dir/.git ]] || git init -q "$dir"
-git -C "$dir" remote remove zed 2> /dev/null || true
-git -C "$dir" remote add zed "$zed_url"
-git -C "$dir" fetch -q --depth=1 --filter=blob:none zed "$base" || die "cannot fetch zed $base"
+git -C "$dir" remote remove gpui 2> /dev/null || true
+git -C "$dir" remote add gpui "$gpui_url"
+git -C "$dir" fetch -q --depth=1 --filter=blob:none gpui "$base" || die "cannot fetch gpui $base"
 
 shopt -s nullglob
 patches=("$root"/patches/*.patch)
 translated="$dir.patches"
 rm -rf "$translated"
 mkdir -p "$translated"
-paths=('/crates/gpui*/')
+paths=('/crates/')
 for patch in "${patches[@]}"; do
     name="$(basename "$patch" .patch)"
     out="$translated/$name.patch"
-    "$root/scripts/patch-paths.sh" to-zed --fork "$patch" > "$out" || die "cannot translate $patch"
-    # A manifest section has no mechanical Zed equivalent: its Zed change is hand-written (docs/patch-translation.md).
-    manifest="$root/patches/zed/$name.manifest.patch"
+    "$root/scripts/patch-paths.sh" to-gpui --fork "$patch" > "$out" || die "cannot translate $patch"
+    # A manifest section has no mechanical GPUI equivalent: its GPUI change is hand-written (docs/patch-translation.md).
+    manifest="$root/patches/gpui/$name.manifest.patch"
     if grep -q '^diff --git a/[^ ]*/Cargo\.toml ' "$patch"; then
-        [[ -f $manifest ]] || die "$name.patch changes a Cargo.toml: write its Zed change in patches/zed/$name.manifest.patch"
+        [[ -f $manifest ]] || die "$name.patch changes a Cargo.toml: write its GPUI change in patches/gpui/$name.manifest.patch"
         sed -n '/^diff --git /,$p' "$manifest" >> "$out"
     fi
     mapfile -t -O "${#paths[@]}" paths < <(sed -n 's|^+++ b/|/|p' "$out")
@@ -57,14 +57,10 @@ export GIT_AUTHOR_DATE GIT_COMMITTER_DATE
 
 for patch in "${patches[@]}"; do
     out="$translated/$(basename "$patch")"
-    # A patch with only a manifest change Zed already has translates to nothing; it still gets its (empty) commit.
+    # A patch with only a manifest change GPUI already has translates to nothing; it still gets its (empty) commit.
     if grep -q '^diff --git ' "$out"; then
-        # A hunk beside one of gpui-pre's own edits (`// Modified for gpui-pre`) differs in its outer context line
-        # only (0152: build.rs's `vendor/gpui`); two lines of context still place it (docs/patch-translation.md).
-        context=()
-        git -C "$dir" apply --check "$out" 2> /dev/null || context=(-C2)
-        git -C "$dir" apply --check "${context[@]}" "$out" || die "$(basename "$patch") does not apply to zed $base"
-        git -C "$dir" apply --index "${context[@]}" "$out"
+        git -C "$dir" apply --check "$out" || die "$(basename "$patch") does not apply to gpui $base"
+        git -C "$dir" apply --index "$out"
     fi
     # Subject = first header line, body = the rest of the header (everything above the first `diff --git`).
     header="$(sed '/^diff --git /,$d' "$patch")"
@@ -72,8 +68,8 @@ for patch in "${patches[@]}"; do
 done
 
 if [[ $push == no ]]; then
-    echo "built $branch in $dir at $(git -C "$dir" rev-parse HEAD) (zed $base + ${#patches[@]} patches); not pushed"
+    echo "built $branch in $dir at $(git -C "$dir" rev-parse HEAD) (gpui $base + ${#patches[@]} patches); not pushed"
     exit 0
 fi
 git -C "$dir" push -q --force "$fork_url" "refs/heads/$branch:refs/heads/$branch" || die "push to $fork_url failed"
-echo "pushed $fork_url $branch at $(git -C "$dir" rev-parse HEAD) (zed $base + ${#patches[@]} patches)"
+echo "pushed $fork_url $branch at $(git -C "$dir" rev-parse HEAD) (gpui $base + ${#patches[@]} patches)"

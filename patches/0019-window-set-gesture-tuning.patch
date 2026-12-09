@@ -18,10 +18,10 @@ Android has none. No cfg: the setter is core and the same on every platform.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index d03b07b..0d44bd7 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -589,7 +589,7 @@ impl WebWindowInner {
                  // pointerup handler.
                  if let Some((pointer_id, start_position)) = this.touch_tap_candidate.get()
@@ -31,10 +31,10 @@ index d03b07b..0d44bd7 100644
                  {
                      this.touch_tap_candidate.set(None);
                  }
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 7f49e11..8ffc883 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -85,9 +85,10 @@ pub(crate) struct WebWindowInner {
      /// flickers the keyboard and drags the caret around.
      pub(crate) touch_tap_candidate: Cell<Option<(i32, Point<Pixels>)>>,
@@ -69,10 +69,10 @@ index 7f49e11..8ffc883 100644
      fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
          self.inner.viewport.borrow().visible_bounds
      }
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index b591a99..18bf459 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -613,6 +613,12 @@ impl TouchGestureRecognizer {
          }
      }
@@ -86,10 +86,10 @@ index b591a99..18bf459 100644
      /// Each gesture is paired with the device it reports: the touch's own,
      /// except the closing step of a fling this touch catches, which keeps the
      /// device of the touch that flung, like the momentum steps before it.
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index 7f2e86f..130d9fe 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -1537,6 +1537,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      /// The default plays nothing, as on desktops, where Flutter plays none.
      fn perform_haptic(&self, _haptic: crate::Haptic) {}
@@ -104,10 +104,10 @@ index 7f2e86f..130d9fe 100644
      /// Initialize the accessibility adapter with callbacks.
      fn a11y_init(&self, _callbacks: A11yCallbacks) {}
  
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index ca58f05..17bf50b 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -3976,8 +3976,10 @@ impl Window {
          self.long_press_capture == Some(entity.entity_id())
      }

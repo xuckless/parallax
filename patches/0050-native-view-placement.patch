@@ -14,10 +14,10 @@ Test: `native_view_placement::tests` (one table per function).
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index b7cf7ae..19bbc1e 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -81,6 +81,7 @@ pub use a11y::A11ySubtreeBuilder;
  use native_view::NativeViewState;
  pub use native_view::{NativeView, NativeViewId};
@@ -26,11 +26,11 @@ index b7cf7ae..19bbc1e 100644
  use native_view_input::Occlusion;
  pub use native_view_input::NativeViewInput;
  
-diff --git a/gpui-pre/src/window/native_view_placement.rs b/gpui-pre/src/window/native_view_placement.rs
+diff --git a/gpui/src/window/native_view_placement.rs b/gpui/src/window/native_view_placement.rs
 new file mode 100644
 index 0000000..ff53d78
 --- /dev/null
-+++ b/gpui-pre/src/window/native_view_placement.rs
++++ b/gpui/src/window/native_view_placement.rs
 @@ -0,0 +1,217 @@
 +//! Where a painted native view shows, the one copy every platform places its views from (Wayland, Windows, the Apple
 +//! backends, the web, Android). Pure: plain values in, plain values out.

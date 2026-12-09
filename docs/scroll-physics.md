@@ -18,7 +18,7 @@ Its methods are Flutter's: `create_ballistic_simulation(metrics, velocity)`, `ap
 `spring`, `min_fling_distance` / `min_fling_velocity` / `max_fling_velocity`, `drag_start_distance_motion_threshold`,
 with `ScrollMetrics`, `tolerance_for(device_pixel_ratio)` and `ScrollDecelerationRate::friction_factor`.
 
-## Where the code is (`gpui-pre/src/gestures/`)
+## Where the code is (`gpui/src/gestures/`)
 
 | File | Flutter |
 |---|---|

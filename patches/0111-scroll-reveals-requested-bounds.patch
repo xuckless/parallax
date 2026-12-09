@@ -38,10 +38,10 @@ vertical wheel or a near-vertical finger drag over a sideways strip scrolls the 
 text, at the edge the page, flings, long press still selects) on GPUI's test platform.
 
 Upstream PR: not filed (patch rule 14).
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index f844149..8722d65 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -2265,6 +2265,7 @@ impl Element for Div {
          };
  
@@ -130,10 +130,10 @@ index f844149..8722d65 100644
                  }
              });
          }
-diff --git a/gpui-pre/src/elements/mod.rs b/gpui-pre/src/elements/mod.rs
+diff --git a/gpui/src/elements/mod.rs b/gpui/src/elements/mod.rs
 index 8a2a1b7..77a2756 100644
---- a/gpui-pre/src/elements/mod.rs
-+++ b/gpui-pre/src/elements/mod.rs
+--- a/gpui/src/elements/mod.rs
++++ b/gpui/src/elements/mod.rs
 @@ -7,6 +7,7 @@ mod div;
  mod image_cache;
  mod img;
@@ -142,11 +142,11 @@ index 8a2a1b7..77a2756 100644
  mod surface;
  mod svg;
  mod text;
-diff --git a/gpui-pre/src/elements/reveal.rs b/gpui-pre/src/elements/reveal.rs
+diff --git a/gpui/src/elements/reveal.rs b/gpui/src/elements/reveal.rs
 new file mode 100644
 index 0000000..8df15b8
 --- /dev/null
-+++ b/gpui-pre/src/elements/reveal.rs
++++ b/gpui/src/elements/reveal.rs
 @@ -0,0 +1,304 @@
 +//! Nested scroll views. A scroll container reveals a descendant that asked for it with
 +//! [`Window::request_autoscroll`] (a focused text field, its caret): Flutter's `RenderObject.showOnScreen` /

@@ -31,10 +31,10 @@ view on Linux (xuckless/parallax#1). The window's surface and frame commit are p
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
 index d372e4a..75c4c73 100644
---- a/gpui-pre-linux/src/linux/wayland/client.rs
-+++ b/gpui-pre-linux/src/linux/wayland/client.rs
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
 @@ -38,7 +38,7 @@ use wayland_client::{
      Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
      protocol::{
@@ -70,10 +70,10 @@ index d372e4a..75c4c73 100644
  
  impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
      fn event(
-diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
 index d9f79c7..e76706a 100644
---- a/gpui-pre-linux/src/linux/wayland/window.rs
-+++ b/gpui-pre-linux/src/linux/wayland/window.rs
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
 @@ -33,6 +33,8 @@ use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
  use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
  
@@ -155,11 +155,11 @@ index d9f79c7..e76706a 100644
  
          // Promise the compositor that this region of the window surface
          // contains no transparent pixels. This allows the compositor to skip
-diff --git a/gpui-pre-linux/src/linux/wayland/window/native_view.rs b/gpui-pre-linux/src/linux/wayland/window/native_view.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 new file mode 100644
 index 0000000..3d85721
 --- /dev/null
-+++ b/gpui-pre-linux/src/linux/wayland/window/native_view.rs
++++ b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 @@ -0,0 +1,565 @@
 +// Ported from chromium/chromium ui/ozone/platform/wayland/host/wayland_subsurface.cc and
 +// ui/ozone/platform/wayland/host/wayland_frame_manager.cc @ 4ea2b624ed0c500ec2f23ff17203dff91ad8faa2.

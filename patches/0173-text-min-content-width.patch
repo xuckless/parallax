@@ -17,10 +17,10 @@ Upstream Zed has the same code: `crates/gpui/src/elements/text.rs` @ 344bcda.
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre/src/elements/text.rs b/gpui-pre/src/elements/text.rs
+diff --git a/gpui/src/elements/text.rs b/gpui/src/elements/text.rs
 index 096e304..efa612e 100644
---- a/gpui-pre/src/elements/text.rs
-+++ b/gpui-pre/src/elements/text.rs
+--- a/gpui/src/elements/text.rs
++++ b/gpui/src/elements/text.rs
 @@ -674,7 +674,13 @@ impl TextMeasure {
          let wrap_width = if text_style.white_space == WhiteSpace::Normal {
              known_dimensions.width.or(match available_space.width {
@@ -36,10 +36,10 @@ index 096e304..efa612e 100644
              })
          } else {
              None
-diff --git a/gpui-pre/src/text_system.rs b/gpui-pre/src/text_system.rs
+diff --git a/gpui/src/text_system.rs b/gpui/src/text_system.rs
 index 1fda5fa..46f3593 100644
---- a/gpui-pre/src/text_system.rs
-+++ b/gpui-pre/src/text_system.rs
+--- a/gpui/src/text_system.rs
++++ b/gpui/src/text_system.rs
 @@ -3,6 +3,7 @@ mod font_features;
  mod line;
  mod line_layout;
@@ -48,11 +48,11 @@ index 1fda5fa..46f3593 100644
  
  pub use font_fallbacks::*;
  pub use font_features::*;
-diff --git a/gpui-pre/src/text_system/min_content.rs b/gpui-pre/src/text_system/min_content.rs
+diff --git a/gpui/src/text_system/min_content.rs b/gpui/src/text_system/min_content.rs
 new file mode 100644
 index 0000000..a22ced5
 --- /dev/null
-+++ b/gpui-pre/src/text_system/min_content.rs
++++ b/gpui/src/text_system/min_content.rs
 @@ -0,0 +1,38 @@
 +//! Text's min-content width: its widest unbreakable segment, CSS's `min-content` with `overflow-wrap: normal`.
 +

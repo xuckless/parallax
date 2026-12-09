@@ -31,10 +31,10 @@ private to gpui_web.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index 82157d4..351d342 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -28,6 +28,10 @@ mod keyboard_inset;
  #[cfg(target_family = "wasm")]
  mod logging;
@@ -46,11 +46,11 @@ index 82157d4..351d342 100644
  mod page_lifecycle;
  #[cfg(target_family = "wasm")]
  mod platform;
-diff --git a/gpui-pre-web/src/native_view_layout.rs b/gpui-pre-web/src/native_view_layout.rs
+diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
 new file mode 100644
 index 0000000..6c8828e
 --- /dev/null
-+++ b/gpui-pre-web/src/native_view_layout.rs
++++ b/gpui_platform_web/src/native_view_layout.rs
 @@ -0,0 +1,85 @@
 +//! Native views on the web, the decisions: where a view's DOM element goes under the canvas. Pure, so it is tested
 +//! on any host; `native_views.rs` is the DOM shell.
@@ -137,11 +137,11 @@ index 0000000..6c8828e
 +        }
 +    }
 +}
-diff --git a/gpui-pre-web/src/native_views.rs b/gpui-pre-web/src/native_views.rs
+diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
 new file mode 100644
 index 0000000..9b48c13
 --- /dev/null
-+++ b/gpui-pre-web/src/native_views.rs
++++ b/gpui_platform_web/src/native_views.rs
 @@ -0,0 +1,317 @@
 +// `render_content`, `ensure_content_correctly_sized`, `create_slot`, `reset_anchor` and `detach_native_view` are
 +// ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/platform_views/content_manager.dart,
@@ -460,10 +460,10 @@ index 0000000..9b48c13
 +        }
 +    }
 +}
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 9fe1092..cc5553c 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -1,6 +1,7 @@
  use crate::display::WebDisplay;
  use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
@@ -510,10 +510,10 @@ index 9fe1092..cc5553c 100644
      fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
          self.inner.state.borrow().renderer.sprite_atlas().clone()
      }
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
 index ae1bcfa..36e82ca 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
 @@ -41,9 +41,9 @@ impl NativeViewId {
  /// A view owned by the platform's UI toolkit, shown inside a GPUI window.
  ///
@@ -529,7 +529,7 @@ index ae1bcfa..36e82ca 100644
  /// ([`crate::NativeViewInput::Window`]: iOS, Windows, Wayland), pointer input
 @@ -128,7 +128,9 @@ impl NativeView {
      /// and places it, and the app commits every buffer through
-     /// `gpui_linux::NativeViewBuffers`, from a thread it stops and joins before
+     /// `gpui_platform_linux::NativeViewBuffers`, from a thread it stops and joins before
      /// GPUI's connection closes (in `cx.on_app_quit`, or when the window
 -    /// closes).
 +    /// closes). On the web

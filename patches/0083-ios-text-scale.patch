@@ -17,10 +17,10 @@ hello's log (docs/ios-a11y.md).
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index b3e35f4..96a0fe1 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -142,6 +142,7 @@ features = [
      "UIAccessibility",
      "UIApplication",
@@ -29,10 +29,10 @@ index b3e35f4..96a0fe1 100644
      "UICornerConfiguration",
      "UICornerRadius",
      "UIDevice",
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index 425bcaa..41761aa 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -10,6 +10,7 @@ mod native_view_state;
  mod platform;
  mod spring_animation;
@@ -41,10 +41,10 @@ index 425bcaa..41761aa 100644
  mod window;
  
  use std::cell::{Cell, RefCell};
-diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
+diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
 index 9418a8d..0e6f8f6 100644
---- a/gpui-pre-ios/src/ios/platform.rs
-+++ b/gpui-pre-ios/src/ios/platform.rs
+--- a/gpui_platform_ios/src/ios/platform.rs
++++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -34,7 +34,8 @@ use objc2_foundation::{
  use objc2_ui_kit::{
      UIAccessibilityIsReduceMotionEnabled, UIAccessibilityIsReduceTransparencyEnabled,
@@ -102,11 +102,11 @@ index 9418a8d..0e6f8f6 100644
      fn thermal_state(&self) -> ThermalState {
          process_info::thermal_state()
      }
-diff --git a/gpui-pre-ios/src/ios/text_scale.rs b/gpui-pre-ios/src/ios/text_scale.rs
+diff --git a/gpui_platform_ios/src/ios/text_scale.rs b/gpui_platform_ios/src/ios/text_scale.rs
 new file mode 100644
 index 0000000..b14942c
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/text_scale.rs
++++ b/gpui_platform_ios/src/ios/text_scale.rs
 @@ -0,0 +1,91 @@
 +//! Dynamic Type: the user's preferred text size (Settings > Accessibility > Display & Text Size > Larger Text) as
 +//! GPUI's text scale factor (`Platform::text_scale_factor`, upstream's hook, filled only on Linux upstream).

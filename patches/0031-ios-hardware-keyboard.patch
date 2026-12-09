@@ -39,10 +39,10 @@ an extension trait can add them. cfg: the crate's own (iOS).
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index 14c1888..a6e2e68 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -111,6 +111,7 @@ features = [
      "objc2-core-foundation",
      "std",
@@ -64,10 +64,10 @@ index 14c1888..a6e2e68 100644
      "UIResponder",
      "UIScene",
      "UISceneConfiguration",
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index 350a36d..7de9471 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -3,6 +3,7 @@
  mod application;
  mod display;
@@ -76,11 +76,11 @@ index 350a36d..7de9471 100644
  mod platform;
  mod text_input;
  mod window;
-diff --git a/gpui-pre-ios/src/ios/keyboard.rs b/gpui-pre-ios/src/ios/keyboard.rs
+diff --git a/gpui_platform_ios/src/ios/keyboard.rs b/gpui_platform_ios/src/ios/keyboard.rs
 new file mode 100644
 index 0000000..9e15042
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/keyboard.rs
++++ b/gpui_platform_ios/src/ios/keyboard.rs
 @@ -0,0 +1,1069 @@
 +// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterEmbedderKeyResponder.mm,
 +// KeyCodeMap.g.mm and KeyCodeMap_Internal.h @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
@@ -1151,10 +1151,10 @@ index 0000000..9e15042
 +        assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index 2546fd5..3ab94f6 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -10,6 +10,7 @@
  //! whose view hosts a CAMetalLayer.
  

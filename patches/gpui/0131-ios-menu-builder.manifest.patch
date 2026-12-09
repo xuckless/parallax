@@ -1,0 +1,28 @@
+GPUI's manifest change for patches/0131-ios-menu-builder.patch, which patch-paths.sh cannot translate:
+the iPad menu builder's UIKit features.
+In zed-industries/gpui the workspace objc2-ui-kit carries GPUI's own UIKit features on one line;
+gpui_platform_ios adds Parallax's in its own `objc2-ui-kit` feature list (Cargo unions the two), which
+0018's twin opens and later iOS twins extend, kept sorted.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -53,10 +53,16 @@
+     "UIDevice",
+     "UIDocumentPickerViewController",
+     "UIFeedbackGenerator",
++    "UIImage",
+     "UIImpactFeedbackGenerator",
+     "UIInteraction",
+     "UIKey",
++    "UIKeyCommand",
+     "UIKeyConstants",
++    "UIMenu",
++    "UIMenuBuilder",
++    "UIMenuElement",
++    "UIMenuSystem",
+     "UINotificationFeedbackGenerator",
+     "UIPresentationController",
+     "UIPress",

@@ -20,7 +20,7 @@ default-target = "aarch64-apple-ios"
 workspace = true
 
 # Off iOS the crate is empty (src/lib.rs), so the workspace builds on every host.
-# Versions match gpui_ios's (upstream/gpui-pre-ios/Cargo.toml) and GPUI's AccessKit pin (accesskit 0.25, consumer 0.39).
+# Versions match gpui_ios's (upstream/gpui_platform_ios/Cargo.toml) and GPUI's AccessKit pin (accesskit 0.25, consumer 0.39).
 [target.'cfg(target_os = "ios")'.dependencies]
 accesskit = "0.25.2"
 accesskit_consumer = "0.39.3"

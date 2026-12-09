@@ -23,10 +23,10 @@ Why: a native view was outside reading order on macOS and unreachable on Windows
 
 Upstream PR: none; it needs the AccessKit fork crates (patch 0090).
 
-diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
 index 38e3771..30df5f4 100644
---- a/gpui-pre-macos/src/window.rs
-+++ b/gpui-pre-macos/src/window.rs
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
 @@ -2674,6 +2674,15 @@ impl PlatformWindow for MacWindow {
      fn a11y_update_window_bounds(&self) {
          // macOS handles window bounds tracking automatically via NSAccessibility.
@@ -43,10 +43,10 @@ index 38e3771..30df5f4 100644
  }
  
  struct A11yActivationHandler {
-diff --git a/gpui-pre-macos/src/window/native_views.rs b/gpui-pre-macos/src/window/native_views.rs
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
 index c171ffe..81cbe1a 100644
---- a/gpui-pre-macos/src/window/native_views.rs
-+++ b/gpui-pre-macos/src/window/native_views.rs
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -112,6 +112,27 @@ impl NativeViews {
          })
      }
@@ -75,11 +75,11 @@ index c171ffe..81cbe1a 100644
      fn is_showing_any(&self) -> bool {
          self.views
              .iter()
-diff --git a/gpui-pre-windows/src/a11y_native_views.rs b/gpui-pre-windows/src/a11y_native_views.rs
+diff --git a/gpui_platform_windows/src/a11y_native_views.rs b/gpui_platform_windows/src/a11y_native_views.rs
 new file mode 100644
 index 0000000..cc6dc24
 --- /dev/null
-+++ b/gpui-pre-windows/src/a11y_native_views.rs
++++ b/gpui_platform_windows/src/a11y_native_views.rs
 @@ -0,0 +1,81 @@
 +//! Native views' own UI Automation providers, stitched in at their placeholder nodes.
 +//!
@@ -162,10 +162,10 @@ index 0000000..cc6dc24
 +        a11y.adapter.set_native_views(stitched).log_err();
 +    }
 +}
-diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
+diff --git a/gpui_platform_windows/src/events.rs b/gpui_platform_windows/src/events.rs
 index 1a84135..0f6b88f 100644
---- a/gpui-pre-windows/src/events.rs
-+++ b/gpui-pre-windows/src/events.rs
+--- a/gpui_platform_windows/src/events.rs
++++ b/gpui_platform_windows/src/events.rs
 @@ -1076,7 +1076,11 @@ impl WindowsWindowInner {
  
      fn handle_wm_getobject(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
@@ -179,10 +179,10 @@ index 1a84135..0f6b88f 100644
              let a11y = a11y.as_mut()?;
              a11y.adapter.handle_wm_getobject(
                  accesskit_windows::WPARAM(wparam.0),
-diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
+diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
 index e56f625..80e860f 100644
---- a/gpui-pre-windows/src/gpui_windows.rs
-+++ b/gpui-pre-windows/src/gpui_windows.rs
+--- a/gpui_platform_windows/src/gpui_platform_windows.rs
++++ b/gpui_platform_windows/src/gpui_platform_windows.rs
 @@ -1,5 +1,6 @@
  #![cfg(target_os = "windows")]
  
@@ -198,10 +198,10 @@ index e56f625..80e860f 100644
  pub use native_view_host::{composition_device, on_composition_device_changed};
  pub use platform::WindowsPlatform;
  
-diff --git a/gpui-pre-windows/src/native_view_attachment.rs b/gpui-pre-windows/src/native_view_attachment.rs
+diff --git a/gpui_platform_windows/src/native_view_attachment.rs b/gpui_platform_windows/src/native_view_attachment.rs
 index 258b8f7..75b5417 100644
---- a/gpui-pre-windows/src/native_view_attachment.rs
-+++ b/gpui-pre-windows/src/native_view_attachment.rs
+--- a/gpui_platform_windows/src/native_view_attachment.rs
++++ b/gpui_platform_windows/src/native_view_attachment.rs
 @@ -11,7 +11,8 @@ use gpui_util::ResultExt as _;
  
  use crate::WindowsWindowInner;
@@ -220,10 +220,10 @@ index 258b8f7..75b5417 100644
          // At once, as a dropped `NSView` leaves its window; while the window draws (app code it runs, such as a
          // device-changed callback, may drop a view), at the start of the next frame.
          match window.state.renderer.try_borrow_mut() {
-diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
 index 4e3a77d..e0d1e6b 100644
---- a/gpui-pre-windows/src/window.rs
-+++ b/gpui-pre-windows/src/window.rs
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
 @@ -90,6 +90,8 @@ pub struct WindowsWindowState {
      initial_placement: Cell<Option<WindowOpenStatus>>,
      hwnd: HWND,

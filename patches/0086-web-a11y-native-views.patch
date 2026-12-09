@@ -17,10 +17,10 @@ on the native-view example (docs/web-a11y.md): the placeholder's element owns th
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/a11y_host.rs b/gpui-pre-web/src/a11y_host.rs
+diff --git a/gpui_platform_web/src/a11y_host.rs b/gpui_platform_web/src/a11y_host.rs
 index b382b62..0f89262 100644
---- a/gpui-pre-web/src/a11y_host.rs
-+++ b/gpui-pre-web/src/a11y_host.rs
+--- a/gpui_platform_web/src/a11y_host.rs
++++ b/gpui_platform_web/src/a11y_host.rs
 @@ -23,6 +23,17 @@ pub trait A11yHost {
      fn tree_update(&self, update: gpui::accesskit::TreeUpdate);
      /// `PlatformWindow::a11y_update_window_bounds`.
@@ -39,10 +39,10 @@ index b382b62..0f89262 100644
  }
  
  /// Makes the host for each window the platform opens.
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index db15683..8130f73 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -53,7 +53,7 @@ mod webgpu_canvas_probe;
  mod window;
  
@@ -52,10 +52,10 @@ index db15683..8130f73 100644
  #[cfg(target_family = "wasm")]
  pub use dispatcher::WebDispatcher;
  #[cfg(target_family = "wasm")]
-diff --git a/gpui-pre-web/src/native_views.rs b/gpui-pre-web/src/native_views.rs
+diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
 index 514659d..b0d8769 100644
---- a/gpui-pre-web/src/native_views.rs
-+++ b/gpui-pre-web/src/native_views.rs
+--- a/gpui_platform_web/src/native_views.rs
++++ b/gpui_platform_web/src/native_views.rs
 @@ -1,5 +1,6 @@
 -// `render_content`, `ensure_content_correctly_sized`, `create_slot`, `reset_anchor` and `detach_native_view` are
 -// ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/platform_views/content_manager.dart,
@@ -125,10 +125,10 @@ index 514659d..b0d8769 100644
      /// DOM focus moved: if it is inside a view's slot now, GPUI focuses that view's handle.
      fn report_native_view_focus(&self) {
          let focused = self.native_views.layer.borrow().as_ref().and_then(|layer| {
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index f9a0fe5..bda6bac 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -1192,6 +1192,12 @@ impl PlatformWindow for WebWindow {
          }
      }

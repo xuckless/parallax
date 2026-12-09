@@ -47,9 +47,9 @@ Decide in pure functions, act at the edges (AGENTS.md):
 
 | Piece | File | What |
 |---|---|---|
-| Decisions | `gpui-pre-windows/src/pointer.rs` (new) | device table, flags → phase table, the `Contacts` state machine, the promoted-message table, the pen-leave rule, `TouchQueue`, the `Clock`, the HIMETRIC mapping; plain values, no `windows` crate |
-| Glue | `gpui-pre-windows/src/events.rs` | `handle_msg`'s promoted-message filter, `handle_pointer_msg`, `handle_pointer_capture_changed_msg`, `handle_pointer_leave_msg`, `dispatch_touch` |
-| State | `gpui-pre-windows/src/window.rs` | `WindowsWindowState::pointer_contacts`, `touch_queue` |
+| Decisions | `gpui_platform_windows/src/pointer.rs` (new) | device table, flags → phase table, the `Contacts` state machine, the promoted-message table, the pen-leave rule, `TouchQueue`, the `Clock`, the HIMETRIC mapping; plain values, no `windows` crate |
+| Glue | `gpui_platform_windows/src/events.rs` | `handle_msg`'s promoted-message filter, `handle_pointer_msg`, `handle_pointer_capture_changed_msg`, `handle_pointer_leave_msg`, `dispatch_touch` |
+| State | `gpui_platform_windows/src/window.rs` | `WindowsWindowState::pointer_contacts`, `touch_queue` |
 
 `events.rs` asserts each WinUser.h value `pointer.rs` writes out against the `windows` crate at compile time.
 

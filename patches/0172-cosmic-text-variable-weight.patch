@@ -16,10 +16,10 @@ Upstream Zed has the same code: `crates/gpui_wgpu/src/cosmic_text_system.rs` @ 3
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-wgpu/src/cosmic_text_system.rs b/gpui-pre-wgpu/src/cosmic_text_system.rs
+diff --git a/gpui_renderer_wgpu/src/cosmic_text_system.rs b/gpui_renderer_wgpu/src/cosmic_text_system.rs
 index 1cac725..ad97603 100644
---- a/gpui-pre-wgpu/src/cosmic_text_system.rs
-+++ b/gpui-pre-wgpu/src/cosmic_text_system.rs
+--- a/gpui_renderer_wgpu/src/cosmic_text_system.rs
++++ b/gpui_renderer_wgpu/src/cosmic_text_system.rs
 @@ -44,6 +44,7 @@ impl FontKey {
  struct LoadedFontKey {
      database_id: cosmic_text::fontdb::ID,

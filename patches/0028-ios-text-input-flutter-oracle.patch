@@ -10,8 +10,9 @@ name. Rows marked `Open` (four standard edit action cases: the view has no `cut:
 and report without failing the run, and fail it once they pass. For the test:
 - `PlatformInputHandler::for_focused_field` (test-support only): the handler `Window::handle_input` registers, so a
   backend test can build one without painting.
-- dev-dependencies the harness needs and the gpui-pre package dropped: `slotmap`, objc2-ui-kit's
-  `UIConversationContext` (upstream's own harness did not build without them), and gpui with `test-support`.
+- dev-dependencies the harness needs and vendoring drops (sync-upstream.sh strips dev-dependencies): `slotmap`,
+  objc2-ui-kit's `UIConversationContext` (upstream's own harness did not build without them), and gpui with
+  `test-support`.
 
 Why: Flutter has fixed a decade of iOS text input bugs and its tests encode them; this is the oracle for upstream's
 newer UITextInput implementation. Rows that fail here get Flutter's fix in the next patches.
@@ -21,19 +22,18 @@ it with `simctl spawn`.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index 54f84cf..14c1888 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
-@@ -186,6 +186,20 @@ features = [
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
+@@ -186,6 +186,19 @@ features = [
  [lints.cargo]
  unused_dependencies = "allow"
  
 +[target.'cfg(target_os = "ios")'.dev-dependencies.gpui]
-+version = "=0.3.15-zed.20261128.gec7624f"
++version = "=0.3.1-gpui.20261209.g322df1c"
 +features = ["test-support"]
 +default-features = false
-+package = "gpui-pre"
 +
 +[target.'cfg(target_os = "ios")'.dev-dependencies.objc2-ui-kit]
 +version = "0.3.2"
@@ -46,10 +46,10 @@ index 54f84cf..14c1888 100644
  [lints.clippy]
  dbg_macro = "deny"
  declare_interior_mutable_const = "deny"
-diff --git a/gpui-pre-ios/src/ios/text_input.rs b/gpui-pre-ios/src/ios/text_input.rs
+diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
 index 604df9f..8a1c3be 100644
---- a/gpui-pre-ios/src/ios/text_input.rs
-+++ b/gpui-pre-ios/src/ios/text_input.rs
+--- a/gpui_platform_ios/src/ios/text_input.rs
++++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -714,6 +714,11 @@ fn checked_offset(position: usize, offset: isize, document_length: usize) -> Opt
      (position <= document_length).then_some(position)
  }
@@ -62,11 +62,11 @@ index 604df9f..8a1c3be 100644
  #[cfg(test)]
  pub(super) mod tests {
      use super::*;
-diff --git a/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs b/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
+diff --git a/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs b/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
 new file mode 100644
 index 0000000..94b4a1f
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
++++ b/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
 @@ -0,0 +1,971 @@
 +// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterTextInputPluginTest.mm
 +// @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7): its UITextInput behaviour, text trait and update-count cases.
@@ -1039,10 +1039,10 @@ index 0000000..94b4a1f
 +    }
 +    all_as_expected
 +}
-diff --git a/gpui-pre-ios/tests/text_input.rs b/gpui-pre-ios/tests/text_input.rs
+diff --git a/gpui_platform_ios/tests/text_input.rs b/gpui_platform_ios/tests/text_input.rs
 index 158f1e2..f380ebb 100644
---- a/gpui-pre-ios/tests/text_input.rs
-+++ b/gpui-pre-ios/tests/text_input.rs
+--- a/gpui_platform_ios/tests/text_input.rs
++++ b/gpui_platform_ios/tests/text_input.rs
 @@ -20,14 +20,15 @@ mod window {
          HANDLER_QUERIES.with(Cell::get)
      }
@@ -1081,10 +1081,10 @@ index 158f1e2..f380ebb 100644
 +        println!("Flutter text input oracle passed");
      }
  }
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index 130d9fe..0414256 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -2164,6 +2164,17 @@ impl PlatformInputHandler {
          }
      }

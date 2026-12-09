@@ -39,10 +39,10 @@ Simulator (iPad): the menu bar shows `set_menus`' items (docs/os-dialogs.md).
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index 7c2a179..231cd58 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -155,13 +155,19 @@ features = [
      "UINotificationFeedbackGenerator",
      "UISelectionFeedbackGenerator",
@@ -63,10 +63,10 @@ index 7c2a179..231cd58 100644
      "UIOpenURLContext",
      "UIPasteboard",
      "UIPresentationController",
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index 33beaf8..b07d89f 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -2,6 +2,7 @@
  
  mod a11y_host;
@@ -75,11 +75,11 @@ index 33beaf8..b07d89f 100644
  mod application;
  mod display;
  mod document_picker;
-diff --git a/gpui-pre-ios/src/ios/app_menu.rs b/gpui-pre-ios/src/ios/app_menu.rs
+diff --git a/gpui_platform_ios/src/ios/app_menu.rs b/gpui_platform_ios/src/ios/app_menu.rs
 new file mode 100644
 index 0000000..c51f8e7
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/app_menu.rs
++++ b/gpui_platform_ios/src/ios/app_menu.rs
 @@ -0,0 +1,735 @@
 +// Item mapping after react-native-menu/menu ios/Shared/RCTMenuItem.swift (`createUIMenuElement`) @ v2.4.0
 +// (818dd7bdce68ad1c2c4bb09accd0b190dc26efae): pattern only, no code copied (third_party/react-native-community).
@@ -816,10 +816,10 @@ index 0000000..c51f8e7
 +        assert_eq!(newer.menus().len(), 2);
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/application.rs b/gpui-pre-ios/src/ios/application.rs
+diff --git a/gpui_platform_ios/src/ios/application.rs b/gpui_platform_ios/src/ios/application.rs
 index e557131..af69916 100644
---- a/gpui-pre-ios/src/ios/application.rs
-+++ b/gpui-pre-ios/src/ios/application.rs
+--- a/gpui_platform_ios/src/ios/application.rs
++++ b/gpui_platform_ios/src/ios/application.rs
 @@ -5,16 +5,16 @@ use objc2::{
      ClassType, DefinedClass, MainThreadOnly, Message, define_class, extern_class, extern_methods,
      msg_send,
@@ -886,10 +886,10 @@ index e557131..af69916 100644
      }
  
      unsafe impl UIApplicationDelegate for AppDelegate {
-diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
+diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
 index 9544f7a..d282684 100644
---- a/gpui-pre-ios/src/ios/platform.rs
-+++ b/gpui-pre-ios/src/ios/platform.rs
+--- a/gpui_platform_ios/src/ios/platform.rs
++++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -19,6 +19,7 @@ use futures::{
  use gpui::{
      AccessibilityDisplaySettings, Action, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor,

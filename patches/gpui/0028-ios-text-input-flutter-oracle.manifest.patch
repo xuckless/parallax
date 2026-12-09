@@ -1,0 +1,18 @@
+GPUI's manifest change for patches/0028-ios-text-input-flutter-oracle.patch, which patch-paths.sh cannot translate.
+PlatformInputHandler::for_focused_field is test-support only, so gpui_platform_ios's text_input harness needs gpui
+with `test-support`. zed-industries/gpui's gpui_platform_ios already has the [[test]] target and the other
+dev-dependencies the vendored package dropped.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -32,6 +32,7 @@
+ 
+ 
+ [target.'cfg(target_os = "ios")'.dev-dependencies]
++gpui = { workspace = true, features = ["test-support"] }
+ gpui_platform.workspace = true
+ objc2-ui-kit = { workspace = true, features = ["UIConversationContext"] }
+ slotmap.workspace = true

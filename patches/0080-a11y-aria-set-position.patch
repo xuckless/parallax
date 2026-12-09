@@ -18,10 +18,10 @@ point).
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 28405c2..dfdb717 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -1536,13 +1536,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
          self
      }
@@ -66,10 +66,10 @@ index 28405c2..dfdb717 100644
      /// Two focusable, clickable elements ("a" and "b") used to exercise the
      /// Enter/Space -> synthesized click press/release pairing.
      struct KeyboardActivationTest {
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
 index f2a2863..904477e 100644
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -101,6 +101,7 @@
  use crate::*;
  
@@ -90,11 +90,11 @@ index f2a2863..904477e 100644
          if let Some(parent) = self.ids_stack.last() {
              self.parents.insert(id, *parent);
          }
-diff --git a/gpui-pre/src/window/a11y/aria_sets.rs b/gpui-pre/src/window/a11y/aria_sets.rs
+diff --git a/gpui/src/window/a11y/aria_sets.rs b/gpui/src/window/a11y/aria_sets.rs
 new file mode 100644
 index 0000000..5cdf686
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/aria_sets.rs
++++ b/gpui/src/window/a11y/aria_sets.rs
 @@ -0,0 +1,78 @@
 +//! An item's place in its set, from ARIA's terms (`aria_position_in_set`, `aria_size_of_set`) into AccessKit's.
 +//!

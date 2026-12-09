@@ -5,9 +5,9 @@ Flutter's web engine ([`text_editing/`](https://github.com/flutter/flutter/tree/
 
 ## The mirror
 
-Upstream gpui_web keeps one hidden `<textarea>`, the IME mirror ([ime_mirror.rs](../upstream/gpui-pre-web/src/ime_mirror.rs)),
+Upstream gpui_web keeps one hidden `<textarea>`, the IME mirror ([ime_mirror.rs](../upstream/gpui_platform_web/src/ime_mirror.rs)),
 focused while the window is: it mirrors 512 UTF-16 units around the caret, and `input` events are diffed against it
-to recover each IME edit ([events.rs](../upstream/gpui-pre-web/src/events.rs) `register_input`). Flutter instead
+to recover each IME edit ([events.rs](../upstream/gpui_platform_web/src/events.rs) `register_input`). Flutter instead
 gives each field its own `<input>` or `<textarea>`, so Flutter's rules port and its elements don't.
 
 ## What 0034 changes

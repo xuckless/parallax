@@ -17,10 +17,10 @@ Migration for apps: `GestureTuning { touch_slop: px(12.), ..cx.gesture_tuning() 
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
 index 4580859..b049b27 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -99,12 +99,9 @@ impl WebGestures {
              // matters for touch screens.
              ScrollPhysics::ios()
@@ -37,10 +37,10 @@ index 4580859..b049b27 100644
      }
  }
  
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 6c6bf5b..f73a029 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -129,7 +129,12 @@ impl OngoingScroll {
  /// basis, depending on each platform's support, defaulting to Flutter's
  /// gesture constants (the same on every platform), whose recognizer tests

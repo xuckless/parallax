@@ -3,7 +3,7 @@
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
 One GPUI app on desktop, web, iOS and Android, and the only crate an app or plugin depends on. It re-exports
-`parallax::gpui` (`parallax-gpui`: upstream `gpui-pre` plus Parallax patches; its macros work through the facade),
+`parallax::gpui` (`parallax-gpui`: `zed-industries/gpui` plus Parallax patches; its macros work through the facade),
 `parallax::widgets`, `parallax::motion`, `parallax::platform`, `parallax::ext`, the target modules
 `parallax::{android, web, linux, windows}` and `parallax::prelude`; the `test-support` feature turns on GPUI's test
 platform ([docs/facade.md](https://github.com/xuckless/parallax/blob/main/docs/facade.md)). Built on GPUI; not

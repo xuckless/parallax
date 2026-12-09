@@ -1,0 +1,28 @@
+GPUI's manifest change for patches/0032-ios-keyboard-inset.patch, which patch-paths.sh cannot translate:
+CAAnimation and CABase in gpui_platform_ios's objc2-quartz-core features (its own Cargo.toml) and UIKit's UIDevice.
+In zed-industries/gpui the workspace objc2-ui-kit carries GPUI's own UIKit features on one line;
+gpui_platform_ios adds Parallax's in its own `objc2-ui-kit` feature list (Cargo unions the two), which
+0018's twin opens and later iOS twins extend, kept sorted.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -47,6 +47,7 @@
+ objc2.workspace = true
+ objc2-foundation = { workspace = true, features = ["NSThread", "NSTimer", "NSOperation", "NSUserActivity", "block2"] }
+ objc2-ui-kit = { workspace = true, features = [
++    "UIDevice",
+     "UIFeedbackGenerator",
+     "UIImpactFeedbackGenerator",
+     "UIKey",
+@@ -56,7 +57,7 @@
+     "UIPressesEvent",
+     "UISelectionFeedbackGenerator",
+ ] }
+-objc2-quartz-core = { workspace = true, features = ["CADisplayLink"] }
++objc2-quartz-core = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink"] }
+ objc2-core-foundation = { workspace = true, default-features = true }
+ parking_lot.workspace = true
+ raw-window-handle.workspace = true

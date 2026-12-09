@@ -10,10 +10,10 @@ upstream's example heading `aria_level(1)` was level 2 to Narrator.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index dfdb717..31f78cd 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -1530,7 +1530,7 @@ pub trait StatefulInteractiveElement: InteractiveElement {
          self
      }

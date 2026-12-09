@@ -25,9 +25,9 @@ keeps the real adapters answering with the root instead of re-entering their bor
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/platform/test/a11y.rs b/gpui-pre/src/platform/test/a11y.rs
---- a/gpui-pre/src/platform/test/a11y.rs
-+++ b/gpui-pre/src/platform/test/a11y.rs
+diff --git a/gpui/src/platform/test/a11y.rs b/gpui/src/platform/test/a11y.rs
+--- a/gpui/src/platform/test/a11y.rs
++++ b/gpui/src/platform/test/a11y.rs
 @@ -18,10 +18,14 @@
  impl TestWindow {
      /// Simulates a screen reader connecting: the window builds its accessibility tree from the next frame on.
@@ -74,9 +74,9 @@ diff --git a/gpui-pre/src/platform/test/a11y.rs b/gpui-pre/src/platform/test/a11
 +        );
 +    }
  }
-diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
---- a/gpui-pre/src/platform/test/window.rs
-+++ b/gpui-pre/src/platform/test/window.rs
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
 @@ -424,6 +424,11 @@
          self.0.lock().a11y.tree_updates.push(tree_update);
      }
@@ -89,9 +89,9 @@ diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/w
      fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
          let state = self.0.lock();
          state
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -1601,6 +1601,14 @@
      /// Sent with every tree update.
      fn a11y_native_views(&self, _nodes: &[crate::NativeViewA11yNode]) {}
@@ -107,10 +107,10 @@ diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
      #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
      fn as_test(&mut self) -> Option<&mut TestWindow> {
          None
-diff --git a/gpui-pre/src/window/a11y/activation.rs b/gpui-pre/src/window/a11y/activation.rs
+diff --git a/gpui/src/window/a11y/activation.rs b/gpui/src/window/a11y/activation.rs
 new file mode 100644
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/activation.rs
++++ b/gpui/src/window/a11y/activation.rs
 @@ -0,0 +1,127 @@
 +//! Activation answers with the window's whole tree (patch 0094), as Flutter's embedders answer the first query with
 +//! the semantics they have: a one-shot client (uiautomator without TalkBack, a dump tool) reads the activation's answer
@@ -239,9 +239,9 @@ new file mode 100644
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -100,6 +100,7 @@
  
  use crate::*;
@@ -267,9 +267,9 @@ diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
              window_title,
              last_focus_without_node: None,
              debug: debug::A11yDebug::default(),
-diff --git a/gpui-pre/src/window/native_view/a11y/tests.rs b/gpui-pre/src/window/native_view/a11y/tests.rs
---- a/gpui-pre/src/window/native_view/a11y/tests.rs
-+++ b/gpui-pre/src/window/native_view/a11y/tests.rs
+diff --git a/gpui/src/window/native_view/a11y/tests.rs b/gpui/src/window/native_view/a11y/tests.rs
+--- a/gpui/src/window/native_view/a11y/tests.rs
++++ b/gpui/src/window/native_view/a11y/tests.rs
 @@ -405,3 +405,27 @@
          .collect();
      assert_eq!(values, vec!["\u{2022}".repeat(7)]);
@@ -298,9 +298,9 @@ diff --git a/gpui-pre/src/window/native_view/a11y/tests.rs b/gpui-pre/src/window
 +        .collect();
 +    assert_eq!(trees, vec![TreeId::ROOT, tree_id(view_id)]);
 +}
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -1868,6 +1868,9 @@
                  tree_id: accesskit::TreeId::ROOT,
                  focus: ROOT_NODE_ID,
@@ -346,9 +346,9 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
                  log::debug!(
                      "Sending a11y tree update: {} nodes",
                      tree_update.nodes.len()
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -1198,6 +1198,11 @@
          }
      }

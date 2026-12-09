@@ -3,7 +3,7 @@
 Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14.
 Cases = `test(`/`testWidgets(`/`testGesture(` calls. "Salvage" = cases whose input and expected output survive the mapping.
 
-Everything checked here lives in one file, [gestures.rs](../../upstream/gpui-pre/src/gestures.rs) (its own 40 tests at the bottom).
+Everything checked here lives in one file, [gestures.rs](../../upstream/gpui/src/gestures.rs) (its own 40 tests at the bottom).
 `VelocityTracker`, `ScrollPhysics::fling_*` and `TouchGestureRecognizer` are private or `pub(crate)`, so every row below
 needs in-crate test access (see [risk 1](oracle-inventory.md#risks)).
 
@@ -11,8 +11,8 @@ needs in-crate test access (see [risk 1](oracle-inventory.md#risks)).
 
 | Flutter test | Size / cases | Tests | Checks upstream | Verdict |
 |---|---|---|---|---|
-| [velocity_tracker_test.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/gestures/velocity_tracker_test.dart) + [velocity_tracker_data.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/gestures/velocity_tracker_data.dart) | 7.6 KB + 48 KB trace / 11 | recorded pointer trace → expected velocities; 40 ms stopped gap; iOS/macOS fling trackers | [`VelocityTracker::velocity`](../../upstream/gpui-pre/src/gestures.rs) | EASY: (time, position) samples → velocity. Same constants (100 ms, 40 ms, 20 samples, lsq2). 7/11; iOS/macOS fling trackers have no GPUI twin |
-| [lsq_solver_test.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/gestures/lsq_solver_test.dart) | 3 KB / 5 | polynomial least-squares fits | [`quadratic_velocity_at_newest`](../../upstream/gpui-pre/src/gestures.rs) | EASY for the 2 quadratic cases; GPUI returns only the linear term, so 2/5 (linear-degree and `toString` cases drop) |
+| [velocity_tracker_test.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/gestures/velocity_tracker_test.dart) + [velocity_tracker_data.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/gestures/velocity_tracker_data.dart) | 7.6 KB + 48 KB trace / 11 | recorded pointer trace → expected velocities; 40 ms stopped gap; iOS/macOS fling trackers | [`VelocityTracker::velocity`](../../upstream/gpui/src/gestures.rs) | EASY: (time, position) samples → velocity. Same constants (100 ms, 40 ms, 20 samples, lsq2). 7/11; iOS/macOS fling trackers have no GPUI twin |
+| [lsq_solver_test.dart](https://github.com/flutter/flutter/blob/3.50.1/packages/flutter/test/gestures/lsq_solver_test.dart) | 3 KB / 5 | polynomial least-squares fits | [`quadratic_velocity_at_newest`](../../upstream/gpui/src/gestures.rs) | EASY for the 2 quadratic cases; GPUI returns only the linear term, so 2/5 (linear-degree and `toString` cases drop) |
 
 ## Physics
 

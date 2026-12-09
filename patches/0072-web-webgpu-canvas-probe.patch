@@ -24,10 +24,10 @@ blank WebGPU they log both failures and still open the window.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index 351d342..c586b9b 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -44,6 +44,8 @@ mod text_system;
  #[cfg(target_family = "wasm")]
  mod viewport;
@@ -37,10 +37,10 @@ index 351d342..c586b9b 100644
  mod window;
  
  #[cfg(target_family = "wasm")]
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
 index 5d1c9c2..d7b3470 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -6,6 +6,7 @@ use crate::http_client::FetchHttpClient;
  use crate::keyboard::WebKeyboardLayout;
  use crate::page_lifecycle::{Document, PageEvent, PageState};
@@ -68,11 +68,11 @@ index 5d1c9c2..d7b3470 100644
              match webgpu_result {
                  Ok(PreparedWebGraphics { context, surface }) => {
                      return Ok((webgpu_canvas, context, surface));
-diff --git a/gpui-pre-web/src/webgpu_canvas_probe.rs b/gpui-pre-web/src/webgpu_canvas_probe.rs
+diff --git a/gpui_platform_web/src/webgpu_canvas_probe.rs b/gpui_platform_web/src/webgpu_canvas_probe.rs
 new file mode 100644
 index 0000000..7b96b5e
 --- /dev/null
-+++ b/gpui-pre-web/src/webgpu_canvas_probe.rs
++++ b/gpui_platform_web/src/webgpu_canvas_probe.rs
 @@ -0,0 +1,178 @@
 +//! A browser can hand out a working WebGPU device whose canvases never show what it draws (Chromium 158 with its
 +//! Vulkan feature on NVIDIA's Linux driver: every WebGPU canvas composites black). Only reading a canvas back tells,
@@ -80,7 +80,7 @@ index 0000000..7b96b5e
 +
 +use crate::events::EventListenerHandle;
 +use crate::window::WebWindow;
-+use gpui_wgpu::{PreparedWebGraphics, WebBackendPreference, WgpuContext, wgpu};
++use gpui_renderer_wgpu::{PreparedWebGraphics, WebBackendPreference, WgpuContext, wgpu};
 +use std::{cell::RefCell, rc::Rc};
 +use wasm_bindgen::{JsCast, JsValue};
 +

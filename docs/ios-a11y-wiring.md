@@ -1,7 +1,7 @@
 # iOS accessibility: how parallax-ios is wired into gpui_ios
 
 GPUI's core builds the AccessKit tree and calls `PlatformWindow::a11y_init`, `a11y_tree_update` and
-`a11y_native_views` ([platform.rs](../upstream/gpui-pre/src/platform.rs)). `gpui_ios` may not depend on
+`a11y_native_views` ([platform.rs](../upstream/gpui/src/platform.rs)). `gpui_ios` may not depend on
 `parallax-ios` (patch rule 2), so [patch 0082](../patches/0082-ios-a11y-host.patch) gives it a host to hand them to,
 as [0077](../patches/0077-web-a11y-host.patch) does on the web. The adapter itself: [ios-a11y.md](ios-a11y.md).
 

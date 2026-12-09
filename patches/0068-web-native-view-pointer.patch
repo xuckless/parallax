@@ -21,10 +21,10 @@ Tests: `native_view_layout::tests::pointer_target_steps` (one row per state × e
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index 82ab750..9c33b5a 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
  use web_time::Instant;
  
@@ -122,10 +122,10 @@ index 82ab750..9c33b5a 100644
              let event: web_sys::PointerEvent = event.unchecked_into();
  
              let position = pointer_position_in_element(&event);
-diff --git a/gpui-pre-web/src/native_view_layout.rs b/gpui-pre-web/src/native_view_layout.rs
+diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
 index 6c8828e..84ffc76 100644
---- a/gpui-pre-web/src/native_view_layout.rs
-+++ b/gpui-pre-web/src/native_view_layout.rs
+--- a/gpui_platform_web/src/native_view_layout.rs
++++ b/gpui_platform_web/src/native_view_layout.rs
 @@ -1,5 +1,5 @@
 -//! Native views on the web, the decisions: where a view's DOM element goes under the canvas. Pure, so it is tested
 -//! on any host; `native_views.rs` is the DOM shell.
@@ -311,10 +311,10 @@ index 6c8828e..84ffc76 100644
 +        }
 +    }
  }
-diff --git a/gpui-pre-web/src/native_views.rs b/gpui-pre-web/src/native_views.rs
+diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
 index 9b48c13..1364c57 100644
---- a/gpui-pre-web/src/native_views.rs
-+++ b/gpui-pre-web/src/native_views.rs
+--- a/gpui_platform_web/src/native_views.rs
++++ b/gpui_platform_web/src/native_views.rs
 @@ -4,42 +4,99 @@
  // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
  
@@ -832,10 +832,10 @@ index 9b48c13..1364c57 100644
 +        }
      }
  }
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index cc5553c..15fcf35 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -410,6 +410,7 @@ impl WebWindow {
                      })
                  },
@@ -870,10 +870,10 @@ index cc5553c..15fcf35 100644
      fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
          self.inner.state.borrow().renderer.sprite_atlas().clone()
      }
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
 index 36e82ca..5a2abe2 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
 @@ -57,7 +57,9 @@ impl NativeViewId {
  /// forwards the ones it wants to the view and stops their propagation; key
  /// bindings get the rest. Bindings for reserved actions and the rest of a

@@ -1,0 +1,19 @@
+GPUI's manifest change for patches/0083-ios-text-scale.patch, which patch-paths.sh cannot translate:
+UIKit's UIContentSizeCategory for gpui_platform_ios.
+In zed-industries/gpui the workspace objc2-ui-kit carries GPUI's own UIKit features on one line;
+gpui_platform_ios adds Parallax's in its own `objc2-ui-kit` feature list (Cargo unions the two), which
+0018's twin opens and later iOS twins extend, kept sorted.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -48,6 +48,7 @@
+ objc2-foundation = { workspace = true, features = ["NSThread", "NSTimer", "NSOperation", "NSUserActivity", "block2"] }
+ objc2-ui-kit = { workspace = true, features = [
+     "UIAccessibility",
++    "UIContentSizeCategory",
+     "UIDevice",
+     "UIFeedbackGenerator",
+     "UIImpactFeedbackGenerator",

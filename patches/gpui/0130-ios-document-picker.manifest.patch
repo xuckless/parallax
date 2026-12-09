@@ -1,0 +1,38 @@
+GPUI's manifest change for patches/0130-ios-document-picker.patch, which patch-paths.sh cannot translate:
+the document picker's UIKit features, and gpui_platform_ios's UTType dependency from zed-industries/gpui's
+workspace (which already has it, with UTType).
+In zed-industries/gpui the workspace objc2-ui-kit carries GPUI's own UIKit features on one line;
+gpui_platform_ios adds Parallax's in its own `objc2-ui-kit` feature list (Cargo unions the two), which
+0018's twin opens and later iOS twins extend, kept sorted.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -51,21 +51,25 @@
+     "UIAlertController",
+     "UIContentSizeCategory",
+     "UIDevice",
++    "UIDocumentPickerViewController",
+     "UIFeedbackGenerator",
+     "UIImpactFeedbackGenerator",
+     "UIInteraction",
+     "UIKey",
+     "UIKeyConstants",
+     "UINotificationFeedbackGenerator",
++    "UIPresentationController",
+     "UIPress",
+     "UIPressesEvent",
+     "UISelectionFeedbackGenerator",
+     "UITextCursorView",
+     "UITextInteraction",
+     "UITextSelectionDisplayInteraction",
++    "objc2-uniform-type-identifiers",
+ ] }
+ objc2-quartz-core = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink"] }
+ objc2-core-foundation = { workspace = true, default-features = true }
++objc2-uniform-type-identifiers.workspace = true
+ parking_lot.workspace = true
+ raw-window-handle.workspace = true
+ uuid = { workspace = true, features = ["v5"] }

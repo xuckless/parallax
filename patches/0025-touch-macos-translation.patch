@@ -34,10 +34,10 @@ the crate's own (macOS).
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
 index e0750b2..8f8ec2d 100644
---- a/gpui-pre-macos/src/window.rs
-+++ b/gpui-pre-macos/src/window.rs
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
 @@ -74,6 +74,7 @@ use std::{
  };
  
@@ -46,11 +46,11 @@ index e0750b2..8f8ec2d 100644
  
  const WINDOW_STATE_IVAR: &CStr = c"windowState";
  
-diff --git a/gpui-pre-macos/src/window/touch.rs b/gpui-pre-macos/src/window/touch.rs
+diff --git a/gpui_platform_macos/src/window/touch.rs b/gpui_platform_macos/src/window/touch.rs
 new file mode 100644
 index 0000000..b9e14b9
 --- /dev/null
-+++ b/gpui-pre-macos/src/window/touch.rs
++++ b/gpui_platform_macos/src/window/touch.rs
 @@ -0,0 +1,609 @@
 +//! Direct touches (a touchscreen Mac, or an iPad by Sidecar) as GPUI touches: the decisions, on plain values.
 +//! `touch_recognizer.rs` reads AppKit and acts on what these return.

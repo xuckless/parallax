@@ -2,7 +2,7 @@
 # Build build/gpui-patched/ from pristine upstream/ plus patches/*.patch, applied in sorted order, and
 # build/accesskit-patched/ from pristine third_party/accesskit/upstream/ plus third_party/accesskit/patches/*.patch,
 # then the fork crates the workspace builds on (build/parallax-gpui/, by fork-crates.sh). One command for a fresh
-# clone. Patch paths are relative to their pristine tree (e.g. a/gpui-pre/src/app.rs, a/accesskit_macos/src/node.rs).
+# clone. Patch paths are relative to their pristine tree (e.g. a/gpui/src/app.rs, a/accesskit_macos/src/node.rs).
 # build/ is generated and git-ignored: never edit it. Every run starts from a fresh copy.
 set -euo pipefail
 
@@ -17,6 +17,17 @@ trees=(
 )
 
 shopt -s nullglob
+# upstream/ must be exactly what sync-upstream.sh vendored: every file its crate's .cargo-checksum.json lists (one
+# "path": "sha256" entry per line), unchanged, and no other file.
+for crate in upstream/*/; do
+    sums="$(sed -n '/^"files": {$/,/^},$/ s/^"\(.*\)": "\([0-9a-f]\{64\}\)",\{0,1\}$/\2  \1/p' "$crate.cargo-checksum.json")"
+    [[ -n $sums ]] || { echo "error: $crate has no .cargo-checksum.json (rerun scripts/sync-upstream.sh)" >&2; exit 1; }
+    (cd "$crate" && sha256sum --check --quiet --strict <<<"$sums") \
+        || { echo "error: $crate differs from what sync-upstream.sh vendored; never hand-edit upstream/" >&2; exit 1; }
+    extra="$(comm -13 <(cut -c67- <<<"$sums" | LC_ALL=C sort) \
+        <(cd "$crate" && find . -type f ! -name .cargo-checksum.json | sed 's|^\./||' | LC_ALL=C sort))"
+    [[ -z $extra ]] || { printf 'error: files added to %s:\n%s\n' "$crate" "$extra" >&2; exit 1; }
+done
 for row in "${trees[@]}"; do
     read -r pristine patches out <<<"$row"
     rm -rf "$out"

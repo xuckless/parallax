@@ -1,0 +1,56 @@
+GPUI's manifest change for patches/0154-material-shader-hook.patch, which patch-paths.sh cannot translate:
+gpui parses and validates material shaders with naga and translates them to MSL on Apple targets and HLSL on
+Windows; the tests translate to both. zed-industries/gpui's workspace has no naga entry, so each row names the
+version the vendored patch pins (30.0.1). gpui_renderer_d3d11 compiles the HLSL with D3DCompile, so its windows
+dependency gains the `Win32_Graphics_Direct3D_Fxc` feature.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
+--- a/crates/gpui/Cargo.toml
++++ b/crates/gpui/Cargo.toml
+@@ -81,6 +81,7 @@
+ itertools.workspace = true
+ jiff.workspace = true
+ log.workspace = true
++naga = { version = "30.0.1", features = ["wgsl-in"] }
+ num_cpus = "1.13"
+ parking = "2.0.0"
+ parking_lot.workspace = true
+@@ -141,6 +142,9 @@
+ dioxus-devtools-types = { version = "=0.7.10", optional = true }
+ subsecond = { version = "=0.7.10", optional = true }
+ 
++[target.'cfg(target_vendor = "apple")'.dependencies]
++naga = { version = "30.0.1", features = ["msl-out"] }
++
+ [target.'cfg(target_family = "wasm")'.dependencies]
+ getrandom = { version = "0.3.4", features = ["wasm_js"] }
+ uuid = { workspace = true, features = ["js"] }
+@@ -164,6 +168,7 @@
+ 
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
++naga = { version = "30.0.1", features = ["hlsl-out"] }
+ windows = { workspace = true, features = [
+     "Win32_System_Power",
+     "Win32_System_RemoteDesktop",
+@@ -184,6 +189,7 @@
+ gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
+ gpui_util.workspace = true
+ lyon_extra = "1.1.0"
++naga = { version = "30.0.1", features = ["wgsl-in", "msl-out", "hlsl-out"] }
+ rand = { workspace = true, default-features = true }
+ gpui_scheduler = { workspace = true, features = ["test-support"] }
+ 
+diff --git a/crates/gpui_renderer_d3d11/Cargo.toml b/crates/gpui_renderer_d3d11/Cargo.toml
+--- a/crates/gpui_renderer_d3d11/Cargo.toml
++++ b/crates/gpui_renderer_d3d11/Cargo.toml
+@@ -30,6 +30,7 @@
+ parking_lot.workspace = true
+ windows = { workspace = true, features = [
+     "Win32_Graphics_Direct3D",
++    "Win32_Graphics_Direct3D_Fxc",
+     "Win32_Graphics_Direct3D11",
+     "Win32_Graphics_DirectComposition",
+     "Win32_Graphics_Dxgi_Common",

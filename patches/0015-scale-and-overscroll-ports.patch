@@ -25,10 +25,10 @@ Copyright 2014 The Flutter Authors, BSD-3-Clause; each file names its source at 
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 80748c7..aa3dab0 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -36,6 +36,8 @@ use crate::{
      ScrollEvent, ScrollSource, TouchEvent, TouchId, TouchPhase, point, px, seal::Sealed,
  };
@@ -38,11 +38,11 @@ index 80748c7..aa3dab0 100644
  const SCROLL_EVENT_SEPARATION: Duration = Duration::from_millis(28);
  
  fn dominant_axis(delta: Point<Pixels>) -> Axis {
-diff --git a/gpui-pre/src/gestures/scale.rs b/gpui-pre/src/gestures/scale.rs
+diff --git a/gpui/src/gestures/scale.rs b/gpui/src/gestures/scale.rs
 new file mode 100644
 index 0000000..bc672ae
 --- /dev/null
-+++ b/gpui-pre/src/gestures/scale.rs
++++ b/gpui/src/gestures/scale.rs
 @@ -0,0 +1,667 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/scale.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `ScaleGestureRecognizer`, with the parts of
@@ -64,7 +64,7 @@ index 0000000..bc672ae
 +use std::mem;
 +
 +use gpui_util::collections::{FxHashMap, FxHashSet};
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +
 +use super::constants::{kMaxFlingVelocity, kMinFlingVelocity};
 +use super::{VelocityTracker, VelocityTrackerKind, slops};
@@ -711,11 +711,11 @@ index 0000000..bc672ae
 +#[cfg(test)]
 +#[path = "scale_tests.rs"]
 +mod tests;
-diff --git a/gpui-pre/src/gestures/scale_tests.rs b/gpui-pre/src/gestures/scale_tests.rs
+diff --git a/gpui/src/gestures/scale_tests.rs b/gpui/src/gestures/scale_tests.rs
 new file mode 100644
 index 0000000..65429ca
 --- /dev/null
-+++ b/gpui-pre/src/gestures/scale_tests.rs
++++ b/gpui/src/gestures/scale_tests.rs
 @@ -0,0 +1,782 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/scale_test.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -1499,10 +1499,10 @@ index 0000000..65429ca
 +        "ended pointer must not leak velocity tracker or device kind"
 +    );
 +}
-diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
 index a57aa9c..0444430 100644
---- a/gpui-pre/src/gpui.rs
-+++ b/gpui-pre/src/gpui.rs
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
 @@ -21,6 +21,7 @@ pub extern crate subsecond;
  extern crate self as gpui;
  
@@ -1511,11 +1511,11 @@ index a57aa9c..0444430 100644
  pub mod prelude;
  pub mod profiler;
  
-diff --git a/gpui-pre/src/overscroll.rs b/gpui-pre/src/overscroll.rs
+diff --git a/gpui/src/overscroll.rs b/gpui/src/overscroll.rs
 new file mode 100644
 index 0000000..35fc492
 --- /dev/null
-+++ b/gpui-pre/src/overscroll.rs
++++ b/gpui/src/overscroll.rs
 @@ -0,0 +1,7 @@
 +//! The state of Android's stretch and glow overscroll indicators, ported from Flutter: pure values and functions of
 +//! time, driven by scroll notifications; nothing here is wired into GPUI's scroll containers yet. Their physics
@@ -1524,11 +1524,11 @@ index 0000000..35fc492
 +mod overscroll_indicator;
 +
 +pub use overscroll_indicator::*;
-diff --git a/gpui-pre/src/overscroll/overscroll_indicator.rs b/gpui-pre/src/overscroll/overscroll_indicator.rs
+diff --git a/gpui/src/overscroll/overscroll_indicator.rs b/gpui/src/overscroll/overscroll_indicator.rs
 new file mode 100644
 index 0000000..6a312fd
 --- /dev/null
-+++ b/gpui-pre/src/overscroll/overscroll_indicator.rs
++++ b/gpui/src/overscroll/overscroll_indicator.rs
 @@ -0,0 +1,843 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/overscroll_indicator.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `_GlowController` and `_StretchController`, the scroll notification
@@ -1545,7 +1545,7 @@ index 0000000..6a312fd
 +
 +use std::time::Duration;
 +
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +
 +use crate::physics::{Simulation, SpringSimulation, Tolerance, near_equal};
 +use crate::{ScrollMetrics, SpringConfig};
@@ -2373,11 +2373,11 @@ index 0000000..6a312fd
 +#[cfg(test)]
 +#[path = "overscroll_indicator_tests.rs"]
 +mod tests;
-diff --git a/gpui-pre/src/overscroll/overscroll_indicator_tests.rs b/gpui-pre/src/overscroll/overscroll_indicator_tests.rs
+diff --git a/gpui/src/overscroll/overscroll_indicator_tests.rs b/gpui/src/overscroll/overscroll_indicator_tests.rs
 new file mode 100644
 index 0000000..c497bc2
 --- /dev/null
-+++ b/gpui-pre/src/overscroll/overscroll_indicator_tests.rs
++++ b/gpui/src/overscroll/overscroll_indicator_tests.rs
 @@ -0,0 +1,539 @@
 +// Ported from flutter/flutter packages/flutter/test/widgets/overscroll_indicator_test.dart and
 +// overscroll_stretch_indicator_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The

@@ -34,10 +34,10 @@ simulator as 0062 says, also through a rotation to landscape and back.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index e3d1b02..9ffb21b 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -5,6 +5,7 @@ mod display;
  mod events;
  mod keyboard;
@@ -46,11 +46,11 @@ index e3d1b02..9ffb21b 100644
  mod platform;
  mod spring_animation;
  mod text_input;
-diff --git a/gpui-pre-ios/src/ios/native_view_state.rs b/gpui-pre-ios/src/ios/native_view_state.rs
+diff --git a/gpui_platform_ios/src/ios/native_view_state.rs b/gpui_platform_ios/src/ios/native_view_state.rs
 new file mode 100644
 index 0000000..fda3fc2
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/native_view_state.rs
++++ b/gpui_platform_ios/src/ios/native_view_state.rs
 @@ -0,0 +1,76 @@
 +//! The lifecycle native views add to an iOS window, as a plain value: whether UIKit is turning the window. Pure,
 +//! so scripts/patch-test.sh runs its tests on the host (`ios-pure`).
@@ -128,10 +128,10 @@ index 0000000..fda3fc2
 +        }
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index b895621..4feb8e8 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -12,11 +12,13 @@
  use super::events::*;
  
@@ -213,10 +213,10 @@ index b895621..4feb8e8 100644
      }
  }
  
-diff --git a/gpui-pre-ios/src/ios/window/native_views.rs b/gpui-pre-ios/src/ios/window/native_views.rs
+diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
 index 795b40b..a4fc5e9 100644
---- a/gpui-pre-ios/src/ios/window/native_views.rs
-+++ b/gpui-pre-ios/src/ios/window/native_views.rs
+--- a/gpui_platform_ios/src/ios/window/native_views.rs
++++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -2,7 +2,7 @@
  //! while one shows (gpui_apple's `MetalRenderer` clears a hole over each).
  //!
@@ -302,11 +302,11 @@ index 795b40b..a4fc5e9 100644
 +    });
 +    UIView::performWithoutAnimation(&recolour, objc2::MainThreadMarker::from(&*host));
 +}
-diff --git a/gpui-pre-ios/src/ios/window/rotation.rs b/gpui-pre-ios/src/ios/window/rotation.rs
+diff --git a/gpui_platform_ios/src/ios/window/rotation.rs b/gpui_platform_ios/src/ios/window/rotation.rs
 new file mode 100644
 index 0000000..cf2d6a1
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/window/rotation.rs
++++ b/gpui_platform_ios/src/ios/window/rotation.rs
 @@ -0,0 +1,111 @@
 +//! The window's view nesting and how it turns, kept out of upstream's window.rs behind one-line hooks.
 +//!

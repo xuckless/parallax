@@ -17,10 +17,10 @@ Test: `text_input_configuration_and_focus_state_are_forwarded_on_change` (input.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/src/ios/text_input.rs b/gpui-pre-ios/src/ios/text_input.rs
+diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
 index 5464d6f..604df9f 100644
---- a/gpui-pre-ios/src/ios/text_input.rs
-+++ b/gpui-pre-ios/src/ios/text_input.rs
+--- a/gpui_platform_ios/src/ios/text_input.rs
++++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -882,6 +882,7 @@ pub(super) mod tests {
              autocapitalize: Autocapitalize::Sentences,
              suggestions: true,
@@ -29,10 +29,10 @@ index 5464d6f..604df9f 100644
          });
          assert_eq!(view.autocorrectionType(), UITextAutocorrectionType::Yes);
          assert_eq!(
-diff --git a/gpui-pre/src/input.rs b/gpui-pre/src/input.rs
+diff --git a/gpui/src/input.rs b/gpui/src/input.rs
 index 815ea92..268f604 100644
---- a/gpui-pre/src/input.rs
-+++ b/gpui-pre/src/input.rs
+--- a/gpui/src/input.rs
++++ b/gpui/src/input.rs
 @@ -322,9 +322,9 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
  mod tests {
      use super::*;
@@ -56,10 +56,10 @@ index 815ea92..268f604 100644
              ..Default::default()
          };
          let window = cx.add_window({
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index ae10f6d..c511b5f 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -2647,6 +2647,68 @@ pub struct TextInputConfiguration {
      pub suggestions: bool,
      /// The action advertised on a software keyboard's confirm ("enter") key.

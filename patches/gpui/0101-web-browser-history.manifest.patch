@@ -1,0 +1,25 @@
+GPUI's manifest change for patches/0101-web-browser-history.patch, which patch-paths.sh cannot translate.
+gpui_platform_web's web-sys features History and PopStateEvent, in zed-industries/gpui's gpui_platform_web
+Cargo.toml (on top of 0034's).
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_web/Cargo.toml b/crates/gpui_platform_web/Cargo.toml
+--- a/crates/gpui_platform_web/Cargo.toml
++++ b/crates/gpui_platform_web/Cargo.toml
+@@ -65,6 +65,7 @@
+     "EventTarget",
+     "File",
+     "FocusOptions",
++    "History",
+     "HtmlCanvasElement",
+     "HtmlElement",
+     "HtmlInputElement",
+@@ -81,6 +82,7 @@
+     "OffscreenCanvas",
+     "OffscreenCanvasRenderingContext2d",
+     "PointerEvent",
++    "PopStateEvent",
+     "ReadableStream",
+     "ReadableStreamDefaultReader",
+     "ReadableStreamReadResult",

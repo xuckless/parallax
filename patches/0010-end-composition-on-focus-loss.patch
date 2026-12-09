@@ -27,10 +27,10 @@ own crate.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
 index 2f6ec11..e0750b2 100644
---- a/gpui-pre-macos/src/window.rs
-+++ b/gpui-pre-macos/src/window.rs
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
 @@ -1777,6 +1777,20 @@ impl PlatformWindow for MacWindow {
          self.0.as_ref().lock().input_handler.take()
      }
@@ -52,10 +52,10 @@ index 2f6ec11..e0750b2 100644
      fn prompt(
          &self,
          level: PromptLevel,
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index dd5aba3..9ccc7ff 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -865,6 +865,18 @@ impl PlatformWindow for WebWindow {
          }
      }
@@ -75,10 +75,10 @@ index dd5aba3..9ccc7ff 100644
      fn prompt(
          &self,
          _level: PromptLevel,
-diff --git a/gpui-pre/src/input.rs b/gpui-pre/src/input.rs
+diff --git a/gpui/src/input.rs b/gpui/src/input.rs
 index 268f604..734dce0 100644
---- a/gpui-pre/src/input.rs
-+++ b/gpui-pre/src/input.rs
+--- a/gpui/src/input.rs
++++ b/gpui/src/input.rs
 @@ -322,9 +322,10 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
  mod tests {
      use super::*;
@@ -335,10 +335,10 @@ index 268f604..734dce0 100644
      struct ConfigurationTestView {
          focus_handle: FocusHandle,
          configuration: TextInputConfiguration,
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index c511b5f..1017fe9 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -1326,6 +1326,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      /// element on web). Called only when the configuration changes, because
      /// reconfiguring a live input session can restart the IME connection.
@@ -372,10 +372,10 @@ index c511b5f..1017fe9 100644
      pub fn dispatch_input(&mut self, input: &str, window: &mut Window, cx: &mut App) {
          self.handler.replace_text_in_range(None, input, window, cx);
      }
-diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
 index 32b2304..503d754 100644
---- a/gpui-pre/src/platform/test/window.rs
-+++ b/gpui-pre/src/platform/test/window.rs
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
 @@ -49,6 +49,7 @@ pub(crate) struct TestWindowState {
      insets_callback: Option<Box<dyn FnMut(WindowInsets)>>,
      virtual_keyboard_requests: usize,
@@ -415,10 +415,10 @@ index 32b2304..503d754 100644
      fn prompt(
          &self,
          _level: crate::PromptLevel,
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 7d7009f..ac32001 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -3965,6 +3965,18 @@ impl Window {
          if self.platform_window.prepare_frame() {
              self.refresh();

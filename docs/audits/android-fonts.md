@@ -5,16 +5,16 @@ Phase 0 audit ([ROADMAP.md](../../ROADMAP.md)): what cosmic-text needs on Androi
 
 ## 1. Where the text system lives
 
-- `CosmicTextSystem` is in **gpui-pre-wgpu** ([cosmic_text_system.rs](../../upstream/gpui-pre-wgpu/src/cosmic_text_system.rs)),
-  exported with no `cfg` gate ([gpui_wgpu.rs:1-6](../../upstream/gpui-pre-wgpu/src/gpui_wgpu.rs)); its cosmic-text and swash
-  deps are not target-gated ([Cargo.toml](../../upstream/gpui-pre-wgpu/Cargo.toml)). Android uses gpui_wgpu anyway: reuse as-is.
-- Linux and web only construct it: [platform.rs:130](../../upstream/gpui-pre-linux/src/linux/platform.rs) (`new("IBM Plex Sans")`,
-  Linux-gated dep at [Cargo.toml:139](../../upstream/gpui-pre-linux/Cargo.toml)); web uses `new_without_system_fonts`
-  ([text_system.rs:62](../../upstream/gpui-pre-web/src/text_system.rs)).
+- `CosmicTextSystem` is in **gpui-pre-wgpu** ([cosmic_text_system.rs](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs)),
+  exported with no `cfg` gate ([gpui_wgpu.rs:1-6](../../upstream/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs)); its cosmic-text and swash
+  deps are not target-gated ([Cargo.toml](../../upstream/gpui_renderer_wgpu/Cargo.toml)). Android uses gpui_wgpu anyway: reuse as-is.
+- Linux and web only construct it: [platform.rs:130](../../upstream/gpui_platform_linux/src/linux/platform.rs) (`new("IBM Plex Sans")`,
+  Linux-gated dep at [Cargo.toml:139](../../upstream/gpui_platform_linux/Cargo.toml)); web uses `new_without_system_fonts`
+  ([text_system.rs:62](../../upstream/gpui_platform_web/src/text_system.rs)).
 - **Missing:** a constructor taking a caller-built `FontSystem`. Today there is `new()` (system fonts + `PlatformFallback`) or an
-  empty db plus `add_fonts` as bytes ([L131](../../upstream/gpui-pre-wgpu/src/cosmic_text_system.rs#L131),
-  [L329](../../upstream/gpui-pre-wgpu/src/cosmic_text_system.rs#L329)), which would put all of `/system/fonts` in RAM.
-  Fix: one upstreamable patch, `new_with_font_system(FontSystem, &str)`; non-font-kit matching ([L994](../../upstream/gpui-pre-wgpu/src/cosmic_text_system.rs#L994)) suffices.
+  empty db plus `add_fonts` as bytes ([L131](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs#L131),
+  [L329](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs#L329)), which would put all of `/system/fonts` in RAM.
+  Fix: one upstreamable patch, `new_with_font_system(FontSystem, &str)`; non-font-kit matching ([L994](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs#L994)) suffices.
 
 ## 2. Discovery: fontdb finds nothing on Android
 
@@ -31,7 +31,7 @@ Phase 0 audit ([ROADMAP.md](../../ROADMAP.md)): what cosmic-text needs on Androi
 
 ## 3. Fallback and emoji
 
-- GPUI: user `FontFallbacks` chains ([L339](../../upstream/gpui-pre-wgpu/src/cosmic_text_system.rs#L339)), then cosmic-text's
+- GPUI: user `FontFallbacks` chains ([L339](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs#L339)), then cosmic-text's
   script, common, then a scan of **every face** ([fallback/mod.rs:470](https://docs.rs/crate/cosmic-text/0.19.0/source/src/font/fallback/mod.rs#470)).
 - Android gets the empty `other.rs` table ([mod.rs:13](https://docs.rs/crate/cosmic-text/0.19.0/source/src/font/fallback/mod.rs#13),
   [other.rs:30](https://docs.rs/crate/cosmic-text/0.19.0/source/src/font/fallback/other.rs#30)): arbitrary picks (wrong CJK
@@ -41,11 +41,11 @@ Phase 0 audit ([ROADMAP.md](../../ROADMAP.md)): what cosmic-text needs on Androi
   leaking or interning parsed names once.
 - **Emoji:** swash renders COLR **v0** only ([color.rs:24](https://docs.rs/crate/swash/0.2.10/source/src/scale/color.rs#24))
   and CBDT/sbix ([strike.rs:33](https://docs.rs/crate/swash/0.2.10/source/src/strike.rs#33)); GPUI tries ColorOutline,
-  ColorBitmap(BestFit), Outline ([L532](../../upstream/gpui-pre-wgpu/src/cosmic_text_system.rs#L532)). API 28–32
+  ColorBitmap(BestFit), Outline ([L532](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs#L532)). API 28–32
   `NotoColorEmoji.ttf` is CBDT: works. API 33+ it is **COLRv1**
   ([Android 13 features](https://developer.android.com/about/versions/13/features)): blank. Load the CBDT
   `NotoColorEmojiLegacy.ttf` (`ignore="true"` in fonts.xml, Mozilla bug above) instead.
-- Emoji are flagged by PostScript name `"NotoColorEmoji"` ([L1204](../../upstream/gpui-pre-wgpu/src/cosmic_text_system.rs#L1204));
+- Emoji are flagged by PostScript name `"NotoColorEmoji"` ([L1204](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs#L1204));
   if Legacy's name differs, `Bitmap(ExactSize)` misses CBDT's one strike. Verify on device; else patch detection by color tables.
 
 ## 4. Alternatives

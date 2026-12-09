@@ -16,10 +16,10 @@ shows the view, the div over it covers it, and one device pixel past each edge i
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-d3d11/build.rs b/gpui-pre-d3d11/build.rs
+diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
 index 183008f..2273f20 100644
---- a/gpui-pre-d3d11/build.rs
-+++ b/gpui-pre-d3d11/build.rs
+--- a/gpui_renderer_d3d11/build.rs
++++ b/gpui_renderer_d3d11/build.rs
 @@ -5,7 +5,7 @@ use std::{
      path::{Path, PathBuf},
  };
@@ -37,10 +37,10 @@ index 183008f..2273f20 100644
  ];
  
  /// Pairs of (entry point suffix, compiled file suffix).
-diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
 index 00a2153..9bf6e2c 100644
---- a/gpui-pre-d3d11/src/directx_renderer.rs
-+++ b/gpui-pre-d3d11/src/directx_renderer.rs
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
 @@ -66,8 +66,11 @@ use windows::{
  use crate::FontRenderingParams;
  use crate::directx_atlas::DirectXAtlas;
@@ -113,11 +113,11 @@ index 00a2153..9bf6e2c 100644
          };
          // The build script emits empty placeholders when it cannot run fxc.exe.
          anyhow::ensure!(
-diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 new file mode 100644
 index 0000000..c0dc423
 --- /dev/null
-+++ b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -0,0 +1,68 @@
 +//! The hole each native view shows through in GPUI's frame (docs/native-view-windows.md in Parallax), cleared in
 +//! paint order as the Metal renderer's `native_views` pipeline does.
@@ -187,10 +187,10 @@ index 0000000..c0dc423
 +        )
 +    }
 +}
-diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
+diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
 index ae9484a..de5ad39 100644
---- a/gpui-pre-d3d11/src/shaders.hlsl
-+++ b/gpui-pre-d3d11/src/shaders.hlsl
+--- a/gpui_renderer_d3d11/src/shaders.hlsl
++++ b/gpui_renderer_d3d11/src/shaders.hlsl
 @@ -1418,3 +1418,29 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
      color.a *= input.opacity * saturate(0.5 - distance);
      return color;

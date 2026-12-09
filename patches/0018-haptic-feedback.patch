@@ -25,10 +25,10 @@ No cfg in core: the hook is the same on every platform and each backend decides 
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index 06c9a5a..54f84cf 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -141,6 +141,10 @@ features = [
      "UICornerConfiguration",
      "UICornerRadius",
@@ -40,10 +40,10 @@ index 06c9a5a..54f84cf 100644
      "UIGeometry",
      "UIGestureRecognizer",
      "UIPanGestureRecognizer",
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index 0ca4cd3..a49cc22 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -58,6 +58,15 @@ use std::{
  
  const KEYBOARD_DISMISS_DISTANCE: Pixels = px(24.);
@@ -108,10 +108,10 @@ index 0ca4cd3..a49cc22 100644
      fn text_input_state_changed(&self, change: TextInputStateChange) {
          self.text_input_view.state_changed(change);
      }
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 34bca7d..7f49e11 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -826,6 +826,41 @@ impl PlatformWindow for WebWindow {
          }
      }
@@ -154,10 +154,10 @@ index 34bca7d..7f49e11 100644
      fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
          self.inner.viewport.borrow().visible_bounds
      }
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index c9c6ac5..b591a99 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -163,6 +163,33 @@ pub struct GestureTuning {
      /// edge, unless a container sets its own
      /// ([`StatefulInteractiveElement::overscroll`](crate::StatefulInteractiveElement::overscroll)).
@@ -201,10 +201,10 @@ index c9c6ac5..b591a99 100644
          }
      }
  }
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index 9816595..7f2e86f 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -1533,6 +1533,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
  
      fn play_system_bell(&self) {}
@@ -216,10 +216,10 @@ index 9816595..7f2e86f 100644
      /// Initialize the accessibility adapter with callbacks.
      fn a11y_init(&self, _callbacks: A11yCallbacks) {}
  
-diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
 index 503d754..90f7467 100644
---- a/gpui-pre/src/platform/test/window.rs
-+++ b/gpui-pre/src/platform/test/window.rs
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
 @@ -49,6 +49,7 @@ pub(crate) struct TestWindowState {
      insets_callback: Option<Box<dyn FnMut(WindowInsets)>>,
      virtual_keyboard_requests: usize,
@@ -259,10 +259,10 @@ index 503d754..90f7467 100644
      fn bounds(&self) -> Bounds<Pixels> {
          self.0.lock().bounds
      }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index f2bacf1..ca58f05 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -3988,6 +3988,14 @@ impl Window {
              .fling_velocity(cx.background_executor().now())
      }

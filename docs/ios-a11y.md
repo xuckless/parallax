@@ -8,7 +8,7 @@ Flutter's test rows: [ios-a11y-oracle.md](ios-a11y-oracle.md); live checks and D
 
 ## What was ported, and why a port
 
-Upstream GPUI pins AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39) since gpui-pre 0.3.16. AccessKit's
+The fork pins AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39), gpui-pre 0.3.16's line, kept by patch 0000-accesskit-0.25 while official GPUI is on 0.24. AccessKit's
 iOS adapter uses objc2 0.5; `gpui_ios` uses objc2 0.6. So its code is copied into `parallax-ios` and moved to objc2
 0.6: first `accesskit_ios` 0.1.2 on the 0.24 line, now 0.3.0, with fixes from AccessKit's `main` @ `0977e030` ported
 in, one commit each:
@@ -77,5 +77,5 @@ cargo clippy -p parallax-ios --target aarch64-apple-ios-sim --all-targets
 owner's check (Gate 6).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

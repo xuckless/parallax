@@ -1,0 +1,28 @@
+GPUI's manifest change for patches/0123-macros-parallax-facade.patch, which patch-paths.sh cannot translate:
+gpui_macros looks up the calling crate's Cargo.toml with proc-macro-crate 3, added to zed-industries/gpui's
+[workspace.dependencies] and taken from there, as gpui_macros takes all its dependencies.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -121,6 +121,7 @@
+ perf-event = { package = "perf-event2", version = "0.7.4" }
+ pollster = "0.4.0"
+ postage = { version = "0.5", default-features = false }
++proc-macro-crate = "3"
+ proc-macro2 = "1.0.93"
+ profiling = "1"
+ proptest = { version = "1.12.0", features = ["attr-macro"] }
+diff --git a/crates/gpui_macros/Cargo.toml b/crates/gpui_macros/Cargo.toml
+--- a/crates/gpui_macros/Cargo.toml
++++ b/crates/gpui_macros/Cargo.toml
+@@ -22,6 +22,7 @@
+ 
+ [dependencies]
+ heck.workspace = true
++proc-macro-crate.workspace = true
+ proc-macro2.workspace = true
+ quote.workspace = true
+ syn = { workspace = true, default-features = true, features = ["full", "extra-traits", "visit-mut"] }

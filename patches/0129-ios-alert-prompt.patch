@@ -28,10 +28,10 @@ button's index (docs/os-dialogs.md).
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index c4a4ab8..363d5a3 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -140,6 +140,7 @@ features = [
      "objc2-core-foundation",
      "NSText",
@@ -40,10 +40,10 @@ index c4a4ab8..363d5a3 100644
      "UIApplication",
      "UICommand",
      "UIContentSizeCategory",
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index 41761aa..a4d6bb5 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -1,6 +1,7 @@
  //! UIKit-backed implementation details for the iOS GPUI platform.
  
@@ -52,11 +52,11 @@ index 41761aa..a4d6bb5 100644
  mod application;
  mod display;
  mod events;
-diff --git a/gpui-pre-ios/src/ios/alert.rs b/gpui-pre-ios/src/ios/alert.rs
+diff --git a/gpui_platform_ios/src/ios/alert.rs b/gpui_platform_ios/src/ios/alert.rs
 new file mode 100644
 index 0000000..727f5dd
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/alert.rs
++++ b/gpui_platform_ios/src/ios/alert.rs
 @@ -0,0 +1,237 @@
 +// Ported from facebook/react-native packages/react-native/React/CoreModules/RCTAlertManager.mm
 +// (`alertWithArgs:callback:`) and RCTAlertController.mm @ v0.88.1 (c30b7f86850d47422637a64c70508e7411dbd8ea).
@@ -295,10 +295,10 @@ index 0000000..727f5dd
 +        }
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index 0e70e2e..4dacb32 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -1301,11 +1301,11 @@ impl PlatformWindow for IosWindow {
      fn prompt(
          &self,

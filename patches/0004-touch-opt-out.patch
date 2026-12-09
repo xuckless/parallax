@@ -37,10 +37,10 @@ API are one mechanism, and its test table checks them together.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 4559f78..719cb3a 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -23,8 +23,9 @@ use crate::{
      KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent, ModifiersChangedEvent,
      MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
@@ -464,10 +464,10 @@ index 4559f78..719cb3a 100644
 +        }
 +    }
  }
-diff --git a/gpui-pre/src/interactive.rs b/gpui-pre/src/interactive.rs
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
 index 7863032..ff33d63 100644
---- a/gpui-pre/src/interactive.rs
-+++ b/gpui-pre/src/interactive.rs
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
 @@ -170,6 +170,7 @@ impl InputEvent for TouchEvent {
          PlatformInput::Touch(self)
      }
@@ -476,10 +476,10 @@ index 7863032..ff33d63 100644
  
  /// A mouse down event from the platform
  #[derive(Clone, Debug, Default)]
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 683a0d5..f538186 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -29,7 +29,7 @@ use crate::{
  };
  

@@ -59,7 +59,7 @@ each check proves and the publish-first order: [gpui-fork-crates.md](gpui-fork-c
 
 ## Weekly drift report
 
-[upstream-drift.yml](../.github/workflows/upstream-drift.yml), a separate workflow, applies every patch to Zed main
+[upstream-drift.yml](../.github/workflows/upstream-drift.yml), a separate workflow, applies every patch to GPUI main
 weekly and reports; it builds no target: [upstream-drift.md](upstream-drift.md).
 
 ## Run the same checks locally
@@ -75,5 +75,5 @@ The commands, the Android NDK setup and the desktop touch runs: [ci-local.md](ci
 3. Add a row to the table above in the same change.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

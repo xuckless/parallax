@@ -23,23 +23,23 @@ examples/hello/a11y/expected.json (docs/ios-a11y-checks.md). VoiceOver itself is
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-ios/src/gpui_ios.rs b/gpui-pre-ios/src/gpui_ios.rs
-index 00650aa..eceb71f 100644
---- a/gpui-pre-ios/src/gpui_ios.rs
-+++ b/gpui-pre-ios/src/gpui_ios.rs
-@@ -8,7 +8,7 @@
+diff --git a/gpui_platform_ios/src/gpui_platform_ios.rs b/gpui_platform_ios/src/gpui_platform_ios.rs
+index 36e722e..f3da6a8 100644
+--- a/gpui_platform_ios/src/gpui_platform_ios.rs
++++ b/gpui_platform_ios/src/gpui_platform_ios.rs
+@@ -7,7 +7,7 @@
+ 
  pub mod ios;
  
- #[cfg(target_os = "ios")]
 -pub use ios::{IosPlatform, current_platform};
 +pub use ios::{A11yHost, A11yHostFactory, A11yHostWindow, IosPlatform, current_platform};
  
  /// The foreground color used by the iOS status bar.
  #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index 9ffb21b..425bcaa 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -1,5 +1,6 @@
  //! UIKit-backed implementation details for the iOS GPUI platform.
  
@@ -55,11 +55,11 @@ index 9ffb21b..425bcaa 100644
  pub(crate) use display::*;
  pub use platform::*;
  pub use window::set_status_bar_style;
-diff --git a/gpui-pre-ios/src/ios/a11y_host.rs b/gpui-pre-ios/src/ios/a11y_host.rs
+diff --git a/gpui_platform_ios/src/ios/a11y_host.rs b/gpui_platform_ios/src/ios/a11y_host.rs
 new file mode 100644
 index 0000000..38a0789
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/a11y_host.rs
++++ b/gpui_platform_ios/src/ios/a11y_host.rs
 @@ -0,0 +1,45 @@
 +//! The window's accessibility adapter on iOS: gpui_ios has none of its own, so it hands GPUI's AccessKit tree to a
 +//! host the app's platform installs (`IosPlatform::set_a11y_host`; Parallax's is parallax-ios, AccessKit's iOS
@@ -106,10 +106,10 @@ index 0000000..38a0789
 +
 +/// Makes the host for each window, `None` when it cannot (the host logs why).
 +pub type A11yHostFactory = Rc<dyn Fn(A11yHostWindow) -> Option<Box<dyn A11yHost>>>;
-diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
-index 8a5cf38..9418a8d 100644
---- a/gpui-pre-ios/src/ios/platform.rs
-+++ b/gpui-pre-ios/src/ios/platform.rs
+diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
+index 19afbe9..f5847dd 100644
+--- a/gpui_platform_ios/src/ios/platform.rs
++++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -64,6 +64,8 @@ pub(crate) struct IosPlatformState {
      displays_changed_callback: CallbackSlot<Box<dyn FnMut()>>,
      /// Observes the keyboard's input mode (a hardware layout or software keyboard language) changing.
@@ -119,7 +119,7 @@ index 8a5cf38..9418a8d 100644
  }
  
  impl Default for IosPlatform {
-@@ -90,6 +92,7 @@ impl IosPlatform {
+@@ -91,6 +93,7 @@ impl IosPlatform {
              display_task: RefCell::new(None),
              displays_changed_callback: CallbackSlot::default(),
              keyboard_layout_observer: RefCell::new(None),
@@ -127,7 +127,7 @@ index 8a5cf38..9418a8d 100644
          });
          let (sender, mut receiver) = mpsc::unbounded();
          let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
-@@ -123,6 +126,12 @@ impl IosPlatform {
+@@ -124,6 +127,12 @@ impl IosPlatform {
          Self(state)
      }
  
@@ -140,10 +140,10 @@ index 8a5cf38..9418a8d 100644
      fn root_view_controller(&self) -> Option<Retained<UIViewController>> {
          let window = if let Some(scene) = self.0.application.window_scene() {
              let windows = scene.windows();
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index b6e69a1..51c1982 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 239f9df..85d0286 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -11,6 +11,7 @@
  
  use super::events::*;
@@ -215,11 +215,11 @@ index b6e69a1..51c1982 100644
      fn text_input_state_changed(&self, change: TextInputStateChange) {
          self.text_input_view.state_changed(change);
      }
-diff --git a/gpui-pre-ios/src/ios/window/a11y.rs b/gpui-pre-ios/src/ios/window/a11y.rs
+diff --git a/gpui_platform_ios/src/ios/window/a11y.rs b/gpui_platform_ios/src/ios/window/a11y.rs
 new file mode 100644
 index 0000000..2275fd0
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/window/a11y.rs
++++ b/gpui_platform_ios/src/ios/window/a11y.rs
 @@ -0,0 +1,138 @@
 +//! GPUI's view as an accessibility container, kept out of upstream's window.rs behind one-line hooks: the window's
 +//! `PlatformWindow::a11y_*` calls and its view's UIKit accessibility methods go to the host the platform was given
@@ -359,10 +359,10 @@ index 0000000..2275fd0
 +        host.view_did_appear();
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/window/native_views.rs b/gpui-pre-ios/src/ios/window/native_views.rs
-index 35e855a..6668cb0 100644
---- a/gpui-pre-ios/src/ios/window/native_views.rs
-+++ b/gpui-pre-ios/src/ios/window/native_views.rs
+diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
+index ce8cbab..f725fff 100644
+--- a/gpui_platform_ios/src/ios/window/native_views.rs
++++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -34,6 +34,15 @@ pub(super) struct NativeViews {
      background: Option<Rgba>,
  }

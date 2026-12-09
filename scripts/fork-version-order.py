@@ -12,15 +12,15 @@ import sys
 # Example fork versions, lowest first: each must sort strictly below the next. Keep it in step with the order table
 # in docs/gpui-fork-versions.md; to add a version form (fork-version.sh's fork_forms), add its rows where it belongs.
 ORDER = [
-    "0.3.14-parallax.1",  # gpui-pre 0.3.14 fork, revision 1
-    "0.3.14-parallax.12",  # same base, later revision (numeric, not 12 < 2)
-    "0.3.15-parallax.0.zed.20261128.1.gec7624f",  # Zed-main snapshot after 0.3.14, revision 1
-    "0.3.15-parallax.0.zed.20261128.2.gec7624f",  # same snapshot, revision 2
-    "0.3.15-parallax.0.zed.20261205.1.g0a1b2c3",  # later snapshot: the date wins over the revision and the rev
-    "0.3.15-parallax.1",  # the real gpui-pre 0.3.15 fork: above every snapshot on its base (0 < 1)
-    "0.3.15-parallax.2",
-    "0.3.16-parallax.0.zed.20261219.1.gfedcba9",  # snapshot after 0.3.15
-    "0.3.16",  # a release sorts above its pre-releases (Parallax never publishes one)
+    "0.3.0-parallax.1",  # fork of the GPUI 0.3.0 release, revision 1
+    "0.3.0-parallax.12",  # same base, later revision (numeric, not 12 < 2)
+    "0.3.1-parallax.0.gpui.20261209.1.g322df1c",  # snapshot of GPUI main after 0.3.0, revision 1
+    "0.3.1-parallax.0.gpui.20261209.2.g322df1c",  # same snapshot, revision 2
+    "0.3.1-parallax.0.gpui.20261223.1.g0a1b2c3",  # later snapshot: the date wins over the revision and the rev
+    "0.3.1-parallax.1",  # the GPUI 0.3.1 release's fork: above every snapshot on its base (0 < 1)
+    "0.3.1-parallax.2",
+    "0.3.2-parallax.0.gpui.20270106.1.gfedcba9",  # snapshot after 0.3.1
+    "0.3.2",  # a release sorts above its pre-releases (Parallax never publishes one)
 ]
 
 # SemVer 2.0.0 §2, §9, §10: numeric identifiers without leading zeros, non-empty dot-separated pre-release

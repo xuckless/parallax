@@ -28,9 +28,9 @@ still paints). All fail to build without this patch.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
---- a/gpui-pre/src/scene.rs
-+++ b/gpui-pre/src/scene.rs
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
 @@ -69,6 +69,8 @@
      /// true, so a view that hides and shows again rebuilds nothing.
      pub native_views_attached: bool,
@@ -56,9 +56,9 @@ diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
              .min()
      }
  
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -78,6 +78,7 @@
  pub(crate) mod a11y;
  mod bounds_history;
@@ -116,10 +116,10 @@ diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
          self.next_frame.painted_images.extend_from_slice(
              &self.rendered_frame.painted_images
                  [range.start.painted_images_index..range.end.painted_images_index],
-diff --git a/gpui-pre/src/window/paint_animation.rs b/gpui-pre/src/window/paint_animation.rs
+diff --git a/gpui/src/window/paint_animation.rs b/gpui/src/window/paint_animation.rs
 new file mode 100644
 --- /dev/null
-+++ b/gpui-pre/src/window/paint_animation.rs
++++ b/gpui/src/window/paint_animation.rs
 @@ -0,0 +1,164 @@
 +//! Paint animations: something that keeps moving (a spinner, an endless progress bar, a skeleton's
 +//! shimmer) painted again before each present, without rendering, laying out or painting any view.
@@ -141,7 +141,7 @@ new file mode 100644
 +
 +use std::{ops::Range, rc::Rc};
 +
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +
 +use super::{DevicePaintTransform, DrawPhase};
 +use crate::{App, ContentMask, Pixels, Window};
@@ -285,10 +285,10 @@ new file mode 100644
 +
 +#[cfg(test)]
 +mod tests;
-diff --git a/gpui-pre/src/window/paint_animation/tests.rs b/gpui-pre/src/window/paint_animation/tests.rs
+diff --git a/gpui/src/window/paint_animation/tests.rs b/gpui/src/window/paint_animation/tests.rs
 new file mode 100644
 --- /dev/null
-+++ b/gpui-pre/src/window/paint_animation/tests.rs
++++ b/gpui/src/window/paint_animation/tests.rs
 @@ -0,0 +1,183 @@
 +use std::{cell::Cell, rc::Rc, time::Duration};
 +

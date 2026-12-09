@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds upstream GPUI's accessibility demo (upstream/gpui-pre/examples/a11y.rs, unchanged) against our fork crates
+# Builds upstream GPUI's accessibility demo (upstream/gpui/examples/a11y.rs, unchanged) against our fork crates
 # and prints the binary's path, for scripts/a11y-checks.sh (docs/desktop-a11y.md). The fork crate can't build its own
 # examples on Linux or Windows (gpui_platform is its dev-dependency on macOS only), so this writes a scratch crate in
 # target/a11y-upstream-example/ (generated, rewritten every run) whose bin is upstream's file, on build/parallax-gpui/
@@ -25,7 +25,7 @@ publish = false
 
 [[bin]]
 name = "upstream-a11y"
-path = "$(native "$repo/upstream/gpui-pre/examples/a11y.rs")"
+path = "$(native "$repo/upstream/gpui/examples/a11y.rs")"
 
 [dependencies]
 env_logger = "0.11"

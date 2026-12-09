@@ -1,0 +1,17 @@
+GPUI's manifest change for patches/0128-path-prompt-filters.patch, which patch-paths.sh cannot translate:
+gpui_platform_apple's UTType lookup for a filter's extensions (zed-industries/gpui's workspace already has the
+dependency, with UTType).
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_apple/Cargo.toml b/crates/gpui_platform_apple/Cargo.toml
+--- a/crates/gpui_platform_apple/Cargo.toml
++++ b/crates/gpui_platform_apple/Cargo.toml
+@@ -74,6 +74,7 @@
+ objc2-foundation = { workspace = true, features = ["NSThread", "NSNotification", "NSOperation", "NSProcessInfo", "block2"] }
+ objc2-quartz-core = { workspace = true, features = ["CADisplayLink", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"] }
+ objc2-security.workspace = true
++objc2-uniform-type-identifiers.workspace = true
+ parking_lot.workspace = true
+ pathfinder_geometry = { workspace = true, optional = true }
+ smallvec.workspace = true
