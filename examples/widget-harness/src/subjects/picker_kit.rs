@@ -2,12 +2,14 @@
 //! `parallax::widgets::pickers::Subject`, so one generic harness subject serves them all. A widget's file only says
 //! its name, its scripts and how to build its model (see `calendar.rs`).
 
-use parallax::gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, Pixels, Point, Window};
+use parallax::gpui::{
+    AnyElement, App, AppContext as _, Entity, IntoElement as _, Pixels, Point, Window,
+};
+use parallax::widgets::ActiveTheme as _;
 use parallax::widgets::pickers::{Frame, Picker, PickerState, Subject as Pick};
 use parallax::widgets::slider::elastic::{Clock, Part, Rule, Timed, elastic_font};
-use parallax::widgets::ActiveTheme as _;
 
-use crate::subject::{DynSubject, Path, PartsHook, Registered, Subject};
+use crate::subject::{DynSubject, PartsHook, Path, Registered, Subject};
 
 /// What a picker's file provides.
 pub struct Spec<S: Pick> {
@@ -88,7 +90,9 @@ impl<S: Pick> Subject for PickerSubject<S> {
     }
     fn journal(&self, start: bool, cx: &mut App) -> Vec<Timed<S::Input>> {
         self.state
-            .update(cx, |s, _| std::mem::replace(&mut s.journal, start.then(Vec::new)))
+            .update(cx, |s, _| {
+                std::mem::replace(&mut s.journal, start.then(Vec::new))
+            })
             .unwrap_or_default()
     }
     fn time(m: &S) -> f64 {
@@ -123,7 +127,10 @@ impl<S: Pick> Subject for PickerSubject<S> {
             ring: false,
             measure: &measure,
         };
-        m.draws(&metrics, &frame).into_iter().map(|d| d.part).collect()
+        m.draws(&metrics, &frame)
+            .into_iter()
+            .map(|d| d.part)
+            .collect()
     }
     fn rules(&self, cx: &App) -> (Vec<Rule>, Vec<Rule>) {
         let (m, t) = S::tokens(&cx.theme().parts.pickers);

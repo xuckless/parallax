@@ -7,6 +7,7 @@
 mod catalogue;
 mod color;
 mod feedback;
+mod fluid;
 mod form;
 mod gallery;
 mod layout;
@@ -14,6 +15,7 @@ mod lists;
 mod material;
 mod materials;
 mod options;
+mod scaffold;
 mod screens;
 mod surface;
 mod type_space;
@@ -28,7 +30,7 @@ use parallax::gpui::{
     App, Bounds, Context, Div, KeyBinding, Role, SharedString, Stateful, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, size,
 };
-use parallax::platform::behaviour::{Behaviour, current_behaviour};
+use parallax::platform::behaviour::{Behaviour, device_behaviour};
 use parallax::widgets::{self, ActiveTheme, Appearance, Root, Switch};
 use screens::{SCREENS, Screens};
 
@@ -203,7 +205,7 @@ pub fn launch(cx: &mut App) {
 /// Opens one window, its content in parallax-widgets' `Root` (overlays draw above it). Android and the web size it
 /// themselves and ignore the bounds.
 pub fn open_window(cx: &mut App) {
-    let behaviour = match current_behaviour() {
+    let behaviour = match device_behaviour() {
         Ok(behaviour) => behaviour,
         Err(error) => {
             log::error!("widgets: no behaviour row for this target: {error}");

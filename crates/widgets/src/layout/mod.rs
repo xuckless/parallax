@@ -33,6 +33,8 @@ pub struct LayoutTokens {
     pub split: SplitTokens,
     /// A [`Form`]'s gaps, label column and label alignment.
     pub form: FormTokens,
+    /// The [`crate::Scaffold`]'s margins, drawer and title bar.
+    pub scaffold: crate::ScaffoldTokens,
 }
 
 /// The gaps inside a [`Section`], as spacing steps: tighter inside the heading than between the heading and the
@@ -104,6 +106,7 @@ impl LayoutTokens {
                 key_step: Space::Group,
             },
             form: FormTokens::derive(),
+            scaffold: crate::ScaffoldTokens::derive(&crate::slider::elastic::ElasticBase::DEFAULT),
         }
     }
 }

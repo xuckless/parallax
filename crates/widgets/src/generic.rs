@@ -364,7 +364,7 @@ pub struct Switch {
 }
 
 impl Switch {
-    /// A switch keyed `id` (unique among its siblings), showing `on`, 300 px wide, no label.
+    /// A switch keyed `id` (unique among its siblings), showing `on`, no label: it hugs its track (with `.label`, a row that fills its column).
     pub fn new(id: impl Into<ElementId>, on: bool) -> Self {
         Self {
             id: id.into(),
@@ -391,6 +391,18 @@ impl Switch {
     /// The row's width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
         self
     }
 
@@ -448,7 +460,7 @@ pub struct Slider {
 }
 
 impl Slider {
-    /// A slider keyed `id` (unique among its siblings), showing `value`, 300 px wide, no label.
+    /// A slider keyed `id` (unique among its siblings), showing `value`, filling its column, no label.
     pub fn new(id: impl Into<ElementId>, value: f32) -> Self {
         Self {
             id: id.into(),
@@ -488,6 +500,18 @@ impl Slider {
     /// The width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
         self
     }
 
@@ -532,7 +556,8 @@ impl RenderOnce for Slider {
 pub struct Button {
     id: ElementId,
     label: SharedString,
-    icon: Icon,
+    /// The app's icon; None: only the label ([`ElasticButton::label_only`]).
+    icon: Option<Icon>,
     phase: Phase,
     disabled: bool,
     on_click: Option<OnChange<Phase>>,
@@ -540,13 +565,13 @@ pub struct Button {
 }
 
 impl Button {
-    /// A filled button keyed `id` (unique among its siblings), labelled `label`, idle.
+    /// A filled button keyed `id` (unique among its siblings), labelled `label`, idle: the label alone, centred,
+    /// hugging it. `.icon(…)` (or another icon setter) adds an icon.
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
-            // The elastic button's own default ("the arrow otherwise"); drawn only with an icon layout.
-            icon: Icon::ArrowUp,
+            icon: None,
             phase: Phase::Idle,
             disabled: false,
             on_click: None,
@@ -582,27 +607,28 @@ impl Button {
 
     /// An icon before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
-        self.icon = icon;
+        self.icon = Some(icon);
         self.edits.push(Box::new(move |e| e.icon(icon)));
         self
     }
 
     /// An icon after the label.
     pub fn trailing_icon(mut self, icon: Icon) -> Self {
-        self.icon = icon;
+        self.icon = Some(icon);
         self.edits.push(Box::new(move |e| e.trailing_icon(icon)));
         self
     }
 
     /// Only an icon; the label names it for assistive tech.
     pub fn icon_only(mut self, icon: Icon) -> Self {
-        self.icon = icon;
+        self.icon = Some(icon);
         self.edits.push(Box::new(move |e| e.icon_only(icon)));
         self
     }
 
     /// Only the `parallax-icons` icon `name`; the label names it for assistive tech.
     pub fn icon_only_named(mut self, name: &'static str) -> Self {
+        self.icon = Some(Icon::Dot);
         self.edits.push(Box::new(move |e| e.icon_only_named(name)));
         self
     }
@@ -641,7 +667,8 @@ impl Button {
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let icon = self.icon;
+        // The state's starting icon: the app's, or one never drawn (a label-only button has no icon slot).
+        let icon = self.icon.unwrap_or(Icon::Dot);
         let state = bind(
             self.id,
             self.phase,
@@ -651,7 +678,11 @@ impl RenderOnce for Button {
             cx,
         );
         state.update(cx, |s, _| s.disabled = self.disabled);
-        edited(ElasticButton::new(&state, self.label), self.edits)
+        let button = match self.icon {
+            Some(_) => ElasticButton::new(&state, self.label),
+            None => ElasticButton::new(&state, self.label).label_only(),
+        };
+        edited(button, self.edits)
     }
 }
 
@@ -668,7 +699,7 @@ pub struct Checkbox {
 }
 
 impl Checkbox {
-    /// A checkbox keyed `id` (unique among its siblings), showing `checked`, 300 px wide, no label.
+    /// A checkbox keyed `id` (unique among its siblings), showing `checked`, no label: it hugs its box (with `.label`, a row that fills its column).
     pub fn new(id: impl Into<ElementId>, checked: bool) -> Self {
         Self {
             id: id.into(),
@@ -705,6 +736,18 @@ impl Checkbox {
     /// The row's width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
         self
     }
 
@@ -761,7 +804,7 @@ pub struct RadioGroup {
 }
 
 impl RadioGroup {
-    /// A group keyed `id` (unique among its siblings), one radio per label, showing `chosen`, 300 px wide.
+    /// A group keyed `id` (unique among its siblings), one radio per label, showing `chosen`, filling its column.
     pub fn new(
         id: impl Into<ElementId>,
         chosen: Option<usize>,
@@ -792,6 +835,18 @@ impl RadioGroup {
     /// The group's width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
         self
     }
 
@@ -1027,8 +1082,8 @@ pub struct TextField {
 }
 
 impl TextField {
-    /// A field keyed `id` (unique among its siblings; also the editor's accessibility id), showing `text`, 300 px
-    /// wide, no label.
+    /// A field keyed `id` (unique among its siblings; also the editor's accessibility id), showing `text`, filling
+    /// its column, no label.
     pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -1076,6 +1131,18 @@ impl TextField {
     /// The field's width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
         self
     }
 
@@ -1153,7 +1220,7 @@ impl RenderOnce for TextField {
 }
 
 impl TextField {
-    /// The generic search bar (the elastic search bar's field): keyed `id`, showing `text`, 300 px wide, a
+    /// The generic search bar (the elastic search bar's field): keyed `id`, showing `text`, filling its column, a
     /// magnifier that morphs into a clear × as text arrives, no label. Clearing reports the empty text.
     pub fn search(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         let mut field = Self::new(id, text);
@@ -1220,7 +1287,7 @@ pub struct Select {
 }
 
 impl Select {
-    /// A select keyed `id` (unique among its siblings), one option per label, showing `chosen`, 300 px wide.
+    /// A select keyed `id` (unique among its siblings), one option per label, showing `chosen`, filling its column.
     pub fn new(
         id: impl Into<ElementId>,
         chosen: Option<usize>,
@@ -1270,6 +1337,18 @@ impl Select {
     /// The width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
         self
     }
 

@@ -38,7 +38,7 @@ impl Render for Counter {
 /// Once per process: the widgets and their theme (no default theme: the app picks, widgets-theme.md).
 pub fn launch(cx: &mut App) {
     parallax::widgets::init(cx);
-    match parallax::platform::behaviour::current_behaviour() {
+    match parallax::platform::behaviour::device_behaviour() {
         Ok(row) => Theme::neutral(Appearance::Light, &row).set(cx),
         Err(error) => log::error!("no behaviour row: {error}"),
     }
@@ -72,5 +72,5 @@ pub fn start() {
 A window that hosts overlays (popovers, menus, dialogs, toasts) wraps its view in `Root`: [widgets.md](widgets.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

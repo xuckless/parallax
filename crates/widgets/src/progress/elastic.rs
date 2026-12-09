@@ -356,7 +356,8 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticProgress {
     state: Entity<Live<ProgressModel>>,
     shape: Shape,
-    width: f32,
+    sizing: crate::Width,
+    max_w: Option<f32>,
     label: SharedString,
     metrics: Option<ProgressMetrics>,
     tuning: Option<ProgressTuning>,
@@ -378,7 +379,8 @@ impl ElasticProgress {
         Self {
             state: state.clone(),
             shape,
-            width,
+            sizing: crate::Width::Fixed(width),
+            max_w: None,
             label: "Progress".into(),
             metrics: None,
             tuning: None,
@@ -404,6 +406,19 @@ impl ElasticProgress {
         self
     }
 
+    /// How it takes its width, over the width it was made with: `Width::Fill` fills its column
+    /// (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.sizing = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
+        self
+    }
+
     /// Debug hook: every drawn part each paint, in device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Box::new(hook));
@@ -418,20 +433,24 @@ impl RenderOnce for ElasticProgress {
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, _| s.model.tuning = tuning);
-        let (shape, width, on_parts) = (self.shape, self.width, self.on_parts);
-        let (w, h) = match shape {
-            Shape::Bar => (width, metrics.thickness),
-            Shape::Ring => (metrics.ring, metrics.ring),
+        let on_parts = self.on_parts;
+        let shape = self.shape;
+        // Shape → sizing and height: a bar takes its width as asked; a ring is its own square.
+        let (sizing, h) = match shape {
+            Shape::Bar => (self.sizing, metrics.thickness),
+            Shape::Ring => (crate::Width::Fixed(metrics.ring), metrics.ring),
         };
         let target = f64::from(state.read(cx).model.target);
-        div()
+        let root = div()
             .id(("elastic-progress", state.entity_id()))
             .role(Role::ProgressIndicator)
             .aria_label(self.label)
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(1.)
-            .aria_numeric_value(target)
-            .w(px(w))
+            .aria_numeric_value(target);
+        // Its least width while filling: the bar's thickness, so it still reads as a bar; it hugs nothing.
+        sizing
+            .apply(root, metrics.thickness, metrics.thickness, self.max_w)
             .h(px(h))
             .child(
                 canvas(
@@ -443,7 +462,7 @@ impl RenderOnce for ElasticProgress {
                         let frame = Frame {
                             shape,
                             origin: bounds.origin,
-                            width,
+                            width: f32::from(bounds.size.width),
                             scale: s,
                             metrics,
                         };

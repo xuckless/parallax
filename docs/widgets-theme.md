@@ -28,7 +28,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 (`ColorTokens::NEUTRAL_LIGHT` / `NEUTRAL_DARK`), its radii and elevations, short timed fades. Nothing picks it for
 the app: no `Default`, no platform guess. Its `min_touch_target` is the platform behaviour row's
 ([behaviour.md](behaviour.md)): Material's 48 on Android, Linux and Windows, Cupertino's 44 on iOS, 36 on macOS; the
-web takes its host OS's row. Pass `parallax::platform::behaviour::current_behaviour()?` for this target, or any row to
+web takes its host OS's row. Pass `parallax::platform::behaviour::device_behaviour()?` for this device, or any row to
 preview another. Change anything by editing the value:
 
 ```rust
@@ -48,7 +48,7 @@ from a preset and assigns fields instead of writing a struct literal: one contro
 A theme set with `theme.set(cx)` stays as it is. To follow the OS, the app opts in once per window:
 
 ```rust
-let row = parallax::platform::behaviour::current_behaviour()?;
+let row = parallax::platform::behaviour::device_behaviour()?;
 self.sync = Some(Theme::sync_system_appearance(window, cx, move |appearance| Theme::neutral(appearance, &row)));
 ```
 

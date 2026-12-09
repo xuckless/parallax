@@ -47,8 +47,8 @@ pub struct FormTokens {
     /// The most of the form's width the label column takes: 1/φ² (0.382), so the controls keep the larger golden
     /// part. A longer label wraps.
     pub label_max_share: f32,
-    /// The height of a control's first row, which a label beside it centres on: T = 44, the generic controls' height
-    /// (`ElasticBase::target`). Text of one size centred on one line shares its baseline.
+    /// The height of a control's first row, whose shared first baseline a label beside it sits on: T = 44, the
+    /// generic controls' height (`ElasticBase::target`); see docs/widgets-fluid.md.
     pub control_row: Pixels,
     /// Where labels sit in their column.
     pub label_align: LabelAlign,
@@ -303,13 +303,14 @@ impl Form {
             .as_f32()
             .ceil()
             / scale);
-        // A label beside its control centres its first line on the control's first row: same-size text centred on
-        // one line shares its baseline.
-        let line = text_size * body.line_height;
-        let label_top = px((((t.control_row - line) / 2.).max(px(0.)) * scale)
-            .as_f32()
-            .round()
-            / scale);
+        // A label beside its control sits on the control row's shared first baseline (docs/widgets-fluid.md): the
+        // label is cap-trimmed (its box starts at its caps), so its top is that baseline less a cap height.
+        let cap = {
+            let ts = window.text_system();
+            f32::from(ts.cap_height(ts.resolve_font(&font), text_size))
+        };
+        let label_top =
+            px(crate::capsize::first_baseline(0., f32::from(t.control_row), cap, scale) - cap);
 
         // Label and message ids, unique in the window as the form's id is: `useField`'s generated ids.
         let form_name = self.id.to_string();
@@ -335,9 +336,9 @@ impl Form {
                 let line = HStack::new(Space::Inline)
                     .items_start()
                     .when(t.label_align == LabelAlign::End, |this| this.justify_end())
-                    .child(Text::body(row.label.clone()))
+                    .child(label_text(row.label.clone(), placement))
                     .when(row.required, |this| {
-                        this.child(Text::body("*").text_color(danger))
+                        this.child(label_text("*".into(), placement).text_color(danger))
                     });
                 div()
                     .id(("form-label", ix))
@@ -411,5 +412,13 @@ impl RenderOnce for Form {
         SizeClassLayout::new(self.id.clone(), move |available, window, cx| {
             self.build(available, window, cx)
         })
+    }
+}
+
+/// A label's text: cap-trimmed beside its control, so it sits on the control's first baseline; a plain line above.
+fn label_text(text: SharedString, placement: Placement) -> Text {
+    match placement {
+        Placement::Beside => Text::body(text).cap_trimmed(),
+        Placement::Above => Text::body(text),
     }
 }

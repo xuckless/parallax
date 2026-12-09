@@ -4,7 +4,7 @@
 //! The elastic search bar: the elastic field with a magnifier that morphs into a clear × as text arrives (one
 //! skeleton of three strokes, moved by one spring), the placeholder in the value's place, no label.
 
-use gpui::{IntoElement, RenderOnce, Window, App, Entity};
+use gpui::{App, Entity, IntoElement, RenderOnce, Window};
 
 use crate::slider::elastic::Rule;
 use crate::text_field::elastic::{
@@ -46,7 +46,9 @@ impl ElasticSearchBar {
 
     /// The field, for its builders (metrics, tuning, parts hook).
     pub fn field(self, f: impl FnOnce(ElasticField) -> ElasticField) -> Self {
-        Self { field: f(self.field) }
+        Self {
+            field: f(self.field),
+        }
     }
 }
 

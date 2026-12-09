@@ -36,7 +36,7 @@ fn main() -> Result<(), parallax::platform::Error> {
         return Ok(());
     }
     parallax::run(move |cx| {
-        if let Ok(behaviour) = parallax::platform::behaviour::current_behaviour() {
+        if let Ok(behaviour) = parallax::platform::behaviour::device_behaviour() {
             Theme::neutral(Appearance::Dark, &behaviour).set(cx);
         }
         let bounds = Bounds::centered(None, size(px(1720.), px(1060.)), cx);

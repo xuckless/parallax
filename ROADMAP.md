@@ -128,7 +128,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 
 **Tier 2**
 
-- [ ] **2. Fluid controls.** Each widget either hugs its content (button, badge, avatar, segmented control, a bare
+- [x] **2. Fluid controls.** Each widget either hugs its content (button, badge, avatar, segmented control, a bare
       switch) or fills its column (slider, text field, banner, card, a switch with `.label()`, which becomes a
       full-width row, owner decision 2026-12-08), with a minimum width and an opt-in
       `.max_w(…)`. No `.w(px(300.))` in widgets, no width arithmetic in app code. Shrink guards built in (`min_w_0` on
@@ -147,7 +147,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       shared left column. Compact: labels above controls, with no width branches in app code. On the widgets' invalid
       and required states and patches 0108 / 0109. Sources: gpui-component Form / Field, React Aria Form, SwiftUI
       `LabeledContent`.
-- [ ] **1. Scaffold.** Paints the theme's ground and sets base text; insets for safe areas, notches, status bars,
+- [x] **1. Scaffold.** Paints the theme's ground and sets base text; insets for safe areas, notches, status bars,
       home indicator, macOS traffic lights and client-side title bars (with drag regions); keyboard avoidance and
       tap-outside to dismiss on touch; a body that scrolls by default with platform scrollbars and overscroll, and
       `.fixed()` for full-height layouts (`NavigationShell` and `Split` bodies are fixed; owner decision, 2026-12-08); slots for the app bar,
@@ -156,7 +156,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       gpui-component `TitleBar` / `window_border.rs`. Lands with `parallax::app("Hello", Hello::new)`: initializes
       widgets, picks the look, loads a small fallback UI font on the web, mounts the Scaffold.
 
-- [ ] **Edge swipe opens the drawer**, with the Scaffold's drawer slot. Source: Flutter `DrawerController` (drag
+- [x] **Edge swipe opens the drawer**, with the Scaffold's drawer slot. Source: Flutter `DrawerController` (drag
       edge width, fling velocity).
 - [x] **Pinch to zoom**: a `ZoomView` on the existing pinch recognizer (scale, pan, double tap to zoom). Source:
       Flutter `InteractiveViewer`.

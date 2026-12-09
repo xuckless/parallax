@@ -33,7 +33,7 @@ use parallax_motion::{
     navigator::{BackGestureStyle, EdgeSwipe},
 };
 
-use crate::{Error, Target};
+use crate::{Error, Target, device_input::DeviceInput};
 
 // Flutter's gesture constants (gestures/constants.dart), slop rules (`gpui::slops`) and scroll physics
 // (`gpui::ScrollPhysics`) are GPUI's, the one copy; this table holds only what Flutter picks per platform.
@@ -52,8 +52,8 @@ pub const APPLE_MACOS_MIN_TOUCH_TARGET: Pixels = px(36.0);
 /// hard stop), the one copy, re-exported so a row reads as data.
 pub use gpui::overscroll::Overscroll;
 
-/// How a device is mainly pointed at: a touch screen or a fine pointer (mouse, trackpad). Read once at start from the
-/// row, never re-chosen when a hybrid laptop switches between touch and mouse, so nothing reflows mid-use (owner
+/// How a device is mainly pointed at: a touch screen or a fine pointer (mouse, trackpad). Read once at start (the
+/// row's, filled from the device by [`device_behaviour`]), never re-chosen when a hybrid laptop switches between touch and mouse, so nothing reflows mid-use (owner
 /// decision, 2026-12-08). Picks the row's [`VisualDensity`] ([`PrimaryInput::density`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -194,8 +194,8 @@ pub struct Behaviour {
     /// IME composes (`parallax_widgets::text_field`).
     pub composing_undo: ComposingUndo,
     /// What the device is mainly pointed with, which picks its layout density ([`PrimaryInput::density`]): mobile
-    /// platforms touch, desktop platforms a fine pointer, as `VisualDensity.defaultDensityForPlatform` splits them. A
-    /// hybrid laptop keeps its row's for the whole run.
+    /// platforms touch, desktop platforms a fine pointer, as `VisualDensity.defaultDensityForPlatform` splits them;
+    /// [`device_behaviour`] fills it from the device (`DeviceInput`: a touch laptop is `Touch`). Kept for the whole run.
     pub primary_input: PrimaryInput,
 }
 
@@ -622,7 +622,8 @@ pub fn web_behaviour(host: Target) -> Result<Behaviour, Error> {
 }
 
 /// The current target's row. On the web: [`web_behaviour`] of the browser's host OS, read from `navigator` as Flutter
-/// web's `BrowserDetection.operatingSystem` does (no window, as in a worker: Flutter's unknown OS).
+/// web's `BrowserDetection.operatingSystem` does (no window, as in a worker: Flutter's unknown OS). Pure table, cheap
+/// to call anywhere; [`device_behaviour`] adds the device's primary input.
 pub fn current_behaviour() -> Result<Behaviour, Error> {
     cfg_select! {
         target_family = "wasm" => {
@@ -638,6 +639,17 @@ pub fn current_behaviour() -> Result<Behaviour, Error> {
         }
         _ => behaviour(crate::CURRENT_TARGET).copied(),
     }
+}
+
+/// [`current_behaviour`] with its `primary_input` filled from the device ([`DeviceInput::probe`]; the row's value
+/// when the probe finds nothing). It asks the OS: call it once at start, where the row is handed to the theme
+/// (`Theme::neutral`), so the density is chosen once per device.
+pub fn device_behaviour() -> Result<Behaviour, Error> {
+    let row = current_behaviour()?;
+    Ok(Behaviour {
+        primary_input: DeviceInput::probe().primary_input(row.primary_input),
+        ..row
+    })
 }
 
 /// `BrowserDetection.detectOperatingSystem` then `_operatingSystemToTargetPlatform` (foundation/_platform_web.dart),

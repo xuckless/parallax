@@ -9,7 +9,7 @@ the versioning rules are in [ROADMAP.md](../ROADMAP.md) ("Releases") and the Wav
 | Crate | Items |
 |---|---|
 | [`parallax-platform`](../crates/platform/src/lib.rs) | `Target`, `CURRENT_TARGET`, `current_platform`, `Error`, `web_init` (wasm) |
-| [`behaviour`](../crates/platform/src/behaviour.rs) | the behaviour table: `TABLE`, `Behaviour` and its field types, `behaviour`, `web_behaviour`, `current_behaviour`, `Behaviour::gesture_tuning`, the `k*` sizes, `Haptic` and `Overscroll` re-exports |
+| [`behaviour`](../crates/platform/src/behaviour.rs) | the behaviour table: `TABLE`, `Behaviour` and its field types, `behaviour`, `web_behaviour`, `current_behaviour`, `device_behaviour`, `DeviceInput` (`device_input`: `probe`, `primary_input`), `Behaviour::gesture_tuning`, the `k*` sizes, `Haptic` and `Overscroll` re-exports |
 | [`parallax-android`](../crates/android/src/lib.rs) | native views (`in_surface`, `with_activity`, `forward_touches`, `TouchForwarding`), `share_text`, `touch_slop`, `jni` (the crate plugins call Java with), `Error` (Android only) |
 | [`parallax-web`](../crates/web/src/lib.rs) | `set_semantics_mode`, `SemanticsMode` |
 | [`parallax-ios`](../crates/ios/src/lib.rs) | `host_factory`, `Error` (iOS only); apps never name it |
@@ -63,5 +63,5 @@ a next-line change, noted in that line's migration guide:
 | `PathFilter` (new, `#[non_exhaustive]`: `new` + `extensions` / `mime`) | 0128 | build |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

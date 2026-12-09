@@ -18,7 +18,7 @@ const DENSITIES: [(&str, VisualDensity); 3] = [
     ("Compact (fine pointer)", VisualDensity::Compact),
 ];
 
-pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
+pub fn draw(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let colors = cx.theme().colors;
     let theme_space = cx.theme().space;
     let (group, section, page) = (
@@ -102,7 +102,9 @@ pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
                 .gap(Space::Tight.px(window, cx))
                 .child(Heading::h2("Spacing"))
                 .child(Text::muted(format!(
-                    "This device's density: {:?}. Two cards padded Group ({} px), {} px apart (Group.next()).",
+                    "This device's primary input (probed at start): {:?}, so its density: {:?}. Two cards padded \
+                     Group ({} px), {} px apart (Group.next()).",
+                    demo.behaviour.primary_input,
                     theme_space.density,
                     group.as_f32(),
                     Space::Group.next().px(window, cx).as_f32()

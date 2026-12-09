@@ -92,7 +92,7 @@ pub(crate) fn fields_line(cx: &App) -> parallax::gpui::Div {
 
 /// Sets [`hello_theme`] for this target. Also used by examples/native-view, whose iOS check shows a hello field.
 pub fn set_theme(cx: &mut App) {
-    match parallax::platform::behaviour::current_behaviour() {
+    match parallax::platform::behaviour::device_behaviour() {
         Ok(behaviour) => hello_theme(&behaviour).set(cx),
         Err(error) => log::error!("no behaviour row, so no theme: {error}"),
     }

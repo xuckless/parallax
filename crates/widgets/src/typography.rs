@@ -83,6 +83,16 @@ impl TextKind {
     }
 }
 
+/// The box a [`Text`] takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TextBox {
+    /// Its line height (the default).
+    Line,
+    /// Its first line's cap height (Capsize's trim, [`crate::capsize`]): centred in a row of controls, its baseline
+    /// is theirs.
+    Cap,
+}
+
 /// A run of text in one ramp role: its size and weight (times the OS text scale), line height, colour and family come
 /// from the theme. It shrinks below its content's width in a flex row (`min_w_0`), so long text wraps instead of
 /// pushing past its parent. Style it like a `div` to override (the app's styles win).
@@ -91,6 +101,7 @@ pub struct Text {
     kind: TextKind,
     text: SharedString,
     numerals: Numerals,
+    text_box: TextBox,
     id: ElementId,
     style: StyleRefinement,
     tier: crate::surface::SurfaceTier,
@@ -108,6 +119,7 @@ impl Text {
             kind,
             text,
             numerals: Numerals::Proportional,
+            text_box: TextBox::Line,
             id: ElementId::Integer(hash.finish()),
             style: StyleRefinement::default(),
             tier: crate::surface::SurfaceTier::Ground,
@@ -148,6 +160,14 @@ impl Text {
     /// Equal-width digits, for numbers that change (a timer, a total).
     pub fn tabular(mut self) -> Self {
         self.numerals = Numerals::Tabular;
+        self
+    }
+
+    /// Trims the space above the caps and below the baseline (Capsize's leading trim), so the text takes exactly its
+    /// cap height: centred beside the generic controls in an `HStack`, it shares their first baseline
+    /// (docs/widgets-fluid.md). For a one-line label; wrapped lines keep their line height between them.
+    pub fn cap_trimmed(mut self) -> Self {
+        self.text_box = TextBox::Cap;
         self
     }
 
@@ -204,9 +224,35 @@ impl RenderOnce for Text {
                 .ok()
                 .and_then(|root| root.mono_family().cloned()),
         };
+        let style = role(&theme.text);
+        let scale = cx.text_scale_factor();
+        // TextBox → the margins that trim its box: none, or Capsize's trim at its size and line height.
+        let trim = match self.text_box {
+            TextBox::Line => crate::capsize::CapTrim {
+                top: 0.,
+                bottom: 0.,
+            },
+            TextBox::Cap => {
+                let mut font = window.text_style().font();
+                if let Some(family) = mono.clone() {
+                    font.family = family;
+                }
+                let ts = window.text_system();
+                let id = ts.resolve_font(&font);
+                let size = style.size * scale;
+                crate::capsize::cap_trim(
+                    f32::from(ts.ascent(id, size)),
+                    f32::from(ts.descent(id, size)),
+                    f32::from(ts.cap_height(id, size)),
+                    f32::from(size) * style.line_height,
+                )
+            }
+        };
         let text = div()
             .min_w_0()
-            .typeset(role(&theme.text), cx.text_scale_factor())
+            .mt(px(-trim.top))
+            .mb(px(-trim.bottom))
+            .typeset(style, scale)
             .text_color(color(&theme.colors_on(self.tier)))
             .when_some(mono, |this, family| this.font_family(family))
             .when(self.numerals == Numerals::Tabular, |this| {

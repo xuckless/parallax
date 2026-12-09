@@ -4,6 +4,7 @@
 #![warn(missing_docs)]
 
 pub mod behaviour;
+pub mod device_input;
 mod system_colors;
 
 pub use system_colors::{

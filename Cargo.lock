@@ -2345,6 +2345,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hello-app"
+version = "0.6.2"
+dependencies = [
+ "log",
+ "parallax",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

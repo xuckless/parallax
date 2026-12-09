@@ -8,14 +8,14 @@ pub use gpui;
 
 /// The OS extension traits on GPUI elements (text selection, formatters).
 pub use ::parallax_ext as ext;
+/// Icons as editable SVG path data, stroked crisply; morph pairs.
+pub use ::parallax_icons as icons;
 /// Motion: curves, springs, implicit and layout transitions, the navigator, heroes.
 pub use ::parallax_motion as motion;
 /// The target → platform table and the platform behaviour table.
 pub use ::parallax_platform as platform;
 /// The widget library and its theme.
 pub use ::parallax_widgets as widgets;
-/// Icons as editable SVG path data, stroked crisply; morph pairs.
-pub use ::parallax_icons as icons;
 
 /// Android hooks an app may call (JNI, surfaces, sharing).
 #[cfg(target_os = "android")]
@@ -43,15 +43,16 @@ pub mod windows {
 /// widgets, motion and ext, and [`run`]. `use parallax::prelude::*;`. To extend: add an item every example or
 /// template imports, or a trait whose methods apps call daily.
 pub mod prelude {
-    pub use crate::run;
+    pub use crate::{app, run};
     pub use ::parallax_ext::text_field_a11y::TextFieldA11yExt;
     pub use ::parallax_motion::{
         Animatable, AnimateExt, AnimateListExt, AnimatedLayoutExt, Chain, Curve, Curves,
         ImplicitExt, LayoutExt, Lerp, MotionExt,
     };
     pub use ::parallax_widgets::{
-        A11yDisabledExt, ActiveTheme, Appearance, Button, ButtonVariant, Checkbox, Disableable,
-        FocusTrapElement, MenuBuilder, Root, Selectable, StyledExt, Switch, Theme,
+        A11yDisabledExt, ActiveTheme, AppBar, Appearance, Button, ButtonVariant, Checkbox,
+        Disableable, FocusTrapElement, MenuBuilder, Root, Scaffold, Selectable, StyledExt, Switch,
+        Theme,
     };
     pub use gpui::prelude::*;
     pub use gpui::{
@@ -98,6 +99,11 @@ pub mod parallax_widgets {
 
 use platform::behaviour::{TuningSource, current_behaviour};
 
+mod app;
+pub use app::app;
+#[doc(hidden)]
+pub use app::{app_launch, open_app_window};
+
 /// Who set the app's gesture tuning last: a GPUI global, so it lives in the app's own state. Unset until the
 /// platform row or the app sets the tuning.
 struct TuningOwner(TuningSource);
@@ -130,6 +136,8 @@ pub fn set_gesture_tuning(cx: &mut gpui::App, tuning: gpui::GestureTuning) {
 /// [`set_platform_gesture_tuning`], logging why when the platform keeps its own tuning (no row for this target); the
 /// row's page transitions as every navigator's defaults (`PageTransitions`, docs/motion-page-transitions.md); and
 /// the navigator's back keys (the platform's Back key, not Escape). What [`run`] and [`android_main!`] call; public only for the macro.
+/// The theme's row is the app's: it builds the theme once from `platform::behaviour::device_behaviour()`, which
+/// probes the device's primary input ([`app`] does so for its window).
 #[doc(hidden)]
 pub fn apply_platform_behaviour(cx: &mut gpui::App) {
     if let Err(error) = set_platform_gesture_tuning(cx) {

@@ -23,7 +23,7 @@ Switch::new("big", self.big).label("Big").on_change(cx.listener(|this, on: &bool
 | `RadioGroup::new(id, chosen, labels)` | `Option<usize>` (`None` clears) | `&usize` | `ElasticRadioGroup` |
 | `Segmented::new(id, chosen, labels)` | `usize` | `&usize` | `ElasticSegmented` |
 | `SpinButton::new(id, value, label)`, `.range(min, max, step)` | `i32` | `&i32` | `ElasticSpinButton` |
-| `Button::new(id, label)`, `.phase(Phase)` | the work phase | `&ButtonClicked` (`on_click`) | `ElasticButton` |
+| `Button::new(id, label)` (label only; `.icon(…)` adds one), `.phase(Phase)` | the work phase | `&ButtonClicked` (`on_click`) | `ElasticButton` |
 | `TextField::new(id, text)`, `TextField::search(id, text)`, `.invalid(bool)` (the error look, no message), `.reserve_helper(bool)` | text | `&SharedString` | `ElasticField` |
 | `Select::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` | `ElasticSelect` |
 | `Combobox::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` (`None`: emptied) | `ElasticCombobox` |
@@ -33,7 +33,8 @@ Switch::new("big", self.big).label("Big").on_change(cx.listener(|this, on: &bool
 | `DatePicker::new(id, date)` | `Option<jiff::civil::Date>` | `&Option<Date>` | the elastic `Picker` |
 
 Every builder mirrors its elastic widget's look setters (`.label`, `.width`, `.metrics`, `.tuning`, …) and
-`.disabled(bool)`. `Select`, `Combobox` and `Menu` take `.presentation(OverlayPresentation)`
+`.disabled(bool)`. Each hugs its content or fills its column, with `.max_w(px)` and `.sizing(Width)`
+([widgets-fluid.md](widgets-fluid.md)). `Select`, `Combobox` and `Menu` take `.presentation(OverlayPresentation)`
 ([widgets-adaptive.md](widgets-adaptive.md)): in place, a sheet, or the OS menu.
 
 ## How it works
@@ -72,8 +73,7 @@ harness recording.
   value to bind yet, or an action rather than a value; they keep the entity API.
 - Tabs, tab bar and menu draw the generic overlay models: at most 8 items; tabs show each tab's art and `.copy` line.
 
-See [widgets-toggles.md](widgets-toggles.md), [widgets-choice.md](widgets-choice.md), the guide's
-[toggles page](../guide/widgets-toggles.md) (demo `controlled`).
+See [widgets-toggles.md](widgets-toggles.md), [widgets-choice.md](widgets-choice.md), the guide's [toggles page](../guide/widgets-toggles.md) (demo `controlled`).
 
 ---
 *Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
