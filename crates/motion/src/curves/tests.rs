@@ -974,7 +974,7 @@ fn backdrop_material_tween() {
             from,
             0.5,
             BackdropMaterial::glass()
-                .bezel(12.)
+                .bezel(11.)
                 .depth(23.)
                 .frost(9.)
                 .shine(0.6),
