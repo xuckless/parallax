@@ -9,22 +9,21 @@ use std::rc::Rc;
 
 use gpui::AppContext as _;
 use gpui::{
-    App, Context, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Pixels, RenderOnce, ScrollDelta, ScrollWheelEvent,
-    SharedString, Styled as _, Window, canvas, deferred, div, px,
+    App, Context, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, WeakEntity, Window, deferred, div, px,
 };
 
 use super::ComboboxState;
 use crate::ActiveTheme as _;
+use crate::adaptive::OverlayPresentation;
 use crate::select::elastic::{
-    ElasticSelectTokens, ListFrame, ListIn, ListMetrics, ListModel, ListTarget, Row, Shown,
-    SelectModel, paint_list, row_layout,
+    ElasticSelectTokens, ListHost, ListIn, ListMetrics, ListModel, ListTarget, Row, SelectModel,
+    Shown, list_canvas,
 };
-use crate::select_list::{ListInput, ListOwner as _, Target};
-use crate::slider::elastic::{Clock, Part, Timed, elastic_font};
-use crate::text_field::elastic::{
-    ElasticField, ElasticFieldState, FieldInput, Paints, logical,
-};
+use crate::select::elastic_list::list_height;
+use crate::select_list::{ListInput, ListOwner as _, SheetBody, SheetLook, Target};
+use crate::slider::elastic::{Clock, Part, Timed};
+use crate::text_field::elastic::{ElasticField, ElasticFieldState};
 
 /// The combobox's key table: (open?, key) → input. Add a row to bind another key.
 fn key_input(open: bool, key: &str) -> Option<ListInput> {
@@ -111,6 +110,7 @@ pub struct ElasticCombobox {
     state: gpui::Entity<ElasticComboboxState>,
     label: SharedString,
     width: f32,
+    presentation: OverlayPresentation,
     on_parts: Option<PartsHook>,
 }
 
@@ -121,6 +121,7 @@ impl ElasticCombobox {
             state: state.clone(),
             label: SharedString::default(),
             width: 300.,
+            presentation: OverlayPresentation::Auto,
             on_parts: None,
         }
     }
@@ -137,6 +138,14 @@ impl ElasticCombobox {
         self
     }
 
+    /// Where the open list shows: by the size class and the opening device ([`OverlayPresentation::Auto`], the
+    /// default: under the field for a precise pointer or a wide window, a sheet holding the field and its list for
+    /// touch on a compact one), or the one the app forces. A combobox has no native form: `Native` is a sheet.
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.presentation = presentation;
+        self
+    }
+
     /// Debug hook: `hook` gets the field's parts and the list's, each paint, in device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Rc::new(hook));
@@ -144,19 +153,141 @@ impl ElasticCombobox {
     }
 }
 
-fn act(state: &gpui::Entity<ElasticComboboxState>, input: ListInput, window: &mut Window, cx: &mut App) {
+fn act(
+    state: &gpui::Entity<ElasticComboboxState>,
+    input: ListInput,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let combo = state.read(cx).combo.clone();
     combo.update(cx, |c, cx| c.apply(input, window, cx));
 }
 
+/// The combobox's keys, caught before the field's caret keys take Up, Down and Enter while the list is the target:
+/// whether the key was its.
+fn key(
+    state: &gpui::Entity<ElasticComboboxState>,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let open = state.read(cx).combo.read(cx).is_open();
+    if let Some(input) = key_input(open, &event.keystroke.key) {
+        act(state, input, window, cx);
+        true
+    } else if !open && event.keystroke.key == "escape" {
+        let combo = state.read(cx).combo.clone();
+        combo.update(cx, |c, cx| c.clear(window, cx));
+        true
+    } else {
+        false
+    }
+}
+
+/// The list's host for [`list_canvas`]: the state's own list model, in place or in a sheet.
+fn host(state: &gpui::Entity<ElasticComboboxState>, parts: Option<PartsHook>) -> ListHost {
+    let (read, wheel, acts) = (state.clone(), state.clone(), state.clone());
+    ListHost {
+        read: Rc::new(move |cx| {
+            let s = read.read(cx);
+            (s.list.clone(), matches!(s.clock, Clock::Live(_)))
+        }),
+        wheel: Rc::new(move |dy, cx| {
+            wheel.update(cx, |s, cx| {
+                let t = s.clock.now();
+                s.list.apply(Timed {
+                    t,
+                    input: ListIn::Wheel(dy),
+                });
+                cx.notify();
+            })
+        }),
+        act: Rc::new(move |input, window, cx| act(&acts, input, window, cx)),
+        parts,
+    }
+}
+
+/// The field with its chevron, which opens and closes the list.
+fn field(
+    state: &gpui::Entity<ElasticComboboxState>,
+    label: SharedString,
+    width: f32,
+    cx: &App,
+) -> ElasticField {
+    let s = state.read(cx);
+    let toggle_state = state.clone();
+    ElasticField::new(&s.field).label(label).width(width).trail(
+        s.list.opened(),
+        move |window, cx| {
+            let open = toggle_state.read(cx).combo.read(cx).is_open();
+            let input = match open {
+                true => ListInput::Cancel,
+                false => ListInput::Open(Target::First),
+            };
+            act(&toggle_state, input, window, cx);
+        },
+    )
+}
+
+/// What a combobox's sheet holds (a [`SheetLook::Generic`] body): its field, moved in, over its list, both `width`
+/// wide, with the combobox's keys. Weak, as the combobox keeps it.
+fn sheet(
+    state: WeakEntity<ElasticComboboxState>,
+    label: SharedString,
+    width: f32,
+) -> impl Fn(&mut Window, &mut App) -> SheetBody {
+    move |_, _| {
+        let (state, label) = (state.clone(), label.clone());
+        Box::new(move |_, cx| {
+            let Some(state) = state.upgrade() else {
+                return Vec::new();
+            };
+            let ElasticSelectTokens { metrics, .. } = cx.theme().parts.elastic_select;
+            let (rows, shown) = {
+                let combo = state.read(cx).combo.read(cx);
+                (ElasticComboboxState::rows(combo), combo.shown.len())
+            };
+            let keys = state.clone();
+            vec![
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(metrics.gap))
+                    .capture_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if key(&keys, event, window, cx) {
+                            cx.stop_propagation();
+                        }
+                    })
+                    .child(field(&state, label.clone(), width, cx))
+                    .child(
+                        div()
+                            .w(px(width))
+                            .h(px(list_height(&metrics, shown.max(1))))
+                            .child(list_canvas(host(&state, None), rows, Some(width), 0., None)),
+                    )
+                    .into_any_element(),
+            ]
+        })
+    }
+}
+
 impl RenderOnce for ElasticCombobox {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let ElasticSelectTokens { metrics, tuning } = cx.theme().parts.elastic_select;
         let state = self.state.clone();
-        let (combo, field_state) = {
-            let s = state.read(cx);
-            (s.combo.clone(), s.field.clone())
-        };
+        let combo = state.read(cx).combo.clone();
+        let width = self.width;
+        let label = self.label.clone();
+        combo.update(cx, |c, _| {
+            c.surface_mut().set_generic(
+                self.presentation,
+                SheetLook::Generic {
+                    label: (!label.is_empty()).then(|| label.clone()),
+                    body: Rc::new(sheet(state.downgrade(), label.clone(), width)),
+                },
+            )
+        });
+        let in_sheet = combo.read(cx).surface().in_sheet();
         let target = ElasticComboboxState::target(combo.read(cx));
         let rows = ElasticComboboxState::rows(combo.read(cx));
         state.update(cx, |s, _| {
@@ -176,141 +307,42 @@ impl RenderOnce for ElasticCombobox {
             }
         });
         let fm = cx.theme().parts.elastic_field.metrics;
-        let disabled = field_state.read(cx).disabled;
-        let paints = Paints::of(cx, disabled, &fm.base);
-        let font = elastic_font(window, cx);
-        let width = self.width;
-        let open_p = state.read(cx).list.opened();
-        let toggle_state = state.clone();
-        let field = ElasticField::new(&field_state)
-            .label(self.label.clone())
-            .width(width)
-            .trail(open_p, move |window, cx| {
-                let open = toggle_state.read(cx).combo.read(cx).is_open();
-                let input = match open {
-                    true => ListInput::Cancel,
-                    false => ListInput::Open(Target::First),
-                };
-                act(&toggle_state, input, window, cx);
-            });
         let total = fm.height
             + match fm.reserve_helper {
                 true => fm.helper_gap + fm.helper_row,
                 false => 0.,
             };
         let full = total + metrics.gap + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
-        let on_parts = self.on_parts;
-        let paint_state = state.clone();
         let key_state = state.clone();
-        let panel = canvas(
-            |_, _, _| {},
-            move |bounds, _, window, cx| {
-                let s = window.scale_factor();
-                let model = paint_state.read(cx).list.clone();
-                let origin = gpui::point(bounds.origin.x, bounds.origin.y + px(fm.height + metrics.gap));
-                let lf = ListFrame {
-                    origin,
-                    width,
-                    scale: s,
-                    head: 0.,
-                };
-                let parts = crate::select::elastic::list_parts(&model, &lf);
-                let panel = parts.iter().find(|p| p.name == "panel" && p.opacity > 0.);
-                if let Some(p) = panel {
-                    window.paint_quad(
-                        gpui::fill(logical(&p.bounds, s), paints.fill)
-                            .corner_radii(gpui::Corners::all(px(fm.radius))),
-                    );
-                }
-                paint_list(window, cx, &model, &lf, &rows, &paints, &font);
-                if let Some(hook) = &on_parts {
-                    hook(&parts, window, cx);
-                }
-                if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
-                    window.request_animation_frame();
-                }
-                // A press outside the field and the list closes it; focus stays in (returns to) the field.
-                let field_rect = gpui::Bounds::new(bounds.origin, gpui::size(px(width), px(fm.height)));
-                let panel_rect = panel.map(|p| logical(&p.bounds, s));
-                let open = model.target.open;
-                let state = paint_state.clone();
-                window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
-                    let inside = field_rect.contains(&event.position)
-                        || panel_rect.is_some_and(|p| p.contains(&event.position));
-                    if phase.bubble() && open && !inside {
-                        act(&state, ListInput::Cancel, window, cx);
-                    }
-                });
-                let Some(panel) = panel_rect else {
-                    return;
-                };
-                let tracks = row_layout(&model, &lf);
-                let row_h = metrics.row_h * s;
-                // Item index under the pointer, and the shown row it is (the table's index).
-                let shown = model.target.shown;
-                let row_at = move |y: Pixels| {
-                    let y = f32::from(y) * s;
-                    let item = tracks.iter().position(|(top, _)| y >= *top && y < top + row_h)?;
-                    shown.row_of(item)
-                };
-                let state = paint_state.clone();
-                let at = row_at.clone();
-                window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
-                    if phase.bubble() && event.button == MouseButton::Left && panel.contains(&event.position) {
-                        if let Some(row) = at(event.position.y) {
-                            act(&state, ListInput::Pick(row), window, cx);
-                        }
-                    }
-                });
-                let state = paint_state.clone();
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase: gpui::DispatchPhase, window, cx| {
-                    if phase.bubble() && panel.contains(&event.position) {
-                        if let Some(row) = row_at(event.position.y) {
-                            act(&state, ListInput::Hover(row), window, cx);
-                        }
-                    }
-                });
-                let state = paint_state.clone();
-                window.on_mouse_event(move |event: &ScrollWheelEvent, phase: gpui::DispatchPhase, _, cx| {
-                    if phase.bubble() && panel.contains(&event.position) {
-                        let dy = match event.delta {
-                            ScrollDelta::Pixels(d) => -f32::from(d.y),
-                            ScrollDelta::Lines(d) => -d.y * 20.,
-                        };
-                        state.update(cx, |s, cx| {
-                            let t = s.clock.now();
-                            s.list.apply(Timed { t, input: ListIn::Wheel(dy) });
-                            cx.notify();
-                        });
-                    }
-                });
-            },
-        )
-        .size_full()
-        .absolute();
-        div()
+        let base = div()
             .id(("elastic-combobox", state.entity_id()))
             .relative()
             .w(px(width))
             .h(px(total))
             // Capture, so the field's caret keys do not take Up, Down and Enter while the list is the target.
             .capture_key_down(move |event: &KeyDownEvent, window, cx| {
-                let open = key_state.read(cx).combo.read(cx).is_open();
-                if let Some(input) = key_input(open, &event.keystroke.key) {
-                    act(&key_state, input, window, cx);
-                    cx.stop_propagation();
-                } else if !open && event.keystroke.key == "escape" {
-                    let combo = key_state.read(cx).combo.clone();
-                    combo.update(cx, |c, cx| c.clear(window, cx));
+                if key(&key_state, event, window, cx) {
                     cx.stop_propagation();
                 }
-            })
-            .child(field)
-            .child(deferred(
-                div().absolute().top(px(0.)).left(px(0.)).w(px(width)).h(px(full)).child(panel),
-            ))
+            });
+        // While the list is in a sheet the field is there (one entity draws in one place): its place stays empty.
+        match in_sheet {
+            true => base,
+            false => base.child(field(&state, label, width, cx)).child(deferred(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .w(px(width))
+                    .h(px(full))
+                    .child(list_canvas(
+                        host(&state, self.on_parts),
+                        rows,
+                        Some(width),
+                        fm.height + metrics.gap,
+                        Some(fm.height),
+                    )),
+            )),
+        }
     }
 }
-
-#[allow(unused_imports)]
-use FieldInput as _;

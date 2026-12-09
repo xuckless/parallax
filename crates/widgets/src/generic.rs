@@ -19,9 +19,31 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Context, ElementId, Entity, EventEmitter, IntoElement, RenderOnce,
-    SharedString, Subscription, Window,
+    AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, IntoElement,
+    ParentElement, Pixels, RenderOnce, SharedString, Subscription, Window,
 };
+use jiff::civil::Date;
+
+use crate::ActiveTheme as _;
+use crate::adaptive::OverlayPresentation;
+use crate::button_group::elastic::{Chosen, GroupMetrics, GroupState, GroupTuning, Mode};
+use crate::carousel::{Carousel as Pages, CarouselEvent, CarouselMotion, CarouselState};
+use crate::combobox::elastic::{ElasticCombobox, ElasticComboboxState};
+use crate::combobox::{ComboboxEvent, ComboboxState};
+use crate::date_picker::elastic::{DatePickerMetrics, DatePickerModel, DatePickerTuning};
+use crate::overlays::{
+    Body, Content, ElasticOverlay, Input as OverlayInput, MenuMetrics, MenuModel, MenuTuning,
+    OverlayEvent, OverlayKind, OverlayModel, OverlayState, TabBarMetrics, TabBarModel,
+    TabBarTuning, TabsMetrics, TabsModel, TabsTuning,
+};
+use crate::pickers::{Changed as PickerChanged, Picker, PickerState};
+use crate::select::elastic::{ElasticSelect, ElasticSelectState, ListMetrics, ListTuning};
+use crate::select::{SelectEvent, SelectState};
+use crate::select_list::SelectItem;
+use crate::text_field::elastic::{
+    ElasticField, ElasticFieldState, FieldMetrics, FieldTuning, Lead,
+};
+use crate::text_field::{TextField as Editor, TextFieldEvent};
 
 use crate::button::elastic::{
     ButtonClicked, ButtonMetrics, ButtonTuning, ElasticButton, ElasticButtonState, Icon, Phase,
@@ -42,8 +64,8 @@ use crate::switch::elastic::{
     ElasticSwitchState, SwitchChanged, SwitchInput, SwitchMetrics, SwitchTuning,
 };
 use crate::{
-    ElasticCheckbox, ElasticRadioGroup, ElasticSegmented, ElasticSlider, ElasticSpinButton,
-    ElasticSwitch,
+    ElasticButtonGroup, ElasticCheckbox, ElasticRadioGroup, ElasticSegmented, ElasticSlider,
+    ElasticSpinButton, ElasticSwitch,
 };
 
 /// The app's change handler (`cx.listener(…)` fits).
@@ -60,14 +82,14 @@ trait Controlled: EventEmitter<Self::Event> + Sized + 'static {
     /// What the state emits.
     type Event: 'static;
     /// What `event` reports to the app, given the value it passed last; None for nothing (another event, or the
-    /// app's own value coming back).
-    fn report(event: &Self::Event, passed: &Self::Value) -> Option<Self::Value>;
+    /// app's own value coming back). Reads the state as the event leaves it.
+    fn report(&self, event: &Self::Event, passed: &Self::Value) -> Option<Self::Value>;
     /// The value the widget shows.
     fn shown(&self) -> Self::Value;
     /// Whether a pointer holds it: the user's value wins until the release.
     fn held(&self) -> bool;
     /// Moves to `value` with the widget's own motion; reports nothing.
-    fn show(&mut self, value: Self::Value, cx: &mut Context<Self>);
+    fn show(&mut self, value: Self::Value, window: &mut Window, cx: &mut Context<Self>);
 }
 
 /// A builder's memory between frames, kept by `window.use_keyed_state`: the elastic state, the value the app passed
@@ -85,20 +107,20 @@ fn bind<S: Controlled>(
     id: ElementId,
     value: S::Value,
     on_change: Option<OnChange<S::Value>>,
-    make: impl FnOnce(&S::Value, &mut Context<S>) -> S,
+    make: impl FnOnce(&S::Value, &mut Window, &mut Context<S>) -> S,
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<S> {
     let first = value.clone();
     let binding = window.use_keyed_state(id, cx, move |window, cx| {
-        let state = cx.new(|cx| make(&first, cx));
+        let state = cx.new(|cx| make(&first, window, cx));
         let this = cx.entity().downgrade();
-        let changes = window.subscribe(&state, cx, move |_, event: &S::Event, window, cx| {
+        let changes = window.subscribe(&state, cx, move |state, event: &S::Event, window, cx| {
             let Some(binding) = this.upgrade() else {
                 return;
             };
             let binding: &Binding<S> = binding.read(cx);
-            let report = S::report(event, &binding.passed);
+            let report = state.read(cx).report(event, &binding.passed);
             if let (Some(value), Some(on_change)) = (report, binding.on_change.clone()) {
                 on_change(&value, window, cx);
             }
@@ -117,10 +139,23 @@ fn bind<S: Controlled>(
     });
     state.update(cx, |s, cx| {
         if !s.held() && s.shown() != value {
-            s.show(value, cx);
+            s.show(value, window, cx);
         }
     });
     state
+}
+
+/// The elastic state a builder draws `inner` with (a field around a text field, a select around its behaviour),
+/// kept beside the binding: under `id`'s child `part`.
+fn beside<W: 'static>(
+    id: &ElementId,
+    part: &'static str,
+    make: impl FnOnce(&mut Context<W>) -> W,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<W> {
+    let key = ElementId::NamedChild(std::sync::Arc::new(id.clone()), part.into());
+    window.use_keyed_state(key, cx, |_, cx| make(cx))
 }
 
 /// A choice widget's change: the new value, unless it is the app's own.
@@ -143,7 +178,7 @@ fn show_choice<M: Motion>(
 impl Controlled for ElasticSwitchState {
     type Value = bool;
     type Event = SwitchChanged;
-    fn report(event: &SwitchChanged, passed: &bool) -> Option<bool> {
+    fn report(&self, event: &SwitchChanged, passed: &bool) -> Option<bool> {
         (event.0 != *passed).then_some(event.0)
     }
     fn shown(&self) -> bool {
@@ -152,7 +187,7 @@ impl Controlled for ElasticSwitchState {
     fn held(&self) -> bool {
         matches!(self.model.hold, crate::switch::elastic::Hold::Held { .. })
     }
-    fn show(&mut self, on: bool, cx: &mut Context<Self>) {
+    fn show(&mut self, on: bool, _: &mut Window, cx: &mut Context<Self>) {
         let t = self.clock.now();
         self.model.apply(Timed {
             t,
@@ -165,7 +200,7 @@ impl Controlled for ElasticSwitchState {
 impl Controlled for ElasticSliderState {
     type Value = f32;
     type Event = SliderEvent;
-    fn report(event: &SliderEvent, passed: &f32) -> Option<f32> {
+    fn report(&self, event: &SliderEvent, passed: &f32) -> Option<f32> {
         match event {
             SliderEvent::Change(SliderValue::Single(value)) => (value != passed).then_some(*value),
             SliderEvent::Change(SliderValue::Range(..))
@@ -179,7 +214,7 @@ impl Controlled for ElasticSliderState {
     fn held(&self) -> bool {
         matches!(self.model.hold, Hold::Held { .. })
     }
-    fn show(&mut self, value: f32, cx: &mut Context<Self>) {
+    fn show(&mut self, value: f32, _: &mut Window, cx: &mut Context<Self>) {
         // Through the input path, so the slider's last-emitted value moves too; its change event is the app's own
         // value and `report` drops it.
         let fraction = (value - self.min) / (self.max - self.min);
@@ -190,7 +225,7 @@ impl Controlled for ElasticSliderState {
 impl Controlled for ElasticButtonState {
     type Value = Phase;
     type Event = ButtonClicked;
-    fn report(_: &ButtonClicked, passed: &Phase) -> Option<Phase> {
+    fn report(&self, _: &ButtonClicked, passed: &Phase) -> Option<Phase> {
         Some(*passed)
     }
     fn shown(&self) -> Phase {
@@ -199,7 +234,7 @@ impl Controlled for ElasticButtonState {
     fn held(&self) -> bool {
         false
     }
-    fn show(&mut self, phase: Phase, cx: &mut Context<Self>) {
+    fn show(&mut self, phase: Phase, _: &mut Window, cx: &mut Context<Self>) {
         self.set_phase(phase, cx);
     }
 }
@@ -208,7 +243,7 @@ impl Controlled for ElasticButtonState {
 impl Controlled for CheckboxState {
     type Value = Check;
     type Event = Changed<Check>;
-    fn report(event: &Changed<Check>, passed: &Check) -> Option<Check> {
+    fn report(&self, event: &Changed<Check>, passed: &Check) -> Option<Check> {
         changed(event, passed)
     }
     fn shown(&self) -> Check {
@@ -217,7 +252,7 @@ impl Controlled for CheckboxState {
     fn held(&self) -> bool {
         self.model.held()
     }
-    fn show(&mut self, value: Check, cx: &mut Context<Self>) {
+    fn show(&mut self, value: Check, _: &mut Window, cx: &mut Context<Self>) {
         show_choice(self, CheckInput::Set(value), cx);
     }
 }
@@ -225,7 +260,11 @@ impl Controlled for CheckboxState {
 impl Controlled for RadioState {
     type Value = Option<usize>;
     type Event = Changed<Option<usize>>;
-    fn report(event: &Changed<Option<usize>>, passed: &Option<usize>) -> Option<Option<usize>> {
+    fn report(
+        &self,
+        event: &Changed<Option<usize>>,
+        passed: &Option<usize>,
+    ) -> Option<Option<usize>> {
         changed(event, passed)
     }
     fn shown(&self) -> Option<usize> {
@@ -234,10 +273,14 @@ impl Controlled for RadioState {
     fn held(&self) -> bool {
         self.model.held()
     }
-    fn show(&mut self, value: Option<usize>, cx: &mut Context<Self>) {
-        // A radio group has no input that clears it (nor has the user): `None` after a choice keeps the choice.
-        if let Some(i) = value {
-            show_choice(self, RadioInput::Set(i), cx);
+    fn show(&mut self, value: Option<usize>, _: &mut Window, cx: &mut Context<Self>) {
+        match value {
+            Some(i) => show_choice(self, RadioInput::Set(i), cx),
+            None => {
+                let t = self.clock.now();
+                self.model.clear(t);
+                cx.notify();
+            }
         }
     }
 }
@@ -245,7 +288,7 @@ impl Controlled for RadioState {
 impl Controlled for SegmentedState {
     type Value = usize;
     type Event = Changed<usize>;
-    fn report(event: &Changed<usize>, passed: &usize) -> Option<usize> {
+    fn report(&self, event: &Changed<usize>, passed: &usize) -> Option<usize> {
         changed(event, passed)
     }
     fn shown(&self) -> usize {
@@ -254,7 +297,7 @@ impl Controlled for SegmentedState {
     fn held(&self) -> bool {
         self.model.held()
     }
-    fn show(&mut self, value: usize, cx: &mut Context<Self>) {
+    fn show(&mut self, value: usize, _: &mut Window, cx: &mut Context<Self>) {
         show_choice(self, SegmentedInput::Set(value), cx);
     }
 }
@@ -262,7 +305,7 @@ impl Controlled for SegmentedState {
 impl Controlled for SpinState {
     type Value = i32;
     type Event = Changed<i32>;
-    fn report(event: &Changed<i32>, passed: &i32) -> Option<i32> {
+    fn report(&self, event: &Changed<i32>, passed: &i32) -> Option<i32> {
         changed(event, passed)
     }
     fn shown(&self) -> i32 {
@@ -271,7 +314,7 @@ impl Controlled for SpinState {
     fn held(&self) -> bool {
         self.model.held()
     }
-    fn show(&mut self, value: i32, cx: &mut Context<Self>) {
+    fn show(&mut self, value: i32, _: &mut Window, cx: &mut Context<Self>) {
         show_choice(self, SpinInput::Set(value), cx);
     }
 }
@@ -352,7 +395,7 @@ impl RenderOnce for Switch {
             self.id,
             self.on,
             self.on_change,
-            |on, cx| ElasticSwitchState::new(*on, cx),
+            |on, _, cx| ElasticSwitchState::new(*on, cx),
             window,
             cx,
         );
@@ -361,12 +404,14 @@ impl RenderOnce for Switch {
     }
 }
 
-/// The generic slider, controlled: shows `value` (0..=100, steps of 1), reports each change while the user drags
-/// or steps it. Renders [`ElasticSlider`].
+/// The generic slider, controlled: shows `value` (0..=100 by 1 unless [`Slider::range`] and [`Slider::step`] say
+/// otherwise), reports each change while the user drags or steps it. Renders [`ElasticSlider`]. The range and step
+/// are read when it is first shown.
 #[derive(IntoElement)]
 pub struct Slider {
     id: ElementId,
     value: f32,
+    range: (f32, f32, f32),
     on_change: Option<OnChange<f32>>,
     edits: Vec<Edit<ElasticSlider>>,
 }
@@ -377,9 +422,23 @@ impl Slider {
         Self {
             id: id.into(),
             value,
+            // ElasticSliderState::new's range: a percentage.
+            range: (0., 100., 1.),
             on_change: None,
             edits: vec![Box::new(|e| e.label(""))],
         }
+    }
+
+    /// The values `min..=max` (`max` above `min`).
+    pub fn range(mut self, min: f32, max: f32) -> Self {
+        (self.range.0, self.range.1) = (min, max);
+        self
+    }
+
+    /// The step the value snaps to; `0` for none.
+    pub fn step(mut self, step: f32) -> Self {
+        self.range.2 = step;
+        self
     }
 
     /// Called with the new value as the user moves it. Without it, the knob springs back on release.
@@ -416,11 +475,12 @@ impl Slider {
 
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (min, max, step) = self.range;
         let state = bind(
             self.id,
             self.value,
             self.on_change,
-            |value, cx| ElasticSliderState::new(*value, cx),
+            move |value, _, cx| ElasticSliderState::with_range(min, max, step, *value, cx),
             window,
             cx,
         );
@@ -541,7 +601,7 @@ impl RenderOnce for Button {
             self.id,
             self.phase,
             self.on_click,
-            move |_, cx| ElasticButtonState::new(icon, cx),
+            move |_, _, cx| ElasticButtonState::new(icon, cx),
             window,
             cx,
         );
@@ -634,7 +694,7 @@ impl RenderOnce for Checkbox {
             self.id,
             value,
             self.on_change,
-            |value, cx| CheckboxState::checkbox(*value, cx),
+            |value, _, cx| CheckboxState::checkbox(*value, cx),
             window,
             cx,
         );
@@ -716,7 +776,7 @@ impl RenderOnce for RadioGroup {
             self.id,
             self.chosen,
             self.on_change,
-            move |chosen, cx| RadioState::radio(n, *chosen, cx),
+            move |chosen, _, cx| RadioState::radio(n, *chosen, cx),
             window,
             cx,
         );
@@ -786,7 +846,7 @@ impl RenderOnce for Segmented {
             self.id,
             self.chosen,
             self.on_change,
-            move |chosen, cx| SegmentedState::segmented(n, *chosen, cx),
+            move |chosen, _, cx| SegmentedState::segmented(n, *chosen, cx),
             window,
             cx,
         );
@@ -867,11 +927,1113 @@ impl RenderOnce for SpinButton {
             self.id,
             self.value,
             self.on_change,
-            move |value, cx| SpinState::spin_button(min, max, step, *value, cx),
+            move |value, _, cx| SpinState::spin_button(min, max, step, *value, cx),
             window,
             cx,
         );
         state.update(cx, |s, _| s.disabled = self.disabled);
         edited(ElasticSpinButton::new(&state, self.label), self.edits)
+    }
+}
+
+// The text widgets: the app's text in, the person's edits out (Flutter's `TextEditingController`, applied as its
+// `value` setter is: only while no IME composes).
+impl Controlled for Editor {
+    type Value = SharedString;
+    type Event = TextFieldEvent;
+    fn report(&self, event: &TextFieldEvent, passed: &SharedString) -> Option<SharedString> {
+        match event {
+            TextFieldEvent::Change => {
+                (self.text() != passed.as_ref()).then(|| self.text().to_owned().into())
+            }
+            TextFieldEvent::Submit
+            | TextFieldEvent::Select(_)
+            | TextFieldEvent::Focus
+            | TextFieldEvent::Blur => None,
+        }
+    }
+    fn shown(&self) -> SharedString {
+        self.text().to_owned().into()
+    }
+    fn held(&self) -> bool {
+        // An IME's marked text is the person's until it commits: text set now would cut the composition short.
+        self.composing()
+    }
+    fn show(&mut self, text: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_text(&text, window, cx);
+    }
+}
+
+/// The generic text field, controlled: shows `text`, reports each edit (typing, the IME, paste, a clear). Renders
+/// [`ElasticField`] around the crate's text editor. The app's text is applied when it differs from what the field
+/// shows and no IME is composing (Flutter's `TextEditingController`): a field the app does not update springs back
+/// after each edit, a transform (say, upper case) lands once the composition commits, and setting it moves the caret
+/// to the end.
+#[derive(IntoElement)]
+pub struct TextField {
+    id: ElementId,
+    text: SharedString,
+    placeholder: SharedString,
+    helper: Option<SharedString>,
+    error: Option<SharedString>,
+    disabled: bool,
+    on_change: Option<OnChange<SharedString>>,
+    edits: Vec<Edit<ElasticField>>,
+}
+
+impl TextField {
+    /// A field keyed `id` (unique among its siblings; also the editor's accessibility id), showing `text`, 300 px
+    /// wide, no label.
+    pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            text: text.into(),
+            placeholder: SharedString::default(),
+            helper: None,
+            error: None,
+            disabled: false,
+            on_change: None,
+            edits: Vec::new(),
+        }
+    }
+
+    /// Called with the whole text after each edit. Without it, an edit springs back.
+    pub fn on_change(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// The floating label (also the accessible name); empty for none.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.edits.push(Box::new(move |e| e.label(label)));
+        self
+    }
+
+    /// Shown, dimmed, while the field is empty. Read when it is first shown.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// The helper line under the field.
+    pub fn helper(mut self, helper: impl Into<SharedString>) -> Self {
+        self.helper = Some(helper.into());
+        self
+    }
+
+    /// The error message: it takes the helper's place, sliding in; `None` slides it out.
+    pub fn error(mut self, error: Option<SharedString>) -> Self {
+        self.error = error;
+        self
+    }
+
+    /// The field's width, logical px.
+    pub fn width(mut self, width: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// Sizes for this instance, over the theme's.
+    pub fn metrics(mut self, metrics: FieldMetrics) -> Self {
+        self.edits.push(Box::new(move |e| e.metrics(metrics)));
+        self
+    }
+
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, tuning: FieldTuning) -> Self {
+        self.edits.push(Box::new(move |e| e.tuning(tuning)));
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for TextField {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (name, placeholder) = (SharedString::from(self.id.to_string()), self.placeholder);
+        let editor = bind(
+            self.id.clone(),
+            self.text,
+            self.on_change,
+            move |text, window, cx| {
+                let mut editor = Editor::new(name, cx).placeholder(placeholder);
+                editor.set_text(text, window, cx);
+                editor
+            },
+            window,
+            cx,
+        );
+        let field = beside(
+            &self.id,
+            "field",
+            |cx| ElasticFieldState::new(editor, cx),
+            window,
+            cx,
+        );
+        field.update(cx, |f, cx| {
+            f.disabled = self.disabled;
+            f.helper = self.helper;
+            if f.error != self.error {
+                f.set_error(self.error, cx);
+            }
+        });
+        edited(ElasticField::new(&field), self.edits)
+    }
+}
+
+impl TextField {
+    /// The generic search bar (the elastic search bar's field): keyed `id`, showing `text`, 300 px wide, a
+    /// magnifier that morphs into a clear × as text arrives, no label. Clearing reports the empty text.
+    pub fn search(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
+        let mut field = Self::new(id, text);
+        field.edits.push(Box::new(|e| e.lead(Lead::Search)));
+        field
+    }
+}
+
+// The list widgets: the chosen option in, the person's choice out. A list still open keeps the person's highlight.
+impl Controlled for SelectState {
+    type Value = Option<usize>;
+    type Event = SelectEvent;
+    fn report(&self, event: &SelectEvent, passed: &Option<usize>) -> Option<Option<usize>> {
+        let SelectEvent::Change(chosen) = event;
+        (chosen != passed).then_some(*chosen)
+    }
+    fn shown(&self) -> Option<usize> {
+        self.selected_index()
+    }
+    fn held(&self) -> bool {
+        self.is_open()
+    }
+    fn show(&mut self, chosen: Option<usize>, _: &mut Window, cx: &mut Context<Self>) {
+        self.set_selected_index(chosen, cx);
+    }
+}
+
+impl Controlled for ComboboxState {
+    type Value = Option<usize>;
+    type Event = ComboboxEvent;
+    fn report(&self, event: &ComboboxEvent, passed: &Option<usize>) -> Option<Option<usize>> {
+        match event {
+            ComboboxEvent::Change(chosen) => (chosen != passed).then_some(*chosen),
+            ComboboxEvent::Query(_) => None,
+        }
+    }
+    fn shown(&self) -> Option<usize> {
+        self.selected_index()
+    }
+    fn held(&self) -> bool {
+        self.is_open()
+    }
+    fn show(&mut self, chosen: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_selected_index(chosen, window, cx);
+    }
+}
+
+/// The options of a select or combobox: one per label, the label its value.
+fn options(labels: impl IntoIterator<Item = impl Into<SharedString>>) -> Vec<SelectItem> {
+    labels.into_iter().map(SelectItem::new).collect()
+}
+
+/// The generic select, controlled: shows option `chosen` (one of `labels`, or none), reports the person's choice.
+/// Renders [`ElasticSelect`]; its list opens in place, in a sheet or as the OS menu by [`Select::presentation`].
+/// The options are read when it is first shown.
+#[derive(IntoElement)]
+pub struct Select {
+    id: ElementId,
+    chosen: Option<usize>,
+    items: Vec<SelectItem>,
+    disabled: bool,
+    on_change: Option<OnChange<Option<usize>>>,
+    edits: Vec<Edit<ElasticSelect>>,
+}
+
+impl Select {
+    /// A select keyed `id` (unique among its siblings), one option per label, showing `chosen`, 300 px wide.
+    pub fn new(
+        id: impl Into<ElementId>,
+        chosen: Option<usize>,
+        labels: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            chosen,
+            items: options(labels),
+            disabled: false,
+            on_change: None,
+            edits: Vec::new(),
+        }
+    }
+
+    /// Called with the chosen index when the person chooses. Without it, a choice springs back.
+    pub fn on_change(
+        mut self,
+        f: impl Fn(&Option<usize>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// The floating label (also the list's name and the sheet's title).
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.edits.push(Box::new(move |e| e.label(label)));
+        self
+    }
+
+    /// What shows beside the floated label while nothing is chosen.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        let placeholder = placeholder.into();
+        self.edits
+            .push(Box::new(move |e| e.placeholder(placeholder)));
+        self
+    }
+
+    /// Where the open list shows ([`OverlayPresentation::Auto`] by default: see docs/widgets-adaptive.md).
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.edits
+            .push(Box::new(move |e| e.presentation(presentation)));
+        self
+    }
+
+    /// The width, logical px.
+    pub fn width(mut self, width: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// Sizes for this instance, over the theme's.
+    pub fn metrics(mut self, metrics: ListMetrics) -> Self {
+        self.edits.push(Box::new(move |e| e.metrics(metrics)));
+        self
+    }
+
+    /// The list's feel for this instance, over the theme's.
+    pub fn tuning(mut self, tuning: ListTuning) -> Self {
+        self.edits.push(Box::new(move |e| e.tuning(tuning)));
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for Select {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let items = self.items;
+        let select = bind(
+            self.id.clone(),
+            self.chosen,
+            self.on_change,
+            move |chosen, _, cx| SelectState::new(items, *chosen, cx),
+            window,
+            cx,
+        );
+        let state = beside(
+            &self.id,
+            "select",
+            |cx| ElasticSelectState::new(select, cx),
+            window,
+            cx,
+        );
+        state.update(cx, |s, _| s.disabled = self.disabled);
+        edited(ElasticSelect::new(&state), self.edits)
+    }
+}
+
+/// The generic combobox, controlled: shows option `chosen` (its label in the field), filters `labels` as the person
+/// types, reports the person's choice (`None` when they empty the field). Renders [`ElasticCombobox`]; its list
+/// opens under the field or in a sheet by [`Combobox::presentation`]. The options and placeholder are read when it is
+/// first shown.
+#[derive(IntoElement)]
+pub struct Combobox {
+    id: ElementId,
+    chosen: Option<usize>,
+    items: Vec<SelectItem>,
+    placeholder: SharedString,
+    disabled: bool,
+    on_change: Option<OnChange<Option<usize>>>,
+    edits: Vec<Edit<ElasticCombobox>>,
+}
+
+impl Combobox {
+    /// A combobox keyed `id` (unique among its siblings; also its field's accessibility id), one option per label,
+    /// showing `chosen`, 300 px wide.
+    pub fn new(
+        id: impl Into<ElementId>,
+        chosen: Option<usize>,
+        labels: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            chosen,
+            items: options(labels),
+            placeholder: SharedString::default(),
+            disabled: false,
+            on_change: None,
+            edits: Vec::new(),
+        }
+    }
+
+    /// Called with the chosen index (or `None`) when the person chooses or clears. Without it, a choice springs back.
+    pub fn on_change(
+        mut self,
+        f: impl Fn(&Option<usize>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// The floating label (also the sheet's title).
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.edits.push(Box::new(move |e| e.label(label)));
+        self
+    }
+
+    /// Shown, dimmed, while the field is empty.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Where the open list shows ([`OverlayPresentation::Auto`] by default: see docs/widgets-adaptive.md).
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.edits
+            .push(Box::new(move |e| e.presentation(presentation)));
+        self
+    }
+
+    /// The width, logical px.
+    pub fn width(mut self, width: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for Combobox {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (items, placeholder) = (self.items, self.placeholder);
+        let name = SharedString::from(self.id.to_string());
+        let combo = bind(
+            self.id.clone(),
+            self.chosen,
+            self.on_change,
+            move |chosen, window, cx| {
+                ComboboxState::new(
+                    items,
+                    *chosen,
+                    move |cx| Editor::new(name, cx).placeholder(placeholder),
+                    window,
+                    cx,
+                )
+            },
+            window,
+            cx,
+        );
+        let state = beside(
+            &self.id,
+            "combobox",
+            |cx| ElasticComboboxState::new(combo, cx),
+            window,
+            cx,
+        );
+        let field = state.read(cx).field.clone();
+        field.update(cx, |f, _| f.disabled = self.disabled);
+        edited(ElasticCombobox::new(&state), self.edits)
+    }
+}
+
+// The choosing overlays (tabs, tab bar, menu): one model each behind `ElasticOverlay`, the chosen item in and out.
+impl Controlled for OverlayState {
+    type Value = usize;
+    type Event = OverlayEvent;
+    fn report(&self, event: &OverlayEvent, passed: &usize) -> Option<usize> {
+        match event {
+            OverlayEvent::Chosen(i) => (i != passed).then_some(*i),
+            OverlayEvent::Opened(_) => None,
+        }
+    }
+    fn shown(&self) -> usize {
+        self.model.chosen()
+    }
+    fn held(&self) -> bool {
+        self.held()
+    }
+    fn show(&mut self, chosen: usize, _: &mut Window, cx: &mut Context<Self>) {
+        let t = self.clock.now();
+        self.model.apply(Timed {
+            t,
+            input: OverlayInput::Pick(chosen),
+        });
+        cx.notify();
+    }
+}
+
+/// The most items a choosing overlay holds: its models keep one tween per item in arrays of 8.
+const OVERLAY_ITEMS: usize = 8;
+
+/// A choosing overlay's state for `labels`, at rest on `chosen`: what the builders below keep under their id.
+fn choosing(
+    body: Body,
+    labels: Vec<SharedString>,
+    title: SharedString,
+    cx: &mut Context<OverlayState>,
+) -> OverlayState {
+    let mut state = OverlayState::new(OverlayKind::Tabs, cx);
+    state.model = OverlayModel {
+        time: state.clock.now(),
+        body,
+    };
+    state.content = Content {
+        title,
+        lines: Vec::new(),
+        items: labels,
+        action: SharedString::default(),
+    };
+    state
+}
+
+/// The generic tabs, controlled: show tab `chosen` of `labels` (at most 8), report the person's choice. Renders the
+/// elastic tabs ([`ElasticOverlay`]): the indicator travels and stretches between tabs and each tab's panel (its art
+/// swatch and its `copy` line) swaps in. The labels are read when it is first shown.
+#[derive(IntoElement)]
+pub struct Tabs {
+    id: ElementId,
+    chosen: usize,
+    labels: Vec<SharedString>,
+    copy: Vec<SharedString>,
+    metrics: Option<TabsMetrics>,
+    tuning: Option<TabsTuning>,
+    disabled: bool,
+    on_change: Option<OnChange<usize>>,
+}
+
+impl Tabs {
+    /// Tabs keyed `id` (unique among its siblings), one per label, showing `chosen`.
+    pub fn new(
+        id: impl Into<ElementId>,
+        chosen: usize,
+        labels: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            chosen,
+            labels: labels
+                .into_iter()
+                .map(Into::into)
+                .take(OVERLAY_ITEMS)
+                .collect(),
+            copy: Vec::new(),
+            metrics: None,
+            tuning: None,
+            disabled: false,
+            on_change: None,
+        }
+    }
+
+    /// Called with the chosen index when the person chooses. Without it, a choice springs back.
+    pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// One line under each tab's art, in tab order.
+    pub fn copy(mut self, copy: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
+        self.copy = copy.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Sizes for this instance, over the theme's (the tab count is the labels').
+    pub fn metrics(mut self, metrics: TabsMetrics) -> Self {
+        self.metrics = Some(metrics);
+        self
+    }
+
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, tuning: TabsTuning) -> Self {
+        self.tuning = Some(tuning);
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for Tabs {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let n = self.labels.len().max(1);
+        // The theme's, with as many tabs as labels; each tab as wide as `frame_w` less the padding allows, to a
+        // multiple of 8 (TabsMetrics::tab_w's rule: 96 for three in 300), unless the app sized them.
+        let metrics = self.metrics.unwrap_or_else(|| {
+            let m = cx.theme().parts.tabs.metrics;
+            TabsMetrics {
+                tab_w: ((m.frame_w - 2. * m.pad) / n as f32 / 8.).floor() * 8.,
+                ..m
+            }
+        });
+        let metrics = TabsMetrics {
+            items: n,
+            ..metrics
+        };
+        let labels = self.labels;
+        let state = bind(
+            self.id,
+            self.chosen,
+            self.on_change,
+            move |chosen: &usize, _, cx| {
+                let tab = (*chosen).min(n - 1);
+                choosing(
+                    Body::Tabs(TabsModel::sized(metrics, tab)),
+                    labels,
+                    "".into(),
+                    cx,
+                )
+            },
+            window,
+            cx,
+        );
+        state.update(cx, |s, _| {
+            s.disabled = self.disabled;
+            s.content.lines = self.copy;
+        });
+        let overlay = ElasticOverlay::new(&state).metrics(metrics).without_hint();
+        match self.tuning {
+            Some(tuning) => overlay.tuning(tuning),
+            None => overlay,
+        }
+    }
+}
+
+/// The generic tab bar, controlled: shows destination `chosen` of `labels` (at most 8), reports the person's
+/// choice. Renders the elastic tab bar ([`ElasticOverlay`]): a capsule indicator travels between columns. The labels
+/// are read when it is first shown.
+#[derive(IntoElement)]
+pub struct TabBar {
+    id: ElementId,
+    chosen: usize,
+    labels: Vec<SharedString>,
+    metrics: Option<TabBarMetrics>,
+    tuning: Option<TabBarTuning>,
+    disabled: bool,
+    on_change: Option<OnChange<usize>>,
+}
+
+impl TabBar {
+    /// A tab bar keyed `id` (unique among its siblings), one destination per label, showing `chosen`.
+    pub fn new(
+        id: impl Into<ElementId>,
+        chosen: usize,
+        labels: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            chosen,
+            labels: labels
+                .into_iter()
+                .map(Into::into)
+                .take(OVERLAY_ITEMS)
+                .collect(),
+            metrics: None,
+            tuning: None,
+            disabled: false,
+            on_change: None,
+        }
+    }
+
+    /// Called with the chosen index when the person chooses. Without it, a choice springs back.
+    pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// Sizes for this instance, over the theme's (the destination count is the labels').
+    pub fn metrics(mut self, metrics: TabBarMetrics) -> Self {
+        self.metrics = Some(metrics);
+        self
+    }
+
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, tuning: TabBarTuning) -> Self {
+        self.tuning = Some(tuning);
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for TabBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let n = self.labels.len().max(1);
+        // The bar is `items` columns wide (TabBarMetrics::bar_w), so it grows with the labels.
+        let metrics = TabBarMetrics {
+            items: n,
+            ..self.metrics.unwrap_or(cx.theme().parts.tab_bar.metrics)
+        };
+        let labels = self.labels;
+        let state = bind(
+            self.id,
+            self.chosen,
+            self.on_change,
+            move |chosen: &usize, _, cx| {
+                let tab = (*chosen).min(n - 1);
+                choosing(Body::TabBar(TabBarModel::new(tab)), labels, "".into(), cx)
+            },
+            window,
+            cx,
+        );
+        state.update(cx, |s, _| s.disabled = self.disabled);
+        let overlay = ElasticOverlay::new(&state).metrics(metrics).without_hint();
+        match self.tuning {
+            Some(tuning) => overlay.tuning(tuning),
+            None => overlay,
+        }
+    }
+}
+
+/// The generic menu, controlled: a trigger showing row `chosen` of `labels` (at most 8) that opens the rows; reports
+/// the person's choice. Renders the elastic menu ([`ElasticOverlay`]): the surface grows from the trigger, one
+/// highlight travels; by [`Menu::presentation`] the rows open in place, in a sheet or as the OS menu. The labels
+/// and title are read when it is first shown.
+#[derive(IntoElement)]
+pub struct Menu {
+    id: ElementId,
+    chosen: usize,
+    labels: Vec<SharedString>,
+    title: SharedString,
+    presentation: OverlayPresentation,
+    metrics: Option<MenuMetrics>,
+    tuning: Option<MenuTuning>,
+    disabled: bool,
+    on_change: Option<OnChange<usize>>,
+}
+
+impl Menu {
+    /// A menu keyed `id` (unique among its siblings), one row per label, showing `chosen`.
+    pub fn new(
+        id: impl Into<ElementId>,
+        chosen: usize,
+        labels: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            chosen,
+            labels: labels
+                .into_iter()
+                .map(Into::into)
+                .take(OVERLAY_ITEMS)
+                .collect(),
+            title: SharedString::default(),
+            presentation: OverlayPresentation::Auto,
+            metrics: None,
+            tuning: None,
+            disabled: false,
+            on_change: None,
+        }
+    }
+
+    /// Called with the chosen row when the person chooses. Without it, a choice springs back.
+    pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// The menu's name: its accessible label, a sheet's title and the native menu's name.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Where the rows open ([`OverlayPresentation::Auto`] by default: see docs/widgets-adaptive.md).
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.presentation = presentation;
+        self
+    }
+
+    /// Sizes for this instance, over the theme's (the row count is the labels').
+    pub fn metrics(mut self, metrics: MenuMetrics) -> Self {
+        self.metrics = Some(metrics);
+        self
+    }
+
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, tuning: MenuTuning) -> Self {
+        self.tuning = Some(tuning);
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for Menu {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let n = self.labels.len().max(1);
+        // The surface holds `items` rows (MenuMetrics::panel_h), so it grows with the labels.
+        let metrics = MenuMetrics {
+            items: n,
+            ..self.metrics.unwrap_or(cx.theme().parts.menu.metrics)
+        };
+        let (labels, title) = (self.labels, self.title.clone());
+        let state = bind(
+            self.id,
+            self.chosen,
+            self.on_change,
+            move |chosen: &usize, _, cx| {
+                let row = (*chosen).min(n - 1);
+                choosing(Body::Menu(MenuModel::closed_on(row)), labels, title, cx)
+            },
+            window,
+            cx,
+        );
+        state.update(cx, |s, _| s.disabled = self.disabled);
+        let overlay = ElasticOverlay::new(&state)
+            .metrics(metrics)
+            .label(self.title)
+            .presentation(self.presentation)
+            .without_hint();
+        match self.tuning {
+            Some(tuning) => overlay.tuning(tuning),
+            None => overlay,
+        }
+    }
+}
+
+impl Controlled for GroupState {
+    type Value = u8;
+    type Event = Changed<Chosen>;
+    fn report(&self, event: &Changed<Chosen>, passed: &u8) -> Option<u8> {
+        (event.0.mask != *passed).then_some(event.0.mask)
+    }
+    fn shown(&self) -> u8 {
+        self.value().mask
+    }
+    fn held(&self) -> bool {
+        self.model.held()
+    }
+    fn show(&mut self, mask: u8, _: &mut Window, cx: &mut Context<Self>) {
+        let t = self.clock.now();
+        self.model.set_mask(mask, t);
+        cx.notify();
+    }
+}
+
+/// The generic button group, controlled: shows which of `labels` (at most 8) are on as a bit mask (bit i = button
+/// i), reports the person's changes. [`Mode::Single`] keeps one on (a radio row), [`Mode::Multiple`] toggles each;
+/// in [`Mode::Action`] the buttons hold nothing and it reports nothing (use [`Button`]s for actions). Renders
+/// [`ElasticButtonGroup`]. The mode and labels are read when it is first shown.
+#[derive(IntoElement)]
+pub struct ButtonGroup {
+    id: ElementId,
+    mode: Mode,
+    mask: u8,
+    labels: Vec<SharedString>,
+    disabled: bool,
+    on_change: Option<OnChange<u8>>,
+    edits: Vec<Edit<ElasticButtonGroup>>,
+}
+
+impl ButtonGroup {
+    /// A group keyed `id` (unique among its siblings), one button per label, in `mode`, with the buttons of `mask` on.
+    pub fn new(
+        id: impl Into<ElementId>,
+        mode: Mode,
+        mask: u8,
+        labels: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            mode,
+            mask,
+            labels: labels.into_iter().map(Into::into).collect(),
+            disabled: false,
+            on_change: None,
+            edits: Vec::new(),
+        }
+    }
+
+    /// Called with the new mask when the person turns a button on or off. Without it, a change springs back.
+    pub fn on_change(mut self, f: impl Fn(&u8, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// The group's width, logical px.
+    pub fn width(mut self, width: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// Sizes for this instance, over the theme's.
+    pub fn metrics(mut self, metrics: GroupMetrics) -> Self {
+        self.edits.push(Box::new(move |e| e.metrics(metrics)));
+        self
+    }
+
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, tuning: GroupTuning) -> Self {
+        self.edits.push(Box::new(move |e| e.tuning(tuning)));
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for ButtonGroup {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (n, mode) = (self.labels.len(), self.mode);
+        let state = bind(
+            self.id,
+            self.mask,
+            self.on_change,
+            move |mask, _, cx| GroupState::button_group(n, mode, *mask, cx),
+            window,
+            cx,
+        );
+        state.update(cx, |s, _| s.disabled = self.disabled);
+        edited(ElasticButtonGroup::new(&state, self.labels), self.edits)
+    }
+}
+
+impl Controlled for CarouselState {
+    type Value = usize;
+    type Event = CarouselEvent;
+    fn report(&self, event: &CarouselEvent, passed: &usize) -> Option<usize> {
+        let CarouselEvent::PageChanged(page) = event;
+        (page != passed).then_some(*page)
+    }
+    fn shown(&self) -> usize {
+        self.page()
+    }
+    fn held(&self) -> bool {
+        self.dragging()
+    }
+    fn show(&mut self, page: usize, _: &mut Window, cx: &mut Context<Self>) {
+        let snap = CarouselMotion::from_theme(&cx.theme().motion).snap;
+        self.scroll_to(page, snap, cx);
+    }
+}
+
+/// The generic carousel, controlled: shows page `page` of its children, reports the page the person swipes, drags
+/// or keys to. Renders [`Pages`] (the crate's `Carousel`) over a state it keeps under `id`.
+#[derive(IntoElement)]
+pub struct Carousel {
+    id: ElementId,
+    page: usize,
+    on_change: Option<OnChange<usize>>,
+    pages: Vec<AnyElement>,
+    spacing: Option<Pixels>,
+    label: Option<SharedString>,
+}
+
+impl Carousel {
+    /// A carousel keyed `id` (unique among its siblings), showing `page`.
+    pub fn new(id: impl Into<ElementId>, page: usize) -> Self {
+        Self {
+            id: id.into(),
+            page,
+            on_change: None,
+            pages: Vec::new(),
+            spacing: None,
+            label: None,
+        }
+    }
+
+    /// Called with the new page when the person moves it. Without it, a swipe springs back.
+    pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// The gap between pages.
+    pub fn spacing(mut self, spacing: Pixels) -> Self {
+        self.spacing = Some(spacing);
+        self
+    }
+
+    /// The carousel's accessible name.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+}
+
+impl ParentElement for Carousel {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.pages.extend(elements);
+    }
+}
+
+impl RenderOnce for Carousel {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = bind(
+            self.id.clone(),
+            self.page,
+            self.on_change,
+            |page, _, cx| {
+                let mut state = CarouselState::new(cx);
+                let snap = CarouselMotion::from_theme(&cx.theme().motion).snap;
+                state.scroll_to(*page, snap, cx);
+                state
+            },
+            window,
+            cx,
+        );
+        let pages = Pages::new(self.id, &state).children(self.pages);
+        let pages = match self.spacing {
+            Some(spacing) => pages.spacing(spacing),
+            None => pages,
+        };
+        match self.label {
+            Some(label) => pages.accessibility_label(label),
+            None => pages,
+        }
+    }
+}
+
+type DateState = PickerState<DatePickerModel>;
+
+impl Controlled for DateState {
+    type Value = Option<Date>;
+    type Event = PickerChanged;
+    fn report(&self, _: &PickerChanged, passed: &Option<Date>) -> Option<Option<Date>> {
+        let date = self.model.calendar.selected;
+        (date != *passed).then_some(date)
+    }
+    fn shown(&self) -> Option<Date> {
+        self.model.calendar.selected
+    }
+    fn held(&self) -> bool {
+        // The calendar is open: the person is choosing.
+        self.model.open
+    }
+    fn show(&mut self, date: Option<Date>, _: &mut Window, cx: &mut Context<Self>) {
+        let t = self.clock.now();
+        self.model.set_date(date, t);
+        cx.notify();
+    }
+}
+
+/// The generic date picker, controlled: shows `date` (or none), reports the day the person picks or types. Renders
+/// the elastic date picker ([`Picker`]): the field morphs into the calendar.
+#[derive(IntoElement)]
+pub struct DatePicker {
+    id: ElementId,
+    date: Option<Date>,
+    width: f32,
+    label: SharedString,
+    metrics: Option<DatePickerMetrics>,
+    tuning: Option<DatePickerTuning>,
+    disabled: bool,
+    on_change: Option<OnChange<Option<Date>>>,
+}
+
+impl DatePicker {
+    /// A date picker keyed `id` (unique among its siblings), showing `date`, 300 px wide.
+    pub fn new(id: impl Into<ElementId>, date: Option<Date>) -> Self {
+        Self {
+            id: id.into(),
+            date,
+            // The other generic fields' width.
+            width: 300.,
+            label: SharedString::default(),
+            metrics: None,
+            tuning: None,
+            disabled: false,
+            on_change: None,
+        }
+    }
+
+    /// Called with the new date when the person picks or types one. Without it, a pick springs back.
+    pub fn on_change(mut self, f: impl Fn(&Option<Date>, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = handler(f);
+        self
+    }
+
+    /// The accessible name.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// The width, logical px.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Sizes for this instance, over the theme's.
+    pub fn metrics(mut self, metrics: DatePickerMetrics) -> Self {
+        self.metrics = Some(metrics);
+        self
+    }
+
+    /// The feel for this instance, over the theme's.
+    pub fn tuning(mut self, tuning: DatePickerTuning) -> Self {
+        self.tuning = Some(tuning);
+        self
+    }
+
+    /// Disabled: no input, muted colours.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for DatePicker {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = bind(
+            self.id,
+            self.date,
+            self.on_change,
+            |date, _, cx| {
+                let tuning = cx.theme().parts.pickers.date_picker.tuning;
+                let mut state = PickerState::new(DatePickerModel::new(tuning, 0.), cx);
+                let now = state.clock.now();
+                state.model.set_date(*date, now);
+                state
+            },
+            window,
+            cx,
+        );
+        state.update(cx, |s, _| s.disabled = self.disabled);
+        let picker = Picker::new(&state, self.width).label(self.label);
+        let picker = match self.metrics {
+            Some(metrics) => picker.metrics(metrics),
+            None => picker,
+        };
+        match self.tuning {
+            Some(tuning) => picker.tuning(tuning),
+            None => picker,
+        }
     }
 }

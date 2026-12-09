@@ -224,6 +224,25 @@ impl DatePickerModel {
             || self.calendar.moving()
     }
 
+    /// The app sets the date at time `t`: a day travels into the field and the calendar as a pick does, without
+    /// opening or closing the picker; `None` empties both. Not an input: a person cannot empty a picker by picking.
+    pub fn set_date(&mut self, date: Option<civil::Date>, t: f64) {
+        let open = self.open;
+        match date {
+            Some(day) => self.apply(Timed {
+                t,
+                input: DatePickerInput::Calendar(CalendarInput::Select(day)),
+            }),
+            None => {
+                self.advance_to(t);
+                self.calendar.selected = None;
+                self.field.editor.set_date(None);
+                self.field.refresh();
+            }
+        }
+        self.open = open;
+    }
+
     /// Advances to `timed.t`, then applies its input.
     pub fn apply(&mut self, timed: Timed<DatePickerInput>) {
         self.advance_to(timed.t);

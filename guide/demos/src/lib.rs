@@ -69,12 +69,19 @@ pub fn demo_button_variants(window: &mut Window, cx: &mut App) -> impl IntoEleme
 #[rustfmt::skip]
 pub fn demo_controlled(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::prelude::*;
-    use parallax::widgets::generic::{Button, RadioGroup, Slider, Switch};
-    struct Prefs { wifi: bool, volume: f32, size: Option<usize> }
-    let fresh = || Prefs { wifi: true, volume: 40., size: Some(1) };
+    use parallax::widgets::generic::{Button, RadioGroup, Select, Slider, Switch, TextField};
+    #[derive(Clone)]
+    struct Prefs { name: SharedString, theme: Option<usize>, wifi: bool, volume: f32, size: Option<usize> }
+    let fresh = || Prefs { name: "Ada".into(), theme: None, wifi: true, volume: 40., size: Some(1) };
     let prefs = window.use_keyed_state("prefs", cx, move |_, _| fresh());
-    let Prefs { wifi, volume, size } = *prefs.read(cx);
+    let Prefs { name, theme, wifi, volume, size } = prefs.read(cx).clone();
     div().flex().flex_col().gap_2()
+        // The app keeps the name to 12 characters: a longer edit springs back to what it stored.
+        .child(TextField::new("name", name).label("Name").on_change(
+            window.listener_for(&prefs, |p, text: &SharedString, _, cx| {
+                p.name = text.chars().take(12).collect::<String>().into(); cx.notify() })))
+        .child(Select::new("theme", theme, ["Light", "Dark", "System"]).label("Theme").placeholder("Pick one")
+            .on_change(window.listener_for(&prefs, |p, i: &Option<usize>, _, cx| { p.theme = *i; cx.notify() })))
         .child(Switch::new("wifi", wifi).label("Wi-Fi").on_change(
             window.listener_for(&prefs, |p, on: &bool, _, cx| { p.wifi = *on; cx.notify() })))
         .child(Slider::new("volume", volume).label("Volume").on_change(

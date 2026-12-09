@@ -248,6 +248,14 @@ impl RadioModel {
         }
     }
 
+    /// The app clears the choice at time `t`: the dot shrinks and the circle empties from where they are. Not an input:
+    /// a person cannot unchoose a radio, only the app can.
+    pub fn clear(&mut self, t: f64) {
+        self.advance_to(t);
+        self.value = None;
+        self.hold = Hold::Free;
+    }
+
     /// The radio the keyboard ring is on: the chosen one, else the first (the one Tab stop).
     pub fn cursor(&self) -> usize {
         self.value.unwrap_or(0)

@@ -197,6 +197,11 @@ impl CarouselState {
         self.page
     }
 
+    /// Whether a pointer or finger drags the pages: the person's page wins until the release.
+    pub(crate) fn dragging(&self) -> bool {
+        matches!(self.drag, Drag::Held { .. })
+    }
+
     /// The position in pages at the last frame, fractional while it moves (AdwCarousel's `position`).
     pub fn position(&self) -> f32 {
         self.position.value()

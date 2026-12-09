@@ -46,7 +46,13 @@ desktop window keeps its popover. The device is `Window::pointer_source` inside 
   Android); elsewhere, or without the plugin, `Native` is a sheet. A combobox and the date picker have no native form.
 - The date picker's `PickerPresentation::Auto` reads the same table (its native row is its sheet).
 
-Not yet adaptive: the generic (elastic) select, combobox and menu draw their own lists, so they stay popovers.
+**The generic widgets.** `ElasticSelect`, `ElasticCombobox` and the elastic menu (`ElasticOverlay` of the menu kind)
+take the same `.presentation(..)` (so do the `generic::{Select, Combobox, Menu}` builders) and read the same table at
+the press or key that opens them. Their sheet holds their own generic list (one `list_canvas` in
+[select/elastic.rs](../crates/widgets/src/select/elastic.rs), with its own springs while the sheet is up); the
+select's and combobox's go through the themed path's `present` (one `SheetLook` per surface, themed or generic), the
+menu's through the same `open_sheet` in [adaptive.rs](../crates/widgets/src/adaptive.rs). In place, a select's field
+and a menu stay closed while their list is in a sheet or the OS menu; a combobox's field moves into its sheet.
 
 ---
 *Last updated: 2026-12-08 · Audited for Parallax 0.6.x*

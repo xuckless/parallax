@@ -419,6 +419,12 @@ impl TextField {
         &self.content
     }
 
+    /// Whether an IME is composing (its marked text is in the field): text set from code now would cut the
+    /// composition short, so a controlled field waits for it to end.
+    pub(crate) fn composing(&self) -> bool {
+        self.marked.is_some()
+    }
+
     /// The selection (or caret), in byte offsets.
     pub fn selection(&self) -> Selection {
         self.selection
