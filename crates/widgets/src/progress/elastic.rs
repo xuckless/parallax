@@ -435,14 +435,19 @@ impl RenderOnce for ElasticProgress {
         state.update(cx, |s, _| s.model.tuning = tuning);
         let on_parts = self.on_parts;
         let shape = self.shape;
-        // Shape → sizing and height: a bar takes its width as asked; a ring is its own square.
-        let (sizing, h) = match shape {
-            Shape::Bar => (self.sizing, metrics.thickness),
-            Shape::Ring => (crate::Width::Fixed(metrics.ring), metrics.ring),
+        // Shape → element id, sizing and height: a bar takes its width as asked; a ring is its own square. The id
+        // names the shape, so a bar and a ring over one state (the guide's demo) are two accessibility nodes.
+        let (id, sizing, h) = match shape {
+            Shape::Bar => ("elastic-progress-bar", self.sizing, metrics.thickness),
+            Shape::Ring => (
+                "elastic-progress-ring",
+                crate::Width::Fixed(metrics.ring),
+                metrics.ring,
+            ),
         };
         let target = f64::from(state.read(cx).model.target);
         let root = div()
-            .id(("elastic-progress", state.entity_id()))
+            .id((id, state.entity_id()))
             .role(Role::ProgressIndicator)
             .aria_label(self.label)
             .aria_min_numeric_value(0.)
