@@ -5,7 +5,10 @@
 
 use std::time::Duration;
 
-use parallax::gpui::{AnyElement, BackdropMaterial, FontWeight, MouseButton, SharedString, hsla};
+use parallax::gpui::{
+    AnyElement, BackdropMaterial, FontWeight, MouseButton, SharedString, TouchDragEvent,
+    TouchDragKind, TouchDragStart, TouchPhase, hsla,
+};
 use parallax::prelude::*;
 use parallax::widgets::banner::elastic::{BannerInput, BannerModel, ElasticBanner};
 use parallax::widgets::button::elastic::{
@@ -388,8 +391,17 @@ pub fn site_glass(window: &mut Window, cx: &mut App) -> AnyElement {
 #[derive(Clone, Copy)]
 enum Held {
     Nothing,
-    Lens { grab: (f32, f32) },
-    Clean { grab: (f32, f32) },
+    /// A finger came down on a pane and the stage competes for its drag (so the page scrolls from elsewhere); the
+    /// drag carries this start.
+    Offered {
+        start: parallax::gpui::Point<Pixels>,
+    },
+    Lens {
+        grab: (f32, f32),
+    },
+    Clean {
+        grab: (f32, f32),
+    },
 }
 
 /// The homepage lens, stronger than the harness's (curve 2, gap 2r) so the page visibly bends at the rim and
@@ -566,6 +578,88 @@ impl Render for Glass {
         let (kx, ky) = self.clean.unwrap_or((m + kw / 2., h - m - kh / 2.));
         // Pointer positions are window coordinates; the stage starts 24 px in.
         let local = |p: parallax::gpui::Point<Pixels>| (f32::from(p.x) - 24., f32::from(p.y) - 24.);
+        // What a press at `p` holds: the lens, the clean pane or nothing. The mouse's down and a won finger drag.
+        let press = move |p: parallax::gpui::Point<Pixels>| {
+            let (x, y) = local(p);
+            if (x - lx).hypot(y - ly) <= r {
+                Held::Lens {
+                    grab: (lx - x, ly - y),
+                }
+            } else if (x - kx).abs() <= kw / 2. && (y - ky).abs() <= kh / 2. {
+                Held::Clean {
+                    grab: (kx - x, ky - y),
+                }
+            } else {
+                Held::Nothing
+            }
+        };
+        // Moves the held pane under `p`. The mouse's moves and the finger's.
+        let follow = move |glass: &mut Self, p: parallax::gpui::Point<Pixels>| {
+            let (x, y) = local(p);
+            match glass.held {
+                Held::Nothing | Held::Offered { .. } => {}
+                Held::Lens { grab } => glass.lens = Some((x + grab.0, y + grab.1)),
+                Held::Clean { grab } => glass.clean = Some((x + grab.0, y + grab.1)),
+            }
+        };
+        // Touch: GPUI gives a finger drag only to an element that competes for it, else the page scrolls. A pan,
+        // as the lens moves on both axes.
+        let entity = cx.entity();
+        let touch = parallax::gpui::canvas(
+            |bounds, window, _| {
+                window.insert_hitbox(bounds, parallax::gpui::HitboxBehavior::Normal)
+            },
+            move |_, hitbox, window, _| {
+                let entity = entity.clone();
+                window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                    if !phase.bubble() {
+                        return;
+                    }
+                    let on_pane = hitbox.is_hovered(window)
+                        && !matches!(press(event.start_position), Held::Nothing);
+                    entity.update(cx, |glass, cx| {
+                        // (phase, start, held) → next held. A drag this stage did not start is left alone.
+                        let next = match (event.phase, event.start, glass.held) {
+                            (TouchPhase::Started, TouchDragStart::Down, _)
+                                if on_pane && !window.default_prevented() =>
+                            {
+                                window.compete_for_touch_drag(TouchDragKind::Pan);
+                                glass.held = Held::Offered {
+                                    start: event.start_position,
+                                };
+                                return;
+                            }
+                            (
+                                TouchPhase::Started,
+                                TouchDragStart::PastSlop(_),
+                                Held::Offered { start },
+                            ) if start == event.start_position => press(start),
+                            (
+                                TouchPhase::Moved,
+                                _,
+                                held @ (Held::Lens { .. } | Held::Clean { .. }),
+                            ) => held,
+                            (
+                                TouchPhase::Ended | TouchPhase::Cancelled,
+                                _,
+                                Held::Lens { .. } | Held::Clean { .. },
+                            ) => Held::Nothing,
+                            _ => return,
+                        };
+                        // The drag is the stage's: the page must not hear it too.
+                        cx.stop_propagation();
+                        if let (Held::Offered { .. }, Held::Lens { .. }) = (glass.held, next) {
+                            glass.lens = Some((lx, ly));
+                        }
+                        glass.held = next;
+                        follow(glass, event.position);
+                        cx.notify();
+                    });
+                });
+            },
+        )
+        .absolute()
+        .size_full();
         div()
             .id("site-glass")
             .relative()
@@ -576,31 +670,19 @@ impl Render for Glass {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |glass, e: &parallax::gpui::MouseDownEvent, _, cx| {
-                    let (x, y) = local(e.position);
-                    glass.held = if (x - lx).hypot(y - ly) <= r {
+                    glass.held = press(e.position);
+                    if let Held::Lens { .. } = glass.held {
                         glass.lens = Some((lx, ly));
-                        Held::Lens {
-                            grab: (lx - x, ly - y),
-                        }
-                    } else if (x - kx).abs() <= kw / 2. && (y - ky).abs() <= kh / 2. {
-                        Held::Clean {
-                            grab: (kx - x, ky - y),
-                        }
-                    } else {
-                        Held::Nothing
-                    };
+                    }
                     cx.notify();
                 }),
             )
             .on_mouse_move(
                 cx.listener(move |glass, e: &parallax::gpui::MouseMoveEvent, _, cx| {
-                    let (x, y) = local(e.position);
-                    match glass.held {
-                        Held::Nothing => return,
-                        Held::Lens { grab } => glass.lens = Some((x + grab.0, y + grab.1)),
-                        Held::Clean { grab } => glass.clean = Some((x + grab.0, y + grab.1)),
+                    if let Held::Lens { .. } | Held::Clean { .. } = glass.held {
+                        follow(glass, e.position);
+                        cx.notify();
                     }
-                    cx.notify();
                 }),
             )
             .on_mouse_up(
@@ -611,6 +693,7 @@ impl Render for Glass {
                 MouseButton::Left,
                 cx.listener(|glass, _, _, _| glass.held = Held::Nothing),
             )
+            .child(touch)
             .child(
                 div()
                     .absolute()
