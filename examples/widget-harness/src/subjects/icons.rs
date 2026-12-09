@@ -1,4 +1,4 @@
-//! The icon set on the harness: every icon with its name, controls for size, stroke and colour, the keyline overlay
+//! The icon set on the harness: every icon with its name (the whole Lucide set, searchable by name or alias), controls for size, stroke and colour, the keyline overlay
 //! (24 grid, padding 2, keyshapes), and a scrubber and scripted motion for each morph pair. The "motion" here is the
 //! morph value: Play retargets from where it is (an interruption never jumps).
 
@@ -7,8 +7,9 @@ use parallax::gpui::{
     MouseButton, ParentElement as _, Pixels, Point, Render, StatefulInteractiveElement as _, Styled as _, Window,
     div, px,
 };
-use parallax::icons::{self, IconColor, IconOverride, IconStyle, MORPHS, SIZE_LARGE};
+use parallax::icons::{self, ALIASES, ICONS, IconColor, IconOverride, IconStyle, LUCIDE_TAG, MORPHS, SIZE_LARGE};
 use parallax::widgets::ActiveTheme as _;
+use parallax::widgets::text_field::TextField;
 use parallax::widgets::slider::elastic::{Clock, Measure, Part, Rule, Timed, When};
 
 use crate::subject::{DynSubject, Path, PartsHook, Registered, Subject};
@@ -85,6 +86,8 @@ struct IconsPage {
     /// 0: the text colour, 1: primary, 2: danger.
     color: usize,
     overlay: bool,
+    /// Filters the grid by name (Lucide names, Lucide aliases, Parallax's own names).
+    search: Entity<TextField>,
 }
 
 impl IconsPage {
@@ -258,8 +261,22 @@ impl Render for IconsPage {
         }
         row = row.child(scrub);
 
+        // Every Lucide icon once under its own name; a search matches any name, aliases included.
+        let query = self.search.read(cx).text().trim().to_lowercase();
+        let names: Vec<&'static str> = ICONS
+            .iter()
+            .map(|row| row.name)
+            .filter(|name| {
+                if query.is_empty() {
+                    ALIASES.binary_search_by(|(a, _)| a.cmp(name)).is_err()
+                } else {
+                    name.contains(query.as_str())
+                }
+            })
+            .collect();
+        let count = format!("{} icons, Lucide {LUCIDE_TAG}", names.len());
         let mut grid = div().flex().flex_wrap().gap(px(8.));
-        for name in icons::IconSet::default().names() {
+        for name in names {
             grid = grid.child(
                 div()
                     .w(px(96.))
@@ -274,10 +291,10 @@ impl Render for IconsPage {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(icons::icon(name.clone()).style(over))
+                            .child(icons::icon(name).style(over))
                             .when_overlay(self.overlay, move || overlay(size.max(SIZE_LARGE), line)),
                     )
-                    .child(div().text_size(px(10.)).text_color(colors.foreground).child(name.clone())),
+                    .child(div().text_size(px(10.)).text_color(colors.foreground).child(name)),
             );
         }
         div()
@@ -290,6 +307,14 @@ impl Render for IconsPage {
             .text_color(colors.foreground)
             .child(controls)
             .child(row)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(div().w(px(300.)).child(self.search.clone()))
+                    .child(div().text_size(px(12.)).child(count)),
+            )
             .child(div().id("grid").flex_1().overflow_y_scroll().child(grid))
     }
 }
@@ -309,14 +334,20 @@ pub struct IconsSubject {
 }
 
 pub fn new(_window: &mut Window, cx: &mut App) -> Box<dyn DynSubject> {
+    parallax::widgets::text_field::bind_keys(cx);
+    let search = cx.new(|cx| TextField::new("icon-search", cx).placeholder("Search icons by name"));
     Registered::boxed(IconsSubject {
-        page: cx.new(|_| IconsPage {
-            model: IconsModel { time: 0., pair: 0, from: 0., to: 0., since: 0. },
-            clock: Clock::Live(web_time::Instant::now()),
-            size: SIZE_LARGE,
-            stroke: icons::STROKE_AT_GRID,
-            color: 0,
-            overlay: false,
+        page: cx.new(|cx| {
+            cx.observe(&search, |_, _, cx| cx.notify()).detach();
+            IconsPage {
+                model: IconsModel { time: 0., pair: 0, from: 0., to: 0., since: 0. },
+                clock: Clock::Live(web_time::Instant::now()),
+                size: SIZE_LARGE,
+                stroke: icons::STROKE_AT_GRID,
+                color: 0,
+                overlay: false,
+                search,
+            }
         }),
     })
 }
