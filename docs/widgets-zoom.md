@@ -49,9 +49,10 @@ measured viewport and child.
 
 - At rest (scale ≤ 1) it never competes for a touch drag and lets the wheel through, so the scroll view or carousel
   around it keeps every drag ([touch-drag.md](touch-drag.md)).
-- Zoomed in, it competes for the finger as `TouchDragKind::Pan` (the deepest competitor wins). Inside a vertical
-  scroll container GPUI's pan may take a vertical move instead; its scroll events then pan the view, and once the
-  view's edge stops the pan they go on to the scroll view (scroll chaining). The plain wheel chains the same way.
+- Zoomed in, it competes for the finger with every `TouchDragKind` (`ZOOMED_DRAG_KINDS`): the arena keeps the
+  innermost competitor per kind ([touch-drag-axis.md](touch-drag-axis.md)), so the view wins a vertical move inside
+  a vertical scroll view (the Scaffold's body) and a sideways one inside a carousel, and pans every way. A finger pan
+  stopped by the view's edge does not go on to the container; the plain wheel's does (scroll chaining).
 - A touch pinch needs two fingers on the view; the arena rules are [pinch.md](pinch.md)'s.
 
 ## Limits
