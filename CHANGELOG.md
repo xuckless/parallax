@@ -20,7 +20,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `.metrics(..)` / `.tuning(..)` win ([hackable-widgets.md](docs/hackable-widgets.md)).
 - parallax-widgets: the generic button, `ElasticButton` (`widgets::button::elastic`), with `ButtonBase`, `ButtonMetrics`
   and `ButtonTuning` fields and `theme.parts.elastic_button`; one size in every phase, a fixed icon slot and label box.
-- parallax-icons (`parallax::icons`): about 100 everyday icons (Lucide's drawings, as path data on a 24 grid) drawn by
+- parallax-icons (`parallax::icons`): the whole Lucide set (2177 icons at Lucide 1.89.0, 2512 names with Lucide's
+  aliases and Parallax's own names), generated from Lucide's files by `parallax-icons-gen` (`scripts/lucide-fetch.sh`
+  then one run per new Lucide tag; `ICONS`, `ALIASES`, `LUCIDE_TAG`, `svg_paths`), as path data on a 24 grid drawn by
   GPUI: `icon("search")`, `IconStyle` (every number a field: instance over `theme.parts.icons` over default), `IconSet`
   to override or add icons by path data or SVG, and morph pairs (`Icon::morph`). Lucide is ISC-licensed and credited in
   `NOTICE` and `third_party/lucide`.

@@ -1,6 +1,6 @@
 [package]
 name = "parallax-icons"
-description = "Everyday icons for GPUI as editable SVG path data (Lucide's drawings), stroked crisply at any size; every look number a theme field; overridable per name; morph pairs on a shared skeleton."
+description = "The whole Lucide icon set for GPUI as editable SVG path data, generated from Lucide's files, stroked crisply at any size; every look number a theme field; overridable per name; morph pairs on a shared skeleton."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

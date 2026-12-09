@@ -4,8 +4,9 @@
 
 > Next release: `parallax-icons` is on its way and is not in 0.6.2. Check `api/parallax.txt` for `parallax::icons`.
 
-About 100 everyday icons are built in as `parallax::icons`: Lucide's drawings, stored as SVG path data on a 24 grid
-and stroked by GPUI at any size.
+The whole Lucide set is built in as `parallax::icons`: about 2,200 icons, stored as SVG path data on a 24 grid and
+stroked by GPUI at any size. Use Lucide's names (`circle-check`, `house`) or any Lucide alias (`check-circle`,
+`home`), as on lucide.dev. Lucide is outline only, so there are no filled icons.
 
 ```rust
 use parallax::icons::icon;
@@ -39,5 +40,5 @@ and x, menu and arrow left, chevron down and up, arrow right and check, play and
 Next: [Theming](theming.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
