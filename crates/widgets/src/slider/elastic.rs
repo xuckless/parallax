@@ -1316,6 +1316,7 @@ pub struct ElasticSlider {
     metrics: Option<ElasticMetrics>,
     tuning: Option<ElasticTuning>,
     on_parts: Option<PartsHook>,
+    tier: crate::surface::SurfaceTier,
 }
 
 impl ElasticSlider {
@@ -1328,7 +1329,15 @@ impl ElasticSlider {
             metrics: None,
             tuning: None,
             on_parts: None,
+            tier: crate::surface::SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the slider sits on: inside a card, sheet or popover, that container's inner tier (`tier.up()`); its
+    /// fill, track and text resolve against it (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// Sizes for this instance, over the theme's (`theme.parts.elastic_slider.metrics`).
@@ -1378,7 +1387,7 @@ impl RenderOnce for ElasticSlider {
         let tokens = cx.theme().parts.elastic_slider;
         let metrics = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
-        let colors = cx.theme().colors;
+        let colors = cx.theme().colors_on(self.tier);
         let paints = Paints {
             rail: colors.secondary,
             fill: colors.primary,

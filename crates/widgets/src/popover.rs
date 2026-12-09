@@ -29,6 +29,7 @@ use crate::{
     actions::{Cancel, Confirm},
     glass::morph_material,
     popup::OnPosition,
+    surface::SurfaceTier,
     theme_tokens::MaterialExt as _,
 };
 
@@ -314,8 +315,14 @@ impl Render for PopoverState {
 impl EventEmitter<DismissEvent> for PopoverState {}
 
 type TriggerBuilder = Box<dyn FnOnce(bool, &Window, &App) -> AnyElement>;
-type ContentBuilder =
-    Box<dyn FnOnce(&mut PopoverState, &mut Window, &mut Context<PopoverState>) -> AnyElement>;
+type ContentBuilder = Box<
+    dyn FnOnce(
+        SurfaceTier,
+        &mut PopoverState,
+        &mut Window,
+        &mut Context<PopoverState>,
+    ) -> AnyElement,
+>;
 
 /// A popover owning trigger interaction, open state, dismissal, focus, and its themed surface.
 ///
@@ -344,6 +351,7 @@ pub struct Popover {
     parts: StyleSheet<PopoverPart>,
     motion: Option<Customize<PopoverMotion>>,
     on_open_change: Option<OpenChangeHandler>,
+    tier: SurfaceTier,
 }
 
 impl Popover {
@@ -369,7 +377,15 @@ impl Popover {
             parts: StyleSheet::default(),
             motion: None,
             on_open_change: None,
+            tier: SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the popover's trigger sits on (Ground by default); the popover paints the next one up, and
+    /// controls inside take `tier.up()` (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// The side of the trigger it opens on and how it aligns (default `TopLeft`: below, start-aligned).
@@ -497,8 +513,22 @@ impl Popover {
         E: IntoElement,
         F: FnOnce(&mut PopoverState, &mut Window, &mut Context<PopoverState>) -> E + 'static,
     {
-        self.content = Some(Box::new(move |state, window, cx| {
+        self.content = Some(Box::new(move |_, state, window, cx| {
             content(state, window, cx).into_any_element()
+        }));
+        self
+    }
+
+    /// [`content`](Self::content), also given the tier inside the popover (`tier.up()`): hand it to the controls.
+    /// (`content` keeps its signature; this is the surface-depth helper the other containers call `content`.)
+    pub fn content_on<F, E>(mut self, content: F) -> Self
+    where
+        E: IntoElement,
+        F: FnOnce(SurfaceTier, &mut PopoverState, &mut Window, &mut Context<PopoverState>) -> E
+            + 'static,
+    {
+        self.content = Some(Box::new(move |tier, state, window, cx| {
+            content(tier, state, window, cx).into_any_element()
         }));
         self
     }
@@ -548,8 +578,13 @@ impl RenderOnce for Popover {
         let shown = state.read(cx).is_shown();
         let focus_handle = state.read(cx).focus_handle(cx);
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
-        let (surface, shadow) = (theme.material.popover, theme.shadow.md.clone());
+        // The surface paints the tier above its trigger's; its text and lines resolve against it.
+        let inner = self.tier.up();
+        let (colors, size, radius) = (theme.colors_on(inner), theme.size, theme.radius);
+        let (surface, shadow) = (
+            theme.material_on(theme.material.popover, self.tier),
+            theme.shadow.md.clone(),
+        );
         let (arrow, menu_open) = (theme.parts.arrow.size, theme.parts.menu_open);
         let anchored = state.read(cx).anchored.clone();
         let surface = match (theme.material.glass.morph, anchored.get()) {
@@ -623,7 +658,7 @@ impl RenderOnce for Popover {
             .key_context(CONTENT_CONTEXT)
             .on_action(window.listener_for(&state, PopoverState::on_action_cancel))
             .when_some(self.content, |this, content| {
-                this.child(state.update(cx, |state, cx| (content)(state, window, cx)))
+                this.child(state.update(cx, |state, cx| (content)(inner, state, window, cx)))
             })
             .when(self.overlay_closable, |this| {
                 this.on_mouse_down_out({

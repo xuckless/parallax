@@ -20,6 +20,7 @@ use gpui::{
 use crate::{
     ActiveTheme as _, ControlSize, StyleSheet, StyledExt as _,
     roving::{self, Arrows, Slot},
+    surface::{OnTier, SurfaceTier},
     tab_bar::{Destination, SelectHandler},
     theme_text::Typeset as _,
 };
@@ -154,6 +155,8 @@ pub struct NavigationDrawer {
     selected: Option<usize>,
     accessibility_label: Option<SharedString>,
     on_select: Option<SelectHandler>,
+    tier: SurfaceTier,
+    content: Vec<OnTier>,
 }
 
 impl NavigationDrawer {
@@ -169,7 +172,28 @@ impl NavigationDrawer {
             selected: None,
             accessibility_label: None,
             on_select: None,
+            tier: SurfaceTier::Ground,
+            content: Vec::new(),
         }
+    }
+
+    /// The tier the drawer's column sits on: `Raised1` inside a sheet or a sidebar surface. The drawer paints no
+    /// surface of its own; its rows, dividers and headlines resolve against this one (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
+    }
+
+    /// Content below the destinations (a footer of controls), built when the drawer renders and given the tier
+    /// its column sits on: hand it to the controls.
+    pub fn content<E: IntoElement>(
+        mut self,
+        content: impl FnOnce(SurfaceTier, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.content.push(Box::new(move |tier, window, cx| {
+            content(tier, window, cx).into_any_element()
+        }));
+        self
     }
 
     /// Adds a destination.
@@ -237,9 +261,14 @@ impl InteractiveElement for NavigationDrawer {
 impl StatefulInteractiveElement for NavigationDrawer {}
 
 impl RenderOnce for NavigationDrawer {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tier = self.tier;
+        let content: Vec<AnyElement> = std::mem::take(&mut self.content)
+            .into_iter()
+            .map(|build| build(tier, window, cx))
+            .collect();
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        let (colors, size, radius) = (theme.colors_on(self.tier), theme.size, theme.radius);
         let (label_role, headline_role) = (theme.text.label_large, theme.text.label);
         let metrics = size.control(ControlSize::Large);
         let parts = &theme
@@ -408,6 +437,7 @@ impl RenderOnce for NavigationDrawer {
             };
             children.push(child);
         }
+        children.extend(content);
 
         let key_handler = move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
             // Focus moves; Enter and Space select (the focused item's click).

@@ -10,7 +10,10 @@ use gpui::{
 };
 
 use super::kit::*;
-use crate::ActiveTheme as _;
+use crate::{
+    ActiveTheme as _,
+    surface::{Child, SurfaceTier},
+};
 
 /// The card's sizes: every field derives from [`Base`] ([`CardMetrics::derive`]); its row in [`geometry`] says how.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -320,7 +323,8 @@ pub struct ElasticCard {
     metrics: Option<CardMetrics>,
     tuning: Option<CardTuning>,
     on_parts: Option<PartsHook>,
-    children: Vec<AnyElement>,
+    children: Vec<Child>,
+    tier: SurfaceTier,
 }
 
 impl ElasticCard {
@@ -335,7 +339,22 @@ impl ElasticCard {
             tuning: None,
             on_parts: None,
             children: Vec::new(),
+            tier: SurfaceTier::Ground,
         }
+    }
+    /// The tier the card sits on; it paints the next one up, and controls inside take `tier.up()`
+    /// (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
+    }
+    /// Content built when the card renders, given the tier inside it (`tier.up()`): hand it to the controls.
+    pub fn content<E: IntoElement>(
+        mut self,
+        content: impl FnOnce(SurfaceTier, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.children.push(Child::on_tier(content));
+        self
     }
     /// Sizes for this instance, over the theme's.
     pub fn metrics(mut self, m: CardMetrics) -> Self {
@@ -371,12 +390,18 @@ impl ElasticCard {
 
 impl ParentElement for ElasticCard {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
+        self.children.extend(elements.into_iter().map(Child::Built));
     }
 }
 
 impl RenderOnce for ElasticCard {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let inner = self.tier.up();
+        let children: Vec<AnyElement> = self
+            .children
+            .into_iter()
+            .map(|child| child.build(inner, window, cx))
+            .collect();
         let tokens = cx.theme().parts.containers.card;
         let m = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
@@ -391,7 +416,8 @@ impl RenderOnce for ElasticCard {
             }
         });
         let press = state.read(cx).model.press.x;
-        let c = cx.theme().colors;
+        // The card's ground is the tier above the one it sits on.
+        let c = cx.theme().colors_on(inner);
         let shadow = if dis {
             Vec::new()
         } else {
@@ -448,7 +474,7 @@ impl RenderOnce for ElasticCard {
                         move |_, bounds, scale, _, _| card_parts(bounds, scale, &m),
                     )),
             )
-            .children(self.children)
+            .children(children)
             .child(ring_overlay(
                 &ring_state,
                 base,

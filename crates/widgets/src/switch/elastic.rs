@@ -25,6 +25,7 @@ use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const,
     kick_for, rect, rule, spring_for,
 };
+use crate::theme_tokens::ColorTokens;
 use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 /// The switch's base numbers. Every default in [`SwitchMetrics`] and [`SwitchTuning`] derives from these: change a
@@ -932,22 +933,8 @@ pub fn switch_parts(model: &SwitchModel, frame: &Frame) -> Vec<Part> {
     ]
 }
 
-/// WCAG 2 contrast ratio of two colours.
-pub fn contrast(a: Hsla, b: Hsla) -> f32 {
-    let luminance = |c: Hsla| {
-        let c = c.to_rgb();
-        let lin = |v: f32| {
-            if v <= 0.040_45 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-    };
-    let (la, lb) = (luminance(a), luminance(b));
-    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-}
+/// WCAG 2 contrast ratio of two colours (moved to [`crate::surface`]; kept here for existing callers).
+pub use crate::surface::contrast;
 
 /// The switch's colours, off and on, from the theme's roles (the `contrast` row of [`GEOMETRY`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -966,10 +953,17 @@ impl Paints {
     /// From the theme, enabled or disabled.
     pub fn of(cx: &App, disabled: bool, min_contrast: f32) -> Self {
         let c = cx.theme().colors;
-        // Off-track candidates, quietest first: the first with 3:1 on the surface wins. Add a role to extend.
+        Self::from_colors(&c, c.surface, disabled, min_contrast)
+    }
+
+    /// From colour roles (`theme.colors_on(tier)` for a switch on a raised surface) and the colour it sits on
+    /// (`theme.ground(tier)`), enabled or disabled.
+    pub fn from_colors(c: &ColorTokens, ground: Hsla, disabled: bool, min_contrast: f32) -> Self {
+        let c = *c;
+        // Off-track candidates, quietest first: the first with 3:1 on what the switch sits on wins. Add a role to extend.
         let off_track = [c.secondary, c.input, c.ring, c.muted_foreground]
             .into_iter()
-            .find(|t| contrast(*t, c.surface) >= min_contrast)
+            .find(|t| contrast(*t, ground) >= min_contrast)
             .unwrap_or(c.muted_foreground);
         let knob_on = |track: Hsla| {
             if contrast(c.background, track) >= contrast(c.foreground, track) {
@@ -1093,6 +1087,7 @@ pub struct ElasticSwitch {
     metrics: Option<SwitchMetrics>,
     tuning: Option<SwitchTuning>,
     on_parts: Option<PartsHook>,
+    tier: crate::surface::SurfaceTier,
 }
 
 impl ElasticSwitch {
@@ -1105,7 +1100,15 @@ impl ElasticSwitch {
             metrics: None,
             tuning: None,
             on_parts: None,
+            tier: crate::surface::SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the switch sits on: inside a card, sheet or popover, that container's inner tier (`tier.up()`); its
+    /// fill, track and text resolve against it (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// Sizes for this instance, over the theme's (`theme.parts.elastic_switch.metrics`).
@@ -1155,7 +1158,11 @@ impl RenderOnce for ElasticSwitch {
             let s = state.read(cx);
             (s.on(), s.disabled, s.focus.clone())
         };
-        let paints = Paints::of(cx, disabled, metrics.base.contrast);
+        let (colors, ground) = (
+            cx.theme().colors_on(self.tier),
+            cx.theme().ground(self.tier),
+        );
+        let paints = Paints::from_colors(&colors, ground, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
         let label = self.label.clone();
         let width = self.width;

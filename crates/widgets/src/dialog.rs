@@ -61,6 +61,7 @@ use crate::{
     glass::{Arrival, arrive_material, detent_material},
     measure::measure,
     pointer::press_by_touch,
+    surface::{Child, SurfaceTier},
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
 };
@@ -288,7 +289,7 @@ pub struct Dialog {
     largest_undimmed_detent: Option<usize>,
     keyboard: KeyboardBehavior,
     detached: bool,
-    children: Vec<AnyElement>,
+    children: Vec<Child>,
     footer: Vec<AnyElement>,
     header: Option<AnyElement>,
     close_icon: Option<AnyElement>,
@@ -299,6 +300,7 @@ pub struct Dialog {
     on_cancel: Decision,
     on_close: Closed,
     on_detent_change: Option<DetentChanged>,
+    tier: SurfaceTier,
 }
 
 impl Dialog {
@@ -332,7 +334,24 @@ impl Dialog {
             on_cancel: Rc::new(|_, _| true),
             on_close: Rc::new(|_, _, _| {}),
             on_detent_change: None,
+            tier: SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the dialog or sheet floats over (Ground by default); it paints the next one up, and controls inside
+    /// take `tier.up()` (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
+        self
+    }
+
+    /// Content built when the dialog renders, given the tier inside it (`tier.up()`): hand it to the controls.
+    pub fn content<E: IntoElement>(
+        mut self,
+        content: impl FnOnce(SurfaceTier, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.children.push(Child::on_tier(content));
+        self
     }
 
     /// An alert dialog: `Role::AlertDialog`; neither the scrim nor a drag closes it, and it has no close button
@@ -521,7 +540,7 @@ impl gpui::Styled for Dialog {
 
 impl ParentElement for Dialog {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
+        self.children.extend(elements.into_iter().map(Child::Built));
     }
 }
 
@@ -1495,6 +1514,11 @@ impl Render for Modals {
                 Self::focus_first_control(layer.focus.clone(), window, cx);
             }
             let mut dialog = (layer.build)(Dialog::new(), window, cx);
+            let inner = dialog.tier.up();
+            let children: Vec<AnyElement> = std::mem::take(&mut dialog.children)
+                .into_iter()
+                .map(|child| child.build(inner, window, cx))
+                .collect();
             let theme_motion = DialogMotion::from_theme(&cx.theme().motion);
             let motion = match dialog.motion.take() {
                 Some(customize) => customize(theme_motion),
@@ -1555,6 +1579,7 @@ impl Render for Modals {
                 continue;
             }
             rendered.push(LayerView {
+                children,
                 index,
                 id: layer.id,
                 dialog,
@@ -1583,6 +1608,8 @@ impl Render for Modals {
 
 /// One layer's values for this frame.
 struct LayerView {
+    /// The dialog's children, built on its inner tier.
+    children: Vec<AnyElement>,
     index: usize,
     id: usize,
     dialog: Dialog,
@@ -1602,6 +1629,7 @@ struct LayerView {
 impl LayerView {
     fn render(self, modals: &Entity<Modals>, area: Area, cx: &mut App) -> AnyElement {
         let LayerView {
+            children,
             index,
             id,
             dialog,
@@ -1631,14 +1659,20 @@ impl LayerView {
             .collect();
         let style = |part| parts.resolve(part, &states);
         let theme = cx.theme();
-        let (colors, size, radius) = (theme.colors, theme.size, theme.radius);
+        // The surface paints the tier above the one it floats over; its text and lines resolve against it.
+        let (colors, size, radius) = (theme.colors_on(dialog.tier.up()), theme.size, theme.radius);
         // Presentation → surface role: a centred dialog is `surface`, a sheet `sheet`.
         let surface = match dialog.presentation {
             Presentation::Center => theme.material.surface,
             Presentation::Sheet(_) => theme.material.sheet,
         };
+        let surface = theme.material_on(surface, dialog.tier);
         let (scrim, shadow) = (theme.material.scrim, theme.shadow.lg.clone());
-        let sheet_full = theme.material.glass.sheet_full;
+        let sheet_full = theme
+            .material
+            .glass
+            .sheet_full
+            .map(|full| theme.material_on(full, dialog.tier));
         let body_metrics = size.control(ControlSize::Medium);
         let (title_role, body_role, scale) =
             (theme.text.title, theme.text.body, cx.text_scale_factor());
@@ -1918,7 +1952,7 @@ impl LayerView {
                     .flex()
                     .flex_col()
                     .gap(body_metrics.gap)
-                    .children(dialog.children)
+                    .children(children)
                     .child(measure_height(&measured, |sizes, height| {
                         sizes.content = height
                     })),

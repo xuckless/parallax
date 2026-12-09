@@ -249,6 +249,12 @@ dialog, sheet, calendar, date picker, time field and their helpers; the text fie
 (crates/component @ 57db94a; avatars and list rows), licensed under the Apache License 2.0 (LICENSE-GPUI-KIT in parallax-widgets,
 third_party/gpui-kit/LICENSE, third_party/gpui-kit/PORTED.md). Copyright 2024 - 2026 Longbridge.
 
+parallax-widgets includes code ported from material-color-utilities
+(https://github.com/material-foundation/material-color-utilities @ fac5217: the L* conversions, the contrast tone
+solver and Material 3's surface container tones, in crates/widgets/src/surface.rs), licensed under the Apache License
+2.0 (third_party/material-color-utilities/LICENSE, third_party/material-color-utilities/PORTED.md). Copyright 2021 -
+2025 Google LLC.
+
 parallax-widgets includes code ported from React Aria (https://github.com/adobe/react-spectrum, packages/react-aria
 @ 0621b6d: overlay available space and max height, overlays/calculatePosition.ts; hover rules,
 interactions/useHover.ts; list scrolling and type-ahead, selection/useSelectableCollection.ts and

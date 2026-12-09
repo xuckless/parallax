@@ -30,7 +30,7 @@ pub struct Page {
 }
 
 /// The pages, named as the reference app's. To add one: a row.
-pub const PAGES: [Page; 15] = [
+pub const PAGES: [Page; 16] = [
     Page {
         name: "buttons",
         draw: buttons,
@@ -101,6 +101,12 @@ pub const PAGES: [Page; 15] = [
         name: "type-space",
         draw: crate::type_space::draw,
         open: None,
+    },
+    // Not a reference app page: controls on every surface tier (docs/widgets-surface.md).
+    Page {
+        name: "surface",
+        draw: crate::surface::draw,
+        open: Some(crate::surface::open),
     },
     // Not a reference app page: the layout containers (docs/widgets-layout.md).
     Page {

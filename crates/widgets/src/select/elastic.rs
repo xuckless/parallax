@@ -907,6 +907,7 @@ pub struct ElasticSelect {
     tuning: Option<ListTuning>,
     presentation: OverlayPresentation,
     on_parts: Option<PartsHook>,
+    tier: crate::surface::SurfaceTier,
 }
 
 impl ElasticSelect {
@@ -921,7 +922,15 @@ impl ElasticSelect {
             tuning: None,
             presentation: OverlayPresentation::Auto,
             on_parts: None,
+            tier: crate::surface::SurfaceTier::Ground,
         }
+    }
+
+    /// The tier the select sits on: inside a card, sheet or popover, that container's inner tier (`tier.up()`); its
+    /// fill, track and text resolve against it (docs/widgets-surface.md).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// Where the open list shows: by the size class and the opening device ([`OverlayPresentation::Auto`], the
@@ -1036,7 +1045,8 @@ impl RenderOnce for ElasticSelect {
             }
         });
         let fm = field_tokens.metrics;
-        let paints = Paints::of(cx, disabled, &fm.base);
+        let colors = cx.theme().colors_on(self.tier);
+        let paints = Paints::from_colors(&colors, disabled, &fm.base).0;
         let font = elastic_font(window, cx);
         let width = self.width;
         let (label, placeholder) = (self.label.clone(), self.placeholder.clone());

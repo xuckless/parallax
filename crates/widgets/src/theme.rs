@@ -20,6 +20,7 @@ use crate::{
     part_tokens::PartTokens,
     slider::elastic::ElasticBase,
     space::SpaceTokens,
+    surface::SurfaceTokens,
     theme_feedback::FeedbackTokens,
     theme_lists::ListTokens,
     theme_styles::ThemeStyles,
@@ -67,6 +68,8 @@ pub struct Theme {
     pub space: SpaceTokens,
     /// Section gaps, divider insets and the split handle (docs/widgets-layout.md).
     pub layout: LayoutTokens,
+    /// How far each surface tier's ground steps from the background (docs/widgets-surface.md).
+    pub surfaces: SurfaceTokens,
     /// Drop shadows by elevation.
     pub shadow: ShadowTokens,
     /// Default transitions, reduced motion and tooltip timing.
@@ -108,6 +111,7 @@ impl Theme {
             radius: RadiusTokens::NEUTRAL,
             space,
             layout: LayoutTokens::derive(&space),
+            surfaces: SurfaceTokens::material3(appearance),
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),
