@@ -4,7 +4,8 @@ description = "Facade crate: re-exports GPUI and the Parallax crates an app need
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-license.workspace = true
+# The web's fallback UI font (fonts/Geist-Regular.ttf) is under the SIL OFL 1.1 (fonts/OFL.txt).
+license = "Apache-2.0 AND OFL-1.1"
 repository.workspace = true
 readme = "README.md"
 keywords = ["gpui", "gui", "cross-platform", "android", "mobile"]
