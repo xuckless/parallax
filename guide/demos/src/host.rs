@@ -22,6 +22,9 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("button_variants", |w, cx| {
         crate::demo_button_variants(w, cx).into_any_element()
     }),
+    ("controlled", |w, cx| {
+        crate::demo_controlled(w, cx).into_any_element()
+    }),
     ("switch", |w, cx| {
         crate::demo_switch(w, cx).into_any_element()
     }),

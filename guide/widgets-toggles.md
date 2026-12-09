@@ -2,8 +2,36 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-The generic toggles are `ElasticSwitch`, `ElasticCheckbox` and `ElasticRadioGroup`. Each draws over a state entity
-that holds the value and its motion: make it once (a view field or `window.use_keyed_state`) and pass it in.
+The generic toggles take your value and give back the user's change, as Flutter's `value` + `onChanged`: pass the
+value each render, store the change in the closure. The widget keeps its motion itself, keyed by the id.
+
+```rust demo=controlled
+fn demo_controlled(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::prelude::*;
+    use parallax::widgets::generic::{Button, RadioGroup, Slider, Switch};
+    struct Prefs { wifi: bool, volume: f32, size: Option<usize> }
+    let fresh = || Prefs { wifi: true, volume: 40., size: Some(1) };
+    let prefs = window.use_keyed_state("prefs", cx, move |_, _| fresh());
+    let Prefs { wifi, volume, size } = *prefs.read(cx);
+    div().flex().flex_col().gap_2()
+        .child(Switch::new("wifi", wifi).label("Wi-Fi").on_change(
+            window.listener_for(&prefs, |p, on: &bool, _, cx| { p.wifi = *on; cx.notify() })))
+        .child(Slider::new("volume", volume).label("Volume").on_change(
+            window.listener_for(&prefs, |p, v: &f32, _, cx| { p.volume = *v; cx.notify() })))
+        .child(RadioGroup::new("size", size, ["Small", "Medium", "Large"]).on_change(
+            window.listener_for(&prefs, |p, i: &usize, _, cx| { p.size = Some(*i); cx.notify() })))
+        .child(Button::new("reset", "Reset").on_click(
+            window.listener_for(&prefs, move |p, _, _, cx| { *p = fresh(); cx.notify() })))
+}
+```
+
+The builders live in `widgets::generic` (`Switch`, `Slider`, `Checkbox`, `RadioGroup`, `Segmented`, `SpinButton`,
+`Button`); import them by name, so they win over the prelude's OS-look `Switch` and `Button`. A change the app does
+not store springs back; a value the app changes animates there. Reset above shows it.
+
+For programmatic control or harness recording, use the elastic widgets under them, `ElasticSwitch`,
+`ElasticCheckbox` and `ElasticRadioGroup`. Each draws over a state entity that holds the value and its motion: make
+it once (a view field or `window.use_keyed_state`) and pass it in.
 
 ```rust demo=switch
 fn demo_switch(window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -51,5 +79,5 @@ Reference: [docs/widgets-toggles.md](../docs/widgets-toggles.md), [docs/widgets-
 Next: [Sliders and progress](widgets-sliders.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
