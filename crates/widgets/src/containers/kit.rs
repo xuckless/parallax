@@ -413,7 +413,7 @@ pub fn canvas_surface<M: Motion>(
 }
 
 /// Sends the pointer to the state in the widget's local px: down and wheel over the hitbox, moves and up while held,
-/// hover moves otherwise.
+/// hover moves otherwise (the up is listened for every frame, the model's hold decides).
 pub fn bind_pointer<M: Motion>(
     window: &mut Window,
     state: &Entity<ContainerState<M>>,
@@ -451,14 +451,17 @@ pub fn bind_pointer<M: Motion>(
             s.update(cx, |s, cx| s.send(Act::Ptr(Ptr::Leave), cx));
         }
     });
-    if held {
-        let s = state.clone();
-        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-            if phase.bubble() && event.button == MouseButton::Left {
-                s.update(cx, |s, cx| s.send(Act::Ptr(Ptr::Up), cx));
-            }
-        });
-    }
+    // Every frame: a touch tap's up comes in the same frame as its down.
+    let s = state.clone();
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+        if phase.bubble() && event.button == MouseButton::Left {
+            s.update(cx, |s, cx| {
+                if s.model.held() {
+                    s.send(Act::Ptr(Ptr::Up), cx)
+                }
+            });
+        }
+    });
     let s = state.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
         if phase.bubble() && hitbox.is_hovered(window) {

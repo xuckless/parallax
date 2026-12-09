@@ -232,7 +232,7 @@ impl<M: Motion> ChoiceState<M> {
 }
 
 /// Wires the pointer to a state: `down` maps a press (px inside `bounds`) to an input, `moved` and `up` map the
-/// held pointer's moves and release (they are listened for only while the model is held).
+/// held pointer's moves and release (moves are listened for only while the model is held, the release always).
 pub fn wire<M: Motion>(
     window: &mut Window,
     hitbox: Hitbox,
@@ -269,16 +269,21 @@ pub fn wire<M: Motion>(
                 drag.update(cx, |s, cx| s.input(input, cx));
             }
         });
-        let release = state.clone();
-        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-            if phase.bubble()
-                && event.button == MouseButton::Left
-                && let Some(input) = up(along(event.position))
-            {
-                release.update(cx, |s, cx| s.input(input, cx));
-            }
-        });
     }
+    // Every frame: a touch tap's up comes in the same frame as its down.
+    let release = state.clone();
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+        if phase.bubble()
+            && event.button == MouseButton::Left
+            && let Some(input) = up(along(event.position))
+        {
+            release.update(cx, |s, cx| {
+                if s.model.held() {
+                    s.input(input, cx)
+                }
+            });
+        }
+    });
 }
 
 /// The hitbox a widget's canvas inserts in prepaint.

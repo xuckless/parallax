@@ -1286,13 +1286,18 @@ impl RenderOnce for ElasticSwitch {
                                     });
                                 }
                             });
-                            let up_state = paint_state.clone();
-                            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                                if phase.bubble() && event.button == MouseButton::Left {
-                                    up_state.update(cx, |s, cx| s.input(SwitchInput::Release, cx));
-                                }
-                            });
                         }
+                        // Every frame: a touch tap's up comes in the same frame as its down.
+                        let up_state = paint_state.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase.bubble() && event.button == MouseButton::Left {
+                                up_state.update(cx, |s, cx| {
+                                    if matches!(s.model.hold, Hold::Held { .. }) {
+                                        s.input(SwitchInput::Release, cx)
+                                    }
+                                });
+                            }
+                        });
                     },
                 )
                 .size_full(),

@@ -875,7 +875,7 @@ impl RenderOnce for ElasticToast {
                                     gpui::BorderStyle::Solid,
                                 ));
                             }
-                            // Swipe: a press on the card starts it; while held the moves and the release come here.
+                            // Swipe: a press on the card starts it; the moves (while held) and the release come here.
                             let logical = crate::feedback::logical(&card, s);
                             let press = state.clone();
                             let focus = focus.clone();
@@ -909,13 +909,18 @@ impl RenderOnce for ElasticToast {
                                         }
                                     },
                                 );
-                                let up = state.clone();
-                                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                                    if phase.bubble() && event.button == MouseButton::Left {
-                                        up.update(cx, |s, cx| s.input(ToastInput::Release, cx));
-                                    }
-                                });
                             }
+                            // Every frame: a touch tap's up comes in the same frame as its down.
+                            let up = state.clone();
+                            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                                if phase.bubble() && event.button == MouseButton::Left {
+                                    up.update(cx, |s, cx| {
+                                        if matches!(s.model.phase, Phase::Held { .. }) {
+                                            s.input(ToastInput::Release, cx)
+                                        }
+                                    });
+                                }
+                            });
                         }
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);

@@ -694,27 +694,31 @@ impl<S: Subject> RenderOnce for Picker<S> {
                                     });
                                 }
                             });
-                            let up_state = paint_state.clone();
-                            let up_measure = measure.clone();
-                            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                                if phase.bubble() && event.button == MouseButton::Left {
-                                    let frame = Frame {
-                                        origin,
-                                        width,
-                                        scale: s,
-                                        ring: false,
-                                        measure: &up_measure,
-                                    };
-                                    let inputs =
-                                        up_state.read(cx).model.pointer(&metrics, &frame, Ptr::Up);
-                                    up_state.update(cx, |st, cx| {
-                                        for input in inputs {
-                                            st.input(input, cx);
-                                        }
-                                    });
-                                }
-                            });
                         }
+                        // Every frame: a touch tap's up comes in the same frame as its down.
+                        let up_state = paint_state.clone();
+                        let up_measure = measure.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase.bubble()
+                                && event.button == MouseButton::Left
+                                && up_state.read(cx).model.held()
+                            {
+                                let frame = Frame {
+                                    origin,
+                                    width,
+                                    scale: s,
+                                    ring: false,
+                                    measure: &up_measure,
+                                };
+                                let inputs =
+                                    up_state.read(cx).model.pointer(&metrics, &frame, Ptr::Up);
+                                up_state.update(cx, |st, cx| {
+                                    for input in inputs {
+                                        st.input(input, cx);
+                                    }
+                                });
+                            }
+                        });
                     },
                 )
                 .size_full(),

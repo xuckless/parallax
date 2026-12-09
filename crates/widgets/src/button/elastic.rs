@@ -1472,13 +1472,18 @@ impl RenderOnce for ElasticButton {
                                     });
                                 }
                             });
-                            let up_state = paint_state.clone();
-                            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                                if phase.bubble() && event.button == MouseButton::Left {
-                                    up_state.update(cx, |s, cx| s.input(ButtonInput::Release, cx));
-                                }
-                            });
                         }
+                        // Every frame: a touch tap's up comes in the same frame as its down.
+                        let up_state = paint_state.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase.bubble() && event.button == MouseButton::Left {
+                                up_state.update(cx, |s, cx| {
+                                    if s.model.pointer == Pointer::Pressed {
+                                        s.input(ButtonInput::Release, cx)
+                                    }
+                                });
+                            }
+                        });
                     },
                 )
                 .size_full(),
