@@ -7,6 +7,7 @@
 mod catalogue;
 mod color;
 mod feedback;
+mod form;
 mod gallery;
 mod layout;
 mod lists;
