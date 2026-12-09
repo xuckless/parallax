@@ -142,6 +142,7 @@ pub struct AppBar {
     title: Option<SharedString>,
     title_content: Option<AnyElement>,
     large_title: bool,
+    flexible: Option<FlexibleTitle>,
     heading_level: usize,
     leading: Option<AnyElement>,
     navigator: Option<Entity<Navigator>>,
@@ -166,6 +167,7 @@ impl AppBar {
             title: None,
             title_content: None,
             large_title: false,
+            flexible: None,
             heading_level: 1,
             leading: None,
             navigator: None,
@@ -199,6 +201,16 @@ impl AppBar {
             self.behavior = ScrollBehavior::ExitUntilCollapsed;
         }
         self
+    }
+
+    /// One title that shrinks from `title.expanded_scale` times its toolbar size into the toolbar as the content
+    /// scrolls, rising from under it (Flutter's `SliverAppBar` with a `FlexibleSpaceBar` title), in place of the large
+    /// title's cross-fade. It follows the scroll offset ([`AppBar::scroll`], [`AppBar::scroll_offset`]) directly, so
+    /// reduce motion leaves it as is. Sets [`AppBar::large_title`]: the large title's row is the room it shrinks out of.
+    pub fn flexible_title(self, title: FlexibleTitle) -> Self {
+        let mut bar = self.large_title(true);
+        bar.flexible = Some(title);
+        bar
     }
 
     /// The title heading's level, from 1 (`aria-level`).
@@ -444,13 +456,24 @@ impl RenderOnce for AppBar {
         };
 
         // The title content is the app's element, shown once: in the large title while it shows, else the toolbar.
-        let (mut toolbar_content, mut large_content) =
-            match (self.title_content, layout.toolbar_title) {
-                (Some(content), true) => (Some(content), None),
-                (Some(content), false) => (None, Some(content)),
-                (None, _) => (None, None),
-            };
+        let (toolbar_content, mut large_content) = match (
+            self.title_content,
+            layout.toolbar_title || self.flexible.is_some(),
+        ) {
+            (Some(content), true) => (Some(content), None),
+            (Some(content), false) => (None, Some(content)),
+            (None, _) => (None, None),
+        };
 
+        let toolbar_child = match toolbar_content {
+            Some(content) => content,
+            None => title_text.clone().into_any_element(),
+        };
+        // The flexible title: scaled by its place, and lowered into the large title's row, unclipped (the bar clips).
+        let flexible = self.flexible.map(|flexible| {
+            let line = title_role.size * scale * title_role.line_height;
+            flexible.place(layout.large, large_height, line)
+        });
         let toolbar_title = heading(
             div()
                 .id("toolbar-title")
@@ -458,15 +481,24 @@ impl RenderOnce for AppBar {
                 .items_center()
                 .when(nav.center_title, |this| this.justify_center())
                 .min_w_0()
-                .overflow_hidden()
                 .typeset(title_role, scale)
-                .opacity(title_opacity)
-                .child(match toolbar_content.take() {
-                    Some(content) => content,
-                    None => title_text.clone().into_any_element(),
+                .map(|this| match flexible {
+                    None => this
+                        .overflow_hidden()
+                        .opacity(title_opacity)
+                        .child(toolbar_child),
+                    Some((title_scale, below)) => this.child(
+                        div()
+                            .relative()
+                            .top(below)
+                            .min_w_0()
+                            .truncate()
+                            .typeset(title_role, scale * title_scale)
+                            .child(toolbar_child),
+                    ),
                 })
                 .refine_style(&parts.resolve(AppBarPart::Title, &states)),
-            !self.large_title || layout.toolbar_title,
+            !self.large_title || layout.toolbar_title || flexible.is_some(),
         );
         let side = |id: &'static str, part: AppBarPart, children: Vec<AnyElement>| {
             div()
@@ -499,11 +531,9 @@ impl RenderOnce for AppBar {
             .refine_style(&parts.resolve(AppBarPart::Bar, &states));
 
         let large = self.large_title.then(|| {
-            div()
-                .flex_none()
-                .h(layout.large)
-                .overflow_hidden()
-                .child(heading(
+            // The flexible title draws itself from the toolbar: the large row is only the room it shrinks out of.
+            let large_title = match flexible {
+                None => Some(heading(
                     div()
                         .id("large-title")
                         .flex()
@@ -519,7 +549,14 @@ impl RenderOnce for AppBar {
                             None => title_text.clone().into_any_element(),
                         }),
                     !layout.toolbar_title,
-                ))
+                )),
+                Some(_) => None,
+            };
+            div()
+                .flex_none()
+                .h(layout.large)
+                .overflow_hidden()
+                .children(large_title)
                 .refine_style(&parts.resolve(AppBarPart::LargeTitle, &states))
         });
 
@@ -555,6 +592,9 @@ impl RenderOnce for AppBar {
 
 #[cfg(test)]
 mod tests;
+
+mod flexible;
+pub use flexible::FlexibleTitle;
 
 /// The generic (neutral) version: the owner's overlay motion, every number a derived field.
 pub mod elastic;
