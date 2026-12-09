@@ -979,12 +979,15 @@ pub struct Paints {
 impl Paints {
     /// From the theme for `variant`, enabled or disabled, the label held to `min_contrast` on the fill.
     pub fn of(cx: &App, variant: Variant, disabled: bool, min_contrast: f32) -> Self {
-        Self::from_colors(&cx.theme().colors, variant, disabled, min_contrast)
+        let c = cx.theme().colors;
+        Self::from_colors(&c, c.surface, variant, disabled, min_contrast)
     }
 
-    /// From colour roles (`theme.colors_on(tier)` for a button on a raised surface) for `variant`.
+    /// From colour roles (`theme.colors_on(tier)` for a button on a raised surface) and the colour it sits on
+    /// (`theme.ground(tier)`: a clear fill's label is read on it) for `variant`.
     pub fn from_colors(
         c: &crate::theme_tokens::ColorTokens,
+        ground: Hsla,
         variant: Variant,
         disabled: bool,
         min_contrast: f32,
@@ -999,8 +1002,8 @@ impl Paints {
             (Variant::Primary | Variant::Secondary, true) => (c.muted, c.muted, c.muted_foreground),
             (Variant::Ghost, true) => (clear(c.muted), clear(c.muted), c.muted_foreground),
         };
-        // The fill the label is read on: the rest fill, or the surface under a clear one.
-        let under = if rest.a == 0. { c.surface } else { rest };
+        // The fill the label is read on: the rest fill, or what the button sits on under a clear one.
+        let under = if rest.a == 0. { ground } else { rest };
         let label = if disabled || contrast(label, under) >= min_contrast {
             label
         } else if contrast(c.background, under) >= contrast(c.foreground, under) {
@@ -1268,8 +1271,17 @@ impl RenderOnce for ElasticButton {
                 };
             });
         }
-        let colors = cx.theme().colors_on(self.tier);
-        let paints = Paints::from_colors(&colors, self.variant, disabled, metrics.base.contrast);
+        let (colors, ground) = (
+            cx.theme().colors_on(self.tier),
+            cx.theme().ground(self.tier),
+        );
+        let paints = Paints::from_colors(
+            &colors,
+            ground,
+            self.variant,
+            disabled,
+            metrics.base.contrast,
+        );
         let mut font = elastic_font(window, cx);
         font.weight = FontWeight(metrics.base.weight);
         let font_id = window.text_system().resolve_font(&font);

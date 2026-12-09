@@ -952,16 +952,18 @@ pub struct Paints {
 impl Paints {
     /// From the theme, enabled or disabled.
     pub fn of(cx: &App, disabled: bool, min_contrast: f32) -> Self {
-        Self::from_colors(&cx.theme().colors, disabled, min_contrast)
+        let c = cx.theme().colors;
+        Self::from_colors(&c, c.surface, disabled, min_contrast)
     }
 
-    /// From colour roles (`theme.colors_on(tier)` for a switch on a raised surface), enabled or disabled.
-    pub fn from_colors(c: &ColorTokens, disabled: bool, min_contrast: f32) -> Self {
+    /// From colour roles (`theme.colors_on(tier)` for a switch on a raised surface) and the colour it sits on
+    /// (`theme.ground(tier)`), enabled or disabled.
+    pub fn from_colors(c: &ColorTokens, ground: Hsla, disabled: bool, min_contrast: f32) -> Self {
         let c = *c;
-        // Off-track candidates, quietest first: the first with 3:1 on the surface wins. Add a role to extend.
+        // Off-track candidates, quietest first: the first with 3:1 on what the switch sits on wins. Add a role to extend.
         let off_track = [c.secondary, c.input, c.ring, c.muted_foreground]
             .into_iter()
-            .find(|t| contrast(*t, c.surface) >= min_contrast)
+            .find(|t| contrast(*t, ground) >= min_contrast)
             .unwrap_or(c.muted_foreground);
         let knob_on = |track: Hsla| {
             if contrast(c.background, track) >= contrast(c.foreground, track) {
@@ -1156,8 +1158,11 @@ impl RenderOnce for ElasticSwitch {
             let s = state.read(cx);
             (s.on(), s.disabled, s.focus.clone())
         };
-        let colors = cx.theme().colors_on(self.tier);
-        let paints = Paints::from_colors(&colors, disabled, metrics.base.contrast);
+        let (colors, ground) = (
+            cx.theme().colors_on(self.tier),
+            cx.theme().ground(self.tier),
+        );
+        let paints = Paints::from_colors(&colors, ground, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
         let label = self.label.clone();
         let width = self.width;
