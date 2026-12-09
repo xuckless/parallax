@@ -38,6 +38,8 @@ mod type_ahead;
 // Foundation widgets.
 pub mod button;
 pub mod button_group;
+// The generic widgets as value-in, closure-out builders over the elastic ones (docs/widgets-generic.md).
+pub mod generic;
 pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
@@ -184,6 +186,7 @@ pub use list::{
 };
 pub use menu::{
     ContextMenu, DropdownMenu, MenuBuilder, MenuItem, MenuMotion, MenuOptions, MenuPart, MenuState,
+    preview::{MenuPreviewTokens, PreviewOn},
 };
 pub use navigation_drawer::{NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart};
 pub use part_tokens::{
@@ -262,7 +265,9 @@ pub use toast::{
     TOAST_PRIORITY, Toast, ToastCloseReason, ToastConfig, ToastIcon, ToastId, ToastMode,
     ToastMotion, ToastPart, ToastSwipe, ToastTimeout, Toasts,
 };
-pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
+pub use toggle_control::{
+    LabelSide, ToggleMotion, TogglePart, TouchHold, TouchPointer, on_touch_pointer,
+};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
 pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;

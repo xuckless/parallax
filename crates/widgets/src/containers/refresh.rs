@@ -482,6 +482,8 @@ impl RenderOnce for ElasticRefresh {
             .overflow_hidden()
             .w(px(m.view_w))
             .h(px(m.view_h))
+            // Under the content: what the content holds competes for a finger drag first.
+            .child(touch_layer(&state))
             .child(
                 div()
                     .absolute()

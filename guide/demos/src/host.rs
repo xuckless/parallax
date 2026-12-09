@@ -22,6 +22,9 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("button_variants", |w, cx| {
         crate::demo_button_variants(w, cx).into_any_element()
     }),
+    ("controlled", |w, cx| {
+        crate::demo_controlled(w, cx).into_any_element()
+    }),
     ("switch", |w, cx| {
         crate::demo_switch(w, cx).into_any_element()
     }),
@@ -48,6 +51,9 @@ pub const DEMOS: &[(&str, Demo)] = &[
         crate::demo_combobox(w, cx).into_any_element()
     }),
     ("menu", |w, cx| crate::demo_menu(w, cx).into_any_element()),
+    ("context_menu", |w, cx| {
+        crate::demo_context_menu(w, cx).into_any_element()
+    }),
     ("popover", |w, cx| {
         crate::demo_popover(w, cx).into_any_element()
     }),

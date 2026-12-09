@@ -575,6 +575,8 @@ impl RenderOnce for ElasticScroll {
                     cx.stop_propagation();
                 }
             })
+            // Under the content: what the content holds competes for a finger drag first.
+            .child(touch_layer(&state))
             .child(
                 div()
                     .absolute()

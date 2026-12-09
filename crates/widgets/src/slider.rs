@@ -468,8 +468,12 @@ impl SliderState {
             (TouchStep::Offer, _) => {
                 self.release(cx);
                 if hit && !window.default_prevented() {
-                    window.compete_for_touch_drag(touch_drag_kind(axis));
-                    self.hold = Hold::TouchOffered { start_position };
+                    let kind = touch_drag_kind(axis);
+                    window.compete_for_touch_drag(kind);
+                    self.hold = Hold::TouchOffered {
+                        start_position,
+                        kind,
+                    };
                 }
             }
             (TouchStep::Win, _) => {

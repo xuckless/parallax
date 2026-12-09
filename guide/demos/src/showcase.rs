@@ -6,8 +6,7 @@
 use std::time::Duration;
 
 use parallax::gpui::{
-    AnyElement, BackdropMaterial, FontWeight, MouseButton, SharedString, TouchDragEvent,
-    TouchDragKind, TouchDragStart, TouchPhase, hsla,
+    AnyElement, BackdropMaterial, FontWeight, MouseButton, SharedString, TouchDragKind, hsla,
 };
 use parallax::prelude::*;
 use parallax::widgets::banner::elastic::{BannerInput, BannerModel, ElasticBanner};
@@ -31,6 +30,7 @@ use parallax::widgets::text_field::TextField;
 use parallax::widgets::text_field::elastic::{ElasticField, ElasticFieldState};
 use parallax::widgets::toast::elastic::{ElasticToast, ToastInput, ToastModel};
 use parallax::widgets::{ElasticSlider, ElasticSliderState, ElasticSwitch, ElasticSwitchState};
+use parallax::widgets::{TouchHold, TouchPointer};
 
 /// The width every control column takes: the harness's 300, so each widget sits at its designed size.
 const COLUMN: f32 = 300.;
@@ -391,17 +391,8 @@ pub fn site_glass(window: &mut Window, cx: &mut App) -> AnyElement {
 #[derive(Clone, Copy)]
 enum Held {
     Nothing,
-    /// A finger came down on a pane and the stage competes for its drag (so the page scrolls from elsewhere); the
-    /// drag carries this start.
-    Offered {
-        start: parallax::gpui::Point<Pixels>,
-    },
-    Lens {
-        grab: (f32, f32),
-    },
-    Clean {
-        grab: (f32, f32),
-    },
+    Lens { grab: (f32, f32) },
+    Clean { grab: (f32, f32) },
 }
 
 /// The homepage lens, stronger than the harness's (curve 2, gap 2r) so the page visibly bends at the rim and
@@ -420,6 +411,8 @@ struct Glass {
     /// The clean pane's centre, or None at its resting place.
     clean: Option<(f32, f32)>,
     held: Held,
+    /// A finger's drag on a pane, which the stage takes as the mouse's press, moves and release.
+    touch: TouchHold,
 }
 
 const ESSAY: &str = "Glass bends light because light slows down inside it. The amount of slowing is the refractive index: about 1.5 for window glass, which means light crosses it at two thirds of its speed in air. A ray that meets the surface head on carries straight through. A ray that meets it at an angle turns towards the perpendicular going in and away from it coming out. A lens is a surface whose angle changes steadily from the middle to the rim, so rays further from the centre turn more, and they all lean towards one point. Hold the lens closer to the page than that point and the page looks larger. Hold it further away and the page flips upside down. Blue light slows a little more than red, so each colour bends by a slightly different amount, and a bright edge seen through the rim of a lens splits into a faint fringe. ";
@@ -456,6 +449,7 @@ impl Glass {
             lens: None,
             clean: None,
             held: Held::Nothing,
+            touch: TouchHold::IDLE,
         }
     }
 
@@ -597,65 +591,42 @@ impl Render for Glass {
         let follow = move |glass: &mut Self, p: parallax::gpui::Point<Pixels>| {
             let (x, y) = local(p);
             match glass.held {
-                Held::Nothing | Held::Offered { .. } => {}
+                Held::Nothing => {}
                 Held::Lens { grab } => glass.lens = Some((x + grab.0, y + grab.1)),
                 Held::Clean { grab } => glass.clean = Some((x + grab.0, y + grab.1)),
             }
         };
-        // Touch: GPUI gives a finger drag only to an element that competes for it, else the page scrolls. A pan,
-        // as the lens moves on both axes.
+        // Touch: a finger drag on a pane, won past the slop, moves it as the mouse does (so the page scrolls from
+        // elsewhere). A pan, as the lens moves on both axes.
         let entity = cx.entity();
         let touch = parallax::gpui::canvas(
             |bounds, window, _| {
                 window.insert_hitbox(bounds, parallax::gpui::HitboxBehavior::Normal)
             },
             move |_, hitbox, window, _| {
-                let entity = entity.clone();
-                window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                    if !phase.bubble() {
-                        return;
-                    }
-                    let on_pane = hitbox.is_hovered(window)
-                        && !matches!(press(event.start_position), Held::Nothing);
-                    entity.update(cx, |glass, cx| {
-                        // (phase, start, held) → next held. A drag this stage did not start is left alone.
-                        let next = match (event.phase, event.start, glass.held) {
-                            (TouchPhase::Started, TouchDragStart::Down, _)
-                                if on_pane && !window.default_prevented() =>
-                            {
-                                window.compete_for_touch_drag(TouchDragKind::Pan);
-                                glass.held = Held::Offered {
-                                    start: event.start_position,
-                                };
-                                return;
+                parallax::widgets::on_touch_pointer(
+                    window,
+                    &entity,
+                    TouchDragKind::Pan,
+                    |glass| &mut glass.touch,
+                    move |_, event, window| {
+                        hitbox.is_hovered(window)
+                            && !matches!(press(event.start_position), Held::Nothing)
+                    },
+                    move |glass, pointer, _, cx| {
+                        match pointer {
+                            TouchPointer::Down(at) => {
+                                glass.held = press(at);
+                                if let Held::Lens { .. } = glass.held {
+                                    glass.lens = Some((lx, ly));
+                                }
                             }
-                            (
-                                TouchPhase::Started,
-                                TouchDragStart::PastSlop(_),
-                                Held::Offered { start },
-                            ) if start == event.start_position => press(start),
-                            (
-                                TouchPhase::Moved,
-                                _,
-                                held @ (Held::Lens { .. } | Held::Clean { .. }),
-                            ) => held,
-                            (
-                                TouchPhase::Ended | TouchPhase::Cancelled,
-                                _,
-                                Held::Lens { .. } | Held::Clean { .. },
-                            ) => Held::Nothing,
-                            _ => return,
-                        };
-                        // The drag is the stage's: the page must not hear it too.
-                        cx.stop_propagation();
-                        if let (Held::Offered { .. }, Held::Lens { .. }) = (glass.held, next) {
-                            glass.lens = Some((lx, ly));
+                            TouchPointer::Move(at) => follow(glass, at),
+                            TouchPointer::Up => glass.held = Held::Nothing,
                         }
-                        glass.held = next;
-                        follow(glass, event.position);
                         cx.notify();
-                    });
-                });
+                    },
+                );
             },
         )
         .absolute()

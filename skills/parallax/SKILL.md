@@ -24,7 +24,12 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    ([widgets-typography.md](../../docs/widgets-typography.md), [widgets-space.md](../../docs/widgets-space.md)).
 5. **Overlays** (popover, menu, dialog, sheet, toast) need the window's view wrapped in `Root`.
 6. **Keep state yourself**: widgets take the value and report changes. Use a view field or
-   `window.use_keyed_state(key, cx, init)`.
+   `window.use_keyed_state(key, cx, init)`. The generic widgets do it as builders in `parallax::widgets::generic`
+   (import by name; the prelude's `Switch`/`Button` are the OS looks):
+   `Switch::new("big", self.big).on_change(cx.listener(|this, on: &bool, _, cx| { this.big = *on; cx.notify() }))`,
+   `Slider::new("vol", self.volume)`, `Checkbox`, `RadioGroup`, `Segmented`, `SpinButton`,
+   `Button::new("wave", "Say hello").on_click(..)`. The widget shows your value; a change you don't store springs
+   back. See [widgets-generic.md](../../docs/widgets-generic.md).
 7. **Errors are typed**: `parallax::Error`, one enum per crate. Do not `unwrap` or `panic!` in library code.
 8. **Accessibility is on**: give widgets `.accessibility_label(..)`, your own elements an id and `.role(..)`.
 9. **Web** needs embedded fonts (`cx.text_system().add_fonts`).
@@ -95,6 +100,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Slider, ProgressBar, Spinner | [widgets-sliders](../../guide/widgets-sliders.md) |
 | TextField | [widgets-text](../../guide/widgets-text.md) |
 | Select, Combobox, DropdownMenu | [widgets-select](../../guide/widgets-select.md) |
+| ContextMenu long-press preview (`.preview_on(PreviewOn::…)`, `.preview(…)`, `.preview_tokens(…)`) | [widgets-menu-preview](../../docs/widgets-menu-preview.md) |
 | Size classes, adaptive overlays (`SizeClass`, `SizeClassLayout`, `.presentation(OverlayPresentation::…)`) | [widgets-adaptive](../../docs/widgets-adaptive.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
 | List (`animated_layout`), VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |

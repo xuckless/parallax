@@ -26,6 +26,8 @@ pub struct PartTokens {
     pub field: FieldTokens,
     /// G9: how menus open.
     pub menu_open: MenuOpen,
+    /// A context menu's lifted preview (iOS's long press): lift, blur, dim, shadow, springs.
+    pub menu_preview: crate::menu::preview::MenuPreviewTokens,
     /// G21: focus ring.
     pub ring: RingTokens,
     /// G23: popover arrow.
