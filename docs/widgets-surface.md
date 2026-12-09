@@ -30,9 +30,9 @@ is `Ground`, today's look.
 | `Popover` | what its trigger sits on | `.content_on(\|tier, state, window, cx\| …)` (`content` keeps its signature) |
 | `NavigationDrawer` | what its column sits on; paints no surface | `.content(…)` below the destinations, given `t` |
 
-Controls taking `.tier(t)`: generic `Button` / `Switch` / `Slider`, `ElasticField`, `ElasticSelect`, `Text`. An
-app-drawn glass panel paints `theme.material_on(material, t)` and passes `t.up()` by hand. Layout containers
-(VStack, Section, Split) do not step a tier.
+Controls taking `.tier(t)`: generic `Button` / `Switch` / `Slider`, `ElasticField`, `ElasticSelect`, `Text`, and
+`Section`, `Form`, `Prose` for the text they set. An app-drawn glass panel paints `theme.material_on(material, t)` and
+passes `t.up()` by hand. Layout containers (VStack, Section, Form, Split) do not step a tier.
 
 ## Colours per tier
 
