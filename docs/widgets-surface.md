@@ -41,7 +41,9 @@ page and a container on it are the approved look. Above, every role measured fro
 surface, secondary and its hover and active, muted, accent, border, input) moves by the step (CIELAB L\*, hue and
 saturation kept), so a control keeps its step from its surface. Muted text then moves further, if needed, to keep
 `theme.surfaces.muted_contrast` (4.5:1, WCAG 1.4.3) against the stepped surface, with Material's contrast tone solver
-(`Contrast.lighter` / `darker`). Accents and text on fills stay.
+(`Contrast.lighter` / `darker`). Accents and text on fills stay. The five tiers are worked out once, by
+`Theme::resolve` (the presets, `Theme::set` and `set_for_window` call it), so `colors_on` is a lookup; changed
+`colors` or `surfaces` on an installed theme are still honoured, worked out per call until `resolve` runs again.
 
 `theme.ground(tier)` is what a control actually sits on: the background on Ground, the tier's surface above. The
 switch's off track (3:1) and a ghost button's label are checked against it.

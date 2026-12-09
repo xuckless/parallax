@@ -87,6 +87,8 @@ pub struct Theme {
     /// The theme sheet: part × state styles per widget, over each widget's look and under the app's own
     /// (docs/widgets-styling.md).
     pub styles: ThemeStyles,
+    /// Every tier's colours from `colors` and `surfaces` ([`Theme::resolve`]).
+    pub(crate) resolved: crate::surface::ResolvedTiers,
 }
 
 impl Global for Theme {}
@@ -103,6 +105,7 @@ impl Theme {
         };
         // The device's density, read once from the row: a hybrid laptop never reflows on a mouse ↔ touch switch.
         let space = SpaceTokens::derive(&ElasticBase::DEFAULT, behaviour.primary_input.density());
+        let surfaces = SurfaceTokens::material3(appearance);
         Theme {
             appearance,
             colors,
@@ -111,7 +114,7 @@ impl Theme {
             radius: RadiusTokens::NEUTRAL,
             space,
             layout: LayoutTokens::derive(&space),
-            surfaces: SurfaceTokens::material3(appearance),
+            surfaces,
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),
@@ -120,11 +123,13 @@ impl Theme {
             color_picker: ColorPickerTokens::NEUTRAL,
             parts: PartTokens::default(),
             styles: ThemeStyles::default(),
+            resolved: crate::surface::ResolvedTiers::of(colors, surfaces),
         }
     }
 
     /// Makes `self` the app's theme and redraws every window.
-    pub fn set(self, cx: &mut App) {
+    pub fn set(mut self, cx: &mut App) {
+        self.resolve();
         cx.set_global(self.parts.icons.clone());
         cx.set_global(self);
         cx.refresh_windows();
@@ -152,7 +157,8 @@ impl Theme {
 
     /// Makes `self` `window`'s theme, over the app's ([`Theme::set`]): widgets drawn in that window read it instead.
     /// For pages and apps whose windows each show a different look (the docs site's islands).
-    pub fn set_for_window(self, window: gpui::WindowId, cx: &mut App) {
+    pub fn set_for_window(mut self, window: gpui::WindowId, cx: &mut App) {
+        self.resolve();
         cx.default_global::<WindowThemes>().0.insert(window, self);
         cx.refresh_windows();
     }
