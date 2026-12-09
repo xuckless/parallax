@@ -265,7 +265,9 @@ pub use toast::{
     TOAST_PRIORITY, Toast, ToastCloseReason, ToastConfig, ToastIcon, ToastId, ToastMode,
     ToastMotion, ToastPart, ToastSwipe, ToastTimeout, Toasts,
 };
-pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
+pub use toggle_control::{
+    LabelSide, ToggleMotion, TogglePart, TouchHold, TouchPointer, on_touch_pointer,
+};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
 pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;

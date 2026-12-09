@@ -503,7 +503,11 @@ fn drag_layer(state: Entity<CarouselState>, snap: Transition, scale: f32) -> imp
                             s.drag = Drag::Offered;
                         }
                     }
-                    (TouchPhase::Started, TouchDragStart::PastSlop(_), Drag::Offered) => {
+                    (
+                        TouchPhase::Started,
+                        TouchDragStart::PastSlop(TouchDragKind::Horizontal),
+                        Drag::Offered,
+                    ) => {
                         cx.stop_propagation();
                         let from = s.position.value();
                         s.position.track(from, now);

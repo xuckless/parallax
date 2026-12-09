@@ -970,7 +970,6 @@ fn listen_for_selection_gestures(
                     (false, None) if pressable.contains(&event.start_position) => {
                         if let Some(kind) = drag_kind {
                             window.compete_for_touch_drag(kind);
-                            cx.stop_propagation();
                         }
                         return;
                     }
@@ -982,8 +981,11 @@ fn listen_for_selection_gestures(
             },
             (TouchDragStart::Down, TouchPhase::Ended) => Input::HandleUp,
             (TouchDragStart::Down, TouchPhase::Cancelled) => Input::Cancel,
-            // Every field listens: a won drag is this field's only if it started on it.
-            (TouchDragStart::PastSlop(_), _) if !pressable.contains(&event.start_position) => {
+            // Every field listens: a won drag is this field's only if it started on it and is of the kind it
+            // competed with (another kind won for what holds the field).
+            (TouchDragStart::PastSlop(won), _)
+                if Some(won) != drag_kind || !pressable.contains(&event.start_position) =>
+            {
                 return;
             }
             // Won: GPUI judged the slop, so the engine starts the drag at once.

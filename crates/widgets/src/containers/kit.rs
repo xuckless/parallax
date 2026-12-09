@@ -8,7 +8,7 @@
 
 use gpui::{
     App, Bounds, Context, Entity, FocusHandle, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollEvent, TouchDragEvent, TouchDragKind, Window, point, px, size,
+    MouseUpEvent, Pixels, ScrollEvent, TouchDragKind, Window, point, px, size,
 };
 pub use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
@@ -18,7 +18,7 @@ pub use crate::slider::elastic::{
     spring_for,
 };
 pub(crate) use crate::slider::elastic::{dev, even, even_const, rect, rule};
-use crate::toggle_control::{Hold as TouchHold, TouchPointer};
+use crate::{TouchHold, TouchPointer, on_touch_pointer};
 
 /// The base numbers every container widget derives from: change one and every size and timing hanging off it follows.
 /// The structural rules (whole pixels, even sizes, concentric radii) hold for any values.
@@ -115,7 +115,7 @@ pub trait Motion: Clone + 'static {
     /// The widget's own inputs.
     type Own: Copy + std::fmt::Debug + PartialEq + 'static;
     /// The finger drag the widget competes for, along the axis it follows (none: a finger's pan scrolls what holds
-    /// it). A widget that follows the finger sets it.
+    /// it). A widget that follows the finger sets it and puts a [`touch_layer`] under its content.
     const TOUCH_DRAG: Option<TouchDragKind> = None;
     /// The clock time reached, s.
     fn time(&self) -> f64;
@@ -351,7 +351,7 @@ pub struct ContainerState<M: Motion> {
     /// Keyboard focus.
     pub focus: FocusHandle,
     /// A finger's drag, which the model takes as the pointer's down, moves and up.
-    touch: TouchHold<()>,
+    touch: TouchHold,
 }
 
 impl<M: Motion> ContainerState<M> {
@@ -365,7 +365,7 @@ impl<M: Motion> ContainerState<M> {
             journal: None,
             disabled: false,
             focus: cx.focus_handle(),
-            touch: TouchHold::Idle,
+            touch: TouchHold::IDLE,
         }
     }
 
@@ -419,6 +419,50 @@ pub fn canvas_surface<M: Motion>(
     .size_full()
 }
 
+/// The layer a container that follows a finger ([`Motion::TOUCH_DRAG`]) puts under its content, as its first child:
+/// it competes for the finger drag and feeds a won one to the model as the mouse's down, moves and up, in the
+/// widget's local px. Under the content, so what the content holds (a slider in a scroll view) hears the drag first:
+/// of two drags of one kind the inner one wins, and drags of other kinds win along their own axis.
+pub fn touch_layer<M: Motion>(state: &Entity<ContainerState<M>>) -> impl gpui::IntoElement {
+    use gpui::Styled as _;
+    let state = state.clone();
+    gpui::canvas(
+        move |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        move |bounds, hitbox, window, _| {
+            let Some(kind) = M::TOUCH_DRAG else {
+                return;
+            };
+            let local = move |p: gpui::Point<Pixels>| {
+                (
+                    f32::from(p.x - bounds.origin.x),
+                    f32::from(p.y - bounds.origin.y),
+                )
+            };
+            on_touch_pointer(
+                window,
+                &state,
+                kind,
+                |s| &mut s.touch,
+                move |s, _, window| hitbox.is_hovered(window) && !s.disabled,
+                move |s, pointer, window, cx| match pointer {
+                    TouchPointer::Down(at) => {
+                        window.focus(&s.focus, cx);
+                        let (x, y) = local(at);
+                        s.send(Act::Ptr(Ptr::Down(x, y)), cx);
+                    }
+                    TouchPointer::Move(at) => {
+                        let (x, y) = local(at);
+                        s.send(Act::Ptr(Ptr::Move(x, y)), cx);
+                    }
+                    TouchPointer::Up => s.send(Act::Ptr(Ptr::Up), cx),
+                },
+            );
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
 /// Sends the pointer to the state in the widget's local px: down and wheel over the hitbox, moves and up while held,
 /// hover moves otherwise (the up is listened for every frame, the model's hold decides).
 pub fn bind_pointer<M: Motion>(
@@ -469,35 +513,6 @@ pub fn bind_pointer<M: Motion>(
             });
         }
     });
-    // Touch: GPUI gives a finger drag only to a widget that competes for it, else what holds it scrolls. Won past
-    // the slop, it feeds the mouse's down, moves and up.
-    if let Some(kind) = M::TOUCH_DRAG {
-        let s = state.clone();
-        let hb = hitbox.clone();
-        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-            if !phase.bubble() {
-                return;
-            }
-            let hit = hb.is_hovered(window);
-            s.update(cx, |s, cx| {
-                let hit = hit && !s.disabled;
-                match s.touch.touch_pointer(event, hit, kind, window, cx) {
-                    Some(TouchPointer::Down { start, at }) => {
-                        window.focus(&s.focus, cx);
-                        let ((x0, y0), (x, y)) = (local(start), local(at));
-                        s.send(Act::Ptr(Ptr::Down(x0, y0)), cx);
-                        s.send(Act::Ptr(Ptr::Move(x, y)), cx);
-                    }
-                    Some(TouchPointer::Move(at)) => {
-                        let (x, y) = local(at);
-                        s.send(Act::Ptr(Ptr::Move(x, y)), cx);
-                    }
-                    Some(TouchPointer::Up) => s.send(Act::Ptr(Ptr::Up), cx),
-                    None => {}
-                }
-            });
-        });
-    }
     let s = state.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
         if phase.bubble() && hitbox.is_hovered(window) {
