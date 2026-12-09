@@ -405,3 +405,14 @@ Copyright (c) 2018 SEEK. Cluster takes Flutter's Wrap defaults (packages/flutter
 under the BSD 3-Clause License (LICENSE-FLUTTER). Split ports GPUI Kit's resizable panels
 (https://github.com/longbridge/gpui-kit @ 57db94a: crates/base/src/resizable/), licensed under the Apache License 2.0
 (LICENSE-GPUI-KIT). Copyright 2024 - 2026 Longbridge.
+
+The parallax facade (crates/parallax) embeds Geist Regular (https://github.com/vercel/geist-font,
+crates/parallax/fonts/Geist-Regular.ttf), the fallback UI font parallax::app loads on the web, licensed under the SIL
+Open Font License 1.1 (crates/parallax/fonts/OFL.txt). Copyright 2026 The Geist Project Authors.
+parallax-widgets' Scaffold ports Flutter's Scaffold, SafeArea and DrawerController (BSD 3-Clause, LICENSE-FLUTTER) and
+GPUI Kit's TitleBar (https://github.com/longbridge/gpui-kit @ 57db94a: crates/component/src/title_bar.rs, Apache
+License 2.0).
+parallax-widgets' leading trim (Text::cap_trimmed and the generic controls' shared first baseline) ports Capsize's
+trim maths (https://github.com/seek-oss/capsize @ beb400be: packages/core/src/precomputeValues.ts), licensed under the
+MIT License (LICENSE-CAPSIZE in parallax-widgets, third_party/capsize/LICENSE, third_party/capsize/PORTED.md).
+Copyright (c) 2021 SEEK.

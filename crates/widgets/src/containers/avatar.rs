@@ -339,6 +339,8 @@ impl RenderOnce for ElasticAvatar {
             .aria_label(self.name)
             .relative()
             .size(px(m.d))
+            // It hugs its circle: siblings never squeeze it into an oval.
+            .flex_none()
             .child(canvas_surface(
                 &state,
                 hook,

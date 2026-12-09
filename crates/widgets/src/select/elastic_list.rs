@@ -12,8 +12,8 @@ use gpui::{
 };
 
 use super::elastic::{
-    ListFrame, ListIn, ListMetrics, ListModel, ListTarget, ListTuning, Row, Shown, key_input, list_parts,
-    paint_list, row_layout,
+    ListFrame, ListIn, ListMetrics, ListModel, ListTarget, ListTuning, Row, Shown, key_input,
+    list_parts, paint_list, row_layout,
 };
 use super::{SelectEvent, SelectItem};
 use crate::ActiveTheme as _;
@@ -92,7 +92,9 @@ impl ElasticListState {
         }
         let enabled: Vec<bool> = self.items.iter().map(|i| !i.disabled).collect();
         let (popup, commit) = transition(
-            ListPopup::Open { active: self.active },
+            ListPopup::Open {
+                active: self.active,
+            },
             input,
             self.selected,
             &enabled,
@@ -259,43 +261,57 @@ impl RenderOnce for ElasticSelectList {
                         let row_h = metrics.row_h * s;
                         let row_at = move |y: Pixels| {
                             let y = f32::from(y) * s;
-                            tracks.iter().position(|(top, _)| y >= *top && y < top + row_h)
+                            tracks
+                                .iter()
+                                .position(|(top, _)| y >= *top && y < top + row_h)
                         };
                         let press = (paint_state.clone(), focus.clone(), row_at.clone());
-                        window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
-                            if phase.bubble() && event.button == MouseButton::Left && bounds.contains(&event.position) {
-                                let (state, focus, row_at) = &press;
-                                window.focus(focus, cx);
-                                if let Some(i) = row_at(event.position.y) {
-                                    state.update(cx, |s, cx| s.input(ListInput::Pick(i), cx));
+                        window.on_mouse_event(
+                            move |event: &MouseDownEvent,
+                                  phase: gpui::DispatchPhase,
+                                  window,
+                                  cx| {
+                                if phase.bubble()
+                                    && event.button == MouseButton::Left
+                                    && bounds.contains(&event.position)
+                                {
+                                    let (state, focus, row_at) = &press;
+                                    window.focus(focus, cx);
+                                    if let Some(i) = row_at(event.position.y) {
+                                        state.update(cx, |s, cx| s.input(ListInput::Pick(i), cx));
+                                    }
                                 }
-                            }
-                        });
+                            },
+                        );
                         let state = paint_state.clone();
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase: gpui::DispatchPhase, _, cx| {
-                            if phase.bubble() && bounds.contains(&event.position) {
-                                if let Some(i) = row_at(event.position.y) {
+                        window.on_mouse_event(
+                            move |event: &MouseMoveEvent, phase: gpui::DispatchPhase, _, cx| {
+                                if phase.bubble() && bounds.contains(&event.position) {
+                                    if let Some(i) = row_at(event.position.y) {
+                                        state.update(cx, |s, cx| {
+                                            if s.active != Some(i) {
+                                                s.input(ListInput::Hover(i), cx)
+                                            }
+                                        });
+                                    }
+                                }
+                            },
+                        );
+                        let state = paint_state.clone();
+                        window.on_mouse_event(
+                            move |event: &ScrollWheelEvent, phase: gpui::DispatchPhase, _, cx| {
+                                if phase.bubble() && bounds.contains(&event.position) {
+                                    let dy = match event.delta {
+                                        ScrollDelta::Pixels(d) => -f32::from(d.y),
+                                        ScrollDelta::Lines(d) => -d.y * 20.,
+                                    };
                                     state.update(cx, |s, cx| {
-                                        if s.active != Some(i) {
-                                            s.input(ListInput::Hover(i), cx)
-                                        }
+                                        s.show(ListIn::Wheel(dy));
+                                        cx.notify();
                                     });
                                 }
-                            }
-                        });
-                        let state = paint_state.clone();
-                        window.on_mouse_event(move |event: &ScrollWheelEvent, phase: gpui::DispatchPhase, _, cx| {
-                            if phase.bubble() && bounds.contains(&event.position) {
-                                let dy = match event.delta {
-                                    ScrollDelta::Pixels(d) => -f32::from(d.y),
-                                    ScrollDelta::Lines(d) => -d.y * 20.,
-                                };
-                                state.update(cx, |s, cx| {
-                                    s.show(ListIn::Wheel(dy));
-                                    cx.notify();
-                                });
-                            }
-                        });
+                            },
+                        );
                     },
                 )
                 .size_full(),

@@ -18,12 +18,14 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::choice_kit::{
     ChoiceBase, ChoiceState, Motion, hitbox, logical, paint_disc, paint_fill, paint_ring,
-    paint_text, rows, shape, wire,
+    paint_text, rows, wire,
 };
+use crate::fluid::{Width, fitted_line};
 use crate::slider::elastic::{
     Clock, Measure as M, Part, Rule, Side, dev, elastic_font, even, even_const, rect, spring_for,
 };
 use crate::switch::elastic::{Paints, mix};
+use crate::text_field::elastic::text_width;
 
 /// Most radios in one group (a group is a few choices: Hick's law; the part names are a table of this length).
 pub const MAX: usize = 8;
@@ -87,6 +89,12 @@ impl RadioMetrics {
     /// Where the ring reaches outside the circle: gap + width.
     pub fn ring(&self) -> f32 {
         self.ring_gap + self.ring_w
+    }
+
+    /// The group's least width while filling: the ring room, the circle, the gap and one target (T) of label (an
+    /// ellipsis and a few letters).
+    pub fn min_row(&self) -> f32 {
+        self.ring() + self.circle + self.gap + self.height
     }
 }
 
@@ -454,19 +462,21 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticRadioGroup {
     state: Entity<RadioState>,
     labels: Vec<SharedString>,
-    width: f32,
+    width: Width,
+    max_w: Option<f32>,
     metrics: Option<RadioMetrics>,
     tuning: Option<RadioTuning>,
     on_parts: Option<PartsHook>,
 }
 
 impl ElasticRadioGroup {
-    /// A group over `state`, labelled `labels` (one per radio the state holds), 300 px wide.
+    /// A group over `state`, labelled `labels` (one per radio the state holds), filling its column.
     pub fn new(state: &Entity<RadioState>, labels: Vec<SharedString>) -> Self {
         Self {
             state: state.clone(),
             labels,
-            width: 300.,
+            width: Width::Fill,
+            max_w: None,
             metrics: None,
             tuning: None,
             on_parts: None,
@@ -485,9 +495,21 @@ impl ElasticRadioGroup {
         self
     }
 
-    /// The group's width, logical px.
+    /// The group's width, logical px: fixed, over filling the column.
     pub fn width(mut self, width: f32) -> Self {
+        self.width = Width::Fixed(width);
+        self
+    }
+
+    /// How it takes its width, over filling the column.
+    pub fn sizing(mut self, width: Width) -> Self {
         self.width = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -511,7 +533,14 @@ impl RenderOnce for ElasticRadioGroup {
         };
         let paints = Paints::of(cx, disabled, metrics.base.contrast);
         let font = elastic_font(window, cx);
-        let (labels, width, on_parts) = (self.labels.clone(), self.width, self.on_parts);
+        let (labels, on_parts) = (self.labels.clone(), self.on_parts);
+        // Hugging (by choice): the widest label after the circle and its gap.
+        let lead = metrics.ring() + metrics.circle + metrics.gap;
+        let hug = lead
+            + labels
+                .iter()
+                .map(|l| text_width(window, l, &font, metrics.font))
+                .fold(0., f32::max);
         let paint_state = state.clone();
         let key_state = state.clone();
         // The screen reader's nodes sit under the canvas, so they never take its pointer.
@@ -521,7 +550,7 @@ impl RenderOnce for ElasticRadioGroup {
                 .absolute()
                 .top(px(i as f32 * metrics.height))
                 .left_0()
-                .w(px(width))
+                .w_full()
                 .h(px(metrics.height))
                 .role(Role::RadioButton)
                 .aria_label(labels.get(i).cloned().unwrap_or_default())
@@ -529,13 +558,14 @@ impl RenderOnce for ElasticRadioGroup {
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(n)
         });
-        div()
+        let root = div()
             .id(("elastic-radio", state.entity_id()))
             .track_focus(&focus)
             .role(Role::RadioGroup)
             .aria_disabled(disabled)
-            .relative()
-            .w(px(width))
+            .relative();
+        self.width
+            .apply(root, hug, metrics.min_row(), self.max_w)
             .h(px(metrics.height * n as f32))
             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                 if key_state.update(cx, |s, cx| s.key(&event.keystroke.key, cx)) {
@@ -548,9 +578,20 @@ impl RenderOnce for ElasticRadioGroup {
                     move |bounds, window, _| hitbox(bounds, window),
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
+                        let width = f32::from(bounds.size.width);
+                        // Each label takes the row after its circle, cut with an ellipsis past that.
                         let lines: Vec<_> = labels
                             .iter()
-                            .map(|l| shape(window, l, metrics.font, paints.label, &font))
+                            .map(|l| {
+                                fitted_line(
+                                    window,
+                                    l,
+                                    &font,
+                                    metrics.font,
+                                    paints.label,
+                                    width - lead,
+                                )
+                            })
                             .collect();
                         let widths: Vec<f32> = lines.iter().map(|l| f32::from(l.width)).collect();
                         let model = paint_state.read(cx).model.clone();

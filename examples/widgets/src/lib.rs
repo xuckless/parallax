@@ -7,6 +7,7 @@
 mod catalogue;
 mod color;
 mod feedback;
+mod fluid;
 mod form;
 mod gallery;
 mod layout;
@@ -14,6 +15,7 @@ mod lists;
 mod material;
 mod materials;
 mod options;
+mod scaffold;
 mod screens;
 mod surface;
 mod type_space;

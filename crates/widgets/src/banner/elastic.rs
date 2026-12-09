@@ -654,7 +654,8 @@ type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct ElasticBanner {
     state: Entity<Live<BannerModel>>,
-    width: f32,
+    sizing: crate::Width,
+    max_w: Option<f32>,
     message: SharedString,
     metrics: Option<BannerMetrics>,
     tuning: Option<BannerTuning>,
@@ -666,7 +667,8 @@ impl ElasticBanner {
     pub fn new(state: &Entity<Live<BannerModel>>, width: f32) -> Self {
         Self {
             state: state.clone(),
-            width,
+            sizing: crate::Width::Fixed(width),
+            max_w: None,
             message: "Your changes were saved".into(),
             metrics: None,
             tuning: None,
@@ -677,6 +679,19 @@ impl ElasticBanner {
     /// The message (one line, sentence case, no period: Avoid #18 and #20).
     pub fn message(mut self, message: impl Into<SharedString>) -> Self {
         self.message = message.into();
+        self
+    }
+
+    /// How it takes its width, over the width it was made with: `Width::Fill` fills its column
+    /// (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.sizing = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -711,7 +726,7 @@ impl RenderOnce for ElasticBanner {
             s.model.advance_to(now);
             (now, s.model.clone())
         });
-        let (width, message, on_parts) = (self.width, self.message.clone(), self.on_parts);
+        let (message, on_parts) = (self.message.clone(), self.on_parts);
         let id = state.entity_id();
         let focus: FocusHandle = window
             .use_keyed_state(("elastic-banner-focus", id), cx, |_, cx| cx.focus_handle())
@@ -721,14 +736,17 @@ impl RenderOnce for ElasticBanner {
         let height = px(now_model.body.frac(now) * metrics.height);
         let (press_state, hide_state, key_state) = (state.clone(), state.clone(), state.clone());
         let ring_focus = focus.clone();
-        div()
+        let root = div()
             .id(("elastic-banner", id))
             .role(Role::Status)
             .aria_live(AriaLive::Polite)
             .aria_label(self.message.clone())
             .aria_hidden(!now_model.shown && now_model.body.done(now))
-            .relative()
-            .w(px(width))
+            .relative();
+        // Its least width while filling: the side paddings and one target (T) of message.
+        let min = 2. * metrics.pad + metrics.height;
+        self.sizing
+            .apply(root, min, min, self.max_w)
             .h(height)
             .child(
                 canvas(
@@ -741,7 +759,7 @@ impl RenderOnce for ElasticBanner {
                         let line = shape(window, cx, &message, metrics.font, paints.ink);
                         let frame = Frame {
                             origin: bounds.origin,
-                            width,
+                            width: f32::from(bounds.size.width),
                             text_width: f32::from(line.width),
                             cap: crate::feedback::cap_height(window, cx, metrics.font),
                             ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),

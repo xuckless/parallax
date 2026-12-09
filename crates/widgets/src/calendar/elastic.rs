@@ -149,44 +149,354 @@ pub fn geometry(m: &CalendarMetrics, t: &CalendarTuning) -> Vec<Rule> {
     let b = &m.base;
     let _ = t;
     vec![
-        rule("base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
-        rule("frame", "size constant across phases (width)", 7. * m.cell, "7 · cell", "Owner rule (the Button): a widget never changes size when its state or phase changes; the box is sized once, six rows for any month.", When::Always, Measure::Width("frame")),
-        rule("frame", "size constant across phases (height)", m.header_h + m.weekday_h + 6. * m.cell, "header + weekday + 6 · cell", "As the width: months of four, five or six weeks all sit in the same six rows.", When::Always, Measure::Height("frame")),
-        rule("colour", "weekday letters", b.text_contrast, "mix(muted, foreground, t) at the least t where contrast on the surface ≥ 4.5", "WCAG 1.4.3 text 4.5:1 in light and dark: the muted role mixed toward the foreground just until it reads on the calendar's own surface (the page, or the date picker's card), per theme; quieter than a day number, never black.", When::Spec, Measure::None),
-        rule("colour", "day numbers", b.text_contrast, "foreground on the surface; today: primary; the selected: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles (the foreground measures 18:1 light and 14:1 dark); days outside the bounds use the muted role (WCAG exempts inactive).", When::Spec, Measure::None),
-        rule("grids", "the days leave with their grid", 0., "the weekday row, title and numbers fade on the zoom spring; a leaving grid is gone at 80% of it", "Nothing of the day view remains over the month or year grid: the weekday letters go with the days and return when zooming in; exits about 20% faster than entrances (Encouraged #1).", When::Spec, Measure::None),
-        rule("grids", "month and year cells", 0., "4 columns of floor_even(7·cell / 4) = 76, centred (2 px margin each side); month rows 2·cell = 88, year rows cell = 44", "Tapping the title zooms out, as Material, iOS and React Aria do: days to months to a page of 24 years. Every cell is a full 44 px target in height and ≥ 76 in width; the grids fill the same 264 px body, so the box never changes size (owner rule, the Button).", When::Spec, Measure::None),
-        rule("grids", "zoom morph", 0., "lvl is a spring (0 days, 1 months, 2 years); each grid fades by its weight max(0, 1 − |lvl − l|); the indicator's centre and size are the weighted mean of its place in each grid", "Encouraged #20 and morph over teleport: the day disc travels and grows into the month capsule (cell width − 2·inset by 36) and then the year capsule; the grids share no geometry, so they crossfade (#18) while it travels. The capsule is the disc stretched: the real shape of a wide cell's selection.", When::Spec, Measure::None),
-        rule("grids", "keys", 0., "Page Up/Down: month / year / 24 years; with Shift: year / ten years / 24 years; arrows move the cursor; M and Y zoom out, Enter or Escape zoom in", "React Aria's calendar (Page = month, Shift+Page = year); keyboard works on every grid.", When::Spec, Measure::None),
-        rule("icon", "icon slot centre constant, x (previous)", m.header_h / 2., "prev_cx − frame_left = T/2", "Owner rule (the Button): the chevron lives in one fixed T × T slot, drawn on the 24 keyline box centred in it (parallax-icons chevron-left); the slot never moves with the month.", When::Always, Measure::Distance(("frame", Side::Left), ("prev", Side::CentreX))),
-        rule("icon", "icon slot centre constant, y (previous)", m.header_h / 2., "prev_cy − frame_top = T/2", "As x.", When::Always, Measure::Distance(("frame", Side::Top), ("prev", Side::CentreY))),
-        rule("icon", "icon slot centre constant, x (next)", m.header_h / 2., "frame_right − next_cx = T/2", "As the previous button, mirrored.", When::Always, Measure::Distance(("next", Side::CentreX), ("frame", Side::Right))),
-        rule("day", "cell width", m.cell, "cell = T", "Seven columns of one target each, so every day is a full touch target: 7 × 44 = 308. Wider space grows the cell on an even size.", When::Always, Measure::Width("day")),
-        rule("day", "cell height", m.cell, "cell = T", "A square cell: the same target in both directions; six rows hold any month.", When::Always, Measure::Height("day")),
-        rule("indicator", "indicator diameter", m.indicator_d(), "d = cell − 2·inset (structural)", "Equal inset on every side of the cell; a real circle (owner's Avoid #1/#16 allow it: a selection disc, not a pill).", When::Rest, Measure::Width("indicator")),
-        rule("indicator", "indicator height", m.indicator_d(), "h = d", "A circle: width and height equal at rest.", When::Rest, Measure::Height("indicator")),
-        rule("indicator", "indicator radius", m.indicator_d() / 2., "r = d / 2", "A circle; concentric with the ring outside it.", When::Rest, Measure::Radius("indicator")),
-        rule("indicator", "inset", m.inset, "inset = 2u", "Equal on all four sides of the selected day; two grid units keep the disc off the neighbours' discs by 8 px (4 + 4).", When::Rest, Measure::Distance(("day-selected", Side::Left), ("indicator", Side::Left))),
-        rule("indicator", "centred in its day, x", 0., "indicator_cx − day_cx = 0", "The indicator rests exactly on its cell: whole-pixel centre, both sizes even.", When::Rest, Measure::Distance(("day-selected", Side::CentreX), ("indicator", Side::CentreX))),
-        rule("indicator", "centred in its day, y", 0., "indicator_cy − day_cy = 0", "As x.", When::Rest, Measure::Distance(("day-selected", Side::CentreY), ("indicator", Side::CentreY))),
-        rule("ring", "ring offset", m.ring_gap + m.ring_w, "indicator_left − ring_left = gap + width = 2u", "Owner's design (outline 2 px); the ring's outer edge is the cell's edge (d + 2·(gap + width) = cell), so it never clips.", When::Rest, Measure::Distance(("ring", Side::Left), ("indicator", Side::Left))),
-        rule("ring", "ring radius", m.indicator_d() / 2. + m.ring_gap + m.ring_w, "ring_r = indicator_r + gap + width", "Concentric radii: the ring runs parallel to the indicator.", When::Rest, Measure::Radius("ring")),
-        rule("header", "month button width", b.target, "T", "Fitts: the previous and next buttons are full targets.", When::Always, Measure::Width("prev")),
-        rule("header", "month button height", m.header_h, "header = T", "The header row is one target tall.", When::Always, Measure::Height("prev")),
-        rule("header", "title row", m.row, "even(title font · √2)", "Inside the 1.3–1.5 UI line-height band, on an even pixel so it centres on the header's whole-pixel middle.", When::Always, Measure::Height("title")),
-        rule("header", "title centred", 0., "title_cy − header_cy = 0", "One centre line for the header (both even).", When::Always, Measure::Distance(("prev", Side::CentreY), ("title", Side::CentreY))),
-        rule("weekday", "weekday row", m.weekday_h, "even(T / φ) = even(27.19)", "Golden ratio under the target: a quieter row than the days, still above WCAG 2.5.8's 24 px.", When::Always, Measure::Height("weekday")),
-        rule("weekday", "weekday width", m.cell, "cell", "Each weekday label sits over its column.", When::Always, Measure::Width("weekday")),
-        rule("font", "day font", m.font, "font = 14", "Owner's body size. Digits are tabular (owner's Avoid #17), so a day's number never shifts its cell.", When::Spec, Measure::None),
-        rule("font", "title font", m.title_font, "font + u = 16", "One grid unit over the body: a heading, no negative kerning (Avoid #4), sentence case and no period (Avoid #18/#20).", When::Spec, Measure::None),
-        rule("colour", "contrast", b.contrast, "day text: foreground on background; selected: on-primary on primary", "WCAG 1.4.3 text 4.5:1 through the theme's paired roles; the selection is a solid role, never opacity (Avoid #7); days outside the bounds use the muted role (WCAG exempts inactive).", When::Spec, Measure::None),
-        rule("a11y", "spoken names", 0., "weekday: full day name; day: full date", "WCAG 1.3.1 / 4.1.2: the visible single letters stay, the accessible names are 'Monday' and 'Friday, 4 December 2026'; the selected day is marked selected.", When::Spec, Measure::None),
-        rule("motion", "indicator travels", 0., "ix, iy are springs toward the selected cell", "Encouraged #20: one indicator travels between days and across a month change; it appears by growing from its cell (ease-out entrance, #1), never by cutting in.", When::Spec, Measure::None),
-        rule("motion", "months slide", 0., "view is a spring toward the shown month", "Morph over teleport: the grid slides by one page, the title follows a beat later (Overlap); no bounce (Encouraged #13); an interruption retargets from the current page.", When::Spec, Measure::None),
-        rule("motion", "settle ζ", b.settle_zeta, "ζ = 1", "Critically damped: calm, no overshoot.", When::Spec, Measure::None),
-        rule("motion", "settle time", b.settle_time, "300 ms", "Material medium duration; the owner's track fade .3 s.", When::Spec, Measure::None),
-        rule("motion", "detail lag", b.detail_lag_time, "100 ms", "Overlap: the owner's 70–120 ms stagger.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            b.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "base",
+            "target",
+            b.target,
+            "T = 44",
+            "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "frame",
+            "size constant across phases (width)",
+            7. * m.cell,
+            "7 · cell",
+            "Owner rule (the Button): a widget never changes size when its state or phase changes; the box is sized once, six rows for any month.",
+            When::Always,
+            Measure::Width("frame"),
+        ),
+        rule(
+            "frame",
+            "size constant across phases (height)",
+            m.header_h + m.weekday_h + 6. * m.cell,
+            "header + weekday + 6 · cell",
+            "As the width: months of four, five or six weeks all sit in the same six rows.",
+            When::Always,
+            Measure::Height("frame"),
+        ),
+        rule(
+            "colour",
+            "weekday letters",
+            b.text_contrast,
+            "mix(muted, foreground, t) at the least t where contrast on the surface ≥ 4.5",
+            "WCAG 1.4.3 text 4.5:1 in light and dark: the muted role mixed toward the foreground just until it reads on the calendar's own surface (the page, or the date picker's card), per theme; quieter than a day number, never black.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "day numbers",
+            b.text_contrast,
+            "foreground on the surface; today: primary; the selected: on-primary on primary",
+            "WCAG 1.4.3 text 4.5:1 through the theme's paired roles (the foreground measures 18:1 light and 14:1 dark); days outside the bounds use the muted role (WCAG exempts inactive).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "grids",
+            "the days leave with their grid",
+            0.,
+            "the weekday row, title and numbers fade on the zoom spring; a leaving grid is gone at 80% of it",
+            "Nothing of the day view remains over the month or year grid: the weekday letters go with the days and return when zooming in; exits about 20% faster than entrances (Encouraged #1).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "grids",
+            "month and year cells",
+            0.,
+            "4 columns of floor_even(7·cell / 4) = 76, centred (2 px margin each side); month rows 2·cell = 88, year rows cell = 44",
+            "Tapping the title zooms out, as Material, iOS and React Aria do: days to months to a page of 24 years. Every cell is a full 44 px target in height and ≥ 76 in width; the grids fill the same 264 px body, so the box never changes size (owner rule, the Button).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "grids",
+            "zoom morph",
+            0.,
+            "lvl is a spring (0 days, 1 months, 2 years); each grid fades by its weight max(0, 1 − |lvl − l|); the indicator's centre and size are the weighted mean of its place in each grid",
+            "Encouraged #20 and morph over teleport: the day disc travels and grows into the month capsule (cell width − 2·inset by 36) and then the year capsule; the grids share no geometry, so they crossfade (#18) while it travels. The capsule is the disc stretched: the real shape of a wide cell's selection.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "grids",
+            "keys",
+            0.,
+            "Page Up/Down: month / year / 24 years; with Shift: year / ten years / 24 years; arrows move the cursor; M and Y zoom out, Enter or Escape zoom in",
+            "React Aria's calendar (Page = month, Shift+Page = year); keyboard works on every grid.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "icon",
+            "icon slot centre constant, x (previous)",
+            m.header_h / 2.,
+            "prev_cx − frame_left = T/2",
+            "Owner rule (the Button): the chevron lives in one fixed T × T slot, drawn on the 24 keyline box centred in it (parallax-icons chevron-left); the slot never moves with the month.",
+            When::Always,
+            Measure::Distance(("frame", Side::Left), ("prev", Side::CentreX)),
+        ),
+        rule(
+            "icon",
+            "icon slot centre constant, y (previous)",
+            m.header_h / 2.,
+            "prev_cy − frame_top = T/2",
+            "As x.",
+            When::Always,
+            Measure::Distance(("frame", Side::Top), ("prev", Side::CentreY)),
+        ),
+        rule(
+            "icon",
+            "icon slot centre constant, x (next)",
+            m.header_h / 2.,
+            "frame_right − next_cx = T/2",
+            "As the previous button, mirrored.",
+            When::Always,
+            Measure::Distance(("next", Side::CentreX), ("frame", Side::Right)),
+        ),
+        rule(
+            "day",
+            "cell width",
+            m.cell,
+            "cell = T",
+            "Seven columns of one target each, so every day is a full touch target: 7 × 44 = 308. Wider space grows the cell on an even size.",
+            When::Always,
+            Measure::Width("day"),
+        ),
+        rule(
+            "day",
+            "cell height",
+            m.cell,
+            "cell = T",
+            "A square cell: the same target in both directions; six rows hold any month.",
+            When::Always,
+            Measure::Height("day"),
+        ),
+        rule(
+            "indicator",
+            "indicator diameter",
+            m.indicator_d(),
+            "d = cell − 2·inset (structural)",
+            "Equal inset on every side of the cell; a real circle (owner's Avoid #1/#16 allow it: a selection disc, not a pill).",
+            When::Rest,
+            Measure::Width("indicator"),
+        ),
+        rule(
+            "indicator",
+            "indicator height",
+            m.indicator_d(),
+            "h = d",
+            "A circle: width and height equal at rest.",
+            When::Rest,
+            Measure::Height("indicator"),
+        ),
+        rule(
+            "indicator",
+            "indicator radius",
+            m.indicator_d() / 2.,
+            "r = d / 2",
+            "A circle; concentric with the ring outside it.",
+            When::Rest,
+            Measure::Radius("indicator"),
+        ),
+        rule(
+            "indicator",
+            "inset",
+            m.inset,
+            "inset = 2u",
+            "Equal on all four sides of the selected day; two grid units keep the disc off the neighbours' discs by 8 px (4 + 4).",
+            When::Rest,
+            Measure::Distance(("day-selected", Side::Left), ("indicator", Side::Left)),
+        ),
+        rule(
+            "indicator",
+            "centred in its day, x",
+            0.,
+            "indicator_cx − day_cx = 0",
+            "The indicator rests exactly on its cell: whole-pixel centre, both sizes even.",
+            When::Rest,
+            Measure::Distance(
+                ("day-selected", Side::CentreX),
+                ("indicator", Side::CentreX),
+            ),
+        ),
+        rule(
+            "indicator",
+            "centred in its day, y",
+            0.,
+            "indicator_cy − day_cy = 0",
+            "As x.",
+            When::Rest,
+            Measure::Distance(
+                ("day-selected", Side::CentreY),
+                ("indicator", Side::CentreY),
+            ),
+        ),
+        rule(
+            "ring",
+            "ring offset",
+            m.ring_gap + m.ring_w,
+            "indicator_left − ring_left = gap + width = 2u",
+            "Owner's design (outline 2 px); the ring's outer edge is the cell's edge (d + 2·(gap + width) = cell), so it never clips.",
+            When::Rest,
+            Measure::Distance(("ring", Side::Left), ("indicator", Side::Left)),
+        ),
+        rule(
+            "ring",
+            "ring radius",
+            m.indicator_d() / 2. + m.ring_gap + m.ring_w,
+            "ring_r = indicator_r + gap + width",
+            "Concentric radii: the ring runs parallel to the indicator.",
+            When::Rest,
+            Measure::Radius("ring"),
+        ),
+        rule(
+            "header",
+            "month button width",
+            b.target,
+            "T",
+            "Fitts: the previous and next buttons are full targets.",
+            When::Always,
+            Measure::Width("prev"),
+        ),
+        rule(
+            "header",
+            "month button height",
+            m.header_h,
+            "header = T",
+            "The header row is one target tall.",
+            When::Always,
+            Measure::Height("prev"),
+        ),
+        rule(
+            "header",
+            "title row",
+            m.row,
+            "even(title font · √2)",
+            "Inside the 1.3–1.5 UI line-height band, on an even pixel so it centres on the header's whole-pixel middle.",
+            When::Always,
+            Measure::Height("title"),
+        ),
+        rule(
+            "header",
+            "title centred",
+            0.,
+            "title_cy − header_cy = 0",
+            "One centre line for the header (both even).",
+            When::Always,
+            Measure::Distance(("prev", Side::CentreY), ("title", Side::CentreY)),
+        ),
+        rule(
+            "weekday",
+            "weekday row",
+            m.weekday_h,
+            "even(T / φ) = even(27.19)",
+            "Golden ratio under the target: a quieter row than the days, still above WCAG 2.5.8's 24 px.",
+            When::Always,
+            Measure::Height("weekday"),
+        ),
+        rule(
+            "weekday",
+            "weekday width",
+            m.cell,
+            "cell",
+            "Each weekday label sits over its column.",
+            When::Always,
+            Measure::Width("weekday"),
+        ),
+        rule(
+            "font",
+            "day font",
+            m.font,
+            "font = 14",
+            "Owner's body size. Digits are tabular (owner's Avoid #17), so a day's number never shifts its cell.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "font",
+            "title font",
+            m.title_font,
+            "font + u = 16",
+            "One grid unit over the body: a heading, no negative kerning (Avoid #4), sentence case and no period (Avoid #18/#20).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "colour",
+            "contrast",
+            b.contrast,
+            "day text: foreground on background; selected: on-primary on primary",
+            "WCAG 1.4.3 text 4.5:1 through the theme's paired roles; the selection is a solid role, never opacity (Avoid #7); days outside the bounds use the muted role (WCAG exempts inactive).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "a11y",
+            "spoken names",
+            0.,
+            "weekday: full day name; day: full date",
+            "WCAG 1.3.1 / 4.1.2: the visible single letters stay, the accessible names are 'Monday' and 'Friday, 4 December 2026'; the selected day is marked selected.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "indicator travels",
+            0.,
+            "ix, iy are springs toward the selected cell",
+            "Encouraged #20: one indicator travels between days and across a month change; it appears by growing from its cell (ease-out entrance, #1), never by cutting in.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "months slide",
+            0.,
+            "view is a spring toward the shown month",
+            "Morph over teleport: the grid slides by one page, the title follows a beat later (Overlap); no bounce (Encouraged #13); an interruption retargets from the current page.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "settle ζ",
+            b.settle_zeta,
+            "ζ = 1",
+            "Critically damped: calm, no overshoot.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "settle time",
+            b.settle_time,
+            "300 ms",
+            "Material medium duration; the owner's track fade .3 s.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "detail lag",
+            b.detail_lag_time,
+            "100 ms",
+            "Overlap: the owner's 70–120 ms stagger.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -241,7 +551,9 @@ impl Level {
 }
 
 /// Month names, short, for the month grid.
-const SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SHORT: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 /// The first year of year page 0, and how many years a page holds (4 columns × 6 rows).
 const YEAR_ZERO: i32 = 2000;
@@ -332,12 +644,20 @@ fn cell_of(d: civil::Date) -> (i32, i32) {
 
 fn date_at(month: i32, day: i32) -> Option<civil::Date> {
     let (y, m) = (month.div_euclid(12), month.rem_euclid(12) + 1);
-    civil::Date::new(i16::try_from(y).ok()?, i8::try_from(m).ok()?, i8::try_from(day).ok()?).ok()
+    civil::Date::new(
+        i16::try_from(y).ok()?,
+        i8::try_from(m).ok()?,
+        i8::try_from(day).ok()?,
+    )
+    .ok()
 }
 
 /// The year page a year is on, and its index in the page.
 fn page_of(year: i32) -> (i32, i32) {
-    ((year - YEAR_ZERO).div_euclid(PAGE_YEARS), (year - YEAR_ZERO).rem_euclid(PAGE_YEARS))
+    (
+        (year - YEAR_ZERO).div_euclid(PAGE_YEARS),
+        (year - YEAR_ZERO).rem_euclid(PAGE_YEARS),
+    )
 }
 
 fn rest(s: f32) -> SpringState {
@@ -409,7 +729,9 @@ impl CalendarModel {
     }
 
     fn pop_target(&self) -> f32 {
-        f32::from(u8::from(self.selected.is_some() || self.level != Level::Days))
+        f32::from(u8::from(
+            self.selected.is_some() || self.level != Level::Days,
+        ))
     }
 
     /// Whether `d` may be picked.
@@ -589,24 +911,44 @@ impl Subject for CalendarModel {
         let title_rect = rect(ox + head, oy, grid_w - 2. * head, head);
         // The box is sized once, for every phase (owner rule, the Button, 2026-12-04): it never changes with the month
         // or the grid shown.
-        let mut out = vec![Draw::new("frame", rect(ox, oy, grid_w, head + wd_h + 6. * cell), 0., Look::Bare)];
+        let mut out = vec![Draw::new(
+            "frame",
+            rect(ox, oy, grid_w, head + wd_h + 6. * cell),
+            0.,
+            Look::Bare,
+        )];
         let ink = Colour::Role(Role::Foreground);
         let ground = self.ground;
         // Text on the calendar's surface, fading with `shown` toward it.
-        let slot = |rest: Role, near: f32, shown: f32| Colour::Slot { rest, ground, near, shown, placeholder: None };
+        let slot = |rest: Role, near: f32, shown: f32| Colour::Slot {
+            rest,
+            ground,
+            near,
+            shown,
+            placeholder: None,
+        };
         let lv = self.lvl.x.clamp(0., 2.);
         let weight = |l: usize| (1. - (lv - l as f32).abs()).max(0.);
         // How visible a grid's text is: its weight while it arrives, and a fifth sooner while it leaves (exits about
         // 20% faster, Encouraged #1), so nothing of the days remains over the months or years.
         let visible = |l: usize| {
             let w = weight(l);
-            if l == self.level.index() { w } else { ((w - 0.2) / 0.8).clamp(0., 1.) }
+            if l == self.level.index() {
+                w
+            } else {
+                ((w - 0.2) / 0.8).clamp(0., 1.)
+            }
         };
         for (name, icon, x) in [
             ("prev", "chevron-left", ox),
             ("next", "chevron-right", ox + grid_w - head),
         ] {
-            out.push(Draw::new(name, rect(x, oy, head, head), 0., Look::Icon(icon, ink)));
+            out.push(Draw::new(
+                name,
+                rect(x, oy, head, head),
+                0.,
+                Look::Icon(icon, ink),
+            ));
         }
         // The title of each grid, sliding with that grid's view (the days' a beat behind), faded by its weight.
         let views = [self.view.x, self.vm.x, self.vy.x];
@@ -623,15 +965,28 @@ impl Subject for CalendarModel {
                 let text = match l {
                     0 => {
                         let month = page + ZERO;
-                        format!("{} {}", MONTHS[month.rem_euclid(12) as usize], month.div_euclid(12))
+                        format!(
+                            "{} {}",
+                            MONTHS[month.rem_euclid(12) as usize],
+                            month.div_euclid(12)
+                        )
                     }
                     1 => format!("{}", 2026 + page),
-                    _ => format!("{} – {}", YEAR_ZERO + page * PAGE_YEARS, YEAR_ZERO + page * PAGE_YEARS + PAGE_YEARS - 1),
+                    _ => format!(
+                        "{} – {}",
+                        YEAR_ZERO + page * PAGE_YEARS,
+                        YEAR_ZERO + page * PAGE_YEARS + PAGE_YEARS - 1
+                    ),
                 };
                 out.push(
                     Draw::new(
                         "title",
-                        rect(title_rect.origin.x + offset, oy + (head - row) / 2., title_rect.size.width, row),
+                        rect(
+                            title_rect.origin.x + offset,
+                            oy + (head - row) / 2.,
+                            title_rect.size.width,
+                            row,
+                        ),
                         0.,
                         Look::Text {
                             text,
@@ -646,7 +1001,13 @@ impl Subject for CalendarModel {
         }
         // The weekday letters belong to the days: they leave with the day grid. Quieter than the numbers: derived from
         // the muted role to 4.5:1 on the surface (WCAG 1.4.3), never plain black or a fixed grey.
-        let weekday = Colour::Slot { rest: Role::Foreground, ground, near: 0., shown: visible(0), placeholder: Some(m.base.text_contrast) };
+        let weekday = Colour::Slot {
+            rest: Role::Foreground,
+            ground,
+            near: 0.,
+            shown: visible(0),
+            placeholder: Some(m.base.text_contrast),
+        };
         for (i, label) in WEEKDAYS.iter().enumerate().filter(|_| visible(0) > 0.) {
             out.push(Draw::new(
                 "weekday",
@@ -663,7 +1024,11 @@ impl Subject for CalendarModel {
         // The grids' cells. Level → (columns, cell width, cell height, left margin), in device px.
         let cw = ((grid_w / 4.) / 2.).floor() * 2.;
         let margin = (grid_w - 4. * cw) / 2.;
-        let geom = [(7., cell, cell, 0.), (4., cw, 2. * cell, margin), (4., cw, cell, margin)];
+        let geom = [
+            (7., cell, cell, 0.),
+            (4., cw, 2. * cell, margin),
+            (4., cw, cell, margin),
+        ];
         let (fx, fy) = (self.fx.x, self.fy.x);
         let cursor = [(0., 0.), (self.mx.x, self.my.x), (self.yx.x, self.yy.x)];
         let (year, month0) = (self.shown.div_euclid(12), self.shown.rem_euclid(12));
@@ -684,8 +1049,14 @@ impl Subject for CalendarModel {
                     0 => page_days(page + ZERO)
                         .into_iter()
                         .map(|(d, c, r)| {
-                            let dist = (((page * 7 + c) as f32 - fx).powi(2) + (r as f32 - fy).powi(2)).sqrt();
-                            let k = if self.selected.is_some() { near(dist, 0.2, 0.6) } else { 0. };
+                            let dist = (((page * 7 + c) as f32 - fx).powi(2)
+                                + (r as f32 - fy).powi(2))
+                            .sqrt();
+                            let k = if self.selected.is_some() {
+                                near(dist, 0.2, 0.6)
+                            } else {
+                                0.
+                            };
                             let role = if !self.selectable(d) {
                                 Role::Quiet
                             } else if d == self.today {
@@ -693,26 +1064,49 @@ impl Subject for CalendarModel {
                             } else {
                                 Role::Foreground
                             };
-                            let name = if Some(d) == self.selected && self.pop.x > 0. { "day-selected" } else { "day" };
+                            let name = if Some(d) == self.selected && self.pop.x > 0. {
+                                "day-selected"
+                            } else {
+                                "day"
+                            };
                             (name, d.day().to_string(), c, r, role, k)
                         })
                         .collect(),
                     1 => (0..12)
                         .map(|i| {
                             let (c, r) = (i % 4, i / 4);
-                            let dist = (((2026 + page) * 4 + c - 2026 * 4) as f32 - cursor[1].0).powi(2);
-                            let k = near((dist + (r as f32 - cursor[1].1).powi(2)).sqrt(), 0.2, 0.6);
-                            let today = 2026 + page == i32::from(self.today.year()) && i == i32::from(self.today.month()) - 1;
-                            ("month", SHORT[i as usize].to_string(), c, r, if today { Role::Primary } else { Role::Foreground }, k)
+                            let dist =
+                                (((2026 + page) * 4 + c - 2026 * 4) as f32 - cursor[1].0).powi(2);
+                            let k =
+                                near((dist + (r as f32 - cursor[1].1).powi(2)).sqrt(), 0.2, 0.6);
+                            let today = 2026 + page == i32::from(self.today.year())
+                                && i == i32::from(self.today.month()) - 1;
+                            (
+                                "month",
+                                SHORT[i as usize].to_string(),
+                                c,
+                                r,
+                                if today {
+                                    Role::Primary
+                                } else {
+                                    Role::Foreground
+                                },
+                                k,
+                            )
                         })
                         .collect(),
                     _ => (0..PAGE_YEARS)
                         .map(|i| {
                             let (c, r) = (i % 4, i / 4);
-                            let dist = ((page * 4 + c) as f32 - cursor[2].0).powi(2) + (r as f32 - cursor[2].1).powi(2);
+                            let dist = ((page * 4 + c) as f32 - cursor[2].0).powi(2)
+                                + (r as f32 - cursor[2].1).powi(2);
                             let k = near(dist.sqrt(), 0.2, 0.6);
                             let y = YEAR_ZERO + page * PAGE_YEARS + i;
-                            let role = if y == i32::from(self.today.year()) { Role::Primary } else { Role::Foreground };
+                            let role = if y == i32::from(self.today.year()) {
+                                Role::Primary
+                            } else {
+                                Role::Foreground
+                            };
                             ("year", y.to_string(), c, r, role, k)
                         })
                         .collect(),
@@ -730,7 +1124,12 @@ impl Subject for CalendarModel {
                         name,
                         cell_rect,
                         0.,
-                        Look::Text { text, size: m.font, colour: slot(role, k, w), centred: true },
+                        Look::Text {
+                            text,
+                            size: m.font,
+                            colour: slot(role, k, w),
+                            centred: true,
+                        },
                     )
                     .clipped(grid);
                     first_cell.get_or_insert(out.len());
@@ -749,21 +1148,42 @@ impl Subject for CalendarModel {
             let places = [
                 self.selected.map(|_| {
                     let (view, (_, cwl, chl, _)) = v(0);
-                    (dev((self.ix.x - view * 7.) * cwl) + cwl / 2., dev(self.iy.x * chl) + chl / 2., d, d)
+                    (
+                        dev((self.ix.x - view * 7.) * cwl) + cwl / 2.,
+                        dev(self.iy.x * chl) + chl / 2.,
+                        d,
+                        d,
+                    )
                 }),
                 Some({
                     let (view, (_, cwl, chl, left)) = v(1);
-                    (left + dev((cursor[1].0 - view * 4.) * cwl) + cwl / 2., dev(cursor[1].1 * chl) + chl / 2., cwl - 2. * inset, d)
+                    (
+                        left + dev((cursor[1].0 - view * 4.) * cwl) + cwl / 2.,
+                        dev(cursor[1].1 * chl) + chl / 2.,
+                        cwl - 2. * inset,
+                        d,
+                    )
                 }),
                 Some({
                     let (view, (_, cwl, chl, left)) = v(2);
-                    (left + dev((cursor[2].0 - view * 4.) * cwl) + cwl / 2., dev(cursor[2].1 * chl) + chl / 2., cwl - 2. * inset, d)
+                    (
+                        left + dev((cursor[2].0 - view * 4.) * cwl) + cwl / 2.,
+                        dev(cursor[2].1 * chl) + chl / 2.,
+                        cwl - 2. * inset,
+                        d,
+                    )
                 }),
             ];
             for (l, place) in places.iter().enumerate() {
                 if let Some((x, y, w, h)) = place {
                     let k = weight(l);
-                    sum = (sum.0 + k, sum.1 + k * x, sum.2 + k * y, sum.3 + k * w, sum.4 + k * h);
+                    sum = (
+                        sum.0 + k,
+                        sum.1 + k * x,
+                        sum.2 + k * y,
+                        sum.3 + k * w,
+                        sum.4 + k * h,
+                    );
                 }
             }
             if sum.0 > 0. {
@@ -808,7 +1228,12 @@ impl Subject for CalendarModel {
                 (true, _) => vec![CalendarInput::Month(-step)],
                 (_, true) => vec![CalendarInput::Month(step)],
                 // The title zooms out: days to months to years.
-                (false, false) => self.level.out().map(CalendarInput::Show).into_iter().collect(),
+                (false, false) => self
+                    .level
+                    .out()
+                    .map(CalendarInput::Show)
+                    .into_iter()
+                    .collect(),
             };
         }
         let top = m.header_h + m.weekday_h;
@@ -824,24 +1249,38 @@ impl Subject for CalendarModel {
                 };
                 let day = k - i32::from(first.weekday().to_monday_zero_offset()) + 1;
                 match date_at(self.shown, day) {
-                    Some(d) if day >= 1 && d.month() == first.month() => vec![CalendarInput::Select(d)],
+                    Some(d) if day >= 1 && d.month() == first.month() => {
+                        vec![CalendarInput::Select(d)]
+                    }
                     _ => Vec::new(),
                 }
             }
             level @ (Level::Months | Level::Years) => {
                 let cw = m.cell_w(f.width);
                 let margin = (w - 4. * cw) / 2.;
-                let ch = if level == Level::Months { 2. * cell } else { cell };
-                let (col, rowi) = (((x - margin) / cw).floor() as i32, ((y - top) / ch).floor() as i32);
+                let ch = if level == Level::Months {
+                    2. * cell
+                } else {
+                    cell
+                };
+                let (col, rowi) = (
+                    ((x - margin) / cw).floor() as i32,
+                    ((y - top) / ch).floor() as i32,
+                );
                 if !(0..4).contains(&col) {
                     return Vec::new();
                 }
                 let i = rowi * 4 + col;
                 match level {
-                    Level::Months if (0..12).contains(&i) => vec![CalendarInput::Jump(year * 12 + i, Level::Days)],
+                    Level::Months if (0..12).contains(&i) => {
+                        vec![CalendarInput::Jump(year * 12 + i, Level::Days)]
+                    }
                     Level::Years if (0..PAGE_YEARS).contains(&i) => {
                         let (page, _) = page_of(year);
-                        vec![CalendarInput::Jump((YEAR_ZERO + page * PAGE_YEARS + i) * 12 + month0, Level::Months)]
+                        vec![CalendarInput::Jump(
+                            (YEAR_ZERO + page * PAGE_YEARS + i) * 12 + month0,
+                            Level::Months,
+                        )]
                     }
                     _ => Vec::new(),
                 }
@@ -896,7 +1335,13 @@ impl Subject for CalendarModel {
         // Weekday letters stay visible; their spoken names are the full day names, a day's the full date.
         let cell = m.cell_for(width);
         let top = m.header_h + m.weekday_h;
-        let node = |label: String, role, at, selected, disabled| Node { label, role, at, selected, disabled };
+        let node = |label: String, role, at, selected, disabled| Node {
+            label,
+            role,
+            at,
+            selected,
+            disabled,
+        };
         let mut nodes = vec![node(
             "Choose month and year".into(),
             AccessRole::Button,
@@ -908,10 +1353,26 @@ impl Subject for CalendarModel {
         match self.level {
             Level::Days => {
                 nodes.extend(
-                    ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-                        .iter()
-                        .enumerate()
-                        .map(|(i, name)| node((*name).into(), AccessRole::ColumnHeader, (i as f32 * cell, m.header_h, cell, m.weekday_h), false, false)),
+                    [
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                        "Sunday",
+                    ]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| {
+                        node(
+                            (*name).into(),
+                            AccessRole::ColumnHeader,
+                            (i as f32 * cell, m.header_h, cell, m.weekday_h),
+                            false,
+                            false,
+                        )
+                    }),
                 );
                 nodes.extend(page_days(self.shown).into_iter().map(|(d, c, r)| {
                     node(
@@ -929,7 +1390,12 @@ impl Subject for CalendarModel {
                     node(
                         format!("{} {year}", MONTHS[i as usize]),
                         AccessRole::GridCell,
-                        (margin + (i % 4) as f32 * cw, top + (i / 4) as f32 * 2. * cell, cw, 2. * cell),
+                        (
+                            margin + (i % 4) as f32 * cw,
+                            top + (i / 4) as f32 * 2. * cell,
+                            cw,
+                            2. * cell,
+                        ),
                         i == month0,
                         false,
                     )
@@ -943,7 +1409,12 @@ impl Subject for CalendarModel {
                     node(
                         y.to_string(),
                         AccessRole::GridCell,
-                        (margin + (i % 4) as f32 * cw, top + (i / 4) as f32 * cell, cw, cell),
+                        (
+                            margin + (i % 4) as f32 * cw,
+                            top + (i / 4) as f32 * cell,
+                            cw,
+                            cell,
+                        ),
                         y == year,
                         false,
                     )

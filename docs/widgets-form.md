@@ -27,9 +27,10 @@ pane collapses with the pane.
 
 - **Label column:** the widest label (and its `*`), measured in the font it is drawn in, at most `label_max_share`
   of the form, on whole device pixels. A longer label wraps. A row with an empty label keeps the indent.
-- **Baseline:** a label beside its control centres its first line on the control's first row (`control_row`, T = 44,
-  the generic controls' height). Same-size text centred on one line shares its baseline, so a label lines up with a
-  field's value, a select's value and a check box's label. A control with a different first row takes
+- **Baseline:** a label beside its control is cap-trimmed (`Text::cap_trimmed`) and sits on the shared first
+  baseline of the control's first row (`control_row`, T = 44; `capsize::first_baseline`, see
+  [widgets-fluid.md](widgets-fluid.md)), so it lines up with a field's value, a select's value, a button's label and a
+  check box's label. A control with a different first row takes
   `Form::tokens` with its own `control_row`. GPUI's `items_baseline` is not used: GPUI's text leaves report no
   baseline to Taffy, so it aligns bottoms.
 - **Collapse rule:** gpui-component's `Form` (Apache-2.0) has the two layouts as a caller choice; SwiftUI's

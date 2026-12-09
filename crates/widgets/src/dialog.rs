@@ -544,7 +544,7 @@ impl ParentElement for Dialog {
     }
 }
 
-type Builder = Rc<dyn Fn(Dialog, &mut Window, &mut App) -> Dialog>;
+pub(crate) type Builder = Rc<dyn Fn(Dialog, &mut Window, &mut App) -> Dialog>;
 
 /// A layer's lifecycle. Closed is the layer gone from the stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -572,6 +572,8 @@ enum SheetDrag {
     Mouse(Drag),
     /// A finger, as [`SheetTouch`] tracks it; `SheetTouch::Idle` is the sheet at rest.
     Touch(SheetTouch),
+    /// The gesture that opened it holds it ([`Modals::open_held`]: the Scaffold's edge swipe opening its drawer).
+    Opener,
 }
 
 impl SheetDrag {
@@ -583,6 +585,11 @@ impl SheetDrag {
             SheetDrag::Mouse(drag) | SheetDrag::Touch(SheetTouch::Dragging { drag, .. }) => {
                 Some(drag)
             }
+            // The opener moves `reveal` itself; it began closed.
+            SheetDrag::Opener => Some(Drag {
+                start_y: px(0.),
+                start_reveal: 0.,
+            }),
             SheetDrag::Touch(
                 SheetTouch::Idle | SheetTouch::Pending { .. } | SheetTouch::Scrolling { .. },
             ) => None,
@@ -672,6 +679,95 @@ impl Modals {
         cx: &mut App,
         build: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
     ) -> Result<(), Error> {
+        Self::push(window, cx, Rc::new(build), SheetDrag::IDLE)
+    }
+
+    /// Opens a side sheet held closed by the gesture opening it (the Scaffold's edge swipe): it follows
+    /// [`Modals::hold_to`] until [`Modals::hold_release`] opens or closes it.
+    pub(crate) fn open_held(
+        window: &mut Window,
+        cx: &mut App,
+        build: Builder,
+    ) -> Result<(), Error> {
+        Self::push(window, cx, build, SheetDrag::Opener)
+    }
+
+    /// Moves the held sheet ([`Modals::open_held`]) to `travel` along its opening direction, at `now`
+    /// (Flutter `DrawerController._move`: `value += delta / _width`).
+    pub(crate) fn hold_to(
+        window: &Window,
+        cx: &mut App,
+        travel: Pixels,
+        now: Instant,
+    ) -> Result<(), Error> {
+        Self::entity(window, cx)?.update(cx, |modals, cx| {
+            let Some(layer) = modals.layers.last_mut() else {
+                return;
+            };
+            let extent = layer
+                .resolved
+                .borrow()
+                .as_ref()
+                .map(|resolved| resolved.extent);
+            if layer.drag != SheetDrag::Opener || layer.stage == Stage::Closing {
+                return;
+            }
+            // Before its first frame the sheet's width is unknown: it stays closed until then.
+            let reveal = match extent {
+                Some(extent) if extent > px(0.) => (travel / extent).clamp(0., 1.),
+                Some(_) | None => 0.,
+            };
+            layer.reveal.track(reveal, now);
+            cx.notify();
+        });
+        Ok(())
+    }
+
+    /// Lets the held sheet go at `now`: Flutter `DrawerController._settle`. A fling faster than `min_fling_velocity`
+    /// (px/s) opens or closes it by its direction; slower, it opens if at least half shows, else closes.
+    pub(crate) fn hold_release(
+        window: &mut Window,
+        cx: &mut App,
+        min_fling_velocity: f32,
+        now: Instant,
+    ) -> Result<(), Error> {
+        Self::entity(window, cx)?.update(cx, |modals, cx| {
+            let Some(layer) = modals.layers.last_mut() else {
+                return;
+            };
+            if layer.drag != SheetDrag::Opener {
+                return;
+            }
+            layer.drag = SheetDrag::IDLE;
+            let id = layer.id;
+            let resolved = layer.resolved.borrow().clone();
+            let (extent, enter) = match resolved {
+                Some(resolved) => (resolved.extent, resolved.motion.enter),
+                None => (px(0.), DialogMotion::from_theme(&cx.theme().motion).enter),
+            };
+            // Measure the velocity heading open; closing below retargets with it.
+            layer.reveal.release(Release::To(1., enter), now);
+            let velocity = layer.reveal.velocity() * f32::from(extent);
+            let opens = match velocity.abs() >= min_fling_velocity {
+                true => velocity > 0.,
+                false => layer.reveal.value() >= 0.5,
+            };
+            match opens {
+                // At rest open: the render keeps heading there.
+                true => layer.target = Some(1.),
+                false => modals.close_layer(id, window, cx),
+            }
+            cx.notify();
+        });
+        Ok(())
+    }
+
+    fn push(
+        window: &mut Window,
+        cx: &mut App,
+        build: Builder,
+        drag: SheetDrag,
+    ) -> Result<(), Error> {
         let modals = Self::entity(window, cx)?;
         let previous_focus = window.focused(cx).map(|handle| handle.downgrade());
         let reduce_motion = cx.theme().motion.reduce_motion;
@@ -682,7 +778,7 @@ impl Modals {
                 id: modals.next_id,
                 focus,
                 previous_focus,
-                build: Rc::new(build),
+                build,
                 stage: Stage::Opening,
                 reveal: Motion::new(0.).with_reduce_motion(reduce_motion),
                 target: None,
@@ -690,7 +786,7 @@ impl Modals {
                 reported: None,
                 resolved: Rc::default(),
                 measured: Rc::default(),
-                drag: SheetDrag::IDLE,
+                drag,
                 body: ScrollHandle::new(),
             });
             modals.next_id += 1;
@@ -1921,7 +2017,7 @@ impl LayerView {
                         // A pan's events name where it began; the finger is there plus the deltas so far.
                         let finger = match layer.drag {
                             SheetDrag::Touch(touch) => touch.finger(),
-                            SheetDrag::Mouse(_) => None,
+                            SheetDrag::Mouse(_) | SheetDrag::Opener => None,
                         };
                         let at = finger.map_or(start, |(_, at)| at) + point(px(0.), delta.y);
                         match phase {

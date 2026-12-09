@@ -267,6 +267,27 @@ impl AppBar {
         self
     }
 
+    /// The [`crate::Scaffold`]'s wiring: links the bar to the body's scroll unless the app linked it to its own, and
+    /// shows `menu` (the drawer's button) as the leading item unless the app set one or the navigator can pop.
+    pub(crate) fn in_scaffold(
+        mut self,
+        body: &ScrollHandle,
+        menu: Option<AnyElement>,
+        cx: &App,
+    ) -> Self {
+        if let ScrollSource::None = self.scroll {
+            self.scroll = ScrollSource::Handle(body.clone());
+        }
+        let can_pop = self
+            .navigator
+            .as_ref()
+            .is_some_and(|navigator| navigator.read(cx).can_pop());
+        if self.leading.is_none() && !can_pop {
+            self.leading = menu;
+        }
+        self
+    }
+
     /// Whether the bar pads itself by the window's safe area (on by default). Turn it off for a bar that does not
     /// touch the window's edge, inside a frame that is already clear of it.
     pub fn safe_area(mut self, safe_area: bool) -> Self {

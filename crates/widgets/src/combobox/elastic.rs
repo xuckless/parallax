@@ -318,6 +318,8 @@ impl RenderOnce for ElasticCombobox {
             .id(("elastic-combobox", state.entity_id()))
             .relative()
             .w(px(width))
+            // A fixed box: siblings never squeeze it under what it paints.
+            .flex_none()
             .h(px(total))
             // Capture, so the field's caret keys do not take Up, Down and Enter while the list is the target.
             .capture_key_down(move |event: &KeyDownEvent, window, cx| {

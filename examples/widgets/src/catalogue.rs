@@ -30,7 +30,7 @@ pub struct Page {
 }
 
 /// The pages, named as the reference app's. To add one: a row.
-pub const PAGES: [Page; 17] = [
+pub const PAGES: [Page; 19] = [
     Page {
         name: "buttons",
         draw: buttons,
@@ -114,10 +114,22 @@ pub const PAGES: [Page; 17] = [
         draw: crate::layout::draw,
         open: None,
     },
+    // Not a reference app page: the generic controls hug or fill, at three column widths (docs/widgets-fluid.md).
+    Page {
+        name: "fluid",
+        draw: crate::fluid::draw,
+        open: None,
+    },
     // Not a reference app page: the adaptive form (docs/widgets-form.md).
     Page {
         name: "form",
         draw: crate::form::draw,
+        open: None,
+    },
+    // Not a reference app page: the Scaffold, its slots and the drawer's edge swipe (docs/widgets-scaffold.md).
+    Page {
+        name: "scaffold",
+        draw: crate::scaffold::draw,
         open: None,
     },
 ];
