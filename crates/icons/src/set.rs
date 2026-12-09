@@ -1,45 +1,54 @@
 //! The set of icons a theme holds: the built-in table by default, any name overridable or added with path strings or
 //! a 24 x 24 SVG file's elements.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, OnceLock},
+};
 
 use gpui::SharedString;
 
 use crate::{
-    ALIASES, Error, ICONS,
+    Error, ICONS,
     path::{Seg, parse_path},
 };
 
 /// Parsed drawings: one segment list per stroked path.
 pub type Paths = Arc<[Vec<Seg>]>;
 
-/// Name → drawing. [`IconSet::default`] is the built-in Lucide set, every name and alias in [`ICONS`].
+/// Name → drawing. [`IconSet::default`] is the built-in Lucide set, every name and alias in [`ICONS`], with the app's
+/// own drawings over it. Cloning is cheap (two `Arc`s), so a theme clone never copies the table.
 #[derive(Clone, Debug)]
 pub struct IconSet {
-    icons: BTreeMap<SharedString, Paths>,
+    /// The app's drawings ([`IconSet::with`], [`IconSet::with_svg`]): they win over a built-in of the same name.
+    /// Copied only when a clone that shares it adds one.
+    icons: Arc<BTreeMap<SharedString, Paths>>,
+    /// One slot per [`ICONS`] row, parsed on first use and kept for every clone of this set; `None` for
+    /// [`IconSet::empty`]. Parsing on use keeps a theme build from parsing the 2,500 built-ins up front.
+    builtin: Option<Arc<[Builtin]>>,
+}
+
+/// A built-in row: its name, and its drawing once something has asked for it (`None` inside: it does not parse).
+#[derive(Debug)]
+struct Builtin {
+    name: SharedString,
+    paths: OnceLock<Option<Paths>>,
 }
 
 impl Default for IconSet {
-    /// Parses each drawing once; an alias shares its target's parsed drawing.
     fn default() -> Self {
-        let is_alias = |name: &str| ALIASES.binary_search_by(|(a, _)| a.cmp(&name)).is_ok();
-        let mut icons: BTreeMap<SharedString, Paths> = ICONS
-            .iter()
-            .filter(|row| !is_alias(row.name))
-            .filter_map(|row| match parse_all(row.paths) {
-                Ok(paths) => Some((SharedString::new_static(row.name), paths)),
-                Err(error) => {
-                    log::error!("icons: built-in `{}` does not parse: {error}", row.name);
-                    None
-                }
-            })
-            .collect();
-        for (alias, target) in ALIASES {
-            if let Some(paths) = icons.get(*target).cloned() {
-                icons.insert(SharedString::new_static(alias), paths);
-            }
+        Self {
+            icons: Arc::default(),
+            builtin: Some(
+                ICONS
+                    .iter()
+                    .map(|row| Builtin {
+                        name: SharedString::new_static(row.name),
+                        paths: OnceLock::new(),
+                    })
+                    .collect(),
+            ),
         }
-        Self { icons }
     }
 }
 
@@ -51,30 +60,53 @@ impl IconSet {
     /// A set with no icons (an app that ships only its own).
     pub fn empty() -> Self {
         Self {
-            icons: BTreeMap::new(),
+            icons: Arc::default(),
+            builtin: None,
         }
     }
 
     /// This set with `name` drawn by `paths` (SVG path strings on the 24 grid): replaces the built-in or adds a new name.
     pub fn with(mut self, name: impl Into<SharedString>, paths: &[&str]) -> Result<Self, Error> {
-        self.icons.insert(name.into(), parse_all(paths)?);
+        Arc::make_mut(&mut self.icons).insert(name.into(), parse_all(paths)?);
         Ok(self)
     }
 
     /// This set with `name` drawn by the shapes of a 24 x 24 SVG file's text ([`parse_svg`]).
     pub fn with_svg(mut self, name: impl Into<SharedString>, svg: &str) -> Result<Self, Error> {
-        self.icons.insert(name.into(), parse_svg(svg)?);
+        Arc::make_mut(&mut self.icons).insert(name.into(), parse_svg(svg)?);
         Ok(self)
     }
 
-    /// The drawing named `name`.
+    /// The drawing named `name`: the app's own, else the built-in (parsed the first time it is asked for).
     pub fn get(&self, name: &str) -> Option<&Paths> {
-        self.icons.get(name)
+        if let Some(paths) = self.icons.get(name) {
+            return Some(paths);
+        }
+        let builtin = self.builtin.as_ref()?;
+        let i = ICONS.binary_search_by(|row| row.name.cmp(name)).ok()?;
+        builtin[i]
+            .paths
+            .get_or_init(|| {
+                parse_all(ICONS[i].paths)
+                    .map_err(|error| {
+                        log::error!("icons: built-in `{name}` does not parse: {error}")
+                    })
+                    .ok()
+            })
+            .as_ref()
     }
 
     /// Every name, sorted.
     pub fn names(&self) -> impl Iterator<Item = &SharedString> {
-        self.icons.keys()
+        let builtin = self
+            .builtin
+            .iter()
+            .flat_map(|rows| rows.iter().map(|row| &row.name));
+        self.icons
+            .keys()
+            .chain(builtin)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
     }
 }
 
