@@ -1,15 +1,16 @@
 //! The layout page (`--page layout`, docs/widgets-layout.md): container-owned spacing. A Split whose left pane is a
 //! VStack holding a scroll view that fills it (so the list scrolls instead of growing), and whose right pane shows
-//! Sections, a Cluster that wraps, an HStack with a Spacer and a vertical Divider, and horizontal Dividers. Drag the
-//! divider (mouse, finger or pen) or focus it and use the arrows, Home and End.
+//! Sections, a Cluster that wraps, an HStack with a Spacer and a vertical Divider (stacked under its text in a compact
+//! pane, by SizeClassLayout), and horizontal Dividers. Drag the divider (mouse, finger or pen) or focus it and use the
+//! arrows, Home and End.
 
 use parallax::gpui::{
     AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div, px,
 };
 use parallax::widgets::generic::Button;
 use parallax::widgets::{
-    ActiveTheme as _, Cluster, ControlSize, Divider, HStack, Heading, ScrollView, Section, Space,
-    Spacer, Split, Text, VStack,
+    ActiveTheme as _, Cluster, ControlSize, Divider, HStack, Heading, ScrollView, Section,
+    SizeClass, SizeClassLayout, Space, Spacer, Split, Stack, Text, VStack,
 };
 
 use crate::Demo;
@@ -60,14 +61,29 @@ pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
         VStack::new(Space::Section)
             .p(group)
             .child(
-                Section::new("HStack, Spacer, Divider").child(
-                    HStack::new(Space::Related)
-                        .child(Text::body("Leading").truncate())
-                        .child(Spacer::new())
-                        .child(Button::new("layout-cancel", "Cancel").size(ControlSize::Small))
-                        .child(Divider::vertical())
-                        .child(Button::new("layout-save", "Save").size(ControlSize::Small)),
-                ),
+                Section::new("HStack, Spacer, Divider")
+                    .description("One row in a wide pane; in a compact one the text sits above.")
+                    .child(SizeClassLayout::new("layout-row", |available, _, _| {
+                        // The Spacer pushes the buttons to the row's end in either layout.
+                        let buttons = |row: Stack| {
+                            row.child(Spacer::new())
+                                .child(
+                                    Button::new("layout-cancel", "Cancel").size(ControlSize::Small),
+                                )
+                                .child(Divider::vertical())
+                                .child(Button::new("layout-save", "Save").size(ControlSize::Small))
+                        };
+                        match available.size_class {
+                            SizeClass::Compact => VStack::new(Space::Related)
+                                .child(Text::body("Leading"))
+                                .child(buttons(HStack::new(Space::Related)))
+                                .into_any_element(),
+                            SizeClass::Medium | SizeClass::Expanded => buttons(
+                                HStack::new(Space::Related).child(Text::body("Leading").truncate()),
+                            )
+                            .into_any_element(),
+                        }
+                    })),
             )
             .child(
                 Section::new("Divider")
