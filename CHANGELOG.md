@@ -7,9 +7,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-09
+
 GPUI now comes from the official [`zed-industries/gpui`](https://github.com/zed-industries/gpui) repository, pinned
-to `322df1c` (2026-12-09), instead of the gpui-pre 0.3.16 snapshot crates (Zed `344bcda`). Planned as 0.7.1, a patch
-release on the 0.7 line: nothing an app sees breaks (`scripts/semver-check.sh` on every facade and plugin crate,
+to `322df1c` (2026-12-09), instead of the gpui-pre 0.3.16 snapshot crates (Zed `344bcda`). A patch release on the 0.7
+line: nothing an app sees breaks (`scripts/semver-check.sh` on every facade and plugin crate,
 and `--fork` on `parallax-gpui` against the `0.3.16-parallax.8` 0.7.0 shipped). No migration.
 
 Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.1.g322df1c` (same crate names; [gpui-fork-versions.md](docs/gpui-fork-versions.md)
@@ -35,6 +37,11 @@ explains the version and why it sorts below `0.3.16-parallax.8`).
 - Tooling: `scripts/sync-upstream.sh [REV]` vendors zed-industries/gpui (the `--zed` fallback and `vendor-zed.py` are
   gone); `apply-patches.sh` checks `upstream/` against its checksums; `sync-fork.sh`, `patch-drift.sh` and the weekly
   drift job target zed-industries/gpui; manifest twins live in `patches/gpui/` ([upstream.md](docs/upstream.md)).
+
+### Fixed
+
+- `scripts/backdrop-demo.rs` (the Windows backdrop check) awaits the window task `open_window` returns since 0.7.
+- Docs: `material.md` split, its renderer layout now in [material-layout.md](docs/material-layout.md).
 
 ## [0.7.0] - 2026-12-08
 

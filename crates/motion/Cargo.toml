@@ -19,7 +19,7 @@ workspace = true
 futures-channel = "0.3"
 gpui.workspace = true
 thiserror.workspace = true
-# The Instant GPUI's clock returns (gpui-pre-scheduler's `web_time::Instant`).
+# The Instant GPUI's clock returns (gpui_scheduler's `web_time::Instant`).
 web-time = "1.1"
 
 [dev-dependencies]

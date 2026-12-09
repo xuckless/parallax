@@ -39,7 +39,7 @@ log = "0.4"
 unicode-segmentation = "1"
 # Calendar dates (gpui-base's choice). MIT OR Unlicense.
 jiff = "1.0"
-# The Instant GPUI's clock returns (gpui-pre-scheduler's `web_time::Instant`): select type-ahead, sheet drags.
+# The Instant GPUI's clock returns (gpui_scheduler's `web_time::Instant`): select type-ahead, sheet drags.
 web-time = "1.1"
 
 # Today's date from the browser on the web, as gpui-base reads it.
