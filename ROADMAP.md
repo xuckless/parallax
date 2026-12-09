@@ -51,6 +51,130 @@ From 0.4.0 the **API rule** applies (owner decision, 2026-12-02):
 
 Each wave starts with its parity audit and freezes its scope (wave rules: [AGENTS.md](AGENTS.md), Workflow).
 
+### First: touch does nothing on the first tap, and drags don't reach the elastic widgets
+
+Found on the homepage islands on a phone (owner, 2026-12-08). It ships on its own, before the buildout below, as a
+patch release, and covers every affected widget (owner decision, 2026-12-08).
+
+- [ ] **A. A tap needs two touches.** A touch `Tap` sends its synthesized `MouseDownEvent` and `MouseUpEvent` one
+      after the other against the same rendered frame ([window.rs](build/gpui-patched/gpui-pre/src/window.rs),
+      `RecognizedTouchGesture::Tap`). The elastic widgets add their `MouseUpEvent` (and `MouseMoveEvent`) listener only
+      on the frame after they become held, so the first tap's up is lost and the widget stays held until a second tap.
+      A mouse hides it, because a frame paints between down and up. Affected: slider and switch
+      (`crates/widgets/src/{slider,switch}/elastic.rs`), button, toast, checkbox, radio and segmented
+      ([choice_kit.rs](crates/widgets/src/choice_kit.rs)), carousel ([containers/kit.rs](crates/widgets/src/containers/kit.rs)).
+      Fix: register the up listener every frame and let the model ignore an up it isn't holding for.
+- [ ] **B. Touch drags never reach the elastic widgets.** On the web, touch pointers become `TouchEvent`s only; past
+      touch slop GPUI's recognizer turns them into a `TouchDragEvent` (only for an element that called
+      `compete_for_touch_drag`) or a scroll. The old slider used `touch_drag_layer`
+      ([slider.rs](crates/widgets/src/slider.rs)); `ElasticSlider`, `ElasticSwitch`, the carousel, the toast and the
+      site glass (`guide/demos/src/showcase.rs`) do not, so a finger drag scrolls instead. Fix: every draggable
+      elastic part competes for the touch drag, as the old slider did.
+- [ ] **C. Islands on the web.**
+      - [islands.js](site/docs-gen/assets/islands.js) sets `touch-action: pan-y pinch-zoom` unless the island has
+        `touch="demo"`. No homepage island has it, so a slightly diagonal drag (the glass lens needs both axes) is
+        taken by the browser for scrolling, and the canvas gets `pointercancel`. Fix: every homepage island gets
+        `touch="demo"`; the page scrolls from outside the islands (owner decision, 2026-12-08).
+      - The homepage Motion demo picker (`site/home/src/parallax/site.tsx`) reacts to hover and focus only, with no
+        click or tap handler. Fix: keep hover, add tap and click to pick (owner decision, 2026-12-08).
+      - Islands open unfocused (`guide/demos/src/host.rs`). Patch 0166 updates the focus registry on `pointerdown`
+        but delays `refresh_status()`, so `is_window_active()` is still false during that first `pointerdown`.
+
+### Then: the layout and app-shell buildout
+
+The next direction (owner, 2026-12-08): what makes a screen look right without app code doing it by hand. Today a
+window has no layout shell, widgets hardcode widths, spacing is raw pixels, and one switch costs two entities,
+an observe and a subscribe. Each pillar ports a named permissive source and extends what Parallax already has. Built in
+three tiers, in this order. It lands in `parallax-widgets` and the facade, not a plugin (owner decision, 2026-12-08;
+[AGENTS.md](AGENTS.md), Decisions).
+
+**Tier 1**
+
+- [ ] **SizeClass** (moved up from #5, owner decision 2026-12-08): Compact, Medium, Expanded from the available width,
+      one table (Flutter `flutter_adaptive_scaffold`: 600 / 840). #10, #4 and #5 read it.
+- [ ] **Context menu preview.** A long press lifts the element, blurs what is behind it and shows a preview with the
+      menu under it (iOS Haptic Touch), drawn by GPUI in the generic `ContextMenu` on every target (owner decision,
+      2026-12-08).
+- [ ] **Tap the status bar to scroll to the top (iOS).** The nearest scroll view scrolls to its start. Port Flutter's
+      status-bar tap handling (`FlutterViewController.mm`, hidden `scrollsToTop` scroll view).
+- [ ] **8. Value in, closure out.** `Switch::new("big", self.big).on_change(…)`, `Slider::new("vol", self.volume)`,
+      `Button::new("wave", "Say hello").on_click(…)`: the widget keeps its spring model internally with
+      `window.use_keyed_state(id)`. An explicit `&Entity<*State>` stays available for programmatic control and harness
+      recording. Source: Flutter's controlled widgets (`value` + `onChanged`). The touch fix above is not part of #8.
+      The `parallax::app` entry point lands with the Scaffold in Tier 2 (owner decision, 2026-12-08).
+- [ ] **6. Semantic typography.** `Heading::display`, `Heading::h1..h3`, `Text::body`, `muted`, `caption`, `mono`,
+      and `Prose`, which caps line length at about 65ch. They take the look's type scale, line height, text scale,
+      tabular numerals and wrapping. On `TextTokens` / `Typeset`. Sources: Radix Themes scale (third_party/radix),
+      Tailwind Typography (MIT), Flutter `TextTheme`.
+- [ ] **7. Spacing tokens.** `Space::{Inline, Tight, Related, Group, Section, Page}` from `ElasticBase`'s base numbers
+      (u = 2, T = 44, φ), scaled by density: compact for a mouse, roomier for touch. Inner padding always smaller than
+      outer gaps, every edge on whole device pixels. Density is chosen once per device at start (touch screen or
+      fine pointer), from a visible table row, so a hybrid laptop never reflows on a mouse ↔ touch switch (owner
+      decision, 2026-12-08). Source: Flutter `VisualDensity`.
+- [ ] **11. Layout motion between siblings.** `.animated_layout()` on plain elements and lists (on `VStack` once #3
+      lands in Tier 2), so siblings spring to their new places when a banner closes, an expander opens or a row
+      moves; an app bar title that collapses as you scroll. On `parallax-motion`'s `implicit.rs` (Reanimated layout presets, `AnimatedSize`) and patch 0096. Source:
+      Flutter `flexible_space_bar.dart`.
+- [ ] **10. Adaptive overlays.** One (size class × pointer device) → presentation table: a popover for a precise
+      pointer on a wide window, a sheet on touch on a compact one, or `Native`: filled by `parallax-native-ui` when the
+      app uses it (widgets can't depend on the plugin), a sheet otherwise (owner decision, 2026-12-08). Wired into
+      Select, Combobox and DropdownMenu. On
+      `dialog.rs`'s `Presentation::Sheet` and the date picker's `PickerPresentation`. Source: React Spectrum
+      overlays (Tray versus Popover).
+
+**Tier 2**
+
+- [ ] **2. Fluid controls.** Each widget either hugs its content (button, badge, avatar, segmented control, a bare
+      switch) or fills its column (slider, text field, banner, card, a switch with `.label()`, which becomes a
+      full-width row, owner decision 2026-12-08), with a minimum width and an opt-in
+      `.max_w(…)`. No `.w(px(300.))` in widgets, no width arithmetic in app code. Shrink guards built in (`min_w_0` on
+      text, `flex_none` on icons), so long labels wrap or truncate. Shared first baseline across labels, inputs,
+      buttons and values. Sources: Capsize (MIT) for the text-box trim, Taffy `AlignItems::Baseline`.
+- [ ] **3. Container-owned spacing.** Leaf widgets have no outer margin. `VStack` / `HStack` (gap token, cross
+      alignment, `min_h_0` / `min_w_0` set so a scroll view or virtual list inside a stack scrolls), `Cluster`
+      (wrapping row of chips and buttons), `Section` (title, description and body gaps as data, first and last edges
+      trimmed), `Split`, `Spacer`, `Divider` (one device pixel). Sources: Braid (MIT) Stack / Inline / ContentBlock,
+      Flutter `Wrap`, gpui-component `Resizable` for `Split`.
+- [ ] **9. Surface depth.** Inside a card, sheet, popover or sidebar, the surface steps a tier, and controls, borders
+      and muted text resolve against the surface they sit on. The tier is passed down as a value, no patch and no state
+      on `Window` (owner decision, 2026-12-08). Sources: Material 3 surface-container tones
+      (material-color-utilities, Apache-2.0), Apple's base versus elevated colours.
+- [ ] **4. Form and FormRow.** `FormRow::new("Email", TextField::…)` with help and error slots. Wide: labels in a
+      shared left column. Compact: labels above controls, with no width branches in app code. On the widgets' invalid
+      and required states and patches 0108 / 0109. Sources: gpui-component Form / Field, React Aria Form, SwiftUI
+      `LabeledContent`.
+- [ ] **1. Scaffold.** Paints the theme's ground and sets base text; insets for safe areas, notches, status bars,
+      home indicator, macOS traffic lights and client-side title bars (with drag regions); keyboard avoidance and
+      tap-outside to dismiss on touch; a body that scrolls by default with platform scrollbars and overscroll, and
+      `.fixed()` for full-height layouts (`NavigationShell` and `Split` bodies are fixed; owner decision, 2026-12-08); slots for the app bar,
+      bottom bar or tab bar, drawer and toasts. On [root.rs](crates/widgets/src/root.rs), `scroll_view.rs`, patch 0111
+      and the existing insets. Sources: Flutter `scaffold.dart` and `safe_area.dart` (`resizeToAvoidBottomInset`),
+      gpui-component `TitleBar` / `window_border.rs`. Lands with `parallax::app("Hello", Hello::new)`: initializes
+      widgets, picks the look, loads a small fallback UI font on the web, mounts the Scaffold.
+
+- [ ] **Edge swipe opens the drawer**, with the Scaffold's drawer slot. Source: Flutter `DrawerController` (drag
+      edge width, fling velocity).
+- [ ] **Pinch to zoom**: a `ZoomView` on the existing pinch recognizer (scale, pan, double tap to zoom). Source:
+      Flutter `InteractiveViewer`.
+
+**Tier 3**
+
+- [ ] **5. AutoGrid and NavigationShell.** `AutoGrid::min_col(px(240.))`: columns = `floor((W + gap) / (min + gap))`,
+      at least one, laid out with GPUI's own grid (`grid_cols`), CSS `repeat(auto-fit, minmax(…))` in one call.
+      `SizeClass` (Tier 1) drives `NavigationShell`: one route table shown as a tab bar, a rail or a drawer. Sources:
+      the CSS Grid auto-fit formula, Flutter `flutter_adaptive_scaffold`.
+- [ ] **12. In-app layout inspector.** A debug-build overlay, toggled by Ctrl/Cmd+Shift+I, Alt+Shift+I on the web
+      (the browser keeps its DevTools key; owner decision, 2026-12-08), from the widget harness's painters: padding, gaps,
+      baselines, touch targets under 44 px, contrast under 4.5:1, flex overflow culprits, live on any window. Sources:
+      `examples/widget-harness`, GPUI's hitbox picking, Flutter `debugPaintSizeEnabled` and its accessibility
+      guideline checks.
+
+Deferred until after Tier 3 (owner decision, 2026-12-08): **drag and drop between apps** (long press and drag into
+another app on iPad and Android split screen); needs each OS's drag API and fork patches.
+
+**Gate:** a ten-line `parallax::app` window looks right, scrolls, and reflows on phone, tablet and desktop widths,
+passed by the owner by eye.
+
 ### Wave 22 onwards: Phase 10, OS style presets
 
 Each OS's look as theme data over the widgets, drawn by GPUI, one or two looks per release: iOS 27, Android (latest
