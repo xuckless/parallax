@@ -11,10 +11,10 @@ loading field), and accesskit_atspi_common 0.19 (and AccessKit main 0977e030) ma
 "invalid entry" or that a button opens a menu. Test: 0015's `properties`, `form_states` rows.
 
 diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
-index 89ff6a6..029c8b7 100644
+index 406bfd8..db371c7 100644
 --- a/accesskit_atspi_common/src/node.rs
 +++ b/accesskit_atspi_common/src/node.rs
-@@ -355,6 +355,21 @@ impl NodeWrapper<'_> {
+@@ -358,6 +358,21 @@ impl NodeWrapper<'_> {
          if state.is_modal() {
              atspi_state.insert(State::Modal);
          }
@@ -36,7 +36,7 @@ index 89ff6a6..029c8b7 100644
          if let Some(selected) = state.is_selected() {
              if !state.is_disabled() {
                  atspi_state.insert(State::Selectable);
-@@ -454,6 +469,26 @@ impl NodeWrapper<'_> {
+@@ -464,6 +479,26 @@ impl NodeWrapper<'_> {
          if let Some(level) = self.level() {
              attributes.insert("level", level);
          }
@@ -64,7 +64,7 @@ index 89ff6a6..029c8b7 100644
              attributes.insert("braillelabel", label.to_string());
          }
 diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
-index a57abb7..e925529 100644
+index c0e9e23..9af27cd 100644
 --- a/accesskit_atspi_common/src/parallax_tests.rs
 +++ b/accesskit_atspi_common/src/parallax_tests.rs
 @@ -60,8 +60,14 @@ fn tree() -> TreeUpdate {
@@ -90,7 +90,7 @@ index a57abb7..e925529 100644
 +            (LocalNodeId(13), combobox),
 +            (LocalNodeId(14), busy_list),
          ],
-         tree: Some(Tree::new(LocalNodeId(0))),
+         tree: Some(TreeInfo::new(LocalNodeId(0))),
          tree_id: TreeId::ROOT,
 @@ -102,6 +110,8 @@ enum Read {
      Enabled(bool),

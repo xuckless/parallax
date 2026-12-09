@@ -38,8 +38,8 @@ Test: 0007's `properties`, `popup_invoke` rows (CI's windows-touch runs it).
 +//! Parallax: the UIA properties Parallax's patches 0003-0006, 0018 and 0023 fix, read back through the UIA client, one row each,
  //! and patch 0002's rule that a native view's provider is never called under AccessKit's tree lock.
  
- use accesskit::{Action, ActivationHandler, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
-@@ -51,8 +51,15 @@
+ use accesskit::{
+@@ -53,8 +53,15 @@
      volume.set_numeric_value(150.0);
      let mut invalid_field = node(Role::TextInput, "Invalid field");
      invalid_field.set_invalid(accesskit::Invalid::True);
@@ -56,16 +56,16 @@ Test: 0007's `properties`, `popup_invoke` rows (CI's windows-touch runs it).
      TreeUpdate {
          nodes: vec![
              (NodeId(0), root),
-@@ -70,6 +77,8 @@
+@@ -72,6 +79,8 @@
              (NodeId(12), label),
              (NodeId(13), volume),
              (NodeId(14), invalid_field),
 +            (NodeId(15), dialog_opener),
 +            (NodeId(16), menu_button),
          ],
-         tree: Some(Tree::new(NodeId(0))),
+         tree: Some(TreeInfo::new(NodeId(0))),
          tree_id: TreeId::ROOT,
-@@ -156,6 +165,18 @@
+@@ -158,6 +167,18 @@
          Expected::Bool(true),
      ),
      (

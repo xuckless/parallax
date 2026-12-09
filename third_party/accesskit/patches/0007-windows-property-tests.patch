@@ -14,10 +14,10 @@ fail on 0002 as first written, which called the view under the lock (a deadlock 
 STA).
 
 diff --git a/accesskit_windows/src/adapter.rs b/accesskit_windows/src/adapter.rs
-index 075f19a..e51353c 100644
+index 233899b..bac7cce 100644
 --- a/accesskit_windows/src/adapter.rs
 +++ b/accesskit_windows/src/adapter.rs
-@@ -699,3 +699,22 @@ impl QueuedEvents {
+@@ -698,3 +698,22 @@ impl QueuedEvents {
  // so implement Send even though windows-rs doesn't implement it for all
  // contained types. This is safe because we're not using COM threading.
  unsafe impl Send for QueuedEvents {}
@@ -41,10 +41,10 @@ index 075f19a..e51353c 100644
 +    }
 +}
 diff --git a/accesskit_windows/src/tests/mod.rs b/accesskit_windows/src/tests/mod.rs
-index 10612da..f568994 100644
+index ff939e4..bea32a2 100644
 --- a/accesskit_windows/src/tests/mod.rs
 +++ b/accesskit_windows/src/tests/mod.rs
-@@ -68,6 +68,33 @@ fn update_window_focus_state(window: HWND, is_focused: bool) {
+@@ -67,6 +67,33 @@ fn update_window_focus_state(window: HWND, is_focused: bool) {
      }
  }
  
@@ -78,7 +78,7 @@ index 10612da..f568994 100644
  struct WindowCreateParams {
      activation_handler: Box<dyn ActivationHandler>,
      action_handler: Arc<dyn ActionHandlerNoMut + Send + Sync>,
-@@ -122,6 +149,12 @@ extern "system" fn wndproc(window: HWND, message: u32, wparam: WPARAM, lparam: L
+@@ -121,6 +148,12 @@ extern "system" fn wndproc(window: HWND, message: u32, wparam: WPARAM, lparam: L
                  |result| result.into(),
              )
          }
@@ -91,7 +91,7 @@ index 10612da..f568994 100644
          WM_SETFOCUS | WM_EXITMENULOOP | WM_EXITSIZEMOVE => {
              update_window_focus_state(window, true);
              LRESULT(0)
-@@ -334,5 +367,6 @@ impl IUIAutomationFocusChangedEventHandler_Impl for FocusEventHandler_Impl {
+@@ -333,5 +366,6 @@ impl IUIAutomationFocusChangedEventHandler_Impl for FocusEventHandler_Impl {
      }
  }
  
@@ -100,17 +100,19 @@ index 10612da..f568994 100644
  mod subclassed;
 diff --git a/accesskit_windows/src/tests/parallax.rs b/accesskit_windows/src/tests/parallax.rs
 new file mode 100644
-index 0000000..fa9ec9b
+index 0000000..f69f313
 --- /dev/null
 +++ b/accesskit_windows/src/tests/parallax.rs
-@@ -0,0 +1,439 @@
+@@ -0,0 +1,441 @@
 +// Copyright 2026 The Parallax Authors. Licensed under the Apache License, Version 2.0 or the MIT license, at your
 +// option, as the rest of this crate.
 +
 +//! Parallax: the UIA properties Parallax's patches 0003-0006 fix, read back through the UIA client, one row each,
 +//! and patch 0002's rule that a native view's provider is never called under AccessKit's tree lock.
 +
-+use accesskit::{Action, ActivationHandler, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
++use accesskit::{
++    Action, ActivationHandler, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate,
++};
 +use windows::Win32::{Graphics::Gdi::ClientToScreen, System::Variant::VARIANT};
 +
 +use crate::{util::safe_array_from_i32_slice, window_handle::WindowHandle};
@@ -174,7 +176,7 @@ index 0000000..fa9ec9b
 +            (NodeId(12), label),
 +            (NodeId(13), volume),
 +        ],
-+        tree: Some(Tree::new(NodeId(0))),
++        tree: Some(TreeInfo::new(NodeId(0))),
 +        tree_id: TreeId::ROOT,
 +        focus: NodeId(0),
 +    }
@@ -352,7 +354,7 @@ index 0000000..fa9ec9b
 +    root.set_children(vec![NATIVE_VIEW_ID]);
 +    TreeUpdate {
 +        nodes: vec![(NodeId(0), root), (NATIVE_VIEW_ID, placeholder)],
-+        tree: Some(Tree::new(NodeId(0))),
++        tree: Some(TreeInfo::new(NodeId(0))),
 +        tree_id: TreeId::ROOT,
 +        focus: NATIVE_VIEW_ID,
 +    }

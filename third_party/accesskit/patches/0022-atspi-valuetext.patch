@@ -103,17 +103,17 @@ index 6bfaf7a..b628ba3 100644
  
      fn notify_bounds_changes(
 diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
-index 02388a9..4c288ab 100644
+index 2524bfc..fbfb263 100644
 --- a/accesskit_atspi_common/src/parallax_tests.rs
 +++ b/accesskit_atspi_common/src/parallax_tests.rs
 @@ -11,8 +11,8 @@ use accesskit::{
  use std::sync::{Arc, Mutex};
  
  use crate::{
--    Adapter, AdapterCallback, AppContext, Event, InterfaceSet, NodeId, PlatformNode, State,
+-    Adapter, AdapterCallback, AppContext, Event, FullNodeId, InterfaceSet, PlatformNode, State,
 -    WindowBounds,
-+    Adapter, AdapterCallback, AppContext, Event, InterfaceSet, NodeId, ObjectEvent, PlatformNode,
-+    Property, State, WindowBounds,
++    Adapter, AdapterCallback, AppContext, Event, FullNodeId, InterfaceSet, ObjectEvent,
++    PlatformNode, Property, State, WindowBounds,
  };
  
  struct NoOpCallback;
@@ -167,7 +167,7 @@ index 02388a9..4c288ab 100644
 +            (LocalNodeId(25), pin),
 +            (LocalNodeId(26), note),
          ],
-         tree: Some(Tree::new(LocalNodeId(0))),
+         tree: Some(TreeInfo::new(LocalNodeId(0))),
          tree_id: TreeId::ROOT,
 @@ -131,6 +166,8 @@ enum Read {
      Range(f64, f64),
@@ -226,8 +226,8 @@ index 02388a9..4c288ab 100644
 +struct EventRecorder(Arc<Mutex<Vec<ObjectEvent>>>);
 +
 +impl AdapterCallback for EventRecorder {
-+    fn register_interfaces(&self, _: &Adapter, _: NodeId, _: InterfaceSet) {}
-+    fn unregister_interfaces(&self, _: &Adapter, _: NodeId, _: InterfaceSet) {}
++    fn register_interfaces(&self, _: &Adapter, _: FullNodeId, _: InterfaceSet) {}
++    fn unregister_interfaces(&self, _: &Adapter, _: FullNodeId, _: InterfaceSet) {}
 +    fn emit_event(&self, _: &Adapter, event: Event) {
 +        if let Event::Object { event, .. } = event {
 +            self.0.lock().expect("one test thread").push(event);

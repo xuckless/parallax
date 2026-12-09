@@ -8,7 +8,7 @@ runs it (`cargo test -p parallax-accesskit-atspi-common`).
 Why: the rows are the spec for the four fixes; each fails on pristine accesskit_atspi_common 0.19.1.
 
 diff --git a/accesskit_atspi_common/src/lib.rs b/accesskit_atspi_common/src/lib.rs
-index f296305..18e41be 100644
+index 066ab9f..6c72d36 100644
 --- a/accesskit_atspi_common/src/lib.rs
 +++ b/accesskit_atspi_common/src/lib.rs
 @@ -11,6 +11,9 @@ mod error;
@@ -23,7 +23,7 @@ index f296305..18e41be 100644
  pub mod simplified;
 diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
 new file mode 100644
-index 0000000..79edf48
+index 0000000..c86a64a
 --- /dev/null
 +++ b/accesskit_atspi_common/src/parallax_tests.rs
 @@ -0,0 +1,158 @@
@@ -34,19 +34,19 @@ index 0000000..79edf48
 +//! AT-SPI with), one row each. Built the way adapter.rs' tests build an adapter.
 +
 +use accesskit::{
-+    ActionHandler, ActionRequest, Node, NodeId as LocalNodeId, Role, Tree, TreeId, TreeUpdate,
++    ActionHandler, ActionRequest, Node, NodeId as LocalNodeId, Role, TreeId, TreeInfo, TreeUpdate,
 +};
 +
 +use crate::{
-+    Adapter, AdapterCallback, AppContext, Event, InterfaceSet, NodeId, PlatformNode, State,
++    Adapter, AdapterCallback, AppContext, Event, FullNodeId, InterfaceSet, PlatformNode, State,
 +    WindowBounds,
 +};
 +
 +struct NoOpCallback;
 +
 +impl AdapterCallback for NoOpCallback {
-+    fn register_interfaces(&self, _: &Adapter, _: NodeId, _: InterfaceSet) {}
-+    fn unregister_interfaces(&self, _: &Adapter, _: NodeId, _: InterfaceSet) {}
++    fn register_interfaces(&self, _: &Adapter, _: FullNodeId, _: InterfaceSet) {}
++    fn unregister_interfaces(&self, _: &Adapter, _: FullNodeId, _: InterfaceSet) {}
 +    fn emit_event(&self, _: &Adapter, _: Event) {}
 +}
 +
@@ -106,14 +106,14 @@ index 0000000..79edf48
 +            (LocalNodeId(11), item),
 +            (LocalNodeId(12), label),
 +        ],
-+        tree: Some(Tree::new(LocalNodeId(0))),
++        tree: Some(TreeInfo::new(LocalNodeId(0))),
 +        tree_id: TreeId::ROOT,
 +        focus: LocalNodeId(0),
 +    }
 +}
 +
 +/// The node named `name`, depth first through the children AT-SPI sees.
-+fn find(adapter: &Adapter, id: NodeId, name: &str) -> Option<PlatformNode> {
++fn find(adapter: &Adapter, id: FullNodeId, name: &str) -> Option<PlatformNode> {
 +    let node = adapter.platform_node(id);
 +    if node.name().ok()? == name {
 +        return Some(node);

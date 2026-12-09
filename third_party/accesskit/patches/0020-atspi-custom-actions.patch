@@ -139,21 +139,21 @@ index db371c7..6bfaf7a 100644
          Ok(true)
      }
 diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
-index e925529..02388a9 100644
+index 9af27cd..2524bfc 100644
 --- a/accesskit_atspi_common/src/parallax_tests.rs
 +++ b/accesskit_atspi_common/src/parallax_tests.rs
 @@ -5,8 +5,10 @@
  //! AT-SPI with), one row each. Built the way adapter.rs' tests build an adapter.
  
  use accesskit::{
--    ActionHandler, ActionRequest, Node, NodeId as LocalNodeId, Role, Tree, TreeId, TreeUpdate,
+-    ActionHandler, ActionRequest, Node, NodeId as LocalNodeId, Role, TreeId, TreeInfo, TreeUpdate,
 +    Action, ActionData, ActionHandler, ActionRequest, CustomAction, Node, NodeId as LocalNodeId,
-+    Role, Tree, TreeId, TreeUpdate,
++    Role, TreeId, TreeInfo, TreeUpdate,
  };
 +use std::sync::{Arc, Mutex};
  
  use crate::{
-     Adapter, AdapterCallback, AppContext, Event, InterfaceSet, NodeId, PlatformNode, State,
+     Adapter, AdapterCallback, AppContext, Event, FullNodeId, InterfaceSet, PlatformNode, State,
 @@ -66,8 +68,23 @@ fn tree() -> TreeUpdate {
      combobox.set_auto_complete(accesskit::AutoComplete::List);
      let mut busy_list = node(Role::List, "Busy list");
@@ -186,7 +186,7 @@ index e925529..02388a9 100644
 +            (LocalNodeId(15), row),
 +            (LocalNodeId(16), clickable_row),
          ],
-         tree: Some(Tree::new(LocalNodeId(0))),
+         tree: Some(TreeInfo::new(LocalNodeId(0))),
          tree_id: TreeId::ROOT,
 @@ -201,3 +220,92 @@ fn adapters_made_out_of_id_order_are_removed() {
      drop(second);

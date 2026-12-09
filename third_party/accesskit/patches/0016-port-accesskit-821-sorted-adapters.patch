@@ -22,7 +22,7 @@ index 6c72d36..5ad1831 100644
  mod parallax_tests;
  mod rect;
 diff --git a/accesskit_atspi_common/src/parallax_tests.rs b/accesskit_atspi_common/src/parallax_tests.rs
-index 79edf48..a57abb7 100644
+index c86a64a..c0e9e23 100644
 --- a/accesskit_atspi_common/src/parallax_tests.rs
 +++ b/accesskit_atspi_common/src/parallax_tests.rs
 @@ -156,3 +156,26 @@ fn properties() {
