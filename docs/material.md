@@ -34,7 +34,7 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
 |---|---|
 | `PlatformWindow::gpu_tier()`: `High` (Vulkan, Metal, D3D12, WebGPU, D3D11 FL 11_0+) | Full |
 | `GpuTier::Low` (GL, WebGL2, WARP, D3D11 below FL 11_0) | Blur |
-| `GpuTier::None` (the default: a renderer that draws no backdrops yet; the test platform; a software wgpu adapter) | Solid |
+| `GpuTier::None` (the default: a renderer that draws no backdrops yet; the test platform; a native software wgpu adapter, not a browser's) | Solid |
 | `App::reduce_transparency()` on | Solid |
 | `App::set_material_tier_cap(cap)` (default Full) | `cap` |
 | `MaterialGovernor::ceiling()`: the window's GPU frames ran over budget ([material-cache.md](material-cache.md)) | one tier down per slow window |

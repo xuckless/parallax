@@ -24,9 +24,9 @@ quads from there on draw in their batches. So nothing painted over a backdrop is
 nothing drawn after a capture can be hidden by a prepass quad: the resumed pass clears depth and never stores it.
 
 `WgpuRenderer::gpu_tier` reports the adapter's tier (one table: Vulkan, Metal, Direct3D 12 and WebGPU draw Full;
-GL and WebGL2 draw Blur; software adapters, wgpu's `DeviceType::Cpu`, draw Solid: on the Android emulator's
-SwiftShader a full-height frosted sheet costs 0.6-2.5 s a frame); the Linux, web and Android windows report it, so
-their backdrops draw.
+GL and WebGL2 draw Blur; native software adapters, wgpu's `DeviceType::Cpu`, draw Solid: on the Android emulator's
+SwiftShader a full-height frosted sheet costs 0.6-2.5 s a frame; a browser's software adapter keeps Blur); the Linux,
+web and Android windows report it, so their backdrops draw.
 
 Also fixes upstream's transport choice on GL: a device without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED` (the Android
 emulator's GLES 3.1) can't bind `array<PathTile>` (56 bytes), so `path_tiles` failed validation and paths didn't
@@ -631,11 +631,11 @@ index b234e11..d6cd773 100644
      /// Returns `None` once GPU resources have been released by `destroy` or a pending
      /// device recovery.
 +    /// What this renderer draws of a backdrop material: everything on Vulkan, Metal, Direct3D 12 and WebGPU, blur
-+    /// on GL and WebGL2, and only the fallback colour on software adapters.
++    /// on GL and WebGL2, and only the fallback colour on native software adapters.
 +    pub fn gpu_tier(&self) -> gpui::GpuTier {
 +        self.core()
 +            .map_or(gpui::GpuTier::None, |core| {
-+                gpu_tier(core.adapter_info.device_type, core.adapter_info.backend)
++                gpu_tier(HOST, core.adapter_info.device_type, core.adapter_info.backend)
 +            })
 +    }
 +
@@ -895,7 +895,7 @@ index b234e11..d6cd773 100644
          #[cfg(feature = "bench-support")]
          if result.is_err() && recorded_frame {
              if let Some(profiler) = &mut self.gpu_frame_profiler {
-@@ -2921,6 +3000,63 @@ trait FrameQueries {
+@@ -2921,6 +3000,80 @@ trait FrameQueries {
      fn pass_ending(&mut self, pass: &mut wgpu::RenderPass<'_>);
  }
  
@@ -938,15 +938,32 @@ index b234e11..d6cd773 100644
 +    pass
 +}
 +
-+/// An adapter's GPU tier. One row per backend; a software adapter (wgpu's `DeviceType::Cpu`, which its GL backend
-+/// also infers from the renderer name: SwiftShader, llvmpipe) draws solid whatever its backend, since blur alone
-+/// costs it a frame of 0.6-2.5 s (the Android emulator's SwiftShader under ANGLE, lavapipe). To extend: a row.
-+fn gpu_tier(device_type: wgpu::DeviceType, backend: wgpu::Backend) -> gpui::GpuTier {
-+    match (device_type, backend) {
-+        (wgpu::DeviceType::Cpu, _) => gpui::GpuTier::None,
-+        (_, wgpu::Backend::Gl) => gpui::GpuTier::Low,
-+        (_, wgpu::Backend::Noop) => gpui::GpuTier::None,
++/// Where the renderer runs, for the GPU tier: a native GPU API, or a browser's WebGL2 or WebGPU.
++#[derive(Clone, Copy, Debug)]
++enum Host {
++    Native,
++    Browser,
++}
++
++/// This build's host: wasm runs in a browser.
++const HOST: Host = if cfg!(target_family = "wasm") {
++    Host::Browser
++} else {
++    Host::Native
++};
++
++/// An adapter's GPU tier. One row per backend; a native software adapter (wgpu's `DeviceType::Cpu`, which its GL
++/// backend also infers from the renderer name: SwiftShader, llvmpipe) draws solid whatever its backend, since blur
++/// alone costs it a frame of 0.6-2.5 s (the Android emulator's SwiftShader under ANGLE, lavapipe); a browser's
++/// software adapter keeps blur (owner decision, 2026-12-09). To extend: a row.
++fn gpu_tier(host: Host, device_type: wgpu::DeviceType, backend: wgpu::Backend) -> gpui::GpuTier {
++    match (host, device_type, backend) {
++        (Host::Native, wgpu::DeviceType::Cpu, _) => gpui::GpuTier::None,
++        (Host::Browser, wgpu::DeviceType::Cpu, _) => gpui::GpuTier::Low,
++        (_, _, wgpu::Backend::Gl) => gpui::GpuTier::Low,
++        (_, _, wgpu::Backend::Noop) => gpui::GpuTier::None,
 +        (
++            _,
 +            _,
 +            wgpu::Backend::Vulkan
 +            | wgpu::Backend::Metal
@@ -959,7 +976,7 @@ index b234e11..d6cd773 100644
  fn instance_range(range: Range<usize>) -> Range<u32> {
      range.start as u32..range.end as u32
  }
-@@ -2982,6 +3118,7 @@ impl RenderingParameters {
+@@ -2982,6 +3135,7 @@ impl RenderingParameters {
  mod tests {
      use super::*;
  
@@ -2177,7 +2194,7 @@ new file mode 100644
 index 0000000..c34d559
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,363 @@
 +use super::*;
 +use crate::wgpu_renderer::backdrop::{self, Action};
 +use gpui::material_goldens::{
@@ -2370,59 +2387,75 @@ index 0000000..c34d559
 +#[test]
 +fn gpu_tier_rows() {
 +    use wgpu::{Backend, DeviceType};
-+    // (name, device type, backend, tier). One row per rule of `gpu_tier`.
++    use Host::{Browser, Native};
++    // (name, host, device type, backend, tier). One row per rule of `gpu_tier`.
 +    let rows = [
 +        (
 +            "a discrete Vulkan GPU",
++            Native,
 +            DeviceType::DiscreteGpu,
 +            Backend::Vulkan,
 +            GpuTier::High,
 +        ),
 +        (
 +            "an integrated Metal GPU",
++            Native,
 +            DeviceType::IntegratedGpu,
 +            Backend::Metal,
 +            GpuTier::High,
 +        ),
 +        (
 +            "WebGPU",
++            Browser,
 +            DeviceType::Other,
 +            Backend::BrowserWebGpu,
 +            GpuTier::High,
 +        ),
 +        (
 +            "Direct3D 12",
++            Native,
 +            DeviceType::DiscreteGpu,
 +            Backend::Dx12,
 +            GpuTier::High,
 +        ),
 +        (
 +            "GL and WebGL2",
++            Browser,
 +            DeviceType::IntegratedGpu,
 +            Backend::Gl,
 +            GpuTier::Low,
 +        ),
 +        (
 +            "a software Vulkan adapter (lavapipe, SwiftShader)",
++            Native,
 +            DeviceType::Cpu,
 +            Backend::Vulkan,
 +            GpuTier::None,
 +        ),
 +        (
 +            "software GL (the Android emulator's ANGLE on SwiftShader)",
++            Native,
 +            DeviceType::Cpu,
 +            Backend::Gl,
 +            GpuTier::None,
 +        ),
 +        (
++            "a browser's software adapter (Firefox's WebGL2 on llvmpipe) keeps blur",
++            Browser,
++            DeviceType::Cpu,
++            Backend::Gl,
++            GpuTier::Low,
++        ),
++        (
 +            "the no-op backend",
++            Native,
 +            DeviceType::Other,
 +            Backend::Noop,
 +            GpuTier::None,
 +        ),
 +    ];
-+    for (name, device_type, backend, expected) in rows {
-+        assert_eq!(gpu_tier(device_type, backend), expected, "{name}");
++    for (name, host, device_type, backend, expected) in rows {
++        assert_eq!(gpu_tier(host, device_type, backend), expected, "{name}");
 +    }
 +}
 +

@@ -25,7 +25,7 @@ backend draws the same rows the same way:
 ## Running them
 
 - wgpu: `scripts/patch-test.sh backdrop` (it links `goldens/` beside the scratch crates). CI runs it on lavapipe;
-  each golden scene sets its backdrops' tier itself, so lavapipe's own Solid GPU tier does not reach them.
+  each golden scene sets its backdrops' tier itself, so lavapipe's own (Solid) GPU tier does not reach them.
 - Metal and Direct3D 11: the backend's headless render (`render_scene_to_image`) of each `golden_rows()` scene,
   checked with `check_golden` against the same directory.
 

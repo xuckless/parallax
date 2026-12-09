@@ -409,7 +409,7 @@ index 0000000..ecb222f
 +#[non_exhaustive]
 +#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 +pub enum GpuTier {
-+    /// A renderer that draws no backdrops: the test platform without a renderer, a software wgpu adapter.
++    /// A renderer that draws no backdrops: the test platform without a renderer, a native software wgpu adapter.
 +    None,
 +    /// GL, WebGL2, WARP, Direct3D below feature level 11_0.
 +    Low,

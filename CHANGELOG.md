@@ -14,7 +14,7 @@ asynchronously, the layout and app-shell buildout in `parallax-widgets` and the 
 (`parallax-icons`). A breaking line (0.6.3 was prepared but never published: its changes ship here): see
 docs/migrations/0.7.md.
 
-Fork `parallax-gpui*` revision 5 of 0.3.16 (`0.3.16-parallax.5`).
+Fork `parallax-gpui*` revision 6 of 0.3.16 (`0.3.16-parallax.6`).
 
 ### Added
 
@@ -115,7 +115,7 @@ Fork `parallax-gpui*` revision 5 of 0.3.16 (`0.3.16-parallax.5`).
 
 ### Changed
 
-- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.5`
+- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.6`
   ([compatibility.md](docs/compatibility.md)). Toolchain unchanged (1.100.0). Upstream changes apps see:
   `App::open_window` returns a task (Zed `2593960`), AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39.3),
   the Direct3D 11 renderer is its own crate (`parallax-gpui-d3d11`, Zed `9ad6cc9`), and `gpui-pre-zlog`, `-ztracing`
@@ -145,10 +145,11 @@ Fork `parallax-gpui*` revision 5 of 0.3.16 (`0.3.16-parallax.5`).
   the guide's live widget demos use the generic widgets in the docs theme.
 - The docs site: every page ends with a small "last updated / raise an issue" stamp, and the guide has pages for web
   islands, hackable widgets and icons.
-- Fork patch 0151: a software wgpu adapter (`DeviceType::Cpu`: lavapipe, SwiftShader, llvmpipe, the Android
-  emulator's GL on SwiftShader) reports `GpuTier::None`, so backdrop materials draw their solid fallback there
+- Fork patch 0151: native software GPUs on wgpu (`DeviceType::Cpu`: lavapipe, SwiftShader, llvmpipe, the Android
+  emulator's GL on SwiftShader) report `GpuTier::None`, so backdrop materials draw their solid fallback there
   instead of blur, which cost the emulator 0.6-2.5 s a frame under a full-height frosted sheet
-  ([material.md](docs/material.md)). Hardware GL and WebGL2 still draw blur; WARP on Direct3D 11 is unchanged.
+  ([material.md](docs/material.md)). Browsers keep their tier (a software WebGL2 still blurs), hardware GL still
+  blurs, and WARP on Direct3D 11 is unchanged.
 
 ### Fixed
 
