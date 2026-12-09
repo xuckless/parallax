@@ -17,9 +17,9 @@ pub enum DeviceInput {
     TouchScreen,
     /// Input devices were found and none is a touch screen.
     NoTouchScreen,
-    /// The browser's primary pointer is coarse: `(pointer: coarse)` matches.
+    /// The browser has a coarse pointer (a touch screen), even beside a mouse: `(any-pointer: coarse)` matches.
     CoarsePointer,
-    /// The browser's primary pointer is fine: `(pointer: fine)` matches.
+    /// The browser's pointers are all fine: `(any-pointer: fine)` matches and no coarse one does.
     FinePointer,
 }
 
@@ -67,16 +67,16 @@ impl DeviceInput {
                 }
             }
             target_family = "wasm" => {
-                // `pointer` is the primary pointer's accuracy; `any-pointer` would count a touch screen beside a mouse.
+                // `any-pointer`, not `pointer` (the primary one's): a touch screen beside a mouse counts, as natively.
                 let matches = |query: &str| {
                     web_sys::window()
                         .and_then(|window| window.match_media(query).ok().flatten())
                         .is_some_and(|list| list.matches())
                 };
-                // Media query → fact, first match wins. `(pointer: none)` (no pointer) keeps the row.
+                // Media query → fact, first match wins. No pointer at all keeps the row.
                 [
-                    ("(pointer: coarse)", DeviceInput::CoarsePointer),
-                    ("(pointer: fine)", DeviceInput::FinePointer),
+                    ("(any-pointer: coarse)", DeviceInput::CoarsePointer),
+                    ("(any-pointer: fine)", DeviceInput::FinePointer),
                 ]
                 .into_iter()
                 .find(|(query, _)| matches(query))

@@ -44,9 +44,8 @@ Linux, a coarse primary pointer on the web → `Touch`, so a touch laptop gets `
 where nothing is probed. `Theme::neutral` derives `theme.space` from it. Nothing re-derives it on a pointer switch, so
 a hybrid laptop never reflows when the user moves from touch to mouse (owner decision, 2026-12-08). An app picks
 for itself with `Theme::neutral(appearance, &Behaviour { primary_input: PrimaryInput::FinePointer, ..row })`.
-Known limits: in a browser only the primary pointer counts, so a touch laptop's tab (`pointer: fine`) gets
-`Compact` while the native app gets `Standard`; a pen-only Windows digitizer reports no touches and stays
-`Compact`.
+Known limits: a pen-only Windows digitizer reports no touches and stays `Compact`. (A browser counts any pointer,
+`any-pointer: coarse`, so a touch laptop gets touch's room on the web as natively.)
 
 ## Overriding
 
