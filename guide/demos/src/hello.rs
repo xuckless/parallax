@@ -43,9 +43,10 @@ pub fn launch(cx: &mut App) {
 }
 
 pub fn open_window(cx: &mut App) {
-    let _ = cx.open_window(WindowOptions::default(), |_, cx| {
+    cx.open_window(WindowOptions::default(), |_, cx| {
         cx.new(|_| Hello { taps: 0 })
-    });
+    })
+    .detach_and_log_err(cx);
 }
 
 parallax::android_main!(launch, open_window);
@@ -82,6 +83,7 @@ mod tests {
         );
         cx.update(super::launch);
         cx.update(super::open_window);
+        cx.run_until_parked();
         assert_eq!(cx.windows().len(), 1);
     }
 }

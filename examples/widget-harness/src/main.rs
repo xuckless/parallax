@@ -46,7 +46,7 @@ fn main() -> Result<(), parallax::platform::Error> {
                 app_id: Some("parallax-widget-harness".into()),
                 ..Default::default()
             },
-            |window, cx| {
+            move |window, cx| {
                 let h = cx.new(|cx| harness::Harness::new(false, window, cx));
                 // --glass or --<widget> (a registered subject's name, lower-cased) opens on that page.
                 let page = h.update(cx, |h, _| {
@@ -88,9 +88,13 @@ fn main() -> Result<(), parallax::platform::Error> {
                 h
             },
         );
-        if let Err(error) = opened {
-            log::error!("harness: no window: {error}");
-        }
+        // The window opens asynchronously; the detached task keeps the request alive.
+        cx.spawn(async move |_| {
+            if let Err(error) = opened.await {
+                log::error!("harness: no window: {error}");
+            }
+        })
+        .detach();
         cx.activate(true);
     })
 }

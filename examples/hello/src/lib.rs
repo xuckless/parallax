@@ -562,11 +562,13 @@ pub fn open_window(cx: &mut App) {
         ..Default::default()
     };
     let opened = cx.open_window(options, |_, cx| cx.new(Hello::new));
-    match opened {
+    // The window opens asynchronously; the detached task keeps the request alive.
+    cx.spawn(async move |cx| match opened.await {
         // One per Android Activity (docs/android-multi-window.md): the count shows a destroyed one's window closed.
-        Ok(_) => log::info!("window open, {} in all", cx.windows().len()),
+        Ok(_) => log::info!("window open, {} in all", cx.update(|cx| cx.windows().len())),
         Err(error) => log::error!("cannot open the window: {error:#}"),
-    }
+    })
+    .detach();
 }
 
 parallax::android_main!(launch, open_window);

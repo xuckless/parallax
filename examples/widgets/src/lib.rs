@@ -227,14 +227,16 @@ pub fn open_window(cx: &mut App) {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         ..Default::default()
     };
-    let opened = cx.open_window(window_options, |window, cx| {
+    let opened = cx.open_window(window_options, move |window, cx| {
         let demo = cx.new(|cx| Demo::new(behaviour, options, window, cx));
         cx.new(|cx| Root::new(demo, window, cx))
     });
-    match opened {
+    // The window opens asynchronously; the detached task keeps the request alive.
+    cx.spawn(async move |_| match opened.await {
         Ok(_) => log::info!("widgets: window open"),
         Err(error) => log::error!("widgets: cannot open the window: {error:#}"),
-    }
+    })
+    .detach();
     cx.activate(true);
 }
 

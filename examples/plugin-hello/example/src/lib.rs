@@ -38,12 +38,11 @@ pub fn launch(cx: &mut App) {
 
 /// Opens one window. Android and the web size it themselves.
 pub fn open_window(cx: &mut App) {
-    let opened = cx.open_window(WindowOptions::default(), |_, cx| {
+    // The window opens asynchronously; detaching keeps the request alive and logs a failure.
+    cx.open_window(WindowOptions::default(), |_, cx| {
         cx.new(|_| Example { greeting: None })
-    });
-    if let Err(error) = opened {
-        log::error!("cannot open the window: {error:#}");
-    }
+    })
+    .detach_and_log_err(cx);
 }
 
 parallax::android_main!(launch, open_window);

@@ -4,7 +4,7 @@
 
 use gpui::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
-    Subscription, TitlebarOptions, Window, WindowOptions,
+    Subscription, TaskExt as _, TitlebarOptions, Window, WindowOptions,
 };
 
 use crate::{
@@ -107,7 +107,9 @@ pub fn open_app_window_as<V: Render>(
         }),
         ..Default::default()
     });
-    let opened = cx.open_window(options, move |window, cx| {
+    // Windows open asynchronously (GPUI 0.3.16, Zed 2593960): the task is detached so the request is not cancelled,
+    // and a failure is logged when it lands.
+    cx.open_window(options, move |window, cx| {
         let appearance = widgets::Theme::sync_system_appearance(window, cx, move |appearance| {
             widgets::Theme::neutral(appearance, &behaviour)
         });
@@ -119,10 +121,8 @@ pub fn open_app_window_as<V: Render>(
             _appearance: appearance,
         });
         cx.new(|cx| widgets::Root::new(shell, window, cx))
-    });
-    if let Err(error) = opened {
-        log::error!("cannot open the window: {error:#}");
-    }
+    })
+    .detach_and_log_err(cx);
 }
 
 /// The ten-line app: runs one window titled `title` whose content is the view `build` makes (`Hello::new`), on the

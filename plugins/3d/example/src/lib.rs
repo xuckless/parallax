@@ -169,17 +169,20 @@ fn open_window(options: Options, cx: &mut App) {
         ))),
         ..Default::default()
     };
-    match cx.open_window(window_options, |window, cx| {
+    let opened = cx.open_window(window_options, move |window, cx| {
         #[cfg(target_os = "android")]
         let options = intent_options(window).unwrap_or(options);
         cx.new(|cx| Demo::new(options, window, cx))
-    }) {
+    });
+    // The window opens asynchronously; the detached task keeps the request alive.
+    cx.spawn(async move |cx| match opened.await {
         Ok(_) => log::info!("3d: window open"),
         Err(error) => {
             log::error!("3d: cannot open the window: {error:#}");
-            cx.quit();
+            cx.update(|cx| cx.quit());
         }
-    }
+    })
+    .detach();
     cx.activate(true);
 }
 

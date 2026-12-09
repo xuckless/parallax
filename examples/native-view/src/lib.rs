@@ -89,13 +89,15 @@ pub fn open_window(cx: &mut App) {
         let arguments = web::options();
         cx.new(|cx| Demo::new(target, arguments, window, cx))
     });
-    match opened {
+    // The window opens asynchronously; the detached task keeps the request alive.
+    cx.spawn(async move |cx| match opened.await {
         Ok(_) => log::info!("native-view: window open"),
         Err(error) => {
             log::error!("native-view: cannot open the window: {error:#}");
-            cx.quit();
+            cx.update(|cx| cx.quit());
         }
-    }
+    })
+    .detach();
     cx.activate(true);
 }
 
