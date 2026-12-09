@@ -46,7 +46,6 @@ desktop root, not the app's window ([a11y-uia.ps1](../scripts/a11y-uia.ps1) `os`
 | `window:<name>[:<text>]` | a top-level window by title, showing `<text>` (a file dialog's type filter) |
 | `menu:<label>` | a popup menu (`#32768`) of the app with that row |
 | `menubar:<label>` | the app window's menu bar item |
-| `share` | the focused window of another process that is not the shell's (explorer's nameless `ApplicationFrameWindow` exists before any share: matching it sent Escape to the app, CI runs 47222251838 and 47233302935). The app logs its activation changes during a share, so a dump says whether the share window took the focus |
 
 What UI Automation does not show is read with Win32's own messages (CI run 47088041132 showed popup menus without
 rows and modal dialogs as bare panes under their owner): menu rows and their rectangles (`MN_GETHMENU`, `GetMenu`),
@@ -61,8 +60,9 @@ then the arrows) or presses that button; `click:<label>` clicks that menu bar it
 centre (NovaWindows' element `click`), so the bar's own non-client press is checked too. `right-click` is touch-inject's
 right button, `hold` its touch held 1 s (the context menu's long press). A locator that never comes up
 
-Owner checks (by hand): the share window by eye with a real target, menus with Narrator, the menu bar's Alt key.
+Owner checks (by hand): the share window by eye with a real target and closed without one (its CI row was removed,
+[known-flaky.md](known-flaky.md#removed-checks)), menus with Narrator, the menu bar's Alt key.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

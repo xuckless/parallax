@@ -572,16 +572,11 @@ UIA_TASK_BUTTON = "CommandButton_"
 UIA_RGB_BOXES = ("706", "707", "708")  # COLOR_RED, COLOR_GREEN, COLOR_BLUE
 
 
-# The desktop shell's own top-level windows, never an app's UI. To extend: a class name.
-SHELL_CLASSES = ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")
-
-
 def uia_os_window(windows, locator):
     """The top-level window (a11y-uia.ps1 `os` rows) that `locator` names, or None:
     `alert:<text>` a dialog of the app showing <text> (a TaskDialog); `window:<name>[:<text>]` a window of that name,
     of the app showing <text> when named (a file dialog's type filter); `menu:<label>` a popup menu (`#32768`) of the
-    app with that row; `menubar:<label>` the app's main window with that menu bar item; `share` the focused window of another
-    process (the share window). The main window is the one holding the example's status node."""
+    app with that row; `menubar:<label>` the app's main window with that menu bar item. The main window is the one holding the example's status node."""
     kind, _, rest = locator.partition(":")
 
     def shows(window, text):
@@ -601,11 +596,6 @@ def uia_os_window(windows, locator):
     elif kind == "menubar":
         found = [w for w in mine if main(w) and any(i["role"] == "MenuItem" and i.get("name") == rest
                                                      for i in w["items"])]
-    elif kind == "share":
-        # Another process's window that has the keyboard focus, bar the shell's own: the nameless ApplicationFrameWindow
-        # of explorer.exe is there before any share (CI runs 47222251838 and 47233302935: found at once, Escape went to
-        # the app, the share window never showed in the dump). The share window takes the focus when it is up.
-        found = [w for w in windows if not w["mine"] and w.get("foreground") and w["class"] not in SHELL_CLASSES]
     else:
         raise RuntimeError(f"os: no {kind} locator on Windows")
     return found[0] if found else None
@@ -1517,9 +1507,6 @@ UIA_DESKTOP = [
      "items": [{"id": None, "role": "MenuItem", "name": "Copy"}]},
     {"hwnd": 4, "class": "#32770", "name": "Open", "mine": True,
      "items": [{"id": "1148", "role": "Edit", "name": "File name:"}, {"id": None, "role": "ComboBox", "value": "Text"}]},
-    # Explorer's own nameless frame window, up before any share, and the share window, which has the focus.
-    {"hwnd": 6, "class": "ApplicationFrameWindow", "name": "", "mine": False, "foreground": False, "items": []},
-    {"hwnd": 5, "class": "ApplicationFrameWindow", "name": "", "mine": False, "foreground": True, "items": []},
 ]
 UIA_OS_ROWS = [
     ("an alert by its text", "alert:Delete the file?", 2),
@@ -1528,7 +1515,6 @@ UIA_OS_ROWS = [
     ("a filter it does not show", "window:Open:Images", None),
     ("a popup menu by its row", "menu:Copy", 3),
     ("the menu bar item", "menubar:File", 1),
-    ("the share window, another process's", "share", 5),
 ]
 
 

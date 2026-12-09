@@ -16,7 +16,7 @@ screen reader for every fallback item (a test checks it).
 | Verb | Does |
 |---|---|
 | `settle`, `click`, `tap`, `key`, `type`, `a11y` | as the widget checks |
-| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled; `checked:<text>` that, with a check mark), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:`, `share` (Windows); `a \| b` is either (the UI differs per OS version) |
+| `os` `<locator>` | waits until the OS UI is up: `alert:<title>` (Android, iOS, macOS, Windows), `label:<text>` (iOS: anything so labelled; `checked:<text>` that, with a check mark), `package:<name>`, `id:<resource-id>`, `text:<text>` (Android), `portal:<Method>[:<filter>]` (Linux), `<Type>[:<text>]` (macOS), `window:`, `menu:`, `menubar:` (Windows); `a \| b` is either (the UI differs per OS version) |
 | `os-button` `accept` / `dismiss` / `<label>` | presses the OS UI's button; on Android also `id:<resource-id>` and any node reading `<label>` (a list or menu row, a file, a day), `a \| b` tries each; on Windows `click:<label>` clicks it by mouse; on an iPad `menubar:<label>` shows the menu bar (a swipe down) and presses that item |
 | `back` | the system back (Android) |
 | `hold` `<id>` | a touch held `HOLD_SECONDS` (1 s, past the 500 ms long press) on our node: Linux, Windows, Android, iOS, Chromium |
@@ -67,5 +67,5 @@ sockets are taken). CI:
 the `native-ui-*` jobs ([ci-tiers.md](ci-tiers.md#plugins)). Results: [gate-9.md](gate-9.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
