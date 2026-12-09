@@ -1302,7 +1302,10 @@ class Run:
         end = time.time() + seconds
         last = None
         while True:
-            node = self.find(self.backend.nodes({node_id}), {"id": node_id})
+            # Kept for the failed row's dump: what the step saw, not the tree settle read before it (CI's Android
+            # sheet rows dumped the launch screen's tree).
+            self.last = self.backend.nodes({node_id})
+            node = self.find(self.last, {"id": node_id})
             if node is not None and (verb == "a11y" or (last is not None and node["bounds"] == last["bounds"])):
                 return node
             if time.time() > end:
