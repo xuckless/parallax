@@ -27,6 +27,38 @@ A transition is `Spring::GENTLE` (also `WIGGLY`, `SNAPPY`) or `Timing::new(durat
 Flutter curve is a constant on `Curves`. `Motion<T>` is the same thing as a field, with `track` and `release` for
 gestures.
 
+## Siblings that move
+
+`.animated_layout(scope, transition)` on a parent: each child added after it moves to its new place by the transition
+when a sibling is added, removed, resized or moved. Key children that come and go with `keyed_child(key, child)` or
+`keyed_children(pairs)`; plain `child` keys them by position. Reduce motion makes it a jump.
+
+```rust demo=animated_layout
+fn demo_animated_layout(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{motion::*, prelude::*, widgets::*};
+    let cards = window.use_keyed_state("cards", cx, |_, _| vec![1_usize, 2, 3]);
+    let (add, flip) = (cards.clone(), cards.clone());
+    let shown = cards.read(cx).clone();
+    div().flex().flex_col().gap_2().w(px(260.))
+        .child(div().flex().gap_2()
+            .child(Button::new("add").child("Add").on_click(move |_, _, cx| {
+                add.update(cx, |cards, cx| { let next = cards.iter().max().map_or(1, |n| n + 1); cards.insert(0, next); cx.notify(); })
+            }))
+            .child(Button::new("flip").child("Reverse").on_click(move |_, _, cx| {
+                flip.update(cx, |cards, cx| { cards.reverse(); cx.notify(); })
+            })))
+        .child(div().flex().flex_col().gap_2()
+            .animated_layout("cards", Spring::GENTLE)
+            .keyed_children(shown.into_iter().map(|n| {
+                let cards = cards.clone();
+                let card = div().id(n).h(px(36.)).px_3().flex().items_center().rounded_md()
+                    .bg(rgb(0xff4a1c)).text_color(rgb(0xffffff)).child(format!("Card {n}: tap to remove"))
+                    .on_click(move |_, _, cx| cards.update(cx, |cards, cx| { cards.retain(|c| *c != n); cx.notify(); }));
+                (n, card)
+            })))
+}
+```
+
 ## Chains
 
 `.animate(id)` on an element, then effects as data: `fade_in`, `slide_x`, `move_y`, `scale`, `tint`, `shake`.

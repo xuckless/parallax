@@ -18,6 +18,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
 4. **Theme through data**: `Theme::neutral(appearance, &row).set(cx)` or a look,
    `Look::X.theme(appearance, &row).set(cx)`. Never hard-code a colour or size in a widget; change a token, or
    restyle a part with `.part(...)`.
+   **Text and spacing by role**: `Heading::h1("…")`, `Text::body` / `muted` / `caption` / `mono`, `Prose::new([..])`
+   set size, line height, colour and the OS text scale for you (no `text_size(px(..) * scale)`); gaps and padding
+   come from `Space::{Inline, Tight, Related, Group, Section, Page}.px(window, cx)`, sized by the device's density
+   ([widgets-typography.md](../../docs/widgets-typography.md), [widgets-space.md](../../docs/widgets-space.md)).
 5. **Overlays** (popover, menu, dialog, sheet, toast) need the window's view wrapped in `Root`.
 6. **Keep state yourself**: widgets take the value and report changes. Use a view field or
    `window.use_keyed_state(key, cx, init)`. The generic widgets do it as builders in `parallax::widgets::generic`
@@ -96,9 +100,10 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Slider, ProgressBar, Spinner | [widgets-sliders](../../guide/widgets-sliders.md) |
 | TextField | [widgets-text](../../guide/widgets-text.md) |
 | Select, Combobox, DropdownMenu | [widgets-select](../../guide/widgets-select.md) |
+| Size classes, adaptive overlays (`SizeClass`, `SizeClassLayout`, `.presentation(OverlayPresentation::…)`) | [widgets-adaptive](../../docs/widgets-adaptive.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
-| List, VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
-| Tabs, SegmentedControl, TabBar, AppBar | [widgets-navigation](../../guide/widgets-navigation.md) |
+| List (`animated_layout`), VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
+| Tabs, SegmentedControl, TabBar, AppBar (`flexible_title`) | [widgets-navigation](../../guide/widgets-navigation.md) |
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |
 | Hackable generic slider and switch | [widgets-hackable](../../guide/widgets-hackable.md) |
@@ -106,7 +111,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Web islands in your own HTML site | [islands](../../guide/islands.md) |
 | Theme, tokens, StyleSheet, parts, per-window theme | [theming](../../guide/theming.md) |
 | Looks: Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux | [looks](../../guide/looks.md) |
-| Motion: springs, curves, chains, navigator, arrive | [motion](../../guide/motion.md) |
+| Motion: springs, curves, chains, siblings that move (`animated_layout`), navigator, arrive | [motion](../../guide/motion.md) |
 | Glass and backdrop materials, shape, shadow and light, custom WGSL | [glass](../../guide/glass.md) |
 | HDR windows and images | [hdr](../../guide/hdr.md) |
 | Native OS UI plugin | [native-ui](../../guide/native-ui.md) |

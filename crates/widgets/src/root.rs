@@ -158,9 +158,18 @@ pub struct Root {
     /// root element when nothing is focused, which is above the root's key
     /// context, so the bindings below match nothing there.
     _unfocused_tab: Subscription,
-    /// The theme's text tokens last seen and the family they resolved to ([`TextTokens::usable_family`]): the text
-    /// system's family list is read again only when the theme's family or fallbacks change.
-    font: Option<(TextTokens, Option<SharedString>)>,
+    /// The theme's text tokens last seen and the families they resolved to: the text system's family list is read
+    /// again only when the theme's families or fallbacks change.
+    font: Option<(TextTokens, Fonts)>,
+}
+
+/// The families a window's text is set in, each one the text system has.
+#[derive(Clone)]
+struct Fonts {
+    /// Every text's ([`TextTokens::usable_family`]); `None`: GPUI's.
+    family: Option<SharedString>,
+    /// Monospaced text's ([`TextTokens::usable_mono`]); `None`: the window's family.
+    mono: Option<SharedString>,
 }
 
 impl Root {
@@ -268,6 +277,14 @@ impl Root {
             .find_map(|entry| entry.view.clone().downcast::<V>().ok())
     }
 
+    /// The monospaced family this window's text system has ([`TextTokens::mono_families`]), `None` before the first
+    /// frame or when it has none: [`Text::mono`](crate::Text::mono) then keeps the window's family.
+    pub(crate) fn mono_family(&self) -> Option<&SharedString> {
+        self.font
+            .as_ref()
+            .and_then(|(_, fonts)| fonts.mono.as_ref())
+    }
+
     /// The window's root, or [`Error::NoRoot`] when its root view is not a `Root`.
     pub fn read<'a>(window: &'a Window, cx: &'a App) -> Result<&'a Self, Error> {
         let root = window.root::<Self>().flatten().ok_or(Error::NoRoot)?;
@@ -307,15 +324,21 @@ impl Render for Root {
         let text = Theme::try_global(cx).ok().map(|theme| theme.text.clone());
         let fallbacks = text.as_ref().and_then(|text| text.font_fallbacks.clone());
         let family = match (&self.font, text) {
-            (Some((seen, family)), Some(text))
+            (Some((seen, fonts)), Some(text))
                 if seen.font_family == text.font_family
-                    && seen.font_fallbacks == text.font_fallbacks =>
+                    && seen.font_fallbacks == text.font_fallbacks
+                    && seen.mono_families == text.mono_families =>
             {
-                family.clone()
+                fonts.family.clone()
             }
             (_, Some(text)) => {
-                let family = text.usable_family(&window.text_system().all_font_names());
-                self.font = Some((text, family.clone()));
+                let have = window.text_system().all_font_names();
+                let fonts = Fonts {
+                    family: text.usable_family(&have),
+                    mono: text.usable_mono(&have),
+                };
+                let family = fonts.family.clone();
+                self.font = Some((text, fonts));
                 family
             }
             (_, None) => None,

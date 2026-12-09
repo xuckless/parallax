@@ -234,6 +234,7 @@ How the code works:
 | [traces-desktop.md](traces-desktop.md) | Gate 3's desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
 | [traces.md](traces.md) | Touch traces for Gate 2: hello's trace pad recorder, record-traces.sh on the Android emulator, headless Chromium (CDP) and the iOS simulator (idb), the replay test and its tolerance |
 | [scroll-physics.md](scroll-physics.md) | Patch 0012: GPUI's one `ScrollPhysics` (Flutter's bouncing and clamping physics) for flings, overscroll and the table, Flutter's physics module on GPUI's springs, what is not ported yet, the ported test tables |
+| [widgets-adaptive.md](widgets-adaptive.md) | `SizeClass` (compact, medium, expanded from any width; `SizeClassLayout`) and adaptive overlays: the (size class × opening device) → popover, sheet or native table for `Select`, `Combobox` and `DropdownMenu`, the native presenter hook |
 | [widgets-select.md](widgets-select.md) | parallax-widgets' `Select` and `Combobox`: the list's decisions (transition, filter, groups, React Aria's text rules), keys, pointer and touch, size and placement, screen-reader tree, parts, states and motion |
 | [widgets-select-parity.md](widgets-select-parity.md) | `Select` and `Combobox` against gpui-kit, Flutter, React Aria and Radix: each feature present or deferred, with why |
 | [widgets-text-field.md](widgets-text-field.md) | parallax-widgets' `TextField` and its multi-line mode: builder, editing states, secure input, helper and error text, offsets and formatting, parts, states and motion, theme tokens, tests |
@@ -242,12 +243,15 @@ How the code works:
 | [widgets-text-parity.md](widgets-text-parity.md) | The text field against Flutter, iOS, Android, React Native, gpui-kit and React Aria: present or deferred, and why |
 | [motion-implicit.md](motion-implicit.md) | parallax-motion's implicit values (Flutter's implicit animations): `window.animated(key, target, transition, cx)` and `Implicit<T>`, each Flutter widget as a field, `Phase::Ended` as `onEnd`, the ported tests |
 | [motion-layout-transitions.md](motion-layout-transitions.md) | `.layout(id, transition)` (Reanimated's layout transition presets on patch 0096's bounds, offset in prepaint, why size is not interpolated) and `.animate_size(id, transition)` (Flutter's `AnimatedSize`) |
+| [motion-layout-siblings.md](motion-layout-siblings.md) | `.animated_layout(scope, transition)` on any parent (keyed or positional children), `List::animated_layout`, `AppBar::flexible_title` (Flutter's `FlexibleSpaceBar` title collapse), reduce motion |
 | [widgets-button.md](widgets-button.md) | `Button`: variants, sizes, touch target, toggled and loading, hover that ignores taps, parts, states, motion, parity |
 | [widgets-spin-split.md](widgets-spin-split.md) | `SpinButton` (GtkSpinButton: React Aria's number field stepping, wrap, digits, typed entry, spin button node) and `SplitButton` (AdwSplitButton: main action plus menu arrow) |
 | [widgets-button-group.md](widgets-button-group.md) | `ButtonGroup` (Material 3 Expressive: standard groups whose pressed item grows into its neighbours, connected groups with position corners, single or multiple toggles, React Aria's toolbar and radio group keys) |
 | [widgets-floating-toolbar.md](widgets-floating-toolbar.md) | `FloatingToolbar` (Material 3 Expressive: a pill of buttons, a FAB beside it that it collapses into, `Expansion`, toolbar keys) |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
+| [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |
+| [widgets-space.md](widgets-space.md) | Spacing tokens: `Space::{Inline … Page}` (T over powers of φ on the u grid), density from the behaviour row (Flutter's `VisualDensity`), proximity by construction, overriding |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
 | [widgets-parts.md](widgets-parts.md) | Shared parts a look can add (ink, press morph, thumb, track, floating label, ring, arrow, pill, `Stroke`, `SideBorders`): tokens in `Theme::parts`, part names, which are wired |
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar`: values, bounds and matchers, the WAI-ARIA grid keys, screen-reader grid with full-date names, parts and page motion, the day slot, parity |
@@ -285,5 +289,5 @@ How the code works:
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

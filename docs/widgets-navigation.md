@@ -20,7 +20,8 @@ TabBar::new("tabs").selected(stacks.read(cx).selected())
 Leading item (the app's, else a back button while its navigator `can_pop`, calling `maybe_pop` so pop guards hold,
 as the system back does), title (text or `title_content` slot), actions. The title is the one `Role::Heading` node
 (`<id>-title`, `heading_level`, 1 by default): the large title while it shows, else the toolbar's, which fades in as
-the large title folds away. [`scroll_link.rs`](../crates/widgets/src/scroll_link.rs) links it to a scroll:
+the large title folds away; `flexible_title` swaps that cross-fade for one title that scales into the toolbar
+([motion-layout-siblings.md](motion-layout-siblings.md)). [`scroll_link.rs`](../crates/widgets/src/scroll_link.rs) links it to a scroll:
 
 | `ScrollBehavior` | The bar as the content scrolls forward |
 |---|---|
@@ -78,5 +79,5 @@ root, part, state and motion rows. Demo and per-input checks: the Navigation scr
 ([examples-widgets.md](examples-widgets.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

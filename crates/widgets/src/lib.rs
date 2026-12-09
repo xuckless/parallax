@@ -6,6 +6,7 @@
 // Foundation: theme, overlay infrastructure and shared helpers (docs/widgets-theme.md, docs/widgets-overlays.md).
 mod a11y_disabled;
 pub mod actions;
+pub mod adaptive;
 pub mod component_traits;
 /// 8-bit colour channels and `#RRGGBB` text: the one rounding rule the colour picker and plugins (an OS colour
 /// picker's answer) share.
@@ -31,6 +32,7 @@ pub mod theme;
 mod theme_styles;
 mod theme_text;
 pub mod theme_tokens;
+pub mod typography;
 mod type_ahead;
 
 // Foundation widgets.
@@ -50,6 +52,7 @@ mod press_track;
 pub mod radio;
 pub mod overlays;
 pub mod slider;
+pub mod space;
 pub mod spin_button;
 pub mod switch;
 pub mod pickers;
@@ -128,7 +131,11 @@ pub mod tab_bar;
 pub mod tabs;
 
 pub use a11y_disabled::A11yDisabledExt;
-pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
+pub use adaptive::{
+    AvailableWidth, NativeOverlay, NativeOverlayAnswer, NativeOverlayRow, OverlayPresentation,
+    OverlaySurface, SizeClass, SizeClassLayout, set_native_overlay_presenter,
+};
+pub use app_bar::{AppBar, AppBarMotion, AppBarPart, FlexibleTitle};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
 pub use banner::{Banner, BannerMotion, BannerPart};
@@ -209,6 +216,7 @@ pub use select_list::{
 };
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
+pub use space::{Space, SpaceTokens};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
@@ -258,6 +266,7 @@ pub use toast::{
 };
 pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
+pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;
 pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
 

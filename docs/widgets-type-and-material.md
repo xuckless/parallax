@@ -25,6 +25,11 @@ last-resort list is mirrored there: re-check it at every upstream sync.
 | `label_large`, `label`, `label_small` | 16, 14, 13, 1.0 | controls by `ControlSize` (`text.control(size)`): buttons, fields, select triggers, tabs, segments, toggles' labels, tooltips (small), calendar days |
 | `caption` | 12, 1.2 | tab bar item labels |
 | `caption_small` | 11, 1.0 | badge counts, tab bar badges |
+| `h1`, `h2`, `h3` | 28, 24, 20 bold; 36, 30, 26 px lines | `Heading::h1..h3` (Radix Themes' steps over its 14 px text, scaled by the body: `TextTokens::headings`) |
+| `mono` | 13, the body's line | `Text::mono` (Radix's code size, 0.95 × 0.95: `TextTokens::code`), in the first of `mono_families` the window has |
+
+`with_ramp` derives the headings and `mono` from its body row. `measure` (65 ch) and `paragraph_gap` (1.25 em) set
+`Prose`. The semantic text elements: [widgets-typography.md](widgets-typography.md).
 
 Control labels keep a line exactly their size so the control's height places them. To add a role: a field, a neutral
 value, the widgets that read it in this table.
@@ -60,5 +65,5 @@ pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(Backdrop
 To add a role: a field, its rows in `solid` and `frosted`, the widgets that paint it here.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

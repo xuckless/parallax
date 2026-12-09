@@ -48,6 +48,10 @@ deceleration), 50 / 8000 for `Clamping`; drag start threshold 3.5 for bouncing, 
   iOS, macOS, Linux and the web. [widgets-text-field.md](widgets-text-field.md). **Composing undo:** `composing_undo`
   is `shouldChangeUndoStack`: `Kept` (composing text is undo history) on Android, `Skipped` elsewhere; the web takes
   its host's. [widgets-text-keys.md](widgets-text-keys.md).
+- **Density:** `primary_input` is what the device is mainly pointed with, `Touch` on Android and iOS, `FinePointer`
+  on macOS, Windows and Linux (the web takes its host's); `PrimaryInput::density()` is Flutter's
+  `defaultDensityForPlatform` (touch `Standard`, fine pointer `Compact`), read once at start for the spacing steps, so
+  a hybrid laptop never reflows on a mouse ↔ touch switch. [widgets-space.md](widgets-space.md).
 - **Not in the table:** reduce motion and reduce transparency are the user's OS settings, read at runtime on every
   target, not per-target defaults: [os-settings.md](os-settings.md).
 - The same everywhere (Flutter's `constants.dart`, `gpui::constants`): long press 500 ms, double tap within 300 ms,
@@ -66,5 +70,5 @@ How the row reaches GPUI (automatically, before app code), density changes, over
 Never pick a value by `cfg` outside the table, and never change one without its Flutter source.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

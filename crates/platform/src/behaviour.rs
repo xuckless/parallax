@@ -8,7 +8,8 @@
 // text selection rules of widgets/text_selection.dart (TextSelectionGestureDetectorBuilder,
 // TextSelectionGestureDetector, TextSelectionOverlay), material/text_selection.dart (_kHandleSize) and
 // material/magnifier.dart (TextMagnifier.adaptiveMagnifierConfiguration); the max length enforcement of
-// services/text_formatter.dart (LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement).
+// services/text_formatter.dart (LengthLimitingTextInputFormatter.getDefaultMaxLengthEnforcement); the named densities,
+// their 4 px interval and the per-platform default of material/theme_data.dart (VisualDensity).
 // Ledger rows: third_party/flutter/PORTED.md.
 // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
@@ -50,6 +51,62 @@ pub const APPLE_MACOS_MIN_TOUCH_TARGET: Pixels = px(36.0);
 /// What a scrollable shows past its edge: GPUI's `Overscroll` (bounce, Material 3's stretch, Material 2's glow, or a
 /// hard stop), the one copy, re-exported so a row reads as data.
 pub use gpui::overscroll::Overscroll;
+
+/// How a device is mainly pointed at: a touch screen or a fine pointer (mouse, trackpad). Read once at start from the
+/// row, never re-chosen when a hybrid laptop switches between touch and mouse, so nothing reflows mid-use (owner
+/// decision, 2026-12-08). Picks the row's [`VisualDensity`] ([`PrimaryInput::density`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrimaryInput {
+    /// A touch screen first: phones and tablets.
+    Touch,
+    /// A mouse or trackpad first: desktops and laptops.
+    FinePointer,
+}
+
+impl PrimaryInput {
+    /// `VisualDensity.defaultDensityForPlatform`, keyed by what Flutter's switch stands for: mobile platforms
+    /// (touch) get `standard`, desktop platforms (a fine pointer) `compact`.
+    pub const fn density(self) -> VisualDensity {
+        // Input → density. Add a row with a new input.
+        match self {
+            PrimaryInput::Touch => VisualDensity::Standard,
+            PrimaryInput::FinePointer => VisualDensity::Compact,
+        }
+    }
+}
+
+/// Flutter's named `VisualDensity` values: how much room a layout gives, in whole steps of
+/// [`VisualDensity::INTERVAL`] (Flutter's horizontal and vertical are equal in each named density).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisualDensity {
+    /// `VisualDensity.standard`: (0, 0).
+    Standard,
+    /// `VisualDensity.comfortable`: (-1, -1).
+    Comfortable,
+    /// `VisualDensity.compact`: (-2, -2).
+    Compact,
+}
+
+impl VisualDensity {
+    /// `baseSizeAdjustment`'s interval: "The Material Design guidelines say to increment/decrement sizes in terms of
+    /// four pixel increments."
+    pub const INTERVAL: Pixels = px(4.0);
+
+    /// The density's step, `horizontal` and `vertical` alike.
+    pub const fn step(self) -> f32 {
+        // Density → step. Add a row with a new named density.
+        match self {
+            VisualDensity::Standard => 0.0,
+            VisualDensity::Comfortable => -1.0,
+            VisualDensity::Compact => -2.0,
+        }
+    }
+
+    /// `baseSizeAdjustment`: the step times [`VisualDensity::INTERVAL`], on each axis.
+    pub fn base_size_adjustment(self) -> Pixels {
+        Self::INTERVAL * self.step()
+    }
+}
 
 /// The haptic Flutter's widgets play per event, `None` for none. Each is a `gpui::Haptic` (Flutter's `HapticFeedback`
 /// calls), which the platform plays (`docs/haptics.md`). Fields may be added in any release: read them, or change a
@@ -135,6 +192,10 @@ pub struct Behaviour {
     /// `EditableText`'s `shouldChangeUndoStack`: whether a text field's undo history records a change made while an
     /// IME composes (`parallax_widgets::text_field`).
     pub composing_undo: ComposingUndo,
+    /// What the device is mainly pointed with, which picks its layout density ([`PrimaryInput::density`]): mobile
+    /// platforms touch, desktop platforms a fine pointer, as `VisualDensity.defaultDensityForPlatform` splits them. A
+    /// hybrid laptop keeps its row's for the whole run.
+    pub primary_input: PrimaryInput,
 }
 
 /// Flutter's `MaxLengthEnforcement`, without `none` (a field that does not enforce has no max length).
@@ -387,6 +448,7 @@ pub const TABLE: [Behaviour; 5] = [
         },
         max_length: MaxLengthEnforcement::Enforced,
         composing_undo: ComposingUndo::Kept,
+        primary_input: PrimaryInput::Touch,
     },
     Behaviour {
         target: Target::Ios,
@@ -408,6 +470,7 @@ pub const TABLE: [Behaviour; 5] = [
         page_transitions: CUPERTINO_SWIPED_BY_THE_PLATFORM,
         max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
         composing_undo: ComposingUndo::Skipped,
+        primary_input: PrimaryInput::Touch,
     },
     Behaviour {
         target: Target::MacOs,
@@ -437,6 +500,7 @@ pub const TABLE: [Behaviour; 5] = [
         },
         max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
         composing_undo: ComposingUndo::Skipped,
+        primary_input: PrimaryInput::FinePointer,
     },
     Behaviour {
         target: Target::Windows,
@@ -450,6 +514,7 @@ pub const TABLE: [Behaviour; 5] = [
         page_transitions: ZOOM,
         max_length: MaxLengthEnforcement::Enforced,
         composing_undo: ComposingUndo::Skipped,
+        primary_input: PrimaryInput::FinePointer,
     },
     Behaviour {
         target: Target::Linux,
@@ -467,6 +532,7 @@ pub const TABLE: [Behaviour; 5] = [
         page_transitions: ZOOM,
         max_length: MaxLengthEnforcement::TruncateAfterCompositionEnds,
         composing_undo: ComposingUndo::Skipped,
+        primary_input: PrimaryInput::FinePointer,
     },
 ];
 
