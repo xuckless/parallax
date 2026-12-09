@@ -28,6 +28,7 @@ parallax = { version = "0.6", features = ["test-support"] } # GPUI's test platfo
 | `parallax::windows` | `composition_device`, `on_composition_device_changed`, `set_native_view_automation_provider` ([native-view-webview2.md](native-view-webview2.md)) | Windows |
 | `parallax::prelude` | GPUI's prelude and core types, common widgets and theme, the extension traits apps call daily (widgets, motion, ext), `run` | all |
 | `parallax::run`, `android_main!`, `set_gesture_tuning`, `Error` | entry points and their error ([platform-feel.md](platform-feel.md)) | all |
+| `parallax::app`, `android_app!` | the ten-line app: one window, the neutral look, a Scaffold ([facade-app.md](facade-app.md)) | all |
 
 iOS has no module: `parallax-ios` is wired by `parallax::platform`, and apps call nothing in it. A backend item an
 example or plugin needs is added to its target module by name, not as the whole backend crate.
@@ -58,5 +59,5 @@ the module itself (`use parallax::parallax_widgets;`); a path through it compile
 but the check above rejects it in examples and plugins.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

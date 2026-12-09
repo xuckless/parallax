@@ -19,6 +19,7 @@ For app developers, start here:
 | [getting-started-linux.md](getting-started-linux.md) | Linux: system packages per distro, Wayland and X11, `run linux`, touch, common errors |
 | [touch-and-mouse.md](touch-and-mouse.md) | The touch → mouse rule for app code: what a tap, pan, long press and pinch become, `pointer_source`, opting out with `.on_touch` (deepest wins) |
 | [platform-feel.md](platform-feel.md) | The behaviour table in short (slop, scrolling, overscroll, haptics, touch targets per target) and overriding it with `parallax::set_gesture_tuning` |
+| [facade-app.md](facade-app.md) | The ten-line app: `parallax::app("Hello", Hello::new)` and `android_app!`, what it sets up, the window chrome per target, the web's fallback font |
 | [facade.md](facade.md) | The one crate apps and plugins depend on: `parallax::gpui`, the short module names, the prelude, `test-support`, GPUI's macros through the facade (patch 0123), the dependency check |
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [widget-harness.md](widget-harness.md) | The dev widget harness: blueprint canvas, rulers, loupe, part bounds, the motion timeline and alignment report, owner notes |
@@ -254,6 +255,7 @@ How the code works:
 | [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |
 | [widgets-layout.md](widgets-layout.md) | Container-owned spacing: `VStack` / `HStack` / `Cluster` (Braid Stack / Inline, Flutter `Wrap`), `fill` and the Taffy min-size trap, `Section` gaps as data, `Spacer`, the one-device-pixel `Divider`, `Split` (gpui-kit `Resizable`), `.animated_layout` on stacks |
 | [widgets-space.md](widgets-space.md) | Spacing tokens: `Space::{Inline … Page}` (T over powers of φ on the u grid), density from the behaviour row (Flutter's `VisualDensity`), proximity by construction, overriding |
+| [widgets-scaffold.md](widgets-scaffold.md) | The page shell: ground and base text, slots (app bar, body, bottom bar, drawer), safe-area and keyboard insets, tap outside to blur, the drawer's edge swipe (Flutter `DrawerController`), the desktop title bar (gpui-kit `TitleBar`), `ScaffoldTokens` |
 | [widgets-surface.md](widgets-surface.md) | Surface depth: `SurfaceTier` passed down by value, `Theme::colors_on` / `material_on`, Material 3's surface-container tone steps, muted text held at 4.5:1 |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
 | [widgets-parts.md](widgets-parts.md) | Shared parts a look can add (ink, press morph, thumb, track, floating label, ring, arrow, pill, `Stroke`, `SideBorders`): tokens in `Theme::parts`, part names, which are wired |

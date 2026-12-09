@@ -61,9 +61,9 @@ function as a [`TabBar`](widgets-navigation.md) item, so the two share their sem
 | Disabled destination | — | `enabled` | `enabled` (via `Surface`) | present |
 | Selected icon | — | `selectedIcon` | app's choice | app's choice (it knows the selection) |
 | Indicator grows in on selection | — | `NavigationIndicator` fade | none | not done (no motion) |
-| Modal drawer, scrim, swipe to close | — | `Scaffold.drawer` | `ModalNavigationDrawer` | `Dialog` sheet from the start edge; no edge swipe to open |
+| Modal drawer, scrim, swipe to close | — | `Scaffold.drawer` | `ModalNavigationDrawer` | `Dialog` sheet from the start edge; the [Scaffold](widgets-scaffold.md)'s drawer slot opens it by an edge swipe; no drag to close |
 | Landmark and tab semantics | — | "Tab n of m" | `Role.Tab`; `nav` landmark | present |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
