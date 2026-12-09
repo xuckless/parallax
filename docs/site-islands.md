@@ -11,8 +11,8 @@ Page controls only change attributes; islands.js remounts. Every mount gives the
 row of the host's `THEMES` ([host.rs](../guide/demos/src/host.rs)). The homepage's islands all say
 `data-theme="site"`: [site_theme.rs](../guide/demos/src/site_theme.rs) maps parallax.css's greys, tube, Geist and
 hard echo shadow onto the widgets' colour roles, so the widgets look like the page. The demos are guide-demos' `SITE_DEMOS`
-([site.rs](../guide/demos/src/site.rs); `hello` is the "Write it once" app in [hello.rs](../guide/demos/src/hello.rs),
-which the page shows verbatim and a test runs) and `GALLERY` ([gallery.rs](../guide/demos/src/gallery.rs)).
+([site.rs](../guide/demos/src/site.rs); `site_once` is the "Write it once" app in [once.rs](../guide/demos/src/once.rs),
+which the page shows verbatim, `once::tests::homepage_sample_matches` checks it against site.tsx's `CODE`) and `GALLERY` ([gallery.rs](../guide/demos/src/gallery.rs)).
 
 | Section | Island |
 |---|---|

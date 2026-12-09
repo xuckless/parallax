@@ -48,3 +48,26 @@ pub(crate) fn island(window: &mut Window, cx: &mut App) -> AnyElement {
         .use_keyed_state("site-once", cx, |_, _| Hello { taps: 0, big: false })
         .into_any_element()
 }
+
+#[cfg(test)]
+mod tests {
+    /// The page shows this file's sample (site.tsx's `CODE` template literal), character for character.
+    #[test]
+    fn homepage_sample_matches() {
+        let source = include_str!("once.rs");
+        let (_, rest) = source
+            .split_once("// The homepage sample: start\n")
+            .expect("start marker");
+        let (sample, _) = rest
+            .split_once("// The homepage sample: end")
+            .expect("end marker");
+        let page = include_str!("../../../site/home/src/parallax/site.tsx");
+        let (_, rest) = page.split_once("const CODE = `").expect("CODE start");
+        let (code, _) = rest.split_once("`;").expect("CODE end");
+        assert_eq!(
+            code,
+            sample.trim_end(),
+            "site/home/src/parallax/site.tsx's CODE differs from guide/demos/src/once.rs"
+        );
+    }
+}

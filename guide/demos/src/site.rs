@@ -1,5 +1,5 @@
-//! The homepage's islands (docs/site.md): demos the site shows that no guide page has. `hello` runs the homepage's
-//! "Write it once" sample (crate::hello).
+//! The homepage's islands (docs/site.md): demos the site shows that no guide page has. `site_once` runs the homepage's
+//! "Write it once" sample (crate::once); `hello` runs the first homepage's sample (crate::hello).
 
 use parallax::prelude::*;
 

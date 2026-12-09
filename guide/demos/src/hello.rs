@@ -1,6 +1,6 @@
-//! The homepage's "Write it once" sample, a whole app. Between the markers is what site/web/index.html shows,
-//! character for character (`tests::homepage_sample_matches`); the `hello` island runs its view, and the test runs
-//! its `launch` and `open_window`. The island's Look menu swaps the theme `launch` sets.
+//! The first homepage's "Write it once" sample, a whole app. The homepage now shows once.rs's sample instead; the
+//! `hello` island still runs this view, and the test runs its `launch` and `open_window`. The island's Look menu
+//! swaps the theme `launch` sets.
 
 // The homepage sample: start
 use parallax::prelude::*;
@@ -63,24 +63,9 @@ pub(crate) fn island(window: &mut Window, cx: &mut App) -> AnyElement {
 mod tests {
     use parallax::gpui::TestAppContext;
 
-    /// The page shows this file's sample, and the sample's own launch and window open.
+    /// The sample's own launch and window open.
     #[parallax::gpui::test]
-    fn homepage_sample_matches(cx: &mut TestAppContext) {
-        let source = include_str!("hello.rs");
-        let (_, rest) = source
-            .split_once("// The homepage sample: start\n")
-            .expect("start marker");
-        let (sample, _) = rest
-            .split_once("// The homepage sample: end")
-            .expect("end marker");
-        let page = include_str!("../../../site/web/index.html")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&");
-        assert!(
-            page.contains(sample.trim_end()),
-            "site/web/index.html's sample differs from guide/demos/src/hello.rs:\n{sample}"
-        );
+    fn sample_opens_its_window(cx: &mut TestAppContext) {
         cx.update(super::launch);
         cx.update(super::open_window);
         cx.run_until_parked();
