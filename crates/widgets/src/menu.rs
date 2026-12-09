@@ -1061,6 +1061,16 @@ impl MenuState {
                 let state = cx.entity();
                 let answer: NativeOverlayAnswer = Box::new(move |path, window, cx| {
                     let handler = state.update(cx, |state, cx| {
+                        // A menu code closed (or reopened elsewhere) while the OS menu was up takes no pick.
+                        if !matches!(
+                            state.stage,
+                            Stage::Open {
+                                placing: Placing::Native,
+                                ..
+                            }
+                        ) {
+                            return None;
+                        }
                         let item = path.and_then(|path| item_at(&state.items, &path));
                         state.close(window, cx);
                         item.filter(MenuItem::choosable)
