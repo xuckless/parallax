@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use parallax::widgets::blueprint::off_grid_edge;
 use parallax::widgets::slider::elastic::{Part, Rule, Timed, measure};
 
 use crate::subject::{Act, Model};
@@ -159,14 +160,7 @@ pub fn check(parts: &[Part]) -> Vec<String> {
     let find = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
     const EPS: f32 = 1e-3;
     for part in parts.iter().filter(|p| p.opacity > 0.) {
-        let b = &part.bounds;
-        let edges = [
-            b.origin.x,
-            b.origin.y,
-            b.origin.x + b.size.width,
-            b.origin.y + b.size.height,
-        ];
-        if let Some(e) = edges.iter().find(|e| (*e - e.round()).abs() > EPS) {
+        if let Some(e) = off_grid_edge(&part.bounds) {
             out.push(format!("{} off the pixel grid: edge at {e:.3}", part.name));
         }
     }

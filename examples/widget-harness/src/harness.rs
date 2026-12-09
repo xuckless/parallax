@@ -5,11 +5,12 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, Hsla, KeyDownEvent,
+    AnyElement, App, Axis, Bounds, ClickEvent, Context, Entity, FocusHandle, Hsla, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, Render,
     SharedString, TextAlign, TextRun, Window, canvas, div, hsla, point, prelude::*, px, rgb, rgba,
     size,
 };
+use parallax::widgets::blueprint::{RulerInk, hair, label as text, outline_outside, paint_ruler};
 use parallax::widgets::slider::elastic::{Clock, Part, Rule, Timed, measure};
 use parallax::widgets::{Appearance, Theme};
 
@@ -202,17 +203,19 @@ struct Ink {
 fn palette(dark: bool) -> Ink {
     let c = |v: u32| -> Hsla { rgb(v).into() };
     let a = |v: u32| -> Hsla { rgba(v).into() };
+    // The rulers' inks are the shared blueprint's (parallax_widgets::blueprint).
+    let r = RulerInk::blueprint(dark);
     if dark {
         Ink {
             paper: c(0x0a2442),
             fine: a(0x78b4ff14),
             major: a(0x78b4ff33),
-            ruler: c(0x061a30),
-            tick: a(0xb4d2ffaa),
-            text: c(0xa8c8f0),
+            ruler: r.ground,
+            tick: r.tick,
+            text: r.text,
             panel: a(0x05162af2),
             edge: a(0x78b4ff40),
-            mark: c(0xff6b3d),
+            mark: r.cursor,
             note: c(0xffd84d),
             note_text: c(0x2a2000),
             guide: c(0x22d3ee),
@@ -225,12 +228,12 @@ fn palette(dark: bool) -> Ink {
             paper: c(0xe9f1fa),
             fine: a(0x1e5aaa16),
             major: a(0x1e5aaa38),
-            ruler: c(0xd5e4f4),
-            tick: a(0x1d4a80aa),
-            text: c(0x1d4a80),
+            ruler: r.ground,
+            tick: r.tick,
+            text: r.text,
             panel: a(0xf3f8fdf2),
             edge: a(0x1e5aaa40),
-            mark: c(0xe8452a),
+            mark: r.cursor,
             note: c(0xffd84d),
             note_text: c(0x2a2000),
             guide: c(0x0891b2),
@@ -953,7 +956,11 @@ impl Harness {
                     button(
                         "review-filter".into(),
                         "Not approved only (F)".into(),
-                        if review.filter == Filter::Open { ink.guide } else { ink.edge },
+                        if review.filter == Filter::Open {
+                            ink.guide
+                        } else {
+                            ink.edge
+                        },
                     )
                     .on_click(cx.listener(|h, _: &ClickEvent, w, cx| h.toggle_filter(w, cx))),
                 )
@@ -1216,35 +1223,6 @@ fn polyline(window: &mut Window, points: &[Point<Pixels>], width: f32, color: Hs
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
-}
-
-/// A 1-device-pixel line on whole pixels: a quad, so it is crisp.
-fn hair(window: &mut Window, b: Bounds<Pixels>, color: Hsla) {
-    window.paint_quad(parallax::gpui::fill(b, color));
-}
-
-fn text(
-    window: &mut Window,
-    cx: &mut App,
-    at: Point<Pixels>,
-    s: &str,
-    size: f32,
-    color: Hsla,
-) -> Pixels {
-    let run = TextRun {
-        len: s.len(),
-        font: window.text_style().font(),
-        color,
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    let shaped = window
-        .text_system()
-        .shape_line(s.to_string().into(), px(size), &[run], None);
-    let width = shaped.width;
-    let _ = shaped.paint(at, px(size * 1.3), TextAlign::Left, None, window, cx);
-    width
 }
 
 fn paint_mark(window: &mut Window, cx: &mut App, o: Point<Pixels>, mark: &Mark, ink: &Ink) {
@@ -1591,13 +1569,7 @@ impl Render for Harness {
                             ),
                         );
                         let c = if bad { ink.bad } else { ink.ok };
-                        // One device pixel outside the part, so its own edge pixels stay visible.
-                        let b = b.dilate(one);
-                        window.paint_quad(parallax::gpui::outline(
-                            b,
-                            c.opacity(0.9),
-                            Default::default(),
-                        ));
+                        outline_outside(window, b, c.opacity(0.9));
                     }
                 }
                 for mark in &data.canvas.marks {
@@ -1709,56 +1681,16 @@ impl Harness {
     ) -> [parallax::gpui::AnyElement; 3] {
         let dark = self.d.dark;
         let cursor = self.d.cursor;
-        let ruler = move |vertical: bool| {
+        let ruler = move |axis: Axis| {
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, cx| {
-                    let ink = palette(dark);
-                    let s = window.scale_factor();
-                    window.paint_quad(parallax::gpui::fill(bounds, ink.ruler));
-                    let one = px(1. / s);
-                    let origin = if vertical { lay.widget.y } else { lay.widget.x };
-                    let (start, len) = if vertical {
-                        (f32::from(bounds.origin.y), f32::from(bounds.size.height))
-                    } else {
-                        (f32::from(bounds.origin.x), f32::from(bounds.size.width))
+                    let origin = match axis {
+                        Axis::Vertical => lay.widget.y,
+                        Axis::Horizontal => lay.widget.x,
                     };
-                    let o = f32::from(origin);
-                    let mut v = o - ((o - start) / 10.).floor() * 10.;
-                    while v < start + len {
-                        let n = ((v - o) / 10.).round() as i32;
-                        let tick = if n % 10 == 0 {
-                            14.
-                        } else if n % 5 == 0 {
-                            9.
-                        } else {
-                            5.
-                        };
-                        let b = if vertical {
-                            Bounds::new(point(px(RULER - tick), px(v)), size(px(tick), one))
-                        } else {
-                            Bounds::new(point(px(v), px(RULER - tick)), size(one, px(tick)))
-                        };
-                        hair(window, b, ink.tick);
-                        if n % 10 == 0 {
-                            let label = format!("{}", ((v - o) * s).round());
-                            let at = if vertical {
-                                point(px(1.), px(v + 2.))
-                            } else {
-                                point(px(v + 3.), px(0.))
-                            };
-                            text(window, cx, at, &label, 9., ink.text);
-                        }
-                        v += 10.;
-                    }
-                    if let Some(p) = cursor {
-                        let b = if vertical {
-                            Bounds::new(point(px(0.), p.y), size(px(RULER), one))
-                        } else {
-                            Bounds::new(point(p.x, px(0.)), size(one, px(RULER)))
-                        };
-                        hair(window, b, ink.mark);
-                    }
+                    let ink = RulerInk::blueprint(dark);
+                    paint_ruler(window, cx, bounds, axis, origin, cursor, &ink);
                 },
             )
             .size_full()
@@ -1770,7 +1702,7 @@ impl Harness {
             .top(px(0.))
             .w(lay.canvas.size.width + px(SIDE))
             .h(px(RULER))
-            .child(ruler(false))
+            .child(ruler(Axis::Horizontal))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|h, e, w, cx| h.ruler_down(false, e, w, cx)),
@@ -1783,7 +1715,7 @@ impl Harness {
             .top(px(RULER))
             .w(px(RULER))
             .h(lay.canvas.size.height + px(BOTTOM))
-            .child(ruler(true))
+            .child(ruler(Axis::Vertical))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|h, e, w, cx| h.ruler_down(true, e, w, cx)),
