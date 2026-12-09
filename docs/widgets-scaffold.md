@@ -40,7 +40,8 @@ blurs the focused input, so the keyboard goes away (the ROADMAP's tap outside to
 
 ## The body
 
-The scrolling body is a [`ScrollView`](widgets-lists.md): elastic physics, the pointer's scrollbar, platform overscroll,
+The scrolling body is a [`ScrollView`](widgets-lists.md): elastic physics, the pointer's scrollbar (or the one
+`.scrollbar(Scrollbars)` asks for, [widgets-scrollbar.md](widgets-scrollbar.md)), platform overscroll,
 keys, and the iOS status-bar tap to the top. Its content is a `VStack` padded by `ScaffoldTokens::body_margin`
 (`Space::Group`) and spaced by `body_gap` (`Space::Section`). `track_scroll(&handle)` hands the app its offset.
 

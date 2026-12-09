@@ -42,8 +42,9 @@ use gpui::{
 
 use crate::{
     ActiveTheme as _, AppBar, Button, ButtonVariant, Dialog, LayoutDirection, Modals, Placement,
-    ScrollView, Space, StyledExt as _, TouchHold, TouchPointer, VStack, dialog::Builder,
-    on_touch_pointer, slider::elastic::ElasticBase, surface::SurfaceTier, theme_text::Typeset as _,
+    ScrollView, Scrollbars, Space, StyledExt as _, TouchHold, TouchPointer, VStack,
+    dialog::Builder, on_touch_pointer, slider::elastic::ElasticBase, surface::SurfaceTier,
+    theme_text::Typeset as _,
 };
 
 /// Flutter `DrawerController`'s `_kEdgeDragWidth`: the strip at the leading edge a swipe opens the drawer from.
@@ -103,8 +104,8 @@ impl ScaffoldTokens {
 /// How the body sits between the bars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Body {
-    /// In the Scaffold's scroll view: elastic, with the platform's scrollbar and overscroll, the iOS status-bar tap.
-    Scrolls,
+    /// In the Scaffold's scroll view: elastic, with the scrollbar it asks for and overscroll, the iOS status-bar tap.
+    Scrolls(Scrollbars),
     /// Fills the room between the bars and never scrolls: full-height layouts (a `Split`, a navigation shell).
     Fixed,
 }
@@ -174,7 +175,7 @@ impl Scaffold {
             drawer_label: "Open navigation menu".into(),
             drawer_width: None,
             body: Vec::new(),
-            kind: Body::Scrolls,
+            kind: Body::Scrolls(Scrollbars::Auto),
             resize_to_avoid_bottom_inset: true,
             chrome: WindowChrome::Native,
             title_bar: Vec::new(),
@@ -223,6 +224,16 @@ impl Scaffold {
     /// shell) that scroll their own parts. It keeps clear of the safe area and the keyboard, with no margin.
     pub fn fixed(mut self) -> Self {
         self.kind = Body::Fixed;
+        self
+    }
+
+    /// When a scrolling body's scrollbar shows (default `Auto`, the pointer type's row), as
+    /// [`ScrollView::scrollbar`]. A fixed body has none, so this does nothing after [`Scaffold::fixed`].
+    pub fn scrollbar(mut self, scrollbars: Scrollbars) -> Self {
+        self.kind = match self.kind {
+            Body::Scrolls(_) => Body::Scrolls(scrollbars),
+            Body::Fixed => Body::Fixed,
+        };
         self
     }
 
@@ -426,18 +437,21 @@ impl RenderOnce for Scaffold {
             (false, false) => safe.bottom,
         };
         let body = match self.kind {
-            Body::Scrolls => ScrollView::new(SharedString::from(format!("{}-body", self.id)))
-                .track_scroll(&handle)
-                .flex_1()
-                .child(
-                    VStack::new(gap)
-                        .pt(top + margin)
-                        .pb(bottom + margin)
-                        .pl(safe.left + margin)
-                        .pr(safe.right + margin)
-                        .children(self.body),
-                )
-                .into_any_element(),
+            Body::Scrolls(scrollbars) => {
+                ScrollView::new(SharedString::from(format!("{}-body", self.id)))
+                    .track_scroll(&handle)
+                    .scrollbar(scrollbars)
+                    .flex_1()
+                    .child(
+                        VStack::new(gap)
+                            .pt(top + margin)
+                            .pb(bottom + margin)
+                            .pl(safe.left + margin)
+                            .pr(safe.right + margin)
+                            .children(self.body),
+                    )
+                    .into_any_element()
+            }
             Body::Fixed => div()
                 .flex()
                 .flex_col()

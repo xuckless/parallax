@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use super::kit::*;
-use crate::ActiveTheme as _;
+use crate::{ActiveTheme as _, ScrollbarMode, Scrollbars};
 
 /// The scroll view's sizes: every field derives from [`Base`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -265,6 +265,11 @@ pub struct ScrollModel {
     pub shown: SpringState,
     /// Seconds since anything moved.
     pub still: f32,
+    /// When the thumb shows: `Auto` is `Scrolling` here (the overlay thumb fades after `idle`); `Hidden` also takes
+    /// away the thumb's grab zone.
+    pub scrollbar: Scrollbars,
+    /// The pointer is over the viewport (for `Hover`).
+    pub inside: bool,
 }
 
 impl ScrollModel {
@@ -282,6 +287,8 @@ impl ScrollModel {
             grow: at(0.),
             shown: at(0.),
             still: 0.,
+            scrollbar: Scrollbars::Auto,
+            inside: false,
         }
     }
 
@@ -314,6 +321,18 @@ impl ScrollModel {
         };
         (top.clamp(0., track_h - len), len)
     }
+
+    /// The thumb's target opacity, 0 or 1, from the scrollbar setting. Setting → rule; add a row to extend.
+    pub fn show_target(&self) -> f32 {
+        let scrolling = self.still < self.metrics.idle;
+        let show = match self.scrollbar {
+            Scrollbars::Auto | Scrollbars::Mode(ScrollbarMode::Scrolling) => scrolling,
+            Scrollbars::Mode(ScrollbarMode::Hover) => scrolling || self.inside,
+            Scrollbars::Mode(ScrollbarMode::Always) => true,
+            Scrollbars::Hidden => false,
+        };
+        f32::from(u8::from(show))
+    }
 }
 
 impl Motion for ScrollModel {
@@ -342,7 +361,7 @@ impl Motion for ScrollModel {
             t.grow.1,
             dt,
         );
-        let show = f32::from(u8::from(self.still < self.metrics.idle));
+        let show = self.show_target();
         spring_step(&mut self.shown, show, t.fade.0, t.fade.1, dt);
     }
     fn input(&mut self, input: Act<ScrollIn>) {
@@ -367,6 +386,7 @@ impl Motion for ScrollModel {
                 }
             }
             Act::Ptr(Ptr::Move(x, y)) => {
+                self.inside = true;
                 self.hovering = self.in_zone(x);
                 if self.grab.is_some() {
                     self.drag_to(y);
@@ -381,12 +401,15 @@ impl Motion for ScrollModel {
                     self.axis.up(&t);
                 }
             }
-            Act::Ptr(Ptr::Leave) => self.hovering = false,
+            Act::Ptr(Ptr::Leave) => {
+                self.hovering = false;
+                self.inside = false;
+            }
         }
     }
     fn moving(&self) -> bool {
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        let shown = f32::from(u8::from(self.still < self.metrics.idle));
+        let shown = self.show_target();
         let grown = f32::from(u8::from(self.hovering || self.grab.is_some()));
         self.axis.moving()
             || !rest(&self.grow, grown)
@@ -417,7 +440,8 @@ impl Motion for ScrollModel {
 
 impl ScrollModel {
     fn in_zone(&self, x: f32) -> bool {
-        x >= self.zone_left()
+        // A hidden thumb has nothing to grab: the whole width scrolls the content.
+        self.scrollbar != Scrollbars::Hidden && x >= self.zone_left()
     }
 
     fn zone_left(&self) -> f32 {
@@ -494,6 +518,7 @@ pub struct ElasticScroll {
     tuning: Option<ScrollTuning>,
     on_parts: Option<PartsHook>,
     scrolls_to_top: bool,
+    scrollbars: Scrollbars,
     children: Vec<AnyElement>,
 }
 
@@ -507,6 +532,7 @@ impl ElasticScroll {
             tuning: None,
             on_parts: None,
             scrolls_to_top: true,
+            scrollbars: Scrollbars::Auto,
             children: Vec::new(),
         }
     }
@@ -524,6 +550,12 @@ impl ElasticScroll {
     /// Native's `scrollsToTop`). The frontmost scroll view that has it on takes the tap.
     pub fn scrolls_to_top(mut self, on: bool) -> Self {
         self.scrolls_to_top = on;
+        self
+    }
+    /// When the thumb shows (default `Auto`, which is `Scrolling` here: it fades `idle` after the motion stops).
+    /// `Hover` keeps it while the pointer is over the view, `Always` keeps it, `Hidden` drops it.
+    pub fn scrollbar(mut self, scrollbars: Scrollbars) -> Self {
+        self.scrollbars = scrollbars;
         self
     }
     /// Debug hook: every drawn part each paint, device px.
@@ -544,12 +576,13 @@ impl RenderOnce for ElasticScroll {
         let tokens = cx.theme().parts.containers.scroll;
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
-        let width = self.width;
+        let (width, scrollbars) = (self.width, self.scrollbars);
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.tuning = tuning;
             s.model.width = width;
+            s.model.scrollbar = scrollbars;
         });
         let model = state.read(cx).model.clone();
         let m = model.metrics;
