@@ -61,8 +61,9 @@ Pure tables, the spec: `window_sight.rs` (0165) and `window_focus.rs` (0166).
 
 GPUI hears `visible` while the page shows and the canvas is in view, `active` while also the page is active and the
 window holds the focus. The focus is the last window clicked, whose IME mirror took focus, or that GPUI activated;
-a window opened with `focus` takes it only when no window holds it. Focus changes inside GPUI updates, so windows
-hear them in a task of their own. Page states are [web-lifecycle.md](web-lifecycle.md)'s.
+a window opened with `focus` takes it only when no window holds it. A click comes from the browser, outside GPUI, so
+the windows hear it at once and the clicked window is active for that same pointerdown (a touch's first tap); other
+focus changes happen inside GPUI updates, so windows hear them in a task of their own. Page states are [web-lifecycle.md](web-lifecycle.md)'s.
 
 ## Checks
 
@@ -79,5 +80,5 @@ Measured 2026-12-04, headless Chromium 158 (WebGL2), release build without wasm-
 busy (before: the one live spinner kept 60 rAF/s, 3.4 %). wasm +29.9 KB (+0.13 %), gzip +6.7 KB.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

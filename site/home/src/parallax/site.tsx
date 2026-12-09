@@ -318,7 +318,7 @@ function Viewpoints() {
       <div class="px-view">
         <ol class="px-layers">
           {LAYERS.map((l, i) => (
-            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => pick(i)} onFocus={() => pick(i)}>
+            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => pick(i)} onFocus={() => pick(i)} onClick={() => pick(i)}>
               <h3>{l.name}</h3>
               <p>{l.text}</p>
             </li>
@@ -357,7 +357,7 @@ function Code() {
           <Tabs items={DEVICES.map((d) => d.tab)} value={dev} onChange={(i) => { setAuto(false); show(i); }} />
           <div class={`px-dev d${dev}`}>
             <i /><i />
-            <div class="px-dev-main"><parallax-island demo="site_once" data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Hello, World!</span></parallax-island></div>
+            <div class="px-dev-main"><parallax-island demo="site_once" touch="demo" data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>Hello, World!</span></parallax-island></div>
           </div>
           <p ref={runs} class="px-label">{DEVICES[dev].runs}</p>
         </div>
@@ -379,13 +379,13 @@ function Motion() {
         <div class="px-devs" data-tube="">
           <div class="px-dev d1">
             <i /><i />
-            <div class="px-dev-main"><parallax-island demo={m.demo} data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{m.name}</span></parallax-island></div>
+            <div class="px-dev-main"><parallax-island demo={m.demo} touch="demo" data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{m.name}</span></parallax-island></div>
           </div>
           <p ref={hint} class="px-label">{m.hint}</p>
         </div>
         <ol class="px-layers">
           {MOTION.map((x, i) => (
-            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => setHot(i)} onFocus={() => setHot(i)}>
+            <li class={i === hot ? "hot" : ""} data-tube="" tabIndex={0} onPointerEnter={() => setHot(i)} onFocus={() => setHot(i)} onClick={() => setHot(i)}>
               <h3>{x.name}</h3>
               <p>{x.text}</p>
             </li>
@@ -408,7 +408,7 @@ function Features() {
           <Tabs items={FEATURES.map((x) => x.tab)} value={tab} onChange={setTab} />
           <div class="px-dev d3">
             <i /><i />
-            <div class="px-dev-main"><parallax-island demo={f.demo} data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{f.tab}</span></parallax-island></div>
+            <div class="px-dev-main"><parallax-island demo={f.demo} touch="demo" data-look="neutral" data-theme="site" data-appearance="dark" style="display:block;width:100%;height:100%"><span>{f.tab}</span></parallax-island></div>
           </div>
           <p class="px-label">{f.note}</p>
         </div>
