@@ -7,6 +7,35 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+GPUI now comes from the official [`zed-industries/gpui`](https://github.com/zed-industries/gpui) repository, pinned
+to `322df1c` (2026-12-09), instead of the gpui-pre 0.3.16 snapshot crates (Zed `344bcda`). Planned as 0.7.1, a patch
+release on the 0.7 line: nothing an app sees breaks (`scripts/semver-check.sh` on every facade and plugin crate,
+and `--fork` on `parallax-gpui` against the `0.3.16-parallax.8` 0.7.0 shipped). No migration.
+
+Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.1.g322df1c` (same crate names; [gpui-fork-versions.md](docs/gpui-fork-versions.md)
+explains the version and why it sorts below `0.3.16-parallax.8`).
+
+### Changed
+
+- GPUI fixes and changes from Zed and zed-industries/gpui since `344bcda`, through the fork: a click ends an IME
+  composition on macOS; Wayland highlights the active IME segment and moves the caret to it, and layer-shell windows
+  take the size the compositor assigns; Windows shapes Arabic combining marks at the right offset; each window caches
+  its glyph lookups; images read from files stop at 128 MiB and remote ones at 32 MiB with a 60 s timeout; web
+  requests honour their timeout and are aborted when dropped; on Windows, sleep, wake, power-mode and display-change
+  callbacks run from a foreground task instead of inside the window procedure.
+- GPUI's debug environment variables are `GPUI_*` instead of `ZED_*`: `GPUI_HEADLESS`, `GPUI_MEASUREMENTS`,
+  `GPUI_DEVICE_ID`, `GPUI_FONTS_GAMMA`, `GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST`,
+  `GPUI_FONTS_SUBPIXEL_ENHANCED_CONTRAST`.
+- Unchanged on purpose for the 0.7 line, by fork patches the next line drops: AccessKit stays 0.25 (official GPUI is
+  on 0.24; patch `0000-accesskit-0.25`), wgpu stays 30 (official GPUI moved to 31, which `parallax::android::gpu_backends`
+  and `parallax-3d` would expose; patch `0000-wgpu-30`), and `PlatformAtlas`, `HeadlessAtlas` and two rustdoc-only
+  modules keep 0.7.0's shape (patch 0175).
+- Fork patch 0174: the Apple build script finds GPUI by its `gpui` library, so macOS and iOS builds work with the fork's
+  renamed package.
+- Tooling: `scripts/sync-upstream.sh [REV]` vendors zed-industries/gpui (the `--zed` fallback and `vendor-zed.py` are
+  gone); `apply-patches.sh` checks `upstream/` against its checksums; `sync-fork.sh`, `patch-drift.sh` and the weekly
+  drift job target zed-industries/gpui; manifest twins live in `patches/gpui/` ([upstream.md](docs/upstream.md)).
+
 ## [0.7.0] - 2026-12-08
 
 The layout and app-shell line: GPUI synced to gpui-pre 0.3.16 (Zed `344bcda`), AccessKit 0.25, windows opened
