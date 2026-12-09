@@ -12,7 +12,7 @@ scripts/patch-test.sh
 scripts/android-smoke.sh            # with one emulator or device running
 cargo package -p cargo-parallax
 scripts/publish-fork.sh --dry-run
-scripts/publish-fork.sh --published && cargo package -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-widgets -p parallax
+scripts/publish-fork.sh --published && cargo package -p parallax-web -p parallax-ios -p parallax-android -p parallax-motion -p parallax-platform -p parallax-ext -p parallax-icons -p parallax-widgets -p parallax
 cargo check --workspace --target wasm32-unknown-unknown
 scripts/check-facade-deps.sh        # examples and plugins depend on `parallax` only (facade.md)
 scripts/api-snapshot.sh --check     # Tier A API snapshots; tools and nightly first: api-checks.md
@@ -38,5 +38,5 @@ build dependencies: `WESTON_SCALE=2 scripts/record-traces.sh wayland`, then `way
 followed by `cargo test -p parallax-platform --test trace_replay` ([traces-desktop.md](traces-desktop.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
