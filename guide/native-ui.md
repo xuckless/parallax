@@ -11,7 +11,7 @@ parallax-native-ui = "0.6"
 ```
 
 ```rust
-parallax::widgets::init(cx);
+parallax::widgets::init(cx);            // and a theme: Theme::neutral(..).set(cx) (widgets-theme.md)
 parallax_native_ui::init(cx);            // after the widgets: the fallbacks draw with them
 let answer = alert(window, cx, Alert::new("Delete the file?").message("This cannot be undone.")
     .button(AlertButton::cancel("Cancel")).button(AlertButton::destructive("Delete")));
@@ -46,5 +46,5 @@ Write your own: `cargo parallax new --plugin <name>`.
 Next: [Platforms](platforms.md). Up: [The facade](facade.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
