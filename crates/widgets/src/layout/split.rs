@@ -291,12 +291,14 @@ impl RenderOnce for Split {
                         let next = match (step, hold) {
                             (TouchStep::Offer, _) => {
                                 if hitbox.is_hovered(window) && !window.default_prevented() {
-                                    window.compete_for_touch_drag(match axis {
+                                    let kind = match axis {
                                         Axis::Horizontal => TouchDragKind::Horizontal,
                                         Axis::Vertical => TouchDragKind::Vertical,
-                                    });
+                                    };
+                                    window.compete_for_touch_drag(kind);
                                     Hold::TouchOffered {
                                         start_position: event.start_position,
+                                        kind,
                                     }
                                 } else {
                                     Hold::Idle
