@@ -12,10 +12,10 @@ desktop through an opaque window.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
 index 75c4c73..15efc67 100644
---- a/gpui-pre-linux/src/linux/wayland/client.rs
-+++ b/gpui-pre-linux/src/linux/wayland/client.rs
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
 @@ -60,6 +60,7 @@ use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{
  use wayland_protocols::wp::text_input::zv3::client::{
      zwp_text_input_manager_v3, zwp_text_input_v3,
@@ -52,10 +52,10 @@ index 75c4c73..15efc67 100644
  
  impl Dispatch<WlCallback, ObjectId> for WaylandClientStatePtr {
      fn event(
-diff --git a/gpui-pre-linux/src/linux/wayland/window/native_view.rs b/gpui-pre-linux/src/linux/wayland/window/native_view.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 index d508ec7..dfd4ab0 100644
---- a/gpui-pre-linux/src/linux/wayland/window/native_view.rs
-+++ b/gpui-pre-linux/src/linux/wayland/window/native_view.rs
+--- a/gpui_platform_linux/src/linux/wayland/window/native_view.rs
++++ b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 @@ -12,21 +12,23 @@ use std::{
      any::Any,
      cell::RefCell,

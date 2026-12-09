@@ -17,10 +17,10 @@ unmoved, moved, shown, hidden and restacked view), run on the host by scripts/pa
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-apple/src/gpui_apple.rs b/gpui-pre-apple/src/gpui_apple.rs
+diff --git a/gpui_platform_apple/src/gpui_platform_apple.rs b/gpui_platform_apple/src/gpui_platform_apple.rs
 index 4ce5848..2191538 100644
---- a/gpui-pre-apple/src/gpui_apple.rs
-+++ b/gpui-pre-apple/src/gpui_apple.rs
+--- a/gpui_platform_apple/src/gpui_platform_apple.rs
++++ b/gpui_platform_apple/src/gpui_platform_apple.rs
 @@ -10,6 +10,7 @@ pub mod display_link;
  pub mod keychain;
  mod metal_atlas;
@@ -29,11 +29,11 @@ index 4ce5848..2191538 100644
  pub mod process_info;
  
  #[cfg(feature = "font-kit")]
-diff --git a/gpui-pre-apple/src/native_view_placement.rs b/gpui-pre-apple/src/native_view_placement.rs
+diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
 new file mode 100644
 index 0000000..a679e63
 --- /dev/null
-+++ b/gpui-pre-apple/src/native_view_placement.rs
++++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -0,0 +1,274 @@
 +//! Where a native view's clipping container and view go in the window: shared by gpui_macos (AppKit, y up) and
 +//! gpui_ios (UIKit, y down). Pure, so scripts/patch-test.sh runs its tests on the host (`apple-pure`).
@@ -309,10 +309,10 @@ index 0000000..a679e63
 +        }
 +    }
 +}
-diff --git a/gpui-pre-macos/src/window/native_views.rs b/gpui-pre-macos/src/window/native_views.rs
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
 index 0f551ca..bd5dbea 100644
---- a/gpui-pre-macos/src/window/native_views.rs
-+++ b/gpui-pre-macos/src/window/native_views.rs
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -15,9 +15,10 @@ use super::{
  };
  use crate::events::platform_input_from_native;
@@ -322,7 +322,7 @@ index 0f551ca..bd5dbea 100644
 +    KeyDownEvent, ModifiersChangedEvent, NativeViewId, Pixels, PlatformInput, Point, Rgba, Scene,
 +    WindowBackgroundAppearance, native_view_placement,
  };
-+use gpui_apple::native_view_placement::{self as apple_placement, Layout, Placement, YAxis};
++use gpui_platform_apple::native_view_placement::{self as apple_placement, Layout, Placement, YAxis};
  use objc2::{
      class, msg_send,
      rc::Retained,

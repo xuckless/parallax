@@ -50,10 +50,10 @@ two-finger tap, one finger left before the slop, two fingers on an element witho
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-linux/src/linux/wayland/client.rs b/gpui-pre-linux/src/linux/wayland/client.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/client.rs b/gpui_platform_linux/src/linux/wayland/client.rs
 index 955e8a4..3c48197 100644
---- a/gpui-pre-linux/src/linux/wayland/client.rs
-+++ b/gpui-pre-linux/src/linux/wayland/client.rs
+--- a/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/gpui_platform_linux/src/linux/wayland/client.rs
 @@ -2770,12 +2770,12 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()>
                  fingers: _,
              } => {
@@ -111,10 +111,10 @@ index 955e8a4..3c48197 100644
                  drop(state);
                  window.handle_input(input);
              }
-diff --git a/gpui-pre-linux/src/linux/x11/client.rs b/gpui-pre-linux/src/linux/x11/client.rs
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
 index c5dae36..55f25d3 100644
---- a/gpui-pre-linux/src/linux/x11/client.rs
-+++ b/gpui-pre-linux/src/linux/x11/client.rs
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
 @@ -1464,12 +1464,12 @@ impl X11Client {
                      px(event.event_y as f32 / u16::MAX as f32 / state.scale_factor),
                  );
@@ -166,10 +166,10 @@ index c5dae36..55f25d3 100644
              }
              _ => {}
          };
-diff --git a/gpui-pre-macos/src/events.rs b/gpui-pre-macos/src/events.rs
+diff --git a/gpui_platform_macos/src/events.rs b/gpui_platform_macos/src/events.rs
 index 029862d..a7ea4ba 100644
---- a/gpui-pre-macos/src/events.rs
-+++ b/gpui-pre-macos/src/events.rs
+--- a/gpui_platform_macos/src/events.rs
++++ b/gpui_platform_macos/src/events.rs
 @@ -256,15 +256,15 @@ pub(crate) unsafe fn platform_input_from_native(
  
                  let magnification = native_event.magnification() as f32;
@@ -191,10 +191,10 @@ index 029862d..a7ea4ba 100644
              }),
              NSEventType::ScrollWheel => window_height.map(|window_height| {
                  let phase = match native_event.phase() {
-diff --git a/gpui-pre-windows/src/direct_manipulation.rs b/gpui-pre-windows/src/direct_manipulation.rs
+diff --git a/gpui_platform_windows/src/direct_manipulation.rs b/gpui_platform_windows/src/direct_manipulation.rs
 index 4ad4cc7..7d4b961 100644
---- a/gpui-pre-windows/src/direct_manipulation.rs
-+++ b/gpui-pre-windows/src/direct_manipulation.rs
+--- a/gpui_platform_windows/src/direct_manipulation.rs
++++ b/gpui_platform_windows/src/direct_manipulation.rs
 @@ -181,12 +181,12 @@ impl DirectManipulationEventHandler {
              GestureKind::Pinch => {
                  self.pending_events
@@ -246,10 +246,10 @@ index 4ad4cc7..7d4b961 100644
              }
              GestureKind::None => {}
          }
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 25d6e8d..14f8640 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -405,13 +405,20 @@ impl Interactivity {
          self.on_scroll(listener);
      }
@@ -337,10 +337,10 @@ index 25d6e8d..14f8640 100644
              })
          }
  
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index aa3dab0..17c4193 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -36,7 +36,10 @@ use crate::{
      ScrollEvent, ScrollSource, TouchEvent, TouchId, TouchPhase, point, px, seal::Sealed,
  };
@@ -410,11 +410,11 @@ index aa3dab0..17c4193 100644
      pub(crate) fn new(tuning: GestureTuning) -> Self {
          Self {
              tuning,
-diff --git a/gpui-pre/src/gestures/pinch.rs b/gpui-pre/src/gestures/pinch.rs
+diff --git a/gpui/src/gestures/pinch.rs b/gpui/src/gestures/pinch.rs
 new file mode 100644
 index 0000000..72a35f8
 --- /dev/null
-+++ b/gpui-pre/src/gestures/pinch.rs
++++ b/gpui/src/gestures/pinch.rs
 @@ -0,0 +1,419 @@
 +//! Touch pinches: which touches the scale recognizer ([`super::scale`], Flutter's `ScaleGestureRecognizer`) gets,
 +//! and the [`PinchEvent`]s it reports. This is Flutter's gesture arena between an element's scale recognizer and
@@ -444,7 +444,7 @@ index 0000000..72a35f8
 +
 +use std::mem;
 +
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +use smallvec::{SmallVec, smallvec};
 +
 +use super::scale::{
@@ -835,11 +835,11 @@ index 0000000..72a35f8
 +#[cfg(test)]
 +#[path = "pinch_tests.rs"]
 +mod tests;
-diff --git a/gpui-pre/src/gestures/pinch_tests.rs b/gpui-pre/src/gestures/pinch_tests.rs
+diff --git a/gpui/src/gestures/pinch_tests.rs b/gpui/src/gestures/pinch_tests.rs
 new file mode 100644
 index 0000000..9a8b8dd
 --- /dev/null
-+++ b/gpui-pre/src/gestures/pinch_tests.rs
++++ b/gpui/src/gestures/pinch_tests.rs
 @@ -0,0 +1,419 @@
 +//! Touch pinches through the test platform: recorded touch traces into a window of real `on_pinch` divs, the
 +//! pinch, scroll, tap and long-press events each element saw out. One row per case of the arena (module docs of
@@ -1260,10 +1260,10 @@ index 0000000..9a8b8dd
 +    );
 +    assert!(matches!(arena, PinchArena::Single { .. }));
 +}
-diff --git a/gpui-pre/src/gestures/scale.rs b/gpui-pre/src/gestures/scale.rs
+diff --git a/gpui/src/gestures/scale.rs b/gpui/src/gestures/scale.rs
 index bc672ae..7f1439c 100644
---- a/gpui-pre/src/gestures/scale.rs
-+++ b/gpui-pre/src/gestures/scale.rs
+--- a/gpui/src/gestures/scale.rs
++++ b/gpui/src/gestures/scale.rs
 @@ -12,7 +12,8 @@
  //!
  //! Dropped from Flutter: pointer pan/zoom events (trackpad gestures; GPUI reports them as `PinchEvent` and
@@ -1331,10 +1331,10 @@ index bc672ae..7f1439c 100644
              pointer_count: self.pointer_count(),
              source_time_stamp: self.initial_event_timestamp,
              kind: self
-diff --git a/gpui-pre/src/interactive.rs b/gpui-pre/src/interactive.rs
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
 index ff33d63..f8323cb 100644
---- a/gpui-pre/src/interactive.rs
-+++ b/gpui-pre/src/interactive.rs
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
 @@ -614,8 +614,9 @@ impl Default for ScrollDelta {
      }
  }
@@ -1387,10 +1387,10 @@ index ff33d63..f8323cb 100644
  }
  
  impl Sealed for PinchEvent {}
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 8822ffb..26d8309 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -28,8 +28,12 @@ use crate::{
      WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };

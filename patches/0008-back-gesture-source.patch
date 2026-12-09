@@ -16,65 +16,10 @@ synthesized) and back key (none).
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/src/ios/events.rs b/gpui-pre-ios/src/ios/events.rs
-index c17b8f4..7205282 100644
---- a/gpui-pre-ios/src/ios/events.rs
-+++ b/gpui-pre-ios/src/ios/events.rs
-@@ -1,8 +1,8 @@
- //! Conversion from UIKit events to GPUI input events.
- 
- use gpui::{
--    BackGestureEvent, BackGesturePhase, Modifiers, Pixels, Point, PointerDevice, ScrollDelta,
--    ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
-+    BackGestureEvent, BackGesturePhase, BackGestureSource, Modifiers, Pixels, Point, PointerDevice,
-+    ScrollDelta, ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
- };
- use objc2_core_foundation::CGPoint;
- use objc2_ui_kit::{
-@@ -57,6 +57,7 @@ pub fn back_event(
-         phase,
-         start_position,
-         progress: progress as f32,
-+        source: BackGestureSource::EdgeSwipe,
-     })
- }
- 
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index 88e6df6..0ca4cd3 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
-@@ -13,12 +13,13 @@ use super::events::*;
- use super::text_input::TextInputView;
- use super::{CallbackSlot, IosDisplay, platform::IosPlatformState};
- use gpui::{
--    AnyWindowHandle, BackGestureEvent, BackGesturePhase, Bounds, Capslock, Corners, DevicePixels,
--    DispatchEventResult, DisplayId, Edges, GpuSpecs, Modifiers, Pixels, PlatformAtlas,
--    PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
--    PromptLevel, RequestFrameOptions, Scene, Size, TextInputConfiguration, TextInputStateChange,
--    TouchEvent, TouchId, TouchPhase, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
--    WindowControlArea, WindowInsets, WindowParams, WindowVisibility, px, size,
-+    AnyWindowHandle, BackGestureEvent, BackGesturePhase, BackGestureSource, Bounds, Capslock,
-+    Corners, DevicePixels, DispatchEventResult, DisplayId, Edges, GpuSpecs, Modifiers, Pixels,
-+    PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
-+    PromptButton, PromptLevel, RequestFrameOptions, Scene, Size, TextInputConfiguration,
-+    TextInputStateChange, TouchEvent, TouchId, TouchPhase, WindowAppearance,
-+    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowParams,
-+    WindowVisibility, px, size,
- };
- use gpui_apple::{
-     main_thread_marker,
-@@ -571,6 +572,7 @@ impl IosWindowState {
-                     phase: BackGesturePhase::Started,
-                     start_position,
-                     progress: 0.,
-+                    source: BackGestureSource::EdgeSwipe,
-                 }))
-             })
-             .is_some_and(|result| result.default_prevented);
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
-index 82108f8..21db052 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
+index 9a13a5d..6453848 100644
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -406,7 +406,7 @@ impl MouseEvent for TouchDragEvent {}
  /// gesture when it starts; the platform cancels the gesture if no element does.
  /// Every phase is delivered at the start position, so the claiming element
@@ -104,11 +49,11 @@ index 82108f8..21db052 100644
  }
  
  /// The phase of a [`BackGestureEvent`].
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 775a63f..05b3c4b 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
-@@ -29,7 +29,9 @@ use crate::{
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 1142ef3..2a21987 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -28,7 +28,9 @@ use crate::{
      WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };
  
@@ -119,7 +64,7 @@ index 775a63f..05b3c4b 100644
  use crate::interactive::{PointerDevice, PointerSource, TouchEvent, TouchId, TouchPhase};
  use anyhow::{Context as _, Result, anyhow};
  use derive_more::{Deref, DerefMut};
-@@ -1878,9 +1880,9 @@ enum TouchRoute {
+@@ -1944,9 +1946,9 @@ enum TouchRoute {
  }
  
  /// The pointer behind each platform input: one arm per variant, so a new
@@ -132,7 +77,7 @@ index 775a63f..05b3c4b 100644
  fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
      let (device, synthesized) = match event {
          PlatformInput::KeyDown(_)
-@@ -1898,9 +1900,11 @@ fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
+@@ -1964,9 +1966,11 @@ fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
          | PlatformInput::FileDrop(_) => (PointerDevice::Mouse, false),
          PlatformInput::Touch(touch) => (touch.device, false),
          // The platform recognized these from touches it does not name.
@@ -147,7 +92,7 @@ index 775a63f..05b3c4b 100644
      };
      Some(PointerSource {
          device,
-@@ -9004,14 +9008,14 @@ mod tests {
+@@ -9064,14 +9068,14 @@ mod tests {
  
      use crate::executor::TaskExt as _;
      use crate::{
@@ -170,7 +115,7 @@ index 775a63f..05b3c4b 100644
          StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState, TouchDragEvent,
          TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window, WindowAppearance,
          WindowBounds, WindowOptions, canvas, div, hsla, point, prelude::FluentBuilder as _, px,
-@@ -10779,6 +10783,7 @@ mod tests {
+@@ -10966,6 +10970,7 @@ mod tests {
                                  phase: BackGesturePhase::Started,
                                  start_position: point(px(x), px(10.)),
                                  progress: 0.,
@@ -178,7 +123,7 @@ index 775a63f..05b3c4b 100644
                              }
                              .to_platform_input(),
                              cx,
-@@ -10837,6 +10842,7 @@ mod tests {
+@@ -11024,6 +11029,7 @@ mod tests {
                                  phase: BackGesturePhase::Started,
                                  start_position: point(px(x), px(10.)),
                                  progress: 0.,
@@ -186,7 +131,7 @@ index 775a63f..05b3c4b 100644
                              }
                              .to_platform_input(),
                              cx,
-@@ -10957,6 +10963,15 @@ mod tests {
+@@ -11144,6 +11150,15 @@ mod tests {
                  touch(TouchPhase::Ended, 10., device),
              ]
          };
@@ -202,7 +147,7 @@ index 775a63f..05b3c4b 100644
          let source = |device, synthesized| {
              Some(PointerSource {
                  device,
-@@ -11065,16 +11080,14 @@ mod tests {
+@@ -11252,16 +11267,14 @@ mod tests {
              ),
              (
                  "edge swipe back",
@@ -225,3 +170,58 @@ index 775a63f..05b3c4b 100644
          ];
          for (name, inputs, expected) in rows {
              let seen = Rc::new(RefCell::new(Vec::new()));
+diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
+index c17b8f4..7205282 100644
+--- a/gpui_platform_ios/src/ios/events.rs
++++ b/gpui_platform_ios/src/ios/events.rs
+@@ -1,8 +1,8 @@
+ //! Conversion from UIKit events to GPUI input events.
+ 
+ use gpui::{
+-    BackGestureEvent, BackGesturePhase, Modifiers, Pixels, Point, PointerDevice, ScrollDelta,
+-    ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
++    BackGestureEvent, BackGesturePhase, BackGestureSource, Modifiers, Pixels, Point, PointerDevice,
++    ScrollDelta, ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
+ };
+ use objc2_core_foundation::CGPoint;
+ use objc2_ui_kit::{
+@@ -57,6 +57,7 @@ pub fn back_event(
+         phase,
+         start_position,
+         progress: progress as f32,
++        source: BackGestureSource::EdgeSwipe,
+     })
+ }
+ 
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 5287d7c..5748f32 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -13,12 +13,13 @@ use super::events::*;
+ use super::text_input::TextInputView;
+ use super::{CallbackSlot, IosDisplay, platform::IosPlatformState};
+ use gpui::{
+-    AnyWindowHandle, BackGestureEvent, BackGesturePhase, Bounds, Capslock, Corners, DevicePixels,
+-    DispatchEventResult, DisplayId, Edges, GpuSpecs, Modifiers, Pixels, PlatformAtlas,
+-    PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
+-    PromptLevel, RequestFrameOptions, Scene, Size, TextInputConfiguration, TextInputStateChange,
+-    TouchEvent, TouchId, TouchPhase, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+-    WindowControlArea, WindowInsets, WindowParams, WindowVisibility, px, size,
++    AnyWindowHandle, BackGestureEvent, BackGesturePhase, BackGestureSource, Bounds, Capslock,
++    Corners, DevicePixels, DispatchEventResult, DisplayId, Edges, GpuSpecs, Modifiers, Pixels,
++    PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
++    PromptButton, PromptLevel, RequestFrameOptions, Scene, Size, TextInputConfiguration,
++    TextInputStateChange, TouchEvent, TouchId, TouchPhase, WindowAppearance,
++    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowParams,
++    WindowVisibility, px, size,
+ };
+ use gpui_platform_apple::{
+     main_thread_marker,
+@@ -571,6 +572,7 @@ impl IosWindowState {
+                     phase: BackGesturePhase::Started,
+                     start_position,
+                     progress: 0.,
++                    source: BackGestureSource::EdgeSwipe,
+                 }))
+             })
+             .is_some_and(|result| result.default_prevented);

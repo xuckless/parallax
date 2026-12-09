@@ -20,10 +20,10 @@ Why: a docs page, a homepage or a gallery shows many live GPUI views among its H
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index 0c33526..9b1cec0 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -1,7 +1,7 @@
 -//! GPUI's browser platform uses one document-owned canvas and supports one top-level window.
 +//! GPUI's browser platform. Each top-level window draws into its own document-owned canvas, which
@@ -51,10 +51,10 @@ index 0c33526..9b1cec0 100644
 +pub use web_windows::{window_canvas, window_id_of};
 +#[cfg(target_family = "wasm")]
  pub use window::WebWindow;
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
 index b049b27..f9d630d 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -42,9 +42,8 @@ pub struct WebPlatform {
      active_display: Rc<dyn PlatformDisplay>,
      callbacks: RefCell<WebPlatformCallbacks>,
@@ -226,11 +226,11 @@ index b049b27..f9d630d 100644
      let Some(document) = browser_window.document() else {
          return;
      };
-diff --git a/gpui-pre-web/src/web_windows.rs b/gpui-pre-web/src/web_windows.rs
+diff --git a/gpui_platform_web/src/web_windows.rs b/gpui_platform_web/src/web_windows.rs
 new file mode 100644
 index 0000000..30fd8c9
 --- /dev/null
-+++ b/gpui-pre-web/src/web_windows.rs
++++ b/gpui_platform_web/src/web_windows.rs
 @@ -0,0 +1,104 @@
 +//! Many top-level windows on one page. Each window draws into its own canvas, which `open_window` appends to
 +//! `<body>` tagged `data-gpui-window="<id>"`; the app moves it where the window belongs ([`window_canvas`]). Windows
@@ -240,7 +240,7 @@ index 0000000..30fd8c9
 +
 +use crate::events::EventListenerHandle;
 +use gpui::AnyWindowHandle;
-+use gpui_wgpu::{WebBackendPreference, WgpuBackend, WgpuContext, wgpu};
++use gpui_renderer_wgpu::{WebBackendPreference, WgpuBackend, WgpuContext, wgpu};
 +use wasm_bindgen::prelude::*;
 +
 +/// The attribute naming a canvas's window: empty until the canvas has one.
@@ -336,10 +336,10 @@ index 0000000..30fd8c9
 +        }
 +    })
 +}
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 41f2162..1d91c5b 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -2,8 +2,8 @@ use crate::display::WebDisplay;
  use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
  use crate::ime_mirror::ImeMirror;

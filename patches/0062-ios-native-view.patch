@@ -27,10 +27,10 @@ every frame.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index 5865795..b895621 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -10,6 +10,8 @@
  //! whose view hosts a CAMetalLayer.
  
@@ -80,11 +80,11 @@ index 5865795..b895621 100644
      }
  
      fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
-diff --git a/gpui-pre-ios/src/ios/window/native_views.rs b/gpui-pre-ios/src/ios/window/native_views.rs
+diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
 new file mode 100644
 index 0000000..795b40b
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/window/native_views.rs
++++ b/gpui_platform_ios/src/ios/window/native_views.rs
 @@ -0,0 +1,227 @@
 +//! Composites the app's `UIView`s beneath GPUI's view, which is non-opaque
 +//! while one shows (gpui_apple's `MetalRenderer` clears a hole over each).
@@ -110,7 +110,7 @@ index 0000000..795b40b
 +use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Weak};
 +
 +use super::{IosWindow, IosWindowState};
-+use gpui_apple::native_view_placement::{Layout, Placement, YAxis, plan_layout};
++use gpui_platform_apple::native_view_placement::{Layout, Placement, YAxis, plan_layout};
 +
 +#[derive(Default)]
 +pub(super) struct NativeViews {

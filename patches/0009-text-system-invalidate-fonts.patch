@@ -13,11 +13,11 @@ Test: `font_changes_drop_cached_fonts_and_bump_the_generation` (text_system.rs),
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre/src/text_system.rs b/gpui-pre/src/text_system.rs
-index 2db72fe..f906689 100644
---- a/gpui-pre/src/text_system.rs
-+++ b/gpui-pre/src/text_system.rs
-@@ -301,10 +301,20 @@ impl TextSystem {
+diff --git a/gpui/src/text_system.rs b/gpui/src/text_system.rs
+index b42d762..9b4693e 100644
+--- a/gpui/src/text_system.rs
++++ b/gpui/src/text_system.rs
+@@ -303,10 +303,20 @@ impl TextSystem {
      /// Layouts already in progress may complete against the previous font set.
      pub fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
          self.platform_text_system.add_fonts(fonts)?;
@@ -39,7 +39,7 @@ index 2db72fe..f906689 100644
      }
  
      /// Takes the receiver for missing-glyph reports.
-@@ -1328,6 +1338,34 @@ mod font_resolution_tests {
+@@ -1437,6 +1447,34 @@ pub(crate) mod font_resolution_tests {
          text_system.fallback_font_stack.clear();
          assert_eq!(text_system.resolve_font(&requested), FontId(42));
      }
@@ -71,6 +71,6 @@ index 2db72fe..f906689 100644
 +            );
 +        }
 +    }
- }
  
- #[cfg(test)]
+     pub(crate) struct CountingTextSystem {
+         pub(crate) font_id_calls: AtomicUsize,

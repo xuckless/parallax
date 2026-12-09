@@ -1,38 +1,58 @@
-Let GPUI's macros find GPUI through the `parallax` facade (`parallax::gpui`), as they already do through gpui-kit.
+Let GPUI's macros find GPUI through the `parallax` facade (`parallax::gpui`), as gpui-pre's did through gpui-kit.
 
-What: gpui-pre's `gpui_pre_facade_paths.rs` rewrites the `gpui::` / `gpui_platform::` paths every GPUI macro emits
-(`actions!`'s `#[derive(Action)]`, `#[derive(IntoElement)]`, `#[gpui::test]`, ...) when the calling crate depends on
-a facade. It knew one facade, `gpui-kit`, whose root is GPUI. Now the facades are one table, first found wins:
-gpui-kit (GPUI at its root, gpui_platform at `platform`) and parallax (GPUI at `parallax::gpui`, no gpui_platform:
-those paths, only `#[gpui::bench]`'s, stay as written). gpui-kit's rewrite is unchanged.
+What: `gpui_macros/src/facade_paths.rs` (new; gpui-kit's facade module from script/bump-gpui.ts, which gpui-pre
+injected into its snapshots and official GPUI does not have) rewrites the `::gpui::` / `gpui_platform::` paths every
+GPUI macro emits (`#[derive(Action)]`, `#[derive(IntoElement)]`, `#[gpui::test]`, ...) when the calling crate depends
+on a facade. Every `#[proc_macro*]` entry point returns its expansion (`expand_<name>`) through it. The facades are one
+table, first found wins: gpui-kit (GPUI at its root, gpui_platform at `platform`) and parallax (GPUI at
+`parallax::gpui`, no gpui_platform: those paths, only `#[gpui::bench]`'s, stay as written).
 Only a path's head is rewritten: `gpui` after `a::`, `Self::` or `<T>::` (`parallax::gpui::X`, `crate::gpui::X`) is
 left alone, in tokens and in string literals, so paths already written through the facade survive attribute macros
-and derives, which echo their input.
+and derives, which echo their input. A leading `::gpui::` (official GPUI's form since its #286) becomes
+`::parallax::gpui::`, or `crate::gpui::` without the `::` in the facade crate itself. `actions!` already names
+`$crate::Action`. gpui_macros gains a `proc-macro-crate` dependency (the caller's Cargo.toml lookup).
 
-Why: Parallax apps and plugins depend on `parallax` only (docs/facade.md). Without this, `actions!` and the derives
-emit `gpui::...` and fail to resolve unless the app also writes `use parallax::gpui;`.
+Why: Parallax apps and plugins depend on `parallax` only (docs/facade.md). Without this, `actions!`'s derive and the
+other macros emit `::gpui::...`, which resolves only in a crate that depends on GPUI directly.
 
 Test: crates/parallax/tests/macros.rs declares actions, an `IntoElement` component and a `#[parallax::gpui::test]`
 with no `gpui` in scope, plus a `#[parallax::gpui::test]` fn and a derive's generics written with full
-`parallax::gpui::` paths (failed with `cannot find 'parallax' in 'parallax'` before); the examples dropped their
-`use parallax::gpui;`. A proc macro's token API can't run outside
-a macro expansion, so there is no in-crate test.
+`parallax::gpui::` paths (failed with `cannot find 'parallax' in 'parallax'` before); the examples have no
+`use parallax::gpui;`. A proc macro's token API can't run outside a macro expansion, so there is no in-crate test.
 
 Caveat (proc-macro-crate's lookup): a crate that names `parallax` only in [dev-dependencies] but uses GPUI's macros
 in its library code gets `parallax::gpui` paths it can't resolve there; depend on `parallax` in [dependencies].
 
-Upstream: not filed (patch rule 14); the file is gpui-pre's (gpui-kit's script/bump-gpui.ts), not Zed's.
-diff --git a/gpui-pre-macros/src/gpui_pre_facade_paths.rs b/gpui-pre-macros/src/gpui_pre_facade_paths.rs
-index ebbaae6..f240605 100644
---- a/gpui-pre-macros/src/gpui_pre_facade_paths.rs
-+++ b/gpui-pre-macros/src/gpui_pre_facade_paths.rs
-@@ -3,18 +3,50 @@
- use proc_macro::{Group, Ident, Literal, Punct, Spacing, TokenStream, TokenTree};
- use proc_macro_crate::{crate_name, FoundCrate};
+Upstream: not filed (patch rule 14). The module is gpui-kit's (Apache-2.0), credited in the fork crate's README and
+third_party/gpui-kit/PORTED.md.
+
+diff --git a/gpui-macros/Cargo.toml b/gpui-macros/Cargo.toml
+index 68ae368..656d1ed 100644
+--- a/gpui-macros/Cargo.toml
++++ b/gpui-macros/Cargo.toml
+@@ -51,6 +51,9 @@ path = "tests/render_test.rs"
+ [dependencies.heck]
+ version = "0.5"
  
--enum FacadePath {
--    Itself,
--    Name(String),
++[dependencies.proc-macro-crate]
++version = "3"
++
+ [dependencies.proc-macro2]
+ version = "1.0.93"
+ 
+diff --git a/gpui-macros/src/facade_paths.rs b/gpui-macros/src/facade_paths.rs
+new file mode 100644
+index 0000000..64ecb68
+--- /dev/null
++++ b/gpui-macros/src/facade_paths.rs
+@@ -0,0 +1,167 @@
++// Ported from longbridge/gpui-kit script/bump-gpui.ts @ 85c05bf (the facade module it injected into gpui-pre's
++// gpui_macros). Copyright 2024 - 2026 Longbridge. Apache-2.0, see Parallax's third_party/gpui-kit/LICENSE.
++// Changed (Parallax patch 0123): facades are a table, Parallax's `parallax::gpui` among them; only path heads are
++// rewritten; a leading `::` before a facade the caller is itself (`crate::gpui`) is dropped.
++use proc_macro::{Group, Ident, Literal, Punct, Spacing, TokenStream, TokenTree};
++use proc_macro_crate::{crate_name, FoundCrate};
++
 +/// Facade crates that re-export GPUI, looked up in the calling crate's Cargo.toml; the first one found wins. Each row:
 +/// the package, where GPUI sits inside it ("" = its root), where gpui_platform sits (None = not re-exported: those
 +/// paths stay as written). To support another facade, add a row.
@@ -73,70 +93,87 @@ index ebbaae6..f240605 100644
 +            _ => None,
 +        }
 +    }
- }
- 
- pub(crate) fn rewrite(stream: TokenStream) -> TokenStream {
--    let facade = match crate_name("gpui-kit") {
--        Ok(FoundCrate::Name(name)) => Some(FacadePath::Name(name)),
--        Ok(FoundCrate::Itself) => Some(FacadePath::Itself),
--        Err(_) => None,
--    };
--    rewrite_stream(stream, facade.as_ref())
++}
++
++pub(crate) fn rewrite(stream: TokenStream) -> TokenStream {
 +    rewrite_stream(stream, FacadePath::find().as_ref())
- }
- 
- fn rewrite_stream(stream: TokenStream, facade: Option<&FacadePath>) -> TokenStream {
-@@ -27,11 +59,11 @@ fn rewrite_stream(stream: TokenStream, facade: Option<&FacadePath>) -> TokenStre
-                 rewritten.set_span(group.span());
-                 output.extend([TokenTree::Group(rewritten)]);
-             }
--            TokenTree::Ident(ident)
--                if is_path_head(&tokens, index)
--                    && (ident.to_string() == "gpui" || ident.to_string() == "gpui_platform") =>
--            {
--                append_path_head(&mut output, ident, facade);
++}
++
++fn rewrite_stream(stream: TokenStream, facade: Option<&FacadePath>) -> TokenStream {
++    let tokens: Vec<_> = stream.into_iter().collect();
++    let mut output = Vec::new();
++    for (index, token) in tokens.iter().enumerate() {
++        match token {
++            TokenTree::Group(group) => {
++                let mut rewritten = Group::new(group.delimiter(), rewrite_stream(group.stream(), facade));
++                rewritten.set_span(group.span());
++                output.push(TokenTree::Group(rewritten));
++            }
 +            TokenTree::Ident(ident) if is_path_head(&tokens, index) && !continues_path(&tokens, index) => {
 +                match facade.and_then(|facade| facade.replacing(&ident.to_string())) {
-+                    Some(path) => append_path(&mut output, path, ident),
-+                    None => output.extend([TokenTree::Ident(ident.clone())]),
++                    Some(path) => {
++                        // GPUI's macros write `::gpui::`; `::crate::gpui` is no path, so the leading `::` goes.
++                        if path.starts_with("crate") && follows_colons(&tokens, index) {
++                            output.truncate(output.len() - 2);
++                        }
++                        append_path(&mut output, path, ident)
++                    }
++                    None => output.push(TokenTree::Ident(ident.clone())),
 +                }
-             }
-             TokenTree::Literal(literal) => {
-                 output.extend([TokenTree::Literal(rewrite_literal(literal, facade))]);
-@@ -47,36 +79,60 @@ fn is_path_head(tokens: &[TokenTree], index: usize) -> bool {
-         && matches!(tokens.get(index + 2), Some(TokenTree::Punct(second)) if second.as_char() == ':')
- }
- 
--fn append_path_head(output: &mut TokenStream, original: &Ident, facade: Option<&FacadePath>) {
--    let name = match facade {
--        Some(FacadePath::Itself) => "crate",
--        Some(FacadePath::Name(name)) => name,
--        None => {
--            output.extend([TokenTree::Ident(original.clone())]);
--            return;
-+/// Whether the ident at `index` comes after `a::`, `Self::` or `<T>::`: a later segment of a path
-+/// (`parallax::gpui::px`, `crate::gpui::X`), never GPUI itself. A leading `::gpui::` is still a head.
-+fn continues_path(tokens: &[TokenTree], index: usize) -> bool {
-+    let Some(before) = index.checked_sub(3) else { return false };
-+    let colons = matches!(&tokens[before + 1..index], [TokenTree::Punct(a), TokenTree::Punct(b)]
-+        if a.as_char() == ':' && b.as_char() == ':');
-+    colons && match &tokens[before] {
-+        TokenTree::Ident(_) => true,
-+        TokenTree::Punct(punct) => punct.as_char() == '>',
-+        _ => false,
++            }
++            TokenTree::Literal(literal) => output.push(TokenTree::Literal(rewrite_literal(literal, facade))),
++            token => output.push(token.clone()),
++        }
 +    }
++    output.into_iter().collect()
++}
++
++fn is_path_head(tokens: &[TokenTree], index: usize) -> bool {
++    matches!(tokens.get(index + 1), Some(TokenTree::Punct(first)) if first.as_char() == ':')
++        && matches!(tokens.get(index + 2), Some(TokenTree::Punct(second)) if second.as_char() == ':')
++}
++
++/// Whether the ident at `index` comes right after `::`.
++fn follows_colons(tokens: &[TokenTree], index: usize) -> bool {
++    index >= 2 && matches!(&tokens[index - 2..index], [TokenTree::Punct(a), TokenTree::Punct(b)]
++        if a.as_char() == ':' && b.as_char() == ':')
++}
++
++/// Rust's strict keywords that are never a path segment: one of them before `::` (`impl ::gpui::X`) starts a path.
++/// `self`, `Self`, `super` and `crate` are segments, so they are not rows. Add a keyword when Rust adds one.
++const KEYWORDS: &[&str] = &[
++    "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false", "fn", "for",
++    "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "static", "struct",
++    "trait", "true", "type", "unsafe", "use", "where", "while",
++];
++
++/// Whether the ident at `index` comes after `a::`, `Self::` or `<T>::`: a later segment of a path
++/// (`parallax::gpui::px`, `crate::gpui::X`), never GPUI itself. A leading `::gpui::` is still a head, also after a
++/// keyword (`impl ::gpui::IntoElement`) or an arrow (`-> ::gpui::AnyElement`, `=> ::gpui::X`).
++fn continues_path(tokens: &[TokenTree], index: usize) -> bool {
++    index >= 3
++        && follows_colons(tokens, index)
++        && match &tokens[index - 3] {
++            TokenTree::Ident(ident) => !KEYWORDS.contains(&ident.to_string().as_str()),
++            TokenTree::Punct(punct) => punct.as_char() == '>' && !ends_arrow(tokens, index - 3),
++            _ => false,
++        }
++}
++
++/// Whether the `>` at `index` ends `->` or `=>`.
++fn ends_arrow(tokens: &[TokenTree], index: usize) -> bool {
++    index >= 1 && matches!(&tokens[index - 1], TokenTree::Punct(punct)
++        if matches!(punct.as_char(), '-' | '=') && punct.spacing() == Spacing::Joint)
 +}
 +
 +/// Appends `path` (`a::b`) with the span of the head it replaces.
-+fn append_path(output: &mut TokenStream, path: &str, original: &Ident) {
++fn append_path(output: &mut Vec<TokenTree>, path: &str, original: &Ident) {
 +    for (index, segment) in path.split("::").enumerate() {
 +        if index > 0 {
-+            output.extend([
-+                TokenTree::Punct(Punct::new(':', Spacing::Joint)),
-+                TokenTree::Punct(Punct::new(':', Spacing::Alone)),
-+            ]);
++            output.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
++            output.push(TokenTree::Punct(Punct::new(':', Spacing::Alone)));
 +        }
-+        output.extend([TokenTree::Ident(Ident::new(segment, original.span()))]);
++        output.push(TokenTree::Ident(Ident::new(segment, original.span())));
 +    }
 +}
 +
@@ -151,32 +188,15 @@ index ebbaae6..f240605 100644
 +            output.push_str(&text[copied..at]);
 +            output.push_str(path);
 +            copied = at + needle.len();
-         }
--    };
--    output.extend([TokenTree::Ident(Ident::new(name, original.span()))]);
--    if original.to_string() == "gpui_platform" {
--        output.extend([
--            TokenTree::Punct(Punct::new(':', Spacing::Joint)),
--            TokenTree::Punct(Punct::new(':', Spacing::Alone)),
--            TokenTree::Ident(Ident::new("platform", original.span())),
--        ]);
-     }
++        }
++    }
 +    output.push_str(&text[copied..]);
 +    output
- }
- 
- fn rewrite_literal(literal: &Literal, facade: Option<&FacadePath>) -> Literal {
--    let (gpui, platform) = match facade {
--        Some(FacadePath::Itself) => ("crate::".into(), "crate::platform::".into()),
--        Some(FacadePath::Name(name)) =>
--            (format!("::{name}::"), format!("::{name}::platform::")),
--        None => return literal.clone(),
--    };
++}
++
++fn rewrite_literal(literal: &Literal, facade: Option<&FacadePath>) -> Literal {
 +    let Some(facade) = facade else { return literal.clone() };
-     let text = literal.to_string();
--    let rewritten = text
--        .replace("::gpui_platform::", &platform)
--        .replace("::gpui::", &gpui);
++    let text = literal.to_string();
 +    let mut rewritten = text.clone();
 +    // gpui_platform first, so a replaced path is never matched again (no row puts gpui_platform inside gpui).
 +    for head in ["gpui_platform", "gpui"] {
@@ -185,6 +205,225 @@ index ebbaae6..f240605 100644
 +            rewritten = replace_path_heads(&rewritten, &format!("::{head}::"), &absolute);
 +        }
 +    }
-     if rewritten == text { return literal.clone() }
-     let Ok(parsed) = rewritten.parse::<TokenStream>() else { return literal.clone() };
-     let mut tokens = parsed.into_iter();
++    if rewritten == text { return literal.clone() }
++    let Ok(parsed) = rewritten.parse::<TokenStream>() else { return literal.clone() };
++    let mut tokens = parsed.into_iter();
++    match (tokens.next(), tokens.next()) {
++        (Some(TokenTree::Literal(literal)), None) => literal,
++        _ => literal.clone(),
++    }
++}
+diff --git a/gpui-macros/src/gpui_macros.rs b/gpui-macros/src/gpui_macros.rs
+index b484d62..ab64b4a 100644
+--- a/gpui-macros/src/gpui_macros.rs
++++ b/gpui-macros/src/gpui_macros.rs
+@@ -4,6 +4,8 @@ mod derive_app_context;
+ mod derive_into_element;
+ mod derive_render;
+ mod derive_visual_context;
++// Parallax patch 0123: macro output reaches GPUI through a facade crate (parallax::gpui) when the caller has one.
++mod facade_paths;
+ mod property_test;
+ mod register_action;
+ mod styles;
+@@ -18,6 +20,10 @@ use syn::{DeriveInput, Ident};
+ /// `Action` derive macro - see the trait documentation for details.
+ #[proc_macro_derive(Action, attributes(action))]
+ pub fn derive_action(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_derive_action(input))
++}
++
++fn expand_derive_action(input: TokenStream) -> TokenStream {
+     derive_action::derive_action(input)
+ }
+ 
+@@ -26,6 +32,10 @@ pub fn derive_action(input: TokenStream) -> TokenStream {
+ /// instead.
+ #[proc_macro]
+ pub fn register_action(ident: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_register_action(ident))
++}
++
++fn expand_register_action(ident: TokenStream) -> TokenStream {
+     register_action::register_action(ident)
+ }
+ 
+@@ -33,12 +43,20 @@ pub fn register_action(ident: TokenStream) -> TokenStream {
+ /// type, wrapping it in a `ViewElement` so it can be used as a child.
+ #[proc_macro_derive(IntoElement)]
+ pub fn derive_into_element(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_derive_into_element(input))
++}
++
++fn expand_derive_into_element(input: TokenStream) -> TokenStream {
+     derive_into_element::derive_into_element(input)
+ }
+ 
+ #[proc_macro_derive(Render)]
+ #[doc(hidden)]
+ pub fn derive_render(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_derive_render(input))
++}
++
++fn expand_derive_render(input: TokenStream) -> TokenStream {
+     derive_render::derive_render(input)
+ }
+ 
+@@ -57,6 +75,10 @@ pub fn derive_render(input: TokenStream) -> TokenStream {
+ /// ```
+ #[proc_macro_derive(AppContext, attributes(app))]
+ pub fn derive_app_context(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_derive_app_context(input))
++}
++
++fn expand_derive_app_context(input: TokenStream) -> TokenStream {
+     derive_app_context::derive_app_context(input)
+ }
+ 
+@@ -90,6 +112,10 @@ pub fn derive_app_context(input: TokenStream) -> TokenStream {
+ /// ```
+ #[proc_macro_derive(VisualContext, attributes(window, app))]
+ pub fn derive_visual_context(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_derive_visual_context(input))
++}
++
++fn expand_derive_visual_context(input: TokenStream) -> TokenStream {
+     derive_visual_context::derive_visual_context(input)
+ }
+ 
+@@ -97,54 +123,90 @@ pub fn derive_visual_context(input: TokenStream) -> TokenStream {
+ #[proc_macro]
+ #[doc(hidden)]
+ pub fn style_helpers(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_style_helpers(input))
++}
++
++fn expand_style_helpers(input: TokenStream) -> TokenStream {
+     styles::style_helpers(input)
+ }
+ 
+ /// Generates methods for visibility styles.
+ #[proc_macro]
+ pub fn visibility_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_visibility_style_methods(input))
++}
++
++fn expand_visibility_style_methods(input: TokenStream) -> TokenStream {
+     styles::visibility_style_methods(input)
+ }
+ 
+ /// Generates methods for margin styles.
+ #[proc_macro]
+ pub fn margin_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_margin_style_methods(input))
++}
++
++fn expand_margin_style_methods(input: TokenStream) -> TokenStream {
+     styles::margin_style_methods(input)
+ }
+ 
+ /// Generates methods for padding styles.
+ #[proc_macro]
+ pub fn padding_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_padding_style_methods(input))
++}
++
++fn expand_padding_style_methods(input: TokenStream) -> TokenStream {
+     styles::padding_style_methods(input)
+ }
+ 
+ /// Generates methods for position styles.
+ #[proc_macro]
+ pub fn position_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_position_style_methods(input))
++}
++
++fn expand_position_style_methods(input: TokenStream) -> TokenStream {
+     styles::position_style_methods(input)
+ }
+ 
+ /// Generates methods for overflow styles.
+ #[proc_macro]
+ pub fn overflow_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_overflow_style_methods(input))
++}
++
++fn expand_overflow_style_methods(input: TokenStream) -> TokenStream {
+     styles::overflow_style_methods(input)
+ }
+ 
+ /// Generates methods for cursor styles.
+ #[proc_macro]
+ pub fn cursor_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_cursor_style_methods(input))
++}
++
++fn expand_cursor_style_methods(input: TokenStream) -> TokenStream {
+     styles::cursor_style_methods(input)
+ }
+ 
+ /// Generates methods for border styles.
+ #[proc_macro]
+ pub fn border_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_border_style_methods(input))
++}
++
++fn expand_border_style_methods(input: TokenStream) -> TokenStream {
+     styles::border_style_methods(input)
+ }
+ 
+ /// Generates methods for box shadow styles.
+ #[proc_macro]
+ pub fn box_shadow_style_methods(input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_box_shadow_style_methods(input))
++}
++
++fn expand_box_shadow_style_methods(input: TokenStream) -> TokenStream {
+     styles::box_shadow_style_methods(input)
+ }
+ 
+@@ -187,6 +249,10 @@ pub fn box_shadow_style_methods(input: TokenStream) -> TokenStream {
+ /// - `ITERATIONS`: forces the value of the `iterations` argument
+ #[proc_macro_attribute]
+ pub fn test(args: TokenStream, function: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_test(args, function))
++}
++
++fn expand_test(args: TokenStream, function: TokenStream) -> TokenStream {
+     test::test(args, function)
+ }
+ 
+@@ -223,6 +289,10 @@ pub fn test(args: TokenStream, function: TokenStream) -> TokenStream {
+ /// to name Criterion types itself, such as in a `bench_group!` `config`.
+ #[proc_macro_attribute]
+ pub fn bench(args: TokenStream, function: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_bench(args, function))
++}
++
++fn expand_bench(args: TokenStream, function: TokenStream) -> TokenStream {
+     bench::bench(args, function)
+ }
+ 
+@@ -296,6 +366,10 @@ pub fn bench(args: TokenStream, function: TokenStream) -> TokenStream {
+ /// [`Strategy`]: https://docs.rs/proptest/latest/proptest/strategy/trait.Strategy.html
+ #[proc_macro_attribute]
+ pub fn property_test(args: TokenStream, function: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_property_test(args, function))
++}
++
++fn expand_property_test(args: TokenStream, function: TokenStream) -> TokenStream {
+     property_test::test(args.into(), function.into()).into()
+ }
+ 
+@@ -318,6 +392,11 @@ pub fn property_test(args: TokenStream, function: TokenStream) -> TokenStream {
+ #[cfg(any(feature = "inspector", debug_assertions))]
+ #[proc_macro_attribute]
+ pub fn derive_inspector_reflection(_args: TokenStream, input: TokenStream) -> TokenStream {
++    facade_paths::rewrite(expand_derive_inspector_reflection(_args, input))
++}
++
++#[cfg(any(feature = "inspector", debug_assertions))]
++fn expand_derive_inspector_reflection(_args: TokenStream, input: TokenStream) -> TokenStream {
+     derive_inspector_reflection::derive_inspector_reflection(_args, input)
+ }
+ 

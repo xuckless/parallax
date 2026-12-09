@@ -21,10 +21,10 @@ trait can add one. cfg: the crate's own (macOS); before macOS 27 no recognizer i
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-macos/src/events.rs b/gpui-pre-macos/src/events.rs
+diff --git a/gpui_platform_macos/src/events.rs b/gpui_platform_macos/src/events.rs
 index f443131..b6d2ced 100644
---- a/gpui-pre-macos/src/events.rs
-+++ b/gpui-pre-macos/src/events.rs
+--- a/gpui_platform_macos/src/events.rs
++++ b/gpui_platform_macos/src/events.rs
 @@ -27,6 +27,10 @@ use objc2_app_kit::{
  };
  use std::{borrow::Cow, ffi::c_void};
@@ -48,10 +48,10 @@ index f443131..b6d2ced 100644
                  let button = match native_event.buttonNumber() {
                      0 => MouseButton::Left,
                      1 => MouseButton::Right,
-diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
 index 8f8ec2d..0cbf64f 100644
---- a/gpui-pre-macos/src/window.rs
-+++ b/gpui-pre-macos/src/window.rs
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
 @@ -1,6 +1,7 @@
  use crate::{
      BoolExt, MacDisplay, NSRange, NSStringExt, TISCopyCurrentKeyboardInputSource,
@@ -139,11 +139,11 @@ index 8f8ec2d..0cbf64f 100644
              lock.last_left_mouse_down_event = None;
          }
          _ => {}
-diff --git a/gpui-pre-macos/src/window/touch_recognizer.rs b/gpui-pre-macos/src/window/touch_recognizer.rs
+diff --git a/gpui_platform_macos/src/window/touch_recognizer.rs b/gpui_platform_macos/src/window/touch_recognizer.rs
 new file mode 100644
 index 0000000..96ea145
 --- /dev/null
-+++ b/gpui-pre-macos/src/window/touch_recognizer.rs
++++ b/gpui_platform_macos/src/window/touch_recognizer.rs
 @@ -0,0 +1,208 @@
 +//! `GPUITouchRecognizer`: the AppKit glue that hands direct touches to GPUI, from macOS 27.
 +//!
@@ -159,7 +159,7 @@ index 0000000..96ea145
 +    window_state_if_set,
 +};
 +use gpui::{PlatformInput, PointerDevice, TouchEvent, TouchPhase, point, px};
-+use gpui_apple::process_info::uptime_instant;
++use gpui_platform_apple::process_info::uptime_instant;
 +use objc2::{
 +    class, msg_send,
 +    rc::Retained,

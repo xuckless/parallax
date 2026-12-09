@@ -20,11 +20,11 @@ and sets no key equivalents, so the order rule is Parallax's (gpui_ios's, from p
 
 Upstream PR: not filed (patch rule 14).
 
-diff --git a/gpui-pre-macos/src/window/prompt_buttons.rs b/gpui-pre-macos/src/window/prompt_buttons.rs
+diff --git a/gpui_platform_macos/src/window/prompt_buttons.rs b/gpui_platform_macos/src/window/prompt_buttons.rs
 new file mode 100644
 index 0000000..b7474ef
 --- /dev/null
-+++ b/gpui-pre-macos/src/window/prompt_buttons.rs
++++ b/gpui_platform_macos/src/window/prompt_buttons.rs
 @@ -0,0 +1,71 @@
 +//! The order a prompt's answers become NSAlert buttons, and which one takes Space.
 +//!
@@ -97,10 +97,10 @@ index 0000000..b7474ef
 +        }
 +    }
 +}
-diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
 index d256d86..ac7a1ca 100644
---- a/gpui-pre-macos/src/window.rs
-+++ b/gpui-pre-macos/src/window.rs
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
 @@ -76,6 +76,7 @@ use std::{
  };
  

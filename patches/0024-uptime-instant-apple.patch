@@ -18,10 +18,10 @@ the clock maths serves both, instead of macOS copying iOS's. No cfg beyond the c
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-apple/src/process_info.rs b/gpui-pre-apple/src/process_info.rs
+diff --git a/gpui_platform_apple/src/process_info.rs b/gpui_platform_apple/src/process_info.rs
 index a988581..e0763ca 100644
---- a/gpui-pre-apple/src/process_info.rs
-+++ b/gpui-pre-apple/src/process_info.rs
+--- a/gpui_platform_apple/src/process_info.rs
++++ b/gpui_platform_apple/src/process_info.rs
 @@ -7,6 +7,25 @@ use objc2_foundation::{
      NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalState,
      NSProcessInfoThermalStateDidChangeNotification,
@@ -48,10 +48,10 @@ index a988581..e0763ca 100644
  
  pub fn thermal_state() -> ThermalState {
      match NSProcessInfo::processInfo().thermalState() {
-diff --git a/gpui-pre-ios/src/ios/events.rs b/gpui-pre-ios/src/ios/events.rs
+diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
 index df20a16..7205282 100644
---- a/gpui-pre-ios/src/ios/events.rs
-+++ b/gpui-pre-ios/src/ios/events.rs
+--- a/gpui_platform_ios/src/ios/events.rs
++++ b/gpui_platform_ios/src/ios/events.rs
 @@ -5,12 +5,10 @@ use gpui::{
      ScrollDelta, ScrollEvent, ScrollSource, TouchId, TouchPhase, px,
  };
@@ -86,12 +86,12 @@ index df20a16..7205282 100644
  /// The device behind a touch: Apple Pencil is a pen, and an iPad pointer's
  /// click arrives as an indirect-pointer touch.
  pub fn touch_device(touch: &UITouch) -> PointerDevice {
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
-index ce42ad2..821462c 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 305ca4e..1ebc232 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -24,6 +24,7 @@ use gpui::{
- use gpui_apple::{
+ use gpui_platform_apple::{
      main_thread_marker,
      metal_renderer::{Context as MetalContext, MetalRenderer},
 +    process_info,

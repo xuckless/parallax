@@ -22,10 +22,10 @@ Tests: 0059's `plan_layout` table also checks `places_views()` on every row.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
+diff --git a/gpui_platform_apple/src/metal_renderer.rs b/gpui_platform_apple/src/metal_renderer.rs
 index 60144de..8dd174e 100644
---- a/gpui-pre-apple/src/metal_renderer.rs
-+++ b/gpui-pre-apple/src/metal_renderer.rs
+--- a/gpui_platform_apple/src/metal_renderer.rs
++++ b/gpui_platform_apple/src/metal_renderer.rs
 @@ -455,13 +455,22 @@ impl MetalRenderer {
      }
  
@@ -100,10 +100,10 @@ index 60144de..8dd174e 100644
      }
  
      fn render_frame(
-diff --git a/gpui-pre-apple/src/native_view_placement.rs b/gpui-pre-apple/src/native_view_placement.rs
+diff --git a/gpui_platform_apple/src/native_view_placement.rs b/gpui_platform_apple/src/native_view_placement.rs
 index a679e63..16ca7a7 100644
---- a/gpui-pre-apple/src/native_view_placement.rs
-+++ b/gpui-pre-apple/src/native_view_placement.rs
+--- a/gpui_platform_apple/src/native_view_placement.rs
++++ b/gpui_platform_apple/src/native_view_placement.rs
 @@ -70,6 +70,14 @@ pub struct Layout {
      pub stacking: Option<Vec<NativeViewId>>,
  }
@@ -127,10 +127,10 @@ index a679e63..16ca7a7 100644
              assert_eq!(layout.placements, placements, "{name}");
              assert_eq!(layout.stacking, restacked, "{name}");
          }
-diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
 index 0cbf64f..7cef815 100644
---- a/gpui-pre-macos/src/window.rs
-+++ b/gpui-pre-macos/src/window.rs
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
 @@ -2229,9 +2229,15 @@ impl PlatformWindow for MacWindow {
          let native_view_layout = native_views::plan_layout(&this, scene);
          native_views::update_background(&mut this, scene);
@@ -149,10 +149,10 @@ index 0cbf64f..7cef815 100644
      }
  
      unsafe fn attach_native_view(
-diff --git a/gpui-pre-macos/src/window/native_views.rs b/gpui-pre-macos/src/window/native_views.rs
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
 index bd5dbea..b6b0ad9 100644
---- a/gpui-pre-macos/src/window/native_views.rs
-+++ b/gpui-pre-macos/src/window/native_views.rs
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
 @@ -281,8 +281,9 @@ extern "C" fn container_perform_key_equivalent(_: &AnyObject, _: Sel, _: *mut An
  /// A view's frame change reaches the screen a frame or two before the scene
  /// that moves its opening, so the opening briefly uncovers whatever is behind

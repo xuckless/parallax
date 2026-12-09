@@ -35,10 +35,10 @@ stays a tap, a long press held past its deadline beats the drag. Run: `scripts/p
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index a14dd14..1d0137c 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -327,18 +327,77 @@ impl GestureKinds {
      };
  }
@@ -335,10 +335,10 @@ index a14dd14..1d0137c 100644
              other => other,
          };
      }
-diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/recognizer_tests.rs
+diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
 index eeaf8e0..057e537 100644
---- a/gpui-pre/src/gestures/recognizer_tests.rs
-+++ b/gpui-pre/src/gestures/recognizer_tests.rs
+--- a/gpui/src/gestures/recognizer_tests.rs
++++ b/gpui/src/gestures/recognizer_tests.rs
 @@ -1,5 +1,5 @@
  // Ported from flutter/flutter packages/flutter/test/gestures/tap_test.dart, double_tap_test.dart,
 -// long_press_test.dart and drag_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
@@ -591,10 +591,10 @@ index eeaf8e0..057e537 100644
          // Not a Flutter test: Flutter counts double taps per widget, GPUI's
          // one recognizer per window counts them per target (the innermost
          // hitbox). Two 50 px buttons side by side, taps 60 px apart.
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 4c43dda..cc01888 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -3976,6 +3976,21 @@ impl Window {
          self.long_press_capture == Some(entity.entity_id())
      }

@@ -14,10 +14,10 @@ Tests: `test_write_a11y_info_custom_actions`; parallax-widgets' list tests drive
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 9056b6e..565f832 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -1673,6 +1673,29 @@ pub trait StatefulInteractiveElement: InteractiveElement {
          self
      }

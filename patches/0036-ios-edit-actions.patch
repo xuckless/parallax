@@ -24,10 +24,10 @@ simulator with `scripts/ios-text-oracle.sh` in Parallax.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/src/ios/text_input.rs b/gpui-pre-ios/src/ios/text_input.rs
+diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
 index cb20cf7..6431d8d 100644
---- a/gpui-pre-ios/src/ios/text_input.rs
-+++ b/gpui-pre-ios/src/ios/text_input.rs
+--- a/gpui_platform_ios/src/ios/text_input.rs
++++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -4,12 +4,12 @@ use gpui::{
      TextInputStateChange, px,
  };
@@ -162,10 +162,10 @@ index cb20cf7..6431d8d 100644
  fn native_rect(bounds: gpui::Bounds<gpui::Pixels>) -> CGRect {
      CGRect::new(
          CGPoint::new(f64::from(bounds.origin.x), f64::from(bounds.origin.y)),
-diff --git a/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs b/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
+diff --git a/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs b/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
 index 94b4a1f..3531a6f 100644
---- a/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
-+++ b/gpui-pre-ios/src/ios/text_input_flutter_oracle.rs
+--- a/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
++++ b/gpui_platform_ios/src/ios/text_input_flutter_oracle.rs
 @@ -37,6 +37,9 @@ struct Field {
      answers: Vec<Answer>,
      /// Calls that change the app's text, selection or composition: Flutter's `updateEditingClient` count.

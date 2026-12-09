@@ -33,10 +33,10 @@ files (`scene.rs`, `window.rs`, `view.rs`, `path_builder.rs`) are about 50 lines
 
 Upstream could take it as is (no platform code). Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/path_builder.rs b/gpui-pre/src/path_builder.rs
+diff --git a/gpui/src/path_builder.rs b/gpui/src/path_builder.rs
 index 0e54d0b..54466e8 100644
---- a/gpui-pre/src/path_builder.rs
-+++ b/gpui-pre/src/path_builder.rs
+--- a/gpui/src/path_builder.rs
++++ b/gpui/src/path_builder.rs
 @@ -407,6 +407,27 @@ impl Path {
      pub(crate) fn bin(&self, scale: f32) -> PathTiles {
          crate::path_winding::bin(&self.curves, self.even_odd, scale)
@@ -65,10 +65,10 @@ index 0e54d0b..54466e8 100644
  }
  
  /// A path's contours as monotone curves, collected by [`PathBuilder`].
-diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
 index 7f29057..cb95040 100644
---- a/gpui-pre/src/scene.rs
-+++ b/gpui-pre/src/scene.rs
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
 @@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
  use crate::{
      AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
@@ -156,10 +156,10 @@ index 7f29057..cb95040 100644
          }
      }
  }
-diff --git a/gpui-pre/src/view.rs b/gpui-pre/src/view.rs
+diff --git a/gpui/src/view.rs b/gpui/src/view.rs
 index 8173b28..d8bae07 100644
---- a/gpui-pre/src/view.rs
-+++ b/gpui-pre/src/view.rs
+--- a/gpui/src/view.rs
++++ b/gpui/src/view.rs
 @@ -4,7 +4,7 @@ use crate::{
      LayoutId, PaintIndex, Pixels, PrepaintStateIndex, Render, RenderOnce, Size, Style,
      StyleRefinement, TextStyle, WeakEntity,
@@ -223,10 +223,10 @@ index 8173b28..d8bae07 100644
                              window.request_animation_frame();
                          }
                      }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index f985843..3c99ece 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -78,12 +78,15 @@ use uuid::Uuid;
  pub(crate) mod a11y;
  mod bounds_history;
@@ -252,11 +252,11 @@ index f985843..3c99ece 100644
          let opacity = self.element_opacity();
          let color: Background = color.into();
          self.next_frame.scene.insert_primitive(PaintedPath::new(
-diff --git a/gpui-pre/src/window/paint_transform.rs b/gpui-pre/src/window/paint_transform.rs
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
 new file mode 100644
 index 0000000..a785f1b
 --- /dev/null
-+++ b/gpui-pre/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
 @@ -0,0 +1,303 @@
 +//! Paint transforms: a uniform scale and a translation applied to everything a subtree paints,
 +//! for motion (Flutter's `ScaleTransition` and `Transform.scale`, flutter_animate's
@@ -561,11 +561,11 @@ index 0000000..a785f1b
 +
 +#[cfg(test)]
 +mod tests;
-diff --git a/gpui-pre/src/window/paint_transform/tests.rs b/gpui-pre/src/window/paint_transform/tests.rs
+diff --git a/gpui/src/window/paint_transform/tests.rs b/gpui/src/window/paint_transform/tests.rs
 new file mode 100644
 index 0000000..9a4a7b7
 --- /dev/null
-+++ b/gpui-pre/src/window/paint_transform/tests.rs
++++ b/gpui/src/window/paint_transform/tests.rs
 @@ -0,0 +1,358 @@
 +use std::{cell::Cell, panic, rc::Rc};
 +

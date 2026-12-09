@@ -9,16 +9,16 @@ must come from gpui_linux, and it needs the view's platform state to do so.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
 index daa0aaa..35213aa 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
 @@ -188,6 +188,13 @@ impl NativeView {
              .map(|hitbox| hitbox.bounds)
      }
  
 +    /// What the window's platform keeps of the view, for that platform's own
-+    /// API to reach: on Wayland, `gpui_linux::NativeViewBuffers::of(&view)`,
++    /// API to reach: on Wayland, `gpui_platform_linux::NativeViewBuffers::of(&view)`,
 +    /// through which the app commits its buffers.
 +    pub fn platform_attachment(&self) -> &dyn Any {
 +        &*self.0._attachment

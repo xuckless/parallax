@@ -1,7 +1,7 @@
-macOS: upstream's native view examples build from the fork crate: the dev-dependencies the gpui-pre package dropped.
+macOS: upstream's native view examples build from the fork crate: the dev-dependencies vendoring drops.
 
-What: gpui-pre's Cargo.toml gets two macOS dev-dependencies, as Zed's crates/gpui/Cargo.toml has them:
-`gpui_platform` (`gpui-pre-platform`, feature `font-kit`; the examples start the app with
+What: GPUI's Cargo.toml gets two macOS dev-dependencies, as zed-industries/gpui's crates/gpui/Cargo.toml has them:
+`gpui_platform` (feature `font-kit`; the examples start the app with
 `gpui_platform::application()`) and `objc2` 0.6 (the examples build their `WKWebView` and AppKit field with it).
 The `gpui_platform` table names no version, so fork-crates.sh gives it only a path to the sibling fork crate and
 `cargo publish` drops it (a version would ask crates.io for a crate published after this one).
@@ -13,19 +13,19 @@ package, and `gpui_platform` none at all. A manifest has no extension point, so 
 Test: on macOS, `cargo build --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui --example native_view
 --example native_view_appkit_field`.
 
-Upstream: Zed's own manifest already has both (nothing to file); the gpui-pre packaging drops them.
+Upstream: GPUI's own manifest already has both (nothing to file); sync-upstream.sh strips every dev-dependency when it
+vendors GPUI (they form a cycle `cargo package` refuses), so this patch brings these two back.
 
-diff --git a/gpui-pre/Cargo.toml b/gpui-pre/Cargo.toml
+diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
 index d8d9bde..babc014 100644
---- a/gpui-pre/Cargo.toml
-+++ b/gpui-pre/Cargo.toml
-@@ -668,6 +668,13 @@ optional = true
+--- a/gpui/Cargo.toml
++++ b/gpui/Cargo.toml
+@@ -668,6 +668,12 @@ optional = true
  version = "0.3"
  optional = true
  
 +[target.'cfg(target_os = "macos")'.dev-dependencies.gpui_platform]
 +features = ["font-kit"]
-+package = "gpui-pre-platform"
 +
 +[target.'cfg(target_os = "macos")'.dev-dependencies.objc2]
 +version = "0.6"

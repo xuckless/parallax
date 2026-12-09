@@ -32,94 +32,10 @@ ordered by the scene among the other primitives, which no crate outside GPUI can
 
 Upstream: not filed (patch rule 14). Docs: docs/material.md.
 
-diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index 48e17cd..38b88dc 100644
---- a/gpui-pre-apple/src/metal_renderer.rs
-+++ b/gpui-pre-apple/src/metal_renderer.rs
-@@ -856,6 +856,11 @@ impl MetalRenderer {
-                     self.draw_native_views(range, instance_bindings, &command_encoder)
-                 }
-                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
-+                // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
-+                // holds none for this renderer.
-+                PrimitiveBatch::Backdrops(_) => {}
-+                // Kinds newer than this renderer draw nothing.
-+                _ => {}
-             }
-         }
- 
-diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
-index a96d2e0..4c3b596 100644
---- a/gpui-pre-d3d11/src/directx_renderer.rs
-+++ b/gpui-pre-d3d11/src/directx_renderer.rs
-@@ -501,6 +501,11 @@ impl D3D11Renderer {
-                 }
-                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
-                 PrimitiveBatch::NativeViews(range) => self.draw_native_view_holes(range),
-+                // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
-+                // holds none for this renderer.
-+                PrimitiveBatch::Backdrops(_) => Ok(()),
-+                // Kinds newer than this renderer draw nothing.
-+                _ => Ok(()),
-             }
-             .with_context(|| {
-                 format!(
-diff --git a/gpui-pre-platform/benches/primitives.rs b/gpui-pre-platform/benches/primitives.rs
-index 422dbd4..dc23a3b 100644
---- a/gpui-pre-platform/benches/primitives.rs
-+++ b/gpui-pre-platform/benches/primitives.rs
-@@ -309,6 +309,7 @@ fn insert_primitives(scene: &mut Scene, rectangles: &[Rectangle]) {
-             Kind::Quad => scene.insert_primitive(gpui::Quad {
-                 order: 0,
-                 border_style: Default::default(),
-+                corner_shape: Default::default(),
-                 bounds,
-                 content_mask,
-                 background: rectangle.background,
-@@ -326,6 +327,7 @@ fn insert_primitives(scene: &mut Scene, rectangles: &[Rectangle]) {
-                 shape_bounds: bounds,
-                 shape_corner_radii: Corners::all(gpui::ScaledPixels(4.)),
-                 inset: false.into(),
-+                corner_shape: Default::default(),
-                 pad: 0,
-             }),
-             Kind::Underline => scene.insert_primitive(gpui::Underline {
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 2bb463a..b234e11 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
-@@ -1665,6 +1665,11 @@ impl WgpuRendererCore {
-                             self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
-                         }
-                     }
-+                    // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
-+                    // holds none for this renderer.
-+                    PrimitiveBatch::Backdrops(_) => {}
-+                    // Kinds newer than this renderer draw nothing.
-+                    _ => {}
-                 }
-             }
-             if let Some(queries) = queries {
-@@ -3009,6 +3014,7 @@ mod tests {
-         Quad {
-             order: 0,
-             border_style: BorderStyle::Solid,
-+            corner_shape: Default::default(),
-             bounds,
-             content_mask: ContentMask { bounds },
-             background: color.into(),
-@@ -3257,6 +3263,7 @@ mod tests {
-         let quad = Quad {
-             order: 41,
-             border_style: BorderStyle::Dashed,
-+            corner_shape: Default::default(),
-             bounds: Bounds {
-                 origin: Point {
-                     x: 1.0.into(),
-diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
-index d5d5dc2..7a6e713 100644
---- a/gpui-pre/src/app.rs
-+++ b/gpui-pre/src/app.rs
+diff --git a/gpui/src/app.rs b/gpui/src/app.rs
+index 79ab7cf..ed39f19 100644
+--- a/gpui/src/app.rs
++++ b/gpui/src/app.rs
 @@ -49,6 +49,7 @@ pub use visual_test_context::*;
  use crate::InspectorElementRegistry;
  use crate::asset_cache::CachedLoad;
@@ -166,10 +82,10 @@ index d5d5dc2..7a6e713 100644
      /// The platform's report of the OS's display settings: each setting it applies to (`os_report_applies`)
      /// takes the OS's value, and is the OS's again.
      fn follow_os_display(&mut self, report: AccessibilityDisplaySettings) {
-diff --git a/gpui-pre/src/debug_overlay.rs b/gpui-pre/src/debug_overlay.rs
+diff --git a/gpui/src/debug_overlay.rs b/gpui/src/debug_overlay.rs
 index 0cca543..cf3d8c9 100644
---- a/gpui-pre/src/debug_overlay.rs
-+++ b/gpui-pre/src/debug_overlay.rs
+--- a/gpui/src/debug_overlay.rs
++++ b/gpui/src/debug_overlay.rs
 @@ -219,6 +219,7 @@ fn solid_quad(
      Quad {
          order: 0,
@@ -178,10 +94,10 @@ index 0cca543..cf3d8c9 100644
          bounds,
          content_mask: *content_mask,
          background: color.into(),
-diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
-index a896095..83ed84d 100644
---- a/gpui-pre/src/gpui.rs
-+++ b/gpui-pre/src/gpui.rs
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 9d66ddd..47c2aa8 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
 @@ -44,6 +44,7 @@ mod inspector;
  mod interactive;
  mod key_dispatch;
@@ -190,7 +106,7 @@ index a896095..83ed84d 100644
  mod path_builder;
  mod path_winding;
  mod platform;
-@@ -141,6 +142,7 @@ pub use input::*;
+@@ -138,6 +139,7 @@ pub use input::*;
  pub use inspector::*;
  pub use interactive::*;
  pub use keymap::*;
@@ -198,11 +114,11 @@ index a896095..83ed84d 100644
  pub use path_builder::*;
  pub(crate) use path_winding::*;
  pub use platform::*;
-diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
+diff --git a/gpui/src/material.rs b/gpui/src/material.rs
 new file mode 100644
-index 0000000..ecb222f
+index 0000000..89e9bad
 --- /dev/null
-+++ b/gpui-pre/src/material.rs
++++ b/gpui/src/material.rs
 @@ -0,0 +1,542 @@
 +//! Backdrop materials: glass and frost drawn from what is behind an element.
 +//!
@@ -746,10 +662,10 @@ index 0000000..ecb222f
 +        );
 +    }
 +}
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index c3c3163..3af096e 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index f245e3c..56b3556 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -46,6 +46,7 @@ use crate::{
      RenderSvgParams, Scene, ShapedGlyph, ShapedRun, SharedString, Size, SvgRenderer,
      SystemWindowTab, Task, Window, WindowControlArea, hash, point, px, size,
@@ -771,10 +687,10 @@ index c3c3163..3af096e 100644
      fn update_ime_position(&self, _bounds: Bounds<Pixels>);
  
      // Mobile platform methods.
-diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
-index 1541cc4..6fd80ef 100644
---- a/gpui-pre/src/platform/test/window.rs
-+++ b/gpui-pre/src/platform/test/window.rs
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
+index afb8d4d..231b2a1 100644
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
 @@ -6,6 +6,7 @@ use crate::{
      TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
      WindowBounds, WindowControlArea, WindowInsets, WindowParams, WindowVisibility,
@@ -792,7 +708,7 @@ index 1541cc4..6fd80ef 100644
  }
  
  #[derive(Clone)]
-@@ -145,6 +148,8 @@ impl TestWindow {
+@@ -146,6 +149,8 @@ impl TestWindow {
              insets_callback: None,
              virtual_keyboard_requests: 0,
              haptics: Vec::new(),
@@ -801,7 +717,7 @@ index 1541cc4..6fd80ef 100644
              virtual_keyboard_dismissals: 0,
              composition_ends: 0,
              moved_callback: None,
-@@ -261,6 +266,16 @@ impl TestWindow {
+@@ -262,6 +267,16 @@ impl TestWindow {
          self.0.lock().virtual_keyboard_dismissals
      }
  
@@ -818,7 +734,7 @@ index 1541cc4..6fd80ef 100644
      /// The haptics GPUI played on this window, oldest first.
      pub fn haptics(&self) -> Vec<crate::Haptic> {
          self.0.lock().haptics.clone()
-@@ -769,6 +784,7 @@ impl PlatformWindow for TestWindow {
+@@ -770,6 +785,7 @@ impl PlatformWindow for TestWindow {
          let mut state = self.0.lock();
          state.frame_callback_pending = true;
          state.frame_scheduled = true;
@@ -826,7 +742,7 @@ index 1541cc4..6fd80ef 100644
          let device_size: Size<DevicePixels> = state.bounds.size.to_device_pixels(scale_factor);
          if let Some(renderer) = &mut state.renderer {
              renderer.render_scene(scene, device_size).warn_on_err();
-@@ -829,6 +845,10 @@ impl PlatformWindow for TestWindow {
+@@ -830,6 +846,10 @@ impl PlatformWindow for TestWindow {
          None
      }
  
@@ -837,10 +753,10 @@ index 1541cc4..6fd80ef 100644
      fn window_decorations(&self) -> Decorations {
          self.0.lock().decorations
      }
-diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
 index 7a191de..9683785 100644
---- a/gpui-pre/src/scene.rs
-+++ b/gpui-pre/src/scene.rs
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
 @@ -9,6 +9,7 @@ use crate::{
      NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
      bounds_tree::BoundsTree, window::DevicePaintTransform,
@@ -1414,10 +1330,10 @@ index 7a191de..9683785 100644
 +        assert_eq!(std::mem::size_of::<Shadow>(), 28 * 4);
 +    }
  }
-diff --git a/gpui-pre/src/style.rs b/gpui-pre/src/style.rs
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
 index 7ec12d3..85bed0c 100644
---- a/gpui-pre/src/style.rs
-+++ b/gpui-pre/src/style.rs
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
 @@ -11,6 +11,7 @@ use crate::{
      PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun, Window, black, phi,
      point, px, quad, rems, size,
@@ -1511,13 +1427,13 @@ index 7ec12d3..85bed0c 100644
              box_shadow: Default::default(),
              text: TextStyleRefinement::default(),
              mouse_cursor: None,
-diff --git a/gpui-pre/src/styled.rs b/gpui-pre/src/styled.rs
-index aa77a20..0b4ebc2 100644
---- a/gpui-pre/src/styled.rs
-+++ b/gpui-pre/src/styled.rs
+diff --git a/gpui/src/styled.rs b/gpui/src/styled.rs
+index b9c7cc8..d2f94f7 100644
+--- a/gpui/src/styled.rs
++++ b/gpui/src/styled.rs
 @@ -5,6 +5,7 @@ use crate::{
-     SharedString, StrikethroughStyle, StyleRefinement, TextAlign, TextOverflow,
-     TextStyleRefinement, UnderlineStyle, WhiteSpace, px, relative, rems,
+     StrikethroughStyle, StyleRefinement, TextAlign, TextOverflow, TextStyleRefinement,
+     UnderlineStyle, WhiteSpace, px, relative, rems,
  };
 +use crate::{Backdrop, CornerShape};
  pub use gpui_macros::{
@@ -1543,11 +1459,11 @@ index aa77a20..0b4ebc2 100644
      /// Returns a mutable reference to the text style that has been configured on this element.
      fn text_style(&mut self) -> &mut TextStyleRefinement {
          let style: &mut StyleRefinement = self.style();
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 4a1f1be..a7fd8d5 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
-@@ -29,6 +29,7 @@ use crate::{
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index cd6e479..7964f5c 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -28,6 +28,7 @@ use crate::{
      WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };
  
@@ -1555,7 +1471,7 @@ index 4a1f1be..a7fd8d5 100644
  use crate::gestures::{
      BackGestureSource, PanAxes, PinchArena, PinchChange, RecognizedTouchGesture,
      TouchGestureRecognizer,
-@@ -1525,6 +1526,8 @@ pub struct Window {
+@@ -1591,6 +1592,8 @@ pub struct Window {
      pub(crate) image_cache_stack: Vec<AnyImageCache>,
      pub(crate) rendered_frame: Frame,
      pub(crate) next_frame: Frame,
@@ -1564,7 +1480,7 @@ index 4a1f1be..a7fd8d5 100644
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
      next_native_view_id: u64,
-@@ -2830,6 +2833,8 @@ impl Window {
+@@ -2897,6 +2900,8 @@ impl Window {
              focused_text_input: None,
              rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
              next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
@@ -1573,7 +1489,7 @@ index 4a1f1be..a7fd8d5 100644
              next_frame_callbacks,
              next_hitbox_id: HitboxId(0),
              native_views: Vec::new(),
-@@ -4483,6 +4488,11 @@ impl Window {
+@@ -4550,6 +4555,11 @@ impl Window {
          {
              self.platform_window.end_composition();
          }
@@ -1585,7 +1501,7 @@ index 4a1f1be..a7fd8d5 100644
          self.invalidate_entities();
          cx.entities.clear_accessed();
          debug_assert!(self.rendered_entity_stack.is_empty());
-@@ -5707,6 +5717,7 @@ impl Window {
+@@ -5778,6 +5788,7 @@ impl Window {
                  shape_bounds,
                  shape_corner_radii: corner_radii.scale(scale_factor),
                  inset: false.into(),
@@ -1593,7 +1509,7 @@ index 4a1f1be..a7fd8d5 100644
                  pad: 0,
              });
          }
-@@ -5752,6 +5763,7 @@ impl Window {
+@@ -5823,6 +5834,7 @@ impl Window {
                  shape_bounds: self.cover_bounds(hole),
                  shape_corner_radii: hole_corner_radii.scale(scale_factor),
                  inset: true.into(),
@@ -1601,7 +1517,7 @@ index 4a1f1be..a7fd8d5 100644
                  pad: 0,
              });
          }
-@@ -5823,10 +5835,50 @@ impl Window {
+@@ -5894,10 +5906,50 @@ impl Window {
              corner_radii: quad.corner_radii.scale(self.scale_factor()),
              border_widths: snapped_border_widths,
              border_style: quad.border_style,
@@ -1652,7 +1568,7 @@ index 4a1f1be..a7fd8d5 100644
      fn insert_quad(&mut self, quad: Quad) {
          let has_background = !quad.background.is_transparent();
          let has_border =
-@@ -9343,9 +9395,19 @@ pub struct PaintQuad {
+@@ -9403,9 +9455,19 @@ pub struct PaintQuad {
      pub border_color: Hsla,
      /// The style of the quad's borders.
      pub border_style: BorderStyle,
@@ -1672,7 +1588,7 @@ index 4a1f1be..a7fd8d5 100644
      /// Sets the corner radii of the quad.
      pub fn corner_radii(self, corner_radii: impl Into<Corners<Pixels>>) -> Self {
          PaintQuad {
-@@ -9395,6 +9457,7 @@ pub fn quad(
+@@ -9455,6 +9517,7 @@ pub fn quad(
          border_widths: border_widths.into(),
          border_color: border_color.into(),
          border_style,
@@ -1680,7 +1596,7 @@ index 4a1f1be..a7fd8d5 100644
      }
  }
  
-@@ -9407,6 +9470,7 @@ pub fn fill(bounds: impl Into<Bounds<Pixels>>, background: impl Into<Background>
+@@ -9467,6 +9530,7 @@ pub fn fill(bounds: impl Into<Bounds<Pixels>>, background: impl Into<Background>
          border_widths: (0.).into(),
          border_color: transparent_black(),
          border_style: BorderStyle::default(),
@@ -1688,7 +1604,7 @@ index 4a1f1be..a7fd8d5 100644
      }
  }
  
-@@ -9423,6 +9487,7 @@ pub fn outline(
+@@ -9483,6 +9547,7 @@ pub fn outline(
          border_widths: (1.).into(),
          border_color: border_color.into(),
          border_style,
@@ -1696,10 +1612,10 @@ index 4a1f1be..a7fd8d5 100644
      }
  }
  
-diff --git a/gpui-pre/src/window/paint_transform.rs b/gpui-pre/src/window/paint_transform.rs
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
 index a785f1b..cc36ff6 100644
---- a/gpui-pre/src/window/paint_transform.rs
-+++ b/gpui-pre/src/window/paint_transform.rs
+--- a/gpui/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
 @@ -211,6 +211,12 @@ impl DevicePaintTransform {
                  native_view.bounds = self.bounds(native_view.bounds);
                  native_view.content_mask = self.mask(native_view.content_mask);
@@ -1713,3 +1629,87 @@ index a785f1b..cc36ff6 100644
          }
      }
  }
+diff --git a/gpui_platform/benches/primitives.rs b/gpui_platform/benches/primitives.rs
+index 422dbd4..dc23a3b 100644
+--- a/gpui_platform/benches/primitives.rs
++++ b/gpui_platform/benches/primitives.rs
+@@ -309,6 +309,7 @@ fn insert_primitives(scene: &mut Scene, rectangles: &[Rectangle]) {
+             Kind::Quad => scene.insert_primitive(gpui::Quad {
+                 order: 0,
+                 border_style: Default::default(),
++                corner_shape: Default::default(),
+                 bounds,
+                 content_mask,
+                 background: rectangle.background,
+@@ -326,6 +327,7 @@ fn insert_primitives(scene: &mut Scene, rectangles: &[Rectangle]) {
+                 shape_bounds: bounds,
+                 shape_corner_radii: Corners::all(gpui::ScaledPixels(4.)),
+                 inset: false.into(),
++                corner_shape: Default::default(),
+                 pad: 0,
+             }),
+             Kind::Underline => scene.insert_primitive(gpui::Underline {
+diff --git a/gpui_platform_apple/src/metal_renderer.rs b/gpui_platform_apple/src/metal_renderer.rs
+index 48e17cd..38b88dc 100644
+--- a/gpui_platform_apple/src/metal_renderer.rs
++++ b/gpui_platform_apple/src/metal_renderer.rs
+@@ -856,6 +856,11 @@ impl MetalRenderer {
+                     self.draw_native_views(range, instance_bindings, &command_encoder)
+                 }
+                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
++                // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
++                // holds none for this renderer.
++                PrimitiveBatch::Backdrops(_) => {}
++                // Kinds newer than this renderer draw nothing.
++                _ => {}
+             }
+         }
+ 
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
+index 43d8139..2973d72 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
+@@ -560,6 +560,11 @@ impl D3D11Renderer {
+                 }
+                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
+                 PrimitiveBatch::NativeViews(range) => self.draw_native_view_holes(range),
++                // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
++                // holds none for this renderer.
++                PrimitiveBatch::Backdrops(_) => Ok(()),
++                // Kinds newer than this renderer draw nothing.
++                _ => Ok(()),
+             }
+             .with_context(|| {
+                 format!(
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index f024f14..387a88c 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -1665,6 +1665,11 @@ impl WgpuRendererCore {
+                             self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
+                         }
+                     }
++                    // The window reports no GPU tier, so the scene draws every backdrop as its fallback quad and
++                    // holds none for this renderer.
++                    PrimitiveBatch::Backdrops(_) => {}
++                    // Kinds newer than this renderer draw nothing.
++                    _ => {}
+                 }
+             }
+             if let Some(queries) = queries {
+@@ -3013,6 +3018,7 @@ mod tests {
+         Quad {
+             order: 0,
+             border_style: BorderStyle::Solid,
++            corner_shape: Default::default(),
+             bounds,
+             content_mask: ContentMask { bounds },
+             background: color.into(),
+@@ -3261,6 +3267,7 @@ mod tests {
+         let quad = Quad {
+             order: 41,
+             border_style: BorderStyle::Dashed,
++            corner_shape: Default::default(),
+             bounds: Bounds {
+                 origin: Point {
+                     x: 1.0.into(),

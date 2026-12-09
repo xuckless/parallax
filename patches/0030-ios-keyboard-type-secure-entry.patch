@@ -13,10 +13,10 @@ Test: patch 0028's rows, on the iOS simulator (`scripts/ios-text-oracle.sh` in P
 
 Upstream PR: not filed yet (needs 0005 upstream first).
 
-diff --git a/gpui-pre-ios/src/ios/text_input.rs b/gpui-pre-ios/src/ios/text_input.rs
+diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
 index 6ac9f7e..cb20cf7 100644
---- a/gpui-pre-ios/src/ios/text_input.rs
-+++ b/gpui-pre-ios/src/ios/text_input.rs
+--- a/gpui_platform_ios/src/ios/text_input.rs
++++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -1,6 +1,6 @@
  use super::window::{IosWindowState, WindowReference};
  use gpui::{

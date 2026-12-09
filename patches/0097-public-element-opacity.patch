@@ -11,9 +11,9 @@ part of a cached view's key (upstream's `cached_view_follows_inherited_opacity` 
 
 Upstream could take it as is. Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -4987,7 +4987,14 @@
          result
      }

@@ -1,19 +1,25 @@
-Zed's manifest change for patches/0018-haptic-feedback.patch, which patch-paths.sh cannot translate: in Zed,
-gpui_ios's objc2-ui-kit features live in the workspace Cargo.toml, not in gpui_ios's. sync-fork.sh translates 0018
-with --fork and appends this file's diff (docs/patch-translation.md). Change it only when 0018's
-gpui-pre-ios/Cargo.toml hunk changes.
+GPUI's manifest change for patches/0018-haptic-feedback.patch, which patch-paths.sh cannot translate: the
+UIFeedbackGenerator family of UIKit features for gpui_platform_ios.
+In zed-industries/gpui the workspace objc2-ui-kit carries GPUI's own UIKit features on one line;
+gpui_platform_ios adds Parallax's in its own `objc2-ui-kit` feature list (Cargo unions the two), which
+0018's twin opens and later iOS twins extend, kept sorted.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
 
-diff --git a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml
-+++ b/Cargo.toml
-@@ -723,6 +723,10 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
-     "UICornerConfiguration",
-     "UICornerRadius",
-     "UIEvent",
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -45,7 +45,12 @@
+ log.workspace = true
+ objc2.workspace = true
+ objc2-foundation = { workspace = true, features = ["NSThread", "NSOperation", "NSUserActivity", "block2"] }
+-objc2-ui-kit.workspace = true
++objc2-ui-kit = { workspace = true, features = [
 +    "UIFeedbackGenerator",
 +    "UIImpactFeedbackGenerator",
 +    "UINotificationFeedbackGenerator",
 +    "UISelectionFeedbackGenerator",
-     "UIGeometry",
-     "UIGestureRecognizer",
-     "UIPanGestureRecognizer",
++] }
+ objc2-quartz-core = { workspace = true, features = ["CADisplayLink"] }
+ objc2-core-foundation = { workspace = true, default-features = true }
+ parking_lot.workspace = true

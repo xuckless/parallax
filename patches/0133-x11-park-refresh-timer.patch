@@ -18,9 +18,9 @@ rest: idle, the timer parks; a click, a spinner and an animation still draw.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-linux/src/linux/x11.rs b/gpui-pre-linux/src/linux/x11.rs
---- a/gpui-pre-linux/src/linux/x11.rs
-+++ b/gpui-pre-linux/src/linux/x11.rs
+diff --git a/gpui_platform_linux/src/linux/x11.rs b/gpui_platform_linux/src/linux/x11.rs
+--- a/gpui_platform_linux/src/linux/x11.rs
++++ b/gpui_platform_linux/src/linux/x11.rs
 @@ -2,6 +2,7 @@
  mod clipboard;
  mod display;
@@ -36,9 +36,9 @@ diff --git a/gpui-pre-linux/src/linux/x11.rs b/gpui-pre-linux/src/linux/x11.rs
 +pub(crate) use frame_demand::FrameDemand;
  pub(crate) use window::*;
  pub(crate) use xim_handler::*;
-diff --git a/gpui-pre-linux/src/linux/x11/client.rs b/gpui-pre-linux/src/linux/x11/client.rs
---- a/gpui-pre-linux/src/linux/x11/client.rs
-+++ b/gpui-pre-linux/src/linux/x11/client.rs
+diff --git a/gpui_platform_linux/src/linux/x11/client.rs b/gpui_platform_linux/src/linux/x11/client.rs
+--- a/gpui_platform_linux/src/linux/x11/client.rs
++++ b/gpui_platform_linux/src/linux/x11/client.rs
 @@ -3,6 +3,7 @@
  use calloop::{
      LoopHandle, RegistrationToken,
@@ -217,9 +217,9 @@ diff --git a/gpui-pre-linux/src/linux/x11/client.rs b/gpui-pre-linux/src/linux/x
      fn get_cursor_icon(&mut self, style: CursorStyle) -> Option<xproto::Cursor> {
          if let Some(cursor) = self.cursor_cache.get(&style) {
              return *cursor;
-diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
---- a/gpui-pre-linux/src/linux/x11/window.rs
-+++ b/gpui-pre-linux/src/linux/x11/window.rs
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
 @@ -32,7 +32,7 @@
      cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc,
  };
@@ -278,10 +278,10 @@ diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x
      fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
          self.0
              .state
-diff --git a/gpui-pre-linux/src/linux/x11/frame_demand.rs b/gpui-pre-linux/src/linux/x11/frame_demand.rs
+diff --git a/gpui_platform_linux/src/linux/x11/frame_demand.rs b/gpui_platform_linux/src/linux/x11/frame_demand.rs
 new file mode 100644
 --- /dev/null
-+++ b/gpui-pre-linux/src/linux/x11/frame_demand.rs
++++ b/gpui_platform_linux/src/linux/x11/frame_demand.rs
 @@ -0,0 +1,148 @@
 +//! Whether a visible X11 window's refresh timer keeps ticking.
 +//!

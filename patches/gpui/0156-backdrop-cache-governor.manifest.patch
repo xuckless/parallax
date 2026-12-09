@@ -1,15 +1,6 @@
-Zed's manifest change for patches/0156-backdrop-cache-governor.patch, which patch-paths.sh cannot translate:
+GPUI's manifest change for patches/0156-backdrop-cache-governor.patch, which patch-paths.sh cannot translate:
 Metal reads each command buffer's GPU start and end time (`gpu_frame_time`), which needs objc2-metal's
-`objc2-core-foundation` feature. sync-fork.sh translates the patch with --fork and appends this file's diff
-(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
-
-diff --git a/crates/gpui_apple/Cargo.toml b/crates/gpui_apple/Cargo.toml
---- a/crates/gpui_apple/Cargo.toml
-+++ b/crates/gpui_apple/Cargo.toml
-@@ -48,5 +48,6 @@
- objc2-metal = { version = "0.3.2", default-features = false, features = [
-     "std",
-+    "objc2-core-foundation",
-     "block2",
-     "dispatch2",
-     "MTLAllocation",
+`objc2-core-foundation` feature. None: zed-industries/gpui's gpui_platform_apple already lists it in its objc2-metal
+features (so does the vendored manifest; the vendored hunk only repeats it). sync-fork.sh translates the patch with
+--fork and appends this file's diff (none) (docs/patch-translation.md). Change it only when the patch's Cargo.toml
+hunk changes.

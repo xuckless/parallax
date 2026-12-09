@@ -20,10 +20,10 @@ notifications, iOS).
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-apple/src/process_info.rs b/gpui-pre-apple/src/process_info.rs
-index db85889..c5a9656 100644
---- a/gpui-pre-apple/src/process_info.rs
-+++ b/gpui-pre-apple/src/process_info.rs
+diff --git a/gpui_platform_apple/src/process_info.rs b/gpui_platform_apple/src/process_info.rs
+index e0763ca..d3ea1db 100644
+--- a/gpui_platform_apple/src/process_info.rs
++++ b/gpui_platform_apple/src/process_info.rs
 @@ -1,7 +1,10 @@
  use block2::RcBlock;
  use futures::{StreamExt, channel::mpsc};
@@ -36,7 +36,7 @@ index db85889..c5a9656 100644
  use objc2_foundation::{
      NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSProcessInfo,
      NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalState,
-@@ -67,6 +70,17 @@ pub fn observe_power_mode(
+@@ -70,6 +73,17 @@ pub fn observe_power_mode(
      )
  }
  
@@ -54,7 +54,7 @@ index db85889..c5a9656 100644
  pub struct ProcessInfoObserver {
      center: Retained<NSNotificationCenter>,
      observer: Retained<ProtocolObject<dyn NSObjectProtocol>>,
-@@ -82,14 +96,17 @@ impl ProcessInfoObserver {
+@@ -85,14 +99,17 @@ impl ProcessInfoObserver {
          Self::with_center(
              NSNotificationCenter::defaultCenter(),
              name,
@@ -72,7 +72,7 @@ index db85889..c5a9656 100644
          executor: &ForegroundExecutor,
          mut callback: Box<dyn FnMut()>,
      ) -> Self {
-@@ -102,12 +119,7 @@ impl ProcessInfoObserver {
+@@ -105,12 +122,7 @@ impl ProcessInfoObserver {
              }
          });
          let observer = unsafe {
@@ -86,7 +86,7 @@ index db85889..c5a9656 100644
          };
          let task = executor.spawn(async move {
              while receiver.next().await.is_some() {
-@@ -163,6 +175,7 @@ mod tests {
+@@ -166,6 +178,7 @@ mod tests {
          let observer = ProcessInfoObserver::with_center(
              center.clone(),
              name,
@@ -94,11 +94,11 @@ index db85889..c5a9656 100644
              &cx.foreground_executor,
              Box::new({
                  let calls = calls.clone();
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
-index c0b7786..d8f8c2d 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
-@@ -139,6 +139,7 @@ features = [
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
+index 7ff2e28..8eb20b2 100644
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
+@@ -135,6 +135,7 @@ features = [
      "objc2-quartz-core",
      "objc2-core-foundation",
      "NSText",
@@ -106,10 +106,10 @@ index c0b7786..d8f8c2d 100644
      "UIApplication",
      "UICommand",
      "UICornerConfiguration",
-diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
-index 46cf80e..8a5cf38 100644
---- a/gpui-pre-ios/src/ios/platform.rs
-+++ b/gpui-pre-ios/src/ios/platform.rs
+diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
+index 6022f9c..19afbe9 100644
+--- a/gpui_platform_ios/src/ios/platform.rs
++++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -17,10 +17,11 @@ use futures::{
      channel::{mpsc, oneshot},
  };
@@ -124,7 +124,7 @@ index 46cf80e..8a5cf38 100644
 +    PlatformTextSystem, PlatformWindow, PowerMode, Result, Task, ThermalState, WindowAppearance,
 +    WindowParams,
  };
- use gpui_apple::{
+ use gpui_platform_apple::{
      AppleDispatcher, keychain, main_thread_marker,
 @@ -31,9 +32,11 @@ use objc2_foundation::{
      NSBundle, NSDictionary, NSNotification, NSNotificationCenter, NSObjectProtocol, NSString, NSURL,
@@ -150,7 +150,7 @@ index 46cf80e..8a5cf38 100644
      display_observers: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
      display_task: RefCell<Option<Task<()>>>,
      displays_changed_callback: CallbackSlot<Box<dyn FnMut()>>,
-@@ -80,6 +85,7 @@ impl IosPlatform {
+@@ -81,6 +86,7 @@ impl IosPlatform {
              text_system,
              thermal_observer: RefCell::new(None),
              power_mode_observer: RefCell::new(None),
@@ -158,7 +158,7 @@ index 46cf80e..8a5cf38 100644
              display_observers: RefCell::new(Vec::new()),
              display_task: RefCell::new(None),
              displays_changed_callback: CallbackSlot::default(),
-@@ -460,6 +466,39 @@ impl Platform for IosPlatform {
+@@ -461,6 +467,39 @@ impl Platform for IosPlatform {
              .spawn(async move { Ok(keychain::delete_credentials(&url)?) })
      }
  
@@ -198,7 +198,7 @@ index 46cf80e..8a5cf38 100644
      fn on_keyboard_layout_change(&self, callback: Box<dyn FnMut()>) {
          // The user switching keyboard (another layout or language, from the globe key or a hardware keyboard's
          // shortcut) posts UIKit's input-mode notification. It can arrive inside a UIKit text callback, so GPUI runs
-@@ -514,6 +553,17 @@ impl Platform for IosPlatform {
+@@ -515,6 +554,17 @@ impl Platform for IosPlatform {
      }
  }
  
@@ -216,11 +216,11 @@ index 46cf80e..8a5cf38 100644
  impl Drop for IosPlatformState {
      fn drop(&mut self) {
          for observer in self
-diff --git a/gpui-pre-macos/Cargo.toml b/gpui-pre-macos/Cargo.toml
-index 31c6d52..d771444 100644
---- a/gpui-pre-macos/Cargo.toml
-+++ b/gpui-pre-macos/Cargo.toml
-@@ -146,6 +146,7 @@ version = "0.6"
+diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
+index b219f93..3dc083c 100644
+--- a/gpui_platform_macos/Cargo.toml
++++ b/gpui_platform_macos/Cargo.toml
+@@ -140,6 +140,7 @@ version = "0.6"
  [target.'cfg(target_os = "macos")'.dependencies.objc2-app-kit]
  version = "0.3.2"
  features = [
@@ -228,10 +228,10 @@ index 31c6d52..d771444 100644
      "NSAlert",
      "NSAppearance",
      "NSApplication",
-diff --git a/gpui-pre-macos/src/platform.rs b/gpui-pre-macos/src/platform.rs
-index 218b296..b8f950f 100644
---- a/gpui-pre-macos/src/platform.rs
-+++ b/gpui-pre-macos/src/platform.rs
+diff --git a/gpui_platform_macos/src/platform.rs b/gpui_platform_macos/src/platform.rs
+index e8d35bb..1e52263 100644
+--- a/gpui_platform_macos/src/platform.rs
++++ b/gpui_platform_macos/src/platform.rs
 @@ -11,12 +11,12 @@ use ctor::ctor;
  use dispatch2::DispatchQueue;
  use futures::channel::oneshot;
@@ -249,7 +249,7 @@ index 218b296..b8f950f 100644
 +    PlatformWindow, PowerMode, Result, SystemMenuType, Task, ThermalState, WindowAppearance,
 +    WindowKind, WindowParams, WindowingRequest, popup::PopupNotSupportedError,
  };
- use gpui_apple::{
+ use gpui_platform_apple::{
      keychain,
 @@ -35,7 +35,8 @@ use objc2_app_kit::{
      NSAppearanceNameVibrantLight, NSApplication, NSApplicationActivationPolicy,

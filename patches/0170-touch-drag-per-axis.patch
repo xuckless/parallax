@@ -33,11 +33,11 @@ Tests: the existing `gestures::recognizer_tests` rows (one competitor per touch)
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/gestures/drag_arena.rs b/gpui-pre/src/gestures/drag_arena.rs
+diff --git a/gpui/src/gestures/drag_arena.rs b/gpui/src/gestures/drag_arena.rs
 new file mode 100644
 index 0000000..21cb03a
 --- /dev/null
-+++ b/gpui-pre/src/gestures/drag_arena.rs
++++ b/gpui/src/gestures/drag_arena.rs
 @@ -0,0 +1,90 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/arena.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7) (GestureArenaManager._resolve: once the arena is closed, the first
@@ -129,10 +129,10 @@ index 0000000..21cb03a
 +        })
 +    }
 +}
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 672cf3b..2ecd077 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -36,6 +36,8 @@ use crate::{
      seal::Sealed,
  };
@@ -251,10 +251,10 @@ index 672cf3b..2ecd077 100644
                  ..
              } => TouchGestureState::TouchDragging {
                  touch,
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 1b4ff26..5b7d08b 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -4397,8 +4397,14 @@ impl Window {
      /// listeners get a `Started` event with
      /// [`TouchDragStart::PastSlop`](crate::TouchDragStart) at the touch's

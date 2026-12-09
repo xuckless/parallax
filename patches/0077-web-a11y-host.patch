@@ -19,11 +19,11 @@ Chromium, turns semantics on through the placeholder and checks Chromium's acces
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/a11y_host.rs b/gpui-pre-web/src/a11y_host.rs
+diff --git a/gpui_platform_web/src/a11y_host.rs b/gpui_platform_web/src/a11y_host.rs
 new file mode 100644
 index 0000000..b382b62
 --- /dev/null
-+++ b/gpui-pre-web/src/a11y_host.rs
++++ b/gpui_platform_web/src/a11y_host.rs
 @@ -0,0 +1,29 @@
 +//! The window's accessibility adapter on the web: gpui_web has none of its own, so it hands GPUI's AccessKit tree
 +//! to a host the app's platform installs (`WebPlatform::set_a11y_host`; Parallax's is parallax-web's semantics DOM).
@@ -54,10 +54,10 @@ index 0000000..b382b62
 +
 +/// Makes the host for each window the platform opens.
 +pub type A11yHostFactory = Rc<dyn Fn(A11yHostWindow) -> Box<dyn A11yHost>>;
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index c586b9b..95a8602 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -3,6 +3,8 @@
  //! force either backend with `WebBackendPreference`. Opening a second top-level window, or
  //! reopening one after it closes, returns `WebWindowError`.
@@ -76,10 +76,10 @@ index c586b9b..95a8602 100644
  #[cfg(target_family = "wasm")]
  pub use dispatcher::WebDispatcher;
  #[cfg(target_family = "wasm")]
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
 index d7b3470..3b513f9 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -53,6 +53,8 @@ pub struct WebPlatform {
      _lifecycle_listeners: Vec<EventListenerHandle>,
      /// `change` on each of [`ACCESSIBILITY_DISPLAY_QUERIES`], once the app asks.
@@ -114,10 +114,10 @@ index d7b3470..3b513f9 100644
          );
          match window {
              Ok(window) => {
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 041cfc0..3cabe21 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -112,6 +112,7 @@ pub struct WebWindow {
      _safe_area_observer: Option<web_sys::ResizeObserver>,
      _safe_area_observer_closure: Closure<dyn FnMut(js_sys::Array)>,
@@ -182,10 +182,10 @@ index 041cfc0..3cabe21 100644
      fn gpu_specs(&self) -> Option<GpuSpecs> {
          self.inner.state.borrow().renderer.gpu_specs()
      }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 2d05bb6..120f57c 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -87,7 +87,6 @@ use native_view_input::Occlusion;
  pub use native_view_input::NativeViewInput;
  

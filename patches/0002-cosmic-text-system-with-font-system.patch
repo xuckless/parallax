@@ -13,10 +13,10 @@ parallax-android works around it on stock gpui_wgpu (docs/patches.md, "Published
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-wgpu/src/cosmic_text_system.rs b/gpui-pre-wgpu/src/cosmic_text_system.rs
+diff --git a/gpui_renderer_wgpu/src/cosmic_text_system.rs b/gpui_renderer_wgpu/src/cosmic_text_system.rs
 index 8cb662d..6177509 100644
---- a/gpui-pre-wgpu/src/cosmic_text_system.rs
-+++ b/gpui-pre-wgpu/src/cosmic_text_system.rs
+--- a/gpui_renderer_wgpu/src/cosmic_text_system.rs
++++ b/gpui_renderer_wgpu/src/cosmic_text_system.rs
 @@ -129,27 +129,22 @@ impl CosmicTextSystem {
      }
  

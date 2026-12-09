@@ -26,10 +26,10 @@ Why a patch: the material, the scene's ordering and the three renderers' backdro
 Needs patches 0150 to 0155 (each member keeps its corner shape). Upstream: not filed (patch rule 14). Docs:
 docs/material-groups.md.
 
-diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
+diff --git a/gpui_platform_apple/src/material.metal b/gpui_platform_apple/src/material.metal
 index 50128e4..ad928bd 100644
---- a/gpui-pre-apple/src/material.metal
-+++ b/gpui-pre-apple/src/material.metal
+--- a/gpui_platform_apple/src/material.metal
++++ b/gpui_platform_apple/src/material.metal
 @@ -1,5 +1,5 @@
 -// Ported from the owner's glass shader (private) @ 8bba8d9 (shader.ts: sdgBox, bend, hit, tent, back, finish and
 -// the build mode); the Parallax owner's own code, contributed under Apache-2.0.
@@ -261,10 +261,10 @@ index 50128e4..ad928bd 100644
    c = mix(float3(dot(c, BACKDROP_LUMA)), c, saturation);
    c = clamp(c + (dot(tint, BACKDROP_LUMA) - dot(c, BACKDROP_LUMA)) * luminosity, 0., 1.);
    c = mix(c, tint, milk) * (1. - dim);
-diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
+diff --git a/gpui_platform_apple/src/metal_backdrop.rs b/gpui_platform_apple/src/metal_backdrop.rs
 index 6cec68e..8979f72 100644
---- a/gpui-pre-apple/src/metal_backdrop.rs
-+++ b/gpui-pre-apple/src/metal_backdrop.rs
+--- a/gpui_platform_apple/src/metal_backdrop.rs
++++ b/gpui_platform_apple/src/metal_backdrop.rs
 @@ -505,7 +505,7 @@ fn draw_materials(
      uniforms: &BackdropUniforms,
      backdrops: Range<usize>,
@@ -274,10 +274,10 @@ index 6cec68e..8979f72 100644
      // by the tests), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
      unsafe {
          encoder.setVertexBuffer_offset_atIndex(
-diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
+diff --git a/gpui_platform_apple/src/metal_backdrop_tests.rs b/gpui_platform_apple/src/metal_backdrop_tests.rs
 index 8175807..eec324d 100644
---- a/gpui-pre-apple/src/metal_backdrop_tests.rs
-+++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
+--- a/gpui_platform_apple/src/metal_backdrop_tests.rs
++++ b/gpui_platform_apple/src/metal_backdrop_tests.rs
 @@ -38,6 +38,7 @@ fn backdrop(
          },
          corner_radii: Corners::all(ScaledPixels(16.)),
@@ -295,10 +295,10 @@ index 8175807..eec324d 100644
      assert_eq!(mem::size_of::<BackdropUniforms>(), 36);
  }
  
-diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
 index bf0df52..9e55072 100644
---- a/gpui-pre-wgpu/src/shaders_material.wgsl
-+++ b/gpui-pre-wgpu/src/shaders_material.wgsl
+--- a/gpui_renderer_wgpu/src/shaders_material.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
 @@ -1,44 +1,36 @@
  // --- backdrop materials --- //
  
@@ -653,10 +653,10 @@ index bf0df52..9e55072 100644
  
      var c: vec3<f32>;
      if (all(offset_r == offset_b)) {
-diff --git a/gpui-pre-wgpu/src/shaders_material_storage.wgsl b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_material_storage.wgsl b/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
 index bbd2fce..1d58371 100644
---- a/gpui-pre-wgpu/src/shaders_material_storage.wgsl
-+++ b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
+--- a/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
 @@ -1,5 +1,5 @@
  // Backdrop materials over the storage-buffer transport (see `shaders_storage.wgsl`). The records are read as 16-byte
 -// texels: a 152-byte struct would break GLES devices without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED`.
@@ -664,10 +664,10 @@ index bbd2fce..1d58371 100644
  
  @group(1) @binding(0) var<storage, read> b_backdrop_texels: array<vec4<u32>>;
  
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 index d346663..1c991a2 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 @@ -281,9 +281,9 @@ fn backdrop_shaders_are_valid_wgsl() {
  }
  
@@ -752,10 +752,10 @@ index d346663..1c991a2 100644
          (name, [scene(&panes, 0), scene(&panes, 1)], capture)
      });
      // (row name, corner shape)
-diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 index e74cca0..c5e54e7 100644
---- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
-+++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+--- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -82,6 +82,7 @@ fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintB
          content_mask: whole_target(target),
          corner_radii: Corners::all(ScaledPixels(16.)),
@@ -764,10 +764,10 @@ index e74cca0..c5e54e7 100644
      }
  }
  
-diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
+diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
 index a9e7a6f..815bb64 100644
---- a/gpui-pre-d3d11/src/material.hlsl
-+++ b/gpui-pre-d3d11/src/material.hlsl
+--- a/gpui_renderer_d3d11/src/material.hlsl
++++ b/gpui_renderer_d3d11/src/material.hlsl
 @@ -6,11 +6,13 @@
  // rounded box with its analytic normal, the height profile across the bezel (circular arc to squircle by `soft`),
  // Snell at the curved top and the flat back plus the air gap, per-channel dispersion, frost from the blur pyramid (a
@@ -1014,10 +1014,10 @@ index a9e7a6f..815bb64 100644
 +    c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add + glow;
      return float4(c, cov * m.surface.w);
  }
-diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
+diff --git a/gpui/src/material.rs b/gpui/src/material.rs
 index 0416eb4..304bf15 100644
---- a/gpui-pre/src/material.rs
-+++ b/gpui-pre/src/material.rs
+--- a/gpui/src/material.rs
++++ b/gpui/src/material.rs
 @@ -4,9 +4,13 @@
  //! `pane()` defaults, `widgets.ts`'s `GLASS` house finish); the Parallax owner's own code, contributed under
  //! Apache-2.0. The renderers draw them (one patch per backend); this module holds the data, the tier table that
@@ -1659,10 +1659,10 @@ index 0416eb4..304bf15 100644
      }
  
      /// A 20 px element with the house glass behind it, at an opacity.
-diff --git a/gpui-pre/src/material_goldens.rs b/gpui-pre/src/material_goldens.rs
+diff --git a/gpui/src/material_goldens.rs b/gpui/src/material_goldens.rs
 index 2342cb7..33d3e59 100644
---- a/gpui-pre/src/material_goldens.rs
-+++ b/gpui-pre/src/material_goldens.rs
+--- a/gpui/src/material_goldens.rs
++++ b/gpui/src/material_goldens.rs
 @@ -80,6 +80,7 @@ pub fn golden_backdrop(material: BackdropMaterial, tier: MaterialTier) -> PaintB
          },
          corner_radii: Corners::all(ScaledPixels(16.)),
@@ -1778,10 +1778,10 @@ index 2342cb7..33d3e59 100644
          }
      }
  }
-diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
 index a5a8f1f..8831dd4 100644
---- a/gpui-pre/src/scene.rs
-+++ b/gpui-pre/src/scene.rs
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
 @@ -75,6 +75,9 @@ pub struct Scene {
      /// The clipped bounds of the native views painted so far, so a backdrop
      /// painted over one can draw solid: the renderer can't read the view.
@@ -1940,10 +1940,10 @@ index a5a8f1f..8831dd4 100644
          ];
          for (name, paints, expected) in rows {
              let mut scene = Scene::default();
-diff --git a/gpui-pre/src/style.rs b/gpui-pre/src/style.rs
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
 index 44ad93d..a41b696 100644
---- a/gpui-pre/src/style.rs
-+++ b/gpui-pre/src/style.rs
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
 @@ -295,6 +295,10 @@ pub struct Style {
      /// The material drawn from what is behind this element, under its background (CSS `backdrop-filter`)
      pub backdrop: Option<Backdrop>,
@@ -1974,10 +1974,10 @@ index 44ad93d..a41b696 100644
              box_shadow: Default::default(),
              text: TextStyleRefinement::default(),
              mouse_cursor: None,
-diff --git a/gpui-pre/src/styled.rs b/gpui-pre/src/styled.rs
+diff --git a/gpui/src/styled.rs b/gpui/src/styled.rs
 index 0b4ebc2..295c2f2 100644
---- a/gpui-pre/src/styled.rs
-+++ b/gpui-pre/src/styled.rs
+--- a/gpui/src/styled.rs
++++ b/gpui/src/styled.rs
 @@ -516,6 +516,13 @@ pub trait Styled: Sized {
          self
      }
@@ -1992,10 +1992,10 @@ index 0b4ebc2..295c2f2 100644
      /// Returns a mutable reference to the text style that has been configured on this element.
      fn text_style(&mut self) -> &mut TextStyleRefinement {
          let style: &mut StyleRefinement = self.style();
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 23dd04e..08c5871 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -28,7 +28,9 @@ use crate::{
      WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };
@@ -2062,10 +2062,10 @@ index 23dd04e..08c5871 100644
      /// How much of a backdrop material this window draws ([`crate::tier`]): from its renderer's GPU tier, the app's
      /// reduce-transparency setting and its cap ([`App::set_material_tier_cap`]). Updated at the start of every draw.
      pub fn material_tier(&self) -> MaterialTier {
-diff --git a/gpui-pre/src/window/paint_transform.rs b/gpui-pre/src/window/paint_transform.rs
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
 index cbbe564..e6c0482 100644
---- a/gpui-pre/src/window/paint_transform.rs
-+++ b/gpui-pre/src/window/paint_transform.rs
+--- a/gpui/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
 @@ -216,6 +216,8 @@ impl DevicePaintTransform {
                  backdrop.content_mask = self.mask(backdrop.content_mask);
                  backdrop.corner_radii = self.corners(backdrop.corner_radii);

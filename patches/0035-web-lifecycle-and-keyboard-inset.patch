@@ -28,10 +28,10 @@ Google Inc., Apache-2.0.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
-index 3769038..82157d4 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
+index ba753bb..0699c0b 100644
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -24,8 +24,12 @@ mod ime_mirror;
  #[cfg(target_family = "wasm")]
  mod keyboard;
@@ -45,11 +45,11 @@ index 3769038..82157d4 100644
  mod platform;
  #[cfg(any(target_family = "wasm", test))]
  mod run_replacements;
-diff --git a/gpui-pre-web/src/keyboard_inset.rs b/gpui-pre-web/src/keyboard_inset.rs
+diff --git a/gpui_platform_web/src/keyboard_inset.rs b/gpui_platform_web/src/keyboard_inset.rs
 new file mode 100644
 index 0000000..b4d989e
 --- /dev/null
-+++ b/gpui-pre-web/src/keyboard_inset.rs
++++ b/gpui_platform_web/src/keyboard_inset.rs
 @@ -0,0 +1,136 @@
 +// Ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/view_embedder/dimensions_provider/
 +// full_page_dimensions_provider.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `computeKeyboardInsets`
@@ -187,11 +187,11 @@ index 0000000..b4d989e
 +        }
 +    }
 +}
-diff --git a/gpui-pre-web/src/page_lifecycle.rs b/gpui-pre-web/src/page_lifecycle.rs
+diff --git a/gpui_platform_web/src/page_lifecycle.rs b/gpui_platform_web/src/page_lifecycle.rs
 new file mode 100644
 index 0000000..0f0e237
 --- /dev/null
-+++ b/gpui-pre-web/src/page_lifecycle.rs
++++ b/gpui_platform_web/src/page_lifecycle.rs
 @@ -0,0 +1,339 @@
 +// Ported from GoogleChromeLabs/page-lifecycle src/Lifecycle.mjs @ a32563d198a7e4f5c2338fe6a53a02fd5857992b
 +// (0.1.2): its states, `LEGAL_STATE_TRANSITIONS`, `getLegalStateTransitionPath`, `getCurrentState` and the event
@@ -532,10 +532,10 @@ index 0000000..0f0e237
 +        }
 +    }
 +}
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
-index b496aa4..ab7419e 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
+index 885358f..dcd9d4f 100644
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -4,17 +4,18 @@ use crate::display::WebDisplay;
  use crate::events::EventListenerHandle;
  use crate::http_client::FetchHttpClient;
@@ -559,7 +559,7 @@ index b496aa4..ab7419e 100644
 +    PlatformKeyboardMapper, PlatformTextSystem, PlatformWindow, ScrollPhysics, Task, ThermalState,
 +    WindowAppearance, WindowKind, WindowParams, popup::PopupNotSupportedError,
  };
- use gpui_wgpu::{PreparedWebGraphics, WebBackendPreference, WgpuContext, wgpu};
+ use gpui_renderer_wgpu::{PreparedWebGraphics, WebBackendPreference, WgpuContext, wgpu};
  use std::{
 @@ -46,6 +47,8 @@ pub struct WebPlatform {
      last_cursor_css: Rc<Cell<&'static str>>,
@@ -692,10 +692,10 @@ index b496aa4..ab7419e 100644
  fn show_graphics_unavailable_message(browser_window: &web_sys::Window, error: &anyhow::Error) {
      let Some(document) = browser_window.document() else {
          return;
-diff --git a/gpui-pre-web/src/viewport.rs b/gpui-pre-web/src/viewport.rs
+diff --git a/gpui_platform_web/src/viewport.rs b/gpui_platform_web/src/viewport.rs
 index fad0e2c..aeb435f 100644
---- a/gpui-pre-web/src/viewport.rs
-+++ b/gpui-pre-web/src/viewport.rs
+--- a/gpui_platform_web/src/viewport.rs
++++ b/gpui_platform_web/src/viewport.rs
 @@ -7,6 +7,8 @@
  use gpui::{Bounds, Edges, Pixels, WindowInsets, point, px, size};
  use wasm_bindgen::JsCast;
@@ -752,10 +752,10 @@ index fad0e2c..aeb435f 100644
              ..WindowInsets::default()
          };
          let changed = self.visible_bounds != visible_bounds || self.insets != insets;
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index 44b7082..e2cad01 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index 3cfd993..94a4506 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -28,6 +28,7 @@ pub(crate) struct WebWindowCallbacks {
      pub(crate) hover_status_change: Option<Box<dyn FnMut(bool)>>,
      pub(crate) resize: Option<Box<dyn FnMut(Size<Pixels>, f32)>>,
@@ -764,7 +764,7 @@ index 44b7082..e2cad01 100644
      pub(crate) moved: Option<Box<dyn FnMut()>>,
      pub(crate) should_close: Option<Box<dyn FnMut() -> bool>>,
      pub(crate) close: Option<Box<dyn FnOnce()>>,
-@@ -58,7 +59,11 @@ pub(crate) struct WebWindowInner {
+@@ -59,7 +60,11 @@ pub(crate) struct WebWindowInner {
      pub(crate) viewport: RefCell<WebViewport>,
      pub(crate) has_device_pixel_support: bool,
      pub(crate) is_mac: bool,
@@ -776,7 +776,7 @@ index 44b7082..e2cad01 100644
      pub(crate) state: RefCell<WebWindowMutableState>,
      pub(crate) callbacks: RefCell<WebWindowCallbacks>,
      pub(crate) click_state: RefCell<ClickState>,
-@@ -180,13 +185,15 @@ impl WebWindow {
+@@ -181,13 +186,15 @@ impl WebWindow {
              .ok()
              .flatten()
              .is_some_and(|query| query.matches());
@@ -794,7 +794,7 @@ index 44b7082..e2cad01 100644
  
          let display: Rc<dyn PlatformDisplay> = Rc::new(WebDisplay::new(browser_window.clone()));
  
-@@ -220,7 +227,9 @@ impl WebWindow {
+@@ -222,7 +229,9 @@ impl WebWindow {
              viewport: RefCell::new(viewport),
              has_device_pixel_support,
              is_mac,
@@ -804,7 +804,7 @@ index 44b7082..e2cad01 100644
              state: RefCell::new(mutable_state),
              callbacks: RefCell::new(WebWindowCallbacks::default()),
              click_state: RefCell::new(ClickState::default()),
-@@ -408,11 +417,14 @@ impl WebWindow {
+@@ -410,11 +419,14 @@ impl WebWindow {
  
  impl WebWindowInner {
      fn sample_viewport(&self) -> bool {
@@ -824,7 +824,7 @@ index 44b7082..e2cad01 100644
              Ok(changed) => changed,
              Err(error) => {
                  log::warn!("Failed to update browser viewport: {error:#}");
-@@ -422,6 +434,19 @@ impl WebWindowInner {
+@@ -424,6 +436,19 @@ impl WebWindowInner {
      }
  
      pub(crate) fn notify_viewport_changed(&self) {
@@ -844,7 +844,7 @@ index 44b7082..e2cad01 100644
          self.with_callback(
              |callbacks| &mut callbacks.visual_viewport_changed,
              |callback| callback(),
-@@ -658,7 +683,7 @@ fn current_appearance(browser_window: &web_sys::Window) -> WindowAppearance {
+@@ -660,7 +685,7 @@ fn current_appearance(browser_window: &web_sys::Window) -> WindowAppearance {
  
  /// The Page Visibility API: `hidden` when the tab is in the background or the
  /// browser window is minimized. A missing document reads as visible.
@@ -853,7 +853,7 @@ index 44b7082..e2cad01 100644
      let is_visible = browser_window
          .document()
          .and_then(|document| js_sys::Reflect::get(&document, &"visibilityState".into()).ok())
-@@ -891,6 +916,10 @@ impl PlatformWindow for WebWindow {
+@@ -893,6 +918,10 @@ impl PlatformWindow for WebWindow {
          self.inner.viewport.borrow().insets.clone()
      }
  

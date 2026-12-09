@@ -16,10 +16,10 @@ with and without its own SetValue listener).
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 514cd8c..c9cf6c0 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -8184,6 +8184,11 @@ impl Window {
              }
          }
@@ -32,10 +32,10 @@ index 514cd8c..c9cf6c0 100644
          // Fall back to built-in action handling.
          match request.action {
              accesskit::Action::Click => {
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
 index fcac46e..4895ca3 100644
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -103,6 +103,7 @@ use crate::*;
  pub(crate) mod announce;
  mod aria_sets;
@@ -81,11 +81,11 @@ index fcac46e..4895ca3 100644
          #[cfg(debug_assertions)]
          self.node_info.clear();
          let mut root_node = accesskit::Node::new(accesskit::Role::Window);
-diff --git a/gpui-pre/src/window/a11y/set_value.rs b/gpui-pre/src/window/a11y/set_value.rs
+diff --git a/gpui/src/window/a11y/set_value.rs b/gpui/src/window/a11y/set_value.rs
 new file mode 100644
 index 0000000..f8fc03c
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/set_value.rs
++++ b/gpui/src/window/a11y/set_value.rs
 @@ -0,0 +1,177 @@
 +//! `SetValue` on a node that only steps.
 +//!

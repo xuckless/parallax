@@ -1,0 +1,17 @@
+GPUI's manifest change for patches/0057-windows-native-view-tree.patch, which patch-paths.sh cannot translate:
+gpui_renderer_d3d11 gains windows-numerics 0.3, named directly as gpui_platform_windows already does
+(zed-industries/gpui's workspace has no windows-numerics entry).
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_renderer_d3d11/Cargo.toml b/crates/gpui_renderer_d3d11/Cargo.toml
+--- a/crates/gpui_renderer_d3d11/Cargo.toml
++++ b/crates/gpui_renderer_d3d11/Cargo.toml
+@@ -34,6 +34,7 @@
+     "Win32_Graphics_DirectComposition",
+     "Win32_Graphics_Dxgi_Common",
+ ] }
++windows-numerics = "0.3"
+ 
+ [target.'cfg(target_os = "windows")'.build-dependencies]
+ find-msvc-tools.workspace = true

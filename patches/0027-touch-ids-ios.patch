@@ -22,10 +22,10 @@ the crate's own (iOS).
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/src/ios/events.rs b/gpui-pre-ios/src/ios/events.rs
+diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
 index 7205282..8401097 100644
---- a/gpui-pre-ios/src/ios/events.rs
-+++ b/gpui-pre-ios/src/ios/events.rs
+--- a/gpui_platform_ios/src/ios/events.rs
++++ b/gpui_platform_ios/src/ios/events.rs
 @@ -75,8 +75,45 @@ pub fn touch_phase(touch: &UITouch) -> TouchPhase {
      }
  }
@@ -124,10 +124,10 @@ index 7205282..8401097 100644
 +        }
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index 821462c..2546fd5 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -292,6 +292,8 @@ pub(crate) struct IosWindowState {
      appearance_changed_callback: CallbackSlot<Box<dyn FnMut()>>,
      insets_changed_callback: CallbackSlot<Box<dyn FnMut(WindowInsets)>>,

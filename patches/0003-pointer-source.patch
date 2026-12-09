@@ -33,10 +33,10 @@ the type and the literal updates land together to compile, and the window query 
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/src/ios/events.rs b/gpui-pre-ios/src/ios/events.rs
+diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
 index b5ae74c..c17b8f4 100644
---- a/gpui-pre-ios/src/ios/events.rs
-+++ b/gpui-pre-ios/src/ios/events.rs
+--- a/gpui_platform_ios/src/ios/events.rs
++++ b/gpui_platform_ios/src/ios/events.rs
 @@ -1,13 +1,13 @@
  //! Conversion from UIKit events to GPUI input events.
  
@@ -72,10 +72,10 @@ index b5ae74c..c17b8f4 100644
 +        _ => PointerDevice::Touch,
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index 09b7e4e..88e6df6 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -541,6 +541,7 @@ impl IosWindowState {
              position,
              predicted_position: None,
@@ -84,10 +84,10 @@ index 09b7e4e..88e6df6 100644
          };
          self.handle_keyboard_dismiss_touch(&event);
          self.input_callback
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index bec38cc..ce3f8b5 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -5,8 +5,8 @@ use gpui::{
      Capslock, ClipboardEntry, ClipboardItem, ClipboardString, DispatchEventResult, GestureTuning,
      Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent,
@@ -131,10 +131,10 @@ index bec38cc..ce3f8b5 100644
                  }));
                  return;
              }
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 217e337..d19603a 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -4571,8 +4571,8 @@ mod tests {
      use super::*;
      use crate::{
@@ -186,10 +186,10 @@ index 217e337..d19603a 100644
                          }
                          .to_platform_input(),
                          cx,
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 665da3d..82108f8 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -15,8 +15,8 @@ use smallvec::SmallVec;
  
  use crate::{
@@ -322,10 +322,10 @@ index 665da3d..82108f8 100644
          }
      }
  }
-diff --git a/gpui-pre/src/interactive.rs b/gpui-pre/src/interactive.rs
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
 index 054c0a6..8023a2c 100644
---- a/gpui-pre/src/interactive.rs
-+++ b/gpui-pre/src/interactive.rs
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
 @@ -134,6 +134,34 @@ pub struct TouchEvent {
      pub predicted_position: Option<Point<Pixels>>,
      /// Normalized touch force in `0.0..=1.0`, if the hardware reports it.
@@ -361,10 +361,10 @@ index 054c0a6..8023a2c 100644
  }
  
  impl Sealed for TouchEvent {}
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 929e5bf..da38a5e 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -30,7 +30,7 @@ use crate::{
  };
  

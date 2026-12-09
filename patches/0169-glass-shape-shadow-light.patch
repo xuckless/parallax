@@ -20,10 +20,10 @@ custom material (0154) cannot bind its own texture. One drawn shape per draw run
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
+diff --git a/gpui_platform_apple/src/material.metal b/gpui_platform_apple/src/material.metal
 index 0e1fec7..3a95382 100644
---- a/gpui-pre-apple/src/material.metal
-+++ b/gpui-pre-apple/src/material.metal
+--- a/gpui_platform_apple/src/material.metal
++++ b/gpui_platform_apple/src/material.metal
 @@ -20,7 +20,7 @@
  // Dropped from the original: the shadow (GPUI draws box shadows), stain across overlapping panes, layers, the ink
  // canvas, drawn shapes, water drops, damage and the lamp.
@@ -63,10 +63,10 @@ index 0e1fec7..3a95382 100644
 +  float a_glass = cov * opacity, alpha = 1. - (1. - a_glass) * (1. - shadow);
 +  return float4(saturate(c) * a_glass / max(alpha, 1e-4), alpha);
  }
-diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
+diff --git a/gpui_platform_apple/src/metal_backdrop.rs b/gpui_platform_apple/src/metal_backdrop.rs
 index 7821ebc..cae665d 100644
---- a/gpui-pre-apple/src/metal_backdrop.rs
-+++ b/gpui-pre-apple/src/metal_backdrop.rs
+--- a/gpui_platform_apple/src/metal_backdrop.rs
++++ b/gpui_platform_apple/src/metal_backdrop.rs
 @@ -518,7 +518,7 @@ fn draw_materials(
      uniforms: &BackdropUniforms,
      backdrops: Range<usize>,
@@ -76,10 +76,10 @@ index 7821ebc..cae665d 100644
      // by the tests), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
      unsafe {
          encoder.setVertexBuffer_offset_atIndex(
-diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
+diff --git a/gpui_platform_apple/src/metal_backdrop_tests.rs b/gpui_platform_apple/src/metal_backdrop_tests.rs
 index 3bd88c8..0f071a0 100644
---- a/gpui-pre-apple/src/metal_backdrop_tests.rs
-+++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
+--- a/gpui_platform_apple/src/metal_backdrop_tests.rs
++++ b/gpui_platform_apple/src/metal_backdrop_tests.rs
 @@ -79,7 +79,7 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
  #[test]
  fn the_shader_reads_the_rust_layouts() {
@@ -89,10 +89,10 @@ index 3bd88c8..0f071a0 100644
      assert_eq!(mem::size_of::<BackdropUniforms>(), 36);
  }
  
-diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
+diff --git a/gpui_renderer_d3d11/src/material.hlsl b/gpui_renderer_d3d11/src/material.hlsl
 index 6b278f5..803a138 100644
---- a/gpui-pre-d3d11/src/material.hlsl
-+++ b/gpui-pre-d3d11/src/material.hlsl
+--- a/gpui_renderer_d3d11/src/material.hlsl
++++ b/gpui_renderer_d3d11/src/material.hlsl
 @@ -28,6 +28,7 @@ struct BackdropMaterial {
      float4 morph;      // the rect it morphs from: x, y (from the bounds' origin), width, height
      float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
@@ -134,10 +134,10 @@ index 6b278f5..803a138 100644
 +    float alpha = 1.0 - (1.0 - a_glass) * (1.0 - shadow);
 +    return float4(saturate(c) * a_glass / max(alpha, 1e-4), alpha);
  }
-diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
 index 595da21..ac772a2 100644
---- a/gpui-pre-wgpu/src/shaders_material.wgsl
-+++ b/gpui-pre-wgpu/src/shaders_material.wgsl
+--- a/gpui_renderer_wgpu/src/shaders_material.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
 @@ -14,9 +14,9 @@
  // with integers (`pcg2d`) so every backend draws the same grain, `luminosity` is new, and the plain mode is the
  // blit of an indirect frame. Layers, ink, drawn shapes, water and damage are not ported.
@@ -284,10 +284,10 @@ index 595da21..ac772a2 100644
  }
  
  // --- backdrop pyramid and indirect frame --- //
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 index d4a4cfd..053ad76 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 @@ -20,6 +20,7 @@ use gpui::{DevicePixels, PrimitiveBatch, Scene, Size};
  use std::hash::{Hash as _, Hasher as _};
  use std::num::NonZeroU64;
@@ -446,10 +446,10 @@ index d4a4cfd..053ad76 100644
 +        }],
 +    })
 +}
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 index 1c991a2..a59e17a 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+--- a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 @@ -281,9 +281,9 @@ fn backdrop_shaders_are_valid_wgsl() {
  }
  
@@ -463,10 +463,10 @@ index 1c991a2..a59e17a 100644
  }
  
  #[test]
-diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
+diff --git a/gpui/src/material.rs b/gpui/src/material.rs
 index 5c77b0c..5130419 100644
---- a/gpui-pre/src/material.rs
-+++ b/gpui-pre/src/material.rs
+--- a/gpui/src/material.rs
++++ b/gpui/src/material.rs
 @@ -104,6 +104,16 @@ pub struct BackdropMaterial {
      pub mask_end_x: f32,
      /// Where the gradient ends, from the element's top edge.
@@ -686,10 +686,10 @@ index 5c77b0c..5130419 100644
      }
  
      /// A 20 px element with the house glass behind it, at an opacity.
-diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
 index 8831dd4..be33bae 100644
---- a/gpui-pre/src/scene.rs
-+++ b/gpui-pre/src/scene.rs
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
 @@ -69,6 +69,8 @@ pub struct Scene {
      pub surfaces: Vec<PaintSurface>,
      pub native_views: Vec<PaintNativeView>,
@@ -707,10 +707,10 @@ index 8831dd4..be33bae 100644
          self.custom_materials.clear();
          self.native_view_bounds.clear();
          self.backdrop_group_orders.clear();
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 6bcef2e..e45cb3a 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -5958,6 +5958,28 @@ impl Window {
          self.insert_quad(quad);
      }

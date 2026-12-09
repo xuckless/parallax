@@ -35,10 +35,10 @@ tables how containers combine; `gestures::tests::intervening_pan_resets_multi_ta
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 069f392..5511f62 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -2863,6 +2863,7 @@ impl Interactivity {
                                              self.paint_mouse_listeners(
                                                  global_id,
@@ -77,10 +77,10 @@ index 069f392..5511f62 100644
                  }
              })
          }
-diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
 index 54862bd..0f2f21b 100644
---- a/gpui-pre/src/elements/list.rs
-+++ b/gpui-pre/src/elements/list.rs
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
 @@ -11,7 +11,7 @@ use crate::{
      Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
      Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
@@ -199,10 +199,10 @@ index 54862bd..0f2f21b 100644
      #[gpui::test]
      fn test_item_viewport_queries_return_none_before_layout(_cx: &mut TestAppContext) {
          let state = ListState::new(5, crate::ListAlignment::Top, px(10.)).measure_all();
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 1d0137c..1c45ac2 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -398,6 +398,62 @@ impl TouchDragKind {
      }
  }
@@ -511,10 +511,10 @@ index 1d0137c..1c45ac2 100644
      fn touch_event(id: TouchId, phase: TouchPhase, x: f32, y: f32) -> TouchEvent {
          TouchEvent {
              id,
-diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/recognizer_tests.rs
+diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
 index 057e537..733e360 100644
---- a/gpui-pre/src/gestures/recognizer_tests.rs
-+++ b/gpui-pre/src/gestures/recognizer_tests.rs
+--- a/gpui/src/gestures/recognizer_tests.rs
++++ b/gpui/src/gestures/recognizer_tests.rs
 @@ -1,5 +1,6 @@
  // Ported from flutter/flutter packages/flutter/test/gestures/tap_test.dart, double_tap_test.dart,
 -// long_press_test.dart, drag_test.dart and tap_and_drag_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
@@ -524,7 +524,7 @@ index 057e537..733e360 100644
  
  //! Flutter's recognizer tests as the oracle for the touch recognizer, driven
 @@ -13,7 +14,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
- use scheduler::Instant;
+ use gpui_scheduler::Instant;
  
  use crate::{
 -    App, Bounds, Context, DispatchPhase, GestureTuning, HitboxBehavior, InputEvent as _,
@@ -1185,10 +1185,10 @@ index 057e537..733e360 100644
              targets: &[BUTTON_A, BUTTON_B],
              trace: &[
                  touch(0, 1, Started, 10., 10.),
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index ff34e09..8e27bfb 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -29,7 +29,8 @@ use crate::{
  };
  

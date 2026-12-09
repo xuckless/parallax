@@ -29,10 +29,10 @@ and save through the pickers (docs/os-dialogs.md).
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index 363d5a3..7c2a179 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -138,6 +138,7 @@ features = [
      "block2",
      "objc2-quartz-core",
@@ -72,10 +72,10 @@ index 363d5a3..7c2a179 100644
  [target.'cfg(target_os = "ios")'.dependencies.parking_lot]
  version = "0.12.1"
  
-diff --git a/gpui-pre-ios/src/ios.rs b/gpui-pre-ios/src/ios.rs
+diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
 index a4d6bb5..33beaf8 100644
---- a/gpui-pre-ios/src/ios.rs
-+++ b/gpui-pre-ios/src/ios.rs
+--- a/gpui_platform_ios/src/ios.rs
++++ b/gpui_platform_ios/src/ios.rs
 @@ -4,6 +4,7 @@ mod a11y_host;
  mod alert;
  mod application;
@@ -84,11 +84,11 @@ index a4d6bb5..33beaf8 100644
  mod events;
  mod keyboard;
  mod keyboard_inset;
-diff --git a/gpui-pre-ios/src/ios/document_picker.rs b/gpui-pre-ios/src/ios/document_picker.rs
+diff --git a/gpui_platform_ios/src/ios/document_picker.rs b/gpui_platform_ios/src/ios/document_picker.rs
 new file mode 100644
 index 0000000..04fa487
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/document_picker.rs
++++ b/gpui_platform_ios/src/ios/document_picker.rs
 @@ -0,0 +1,298 @@
 +// Ported from expo/expo packages/expo-document-picker/ios/DocumentPickerModule.swift and DocumentPickingDelegate.swift
 +// @ 2868d361d10c (expo-document-picker@58.0.5), Copyright (c) 2015-present 650 Industries, Inc. (aka Expo), MIT, see
@@ -263,7 +263,7 @@ index 0000000..04fa487
 +    ) -> Retained<DocumentPickerDelegate> {
 +        let mtm = presenter.mtm();
 +        let (types, as_copy) = match &request.kind {
-+            OpenKind::Files(filters) => (gpui_apple::path_filter_types::content_types(filters), true),
++            OpenKind::Files(filters) => (gpui_platform_apple::path_filter_types::content_types(filters), true),
 +            OpenKind::Folders => {
 +                let folder = UTType::typeWithIdentifier(&NSString::from_str("public.folder"));
 +                (NSArray::from_retained_slice(folder.as_slice()), false)
@@ -388,10 +388,10 @@ index 0000000..04fa487
 +        }
 +    }
 +}
-diff --git a/gpui-pre-ios/src/ios/platform.rs b/gpui-pre-ios/src/ios/platform.rs
+diff --git a/gpui_platform_ios/src/ios/platform.rs b/gpui_platform_ios/src/ios/platform.rs
 index 0e6f8f6..9544f7a 100644
---- a/gpui-pre-ios/src/ios/platform.rs
-+++ b/gpui-pre-ios/src/ios/platform.rs
+--- a/gpui_platform_ios/src/ios/platform.rs
++++ b/gpui_platform_ios/src/ios/platform.rs
 @@ -19,7 +19,7 @@ use futures::{
  use gpui::{
      AccessibilityDisplaySettings, Action, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor,

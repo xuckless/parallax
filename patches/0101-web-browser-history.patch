@@ -37,10 +37,10 @@ Depends on: 0100 (`PlatformWindow::set_framework_handles_back`).
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/Cargo.toml b/gpui-pre-web/Cargo.toml
+diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
 index 113e56e..0e65998 100644
---- a/gpui-pre-web/Cargo.toml
-+++ b/gpui-pre-web/Cargo.toml
+--- a/gpui_platform_web/Cargo.toml
++++ b/gpui_platform_web/Cargo.toml
 @@ -142,6 +142,7 @@ features = [
      "EventTarget",
      "File",
@@ -57,11 +57,11 @@ index 113e56e..0e65998 100644
      "ReadableStream",
      "ReadableStreamDefaultReader",
      "ReadableStreamReadResult",
-diff --git a/gpui-pre-web/src/browser_history.rs b/gpui-pre-web/src/browser_history.rs
+diff --git a/gpui_platform_web/src/browser_history.rs b/gpui_platform_web/src/browser_history.rs
 new file mode 100644
 index 0000000..061d964
 --- /dev/null
-+++ b/gpui-pre-web/src/browser_history.rs
++++ b/gpui_platform_web/src/browser_history.rs
 @@ -0,0 +1,373 @@
 +// Ported from flutter/flutter @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7):
 +// engine/src/flutter/lib/web_ui/lib/src/engine/navigation/history.dart (`SingleEntryBrowserHistory`, and
@@ -436,10 +436,10 @@ index 0000000..061d964
 +        }
 +    }
 +}
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index 8130f73..ca2219f 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -5,6 +5,8 @@
  
  #[cfg(target_family = "wasm")]
@@ -458,11 +458,11 @@ index 8130f73..ca2219f 100644
  mod viewport;
  #[cfg(target_family = "wasm")]
  mod webgpu_canvas_probe;
-diff --git a/gpui-pre-web/src/url_strategy.rs b/gpui-pre-web/src/url_strategy.rs
+diff --git a/gpui_platform_web/src/url_strategy.rs b/gpui_platform_web/src/url_strategy.rs
 new file mode 100644
 index 0000000..bf79e33
 --- /dev/null
-+++ b/gpui-pre-web/src/url_strategy.rs
++++ b/gpui_platform_web/src/url_strategy.rs
 @@ -0,0 +1,165 @@
 +//! The browser's side of browser_history.rs (Flutter's `BrowserPlatformLocation`, history.dart's entry states):
 +//! `window.history` with Flutter's origin and flutter entries, and the `popstate` listener that asks the app to go
@@ -629,10 +629,10 @@ index 0000000..bf79e33
 +        claimed
 +    }
 +}
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index b4cdc6a..369ffe1 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -95,6 +95,8 @@ pub(crate) struct WebWindowInner {
      pub(crate) touch_slop: Cell<Pixels>,
      /// DOM elements shown under the canvas (`NativeView`).

@@ -28,10 +28,10 @@ scrolled row.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index c048d94..6f25e9b 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -2619,7 +2619,7 @@ impl Interactivity {
                              }
  
@@ -72,10 +72,10 @@ index c048d94..6f25e9b 100644
              *scroll_offset
          } else {
              Point::default()
-diff --git a/gpui-pre/src/elements/list.rs b/gpui-pre/src/elements/list.rs
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
 index 0f2f21b..dd3e7a1 100644
---- a/gpui-pre/src/elements/list.rs
-+++ b/gpui-pre/src/elements/list.rs
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
 @@ -29,6 +29,7 @@ pub fn list(
          render_item: Box::new(render_item),
          style: StyleRefinement::default(),
@@ -189,10 +189,10 @@ index 0f2f21b..dd3e7a1 100644
          ListPrepaintState { hitbox, layout }
      }
  
-diff --git a/gpui-pre/src/elements/uniform_list.rs b/gpui-pre/src/elements/uniform_list.rs
+diff --git a/gpui/src/elements/uniform_list.rs b/gpui/src/elements/uniform_list.rs
 index d94ebd1..50ce941 100644
---- a/gpui-pre/src/elements/uniform_list.rs
-+++ b/gpui-pre/src/elements/uniform_list.rs
+--- a/gpui/src/elements/uniform_list.rs
++++ b/gpui/src/elements/uniform_list.rs
 @@ -275,6 +275,17 @@ impl Element for UniformList {
          None
      }
@@ -220,10 +220,10 @@ index d94ebd1..50ce941 100644
  #[cfg(test)]
  mod test {
      use crate::TestAppContext;
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 2a654b9..ee6dbb3 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -8515,6 +8515,20 @@ impl Window {
              accesskit::Action::Blur => {
                  self.blur(cx);
@@ -245,10 +245,10 @@ index 2a654b9..ee6dbb3 100644
              _ => {
                  log::debug!(
                      "Unhandled a11y action: {:?} on {:?}",
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
 index 0759595..920cf90 100644
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -102,6 +102,7 @@ use crate::*;
  
  pub(crate) mod announce;
@@ -345,10 +345,10 @@ index 0759595..920cf90 100644
          #[cfg(debug_assertions)]
          self.node_info.clear();
          let mut root_node = accesskit::Node::new(accesskit::Role::Window);
-diff --git a/gpui-pre/src/window/a11y/debug.rs b/gpui-pre/src/window/a11y/debug.rs
+diff --git a/gpui/src/window/a11y/debug.rs b/gpui/src/window/a11y/debug.rs
 index 606bd76..bde0d27 100644
---- a/gpui-pre/src/window/a11y/debug.rs
-+++ b/gpui-pre/src/window/a11y/debug.rs
+--- a/gpui/src/window/a11y/debug.rs
++++ b/gpui/src/window/a11y/debug.rs
 @@ -277,6 +277,21 @@ fn node_to_json(
      if node.is_modal() {
          aria.insert("modal".into(), json!(true));
@@ -371,11 +371,11 @@ index 606bd76..bde0d27 100644
  
      // Numeric properties.
      if let Some(v) = node.numeric_value() {
-diff --git a/gpui-pre/src/window/a11y/scroll.rs b/gpui-pre/src/window/a11y/scroll.rs
+diff --git a/gpui/src/window/a11y/scroll.rs b/gpui/src/window/a11y/scroll.rs
 new file mode 100644
 index 0000000..50c79a6
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/scroll.rs
++++ b/gpui/src/window/a11y/scroll.rs
 @@ -0,0 +1,438 @@
 +//! Scroll containers in the accessibility tree: their scroll position and range, and the screen reader's scroll
 +//! actions (`ScrollUp` / `Down` / `Left` / `Right`, `SetScrollOffset`, `ScrollIntoView`).
@@ -815,11 +815,11 @@ index 0000000..50c79a6
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/window/a11y/scroll/tests.rs b/gpui-pre/src/window/a11y/scroll/tests.rs
+diff --git a/gpui/src/window/a11y/scroll/tests.rs b/gpui/src/window/a11y/scroll/tests.rs
 new file mode 100644
 index 0000000..6592d7e
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/scroll/tests.rs
++++ b/gpui/src/window/a11y/scroll/tests.rs
 @@ -0,0 +1,404 @@
 +use crate::{
 +    Context, Div, InteractiveElement as _, IntoElement, ListAlignment, ListState,

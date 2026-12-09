@@ -45,10 +45,10 @@ in (`cfg(target_os = "windows")` is the crate's own); the behaviour follows the 
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
+diff --git a/gpui_platform_windows/src/events.rs b/gpui_platform_windows/src/events.rs
 index b28715e..7182ed1 100644
---- a/gpui-pre-windows/src/events.rs
-+++ b/gpui-pre-windows/src/events.rs
+--- a/gpui_platform_windows/src/events.rs
++++ b/gpui_platform_windows/src/events.rs
 @@ -1,4 +1,4 @@
 -use std::{cell::Cell, rc::Rc, sync::atomic::Ordering};
 +use std::{cell::Cell, rc::Rc, sync::atomic::Ordering, time::Instant};
@@ -324,10 +324,10 @@ index b28715e..7182ed1 100644
      fn handle_mouse_leave_msg(&self) -> Option<isize> {
          self.state.hovered.set(false);
          // The next window's `WM_SETCURSOR` picks its own cursor, so we just clear
-diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
+diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
 index 95dc1fb..7aeb183 100644
---- a/gpui-pre-windows/src/gpui_windows.rs
-+++ b/gpui-pre-windows/src/gpui_windows.rs
+--- a/gpui_platform_windows/src/gpui_platform_windows.rs
++++ b/gpui_platform_windows/src/gpui_platform_windows.rs
 @@ -11,6 +11,7 @@ mod events;
  mod graphics;
  mod keyboard;
@@ -336,11 +336,11 @@ index 95dc1fb..7aeb183 100644
  mod system_notifications;
  mod system_settings;
  mod util;
-diff --git a/gpui-pre-windows/src/pointer.rs b/gpui-pre-windows/src/pointer.rs
+diff --git a/gpui_platform_windows/src/pointer.rs b/gpui_platform_windows/src/pointer.rs
 new file mode 100644
 index 0000000..2591d4c
 --- /dev/null
-+++ b/gpui-pre-windows/src/pointer.rs
++++ b/gpui_platform_windows/src/pointer.rs
 @@ -0,0 +1,831 @@
 +//! Touch and pen from Windows' pointer messages (`WM_POINTERDOWN`, `WM_POINTERUPDATE`, `WM_POINTERUP`) as GPUI
 +//! touches. The decisions live here, on plain values, so they are tested on any host (Parallax's
@@ -1173,10 +1173,10 @@ index 0000000..2591d4c
 +        }
 +    }
 +}
-diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
 index 24677fa..5d3fddc 100644
---- a/gpui-pre-windows/src/window.rs
-+++ b/gpui-pre-windows/src/window.rs
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
 @@ -91,6 +91,10 @@ pub struct WindowsWindowState {
      hwnd: HWND,
      pub(crate) a11y: RefCell<Option<A11yState>>,

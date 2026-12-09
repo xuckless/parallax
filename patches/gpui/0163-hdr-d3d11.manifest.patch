@@ -1,16 +1,17 @@
-Zed's manifest change for patches/0163-hdr-d3d11.patch, which patch-paths.sh cannot translate:
-gpui_windows reads the display's SDR white level through the DisplayConfig API (directx_renderer/hdr_display.rs),
-so its `windows` dependency gains the `Win32_Devices_Display` feature. sync-fork.sh translates the patch with --fork
-and appends this file's diff (docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+GPUI's manifest change for patches/0163-hdr-d3d11.patch, which patch-paths.sh cannot translate:
+gpui_renderer_d3d11 reads the display's SDR white level through the DisplayConfig API, so its `windows`
+dependency gains the `Win32_Devices_Display` feature.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
 
-diff --git a/crates/gpui_windows/Cargo.toml b/crates/gpui_windows/Cargo.toml
---- a/crates/gpui_windows/Cargo.toml
-+++ b/crates/gpui_windows/Cargo.toml
-@@ -41,6 +41,7 @@
-     "UI_Notifications",
-     "UI_ViewManagement",
-     "Wdk_System_SystemServices",
+diff --git a/crates/gpui_renderer_d3d11/Cargo.toml b/crates/gpui_renderer_d3d11/Cargo.toml
+--- a/crates/gpui_renderer_d3d11/Cargo.toml
++++ b/crates/gpui_renderer_d3d11/Cargo.toml
+@@ -29,6 +29,7 @@
+ log.workspace = true
+ parking_lot.workspace = true
+ windows = { workspace = true, features = [
 +    "Win32_Devices_Display",
-     "Win32_Graphics_Direct3D11",
+     "Win32_Graphics_Direct3D",
      "Win32_Graphics_Direct3D_Fxc",
-     "Win32_Graphics_DirectComposition",
+     "Win32_Graphics_Direct3D11",

@@ -1,0 +1,18 @@
+GPUI's manifest change for patches/0165-web-window-sight.patch, which patch-paths.sh cannot translate:
+gpui_platform_web's web-sys IntersectionObserver features, in zed-industries/gpui's gpui_platform_web Cargo.toml.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
+
+diff --git a/crates/gpui_platform_web/Cargo.toml b/crates/gpui_platform_web/Cargo.toml
+--- a/crates/gpui_platform_web/Cargo.toml
++++ b/crates/gpui_platform_web/Cargo.toml
+@@ -74,6 +74,9 @@
+     "IdleRequestOptions",
+     "ImageData",
+     "InputEvent",
++    "IntersectionObserver",
++    "IntersectionObserverEntry",
++    "IntersectionObserverInit",
+     "KeyboardEvent",
+     "Location",
+     "MediaQueryList",

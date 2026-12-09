@@ -26,590 +26,13 @@ Rust API plus a wasm32 libc shim; rav1d 1.1.0 does not build for wasm32-unknown-
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-apple/src/metal_atlas.rs b/gpui-pre-apple/src/metal_atlas.rs
-index 1783c1d..c51a98c 100644
---- a/gpui-pre-apple/src/metal_atlas.rs
-+++ b/gpui-pre-apple/src/metal_atlas.rs
-@@ -52,6 +52,7 @@ impl MetalAtlas {
-             supports_shared_storage,
-             monochrome_textures: AtlasTextureList::default(),
-             polychrome_textures: AtlasTextureList::default(),
-+            polychrome_hdr_textures: AtlasTextureList::default(),
-             next_texture_generation: 0,
-             next_frame_id: 0,
-             in_flight_frames: Vec::new(),
-@@ -101,6 +102,7 @@ struct MetalAtlasTextures {
-     supports_shared_storage: bool,
-     monochrome_textures: AtlasTextureList<MetalAtlasTexture>,
-     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
-+    polychrome_hdr_textures: AtlasTextureList<MetalAtlasTexture>,
-     next_texture_generation: u64,
-     next_frame_id: u64,
-     in_flight_frames: Vec<u64>,
-@@ -153,6 +155,7 @@ impl AtlasBackend for MetalAtlasTextures {
-         let textures = match id.kind {
-             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-             AtlasTextureKind::Subpixel => unreachable!(),
-         };
- 
-@@ -229,6 +232,7 @@ impl MetalAtlasTextures {
-             let textures = match entry.texture_id.kind {
-                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-                 AtlasTextureKind::Subpixel => unreachable!(),
-             };
-             if let Some(texture) = textures
-@@ -260,6 +264,7 @@ impl MetalAtlasTextures {
-             let textures = match texture_kind {
-                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-                 AtlasTextureKind::Subpixel => unreachable!(),
-             };
- 
-@@ -309,6 +314,11 @@ impl MetalAtlasTextures {
-                 usage = MTLTextureUsage::ShaderRead;
-                 bytes_per_pixel = 4usize;
-             }
-+            AtlasTextureKind::PolychromeHdr => {
-+                pixel_format = MTLPixelFormat::RGBA16Float;
-+                usage = MTLTextureUsage::ShaderRead;
-+                bytes_per_pixel = 8usize;
-+            }
-             AtlasTextureKind::Subpixel => unreachable!(),
-         }
-         let pixel_bytes = (size.width.0 as usize)
-@@ -332,6 +342,7 @@ impl MetalAtlasTextures {
-         let texture_list = match kind {
-             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-             AtlasTextureKind::Subpixel => unreachable!(),
-         };
- 
-@@ -366,6 +377,7 @@ impl MetalAtlasTextures {
-         let textures = match id.kind {
-             AtlasTextureKind::Monochrome => &self.monochrome_textures,
-             AtlasTextureKind::Polychrome => &self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
-             AtlasTextureKind::Subpixel => unreachable!(),
-         };
-         textures.textures.get(id.index as usize)?.as_ref()
-@@ -476,6 +488,7 @@ impl<'a> AtlasUpload<'a> {
-         let bytes_per_pixel = match kind {
-             AtlasTextureKind::Monochrome => 1,
-             AtlasTextureKind::Polychrome => 4,
-+            AtlasTextureKind::PolychromeHdr => 8,
-             AtlasTextureKind::Subpixel => unreachable!(),
-         };
-         let bytes_per_row = (size.width.0 as usize)
-@@ -677,6 +690,7 @@ mod tests {
-         for (kind, bytes_per_pixel) in [
-             (AtlasTextureKind::Monochrome, 1),
-             (AtlasTextureKind::Polychrome, 4),
-+            (AtlasTextureKind::PolychromeHdr, 8),
-         ] {
-             let texture = state.backend.push_texture(
-                 size(DevicePixels(8), DevicePixels(8)),
-@@ -926,6 +940,7 @@ mod tests {
-         AtlasKey::Image(gpui::RenderImageParams {
-             image_id: gpui::ImageId(image_id),
-             frame_index,
-+            headroom: gpui::HeadroomStep::SDR,
-         })
-     }
- 
-diff --git a/gpui-pre-apple/src/metal_hdr_tests.rs b/gpui-pre-apple/src/metal_hdr_tests.rs
-index 2ac8733..f537c7e 100644
---- a/gpui-pre-apple/src/metal_hdr_tests.rs
-+++ b/gpui-pre-apple/src/metal_hdr_tests.rs
-@@ -193,3 +193,90 @@ fn brightness_rows() {
-         );
-     }
- }
-+
-+/// An HDR image (three times SDR white) painted on a window with headroom 4 on an EDR display: a float surface
-+/// draws it from an `Rgba16Float` tile past white (extended sRGB 1.612), an SDR one from the 8-bit rendition, tone
-+/// mapped onto white (patch 0162).
-+#[test]
-+fn hdr_tile_rows() {
-+    use gpui::{
-+        AtlasKey, AtlasTextureKind, HdrImage, HeadroomStep, PlatformAtlas, PolychromeSprite,
-+        RenderImage, RenderImageParams,
-+    };
-+    let image = RenderImage::from_hdr(
-+        // As big as the sprite, so the centre texel is read unfiltered.
-+        HdrImage::from_linear(16, 16, &[[3.0, 3.0, 3.0, 1.0]; 256]).expect("16 x 16 pixels"),
-+    );
-+    // (name, range, atlas texture kind, red read back)
-+    let rows = [
-+        (
-+            "an SDR window",
-+            DynamicRange::Standard,
-+            AtlasTextureKind::Polychrome,
-+            1.0,
-+        ),
-+        (
-+            "an HDR window",
-+            DynamicRange::High,
-+            AtlasTextureKind::PolychromeHdr,
-+            1.612,
-+        ),
-+    ];
-+    for (name, range, kind, expected) in rows {
-+        let mut renderer =
-+            MetalRenderer::new_headless_with_range(Default::default(), range).expect("a Metal device");
-+        let headroom = HeadroomStep::from_headroom(range.headroom(4.0));
-+        let key = AtlasKey::Image(RenderImageParams {
-+            image_id: image.id,
-+            frame_index: 0,
-+            headroom,
-+        });
-+        let tile = renderer
-+            .sprite_atlas()
-+            .get_or_insert_with(key, &mut || {
-+                Ok(Some((
-+                    image.size(0),
-+                    image.tile_bytes(0, headroom).expect("frame 0"),
-+                )))
-+            })
-+            .expect("inserted")
-+            .expect("a tile");
-+        assert_eq!(tile.texture_id.kind, kind, "{name}");
-+        let bounds = Bounds::new(
-+            point(ScaledPixels(0.), ScaledPixels(0.)),
-+            size(ScaledPixels(SIZE as f32), ScaledPixels(SIZE as f32)),
-+        );
-+        let mut scene = Scene::default();
-+        scene.insert_primitive(PolychromeSprite {
-+            order: 0,
-+            pad: 0,
-+            tile,
-+            grayscale: false.into(),
-+            opacity: 1.,
-+            bounds,
-+            content_mask: ContentMask { bounds },
-+            corner_radii: Corners::default(),
-+        });
-+        scene.finish();
-+        let frame = size(DevicePixels(SIZE), DevicePixels(SIZE));
-+        let red = match range {
-+            DynamicRange::Standard => {
-+                let image = renderer
-+                    .render_scene_to_image(&scene, frame)
-+                    .expect("rendered");
-+                image.get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
-+            }
-+            DynamicRange::High => {
-+                let centre = (SIZE / 2 * SIZE + SIZE / 2) as usize;
-+                renderer
-+                    .render_scene_to_rgba_f32(&scene, frame)
-+                    .expect("rendered")[centre][0]
-+            }
-+        };
-+        println!("{name}: {red}");
-+        assert!(
-+            (red - expected).abs() <= 0.005,
-+            "{name}: read {red}, expected {expected}"
-+        );
-+    }
-+}
-diff --git a/gpui-pre-apple/vendor/gpui/src/platform.rs b/gpui-pre-apple/vendor/gpui/src/platform.rs
-index 4e9774d..d5552f8 100644
---- a/gpui-pre-apple/vendor/gpui/src/platform.rs
-+++ b/gpui-pre-apple/vendor/gpui/src/platform.rs
-@@ -2185,6 +2185,8 @@ pub enum AtlasTextureKind {
-     Monochrome = 0,
-     Polychrome = 1,
-     Subpixel = 2,
-+    /// `Rgba16Float` HDR image tiles (docs/hdr.md), only ever used by HDR images on HDR windows.
-+    PolychromeHdr = 3,
- }
- 
- #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-diff --git a/gpui-pre-d3d11/src/directx_atlas.rs b/gpui-pre-d3d11/src/directx_atlas.rs
-index d3f197a..1cb557b 100644
---- a/gpui-pre-d3d11/src/directx_atlas.rs
-+++ b/gpui-pre-d3d11/src/directx_atlas.rs
-@@ -7,7 +7,7 @@ use windows::Win32::Graphics::{
-     },
-     Dxgi::Common::{
-         DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM,
--        DXGI_SAMPLE_DESC,
-+        DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_SAMPLE_DESC,
-     },
- };
- 
-@@ -40,6 +40,7 @@ struct DirectXAtlasTextures {
-     device_context: ID3D11DeviceContext,
-     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
-     polychrome_textures: AtlasTextureList<DirectXAtlasTexture>,
-+    polychrome_hdr_textures: AtlasTextureList<DirectXAtlasTexture>,
-     subpixel_textures: AtlasTextureList<DirectXAtlasTexture>,
- }
- 
-@@ -62,6 +63,7 @@ impl DirectXAtlas {
-             device_context: device_context.clone(),
-             monochrome_textures: Default::default(),
-             polychrome_textures: Default::default(),
-+            polychrome_hdr_textures: Default::default(),
-             subpixel_textures: Default::default(),
-         })))
-     }
-@@ -90,6 +92,7 @@ impl DirectXAtlas {
-             textures.device_context = device_context.clone();
-             textures.monochrome_textures = AtlasTextureList::default();
-             textures.polychrome_textures = AtlasTextureList::default();
-+            textures.polychrome_hdr_textures = AtlasTextureList::default();
-             textures.subpixel_textures = AtlasTextureList::default();
-         });
-     }
-@@ -143,6 +146,7 @@ impl AtlasBackend for DirectXAtlasTextures {
-         let textures = match id.kind {
-             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
-         };
- 
-@@ -186,6 +190,7 @@ impl DirectXAtlasTextures {
-             let textures = match texture_kind {
-                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-                 AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
-             };
- 
-@@ -234,6 +239,11 @@ impl DirectXAtlasTextures {
-                 bind_flag = D3D11_BIND_SHADER_RESOURCE;
-                 bytes_per_pixel = 4;
-             }
-+            AtlasTextureKind::PolychromeHdr => {
-+                pixel_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-+                bind_flag = D3D11_BIND_SHADER_RESOURCE;
-+                bytes_per_pixel = 8;
-+            }
-         }
-         let texture_desc = D3D11_TEXTURE2D_DESC {
-             Width: size.width.0 as u32,
-@@ -263,6 +273,7 @@ impl DirectXAtlasTextures {
-         let texture_list = match kind {
-             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
-         };
-         let index = texture_list.free_list.pop();
-@@ -303,6 +314,7 @@ impl DirectXAtlasTextures {
-         let textures = match id.kind {
-             AtlasTextureKind::Monochrome => &self.monochrome_textures,
-             AtlasTextureKind::Polychrome => &self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
-             AtlasTextureKind::Subpixel => &self.subpixel_textures,
-         };
-         textures.textures.get(id.index as usize)?.as_ref()
-@@ -428,6 +440,7 @@ mod tests {
-         AtlasKey::Image(RenderImageParams {
-             image_id: ImageId(image_id),
-             frame_index: 0,
-+            headroom: gpui::HeadroomStep::SDR,
-         })
-     }
- 
-diff --git a/gpui-pre-platform/benches/atlas_upload.rs b/gpui-pre-platform/benches/atlas_upload.rs
-index 9ad76e2..274c92c 100644
---- a/gpui-pre-platform/benches/atlas_upload.rs
-+++ b/gpui-pre-platform/benches/atlas_upload.rs
-@@ -144,7 +144,7 @@ impl Fixture {
-                     .chunks_exact(4)
-                     .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
-                     .collect(),
--                AtlasTextureKind::Subpixel => unreachable!(),
-+                AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
-             };
-             assert_eq!(image.as_raw(), &expected);
-         }
-@@ -189,8 +189,9 @@ fn make_entry(kind: AtlasTextureKind, dimensions: Size<DevicePixels>, index: usi
-         AtlasTextureKind::Polychrome => AtlasKey::Image(RenderImageParams {
-             image_id: ImageId(index),
-             frame_index: 0,
-+            headroom: gpui::HeadroomStep::SDR,
-         }),
--        AtlasTextureKind::Subpixel => unreachable!(),
-+        AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
-     };
-     let mut bytes = Vec::new();
-     for row in 0..dimensions.height.0 {
-@@ -204,7 +205,7 @@ fn make_entry(kind: AtlasTextureKind, dimensions: Size<DevicePixels>, index: usi
-                 AtlasTextureKind::Polychrome => {
-                     bytes.extend([value, value.wrapping_add(53), value.wrapping_add(107), 255])
-                 }
--                AtlasTextureKind::Subpixel => unreachable!(),
-+                AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
-             }
-         }
-     }
-@@ -246,7 +247,7 @@ fn tile_scene(tile: AtlasTile) -> Scene {
-             content_mask,
-             corner_radii: Corners::default(),
-         }),
--        AtlasTextureKind::Subpixel => unreachable!(),
-+        AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
-     }
-     scene.finish();
-     scene
-diff --git a/gpui-pre-wgpu/src/wgpu_atlas.rs b/gpui-pre-wgpu/src/wgpu_atlas.rs
-index cdb9b78..2f048ea 100644
---- a/gpui-pre-wgpu/src/wgpu_atlas.rs
-+++ b/gpui-pre-wgpu/src/wgpu_atlas.rs
-@@ -428,9 +428,11 @@ impl WgpuAtlasTextures {
-         let format = match kind {
-             AtlasTextureKind::Monochrome => wgpu::TextureFormat::R8Unorm,
-             AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => self.color_texture_format,
-+            AtlasTextureKind::PolychromeHdr => wgpu::TextureFormat::Rgba16Float,
-         };
-         let bytes_per_pixel = match format {
-             wgpu::TextureFormat::R8Unorm => 1usize,
-+            wgpu::TextureFormat::Rgba16Float => 8usize,
-             _ => 4usize,
-         };
-         let byte_size = (size.width.0 as usize)
-@@ -548,6 +550,7 @@ struct WgpuAtlasStorage {
-     monochrome_textures: AtlasTextureList<WgpuAtlasTexture>,
-     subpixel_textures: AtlasTextureList<WgpuAtlasTexture>,
-     polychrome_textures: AtlasTextureList<WgpuAtlasTexture>,
-+    polychrome_hdr_textures: AtlasTextureList<WgpuAtlasTexture>,
- }
- 
- impl ops::Index<AtlasTextureKind> for WgpuAtlasStorage {
-@@ -557,6 +560,7 @@ impl ops::Index<AtlasTextureKind> for WgpuAtlasStorage {
-             AtlasTextureKind::Monochrome => &self.monochrome_textures,
-             AtlasTextureKind::Subpixel => &self.subpixel_textures,
-             AtlasTextureKind::Polychrome => &self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
-         }
-     }
- }
-@@ -567,6 +571,7 @@ impl ops::IndexMut<AtlasTextureKind> for WgpuAtlasStorage {
-             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
-             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
-+            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
-         }
-     }
- }
-@@ -590,6 +595,11 @@ impl WgpuAtlasStorage {
-                 .textures
-                 .iter()
-                 .any(Option::is_some)
-+            || self
-+                .polychrome_hdr_textures
-+                .textures
-+                .iter()
-+                .any(Option::is_some)
-     }
- }
- 
-@@ -629,6 +639,7 @@ impl WgpuAtlasTexture {
-         match self.format {
-             wgpu::TextureFormat::R8Unorm => 1,
-             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm => 4,
-+            wgpu::TextureFormat::Rgba16Float => 8,
-             _ => 4,
-         }
-     }
-@@ -705,6 +716,7 @@ mod tests {
-         let key = AtlasKey::Image(RenderImageParams {
-             image_id: ImageId(1),
-             frame_index: 0,
-+            headroom: gpui::HeadroomStep::SDR,
-         });
-         let size = Size {
-             width: DevicePixels(1),
-@@ -739,6 +751,7 @@ mod tests {
-             AtlasKey::Image(RenderImageParams {
-                 image_id: ImageId(image_id),
-                 frame_index: 0,
-+                headroom: gpui::HeadroomStep::SDR,
-             })
-         };
-         let insert = |key: AtlasKey, size: Size<DevicePixels>| {
-@@ -780,6 +793,7 @@ mod tests {
-             AtlasKey::Image(RenderImageParams {
-                 image_id: ImageId(image_id),
-                 frame_index: 0,
-+                headroom: gpui::HeadroomStep::SDR,
-             })
-         };
-         let insert = |key: AtlasKey| {
-@@ -849,10 +863,12 @@ mod tests {
-         let wide_key = AtlasKey::Image(RenderImageParams {
-             image_id: ImageId(1),
-             frame_index: 0,
-+            headroom: gpui::HeadroomStep::SDR,
-         });
-         let small_key = AtlasKey::Image(RenderImageParams {
-             image_id: ImageId(2),
-             frame_index: 0,
-+            headroom: gpui::HeadroomStep::SDR,
-         });
- 
-         let wide_tile = atlas
-@@ -896,6 +912,7 @@ mod tests {
-             AtlasKey::Image(RenderImageParams {
-                 image_id: ImageId(image_id),
-                 frame_index: 0,
-+                headroom: gpui::HeadroomStep::SDR,
-             })
-         };
-         let insert = |key: AtlasKey, size: Size<DevicePixels>| {
-@@ -948,10 +965,12 @@ mod tests {
-         let keeper_key = AtlasKey::Image(RenderImageParams {
-             image_id: ImageId(1),
-             frame_index: 0,
-+            headroom: gpui::HeadroomStep::SDR,
-         });
-         let transient_key = AtlasKey::Image(RenderImageParams {
-             image_id: ImageId(2),
-             frame_index: 0,
-+            headroom: gpui::HeadroomStep::SDR,
-         });
-         let small = Size {
-             width: DevicePixels(32),
-@@ -992,6 +1011,7 @@ mod tests {
-             let key = AtlasKey::Image(RenderImageParams {
-                 image_id: ImageId(index + 1),
-                 frame_index: 0,
-+                headroom: gpui::HeadroomStep::SDR,
-             });
-             let tile = atlas
-                 .get_or_insert_with(key, &mut || {
-@@ -1006,6 +1026,7 @@ mod tests {
-             atlas.remove(&AtlasKey::Image(RenderImageParams {
-                 image_id: ImageId(index + 1),
-                 frame_index: 0,
-+                headroom: gpui::HeadroomStep::SDR,
-             }));
-         }
- 
-@@ -1014,6 +1035,7 @@ mod tests {
-                 AtlasKey::Image(RenderImageParams {
-                     image_id: ImageId(total + 1),
-                     frame_index: 0,
-+                    headroom: gpui::HeadroomStep::SDR,
-                 }),
-                 &mut || Ok(Some((tiny, Cow::Borrowed(&[255u8, 0, 0, 255])))),
-             )?
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 1994596..12282e7 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
-@@ -3424,6 +3424,7 @@ mod tests {
- 
-     mod backdrop;
-     mod custom_material;
-+    mod hdr_image;
-     mod hdr_output;
-     mod native_view_hole;
-     use gpui::{
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_image.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_image.rs
-new file mode 100644
-index 0000000..cfaa745
---- /dev/null
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/hdr_image.rs
-@@ -0,0 +1,82 @@
-+// The headless float targets these rows read back are tested on Linux, as the other renderer rows.
-+#![cfg(target_os = "linux")]
-+
-+use super::*;
-+use gpui::{AtlasKey, AtlasTextureKind, HdrImage, HeadroomStep, RenderImage, RenderImageParams};
-+
-+/// An HDR image (three times SDR white) painted on a window with headroom 4: a float target draws it from an
-+/// `Rgba16Float` tile past white, an 8-bit one from its SDR rendition, tone mapped onto white (patch 0162).
-+#[test]
-+fn hdr_image_reads_past_white_on_float_targets() -> anyhow::Result<()> {
-+    // As big as the sprite, so the centre texel is read unfiltered.
-+    let image = RenderImage::from_hdr(HdrImage::from_linear(8, 8, &[[3.0, 3.0, 3.0, 1.0]; 64])?);
-+    // Extended sRGB of 3.0 is 1.612; a linear (scRGB) target decodes it back to 3.0.
-+    // (row name, output, window headroom, atlas texture kind, red read back (low, high)). Add a row per output.
-+    let rows = [
-+        (
-+            "SDR draws the rendition tone mapped onto white",
-+            SurfaceOutput::Standard,
-+            1.0,
-+            AtlasTextureKind::Polychrome,
-+            (1.0, 1.0),
-+        ),
-+        (
-+            "extended sRGB keeps the highlight encoded past white",
-+            SurfaceOutput::ExtendedSrgb,
-+            4.0,
-+            AtlasTextureKind::PolychromeHdr,
-+            (1.607, 1.617),
-+        ),
-+        (
-+            "scRGB decodes the highlight to three times white",
-+            SurfaceOutput::ExtendedLinear,
-+            4.0,
-+            AtlasTextureKind::PolychromeHdr,
-+            (2.97, 3.03),
-+        ),
-+    ];
-+    for (name, output, headroom, kind, (low, high)) in rows {
-+        let mut renderer = WgpuHeadlessRenderer::for_output(output)?;
-+        let headroom = HeadroomStep::from_headroom(headroom);
-+        let key = AtlasKey::Image(RenderImageParams {
-+            image_id: image.id,
-+            frame_index: 0,
-+            headroom,
-+        });
-+        let tile = gpui::PlatformAtlas::get_or_insert_with(
-+            renderer.core.atlas.as_ref(),
-+            key,
-+            &mut || {
-+                Ok(Some((
-+                    image.size(0),
-+                    image.tile_bytes(0, headroom).expect("frame 0"),
-+                )))
-+            },
-+        )?
-+        .expect("a tile");
-+        assert_eq!(tile.texture_id.kind, kind, "{name}");
-+        let bounds = gpui::Bounds::new(
-+            gpui::point(gpui::ScaledPixels(0.0), gpui::ScaledPixels(0.0)),
-+            gpui::size(gpui::ScaledPixels(8.0), gpui::ScaledPixels(8.0)),
-+        );
-+        let mut scene = Scene::default();
-+        scene.insert_primitive(PolychromeSprite {
-+            order: 0,
-+            pad: 0,
-+            tile,
-+            grayscale: false.into(),
-+            opacity: 1.0,
-+            bounds,
-+            content_mask: ContentMask { bounds },
-+            corner_radii: Corners::default(),
-+        });
-+        scene.finish();
-+        let pixels = renderer.render_scene_to_rgba_f32(&scene, device_size(8, 8))?;
-+        let red = pixels[4 * 8 + 4][0];
-+        assert!(
-+            (low..=high).contains(&red),
-+            "{name}: red read back {red}, expected {low}..={high}"
-+        );
-+    }
-+    Ok(())
-+}
-diff --git a/gpui-pre/Cargo.toml b/gpui-pre/Cargo.toml
-index 0c3cc50..71b33f2 100644
---- a/gpui-pre/Cargo.toml
-+++ b/gpui-pre/Cargo.toml
-@@ -363,6 +363,18 @@ version = "0.9.2"
- version = "=0.3.16"
- package = "gpui-pre-http-client"
+diff --git a/gpui/Cargo.toml b/gpui/Cargo.toml
+index 9ab6448..cfeb2c4 100644
+--- a/gpui/Cargo.toml
++++ b/gpui/Cargo.toml
+@@ -359,6 +359,18 @@ version = "0.9.2"
+ version = "=0.3.1-gpui.20261209.g322df1c"
+ package = "gpui_http_client"
  
 +[dependencies.half]
 +version = "2.4"
@@ -626,10 +49,10 @@ index 0c3cc50..71b33f2 100644
  [dependencies.icu_segmenter]
  version = "2.3.0"
  features = ["compiled_data"]
-diff --git a/gpui-pre/src/assets.rs b/gpui-pre/src/assets.rs
+diff --git a/gpui/src/assets.rs b/gpui/src/assets.rs
 index 6d36300..b6fd199 100644
---- a/gpui-pre/src/assets.rs
-+++ b/gpui-pre/src/assets.rs
+--- a/gpui/src/assets.rs
++++ b/gpui/src/assets.rs
 @@ -1,4 +1,4 @@
 -use crate::{DevicePixels, Pixels, Result, SharedString, Size, size};
 +use crate::{DevicePixels, HdrImage, HeadroomStep, Pixels, Result, SharedString, Size, size};
@@ -687,11 +110,11 @@ index 6d36300..b6fd199 100644
          }
      }
  
-diff --git a/gpui-pre/src/elements/img.rs b/gpui-pre/src/elements/img.rs
-index 6cc5db8..c07a71b 100644
---- a/gpui-pre/src/elements/img.rs
-+++ b/gpui-pre/src/elements/img.rs
-@@ -654,6 +654,10 @@ impl Asset for ImageAssetLoader {
+diff --git a/gpui/src/elements/img.rs b/gpui/src/elements/img.rs
+index 161bbf3..598c9ae 100644
+--- a/gpui/src/elements/img.rs
++++ b/gpui/src/elements/img.rs
+@@ -650,6 +650,10 @@ impl Asset for ImageAssetLoader {
                  }
              };
  
@@ -702,10 +125,10 @@ index 6cc5db8..c07a71b 100644
              if let Ok(format) = image::guess_format(&bytes) {
                  let data = match format {
                      ImageFormat::Gif => decode_gif_image(&bytes)?,
-diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
-index b434974..19cbc70 100644
---- a/gpui-pre/src/gpui.rs
-+++ b/gpui-pre/src/gpui.rs
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 14a1459..41d43c0 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
 @@ -40,6 +40,7 @@ mod elements;
  mod executor;
  mod geometry;
@@ -714,7 +137,7 @@ index b434974..19cbc70 100644
  mod gestures;
  mod global;
  mod input;
-@@ -139,6 +140,7 @@ pub use elements::*;
+@@ -136,6 +137,7 @@ pub use elements::*;
  pub use executor::*;
  pub use geometry::*;
  pub use hdr::*;
@@ -722,11 +145,11 @@ index b434974..19cbc70 100644
  pub use gestures::*;
  pub use global::*;
  pub use gpui_macros::{
-diff --git a/gpui-pre/src/hdr_image.rs b/gpui-pre/src/hdr_image.rs
+diff --git a/gpui/src/hdr_image.rs b/gpui/src/hdr_image.rs
 new file mode 100644
 index 0000000..c16a4e5
 --- /dev/null
-+++ b/gpui-pre/src/hdr_image.rs
++++ b/gpui/src/hdr_image.rs
 @@ -0,0 +1,424 @@
 +//! HDR images: decoded light brighter than SDR white, tone mapped to the headroom of the window that paints them.
 +//!
@@ -1152,11 +575,11 @@ index 0000000..c16a4e5
 +        );
 +    }
 +}
-diff --git a/gpui-pre/src/hdr_image/decode.rs b/gpui-pre/src/hdr_image/decode.rs
+diff --git a/gpui/src/hdr_image/decode.rs b/gpui/src/hdr_image/decode.rs
 new file mode 100644
 index 0000000..7b8508e
 --- /dev/null
-+++ b/gpui-pre/src/hdr_image/decode.rs
++++ b/gpui/src/hdr_image/decode.rs
 @@ -0,0 +1,643 @@
 +//! Finds and decodes HDR image files. A file that is not HDR is left to GPUI's 8-bit decoders (`Ok(None)`), except
 +//! AVIF, which only this module decodes (SDR or HDR).
@@ -1801,11 +1224,11 @@ index 0000000..7b8508e
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/hdr_image/gainmap_math.rs b/gpui-pre/src/hdr_image/gainmap_math.rs
+diff --git a/gpui/src/hdr_image/gainmap_math.rs b/gpui/src/hdr_image/gainmap_math.rs
 new file mode 100644
 index 0000000..4f95354
 --- /dev/null
-+++ b/gpui-pre/src/hdr_image/gainmap_math.rs
++++ b/gpui/src/hdr_image/gainmap_math.rs
 @@ -0,0 +1,227 @@
 +// Ported from google/libultrahdr lib/src/gainmapmath.cpp and lib/src/jpegr.cpp @ 979c53728dd1bb8f6ca5d604aaa31d8880baaf12.
 +// Copyright 2022 The Android Open Source Project. Apache-2.0 OR MIT, see Parallax's third_party/libultrahdr/LICENSE.
@@ -2034,10 +1457,10 @@ index 0000000..4f95354
 +            + e4[c] * (e4_weight / total_weight)
 +    })
 +}
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 1d02f37..ddeb93b 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 4728954..d46178f 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -37,6 +37,7 @@ pub(crate) type PlatformScreenCaptureFrame = ();
  pub(crate) type PlatformScreenCaptureFrame =
      objc2_core_foundation::CFRetained<objc2_core_video::CVImageBuffer>;
@@ -2065,7 +1488,7 @@ index 1d02f37..ddeb93b 100644
              AtlasKey::Image(_) => AtlasTextureKind::Polychrome,
          }
      }
-@@ -2183,6 +2187,7 @@ impl AtlasBackend for HeadlessAtlasBackend {
+@@ -2229,6 +2233,7 @@ impl AtlasBackend for HeadlessAtlasBackend {
          let bytes_per_pixel = match kind {
              AtlasTextureKind::Monochrome => 1,
              AtlasTextureKind::Polychrome | AtlasTextureKind::Subpixel => 4,
@@ -2073,7 +1496,7 @@ index 1d02f37..ddeb93b 100644
          };
          let bytes = (size.width.0.max(0) as usize)
              .saturating_mul(size.height.0.max(0) as usize)
-@@ -2310,6 +2315,8 @@ pub enum AtlasTextureKind {
+@@ -2360,6 +2365,8 @@ pub enum AtlasTextureKind {
      Monochrome = 0,
      Polychrome = 1,
      Subpixel = 2,
@@ -2082,7 +1505,7 @@ index 1d02f37..ddeb93b 100644
  }
  
  #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-@@ -3922,6 +3929,10 @@ impl Image {
+@@ -3972,6 +3979,10 @@ impl Image {
  
      /// Convert the clipboard image to an `ImageData` object.
      pub fn to_image_data(&self, svg_renderer: SvgRenderer) -> Result<Arc<RenderImage>> {
@@ -2093,7 +1516,7 @@ index 1d02f37..ddeb93b 100644
          let frames = match self.format {
              ImageFormat::Gif => decode_gif_image(&self.bytes)?,
              ImageFormat::Png => decode_static_image(&self.bytes, image::ImageFormat::Png)?,
-@@ -4137,6 +4148,7 @@ mod atlas_tests {
+@@ -4187,6 +4198,7 @@ mod atlas_tests {
          AtlasKey::Image(RenderImageParams {
              image_id: crate::ImageId(image_id),
              frame_index: 0,
@@ -2101,11 +1524,11 @@ index 1d02f37..ddeb93b 100644
          })
      }
  
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 082f40b..6bcef2e 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
-@@ -7,6 +7,7 @@ use crate::Inspector;
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index e4100c4..3732b40 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -6,6 +6,7 @@ use crate::Inspector;
  use crate::profiler;
  use crate::subscription::SingleSubscriberSet;
  use crate::taffy::TaffyLayoutEngine;
@@ -2113,7 +1536,7 @@ index 082f40b..6bcef2e 100644
  use crate::{
      Action, AnyDrag, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
      AsyncWindowContext, AtlasKey, AtlasTextureId, AtlasTile, AvailableSpace, Background,
-@@ -1264,6 +1265,31 @@ impl Frame {
+@@ -1263,6 +1264,31 @@ impl Frame {
  
  const MAX_INACTIVE_IMAGE_ATLAS_BYTES: usize = 64 * 1024 * 1024;
  
@@ -2145,7 +1568,7 @@ index 082f40b..6bcef2e 100644
  struct ResidentImageTile {
      texture_id: AtlasTextureId,
      bytes: usize,
-@@ -1299,18 +1325,23 @@ impl WindowImageAtlasCache {
+@@ -1298,18 +1324,23 @@ impl WindowImageAtlasCache {
      fn record_painted(
          &mut self,
          data: &Arc<RenderImage>,
@@ -2174,7 +1597,7 @@ index 082f40b..6bcef2e 100644
          let evict_when_inactive =
              frame_count > 1 && bytes.saturating_mul(frame_count) > self.max_inactive_bytes;
          self.resident_tiles.insert(
-@@ -1331,11 +1362,19 @@ impl WindowImageAtlasCache {
+@@ -1330,11 +1361,19 @@ impl WindowImageAtlasCache {
          rendered_painted: &[RenderImageParams],
          next_painted: &[RenderImageParams],
      ) {
@@ -2199,23 +1622,23 @@ index 082f40b..6bcef2e 100644
              if rendered_painted.contains(&params) || next_painted.contains(&params) {
                  if let Some(tile) = self.resident_tiles.get_mut(&params) {
                      tile.evict_when_inactive = true;
-@@ -1501,6 +1540,7 @@ pub struct Window {
+@@ -1566,6 +1605,7 @@ pub struct Window {
      is_minimizable: bool,
      sprite_atlas: Arc<dyn PlatformAtlas>,
      image_atlas_cache: WindowImageAtlasCache,
 +    hdr_tone_maps: HdrToneMaps,
      last_atlas_scale_factor: f32,
      text_system: Rc<WindowTextSystem>,
-     text_rendering_mode: Rc<Cell<TextRenderingMode>>,
-@@ -2824,6 +2864,7 @@ impl Window {
+     glyph_cache: WindowGlyphCache,
+@@ -2890,6 +2930,7 @@ impl Window {
              is_minimizable,
              sprite_atlas,
              image_atlas_cache: WindowImageAtlasCache::new(MAX_INACTIVE_IMAGE_ATLAS_BYTES),
 +            hdr_tone_maps: HdrToneMaps::default(),
              last_atlas_scale_factor: scale_factor,
              text_system,
-             text_rendering_mode: cx.text_rendering_mode.clone(),
-@@ -4627,6 +4668,42 @@ impl Window {
+             glyph_cache: WindowGlyphCache::new(),
+@@ -4698,6 +4739,42 @@ impl Window {
              self.sprite_atlas.as_ref(),
              &self.rendered_frame.painted_images,
          );
@@ -2258,7 +1681,7 @@ index 082f40b..6bcef2e 100644
          let current_focus_path = self.rendered_frame.focus_path();
          let current_window_active = self.rendered_frame.window_active;
          let mut focus_before_listeners = self.focus;
-@@ -6397,25 +6474,57 @@ impl Window {
+@@ -6457,25 +6534,57 @@ impl Window {
              return Ok(());
          }
  
@@ -2326,7 +1749,7 @@ index 082f40b..6bcef2e 100644
              })?
              .expect("Callback above only returns Some");
  
-@@ -6429,7 +6538,7 @@ impl Window {
+@@ -6489,7 +6598,7 @@ impl Window {
  
          self.next_frame.painted_images.push(params);
          self.image_atlas_cache
@@ -2335,7 +1758,7 @@ index 082f40b..6bcef2e 100644
  
          let visible_bounds_snapped = self.snap_bounds(visible_bounds);
  
-@@ -6552,6 +6661,7 @@ impl Window {
+@@ -6612,6 +6721,7 @@ impl Window {
              .contains(&AtlasKey::from(RenderImageParams {
                  image_id,
                  frame_index,
@@ -2343,7 +1766,7 @@ index 082f40b..6bcef2e 100644
              }))
      }
  
-@@ -6564,6 +6674,7 @@ impl Window {
+@@ -6624,6 +6734,7 @@ impl Window {
                      &RenderImageParams {
                          image_id: data.id,
                          frame_index,
@@ -2351,7 +1774,7 @@ index 082f40b..6bcef2e 100644
                      }
                      .into(),
                  )
-@@ -13086,22 +13197,24 @@ mod tests {
+@@ -13273,22 +13384,24 @@ mod tests {
          let params_a = crate::RenderImageParams {
              image_id: image_a.id,
              frame_index: 0,
@@ -2378,7 +1801,7 @@ index 082f40b..6bcef2e 100644
          cache.finish_frame(&atlas, &[params_b]);
  
          assert!(atlas.contains(&AtlasKey::from(params_a)));
-@@ -13244,6 +13357,109 @@ mod tests {
+@@ -13435,6 +13548,109 @@ mod tests {
          }
      }
  
@@ -2488,3 +1911,567 @@ index 082f40b..6bcef2e 100644
      fn make_test_render_image(frame_count: usize, width: u32, height: u32) -> Arc<RenderImage> {
          let frames = (0..frame_count)
              .map(|_| image::Frame::new(image::RgbaImage::new(width, height)))
+diff --git a/gpui_platform/benches/atlas_upload.rs b/gpui_platform/benches/atlas_upload.rs
+index 9ad76e2..274c92c 100644
+--- a/gpui_platform/benches/atlas_upload.rs
++++ b/gpui_platform/benches/atlas_upload.rs
+@@ -144,7 +144,7 @@ impl Fixture {
+                     .chunks_exact(4)
+                     .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
+                     .collect(),
+-                AtlasTextureKind::Subpixel => unreachable!(),
++                AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+             };
+             assert_eq!(image.as_raw(), &expected);
+         }
+@@ -189,8 +189,9 @@ fn make_entry(kind: AtlasTextureKind, dimensions: Size<DevicePixels>, index: usi
+         AtlasTextureKind::Polychrome => AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(index),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         }),
+-        AtlasTextureKind::Subpixel => unreachable!(),
++        AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+     };
+     let mut bytes = Vec::new();
+     for row in 0..dimensions.height.0 {
+@@ -204,7 +205,7 @@ fn make_entry(kind: AtlasTextureKind, dimensions: Size<DevicePixels>, index: usi
+                 AtlasTextureKind::Polychrome => {
+                     bytes.extend([value, value.wrapping_add(53), value.wrapping_add(107), 255])
+                 }
+-                AtlasTextureKind::Subpixel => unreachable!(),
++                AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+             }
+         }
+     }
+@@ -246,7 +247,7 @@ fn tile_scene(tile: AtlasTile) -> Scene {
+             content_mask,
+             corner_radii: Corners::default(),
+         }),
+-        AtlasTextureKind::Subpixel => unreachable!(),
++        AtlasTextureKind::Subpixel | AtlasTextureKind::PolychromeHdr => unreachable!(),
+     }
+     scene.finish();
+     scene
+diff --git a/gpui_platform_apple/src/metal_atlas.rs b/gpui_platform_apple/src/metal_atlas.rs
+index 05950d6..a0e78eb 100644
+--- a/gpui_platform_apple/src/metal_atlas.rs
++++ b/gpui_platform_apple/src/metal_atlas.rs
+@@ -55,6 +55,7 @@ impl MetalAtlas {
+             supports_shared_storage,
+             monochrome_textures: AtlasTextureList::default(),
+             polychrome_textures: AtlasTextureList::default(),
++            polychrome_hdr_textures: AtlasTextureList::default(),
+             next_texture_generation: 0,
+             next_frame_id: 0,
+             in_flight_frames: Vec::new(),
+@@ -109,6 +110,7 @@ struct MetalAtlasTextures {
+     supports_shared_storage: bool,
+     monochrome_textures: AtlasTextureList<MetalAtlasTexture>,
+     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
++    polychrome_hdr_textures: AtlasTextureList<MetalAtlasTexture>,
+     next_texture_generation: u64,
+     next_frame_id: u64,
+     in_flight_frames: Vec<u64>,
+@@ -165,6 +167,7 @@ impl AtlasBackend for MetalAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+ 
+@@ -241,6 +244,7 @@ impl MetalAtlasTextures {
+             let textures = match entry.texture_id.kind {
+                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+                 AtlasTextureKind::Subpixel => unreachable!(),
+             };
+             if let Some(texture) = textures
+@@ -272,6 +276,7 @@ impl MetalAtlasTextures {
+             let textures = match texture_kind {
+                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+                 AtlasTextureKind::Subpixel => unreachable!(),
+             };
+ 
+@@ -321,6 +326,11 @@ impl MetalAtlasTextures {
+                 usage = MTLTextureUsage::ShaderRead;
+                 bytes_per_pixel = 4usize;
+             }
++            AtlasTextureKind::PolychromeHdr => {
++                pixel_format = MTLPixelFormat::RGBA16Float;
++                usage = MTLTextureUsage::ShaderRead;
++                bytes_per_pixel = 8usize;
++            }
+             AtlasTextureKind::Subpixel => unreachable!(),
+         }
+         let pixel_bytes = (size.width.0 as usize)
+@@ -344,6 +354,7 @@ impl MetalAtlasTextures {
+         let texture_list = match kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+ 
+@@ -378,6 +389,7 @@ impl MetalAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+         textures.textures.get(id.index as usize)?.as_ref()
+@@ -488,6 +500,7 @@ impl<'a> AtlasUpload<'a> {
+         let bytes_per_pixel = match kind {
+             AtlasTextureKind::Monochrome => 1,
+             AtlasTextureKind::Polychrome => 4,
++            AtlasTextureKind::PolychromeHdr => 8,
+             AtlasTextureKind::Subpixel => unreachable!(),
+         };
+         let bytes_per_row = (size.width.0 as usize)
+@@ -689,6 +702,7 @@ mod tests {
+         for (kind, bytes_per_pixel) in [
+             (AtlasTextureKind::Monochrome, 1),
+             (AtlasTextureKind::Polychrome, 4),
++            (AtlasTextureKind::PolychromeHdr, 8),
+         ] {
+             let texture = state.backend.push_texture(
+                 size(DevicePixels(8), DevicePixels(8)),
+@@ -938,6 +952,7 @@ mod tests {
+         AtlasKey::Image(gpui::RenderImageParams {
+             image_id: gpui::ImageId(image_id),
+             frame_index,
++            headroom: gpui::HeadroomStep::SDR,
+         })
+     }
+ 
+diff --git a/gpui_platform_apple/src/metal_hdr_tests.rs b/gpui_platform_apple/src/metal_hdr_tests.rs
+index 2ac8733..f537c7e 100644
+--- a/gpui_platform_apple/src/metal_hdr_tests.rs
++++ b/gpui_platform_apple/src/metal_hdr_tests.rs
+@@ -193,3 +193,90 @@ fn brightness_rows() {
+         );
+     }
+ }
++
++/// An HDR image (three times SDR white) painted on a window with headroom 4 on an EDR display: a float surface
++/// draws it from an `Rgba16Float` tile past white (extended sRGB 1.612), an SDR one from the 8-bit rendition, tone
++/// mapped onto white (patch 0162).
++#[test]
++fn hdr_tile_rows() {
++    use gpui::{
++        AtlasKey, AtlasTextureKind, HdrImage, HeadroomStep, PlatformAtlas, PolychromeSprite,
++        RenderImage, RenderImageParams,
++    };
++    let image = RenderImage::from_hdr(
++        // As big as the sprite, so the centre texel is read unfiltered.
++        HdrImage::from_linear(16, 16, &[[3.0, 3.0, 3.0, 1.0]; 256]).expect("16 x 16 pixels"),
++    );
++    // (name, range, atlas texture kind, red read back)
++    let rows = [
++        (
++            "an SDR window",
++            DynamicRange::Standard,
++            AtlasTextureKind::Polychrome,
++            1.0,
++        ),
++        (
++            "an HDR window",
++            DynamicRange::High,
++            AtlasTextureKind::PolychromeHdr,
++            1.612,
++        ),
++    ];
++    for (name, range, kind, expected) in rows {
++        let mut renderer =
++            MetalRenderer::new_headless_with_range(Default::default(), range).expect("a Metal device");
++        let headroom = HeadroomStep::from_headroom(range.headroom(4.0));
++        let key = AtlasKey::Image(RenderImageParams {
++            image_id: image.id,
++            frame_index: 0,
++            headroom,
++        });
++        let tile = renderer
++            .sprite_atlas()
++            .get_or_insert_with(key, &mut || {
++                Ok(Some((
++                    image.size(0),
++                    image.tile_bytes(0, headroom).expect("frame 0"),
++                )))
++            })
++            .expect("inserted")
++            .expect("a tile");
++        assert_eq!(tile.texture_id.kind, kind, "{name}");
++        let bounds = Bounds::new(
++            point(ScaledPixels(0.), ScaledPixels(0.)),
++            size(ScaledPixels(SIZE as f32), ScaledPixels(SIZE as f32)),
++        );
++        let mut scene = Scene::default();
++        scene.insert_primitive(PolychromeSprite {
++            order: 0,
++            pad: 0,
++            tile,
++            grayscale: false.into(),
++            opacity: 1.,
++            bounds,
++            content_mask: ContentMask { bounds },
++            corner_radii: Corners::default(),
++        });
++        scene.finish();
++        let frame = size(DevicePixels(SIZE), DevicePixels(SIZE));
++        let red = match range {
++            DynamicRange::Standard => {
++                let image = renderer
++                    .render_scene_to_image(&scene, frame)
++                    .expect("rendered");
++                image.get_pixel(SIZE as u32 / 2, SIZE as u32 / 2).0[0] as f32 / 255.
++            }
++            DynamicRange::High => {
++                let centre = (SIZE / 2 * SIZE + SIZE / 2) as usize;
++                renderer
++                    .render_scene_to_rgba_f32(&scene, frame)
++                    .expect("rendered")[centre][0]
++            }
++        };
++        println!("{name}: {red}");
++        assert!(
++            (red - expected).abs() <= 0.005,
++            "{name}: read {red}, expected {expected}"
++        );
++    }
++}
+diff --git a/gpui_renderer_d3d11/src/directx_atlas.rs b/gpui_renderer_d3d11/src/directx_atlas.rs
+index 0bb1efb..34a8c6f 100644
+--- a/gpui_renderer_d3d11/src/directx_atlas.rs
++++ b/gpui_renderer_d3d11/src/directx_atlas.rs
+@@ -7,7 +7,7 @@ use windows::Win32::Graphics::{
+     },
+     Dxgi::Common::{
+         DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM,
+-        DXGI_SAMPLE_DESC,
++        DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_SAMPLE_DESC,
+     },
+ };
+ 
+@@ -43,6 +43,7 @@ struct DirectXAtlasTextures {
+     device_context: ID3D11DeviceContext,
+     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
+     polychrome_textures: AtlasTextureList<DirectXAtlasTexture>,
++    polychrome_hdr_textures: AtlasTextureList<DirectXAtlasTexture>,
+     subpixel_textures: AtlasTextureList<DirectXAtlasTexture>,
+ }
+ 
+@@ -65,6 +66,7 @@ impl DirectXAtlas {
+             device_context: device_context.clone(),
+             monochrome_textures: Default::default(),
+             polychrome_textures: Default::default(),
++            polychrome_hdr_textures: Default::default(),
+             subpixel_textures: Default::default(),
+         });
+         let glyphs_invalidated = state.glyphs_invalidated_flag();
+@@ -97,6 +99,7 @@ impl DirectXAtlas {
+             textures.device_context = device_context.clone();
+             textures.monochrome_textures = AtlasTextureList::default();
+             textures.polychrome_textures = AtlasTextureList::default();
++            textures.polychrome_hdr_textures = AtlasTextureList::default();
+             textures.subpixel_textures = AtlasTextureList::default();
+         });
+     }
+@@ -154,6 +157,7 @@ impl AtlasBackend for DirectXAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+         };
+ 
+@@ -197,6 +201,7 @@ impl DirectXAtlasTextures {
+             let textures = match texture_kind {
+                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++                AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+                 AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+             };
+ 
+@@ -245,6 +250,11 @@ impl DirectXAtlasTextures {
+                 bind_flag = D3D11_BIND_SHADER_RESOURCE;
+                 bytes_per_pixel = 4;
+             }
++            AtlasTextureKind::PolychromeHdr => {
++                pixel_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
++                bind_flag = D3D11_BIND_SHADER_RESOURCE;
++                bytes_per_pixel = 8;
++            }
+         }
+         let texture_desc = D3D11_TEXTURE2D_DESC {
+             Width: size.width.0 as u32,
+@@ -274,6 +284,7 @@ impl DirectXAtlasTextures {
+         let texture_list = match kind {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+         };
+         let index = texture_list.free_list.pop();
+@@ -314,6 +325,7 @@ impl DirectXAtlasTextures {
+         let textures = match id.kind {
+             AtlasTextureKind::Monochrome => &self.monochrome_textures,
+             AtlasTextureKind::Polychrome => &self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
+             AtlasTextureKind::Subpixel => &self.subpixel_textures,
+         };
+         textures.textures.get(id.index as usize)?.as_ref()
+@@ -439,6 +451,7 @@ mod tests {
+         AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(image_id),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         })
+     }
+ 
+diff --git a/gpui_renderer_wgpu/src/wgpu_atlas.rs b/gpui_renderer_wgpu/src/wgpu_atlas.rs
+index 29fe202..cd1a9bd 100644
+--- a/gpui_renderer_wgpu/src/wgpu_atlas.rs
++++ b/gpui_renderer_wgpu/src/wgpu_atlas.rs
+@@ -439,9 +439,11 @@ impl WgpuAtlasTextures {
+         let format = match kind {
+             AtlasTextureKind::Monochrome => wgpu::TextureFormat::R8Unorm,
+             AtlasTextureKind::Subpixel | AtlasTextureKind::Polychrome => self.color_texture_format,
++            AtlasTextureKind::PolychromeHdr => wgpu::TextureFormat::Rgba16Float,
+         };
+         let bytes_per_pixel = match format {
+             wgpu::TextureFormat::R8Unorm => 1usize,
++            wgpu::TextureFormat::Rgba16Float => 8usize,
+             _ => 4usize,
+         };
+         let byte_size = (size.width.0 as usize)
+@@ -560,6 +562,7 @@ struct WgpuAtlasStorage {
+     monochrome_textures: AtlasTextureList<WgpuAtlasTexture>,
+     subpixel_textures: AtlasTextureList<WgpuAtlasTexture>,
+     polychrome_textures: AtlasTextureList<WgpuAtlasTexture>,
++    polychrome_hdr_textures: AtlasTextureList<WgpuAtlasTexture>,
+ }
+ 
+ impl ops::Index<AtlasTextureKind> for WgpuAtlasStorage {
+@@ -569,6 +572,7 @@ impl ops::Index<AtlasTextureKind> for WgpuAtlasStorage {
+             AtlasTextureKind::Monochrome => &self.monochrome_textures,
+             AtlasTextureKind::Subpixel => &self.subpixel_textures,
+             AtlasTextureKind::Polychrome => &self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &self.polychrome_hdr_textures,
+         }
+     }
+ }
+@@ -579,6 +583,7 @@ impl ops::IndexMut<AtlasTextureKind> for WgpuAtlasStorage {
+             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
+             AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
++            AtlasTextureKind::PolychromeHdr => &mut self.polychrome_hdr_textures,
+         }
+     }
+ }
+@@ -602,6 +607,11 @@ impl WgpuAtlasStorage {
+                 .textures
+                 .iter()
+                 .any(Option::is_some)
++            || self
++                .polychrome_hdr_textures
++                .textures
++                .iter()
++                .any(Option::is_some)
+     }
+ }
+ 
+@@ -641,6 +651,7 @@ impl WgpuAtlasTexture {
+         match self.format {
+             wgpu::TextureFormat::R8Unorm => 1,
+             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm => 4,
++            wgpu::TextureFormat::Rgba16Float => 8,
+             _ => 4,
+         }
+     }
+@@ -718,6 +729,7 @@ mod tests {
+         let key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(1),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let size = Size {
+             width: DevicePixels(1),
+@@ -752,6 +764,7 @@ mod tests {
+             AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(image_id),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             })
+         };
+         let insert = |key: AtlasKey, size: Size<DevicePixels>| {
+@@ -793,6 +806,7 @@ mod tests {
+             AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(image_id),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             })
+         };
+         let insert = |key: AtlasKey| {
+@@ -862,10 +876,12 @@ mod tests {
+         let wide_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(1),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let small_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(2),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+ 
+         let wide_tile = atlas
+@@ -909,6 +925,7 @@ mod tests {
+             AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(image_id),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             })
+         };
+         let insert = |key: AtlasKey, size: Size<DevicePixels>| {
+@@ -961,10 +978,12 @@ mod tests {
+         let keeper_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(1),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let transient_key = AtlasKey::Image(RenderImageParams {
+             image_id: ImageId(2),
+             frame_index: 0,
++            headroom: gpui::HeadroomStep::SDR,
+         });
+         let small = Size {
+             width: DevicePixels(32),
+@@ -1005,6 +1024,7 @@ mod tests {
+             let key = AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(index + 1),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             });
+             let tile = atlas
+                 .get_or_insert_with(key, &mut || {
+@@ -1019,6 +1039,7 @@ mod tests {
+             atlas.remove(&AtlasKey::Image(RenderImageParams {
+                 image_id: ImageId(index + 1),
+                 frame_index: 0,
++                headroom: gpui::HeadroomStep::SDR,
+             }));
+         }
+ 
+@@ -1027,6 +1048,7 @@ mod tests {
+                 AtlasKey::Image(RenderImageParams {
+                     image_id: ImageId(total + 1),
+                     frame_index: 0,
++                    headroom: gpui::HeadroomStep::SDR,
+                 }),
+                 &mut || Ok(Some((tiny, Cow::Borrowed(&[255u8, 0, 0, 255])))),
+             )?
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index 6075f1a..ab11d83 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -3447,6 +3447,7 @@ mod tests {
+ 
+     mod backdrop;
+     mod custom_material;
++    mod hdr_image;
+     mod hdr_output;
+     mod native_view_hole;
+     use gpui::{
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs
+new file mode 100644
+index 0000000..cfaa745
+--- /dev/null
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/hdr_image.rs
+@@ -0,0 +1,82 @@
++// The headless float targets these rows read back are tested on Linux, as the other renderer rows.
++#![cfg(target_os = "linux")]
++
++use super::*;
++use gpui::{AtlasKey, AtlasTextureKind, HdrImage, HeadroomStep, RenderImage, RenderImageParams};
++
++/// An HDR image (three times SDR white) painted on a window with headroom 4: a float target draws it from an
++/// `Rgba16Float` tile past white, an 8-bit one from its SDR rendition, tone mapped onto white (patch 0162).
++#[test]
++fn hdr_image_reads_past_white_on_float_targets() -> anyhow::Result<()> {
++    // As big as the sprite, so the centre texel is read unfiltered.
++    let image = RenderImage::from_hdr(HdrImage::from_linear(8, 8, &[[3.0, 3.0, 3.0, 1.0]; 64])?);
++    // Extended sRGB of 3.0 is 1.612; a linear (scRGB) target decodes it back to 3.0.
++    // (row name, output, window headroom, atlas texture kind, red read back (low, high)). Add a row per output.
++    let rows = [
++        (
++            "SDR draws the rendition tone mapped onto white",
++            SurfaceOutput::Standard,
++            1.0,
++            AtlasTextureKind::Polychrome,
++            (1.0, 1.0),
++        ),
++        (
++            "extended sRGB keeps the highlight encoded past white",
++            SurfaceOutput::ExtendedSrgb,
++            4.0,
++            AtlasTextureKind::PolychromeHdr,
++            (1.607, 1.617),
++        ),
++        (
++            "scRGB decodes the highlight to three times white",
++            SurfaceOutput::ExtendedLinear,
++            4.0,
++            AtlasTextureKind::PolychromeHdr,
++            (2.97, 3.03),
++        ),
++    ];
++    for (name, output, headroom, kind, (low, high)) in rows {
++        let mut renderer = WgpuHeadlessRenderer::for_output(output)?;
++        let headroom = HeadroomStep::from_headroom(headroom);
++        let key = AtlasKey::Image(RenderImageParams {
++            image_id: image.id,
++            frame_index: 0,
++            headroom,
++        });
++        let tile = gpui::PlatformAtlas::get_or_insert_with(
++            renderer.core.atlas.as_ref(),
++            key,
++            &mut || {
++                Ok(Some((
++                    image.size(0),
++                    image.tile_bytes(0, headroom).expect("frame 0"),
++                )))
++            },
++        )?
++        .expect("a tile");
++        assert_eq!(tile.texture_id.kind, kind, "{name}");
++        let bounds = gpui::Bounds::new(
++            gpui::point(gpui::ScaledPixels(0.0), gpui::ScaledPixels(0.0)),
++            gpui::size(gpui::ScaledPixels(8.0), gpui::ScaledPixels(8.0)),
++        );
++        let mut scene = Scene::default();
++        scene.insert_primitive(PolychromeSprite {
++            order: 0,
++            pad: 0,
++            tile,
++            grayscale: false.into(),
++            opacity: 1.0,
++            bounds,
++            content_mask: ContentMask { bounds },
++            corner_radii: Corners::default(),
++        });
++        scene.finish();
++        let pixels = renderer.render_scene_to_rgba_f32(&scene, device_size(8, 8))?;
++        let red = pixels[4 * 8 + 4][0];
++        assert!(
++            (low..=high).contains(&red),
++            "{name}: red read back {red}, expected {low}..={high}"
++        );
++    }
++    Ok(())
++}

@@ -39,10 +39,10 @@ overscroll, platform table); one type holds it once. Not platform-specific, so n
 
 Upstream: not filed (upstreaming paused, AGENTS.md patch rule 14).
 
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 1062e60..7ef84a0 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -153,206 +153,31 @@ impl Default for GestureTuning {
      }
  }
@@ -440,10 +440,10 @@ index 1062e60..7ef84a0 100644
                  "faster flings must travel further: {physics:?}"
              );
          }
-diff --git a/gpui-pre/src/gestures/lsq_solver.rs b/gpui-pre/src/gestures/lsq_solver.rs
+diff --git a/gpui/src/gestures/lsq_solver.rs b/gpui/src/gestures/lsq_solver.rs
 index 9b565ae..4ad1e75 100644
---- a/gpui-pre/src/gestures/lsq_solver.rs
-+++ b/gpui-pre/src/gestures/lsq_solver.rs
+--- a/gpui/src/gestures/lsq_solver.rs
++++ b/gpui/src/gestures/lsq_solver.rs
 @@ -1,8 +1,7 @@
  // Ported from flutter/flutter packages/flutter/lib/src/gestures/lsq_solver.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
  // Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -481,11 +481,11 @@ index 9b565ae..4ad1e75 100644
              1.0
          } else {
              1.0 - (sum_squared_error / sum_squared_total)
-diff --git a/gpui-pre/src/gestures/physics.rs b/gpui-pre/src/gestures/physics.rs
+diff --git a/gpui/src/gestures/physics.rs b/gpui/src/gestures/physics.rs
 new file mode 100644
 index 0000000..b0cc6f4
 --- /dev/null
-+++ b/gpui-pre/src/gestures/physics.rs
++++ b/gpui/src/gestures/physics.rs
 @@ -0,0 +1,713 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/physics/{tolerance,simulation,friction_simulation,
 +// spring_simulation,utils}.dart and packages/flutter/lib/src/foundation/constants.dart (`precisionErrorTolerance`)
@@ -1200,11 +1200,11 @@ index 0000000..b0cc6f4
 +        assert!(nan_spring.is_done(0.0), "spring terminates on NaN state");
 +    }
 +}
-diff --git a/gpui-pre/src/gestures/scroll_physics.rs b/gpui-pre/src/gestures/scroll_physics.rs
+diff --git a/gpui/src/gestures/scroll_physics.rs b/gpui/src/gestures/scroll_physics.rs
 new file mode 100644
 index 0000000..dbc995b
 --- /dev/null
-+++ b/gpui-pre/src/gestures/scroll_physics.rs
++++ b/gpui/src/gestures/scroll_physics.rs
 @@ -0,0 +1,341 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/scroll_physics.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7): `ScrollDecelerationRate`, `ScrollPhysics`' spring, drag threshold and
@@ -1547,11 +1547,11 @@ index 0000000..dbc995b
 +#[cfg(test)]
 +#[path = "scroll_physics_tests.rs"]
 +mod tests;
-diff --git a/gpui-pre/src/gestures/scroll_physics_tests.rs b/gpui-pre/src/gestures/scroll_physics_tests.rs
+diff --git a/gpui/src/gestures/scroll_physics_tests.rs b/gpui/src/gestures/scroll_physics_tests.rs
 new file mode 100644
 index 0000000..2715d3e
 --- /dev/null
-+++ b/gpui-pre/src/gestures/scroll_physics_tests.rs
++++ b/gpui/src/gestures/scroll_physics_tests.rs
 @@ -0,0 +1,217 @@
 +// Ported from flutter/flutter packages/flutter/test/widgets/scroll_physics_test.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
@@ -1770,11 +1770,11 @@ index 0000000..2715d3e
 +        assert!(physics.create_ballistic_simulation(&m, velocity).is_none(), "{name}");
 +    }
 +}
-diff --git a/gpui-pre/src/gestures/scroll_simulation.rs b/gpui-pre/src/gestures/scroll_simulation.rs
+diff --git a/gpui/src/gestures/scroll_simulation.rs b/gpui/src/gestures/scroll_simulation.rs
 new file mode 100644
 index 0000000..0784502
 --- /dev/null
-+++ b/gpui-pre/src/gestures/scroll_simulation.rs
++++ b/gpui/src/gestures/scroll_simulation.rs
 @@ -0,0 +1,631 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/scroll_simulation.dart @ 3.50.1
 +// (ae9b586f34a8443573f82ef57c3bf914a908cbf7), with its tests from packages/flutter/test/widgets/

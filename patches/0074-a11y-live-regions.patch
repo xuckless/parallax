@@ -21,10 +21,10 @@ stale-timer row), `flutter_modal_rows` (its three modal-dialog rows), and
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index e0f29e2..db88cb6 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -1572,6 +1572,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
          self
      }
@@ -58,10 +58,10 @@ index e0f29e2..db88cb6 100644
          if !self.click_listeners.is_empty() {
              node.add_action(accesskit::Action::Click);
          }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 617bae7..fdf36d2 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -78,6 +78,7 @@ mod native_view;
  mod prompts;
  
@@ -70,10 +70,10 @@ index 617bae7..fdf36d2 100644
  use native_view::NativeViewState;
  pub use native_view::{NativeView, NativeViewId};
  mod native_view_input;
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
 index 5b63821..66b78b2 100644
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -100,6 +100,7 @@
  
  use crate::*;
@@ -109,11 +109,11 @@ index 5b63821..66b78b2 100644
          self.debug.capture(
              &update,
              self.nodes.focus,
-diff --git a/gpui-pre/src/window/a11y/announce.rs b/gpui-pre/src/window/a11y/announce.rs
+diff --git a/gpui/src/window/a11y/announce.rs b/gpui/src/window/a11y/announce.rs
 new file mode 100644
 index 0000000..3758ae8
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/announce.rs
++++ b/gpui/src/window/a11y/announce.rs
 @@ -0,0 +1,433 @@
 +//! Ported from flutter/flutter engine/src/flutter/lib/web_ui/lib/src/engine/semantics/accessibility.dart @ 3.50.1.
 +//! Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -548,10 +548,10 @@ index 0000000..3758ae8
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/window/a11y/debug.rs b/gpui-pre/src/window/a11y/debug.rs
+diff --git a/gpui/src/window/a11y/debug.rs b/gpui/src/window/a11y/debug.rs
 index ae98aa5..8cdc427 100644
---- a/gpui-pre/src/window/a11y/debug.rs
-+++ b/gpui-pre/src/window/a11y/debug.rs
+--- a/gpui/src/window/a11y/debug.rs
++++ b/gpui/src/window/a11y/debug.rs
 @@ -271,6 +271,12 @@ fn node_to_json(
      if let Some(v) = node.orientation() {
          aria.insert("orientation".into(), json!(format!("{v:?}")));

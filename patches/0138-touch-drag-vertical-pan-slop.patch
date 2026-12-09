@@ -28,10 +28,10 @@ diagonal move before the horizontal drag's slop" now moves past kPanSlop. Run `s
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 1a6ec26..672cf3b 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -360,12 +360,15 @@ pub enum TouchDragStart {
  
  /// The drag an element competes for, and so what the touch must travel for it
@@ -158,10 +158,10 @@ index 1a6ec26..672cf3b 100644
                              )
                              .then_some(*kind)
                          }
-diff --git a/gpui-pre/src/gestures/recognizer_tests.rs b/gpui-pre/src/gestures/recognizer_tests.rs
+diff --git a/gpui/src/gestures/recognizer_tests.rs b/gpui/src/gestures/recognizer_tests.rs
 index 733e360..51a9586 100644
---- a/gpui-pre/src/gestures/recognizer_tests.rs
-+++ b/gpui-pre/src/gestures/recognizer_tests.rs
+--- a/gpui/src/gestures/recognizer_tests.rs
++++ b/gpui/src/gestures/recognizer_tests.rs
 @@ -1023,6 +1023,88 @@ fn flutter_recognizer_tests_pass(cx: &mut TestAppContext) {
              until_ms: 0,
              expected: &[(0, Tap(1))],

@@ -15,10 +15,10 @@ animation frames of a canvas out of view, and GPUI asks for frames whatever a wi
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-web/Cargo.toml b/gpui-pre-web/Cargo.toml
+diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
 index 2b925fc..a0268c5 100644
---- a/gpui-pre-web/Cargo.toml
-+++ b/gpui-pre-web/Cargo.toml
+--- a/gpui_platform_web/Cargo.toml
++++ b/gpui_platform_web/Cargo.toml
 @@ -155,6 +155,9 @@ features = [
      "IdleRequestOptions",
      "ImageData",
@@ -29,10 +29,10 @@ index 2b925fc..a0268c5 100644
      "KeyboardEvent",
      "Location",
      "MediaQueryList",
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index 16e0053..6f41d52 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -566,7 +566,7 @@ impl WebWindowInner {
          let callback = wasm_bindgen::closure::Closure::once_into_js({
              let this = Rc::clone(self);
@@ -60,10 +60,10 @@ index 16e0053..6f41d52 100644
              },
          )
      }
-diff --git a/gpui-pre-web/src/gpui_web.rs b/gpui-pre-web/src/gpui_web.rs
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
 index 9b1cec0..bd0b21f 100644
---- a/gpui-pre-web/src/gpui_web.rs
-+++ b/gpui-pre-web/src/gpui_web.rs
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
 @@ -42,6 +42,8 @@ mod native_views;
  mod page_lifecycle;
  #[cfg(target_family = "wasm")]
@@ -82,10 +82,10 @@ index 9b1cec0..bd0b21f 100644
  mod window;
  
  #[cfg(target_family = "wasm")]
-diff --git a/gpui-pre-web/src/platform.rs b/gpui-pre-web/src/platform.rs
+diff --git a/gpui_platform_web/src/platform.rs b/gpui_platform_web/src/platform.rs
 index f9d630d..054ef83 100644
---- a/gpui-pre-web/src/platform.rs
-+++ b/gpui-pre-web/src/platform.rs
+--- a/gpui_platform_web/src/platform.rs
++++ b/gpui_platform_web/src/platform.rs
 @@ -949,7 +949,7 @@ impl WebLifecycle {
      }
  }
@@ -95,11 +95,11 @@ index f9d630d..054ef83 100644
      Document {
          hidden: !crate::window::document_visibility(browser_window).is_visible(),
          has_focus: browser_window
-diff --git a/gpui-pre-web/src/sight_watch.rs b/gpui-pre-web/src/sight_watch.rs
+diff --git a/gpui_platform_web/src/sight_watch.rs b/gpui_platform_web/src/sight_watch.rs
 new file mode 100644
 index 0000000..24cfb8b
 --- /dev/null
-+++ b/gpui-pre-web/src/sight_watch.rs
++++ b/gpui_platform_web/src/sight_watch.rs
 @@ -0,0 +1,128 @@
 +//! The DOM side of window_sight.rs: an IntersectionObserver on each window's canvas feeds its frame loop, and the
 +//! window reports the view it derives to GPUI.
@@ -229,10 +229,10 @@ index 0000000..24cfb8b
 +        }
 +    }
 +}
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 1d91c5b..fa0bc1e 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -2,8 +2,10 @@ use crate::display::WebDisplay;
  use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
  use crate::ime_mirror::ImeMirror;
@@ -392,11 +392,11 @@ index 1d91c5b..fa0bc1e 100644
  struct MqlHandle {
      mql: web_sys::MediaQueryList,
      _closure: Closure<dyn FnMut(JsValue)>,
-diff --git a/gpui-pre-web/src/window_sight.rs b/gpui-pre-web/src/window_sight.rs
+diff --git a/gpui_platform_web/src/window_sight.rs b/gpui_platform_web/src/window_sight.rs
 new file mode 100644
 index 0000000..5f023a9
 --- /dev/null
-+++ b/gpui-pre-web/src/window_sight.rs
++++ b/gpui_platform_web/src/window_sight.rs
 @@ -0,0 +1,158 @@
 +//! A window's canvas in or out of view, as pure tables (sight_watch.rs is the DOM side; tested on any host by
 +//! patch-test.sh's web-pure crate). A window out of view sleeps: the frames GPUI asks for are owed, not drawn, and

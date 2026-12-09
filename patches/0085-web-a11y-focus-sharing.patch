@@ -21,10 +21,10 @@ semantics button focused after the text field keeps DOM focus; the text field's 
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/ime_mirror.rs b/gpui-pre-web/src/ime_mirror.rs
+diff --git a/gpui_platform_web/src/ime_mirror.rs b/gpui_platform_web/src/ime_mirror.rs
 index 4b0fd56..1a86853 100644
---- a/gpui-pre-web/src/ime_mirror.rs
-+++ b/gpui-pre-web/src/ime_mirror.rs
+--- a/gpui_platform_web/src/ime_mirror.rs
++++ b/gpui_platform_web/src/ime_mirror.rs
 @@ -301,10 +301,15 @@ impl ImeMirror {
                  return false;
              }
@@ -73,10 +73,10 @@ index 4b0fd56..1a86853 100644
      pub(crate) fn blur(&self) {
          self.element.borrow().html().blur().ok();
      }
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 3cabe21..f9a0fe5 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -863,13 +863,16 @@ impl PlatformWindow for WebWindow {
          self.inner.ime_mirror.blur();
          self.inner.suppress_focus_status_events.set(false);

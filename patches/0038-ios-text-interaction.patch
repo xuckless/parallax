@@ -40,10 +40,10 @@ highlight recoloured, one caret and one highlight show (the smoke test checks th
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index c7e2332..c0b7786 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -153,6 +153,7 @@ features = [
      "UIGestureRecognizer",
      "UIPanGestureRecognizer",
@@ -62,10 +62,10 @@ index c7e2332..c0b7786 100644
      "UITouch",
      "UITraitCollection",
      "UIView",
-diff --git a/gpui-pre-ios/src/ios/text_input.rs b/gpui-pre-ios/src/ios/text_input.rs
+diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
 index 608859e..67ee86b 100644
---- a/gpui-pre-ios/src/ios/text_input.rs
-+++ b/gpui-pre-ios/src/ios/text_input.rs
+--- a/gpui_platform_ios/src/ios/text_input.rs
++++ b/gpui_platform_ios/src/ios/text_input.rs
 @@ -9,7 +9,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
  use objc2_core_foundation::{CGPoint, CGRect, CGSize};
  use objc2_foundation::{
@@ -342,10 +342,10 @@ index 608859e..67ee86b 100644
          assert!(
              !view.ivars().keyboard_desired.get(),
              "native resignation must cancel the outstanding keyboard request"
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index a672da5..5865795 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -493,12 +493,14 @@ impl IosWindow {
          // Make the window visible
          window.makeKeyAndVisible();

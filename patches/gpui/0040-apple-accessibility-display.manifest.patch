@@ -1,24 +1,32 @@
-Zed's manifest change for patches/0040-apple-accessibility-display.patch, which patch-paths.sh cannot translate.
-In Zed, gpui_ios's objc2-ui-kit and gpui_macos's objc2-app-kit features live in the workspace Cargo.toml.
-sync-fork.sh translates the patch with --fork and appends this file's diff
-(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+GPUI's manifest change for patches/0040-apple-accessibility-display.patch, which patch-paths.sh cannot translate:
+UIKit's UIAccessibility for gpui_platform_ios and AppKit's NSAccessibility in gpui_platform_macos's own
+objc2-app-kit features (zed-industries/gpui's workspace entry carries GPUI's).
+In zed-industries/gpui the workspace objc2-ui-kit carries GPUI's own UIKit features on one line;
+gpui_platform_ios adds Parallax's in its own `objc2-ui-kit` feature list (Cargo unions the two), which
+0018's twin opens and later iOS twins extend, kept sorted.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
 
-diff --git a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml
-+++ b/Cargo.toml
-@@ -718,6 +718,7 @@
-     "objc2-quartz-core",
-     "objc2-core-foundation",
-     "NSText",
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -47,6 +47,7 @@
+ objc2.workspace = true
+ objc2-foundation = { workspace = true, features = ["NSThread", "NSTimer", "NSOperation", "NSUserActivity", "block2"] }
+ objc2-ui-kit = { workspace = true, features = [
 +    "UIAccessibility",
-     "UIApplication",
-     "UICommand",
-     "UICornerConfiguration",
-@@ -760,6 +761,7 @@
-     "UIWindowScene",
- ] }
- objc2-app-kit = { version = "0.3.2", default-features = false, features = [
-+    "NSAccessibility",
-     "NSAlert",
-     "NSAppearance",
-     "NSApplication",
+     "UIDevice",
+     "UIFeedbackGenerator",
+     "UIImpactFeedbackGenerator",
+diff --git a/crates/gpui_platform_macos/Cargo.toml b/crates/gpui_platform_macos/Cargo.toml
+--- a/crates/gpui_platform_macos/Cargo.toml
++++ b/crates/gpui_platform_macos/Cargo.toml
+@@ -44,7 +44,7 @@
+ itertools.workspace = true
+ log.workspace = true
+ objc2.workspace = true
+-objc2-app-kit = { workspace = true, features = ["objc2-quartz-core", "objc2-uniform-type-identifiers"] }
++objc2-app-kit = { workspace = true, features = ["NSAccessibility", "objc2-quartz-core", "objc2-uniform-type-identifiers"] }
+ objc2-core-graphics = { workspace = true, features = ["CGColor", "objc2"] }
+ objc2-core-media = { workspace = true, optional = true }
+ objc2-core-video = { workspace = true, features = ["CVHostTime"] }

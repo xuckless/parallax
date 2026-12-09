@@ -14,10 +14,10 @@ Tests: none here; core's `hole_inset` is 0050's, and when iOS insets is 0063's `
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
+diff --git a/gpui_platform_apple/src/metal_renderer.rs b/gpui_platform_apple/src/metal_renderer.rs
 index 8dd174e..7e8a3cd 100644
---- a/gpui-pre-apple/src/metal_renderer.rs
-+++ b/gpui-pre-apple/src/metal_renderer.rs
+--- a/gpui_platform_apple/src/metal_renderer.rs
++++ b/gpui_platform_apple/src/metal_renderer.rs
 @@ -123,6 +123,9 @@ pub struct MetalRenderer {
      opaque: bool,
      /// Whether the last scene drawn to the layer let native views show through it.

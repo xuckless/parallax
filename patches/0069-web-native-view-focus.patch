@@ -11,10 +11,10 @@ Tests: in a browser, scripts/web-checks.mjs's `native-view` suite on examples/na
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-web/src/native_views.rs b/gpui-pre-web/src/native_views.rs
+diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
 index 1364c57..514659d 100644
---- a/gpui-pre-web/src/native_views.rs
-+++ b/gpui-pre-web/src/native_views.rs
+--- a/gpui_platform_web/src/native_views.rs
++++ b/gpui_platform_web/src/native_views.rs
 @@ -72,6 +72,8 @@ impl<T> CallbackSlot<T> {
  
  type HitTest = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
@@ -169,10 +169,10 @@ index 1364c57..514659d 100644
 +        }
 +    }
  }
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 15fcf35..ca5f310 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -1116,6 +1116,10 @@ impl PlatformWindow for WebWindow {
          self.inner.attach_native_view(id, content)
      }

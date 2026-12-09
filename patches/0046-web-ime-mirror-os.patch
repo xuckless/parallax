@@ -17,10 +17,10 @@ through"; 0034's attribute rows and 0035's keyboard inset checks run on the deri
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index 4123357..82ab750 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -287,7 +287,7 @@ impl WebWindowInner {
              }
  
@@ -125,10 +125,10 @@ index 4123357..82ab750 100644
  }
  
  pub(crate) fn platform_info(browser_window: &web_sys::Window) -> gpui::PlatformInfo {
-diff --git a/gpui-pre-web/src/ime_mirror.rs b/gpui-pre-web/src/ime_mirror.rs
+diff --git a/gpui_platform_web/src/ime_mirror.rs b/gpui_platform_web/src/ime_mirror.rs
 index b828c76..4b0fd56 100644
---- a/gpui-pre-web/src/ime_mirror.rs
-+++ b/gpui-pre-web/src/ime_mirror.rs
+--- a/gpui_platform_web/src/ime_mirror.rs
++++ b/gpui_platform_web/src/ime_mirror.rs
 @@ -178,9 +178,9 @@ pub(crate) struct ImeMirror {
      /// selection has moved; a rejected import means no import is coming,
      /// so the next sync must reassert the app's state instead of waiting.
@@ -179,10 +179,10 @@ index b828c76..4b0fd56 100644
              match value {
                  Some(value) => element.set_attribute(name, value).ok(),
                  None => element.remove_attribute(name).ok(),
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index e2cad01..9fe1092 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -1,7 +1,5 @@
  use crate::display::WebDisplay;
 -use crate::events::{

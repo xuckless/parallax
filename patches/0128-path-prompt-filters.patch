@@ -26,10 +26,10 @@ Test: `path_filter_builds_and_globs`, `dropdowns_get_all_supported_first` (core)
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-apple/Cargo.toml b/gpui-pre-apple/Cargo.toml
+diff --git a/gpui_platform_apple/Cargo.toml b/gpui_platform_apple/Cargo.toml
 index 31f9e7b..617ca83 100644
---- a/gpui-pre-apple/Cargo.toml
-+++ b/gpui-pre-apple/Cargo.toml
+--- a/gpui_platform_apple/Cargo.toml
++++ b/gpui_platform_apple/Cargo.toml
 @@ -263,6 +263,14 @@ features = [
  ]
  default-features = false
@@ -45,10 +45,10 @@ index 31f9e7b..617ca83 100644
  [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.parking_lot]
  version = "0.12.1"
  
-diff --git a/gpui-pre-apple/src/gpui_apple.rs b/gpui-pre-apple/src/gpui_apple.rs
+diff --git a/gpui_platform_apple/src/gpui_platform_apple.rs b/gpui_platform_apple/src/gpui_platform_apple.rs
 index 2191538..55cf6b8 100644
---- a/gpui-pre-apple/src/gpui_apple.rs
-+++ b/gpui-pre-apple/src/gpui_apple.rs
+--- a/gpui_platform_apple/src/gpui_platform_apple.rs
++++ b/gpui_platform_apple/src/gpui_platform_apple.rs
 @@ -11,6 +11,7 @@ pub mod keychain;
  mod metal_atlas;
  pub mod metal_renderer;
@@ -57,11 +57,11 @@ index 2191538..55cf6b8 100644
  pub mod process_info;
  
  #[cfg(feature = "font-kit")]
-diff --git a/gpui-pre-apple/src/path_filter_types.rs b/gpui-pre-apple/src/path_filter_types.rs
+diff --git a/gpui_platform_apple/src/path_filter_types.rs b/gpui_platform_apple/src/path_filter_types.rs
 new file mode 100644
 index 0000000..038fd48
 --- /dev/null
-+++ b/gpui-pre-apple/src/path_filter_types.rs
++++ b/gpui_platform_apple/src/path_filter_types.rs
 @@ -0,0 +1,126 @@
 +//! Ported from expo/expo packages/expo-document-picker/ios/DocumentPickerModule.swift (`toUTType`) @ 2868d361d10c
 +//! (expo-document-picker@58.0.5). Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). MIT, see LICENSE-EXPO.
@@ -189,10 +189,10 @@ index 0000000..038fd48
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
+diff --git a/gpui/src/app.rs b/gpui/src/app.rs
 index 42e15fd..919d5ab 100644
---- a/gpui-pre/src/app.rs
-+++ b/gpui-pre/src/app.rs
+--- a/gpui/src/app.rs
++++ b/gpui/src/app.rs
 @@ -55,7 +55,7 @@ use crate::{
      Asset, AssetSource, BackgroundExecutor, Bounds, ClipboardItem, ClipboardReadError, CursorStyle,
      DispatchPhase, DisplayChanges, DisplayEvent, DisplayId, EventEmitter, ExternalDragPayload,
@@ -232,10 +232,10 @@ index 42e15fd..919d5ab 100644
      /// Reveals the specified path at the platform level, such as in Finder on macOS.
      pub fn reveal_path(&self, path: &Path) {
          self.platform.reveal_path(path)
-diff --git a/gpui-pre/src/app/test_context.rs b/gpui-pre/src/app/test_context.rs
+diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
 index 94bb1e0..144a7d8 100644
---- a/gpui-pre/src/app/test_context.rs
-+++ b/gpui-pre/src/app/test_context.rs
+--- a/gpui/src/app/test_context.rs
++++ b/gpui/src/app/test_context.rs
 @@ -425,6 +425,11 @@ impl TestAppContext {
              .simulate_path_prompt_response(select_paths);
      }
@@ -292,10 +292,10 @@ index 94bb1e0..144a7d8 100644
 +        }
 +    }
  }
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index d6f08df..2af8459 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -1,6 +1,7 @@
  mod app_menu;
  mod keyboard;
@@ -338,11 +338,11 @@ index d6f08df..2af8459 100644
      fn can_select_mixed_files_and_dirs(&self) -> bool;
      fn reveal_path(&self, path: &Path);
      fn open_with_system(&self, path: &Path);
-diff --git a/gpui-pre/src/platform/path_filter.rs b/gpui-pre/src/platform/path_filter.rs
+diff --git a/gpui/src/platform/path_filter.rs b/gpui/src/platform/path_filter.rs
 new file mode 100644
 index 0000000..27b4cce
 --- /dev/null
-+++ b/gpui-pre/src/platform/path_filter.rs
++++ b/gpui/src/platform/path_filter.rs
 @@ -0,0 +1,144 @@
 +use crate::SharedString;
 +
@@ -488,10 +488,10 @@ index 0000000..27b4cce
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/platform/test/platform.rs b/gpui-pre/src/platform/test/platform.rs
+diff --git a/gpui/src/platform/test/platform.rs b/gpui/src/platform/test/platform.rs
 index b868944..b389b55 100644
---- a/gpui-pre/src/platform/test/platform.rs
-+++ b/gpui-pre/src/platform/test/platform.rs
+--- a/gpui/src/platform/test/platform.rs
++++ b/gpui/src/platform/test/platform.rs
 @@ -123,6 +123,8 @@ pub(crate) struct TestPrompts {
          PathPromptOptions,
          oneshot::Sender<Result<Option<Vec<PathBuf>>>>,

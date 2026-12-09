@@ -26,10 +26,10 @@ Test: none (owner rule, 2026-12-04). Checked on the iOS simulator.
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-ios/Cargo.toml b/gpui-pre-ios/Cargo.toml
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
 index 231cd58..075f6fd 100644
---- a/gpui-pre-ios/Cargo.toml
-+++ b/gpui-pre-ios/Cargo.toml
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
 @@ -180,6 +180,7 @@ features = [
      "UISceneOptions",
      "UISceneSession",
@@ -38,10 +38,10 @@ index 231cd58..075f6fd 100644
      "UITextInput",
      "UITextInputTraits",
      "UITextInteraction",
-diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
 index 1e3eb36..41c7ff3 100644
---- a/gpui-pre-ios/src/ios/window.rs
-+++ b/gpui-pre-ios/src/ios/window.rs
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
 @@ -14,6 +14,7 @@ use super::events::*;
  mod a11y;
  mod native_views;
@@ -91,11 +91,11 @@ index 1e3eb36..41c7ff3 100644
  
          let width = view_bounds.size.width as f32;
          let height = view_bounds.size.height as f32;
-diff --git a/gpui-pre-ios/src/ios/window/status_bar.rs b/gpui-pre-ios/src/ios/window/status_bar.rs
+diff --git a/gpui_platform_ios/src/ios/window/status_bar.rs b/gpui_platform_ios/src/ios/window/status_bar.rs
 new file mode 100644
 index 0000000..0ddc5da
 --- /dev/null
-+++ b/gpui-pre-ios/src/ios/window/status_bar.rs
++++ b/gpui_platform_ios/src/ios/window/status_bar.rs
 @@ -0,0 +1,90 @@
 +//! Tap the status bar to scroll to the top, kept out of upstream's window.rs behind small hooks.
 +//!
@@ -187,10 +187,10 @@ index 0000000..0ddc5da
 +            .setContentOffset(CGPoint::new(SCROLL_VIEW_CONTENT_SIZE, SCROLL_VIEW_CONTENT_SIZE));
 +    }
 +}
-diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
 index 19cbc70..af946c9 100644
---- a/gpui-pre/src/gpui.rs
-+++ b/gpui-pre/src/gpui.rs
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
 @@ -60,6 +60,7 @@ mod platform_scheduler;
  mod scene;
  mod shared_uri;
@@ -207,10 +207,10 @@ index 19cbc70..af946c9 100644
  pub use gpui_macros::{
      AppContext, IntoElement, Render, VisualContext, bench, property_test, register_action, test,
  };
-diff --git a/gpui-pre/src/interactive.rs b/gpui-pre/src/interactive.rs
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
 index 65d2fcc..9deaa10 100644
---- a/gpui-pre/src/interactive.rs
-+++ b/gpui-pre/src/interactive.rs
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
 @@ -933,6 +933,8 @@ pub enum PlatformInput {
      FileDrop(FileDropEvent),
      /// A raw touch event on a touch screen.
@@ -244,11 +244,11 @@ index 65d2fcc..9deaa10 100644
          }
      }
  
-diff --git a/gpui-pre/src/status_bar.rs b/gpui-pre/src/status_bar.rs
+diff --git a/gpui/src/status_bar.rs b/gpui/src/status_bar.rs
 new file mode 100644
 index 0000000..517e73c
 --- /dev/null
-+++ b/gpui-pre/src/status_bar.rs
++++ b/gpui/src/status_bar.rs
 @@ -0,0 +1,28 @@
 +//! The status-bar tap: iOS's "tap the status bar to scroll to the top".
 +
@@ -278,10 +278,10 @@ index 0000000..517e73c
 +    }
 +}
 +impl MouseEvent for StatusBarTapEvent {}
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 1b4ff26..5103f3a 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -2014,7 +2014,9 @@ fn pointer_source(event: &PlatformInput) -> Option<PointerSource> {
          | PlatformInput::FileDrop(_) => (PointerDevice::Mouse, false),
          PlatformInput::Touch(touch) => (touch.device, false),

@@ -24,10 +24,10 @@ opening the keyboard. No cfg: the override is core and the same on every platfor
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-web/src/events.rs b/gpui-pre-web/src/events.rs
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
 index ce3f8b5..3e07a8d 100644
---- a/gpui-pre-web/src/events.rs
-+++ b/gpui-pre-web/src/events.rs
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
 @@ -2,8 +2,8 @@ use gpui_util::collections::FxHashMap;
  use std::rc::Rc;
  
@@ -49,10 +49,10 @@ index ce3f8b5..3e07a8d 100644
                  {
                      this.touch_tap_candidate.set(None);
                  }
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
 index 6736508..41aca4d 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -85,6 +85,10 @@ pub(crate) struct WebWindowInner {
      /// pans must leave them untouched, or scrolling over editable content
      /// flickers the keyboard and drags the caret around.
@@ -81,10 +81,10 @@ index 6736508..41aca4d 100644
              mql_handle: RefCell::new(None),
              pending_physical_size: Cell::new(None),
              raf_id: Cell::new(None),
-diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
+diff --git a/gpui/src/app.rs b/gpui/src/app.rs
 index 838cc40..f6ae96f 100644
---- a/gpui-pre/src/app.rs
-+++ b/gpui-pre/src/app.rs
+--- a/gpui/src/app.rs
++++ b/gpui/src/app.rs
 @@ -54,14 +54,14 @@ use crate::{
      AnyWindowHandle, AppContext, AppLifecyclePhase, Arena, ArenaBox, Asset, AssetSource,
      BackgroundExecutor, Bounds, ClipboardItem, ClipboardReadError, CursorStyle, DispatchPhase,
@@ -149,10 +149,10 @@ index 838cc40..f6ae96f 100644
      /// Sets whether non-essential animations (e.g. loading spinners) should be
      /// rendered in a static state instead of animating.
      pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index f165502..80748c7 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -17,8 +17,8 @@ mod velocity_tracker_data;
  mod velocity_tracker_test;
  
@@ -233,10 +233,10 @@ index f165502..80748c7 100644
      #[test]
      fn slow_release_does_not_start_momentum() {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index 0e0da34..00b53c8 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -39,11 +39,11 @@ pub(crate) type PlatformScreenCaptureFrame =
  use crate::{
      Action, AnyWindowHandle, App, AsyncWindowContext, BackgroundExecutor, Bounds, Corners,
@@ -265,10 +265,10 @@ index 0e0da34..00b53c8 100644
  }
  
  /// Represents the status of how a window should be opened.
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 6f225e7..5e3b910 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -29,9 +29,7 @@ use crate::{
      WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };

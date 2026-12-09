@@ -34,9 +34,9 @@ Why a patch: relations need node ids that only the window's tree builder knows a
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -1449,6 +1449,42 @@
          self
      }
@@ -139,9 +139,9 @@ diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
          window.with_optional_element_state::<InteractiveElementState, _>(
              global_id,
              |element_state, window| {
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -107,6 +107,7 @@
  #[cfg(test)]
  mod form_tests;
@@ -191,10 +191,10 @@ diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
          // Here, not as nodes are pushed: a node stays mutable on the stack (`A11ySubtreeBuilder::parent_node`).
          password::mask_passwords(&mut update);
  
-diff --git a/gpui-pre/src/window/a11y/relations.rs b/gpui-pre/src/window/a11y/relations.rs
+diff --git a/gpui/src/window/a11y/relations.rs b/gpui/src/window/a11y/relations.rs
 new file mode 100644
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/relations.rs
++++ b/gpui/src/window/a11y/relations.rs
 @@ -0,0 +1,306 @@
 +//! Relations a node claims to other nodes: `aria_controls`, `aria_labelled_by` and `aria_described_by` (the nodes
 +//! it controls, is labelled by, is described by, named by their `accessibility_id`) and `aria_active_descendant_for`

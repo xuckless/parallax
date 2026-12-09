@@ -22,15 +22,15 @@ in seconds). Flutter's trackers are tuned against each platform's native scroll 
 (docs/velocity-tracking.md). The tests reach private recognizer code, which GPUI's test platform can't, so they live
 in the crate. Not platform-specific code, so no cfg; the per-platform choice is data in `GestureTuning`.
 
-Code under `gpui-pre/src/gestures/` is ported from Flutter (BSD-3-Clause, header on each file, ledger in Parallax's
+Code under `gpui/src/gestures/` is ported from Flutter (BSD-3-Clause, header on each file, ledger in Parallax's
 third_party/flutter/PORTED.md).
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 21db052..1062e60 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -6,7 +6,18 @@
  //! [`ScrollEvent`](crate::ScrollEvent)s, including post-release
  //! momentum. Long presses and touch drags can be claimed by element listeners.
@@ -292,11 +292,11 @@ index 21db052..1062e60 100644
          assert!(
              velocity.y < 200.,
              "pre-pause motion leaked into the estimate: {} px/s",
-diff --git a/gpui-pre/src/gestures/lsq_solver.rs b/gpui-pre/src/gestures/lsq_solver.rs
+diff --git a/gpui/src/gestures/lsq_solver.rs b/gpui/src/gestures/lsq_solver.rs
 new file mode 100644
 index 0000000..9b565ae
 --- /dev/null
-+++ b/gpui-pre/src/gestures/lsq_solver.rs
++++ b/gpui/src/gestures/lsq_solver.rs
 @@ -0,0 +1,222 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/lsq_solver.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -520,11 +520,11 @@ index 0000000..9b565ae
 +        })
 +    }
 +}
-diff --git a/gpui-pre/src/gestures/lsq_solver_test.rs b/gpui-pre/src/gestures/lsq_solver_test.rs
+diff --git a/gpui/src/gestures/lsq_solver_test.rs b/gpui/src/gestures/lsq_solver_test.rs
 new file mode 100644
 index 0000000..6b463d4
 --- /dev/null
-+++ b/gpui-pre/src/gestures/lsq_solver_test.rs
++++ b/gpui/src/gestures/lsq_solver_test.rs
 @@ -0,0 +1,85 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/lsq_solver_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -611,11 +611,11 @@ index 0000000..6b463d4
 +        );
 +    }
 +}
-diff --git a/gpui-pre/src/gestures/velocity_tracker.rs b/gpui-pre/src/gestures/velocity_tracker.rs
+diff --git a/gpui/src/gestures/velocity_tracker.rs b/gpui/src/gestures/velocity_tracker.rs
 new file mode 100644
 index 0000000..51a9033
 --- /dev/null
-+++ b/gpui-pre/src/gestures/velocity_tracker.rs
++++ b/gpui/src/gestures/velocity_tracker.rs
 @@ -0,0 +1,289 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/gestures/velocity_tracker.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -626,7 +626,7 @@ index 0000000..51a9033
 +// Flutter's `_sinceLastSample` stopwatch is `now` minus the newest sample's time: GPUI timestamps samples with the
 +// clock it passes as `now`.
 +
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +
 +use super::lsq_solver::LeastSquaresSolver;
 +use crate::{Pixels, Point, point};
@@ -906,11 +906,11 @@ index 0000000..51a9033
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/gestures/velocity_tracker_data.rs b/gpui-pre/src/gestures/velocity_tracker_data.rs
+diff --git a/gpui/src/gestures/velocity_tracker_data.rs b/gpui/src/gestures/velocity_tracker_data.rs
 new file mode 100644
 index 0000000..6aa1a13
 --- /dev/null
-+++ b/gpui-pre/src/gestures/velocity_tracker_data.rs
++++ b/gpui/src/gestures/velocity_tracker_data.rs
 @@ -0,0 +1,341 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/velocity_tracker_data.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -1253,11 +1253,11 @@ index 0000000..6aa1a13
 +    (Move, 216698406 + 40, 241.14285278320312, 451.4285583496094),
 +    (Up, 216698421 + 40, 241.14285278320312, 451.4285583496094),
 +];
-diff --git a/gpui-pre/src/gestures/velocity_tracker_test.rs b/gpui-pre/src/gestures/velocity_tracker_test.rs
+diff --git a/gpui/src/gestures/velocity_tracker_test.rs b/gpui/src/gestures/velocity_tracker_test.rs
 new file mode 100644
 index 0000000..8fa8450
 --- /dev/null
-+++ b/gpui-pre/src/gestures/velocity_tracker_test.rs
++++ b/gpui/src/gestures/velocity_tracker_test.rs
 @@ -0,0 +1,297 @@
 +// Ported from flutter/flutter packages/flutter/test/gestures/velocity_tracker_test.dart @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
@@ -1270,7 +1270,7 @@ index 0000000..8fa8450
 +use std::panic::{AssertUnwindSafe, catch_unwind};
 +use std::time::Duration;
 +
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +
 +use super::VelocityTrackerKind::{self, IOSScrollViewFling, LeastSquares, MacOSScrollViewFling};
 +use super::velocity_tracker::VelocityTracker;

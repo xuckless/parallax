@@ -24,10 +24,10 @@ over it. The hitbox and the element are GPUI's own types, so this is a core patc
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index 444b274..1093847 100644
---- a/gpui-pre/src/platform.rs
-+++ b/gpui-pre/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
 @@ -1427,6 +1427,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
      ) -> Option<Box<dyn std::any::Any>> {
          None
@@ -40,10 +40,10 @@ index 444b274..1093847 100644
      /// Gives keyboard input to the native view, or back to the window's own
      /// content for `None`.
      fn set_focused_native_view(&self, _id: Option<crate::NativeViewId>) {}
-diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
 index 9fd49e1..1598927 100644
---- a/gpui-pre/src/platform/test/window.rs
-+++ b/gpui-pre/src/platform/test/window.rs
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
 @@ -1,8 +1,8 @@
  use crate::{
      AnyWindowHandle, Bounds, Decorations, DevicePixels, DispatchEventResult, DisplayId, GpuSpecs,
@@ -96,10 +96,10 @@ index 9fd49e1..1598927 100644
      fn set_focused_native_view(&self, id: Option<NativeViewId>) {
          self.0.lock().focused_native_view = id;
      }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 116a2df..0d37618 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -82,6 +82,9 @@ mod prompts;
  pub use a11y::A11ySubtreeBuilder;
  use native_view::NativeViewState;
@@ -137,10 +137,10 @@ index 116a2df..0d37618 100644
                  hit_test.ids.push(hitbox.id);
                  if !set_hover_hitbox_count
                      && hitbox.behavior == HitboxBehavior::BlockMouseExceptScroll
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
 index f6352bb..1777957 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
 @@ -1,9 +1,8 @@
  use crate::{Action, KeyBinding, KeyDownEvent, PlatformInput};
  use crate::{
@@ -231,11 +231,11 @@ index f6352bb..1777957 100644
          let hitbox = window.insert_hitbox(bounds, behavior);
          if shows_view {
              state.shown_hitbox.set(Some(hitbox.id));
-diff --git a/gpui-pre/src/window/native_view_input.rs b/gpui-pre/src/window/native_view_input.rs
+diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
 new file mode 100644
 index 0000000..861de8c
 --- /dev/null
-+++ b/gpui-pre/src/window/native_view_input.rs
++++ b/gpui/src/window/native_view_input.rs
 @@ -0,0 +1,113 @@
 +//! Who gets pointer input over a native view, per platform (`PlatformWindow::native_view_input`),
 +//! and how a view whose input reaches the window occludes what is behind it.

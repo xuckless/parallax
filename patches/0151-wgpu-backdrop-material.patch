@@ -44,11 +44,341 @@ crate can end its render pass. New code is in new files; upstream files get smal
 
 Upstream: not filed (patch rule 14). Docs: docs/material-wgpu.md, docs/material-goldens.md.
 
-diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
-index 6785e89..fd24577 100644
---- a/gpui-pre-linux/src/linux/wayland/window.rs
-+++ b/gpui-pre-linux/src/linux/wayland/window.rs
-@@ -2291,6 +2291,13 @@ impl PlatformWindow for WaylandWindow {
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 47c2aa8..db040a7 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -45,6 +45,9 @@ mod interactive;
+ mod key_dispatch;
+ mod keymap;
+ mod material;
++/// The scenes and comparison every renderer's backdrop golden rows share.
++#[cfg(any(test, feature = "test-support"))]
++pub mod material_goldens;
+ mod path_builder;
+ mod path_winding;
+ mod platform;
+diff --git a/gpui/src/material_goldens.rs b/gpui/src/material_goldens.rs
+new file mode 100644
+index 0000000..bc5d2e5
+--- /dev/null
++++ b/gpui/src/material_goldens.rs
+@@ -0,0 +1,310 @@
++//! The scenes every renderer's backdrop golden rows draw, and how a render is compared with its golden, so the
++//! wgpu, Metal and Direct3D 11 renderers are held to one golden set (patch 0151; Parallax keeps the images in
++//! `goldens/material/<row>.png`, see docs/material-goldens.md).
++
++use crate::{
++    BackdropMaterial, Bounds, ContentMask, Corners, DevicePixels, Hsla, MaterialTier,
++    PaintBackdrop, Quad, ScaledPixels, Scene, Size, hsla, point, size,
++};
++use image::RgbaImage;
++use std::path::Path;
++
++/// Every golden row's frame, in device pixels.
++pub const GOLDEN_SIZE: Size<DevicePixels> = Size {
++    width: DevicePixels(160),
++    height: DevicePixels(120),
++};
++
++/// A golden row passes when its mean colour difference (CIE76 ΔE, stricter than ΔE2000) is at most this
++pub const MAX_MEAN_DELTA_E: f32 = 1.0;
++/// and no pixel differs by more than this (a level or two of rounding at antialiased edges: lavapipe against an
++/// NVIDIA GPU differs by up to 1.8).
++pub const MAX_PIXEL_DELTA_E: f32 = 3.0;
++
++fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
++    Bounds::new(
++        point(ScaledPixels(x), ScaledPixels(y)),
++        size(ScaledPixels(width), ScaledPixels(height)),
++    )
++}
++
++fn quad(bounds: Bounds<ScaledPixels>, color: Hsla, radius: f32) -> Quad {
++    Quad {
++        bounds,
++        content_mask: ContentMask { bounds },
++        background: color.into(),
++        corner_radii: Corners::all(ScaledPixels(radius)),
++        ..Quad::default()
++    }
++}
++
++/// The picture behind every pane: a pale ground, a band of coloured stripes (shows blur and bend), a black bar
++/// (shows refraction at an edge) and two discs.
++fn paint_backdrop(scene: &mut Scene) {
++    scene.insert_primitive(quad(
++        bounds(0., 0., 160., 120.),
++        hsla(0.6, 0.2, 0.92, 1.),
++        0.,
++    ));
++    for stripe in 0..16 {
++        let hue = stripe as f32 / 16.;
++        scene.insert_primitive(quad(
++            bounds(stripe as f32 * 10., 10., 10., 40.),
++            hsla(hue, 0.85, 0.55, 1.),
++            0.,
++        ));
++    }
++    scene.insert_primitive(quad(bounds(0., 62., 160., 8.), hsla(0., 0., 0.05, 1.), 0.));
++    scene.insert_primitive(quad(
++        bounds(20., 76., 36., 36.),
++        hsla(0.0, 0.9, 0.5, 1.),
++        18.,
++    ));
++    scene.insert_primitive(quad(
++        bounds(100., 76., 36., 36.),
++        hsla(0.62, 0.9, 0.5, 1.),
++        18.,
++    ));
++}
++
++/// The pane every row draws, with `material` (lengths in device pixels).
++pub fn golden_backdrop(material: BackdropMaterial, tier: MaterialTier) -> PaintBackdrop {
++    let pane = bounds(30., 25., 100., 70.);
++    PaintBackdrop {
++        order: 0,
++        tier,
++        corner_shape: Default::default(),
++        bounds: pane,
++        content_mask: ContentMask {
++            bounds: bounds(0., 0., 160., 120.),
++        },
++        corner_radii: Corners::all(ScaledPixels(16.)),
++        material,
++    }
++}
++
++/// The scene of one row: the picture, `under`, the pane, then `over`.
++pub fn golden_scene(under: &[Quad], backdrop: PaintBackdrop, over: &[Quad]) -> Scene {
++    let mut scene = Scene::default();
++    paint_backdrop(&mut scene);
++    for quad in under {
++        scene.insert_primitive(*quad);
++    }
++    scene.insert_primitive(backdrop);
++    for quad in over {
++        scene.insert_primitive(*quad);
++    }
++    scene.finish();
++    scene
++}
++
++/// The opaque quad the "opaque above" row paints over the pane.
++pub fn golden_quad_above() -> Quad {
++    quad(bounds(66., 40., 28., 20.), hsla(0.33, 0.9, 0.4, 1.), 0.)
++}
++
++/// The golden rows: (name, scene). Add a row per material feature; its golden is written the first time it runs.
++pub fn golden_rows() -> Vec<(&'static str, Scene)> {
++    use MaterialTier::{Blur, Full};
++    let tint_dark = hsla(0.62, 0.5, 0.12, 1.);
++    let tint_warm = hsla(0.08, 0.9, 0.6, 1.);
++    let rows: [(&'static str, BackdropMaterial, MaterialTier); 11] = [
++        ("frost", BackdropMaterial::frosted(12.), Full),
++        ("clear", BackdropMaterial::clear(), Full),
++        (
++            "bend",
++            BackdropMaterial::clear()
++                .bezel(28.)
++                .soft(0.)
++                .depth(14.)
++                .dispersion(0.015)
++                .shine(1.)
++                .edge(0.),
++            Full,
++        ),
++        (
++            "rim",
++            BackdropMaterial::glass().frost(6.).shine(1.).edge(0.6),
++            Full,
++        ),
++        ("grain", BackdropMaterial::frosted(16.).grain(1.), Full),
++        (
++            "saturation",
++            BackdropMaterial::frosted(4.).saturation(0.),
++            Full,
++        ),
++        (
++            "luminosity",
++            BackdropMaterial::frosted(8.)
++                .tint(tint_dark)
++                .luminosity(0.8),
++            Full,
++        ),
++        (
++            "milk-stain",
++            BackdropMaterial::frosted(6.)
++                .tint(tint_warm)
++                .milk(0.3)
++                .stain(0.5),
++            Full,
++        ),
++        ("glass", BackdropMaterial::glass(), Full),
++        ("glass-blur-tier", BackdropMaterial::glass(), Blur),
++        ("corners", BackdropMaterial::glass(), Full),
++    ];
++    let mut scenes: Vec<(&'static str, Scene)> = rows
++        .into_iter()
++        .map(|(name, material, tier)| {
++            let mut backdrop = golden_backdrop(material, tier);
++            if name == "corners" {
++                backdrop.corner_radii = Corners {
++                    top_left: ScaledPixels(0.),
++                    top_right: ScaledPixels(8.),
++                    bottom_right: ScaledPixels(35.),
++                    bottom_left: ScaledPixels(24.),
++                };
++            }
++            (name, golden_scene(&[], backdrop, &[]))
++        })
++        .collect();
++    scenes.push((
++        "opaque-above",
++        golden_scene(
++            &[],
++            golden_backdrop(BackdropMaterial::glass(), Full),
++            &[golden_quad_above()],
++        ),
++    ));
++    scenes
++}
++
++/// How far a render is from its golden.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct GoldenDiff {
++    /// Mean CIE76 ΔE over every pixel.
++    pub mean_delta_e: f32,
++    /// The largest ΔE of any pixel.
++    pub max_delta_e: f32,
++}
++
++impl GoldenDiff {
++    /// Whether the render matches its golden.
++    pub fn passes(&self) -> bool {
++        self.mean_delta_e <= MAX_MEAN_DELTA_E && self.max_delta_e <= MAX_PIXEL_DELTA_E
++    }
++}
++
++/// CIE L*a*b* of an sRGB pixel (D65).
++fn lab(pixel: [u8; 4]) -> [f32; 3] {
++    let linear = |channel: u8| {
++        let c = channel as f32 / 255.;
++        if c <= 0.04045 {
++            c / 12.92
++        } else {
++            ((c + 0.055) / 1.055).powf(2.4)
++        }
++    };
++    let (r, g, b) = (linear(pixel[0]), linear(pixel[1]), linear(pixel[2]));
++    let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
++    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
++    let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
++    let f = |t: f32| {
++        if t > 0.008856 {
++            t.cbrt()
++        } else {
++            7.787 * t + 16. / 116.
++        }
++    };
++    let (fx, fy, fz) = (f(x), f(y), f(z));
++    [116. * fy - 16., 500. * (fx - fy), 200. * (fy - fz)]
++}
++
++/// Compares two renders of the same size.
++pub fn golden_diff(actual: &RgbaImage, golden: &RgbaImage) -> GoldenDiff {
++    let mut sum = 0.;
++    let mut max: f32 = 0.;
++    let pixels = actual.pixels().zip(golden.pixels());
++    let count = actual.pixels().len().max(1);
++    for (a, b) in pixels {
++        let (a, b) = (lab(a.0), lab(b.0));
++        let delta_e =
++            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
++        sum += delta_e;
++        max = max.max(delta_e);
++    }
++    GoldenDiff {
++        mean_delta_e: sum / count as f32,
++        max_delta_e: max,
++    }
++}
++
++/// Checks row `name`'s render against `dir/<name>.png`. A missing golden is written from the render and reported
++/// as an error, so a new row is reviewed before it is committed.
++pub fn check_golden(dir: &Path, name: &str, actual: &RgbaImage) -> Result<GoldenDiff, String> {
++    let path = dir.join(format!("{name}.png"));
++    let golden = match image::open(&path) {
++        Ok(golden) => golden.to_rgba8(),
++        Err(_) => {
++            actual
++                .save(&path)
++                .map_err(|error| format!("{name}: could not write {path:?}: {error}"))?;
++            return Err(format!(
++                "{name}: wrote a new golden {path:?}; review and commit it"
++            ));
++        }
++    };
++    if golden.dimensions() != actual.dimensions() {
++        return Err(format!(
++            "{name}: render is {:?}, golden is {:?}",
++            actual.dimensions(),
++            golden.dimensions()
++        ));
++    }
++    let diff = golden_diff(actual, &golden);
++    if diff.passes() {
++        Ok(diff)
++    } else {
++        Err(format!("{name}: {diff:?} against {path:?}"))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn delta_e_rows() {
++        // (name, pixel a, pixel b, ΔE76 within 0.1)
++        let rows = [
++            ("equal pixels", [10, 200, 30, 255], [10, 200, 30, 255], 0.),
++            (
++                "black and white",
++                [0, 0, 0, 255],
++                [255, 255, 255, 255],
++                100.,
++            ),
++            (
++                "one step of grey",
++                [128, 128, 128, 255],
++                [129, 129, 129, 255],
++                0.4,
++            ),
++        ];
++        for (name, a, b, expected) in rows {
++            let a = RgbaImage::from_pixel(1, 1, image::Rgba(a));
++            let b = RgbaImage::from_pixel(1, 1, image::Rgba(b));
++            let diff = golden_diff(&a, &b);
++            assert!(
++                (diff.mean_delta_e - expected).abs() < 0.1,
++                "{name}: {diff:?}"
++            );
++        }
++    }
++
++    #[test]
++    fn every_golden_row_holds_one_backdrop() {
++        for (name, scene) in golden_rows() {
++            assert_eq!(scene.backdrops.len(), 1, "{name}");
++        }
++    }
++}
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index fb831a9..5de3e2f 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -2309,6 +2309,13 @@ impl PlatformWindow for WaylandWindow {
          self.borrow().renderer.as_ref()?.gpu_specs()
      }
  
@@ -62,10 +392,10 @@ index 6785e89..fd24577 100644
      fn play_system_bell(&self) {
          let state = self.borrow();
          let surface = if state.surface_state.toplevel().is_some() {
-diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
-index bcfa3c7..e6d20ef 100644
---- a/gpui-pre-linux/src/linux/x11/window.rs
-+++ b/gpui-pre-linux/src/linux/x11/window.rs
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
+index db3f5b2..bacbc56 100644
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
 @@ -2011,6 +2011,15 @@ impl PlatformWindow for X11Window {
          self.0.state.borrow().renderer.as_ref()?.gpu_specs()
      }
@@ -82,10 +412,10 @@ index bcfa3c7..e6d20ef 100644
      fn play_system_bell(&self) {
          // Volume 0% means don't increase or decrease from system volume
          let _ = self.0.xcb.bell(0);
-diff --git a/gpui-pre-web/src/window.rs b/gpui-pre-web/src/window.rs
-index a5bff38..abe01a8 100644
---- a/gpui-pre-web/src/window.rs
-+++ b/gpui-pre-web/src/window.rs
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index 2969243..2663ab4 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
 @@ -1227,6 +1227,10 @@ impl PlatformWindow for WebWindow {
          self.inner.state.borrow().renderer.gpu_specs()
      }
@@ -97,10 +427,10 @@ index a5bff38..abe01a8 100644
      /// Puts the IME mirror on the caret, so a desktop IME's candidate window
      /// opens there (Flutter's `placeElement`). Not mid-composition (Flutter's
      /// `updateElementPlacement`: moving a composing element disturbs the IME),
-diff --git a/gpui-pre-wgpu/src/shaders.wgsl b/gpui-pre-wgpu/src/shaders.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders.wgsl b/gpui_renderer_wgpu/src/shaders.wgsl
 index 8dd2d02..2863436 100644
---- a/gpui-pre-wgpu/src/shaders.wgsl
-+++ b/gpui-pre-wgpu/src/shaders.wgsl
+--- a/gpui_renderer_wgpu/src/shaders.wgsl
++++ b/gpui_renderer_wgpu/src/shaders.wgsl
 @@ -84,7 +84,9 @@ struct GlobalParams {
      depth_scale: f32,
      quad_count: u32,
@@ -130,11 +460,11 @@ index 8dd2d02..2863436 100644
          out.position = CULLED_POSITION;
          return out;
      }
-diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_material.wgsl b/gpui_renderer_wgpu/src/shaders_material.wgsl
 new file mode 100644
 index 0000000..a8c7372
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/shaders_material.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material.wgsl
 @@ -0,0 +1,329 @@
 +// --- backdrop materials --- //
 +
@@ -465,11 +795,11 @@ index 0000000..a8c7372
 +fn fs_backdrop_blit(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 +    return textureLoad(t_pyramid, vec2<i32>(position.xy), 0);
 +}
-diff --git a/gpui-pre-wgpu/src/shaders_material_storage.wgsl b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_material_storage.wgsl b/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
 new file mode 100644
 index 0000000..bbd2fce
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/shaders_material_storage.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material_storage.wgsl
 @@ -0,0 +1,8 @@
 +// Backdrop materials over the storage-buffer transport (see `shaders_storage.wgsl`). The records are read as 16-byte
 +// texels: a 152-byte struct would break GLES devices without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED`.
@@ -479,21 +809,21 @@ index 0000000..bbd2fce
 +fn backdrop_texel(index: u32) -> vec4<u32> {
 +    return b_backdrop_texels[index];
 +}
-diff --git a/gpui-pre-wgpu/src/shaders_material_webgl.wgsl b/gpui-pre-wgpu/src/shaders_material_webgl.wgsl
+diff --git a/gpui_renderer_wgpu/src/shaders_material_webgl.wgsl b/gpui_renderer_wgpu/src/shaders_material_webgl.wgsl
 new file mode 100644
 index 0000000..97d75b0
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/shaders_material_webgl.wgsl
++++ b/gpui_renderer_wgpu/src/shaders_material_webgl.wgsl
 @@ -0,0 +1,5 @@
 +// Backdrop materials over the texture transport (see `shaders_webgl.wgsl`).
 +
 +fn backdrop_texel(index: u32) -> vec4<u32> {
 +    return fetch_instance_texel(index, textureDimensions(t_instances).x);
 +}
-diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
-index 56826ee..f293a22 100644
---- a/gpui-pre-wgpu/src/wgpu_context.rs
-+++ b/gpui-pre-wgpu/src/wgpu_context.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_context.rs b/gpui_renderer_wgpu/src/wgpu_context.rs
+index a8642f8..9233234 100644
+--- a/gpui_renderer_wgpu/src/wgpu_context.rs
++++ b/gpui_renderer_wgpu/src/wgpu_context.rs
 @@ -745,13 +745,10 @@ impl WgpuContext {
      }
  
@@ -566,11 +896,11 @@ index 56826ee..f293a22 100644
  
      #[test]
      fn device_errors_are_observed_independently() {
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index b234e11..d6cd773 100644
---- a/gpui-pre-wgpu/src/wgpu_renderer.rs
-+++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
-@@ -17,6 +17,7 @@ use std::ops::Range;
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index 387a88c..dd80802 100644
+--- a/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -16,6 +16,7 @@ use std::ops::Range;
  use std::rc::Rc;
  use std::sync::Arc;
  
@@ -578,7 +908,7 @@ index b234e11..d6cd773 100644
  mod native_view_hole;
  pub use native_view_hole::{NativeViewSupport, NativeViewsUnsupported};
  
-@@ -73,7 +74,8 @@ struct GlobalParams {
+@@ -72,7 +73,8 @@ struct GlobalParams {
      depth_scale: f32,
      quad_count: u32,
      premultiplied_alpha: u32,
@@ -588,7 +918,7 @@ index b234e11..d6cd773 100644
  }
  
  const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-@@ -181,6 +183,16 @@ struct InstanceBindings {
+@@ -180,6 +182,16 @@ struct InstanceBindings {
      polychrome_sprites: InstanceBinding,
      /// Only for a scene that paints native views.
      native_view_holes: Option<InstanceBinding>,
@@ -605,7 +935,7 @@ index b234e11..d6cd773 100644
  }
  
  struct WgpuBindGroupLayouts {
-@@ -243,6 +255,8 @@ struct WgpuRendererCore {
+@@ -242,6 +254,8 @@ struct WgpuRendererCore {
      /// [`WgpuRenderer::set_native_view_hole_inset`]. A new core (device recovery) starts at
      /// none; the platform sets it again each frame.
      native_view_hole_inset: ScaledPixels,
@@ -614,7 +944,7 @@ index b234e11..d6cd773 100644
      /// Read by the headless renderer to create its render target.
      #[cfg(all(
          not(target_family = "wasm"),
-@@ -491,7 +505,10 @@ impl WgpuRenderer {
+@@ -490,7 +504,10 @@ impl WgpuRenderer {
          }
  
          let surface_config = wgpu::SurfaceConfiguration {
@@ -830,8 +1160,8 @@ index b234e11..d6cd773 100644
          }
 +        self.backdrops.blit(&mut encoder, target.view);
  
-         let submission = self
-             .resources()
+         self.resources()
+             .queue
 @@ -1765,6 +1828,15 @@ impl WgpuRendererCore {
                      &native_view_hole::holes(&scene.native_views, self.native_view_hole_inset),
                  )?)
@@ -858,7 +1188,7 @@ index b234e11..d6cd773 100644
      /// `None` when the device supports neither timestamp nor pipeline statistics queries.
      #[cfg(feature = "bench-support")]
      gpu_frame_profiler: Option<GpuFrameProfiler>,
-@@ -2653,6 +2728,7 @@ impl WgpuHeadlessRenderer {
+@@ -2655,6 +2730,7 @@ impl WgpuHeadlessRenderer {
              core,
              render_target: None,
              observed_error_generation,
@@ -866,7 +1196,7 @@ index b234e11..d6cd773 100644
              #[cfg(feature = "bench-support")]
              gpu_frame_profiler,
          })
-@@ -2729,12 +2805,15 @@ impl WgpuHeadlessRenderer {
+@@ -2732,12 +2808,15 @@ impl WgpuHeadlessRenderer {
              wgpu::CompositeAlphaMode::Opaque,
              scene.native_views_attached,
          );
@@ -886,7 +1216,7 @@ index b234e11..d6cd773 100644
          #[cfg(feature = "bench-support")]
          let recorded_frame = self.gpu_frame_profiler.is_some() && time_on_gpu;
          #[cfg(feature = "bench-support")]
-@@ -2753,7 +2832,7 @@ impl WgpuHeadlessRenderer {
+@@ -2756,7 +2835,7 @@ impl WgpuHeadlessRenderer {
          };
          let result = self
              .core
@@ -895,7 +1225,7 @@ index b234e11..d6cd773 100644
          #[cfg(feature = "bench-support")]
          if result.is_err() && recorded_frame {
              if let Some(profiler) = &mut self.gpu_frame_profiler {
-@@ -2921,6 +3000,80 @@ trait FrameQueries {
+@@ -2925,6 +3004,80 @@ trait FrameQueries {
      fn pass_ending(&mut self, pass: &mut wgpu::RenderPass<'_>);
  }
  
@@ -976,7 +1306,7 @@ index b234e11..d6cd773 100644
  fn instance_range(range: Range<usize>) -> Range<u32> {
      range.start as u32..range.end as u32
  }
-@@ -2982,6 +3135,7 @@ impl RenderingParameters {
+@@ -2986,6 +3139,7 @@ impl RenderingParameters {
  mod tests {
      use super::*;
  
@@ -984,11 +1314,11 @@ index b234e11..d6cd773 100644
      mod native_view_hole;
      use gpui::{
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 new file mode 100644
 index 0000000..ae86bf4
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/backdrop.rs
 @@ -0,0 +1,1199 @@
 +//! Backdrop materials on wgpu: the capture, the blur pyramid and the material pass.
 +//!
@@ -2189,11 +2519,11 @@ index 0000000..ae86bf4
 +        assert_eq!(std::mem::size_of::<CaptureParams>(), 32);
 +    }
 +}
-diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+diff --git a/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 new file mode 100644
-index 0000000..c34d559
+index 0000000..5de6627
 --- /dev/null
-+++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
++++ b/gpui_renderer_wgpu/src/wgpu_renderer/tests/backdrop.rs
 @@ -0,0 +1,363 @@
 +use super::*;
 +use crate::wgpu_renderer::backdrop::{self, Action};
@@ -2557,334 +2887,4 @@ index 0000000..c34d559
 +        eprintln!("{name}: {:.3} ms per frame", gpu / 120.0 * 1000.0);
 +    }
 +    Ok(())
-+}
-diff --git a/gpui-pre/src/gpui.rs b/gpui-pre/src/gpui.rs
-index 83ed84d..c3ede24 100644
---- a/gpui-pre/src/gpui.rs
-+++ b/gpui-pre/src/gpui.rs
-@@ -45,6 +45,9 @@ mod interactive;
- mod key_dispatch;
- mod keymap;
- mod material;
-+/// The scenes and comparison every renderer's backdrop golden rows share.
-+#[cfg(any(test, feature = "test-support"))]
-+pub mod material_goldens;
- mod path_builder;
- mod path_winding;
- mod platform;
-diff --git a/gpui-pre/src/material_goldens.rs b/gpui-pre/src/material_goldens.rs
-new file mode 100644
-index 0000000..bc5d2e5
---- /dev/null
-+++ b/gpui-pre/src/material_goldens.rs
-@@ -0,0 +1,310 @@
-+//! The scenes every renderer's backdrop golden rows draw, and how a render is compared with its golden, so the
-+//! wgpu, Metal and Direct3D 11 renderers are held to one golden set (patch 0151; Parallax keeps the images in
-+//! `goldens/material/<row>.png`, see docs/material-goldens.md).
-+
-+use crate::{
-+    BackdropMaterial, Bounds, ContentMask, Corners, DevicePixels, Hsla, MaterialTier,
-+    PaintBackdrop, Quad, ScaledPixels, Scene, Size, hsla, point, size,
-+};
-+use image::RgbaImage;
-+use std::path::Path;
-+
-+/// Every golden row's frame, in device pixels.
-+pub const GOLDEN_SIZE: Size<DevicePixels> = Size {
-+    width: DevicePixels(160),
-+    height: DevicePixels(120),
-+};
-+
-+/// A golden row passes when its mean colour difference (CIE76 ΔE, stricter than ΔE2000) is at most this
-+pub const MAX_MEAN_DELTA_E: f32 = 1.0;
-+/// and no pixel differs by more than this (a level or two of rounding at antialiased edges: lavapipe against an
-+/// NVIDIA GPU differs by up to 1.8).
-+pub const MAX_PIXEL_DELTA_E: f32 = 3.0;
-+
-+fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
-+    Bounds::new(
-+        point(ScaledPixels(x), ScaledPixels(y)),
-+        size(ScaledPixels(width), ScaledPixels(height)),
-+    )
-+}
-+
-+fn quad(bounds: Bounds<ScaledPixels>, color: Hsla, radius: f32) -> Quad {
-+    Quad {
-+        bounds,
-+        content_mask: ContentMask { bounds },
-+        background: color.into(),
-+        corner_radii: Corners::all(ScaledPixels(radius)),
-+        ..Quad::default()
-+    }
-+}
-+
-+/// The picture behind every pane: a pale ground, a band of coloured stripes (shows blur and bend), a black bar
-+/// (shows refraction at an edge) and two discs.
-+fn paint_backdrop(scene: &mut Scene) {
-+    scene.insert_primitive(quad(
-+        bounds(0., 0., 160., 120.),
-+        hsla(0.6, 0.2, 0.92, 1.),
-+        0.,
-+    ));
-+    for stripe in 0..16 {
-+        let hue = stripe as f32 / 16.;
-+        scene.insert_primitive(quad(
-+            bounds(stripe as f32 * 10., 10., 10., 40.),
-+            hsla(hue, 0.85, 0.55, 1.),
-+            0.,
-+        ));
-+    }
-+    scene.insert_primitive(quad(bounds(0., 62., 160., 8.), hsla(0., 0., 0.05, 1.), 0.));
-+    scene.insert_primitive(quad(
-+        bounds(20., 76., 36., 36.),
-+        hsla(0.0, 0.9, 0.5, 1.),
-+        18.,
-+    ));
-+    scene.insert_primitive(quad(
-+        bounds(100., 76., 36., 36.),
-+        hsla(0.62, 0.9, 0.5, 1.),
-+        18.,
-+    ));
-+}
-+
-+/// The pane every row draws, with `material` (lengths in device pixels).
-+pub fn golden_backdrop(material: BackdropMaterial, tier: MaterialTier) -> PaintBackdrop {
-+    let pane = bounds(30., 25., 100., 70.);
-+    PaintBackdrop {
-+        order: 0,
-+        tier,
-+        corner_shape: Default::default(),
-+        bounds: pane,
-+        content_mask: ContentMask {
-+            bounds: bounds(0., 0., 160., 120.),
-+        },
-+        corner_radii: Corners::all(ScaledPixels(16.)),
-+        material,
-+    }
-+}
-+
-+/// The scene of one row: the picture, `under`, the pane, then `over`.
-+pub fn golden_scene(under: &[Quad], backdrop: PaintBackdrop, over: &[Quad]) -> Scene {
-+    let mut scene = Scene::default();
-+    paint_backdrop(&mut scene);
-+    for quad in under {
-+        scene.insert_primitive(*quad);
-+    }
-+    scene.insert_primitive(backdrop);
-+    for quad in over {
-+        scene.insert_primitive(*quad);
-+    }
-+    scene.finish();
-+    scene
-+}
-+
-+/// The opaque quad the "opaque above" row paints over the pane.
-+pub fn golden_quad_above() -> Quad {
-+    quad(bounds(66., 40., 28., 20.), hsla(0.33, 0.9, 0.4, 1.), 0.)
-+}
-+
-+/// The golden rows: (name, scene). Add a row per material feature; its golden is written the first time it runs.
-+pub fn golden_rows() -> Vec<(&'static str, Scene)> {
-+    use MaterialTier::{Blur, Full};
-+    let tint_dark = hsla(0.62, 0.5, 0.12, 1.);
-+    let tint_warm = hsla(0.08, 0.9, 0.6, 1.);
-+    let rows: [(&'static str, BackdropMaterial, MaterialTier); 11] = [
-+        ("frost", BackdropMaterial::frosted(12.), Full),
-+        ("clear", BackdropMaterial::clear(), Full),
-+        (
-+            "bend",
-+            BackdropMaterial::clear()
-+                .bezel(28.)
-+                .soft(0.)
-+                .depth(14.)
-+                .dispersion(0.015)
-+                .shine(1.)
-+                .edge(0.),
-+            Full,
-+        ),
-+        (
-+            "rim",
-+            BackdropMaterial::glass().frost(6.).shine(1.).edge(0.6),
-+            Full,
-+        ),
-+        ("grain", BackdropMaterial::frosted(16.).grain(1.), Full),
-+        (
-+            "saturation",
-+            BackdropMaterial::frosted(4.).saturation(0.),
-+            Full,
-+        ),
-+        (
-+            "luminosity",
-+            BackdropMaterial::frosted(8.)
-+                .tint(tint_dark)
-+                .luminosity(0.8),
-+            Full,
-+        ),
-+        (
-+            "milk-stain",
-+            BackdropMaterial::frosted(6.)
-+                .tint(tint_warm)
-+                .milk(0.3)
-+                .stain(0.5),
-+            Full,
-+        ),
-+        ("glass", BackdropMaterial::glass(), Full),
-+        ("glass-blur-tier", BackdropMaterial::glass(), Blur),
-+        ("corners", BackdropMaterial::glass(), Full),
-+    ];
-+    let mut scenes: Vec<(&'static str, Scene)> = rows
-+        .into_iter()
-+        .map(|(name, material, tier)| {
-+            let mut backdrop = golden_backdrop(material, tier);
-+            if name == "corners" {
-+                backdrop.corner_radii = Corners {
-+                    top_left: ScaledPixels(0.),
-+                    top_right: ScaledPixels(8.),
-+                    bottom_right: ScaledPixels(35.),
-+                    bottom_left: ScaledPixels(24.),
-+                };
-+            }
-+            (name, golden_scene(&[], backdrop, &[]))
-+        })
-+        .collect();
-+    scenes.push((
-+        "opaque-above",
-+        golden_scene(
-+            &[],
-+            golden_backdrop(BackdropMaterial::glass(), Full),
-+            &[golden_quad_above()],
-+        ),
-+    ));
-+    scenes
-+}
-+
-+/// How far a render is from its golden.
-+#[derive(Clone, Copy, Debug, PartialEq)]
-+pub struct GoldenDiff {
-+    /// Mean CIE76 ΔE over every pixel.
-+    pub mean_delta_e: f32,
-+    /// The largest ΔE of any pixel.
-+    pub max_delta_e: f32,
-+}
-+
-+impl GoldenDiff {
-+    /// Whether the render matches its golden.
-+    pub fn passes(&self) -> bool {
-+        self.mean_delta_e <= MAX_MEAN_DELTA_E && self.max_delta_e <= MAX_PIXEL_DELTA_E
-+    }
-+}
-+
-+/// CIE L*a*b* of an sRGB pixel (D65).
-+fn lab(pixel: [u8; 4]) -> [f32; 3] {
-+    let linear = |channel: u8| {
-+        let c = channel as f32 / 255.;
-+        if c <= 0.04045 {
-+            c / 12.92
-+        } else {
-+            ((c + 0.055) / 1.055).powf(2.4)
-+        }
-+    };
-+    let (r, g, b) = (linear(pixel[0]), linear(pixel[1]), linear(pixel[2]));
-+    let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
-+    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-+    let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
-+    let f = |t: f32| {
-+        if t > 0.008856 {
-+            t.cbrt()
-+        } else {
-+            7.787 * t + 16. / 116.
-+        }
-+    };
-+    let (fx, fy, fz) = (f(x), f(y), f(z));
-+    [116. * fy - 16., 500. * (fx - fy), 200. * (fy - fz)]
-+}
-+
-+/// Compares two renders of the same size.
-+pub fn golden_diff(actual: &RgbaImage, golden: &RgbaImage) -> GoldenDiff {
-+    let mut sum = 0.;
-+    let mut max: f32 = 0.;
-+    let pixels = actual.pixels().zip(golden.pixels());
-+    let count = actual.pixels().len().max(1);
-+    for (a, b) in pixels {
-+        let (a, b) = (lab(a.0), lab(b.0));
-+        let delta_e =
-+            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
-+        sum += delta_e;
-+        max = max.max(delta_e);
-+    }
-+    GoldenDiff {
-+        mean_delta_e: sum / count as f32,
-+        max_delta_e: max,
-+    }
-+}
-+
-+/// Checks row `name`'s render against `dir/<name>.png`. A missing golden is written from the render and reported
-+/// as an error, so a new row is reviewed before it is committed.
-+pub fn check_golden(dir: &Path, name: &str, actual: &RgbaImage) -> Result<GoldenDiff, String> {
-+    let path = dir.join(format!("{name}.png"));
-+    let golden = match image::open(&path) {
-+        Ok(golden) => golden.to_rgba8(),
-+        Err(_) => {
-+            actual
-+                .save(&path)
-+                .map_err(|error| format!("{name}: could not write {path:?}: {error}"))?;
-+            return Err(format!(
-+                "{name}: wrote a new golden {path:?}; review and commit it"
-+            ));
-+        }
-+    };
-+    if golden.dimensions() != actual.dimensions() {
-+        return Err(format!(
-+            "{name}: render is {:?}, golden is {:?}",
-+            actual.dimensions(),
-+            golden.dimensions()
-+        ));
-+    }
-+    let diff = golden_diff(actual, &golden);
-+    if diff.passes() {
-+        Ok(diff)
-+    } else {
-+        Err(format!("{name}: {diff:?} against {path:?}"))
-+    }
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    #[test]
-+    fn delta_e_rows() {
-+        // (name, pixel a, pixel b, ΔE76 within 0.1)
-+        let rows = [
-+            ("equal pixels", [10, 200, 30, 255], [10, 200, 30, 255], 0.),
-+            (
-+                "black and white",
-+                [0, 0, 0, 255],
-+                [255, 255, 255, 255],
-+                100.,
-+            ),
-+            (
-+                "one step of grey",
-+                [128, 128, 128, 255],
-+                [129, 129, 129, 255],
-+                0.4,
-+            ),
-+        ];
-+        for (name, a, b, expected) in rows {
-+            let a = RgbaImage::from_pixel(1, 1, image::Rgba(a));
-+            let b = RgbaImage::from_pixel(1, 1, image::Rgba(b));
-+            let diff = golden_diff(&a, &b);
-+            assert!(
-+                (diff.mean_delta_e - expected).abs() < 0.1,
-+                "{name}: {diff:?}"
-+            );
-+        }
-+    }
-+
-+    #[test]
-+    fn every_golden_row_holds_one_backdrop() {
-+        for (name, scene) in golden_rows() {
-+            assert_eq!(scene.backdrops.len(), 1, "{name}");
-+        }
-+    }
 +}

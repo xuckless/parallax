@@ -54,10 +54,10 @@ and the position state are one concern (what a container does past its edge). Co
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre-macos/src/events.rs b/gpui-pre-macos/src/events.rs
+diff --git a/gpui_platform_macos/src/events.rs b/gpui_platform_macos/src/events.rs
 index a7ea4ba..a941890 100644
---- a/gpui-pre-macos/src/events.rs
-+++ b/gpui-pre-macos/src/events.rs
+--- a/gpui_platform_macos/src/events.rs
++++ b/gpui_platform_macos/src/events.rs
 @@ -270,6 +270,9 @@ pub(crate) unsafe fn platform_input_from_native(
                  let phase = match native_event.phase() {
                      NSEventPhase::MayBegin | NSEventPhase::Began => TouchPhase::Started,
@@ -68,10 +68,10 @@ index a7ea4ba..a941890 100644
                      _ => TouchPhase::Moved,
                  };
  
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 14f8640..d60d462 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -15,6 +15,10 @@
  //! and Tailwind-like styling that you can use to build your own custom elements. Div is
  //! constructed by combining these two systems into an all-in-one element.
@@ -445,10 +445,10 @@ index 14f8640..d60d462 100644
      bounds: Bounds<Pixels>,
      max_offset: Point<Pixels>,
      child_bounds: Vec<Bounds<Pixels>>,
-diff --git a/gpui-pre/src/elements/uniform_list.rs b/gpui-pre/src/elements/uniform_list.rs
+diff --git a/gpui/src/elements/uniform_list.rs b/gpui/src/elements/uniform_list.rs
 index e1967b0..d94ebd1 100644
---- a/gpui-pre/src/elements/uniform_list.rs
-+++ b/gpui-pre/src/elements/uniform_list.rs
+--- a/gpui/src/elements/uniform_list.rs
++++ b/gpui/src/elements/uniform_list.rs
 @@ -46,6 +46,9 @@ where
          interactivity: Interactivity {
              element_id: Some(id),
@@ -459,10 +459,10 @@ index e1967b0..d94ebd1 100644
              ..Interactivity::new()
          },
          scroll_handle: None,
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
 index 17c4193..c9c6ac5 100644
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -21,8 +21,9 @@ use constants::{
      kPrecisePointerHitSlop, kPrecisePointerPanSlop, kPrecisePointerScaleSlop, kScaleSlop,
      kTouchSlop,
@@ -586,10 +586,10 @@ index 17c4193..c9c6ac5 100644
  
  #[cfg(test)]
  mod tests {
-diff --git a/gpui-pre/src/overscroll.rs b/gpui-pre/src/overscroll.rs
+diff --git a/gpui/src/overscroll.rs b/gpui/src/overscroll.rs
 index 35fc492..8e6c1bd 100644
---- a/gpui-pre/src/overscroll.rs
-+++ b/gpui-pre/src/overscroll.rs
+--- a/gpui/src/overscroll.rs
++++ b/gpui/src/overscroll.rs
 @@ -1,7 +1,14 @@
 -//! The state of Android's stretch and glow overscroll indicators, ported from Flutter: pure values and functions of
 -//! time, driven by scroll notifications; nothing here is wired into GPUI's scroll containers yet. Their physics
@@ -608,11 +608,11 @@ index 35fc492..8e6c1bd 100644
 +    AxisExtents, DragSource, DragStep, GLOW_COLOR, OverscrollPosition, ScrollInput,
 +    stretch_displacement,
 +};
-diff --git a/gpui-pre/src/overscroll/scroll_position.rs b/gpui-pre/src/overscroll/scroll_position.rs
+diff --git a/gpui/src/overscroll/scroll_position.rs b/gpui/src/overscroll/scroll_position.rs
 new file mode 100644
 index 0000000..3324609
 --- /dev/null
-+++ b/gpui-pre/src/overscroll/scroll_position.rs
++++ b/gpui/src/overscroll/scroll_position.rs
 @@ -0,0 +1,621 @@
 +// Ported from flutter/flutter packages/flutter/lib/src/widgets/scroll_position.dart (`setPixels`,
 +// `applyNewDimensions`), scroll_position_with_single_context.dart (`applyUserOffset`, `goBallistic`, `goIdle`,
@@ -629,7 +629,7 @@ index 0000000..3324609
 +// Flutter's `pixels` negated, and a touch or trackpad scroll's delta is Flutter's drag delta. A hold is a drag from
 +// the first pixel (the touch recognizer's `Caught` touch), so `HoldScrollActivity` is the drag's start.
 +
-+use scheduler::Instant;
++use gpui_scheduler::Instant;
 +
 +use super::{
 +    AxisDirection, GlowingOverscrollIndicator, OverscrollDrag, OverscrollIndicatorNotification,
@@ -1235,11 +1235,11 @@ index 0000000..3324609
 +#[cfg(test)]
 +#[path = "scroll_position_tests.rs"]
 +mod tests;
-diff --git a/gpui-pre/src/overscroll/scroll_position_tests.rs b/gpui-pre/src/overscroll/scroll_position_tests.rs
+diff --git a/gpui/src/overscroll/scroll_position_tests.rs b/gpui/src/overscroll/scroll_position_tests.rs
 new file mode 100644
 index 0000000..fef8580
 --- /dev/null
-+++ b/gpui-pre/src/overscroll/scroll_position_tests.rs
++++ b/gpui/src/overscroll/scroll_position_tests.rs
 @@ -0,0 +1,643 @@
 +//! Touch and trackpad overscroll through the test platform: a recorded input trace (the recognizer tests' touch
 +//! format, scroll events for wheels and trackpads) goes into a window holding scroll containers through
@@ -1884,10 +1884,10 @@ index 0000000..fef8580
 +        assert!(offset.as_f32().is_finite(), "{name}: offset poisoned");
 +    }
 +}
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 26d8309..0343670 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -1878,9 +1878,11 @@ enum TouchRoute {
      Deciding,
      /// The gesture recognizer, which turns it into mouse and scroll events,

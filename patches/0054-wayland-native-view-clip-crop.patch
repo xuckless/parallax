@@ -16,10 +16,10 @@ Why: without the crop, a view scrolled partly out of its container draws over wh
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-linux/src/gpui_linux.rs b/gpui-pre-linux/src/gpui_linux.rs
+diff --git a/gpui_platform_linux/src/gpui_platform_linux.rs b/gpui_platform_linux/src/gpui_platform_linux.rs
 index a5390e7..6d7d37a 100644
---- a/gpui-pre-linux/src/gpui_linux.rs
-+++ b/gpui-pre-linux/src/gpui_linux.rs
+--- a/gpui_platform_linux/src/gpui_platform_linux.rs
++++ b/gpui_platform_linux/src/gpui_platform_linux.rs
 @@ -2,3 +2,6 @@
  mod linux;
  
@@ -27,10 +27,10 @@ index a5390e7..6d7d37a 100644
 +/// A Wayland native view's buffers: how the app commits to the `wl_surface` it gave `NativeView::new`.
 +#[cfg(feature = "wayland")]
 +pub use linux::{Committed, NativeViewBuffers};
-diff --git a/gpui-pre-linux/src/linux.rs b/gpui-pre-linux/src/linux.rs
+diff --git a/gpui_platform_linux/src/linux.rs b/gpui_platform_linux/src/linux.rs
 index a0420d3..e535d88 100644
---- a/gpui-pre-linux/src/linux.rs
-+++ b/gpui-pre-linux/src/linux.rs
+--- a/gpui_platform_linux/src/linux.rs
++++ b/gpui_platform_linux/src/linux.rs
 @@ -26,6 +26,8 @@ pub(crate) use platform::*;
  #[cfg(any(feature = "wayland", feature = "x11"))]
  pub(crate) use text_system::*;
@@ -40,10 +40,10 @@ index a0420d3..e535d88 100644
  pub(crate) use wayland::*;
  #[cfg(feature = "x11")]
  pub(crate) use x11::*;
-diff --git a/gpui-pre-linux/src/linux/wayland.rs b/gpui-pre-linux/src/linux/wayland.rs
+diff --git a/gpui_platform_linux/src/linux/wayland.rs b/gpui_platform_linux/src/linux/wayland.rs
 index 7c650c9..6896760 100644
---- a/gpui-pre-linux/src/linux/wayland.rs
-+++ b/gpui-pre-linux/src/linux/wayland.rs
+--- a/gpui_platform_linux/src/linux/wayland.rs
++++ b/gpui_platform_linux/src/linux/wayland.rs
 @@ -7,6 +7,8 @@ mod serial;
  mod touch;
  mod window;
@@ -53,10 +53,10 @@ index 7c650c9..6896760 100644
  /// Contains Types for configuring layer_shell surfaces.
  pub mod layer_shell;
  
-diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
 index e76706a..63f2430 100644
---- a/gpui-pre-linux/src/linux/wayland/window.rs
-+++ b/gpui-pre-linux/src/linux/wayland/window.rs
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
 @@ -35,6 +35,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
  use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
  
@@ -65,10 +65,10 @@ index e76706a..63f2430 100644
  use crate::linux::{Globals, Output, PendingActivation, WaylandClientStatePtr, get_window};
  use gpui::{
      AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
-diff --git a/gpui-pre-linux/src/linux/wayland/window/native_view.rs b/gpui-pre-linux/src/linux/wayland/window/native_view.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 index 3d85721..d508ec7 100644
---- a/gpui-pre-linux/src/linux/wayland/window/native_view.rs
-+++ b/gpui-pre-linux/src/linux/wayland/window/native_view.rs
+--- a/gpui_platform_linux/src/linux/wayland/window/native_view.rs
++++ b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 @@ -6,7 +6,7 @@
  // buffers. GPUI makes it a `wl_subsurface` below the window's surface and places it each frame, while
  // the renderer cuts a hole in the window where it shows. Chromium does the same for its overlays; this
@@ -568,17 +568,17 @@ index 3d85721..d508ec7 100644
 +        }
 +    }
  }
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
 index 35213aa..5f437e4 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
 @@ -125,7 +125,10 @@ impl NativeView {
      /// On Wayland it is a `wl_proxy` of a `wl_surface`
      /// made on the window's own `wl_display`, with no role, no `wp_viewport`
      /// and no subsurfaces of its own; GPUI makes it a subsurface of the window
 -    /// and places it, and the app attaches and commits its buffers.
 +    /// and places it, and the app commits every buffer through
-+    /// `gpui_linux::NativeViewBuffers`, from a thread it stops and joins before
++    /// `gpui_platform_linux::NativeViewBuffers`, from a thread it stops and joins before
 +    /// GPUI's connection closes (in `cx.on_app_quit`, or when the window
 +    /// closes).
      ///

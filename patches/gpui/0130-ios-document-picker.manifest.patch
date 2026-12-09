@@ -1,40 +1,35 @@
-Zed's manifest change for patches/0130-ios-document-picker.patch, which patch-paths.sh cannot translate:
-the document picker's UIKit features in Zed's workspace objc2-ui-kit, and gpui_ios's UTType dependency.
-sync-fork.sh translates the patch with --fork and appends this file's diff
-(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+GPUI's manifest change for patches/0130-ios-document-picker.patch, which patch-paths.sh cannot translate:
+the document picker's UIKit features, and gpui_platform_ios's UTType dependency from zed-industries/gpui's
+workspace (which already has it, with UTType).
+In zed-industries/gpui the workspace objc2-ui-kit carries GPUI's own UIKit features on one line;
+gpui_platform_ios adds Parallax's in its own `objc2-ui-kit` feature list (Cargo unions the two), which
+0018's twin opens and later iOS twins extend, kept sorted.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
 
-diff --git a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml
-+++ b/Cargo.toml
-@@ -720,6 +720,7 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
-     "block2",
-     "objc2-quartz-core",
-     "objc2-core-foundation",
-+    "objc2-uniform-type-identifiers",
-     "NSText",
+diff --git a/crates/gpui_platform_ios/Cargo.toml b/crates/gpui_platform_ios/Cargo.toml
+--- a/crates/gpui_platform_ios/Cargo.toml
++++ b/crates/gpui_platform_ios/Cargo.toml
+@@ -51,21 +51,25 @@
      "UIAlertController",
-     "UIAccessibility",
-@@ -729,6 +730,7 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
-     "UICornerConfiguration",
-     "UICornerRadius",
+     "UIContentSizeCategory",
      "UIDevice",
 +    "UIDocumentPickerViewController",
-     "UIEvent",
      "UIFeedbackGenerator",
      "UIImpactFeedbackGenerator",
-@@ -744,6 +746,7 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
+     "UIInteraction",
+     "UIKey",
      "UIKeyConstants",
-     "UIOpenURLContext",
-     "UIPasteboard",
+     "UINotificationFeedbackGenerator",
 +    "UIPresentationController",
      "UIPress",
      "UIPressesEvent",
-     "UIResponder",
-diff --git a/crates/gpui_ios/Cargo.toml b/crates/gpui_ios/Cargo.toml
---- a/crates/gpui_ios/Cargo.toml
-+++ b/crates/gpui_ios/Cargo.toml
-@@ -46,6 +46,7 @@ objc2-foundation = { workspace = true, features = ["NSThread", "NSTimer", "NSOpe
- objc2-ui-kit.workspace = true
+     "UISelectionFeedbackGenerator",
+     "UITextCursorView",
+     "UITextInteraction",
+     "UITextSelectionDisplayInteraction",
++    "objc2-uniform-type-identifiers",
+ ] }
  objc2-quartz-core = { workspace = true, features = ["CAAnimation", "CABase", "CADisplayLink"] }
  objc2-core-foundation = { workspace = true, default-features = true }
 +objc2-uniform-type-identifiers.workspace = true

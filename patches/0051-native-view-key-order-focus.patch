@@ -29,10 +29,10 @@ dropped. Key dispatch and focus are GPUI's own, so this is a core patch (rule 12
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 19bbc1e..e426132 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -1288,6 +1288,8 @@ pub struct Window {
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
@@ -142,10 +142,10 @@ index 19bbc1e..e426132 100644
          }
  
          self.dispatch_modifiers_changed_event(event, &dispatch_path, cx);
-diff --git a/gpui-pre/src/window/native_view.rs b/gpui-pre/src/window/native_view.rs
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
 index 73d47f1..daa0aaa 100644
---- a/gpui-pre/src/window/native_view.rs
-+++ b/gpui-pre/src/window/native_view.rs
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
 @@ -1,4 +1,4 @@
 -use crate::{Action, KeyBinding, KeyDownEvent, PlatformInput};
 +use crate::{Action, KeyBinding, KeyDownEvent, Keystroke, PlatformInput};
@@ -469,11 +469,11 @@ index 73d47f1..daa0aaa 100644
              unmark_count: 0,
          })
      }
-diff --git a/gpui-pre/src/window/native_view/tests/window_input.rs b/gpui-pre/src/window/native_view/tests/window_input.rs
+diff --git a/gpui/src/window/native_view/tests/window_input.rs b/gpui/src/window/native_view/tests/window_input.rs
 new file mode 100644
 index 0000000..5882a72
 --- /dev/null
-+++ b/gpui-pre/src/window/native_view/tests/window_input.rs
++++ b/gpui/src/window/native_view/tests/window_input.rs
 @@ -0,0 +1,188 @@
 +//! Native views whose input reaches the window ([`NativeViewInput::Window`]: iOS, Windows, Wayland, Android).
 +

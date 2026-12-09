@@ -16,9 +16,9 @@ Test: none new; patch 0011's velocity tracker tests cover the methods, and paral
 
 Upstream PR: not filed yet.
 
-diff --git a/gpui-pre/src/gestures/velocity_tracker.rs b/gpui-pre/src/gestures/velocity_tracker.rs
---- a/gpui-pre/src/gestures/velocity_tracker.rs
-+++ b/gpui-pre/src/gestures/velocity_tracker.rs
+diff --git a/gpui/src/gestures/velocity_tracker.rs b/gpui/src/gestures/velocity_tracker.rs
+--- a/gpui/src/gestures/velocity_tracker.rs
++++ b/gpui/src/gestures/velocity_tracker.rs
 @@ -45,12 +45,12 @@
  
  /// A velocity in two dimensions and the distance it was estimated over.
@@ -80,9 +80,9 @@ diff --git a/gpui-pre/src/gestures/velocity_tracker.rs b/gpui-pre/src/gestures/v
          self.get_velocity_estimate(now).pixels_per_second
      }
  
-diff --git a/gpui-pre/src/gestures.rs b/gpui-pre/src/gestures.rs
---- a/gpui-pre/src/gestures.rs
-+++ b/gpui-pre/src/gestures.rs
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
 @@ -21,9 +21,7 @@
      kPrecisePointerHitSlop, kPrecisePointerPanSlop, kPrecisePointerScaleSlop, kScaleSlop,
      kTouchSlop,

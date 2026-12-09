@@ -21,10 +21,10 @@ Ported from: accesskit_winit 0.34.2 src/platform_impl/unix.rs (`process_event`),
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-linux/src/linux/wayland/window.rs b/gpui-pre-linux/src/linux/wayland/window.rs
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
 index d9f2c80..6785e89 100644
---- a/gpui-pre-linux/src/linux/wayland/window.rs
-+++ b/gpui-pre-linux/src/linux/wayland/window.rs
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
 @@ -2326,7 +2326,23 @@ impl PlatformWindow for WaylandWindow {
      }
  
@@ -50,10 +50,10 @@ index d9f2c80..6785e89 100644
      }
  }
  
-diff --git a/gpui-pre-linux/src/linux/x11/window.rs b/gpui-pre-linux/src/linux/x11/window.rs
+diff --git a/gpui_platform_linux/src/linux/x11/window.rs b/gpui_platform_linux/src/linux/x11/window.rs
 index 853428b..abc2532 100644
---- a/gpui-pre-linux/src/linux/x11/window.rs
-+++ b/gpui-pre-linux/src/linux/x11/window.rs
+--- a/gpui_platform_linux/src/linux/x11/window.rs
++++ b/gpui_platform_linux/src/linux/x11/window.rs
 @@ -2025,32 +2025,27 @@ impl PlatformWindow for X11Window {
      }
  
@@ -92,10 +92,10 @@ index 853428b..abc2532 100644
          }
      }
  }
-diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 0ec8fa1..29f4a3c 100644
---- a/gpui-pre/src/window.rs
-+++ b/gpui-pre/src/window.rs
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
 @@ -2142,6 +2142,9 @@ impl Window {
                      })
                  },

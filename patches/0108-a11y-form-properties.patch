@@ -25,10 +25,10 @@ element per property (parallax-widgets' `A11yDisabled`), which a combobox field 
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
 index 31f78cd..3ff932b 100644
---- a/gpui-pre/src/elements/div.rs
-+++ b/gpui-pre/src/elements/div.rs
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
 @@ -1573,6 +1573,61 @@ pub trait StatefulInteractiveElement: InteractiveElement {
          self
      }
@@ -107,10 +107,10 @@ index 31f78cd..3ff932b 100644
          if !self.click_listeners.is_empty() {
              node.add_action(accesskit::Action::Click);
          }
-diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
 index 28f95af..7b50e82 100644
---- a/gpui-pre/src/window/a11y.rs
-+++ b/gpui-pre/src/window/a11y.rs
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
 @@ -103,6 +103,9 @@ use crate::*;
  pub(crate) mod activation;
  pub(crate) mod announce;
@@ -121,11 +121,11 @@ index 28f95af..7b50e82 100644
  pub(crate) mod password;
  mod set_value;
  pub use password::PASSWORD_MASKING_CHARACTER;
-diff --git a/gpui-pre/src/window/a11y/form.rs b/gpui-pre/src/window/a11y/form.rs
+diff --git a/gpui/src/window/a11y/form.rs b/gpui/src/window/a11y/form.rs
 new file mode 100644
 index 0000000..b89ad08
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/form.rs
++++ b/gpui/src/window/a11y/form.rs
 @@ -0,0 +1,47 @@
 +//! The form and state properties GPUI's builder lacked (`aria_has_popup`, `aria_autocomplete`, `aria_invalid`,
 +//! `aria_required`, `aria_disabled`, `aria_busy`, `aria_modal`, `aria_hidden`): what an element set, and how it
@@ -174,11 +174,11 @@ index 0000000..b89ad08
 +        }
 +    }
 +}
-diff --git a/gpui-pre/src/window/a11y/form_tests.rs b/gpui-pre/src/window/a11y/form_tests.rs
+diff --git a/gpui/src/window/a11y/form_tests.rs b/gpui/src/window/a11y/form_tests.rs
 new file mode 100644
 index 0000000..9f14b0f
 --- /dev/null
-+++ b/gpui-pre/src/window/a11y/form_tests.rs
++++ b/gpui/src/window/a11y/form_tests.rs
 @@ -0,0 +1,98 @@
 +//! The property setters (`aria_has_popup`, `aria_autocomplete`, `aria_invalid`, `aria_required`,
 +//! `aria_disabled`, `aria_busy`, `aria_modal`, `aria_hidden`) reach the tree a window sends its adapter: one row per setter, drawn on the test platform and read from its tree updates.

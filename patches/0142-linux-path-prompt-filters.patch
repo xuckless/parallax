@@ -16,10 +16,10 @@ run by scripts/patch-test.sh in parallax-gpui-linux's lib tests.
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-linux/src/linux/platform.rs b/gpui-pre-linux/src/linux/platform.rs
+diff --git a/gpui_platform_linux/src/linux/platform.rs b/gpui_platform_linux/src/linux/platform.rs
 index 58d44c3..481701d 100644
---- a/gpui-pre-linux/src/linux/platform.rs
-+++ b/gpui-pre-linux/src/linux/platform.rs
+--- a/gpui_platform_linux/src/linux/platform.rs
++++ b/gpui_platform_linux/src/linux/platform.rs
 @@ -61,6 +61,78 @@ pub(crate) const KEYRING_LABEL: &str = "zed-github-account";
  const FILE_PICKER_PORTAL_MISSING: &str =
      "Couldn't open file picker due to missing xdg-desktop-portal implementation.";

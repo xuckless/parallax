@@ -2,8 +2,8 @@ gpui_macos and gpui_windows use Parallax's AccessKit fork crates, parallax-acces
 
 What: the `accesskit_macos` and `accesskit_windows` dependencies name the packages `parallax-accesskit-macos` 0.27.3
 and `parallax-accesskit-windows` 0.35.3 (the versions upstream's lock resolves), keeping the library names, so no code
-changes. fork-crates.sh pins each to its fork version and a sibling path; Zed's manifest change is
-patches/zed/0090-desktop-accesskit-fork-crates.manifest.patch.
+changes. fork-crates.sh pins each to its fork version and a sibling path; GPUI's manifest change is
+patches/gpui/0090-desktop-accesskit-fork-crates.manifest.patch.
 
 Why: native views in the accessibility tree need hooks inside the adapters (macOS: the view in
 `accessibilityChildren` at its placeholder; Windows: a WebView2 page's UIA fragment under its placeholder), and
@@ -13,31 +13,29 @@ The owner chose fork crates over an AccessKit PR (2026-11-28); their sources and
 
 Upstream PR: none; Zed would take this only once AccessKit has the hooks.
 
-diff --git a/gpui-pre-macos/Cargo.toml b/gpui-pre-macos/Cargo.toml
-index 9a90c34..f7bf90a 100644
---- a/gpui-pre-macos/Cargo.toml
-+++ b/gpui-pre-macos/Cargo.toml
-@@ -65,8 +65,8 @@ features = ["enumn"]
- package = "accesskit"
+diff --git a/gpui_platform_macos/Cargo.toml b/gpui_platform_macos/Cargo.toml
+index 7dd0724..dee2568 100644
+--- a/gpui_platform_macos/Cargo.toml
++++ b/gpui_platform_macos/Cargo.toml
+@@ -61,7 +61,8 @@ version = "0.25.2"
+ features = ["enumn"]
  
  [target.'cfg(target_os = "macos")'.dependencies.accesskit_macos]
 -version = "0.27.2"
--package = "accesskit_macos"
 +version = "=0.27.3"
 +package = "parallax-accesskit-macos"
  
  [target.'cfg(target_os = "macos")'.dependencies.anyhow]
  version = "1.0.86"
-diff --git a/gpui-pre-windows/Cargo.toml b/gpui-pre-windows/Cargo.toml
-index 56b4165..d77815e 100644
---- a/gpui-pre-windows/Cargo.toml
-+++ b/gpui-pre-windows/Cargo.toml
-@@ -60,8 +60,8 @@ features = ["enumn"]
- package = "accesskit"
+diff --git a/gpui_platform_windows/Cargo.toml b/gpui_platform_windows/Cargo.toml
+index 0d0cb8d..fac2380 100644
+--- a/gpui_platform_windows/Cargo.toml
++++ b/gpui_platform_windows/Cargo.toml
+@@ -61,7 +61,8 @@ version = "0.25.2"
+ features = ["enumn"]
  
  [target.'cfg(target_os = "windows")'.dependencies.accesskit_windows]
 -version = "0.35.2"
--package = "accesskit_windows"
 +version = "=0.35.3"
 +package = "parallax-accesskit-windows"
  

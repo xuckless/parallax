@@ -6,20 +6,19 @@ What (needs 0039):
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` (Personalization > Colors > Transparency
   effects) reduces transparency; an unreadable or missing value reduces neither. platform.rs reads both at startup
   (windows-registry, already a dependency) and again on `WM_SETTINGCHANGE`, which the platform's hidden top-level
-  window receives; it posts itself `WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED` (`WM_APP + 1`: our own range, clear of
-  upstream's `WM_USER + n` ids) first, as for display changes, and calls the app back only when the settings
-  moved. Table test runs on the host through scripts/patch-test.sh's `windows-pure` crate.
+  window receives; like upstream's `WM_DISPLAYCHANGE`, it reads them in a foreground task (a broadcast can arrive
+  mid-update) and calls the app back only when the settings moved. Table test runs on the host through scripts/patch-test.sh's `windows-pure` crate.
 
 Why: 0039 gives GPUI a platform hook for the OS's reduce-motion and reduce-transparency settings; Windows reported
 neither. The platform's message handling is private to gpui_windows.
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-windows/src/accessibility_display.rs b/gpui-pre-windows/src/accessibility_display.rs
+diff --git a/gpui_platform_windows/src/accessibility_display.rs b/gpui_platform_windows/src/accessibility_display.rs
 new file mode 100644
 index 0000000..04f7fef
 --- /dev/null
-+++ b/gpui-pre-windows/src/accessibility_display.rs
++++ b/gpui_platform_windows/src/accessibility_display.rs
 @@ -0,0 +1,49 @@
 +//! Windows' animation and transparency settings as GPUI's [`AccessibilityDisplaySettings`]. The decision lives here,
 +//! on plain values, so it is tested on any host (Parallax's `scripts/patch-test.sh` builds this file on its own);
@@ -70,23 +69,10 @@ index 0000000..04f7fef
 +        }
 +    }
 +}
-diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index 7182ed1..adc7881 100644
---- a/gpui-pre-windows/src/events.rs
-+++ b/gpui-pre-windows/src/events.rs
-@@ -66,6 +66,8 @@ pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_GPUI_FORCE_UPDATE_WIN
- pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_GPUI_KEYBOARD_LAYOUT_CHANGED + 1;
- pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_GPUI_GPU_DEVICE_LOST + 1;
- pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_GPUI_DISPLAYS_CHANGED + 1;
-+// Parallax: WM_APP range, so upstream's next WM_USER id cannot collide with ours.
-+pub(crate) const WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED: u32 = WM_APP + 1;
- 
- const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
- 
-diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
-index 7aeb183..1b7f517 100644
---- a/gpui-pre-windows/src/gpui_windows.rs
-+++ b/gpui-pre-windows/src/gpui_windows.rs
+diff --git a/gpui_platform_windows/src/gpui_platform_windows.rs b/gpui_platform_windows/src/gpui_platform_windows.rs
+index 1a83336..197c2be 100644
+--- a/gpui_platform_windows/src/gpui_platform_windows.rs
++++ b/gpui_platform_windows/src/gpui_platform_windows.rs
 @@ -1,5 +1,6 @@
  #![cfg(target_os = "windows")]
  
@@ -94,11 +80,11 @@ index 7aeb183..1b7f517 100644
  mod clipboard;
  mod destination_list;
  mod dialog;
-diff --git a/gpui-pre-windows/src/platform.rs b/gpui-pre-windows/src/platform.rs
-index e6e4ce1..bf4b1ac 100644
---- a/gpui-pre-windows/src/platform.rs
-+++ b/gpui-pre-windows/src/platform.rs
-@@ -100,6 +100,8 @@ pub(crate) struct WindowsPlatformState {
+diff --git a/gpui_platform_windows/src/platform.rs b/gpui_platform_windows/src/platform.rs
+index 35728ab..6ccfa54 100644
+--- a/gpui_platform_windows/src/platform.rs
++++ b/gpui_platform_windows/src/platform.rs
+@@ -101,6 +101,8 @@ pub(crate) struct WindowsPlatformState {
      pub(crate) draw_coordinator: Rc<DrawCoordinator>,
      graphics: RefCell<Option<GraphicsSession>>,
      low_power_mode_enabled: Cell<bool>,
@@ -107,7 +93,7 @@ index e6e4ce1..bf4b1ac 100644
  }
  
  #[derive(Default)]
-@@ -115,6 +117,7 @@ struct PlatformCallbacks {
+@@ -116,6 +118,7 @@ struct PlatformCallbacks {
      system_wake: Cell<Option<Box<dyn FnMut()>>>,
      low_power_mode_change: Cell<Option<Box<dyn FnMut()>>>,
      displays_changed: Cell<Option<Box<dyn FnMut()>>>,
@@ -115,7 +101,7 @@ index e6e4ce1..bf4b1ac 100644
  }
  
  impl WindowsPlatformState {
-@@ -131,6 +134,7 @@ impl WindowsPlatformState {
+@@ -132,6 +135,7 @@ impl WindowsPlatformState {
              draw_coordinator: Rc::new(DrawCoordinator::new()),
              graphics: RefCell::new(None),
              low_power_mode_enabled: Cell::new(false),
@@ -123,7 +109,7 @@ index e6e4ce1..bf4b1ac 100644
              menus: RefCell::new(Vec::new()),
          }
      }
-@@ -907,6 +911,21 @@ impl Platform for WindowsPlatform {
+@@ -908,6 +912,21 @@ impl Platform for WindowsPlatform {
          }
      }
  
@@ -145,65 +131,41 @@ index e6e4ce1..bf4b1ac 100644
      fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
          self.inner
              .state
-@@ -1241,12 +1260,14 @@ impl WindowsPlatformInner {
-             WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
-             | WM_GPUI_DOCK_MENU_ACTION
-             | WM_GPUI_KEYBOARD_LAYOUT_CHANGED
--            | WM_GPUI_DISPLAYS_CHANGED => self.handle_gpui_events(msg, wparam, lparam),
-+            | WM_GPUI_DISPLAYS_CHANGED
-+            | WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED => self.handle_gpui_events(msg, wparam, lparam),
-             #[cfg(feature = "d3d11")]
-             WM_GPUI_FORCE_UPDATE_WINDOW | WM_GPUI_GPU_DEVICE_LOST => {
+@@ -1249,6 +1268,7 @@ impl WindowsPlatformInner {
                  self.handle_gpui_events(msg, wparam, lparam)
              }
              WM_POWERBROADCAST => self.handle_power_broadcast(wparam, lparam),
-+            WM_SETTINGCHANGE => self.handle_setting_change(handle),
-             WM_DISPLAYCHANGE => self.handle_display_change(handle),
++            WM_SETTINGCHANGE => self.handle_setting_change(),
+             WM_DISPLAYCHANGE => self.handle_display_change(),
              WM_QUERYENDSESSION => Some(1),
              WM_ENDSESSION if wparam.0 != 0 => self.handle_end_session(),
-@@ -1274,6 +1295,7 @@ impl WindowsPlatformInner {
-             WM_GPUI_DOCK_MENU_ACTION => self.handle_dock_action_event(lparam.0 as _),
-             WM_GPUI_KEYBOARD_LAYOUT_CHANGED => self.handle_keyboard_layout_change(),
-             WM_GPUI_DISPLAYS_CHANGED => self.handle_displays_changed(),
-+            WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED => self.handle_accessibility_display_changed(),
-             #[cfg(feature = "d3d11")]
-             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
-             _ => unreachable!(),
-@@ -1295,6 +1317,33 @@ impl WindowsPlatformInner {
+@@ -1296,6 +1316,25 @@ impl WindowsPlatformInner {
          Some(0)
      }
  
 +    /// `WM_SETTINGCHANGE`, broadcast to every top-level window, this hidden one too: Animation effects sends it with
 +    /// `SPI_SETCLIENTAREAANIMATION`, Transparency effects with "ImmersiveColorSet". Like a display change, it is
-+    /// reported from the message loop, since a broadcast can arrive mid-update.
-+    fn handle_setting_change(&self, handle: HWND) -> Option<isize> {
-+        unsafe {
-+            PostMessageW(
-+                Some(handle),
-+                WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED,
-+                WPARAM(self.validation_number),
-+                LPARAM(0),
-+            )
-+            .log_err();
-+        }
++    /// reported from a foreground task, since a broadcast can arrive mid-update; the app hears only a real change.
++    fn handle_setting_change(self: &Rc<Self>) -> Option<isize> {
++        let this = self.clone();
++        self.foreground_executor
++            .spawn(async move {
++                let settings = read_accessibility_display_settings();
++                if this.state.accessibility_display.replace(settings) != settings {
++                    this.with_callback(
++                        |callbacks| &callbacks.accessibility_display_change,
++                        |callback| callback(settings),
++                    );
++                }
++            })
++            .detach();
 +        Some(0)
 +    }
 +
-+    fn handle_accessibility_display_changed(&self) -> Option<isize> {
-+        let settings = read_accessibility_display_settings();
-+        if self.state.accessibility_display.replace(settings) != settings {
-+            self.with_callback(
-+                |callbacks| &callbacks.accessibility_display_change,
-+                |callback| callback(settings),
-+            );
-+        }
-+        Some(0)
-+    }
-+
-     fn handle_displays_changed(&self) -> Option<isize> {
+     fn handle_end_session(&self) -> Option<isize> {
+         let mut shutdown_completed = false;
          self.with_callback(
-             |callbacks| &callbacks.displays_changed,
-@@ -1683,6 +1732,26 @@ fn file_open_dialog(
+@@ -1678,6 +1717,26 @@ fn file_open_dialog(
      Ok(Some(paths))
  }
  

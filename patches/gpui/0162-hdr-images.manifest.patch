@@ -1,13 +1,14 @@
-Zed's manifest change for patches/0162-hdr-images.patch, which patch-paths.sh cannot translate:
+GPUI's manifest change for patches/0162-hdr-images.patch, which patch-paths.sh cannot translate:
 gpui decodes HDR images with half (f16 texels), heifer-isobmff (the AVIF container) and rav1d (AV1, as the
-sqzer-rav1d package, which builds for wasm32). Zed's workspace has none of them, so each row names its version.
-sync-fork.sh translates the patch with --fork and appends this file's diff
-(docs/patch-translation.md). Change it only when the patch's Cargo.toml hunk changes.
+sqzer-rav1d package, which builds for wasm32). zed-industries/gpui's workspace has none of them, so each row names
+its version.
+sync-fork.sh translates the patch with --fork and appends this file's diff (docs/patch-translation.md).
+Change it only when the patch's Cargo.toml hunk changes.
 
 diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
 --- a/crates/gpui/Cargo.toml
 +++ b/crates/gpui/Cargo.toml
-@@ -72,6 +72,8 @@
+@@ -74,6 +74,8 @@
  futures-concurrency = { workspace = true, optional = true }
  gpui_macros.workspace = true
  gpui_shared_string.workspace = true
@@ -16,11 +17,11 @@ diff --git a/crates/gpui/Cargo.toml b/crates/gpui/Cargo.toml
  http_client.workspace = true
  icu_segmenter.workspace = true
  image.workspace = true
-@@ -88,6 +90,7 @@
+@@ -90,6 +92,7 @@
  profiling.workspace = true
  rand = { workspace = true, features = ["small_rng", "thread_rng"] }
  raw-window-handle.workspace = true
 +rav1d = { package = "sqzer-rav1d", version = "0.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
  regex = { workspace = true, default-features = true }
  refineable.workspace = true
- scheduler.workspace = true
+ gpui_scheduler.workspace = true
