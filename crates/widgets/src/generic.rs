@@ -93,11 +93,16 @@ trait Controlled: EventEmitter<Self::Event> + Sized + 'static {
 }
 
 /// A builder's memory between frames, kept by `window.use_keyed_state`: the elastic state, the value the app passed
-/// last and its handler (both replaced each render, so the handler always sees the app's latest closure).
+/// last and its handler (both replaced each render, so the handler always sees the app's latest closure), and the
+/// last sync with the app.
 struct Binding<S: Controlled> {
     state: Entity<S>,
     passed: S::Value,
     on_change: Option<OnChange<S::Value>>,
+    /// (the app's value, what the widget showed for it) at the last frame no pointer held it. A model may show a value
+    /// other than the app's (a slider off its step grid, a tab past the count): while neither side moves from this
+    /// pair, there is nothing to show, so such a value is not shown again on every frame.
+    synced: (S::Value, S::Value),
     _changes: Subscription,
 }
 
@@ -125,23 +130,35 @@ fn bind<S: Controlled>(
                 on_change(&value, window, cx);
             }
         });
+        let shown = state.read(cx).shown();
         Binding {
             state,
-            passed: first,
+            passed: first.clone(),
             on_change: None,
+            synced: (first, shown),
             _changes: changes,
         }
     });
-    let state = binding.update(cx, |b, _| {
+    let (state, synced) = binding.update(cx, |b, _| {
         b.passed = value.clone();
         b.on_change = on_change;
-        b.state.clone()
+        (b.state.clone(), b.synced.clone())
     });
-    state.update(cx, |s, cx| {
-        if !s.held() && s.shown() != value {
-            s.show(value, window, cx);
+    // Show the app's value when it changed, or when the widget moved off what it showed for it (the user's change
+    // the app ignored springs back); never while a pointer holds it.
+    let shown = state.update(cx, |s, cx| {
+        if s.held() {
+            return None;
         }
+        let (app, showed) = &synced;
+        if s.shown() != value && (*app != value || s.shown() != *showed) {
+            s.show(value.clone(), window, cx);
+        }
+        Some(s.shown())
     });
+    if let Some(shown) = shown {
+        binding.update(cx, |b, _| b.synced = (value, shown));
+    }
     state
 }
 
