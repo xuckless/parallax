@@ -13,15 +13,15 @@ pub mod component_traits;
 pub mod color8 {
     pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
 }
+pub mod choice_kit;
 pub mod containers;
 pub mod focus_trap;
 pub mod geometry;
-pub mod icons;
 mod global_state;
+pub mod icons;
 pub mod layout;
 pub mod layout_direction;
 mod measure;
-pub mod choice_kit;
 pub mod popup;
 pub mod positioner;
 pub mod root;
@@ -33,8 +33,8 @@ pub mod theme;
 mod theme_styles;
 mod theme_text;
 pub mod theme_tokens;
-pub mod typography;
 mod type_ahead;
+pub mod typography;
 
 // Foundation widgets.
 pub mod button;
@@ -45,19 +45,19 @@ pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
 pub mod checkbox;
+pub mod overlays;
 mod part_draw;
 mod part_style;
 pub mod part_tokens;
+pub mod pickers;
 mod pointer;
 mod press_track;
 pub mod radio;
-pub mod overlays;
 pub mod slider;
 pub mod space;
-pub mod surface;
 pub mod spin_button;
+pub mod surface;
 pub mod switch;
-pub mod pickers;
 mod toggle_control;
 pub mod value_mapping;
 
@@ -180,6 +180,10 @@ pub use geometry::Placement;
 pub use glass::{GlassGroup, GlassTokens};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
+pub use layout::{
+    Cluster, Divider, DividerTokens, HStack, LayoutTokens, Section, SectionGaps, Spacer, Split,
+    SplitTokens, Stack, VStack,
+};
 pub use layout_direction::LayoutDirection;
 pub use level_bar::{
     DEFAULT_OFFSETS, LevelBar, LevelBarMotion, LevelBarPart, LevelMode, LevelOffset,
@@ -220,13 +224,9 @@ pub use select_list::{
 };
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
-pub use layout::{
-    Cluster, Divider, DividerTokens, HStack, LayoutTokens, Section, SectionGaps, Spacer, Split,
-    SplitTokens, Stack, VStack,
-};
+pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 pub use space::{Space, SpaceTokens};
 pub use surface::{SurfaceTier, SurfaceTokens};
-pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
 // The generic (neutral) slider, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Slider`.
 pub use slider::elastic::{ElasticSlider, ElasticSliderState};
 // The generic (neutral) switch, passed by the owner 2026-12-04: the elastic one. The OS looks keep `Switch`.
@@ -238,9 +238,9 @@ pub use checkbox::elastic::ElasticCheckbox;
 pub use radio::elastic::ElasticRadioGroup;
 pub use segmented::elastic::ElasticSegmented;
 pub use spin_button::elastic::ElasticSpinButton;
-pub use split_button::elastic::ElasticSplitButton;
 pub use spin_button::{SpinButton, SpinButtonEvent, SpinButtonPart, SpinButtonState};
 pub use spinner::{Spinner, SpinnerMotion, SpinnerPart};
+pub use split_button::elastic::ElasticSplitButton;
 pub use split_button::{SplitButton, SplitButtonPart};
 pub(crate) use state_style::Customize;
 pub use state_style::{State, StateStyle, StyleSheet};

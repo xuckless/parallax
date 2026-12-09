@@ -9,7 +9,9 @@ use gpui::{Hsla, Role as AccessRole};
 use parallax_motion::touch_physics::SpringState;
 
 use super::Hsb;
-use crate::pickers::{Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Round, Subject, go, rests};
+use crate::pickers::{
+    Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Round, Subject, go, rests,
+};
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, kick_for, rect, rule, spring_for,
 };
@@ -129,30 +131,222 @@ pub struct ColourTokens {
 pub fn geometry(m: &ColourMetrics, t: &ColourTuning) -> Vec<Rule> {
     let b = &m.base;
     vec![
-        rule("base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
-        rule("frame", "size constant across phases (width)", m.area_w, "area width", "Owner rule (the Button): a widget never changes size when its state changes; no colour, hold or stretch moves the box.", When::Always, Measure::Width("frame")),
-        rule("frame", "size constant across phases (height)", m.height(), "area + gap + hue row + gap + swatch", "As the width.", When::Always, Measure::Height("frame")),
-        rule("area", "area width", m.area_w, "128u", "The dial's width (256): one column of controls in the picker family.", When::Always, Measure::Width("area")),
-        rule("area", "area height", m.area_h, "even(w / φ) = even(158.2)", "Golden ratio: wide, but tall enough that brightness has as many steps in reach as saturation.", When::Always, Measure::Height("area")),
-        rule("area", "area radius", m.radius, "4u", "A plain rounded rectangle (Avoid #16: no squircle; #8: no border). The gradients are the data itself, so Avoid #19 does not apply; each is two stops, no dithering (#14).", When::Spec, Measure::None),
-        rule("thumb", "thumb diameter", m.thumb, "12u = 4 · slider track", "The elastic slider's and switch's knob: one knob size across the widgets.", When::Rest, Measure::Width("area-thumb")),
-        rule("thumb", "thumb height", m.thumb, "h = d at rest", "A circle at rest; with speed it stretches 12% along its way (Encouraged #5) and no more.", When::Rest, Measure::Height("area-thumb")),
-        rule("thumb", "thumb radius", m.thumb / 2., "r = d / 2", "A circle at rest.", When::Rest, Measure::Radius("area-thumb")),
-        rule("thumb", "rim", m.rim, "u", "A disc of the higher-contrast of black and white behind the thumb, concentric, so the thumb separates from any colour (WCAG 1.4.11 3:1); not a border (Avoid #8).", When::Rest, Measure::Distance(("area-thumb-rim", Side::Left), ("area-thumb", Side::Left))),
-        rule("thumb", "hue thumb centred", 0., "thumb_cy − bar_cy = 0", "The hue thumb rides the bar's centre line (both even).", When::Always, Measure::Distance(("hue", Side::CentreY), ("hue-thumb", Side::CentreY))),
-        rule("thumb", "hue thumb height", m.thumb, "h = d, every frame", "The hue thumb stretches in width only, like the slider's thumb, so it stays centred on the bar.", When::Always, Measure::Height("hue-thumb")),
-        rule("hue", "hue bar", m.bar, "even(thumb / φ) = 14", "Golden ratio under the thumb: the thumb overhangs by 5 on each side so it reads as a handle. A real capsule (owner's Avoid #1 allows a rail).", When::Always, Measure::Height("hue")),
-        rule("hue", "hue row", m.row, "T", "The pointer area is a full target; the bar runs along its centre line.", When::Spec, Measure::None),
-        rule("swatch", "swatch side", m.swatch, "T", "The picked colour, one target square; its radius matches the area's.", When::Always, Measure::Width("swatch")),
-        rule("swatch", "swatch height", m.swatch, "T", "Square.", When::Always, Measure::Height("swatch")),
-        rule("swatch", "hex row", m.text_row, "even(font · √2)", "Inside the 1.3–1.5 UI line-height band; the hex is tabular (Avoid #17), so it never shifts as it changes.", When::Always, Measure::Height("hex")),
-        rule("swatch", "hex centred", 0., "hex_cy − swatch_cy = 0", "One centre line for the row.", When::Always, Measure::Distance(("swatch", Side::CentreY), ("hex", Side::CentreY))),
-        rule("motion", "thumbs stretch 12%", t.stretch_max, "w, h = d · (1 + min(speed / 1500, 12%))", "Allowed by design (owner's Encouraged #5): the thumb is a knob that stretches with speed about its own centre, so it grows by at most 2 px each side; the box, the area and the bar never change.", When::Spec, Measure::None),
-        rule("motion", "stretch max", t.stretch_max, "12%", "Owner's Encouraged #5: stretch knobs 12% with speed; area thumbs stretch along each axis they move on, the hue thumb along its bar.", When::Spec, Measure::None),
-        rule("motion", "follows the finger", 0., "the thumb sits on the pointer while held", "The owner's touch physics: no lag under the finger; a key press instead slides the thumb with a critically damped spring (ζ = 1, 300 ms), never cutting.", When::Spec, Measure::None),
-        rule("motion", "stretch ζ", b.stretch_zeta, "ζ = 0.7", "As the slider: the stretch may overshoot slightly, damped.", When::Spec, Measure::None),
-        rule("motion", "stretch time", b.stretch_time, "200 ms", "Material short duration.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            b.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "base",
+            "target",
+            b.target,
+            "T = 44",
+            "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "frame",
+            "size constant across phases (width)",
+            m.area_w,
+            "area width",
+            "Owner rule (the Button): a widget never changes size when its state changes; no colour, hold or stretch moves the box.",
+            When::Always,
+            Measure::Width("frame"),
+        ),
+        rule(
+            "frame",
+            "size constant across phases (height)",
+            m.height(),
+            "area + gap + hue row + gap + swatch",
+            "As the width.",
+            When::Always,
+            Measure::Height("frame"),
+        ),
+        rule(
+            "area",
+            "area width",
+            m.area_w,
+            "128u",
+            "The dial's width (256): one column of controls in the picker family.",
+            When::Always,
+            Measure::Width("area"),
+        ),
+        rule(
+            "area",
+            "area height",
+            m.area_h,
+            "even(w / φ) = even(158.2)",
+            "Golden ratio: wide, but tall enough that brightness has as many steps in reach as saturation.",
+            When::Always,
+            Measure::Height("area"),
+        ),
+        rule(
+            "area",
+            "area radius",
+            m.radius,
+            "4u",
+            "A plain rounded rectangle (Avoid #16: no squircle; #8: no border). The gradients are the data itself, so Avoid #19 does not apply; each is two stops, no dithering (#14).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "thumb",
+            "thumb diameter",
+            m.thumb,
+            "12u = 4 · slider track",
+            "The elastic slider's and switch's knob: one knob size across the widgets.",
+            When::Rest,
+            Measure::Width("area-thumb"),
+        ),
+        rule(
+            "thumb",
+            "thumb height",
+            m.thumb,
+            "h = d at rest",
+            "A circle at rest; with speed it stretches 12% along its way (Encouraged #5) and no more.",
+            When::Rest,
+            Measure::Height("area-thumb"),
+        ),
+        rule(
+            "thumb",
+            "thumb radius",
+            m.thumb / 2.,
+            "r = d / 2",
+            "A circle at rest.",
+            When::Rest,
+            Measure::Radius("area-thumb"),
+        ),
+        rule(
+            "thumb",
+            "rim",
+            m.rim,
+            "u",
+            "A disc of the higher-contrast of black and white behind the thumb, concentric, so the thumb separates from any colour (WCAG 1.4.11 3:1); not a border (Avoid #8).",
+            When::Rest,
+            Measure::Distance(("area-thumb-rim", Side::Left), ("area-thumb", Side::Left)),
+        ),
+        rule(
+            "thumb",
+            "hue thumb centred",
+            0.,
+            "thumb_cy − bar_cy = 0",
+            "The hue thumb rides the bar's centre line (both even).",
+            When::Always,
+            Measure::Distance(("hue", Side::CentreY), ("hue-thumb", Side::CentreY)),
+        ),
+        rule(
+            "thumb",
+            "hue thumb height",
+            m.thumb,
+            "h = d, every frame",
+            "The hue thumb stretches in width only, like the slider's thumb, so it stays centred on the bar.",
+            When::Always,
+            Measure::Height("hue-thumb"),
+        ),
+        rule(
+            "hue",
+            "hue bar",
+            m.bar,
+            "even(thumb / φ) = 14",
+            "Golden ratio under the thumb: the thumb overhangs by 5 on each side so it reads as a handle. A real capsule (owner's Avoid #1 allows a rail).",
+            When::Always,
+            Measure::Height("hue"),
+        ),
+        rule(
+            "hue",
+            "hue row",
+            m.row,
+            "T",
+            "The pointer area is a full target; the bar runs along its centre line.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "swatch",
+            "swatch side",
+            m.swatch,
+            "T",
+            "The picked colour, one target square; its radius matches the area's.",
+            When::Always,
+            Measure::Width("swatch"),
+        ),
+        rule(
+            "swatch",
+            "swatch height",
+            m.swatch,
+            "T",
+            "Square.",
+            When::Always,
+            Measure::Height("swatch"),
+        ),
+        rule(
+            "swatch",
+            "hex row",
+            m.text_row,
+            "even(font · √2)",
+            "Inside the 1.3–1.5 UI line-height band; the hex is tabular (Avoid #17), so it never shifts as it changes.",
+            When::Always,
+            Measure::Height("hex"),
+        ),
+        rule(
+            "swatch",
+            "hex centred",
+            0.,
+            "hex_cy − swatch_cy = 0",
+            "One centre line for the row.",
+            When::Always,
+            Measure::Distance(("swatch", Side::CentreY), ("hex", Side::CentreY)),
+        ),
+        rule(
+            "motion",
+            "thumbs stretch 12%",
+            t.stretch_max,
+            "w, h = d · (1 + min(speed / 1500, 12%))",
+            "Allowed by design (owner's Encouraged #5): the thumb is a knob that stretches with speed about its own centre, so it grows by at most 2 px each side; the box, the area and the bar never change.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "stretch max",
+            t.stretch_max,
+            "12%",
+            "Owner's Encouraged #5: stretch knobs 12% with speed; area thumbs stretch along each axis they move on, the hue thumb along its bar.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "follows the finger",
+            0.,
+            "the thumb sits on the pointer while held",
+            "The owner's touch physics: no lag under the finger; a key press instead slides the thumb with a critically damped spring (ζ = 1, 300 ms), never cutting.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "stretch ζ",
+            b.stretch_zeta,
+            "ζ = 0.7",
+            "As the slider: the stretch may overshoot slightly, damped.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "stretch time",
+            b.stretch_time,
+            "200 ms",
+            "Material short duration.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -398,9 +592,19 @@ impl Subject for ColourModel {
         let (d, rim) = (even(m.thumb * s), dev(m.rim * s));
         let radius = dev(m.radius * s);
         // The box is sized once (owner rule, the Button): no colour changes it.
-        let mut out = vec![Draw::new("frame", rect(ox, oy, w, even(m.height() * s)), 0., Look::Bare)];
+        let mut out = vec![Draw::new(
+            "frame",
+            rect(ox, oy, w, even(m.height() * s)),
+            0.,
+            Look::Bare,
+        )];
         let pure = Hsb::pure_hue(self.hue);
-        out.push(Draw::new("area", rect(ox, oy, w, h), radius, Look::Fill(Colour::Raw(pure))));
+        out.push(Draw::new(
+            "area",
+            rect(ox, oy, w, h),
+            radius,
+            Look::Fill(Colour::Raw(pure)),
+        ));
         out.push(Draw::new(
             "area-light",
             rect(ox, oy, w, h),
@@ -408,7 +612,10 @@ impl Subject for ColourModel {
             Look::Gradient {
                 angle: 90.,
                 from: gpui::white(),
-                to: Hsla { a: 0., ..gpui::white() },
+                to: Hsla {
+                    a: 0.,
+                    ..gpui::white()
+                },
             },
         ));
         out.push(Draw::new(
@@ -432,7 +639,12 @@ impl Subject for ColourModel {
         let rim_colour = rim_of(colour);
         out.push(Draw::new(
             "area-thumb-rim",
-            rect(cx - sw / 2. - rim, cy - sh / 2. - rim, sw + 2. * rim, sh + 2. * rim),
+            rect(
+                cx - sw / 2. - rim,
+                cy - sh / 2. - rim,
+                sw + 2. * rim,
+                sh + 2. * rim,
+            ),
             (sw.min(sh) + 2. * rim) / 2.,
             Look::Fill(Colour::Raw(rim_colour)),
         ));
@@ -475,7 +687,12 @@ impl Subject for ColourModel {
         let hcy = row_top + row / 2.;
         out.push(Draw::new(
             "hue-thumb-rim",
-            rect(hcx - hw / 2. - rim, hcy - d / 2. - rim, hw + 2. * rim, d + 2. * rim),
+            rect(
+                hcx - hw / 2. - rim,
+                hcy - d / 2. - rim,
+                hw + 2. * rim,
+                d + 2. * rim,
+            ),
             (hw.min(d) + 2. * rim) / 2.,
             Look::Fill(Colour::Raw(rim_of(hue_colour))),
         ));
@@ -488,11 +705,21 @@ impl Subject for ColourModel {
         // The picked colour and its hex.
         let sw_top = row_top + row + dev(m.gap * s);
         let side = even(m.swatch * s);
-        out.push(Draw::new("swatch", rect(ox, sw_top, side, side), radius, Look::Fill(Colour::Raw(colour))));
+        out.push(Draw::new(
+            "swatch",
+            rect(ox, sw_top, side, side),
+            radius,
+            Look::Fill(Colour::Raw(colour)),
+        ));
         let text_row = even(m.text_row * s);
         out.push(Draw::new(
             "hex",
-            rect(ox + side + dev(m.gap * s), sw_top + (side - text_row) / 2., w - side - dev(m.gap * s), text_row),
+            rect(
+                ox + side + dev(m.gap * s),
+                sw_top + (side - text_row) / 2.,
+                w - side - dev(m.gap * s),
+                text_row,
+            ),
             0.,
             Look::Text {
                 text: self.hex(),
@@ -505,7 +732,12 @@ impl Subject for ColourModel {
         out.push(
             Draw::new(
                 "ring",
-                rect(cx - sw / 2. - ring, cy - sh / 2. - ring, sw + 2. * ring, sh + 2. * ring),
+                rect(
+                    cx - sw / 2. - ring,
+                    cy - sh / 2. - ring,
+                    sw + 2. * ring,
+                    sh + 2. * ring,
+                ),
                 (sw.min(sh) + 2. * ring) / 2.,
                 Look::Ring(Colour::Role(Role::Ring), dev(m.base.u * s)),
             )
@@ -517,12 +749,17 @@ impl Subject for ColourModel {
     fn pointer(&self, m: &ColourMetrics, _: &Frame, ptr: Ptr) -> Vec<ColourInput> {
         let (r, span_x, span_y) = (m.thumb / 2., m.area_w - m.thumb, m.area_h - m.thumb);
         let area = |x: f32, y: f32| {
-            ColourInput::Area(((x - r) / span_x).clamp(0., 1.), 1. - ((y - r) / span_y).clamp(0., 1.))
+            ColourInput::Area(
+                ((x - r) / span_x).clamp(0., 1.),
+                1. - ((y - r) / span_y).clamp(0., 1.),
+            )
         };
         let hue = |x: f32| ColourInput::Hue(((x - r) / span_x).clamp(0., 1.));
         match (ptr, self.hold) {
             (Ptr::Down(x, y), _) if y < m.area_h => vec![area(x, y)],
-            (Ptr::Down(x, y), _) if y < m.area_h + m.gap + m.row && y >= m.area_h + m.gap => vec![hue(x)],
+            (Ptr::Down(x, y), _) if y < m.area_h + m.gap + m.row && y >= m.area_h + m.gap => {
+                vec![hue(x)]
+            }
             (Ptr::Down(..), _) => Vec::new(),
             (Ptr::Move(x, y), Hold::Area) => vec![area(x, y)],
             (Ptr::Move(x, _), Hold::Hue) => vec![hue(x)],

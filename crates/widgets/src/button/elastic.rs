@@ -1415,7 +1415,14 @@ impl RenderOnce for ElasticButton {
                                         a: paints.label.a * part.opacity,
                                         ..paints.label
                                     };
-                                    crate::feedback::paint_named(window, cx, glyph.unwrap_or_default(), &part.bounds, s, color);
+                                    crate::feedback::paint_named(
+                                        window,
+                                        cx,
+                                        glyph.unwrap_or_default(),
+                                        &part.bounds,
+                                        s,
+                                        color,
+                                    );
                                 }
                                 "icon" => {
                                     let sk = model.skeleton();

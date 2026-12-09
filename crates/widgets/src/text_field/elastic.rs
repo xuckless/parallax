@@ -13,19 +13,19 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, Context, Entity, Font, Hsla, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Pixels, Point, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun,
-    Window, canvas, div, point, px, size, transparent_black,
+    ParentElement as _, Pixels, Point, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    Styled as _, TextAlign, TextRun, Window, canvas, div, point, px, size, transparent_black,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use super::{Editing, TextField};
-use crate::{ActiveTheme as _, theme_tokens::ColorTokens};
 use crate::part_draw::stroke_polyline;
 use crate::slider::elastic::{
-    Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const,
-    rect, rule, spring_for,
+    Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const, rect,
+    rule, spring_for,
 };
 use crate::switch::elastic::{contrast, mix};
+use crate::{ActiveTheme as _, theme_tokens::ColorTokens};
 
 /// Progress springs run in hundredths so `spring_step`'s rest band (0.02) is a fiftieth of a pixel at most.
 const UNIT: f32 = 100.;
@@ -298,7 +298,15 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
             rule("value", "value bottom inset", (m.height - m.label_row - m.value_row) / 2., "(T − label_row − value_row)/2 = 4", "Equal to the inset above the floated label.", When::RestAtMax, Measure::Distance(("value", Side::Bottom), ("field", Side::Bottom))),
         ]);
     } else {
-        rows.push(rule("value", "value centred", 0., "value_cy − field_cy = 0", "One centre line: the value row is centred in the field (both even).", When::Always, Measure::Distance(("field", Side::CentreY), ("value", Side::CentreY))));
+        rows.push(rule(
+            "value",
+            "value centred",
+            0.,
+            "value_cy − field_cy = 0",
+            "One centre line: the value row is centred in the field (both even).",
+            When::Always,
+            Measure::Distance(("field", Side::CentreY), ("value", Side::CentreY)),
+        ));
     }
     if cfg.lead == Lead::Search {
         rows.extend([
@@ -312,18 +320,83 @@ pub fn geometry(m: &FieldMetrics, t: &FieldTuning, cfg: Config) -> Vec<Rule> {
     }
     if cfg.trail == Trail::Chevron {
         rows.extend([
-            rule("chevron", "chevron size", m.icon, "icon = value_row = 20", "As the leading icon: one icon size across the field family.", When::Always, Measure::Width("chevron")),
-            rule("chevron", "chevron right inset", m.pad_x, "pad = 6u", "Mirrors the left padding.", When::Always, Measure::Distance(("chevron", Side::Right), ("field", Side::Right))),
-            rule("chevron", "chevron slot centre constant", m.pad_x + m.icon / 2., "field_right − chevron_cx = pad + icon/2, every phase", "One fixed slot: the chevron turns inside it and never moves.", When::Always, Measure::Distance(("chevron", Side::CentreX), ("field", Side::Right))).tol(0.5),
-            rule("chevron", "chevron centred", 0., "chevron_cy − field_cy = 0", "One centre line.", When::Always, Measure::Distance(("field", Side::CentreY), ("chevron", Side::CentreY))),
+            rule(
+                "chevron",
+                "chevron size",
+                m.icon,
+                "icon = value_row = 20",
+                "As the leading icon: one icon size across the field family.",
+                When::Always,
+                Measure::Width("chevron"),
+            ),
+            rule(
+                "chevron",
+                "chevron right inset",
+                m.pad_x,
+                "pad = 6u",
+                "Mirrors the left padding.",
+                When::Always,
+                Measure::Distance(("chevron", Side::Right), ("field", Side::Right)),
+            ),
+            rule(
+                "chevron",
+                "chevron slot centre constant",
+                m.pad_x + m.icon / 2.,
+                "field_right − chevron_cx = pad + icon/2, every phase",
+                "One fixed slot: the chevron turns inside it and never moves.",
+                When::Always,
+                Measure::Distance(("chevron", Side::CentreX), ("field", Side::Right)),
+            )
+            .tol(0.5),
+            rule(
+                "chevron",
+                "chevron centred",
+                0.,
+                "chevron_cy − field_cy = 0",
+                "One centre line.",
+                When::Always,
+                Measure::Distance(("field", Side::CentreY), ("chevron", Side::CentreY)),
+            ),
         ]);
     }
     if cfg.helper {
         rows.extend([
-            rule("helper", "helper size", m.small, "small = 12", "Secondary text one unit under the value (owner's hint 13 px on the grid).", When::Spec, Measure::None),
-            rule("helper", "helper row", m.helper_row, "even(small·√2) = 16", "Line-height band on an even pixel.", When::Always, Measure::Height("helper")),
-            rule("helper", "helper gap", m.helper_gap, "2u = 4", "Close enough to read as the field's own text, a grid step apart.", When::Always, Measure::Distance(("field", Side::Bottom), ("helper", Side::Top))),
-            rule("helper", "helper left edge", m.pad_x, "pad = 6u", "Under the value's left edge: label, value and helper text share one left edge.", When::Always, Measure::Distance(("field", Side::Left), ("helper", Side::Left))),
+            rule(
+                "helper",
+                "helper size",
+                m.small,
+                "small = 12",
+                "Secondary text one unit under the value (owner's hint 13 px on the grid).",
+                When::Spec,
+                Measure::None,
+            ),
+            rule(
+                "helper",
+                "helper row",
+                m.helper_row,
+                "even(small·√2) = 16",
+                "Line-height band on an even pixel.",
+                When::Always,
+                Measure::Height("helper"),
+            ),
+            rule(
+                "helper",
+                "helper gap",
+                m.helper_gap,
+                "2u = 4",
+                "Close enough to read as the field's own text, a grid step apart.",
+                When::Always,
+                Measure::Distance(("field", Side::Bottom), ("helper", Side::Top)),
+            ),
+            rule(
+                "helper",
+                "helper left edge",
+                m.pad_x,
+                "pad = 6u",
+                "Under the value's left edge: label, value and helper text share one left edge.",
+                When::Always,
+                Measure::Distance(("field", Side::Left), ("helper", Side::Left)),
+            ),
         ]);
     }
     rows.extend([
@@ -543,8 +616,17 @@ pub fn field_parts(model: &FieldModel, f: &Frame) -> Vec<Part> {
         },
         Part {
             name: "label",
-            bounds: rect(ox + pad, ltop, dev(f.label_width * lsize / m.font * s), lrow),
-            opacity: if cfg.labelled && !f.label.is_empty() { 1. } else { 0. },
+            bounds: rect(
+                ox + pad,
+                ltop,
+                dev(f.label_width * lsize / m.font * s),
+                lrow,
+            ),
+            opacity: if cfg.labelled && !f.label.is_empty() {
+                1.
+            } else {
+                0.
+            },
         },
         Part {
             name: "icon",
@@ -633,20 +715,67 @@ impl Paints {
     }
 
     /// From any palette: the paints and the role each coloured part took (the contrast rows print them).
-    pub fn from_colors(c: &ColorTokens, disabled: bool, base: &FieldBase) -> (Self, [&'static str; 5]) {
+    pub fn from_colors(
+        c: &ColorTokens,
+        disabled: bool,
+        base: &FieldBase,
+    ) -> (Self, [&'static str; 5]) {
         let fill = c.muted;
         let text_ok = |x: Hsla| contrast(x, fill) >= base.text_contrast;
         // The bar must read against the field and against the surface behind it (WCAG 1.4.11 on both).
-        let bar_ok = |x: Hsla| contrast(x, fill) >= base.ui_contrast && contrast(x, c.surface) >= base.ui_contrast;
+        let bar_ok = |x: Hsla| {
+            contrast(x, fill) >= base.ui_contrast && contrast(x, c.surface) >= base.ui_contrast
+        };
         match disabled {
             false => {
-                let text = choose(&[("foreground", c.foreground), ("muted_foreground", c.muted_foreground)], text_ok, c.foreground);
-                let quiet = choose(&[("muted_foreground", c.muted_foreground), ("foreground", c.foreground)], text_ok, c.foreground);
-                let active = choose(&[("primary", c.primary), ("ring", c.ring), ("foreground", c.foreground)], text_ok, c.foreground);
-                let indicator = choose(&[("ring", c.ring), ("primary", c.primary), ("foreground", c.foreground)], bar_ok, c.foreground);
-                let error = choose(&[("danger", c.danger), ("foreground", c.foreground)], text_ok, c.foreground);
+                let text = choose(
+                    &[
+                        ("foreground", c.foreground),
+                        ("muted_foreground", c.muted_foreground),
+                    ],
+                    text_ok,
+                    c.foreground,
+                );
+                let quiet = choose(
+                    &[
+                        ("muted_foreground", c.muted_foreground),
+                        ("foreground", c.foreground),
+                    ],
+                    text_ok,
+                    c.foreground,
+                );
+                let active = choose(
+                    &[
+                        ("primary", c.primary),
+                        ("ring", c.ring),
+                        ("foreground", c.foreground),
+                    ],
+                    text_ok,
+                    c.foreground,
+                );
+                let indicator = choose(
+                    &[
+                        ("ring", c.ring),
+                        ("primary", c.primary),
+                        ("foreground", c.foreground),
+                    ],
+                    bar_ok,
+                    c.foreground,
+                );
+                let error = choose(
+                    &[("danger", c.danger), ("foreground", c.foreground)],
+                    text_ok,
+                    c.foreground,
+                );
                 (
-                    Self { fill, text: text.1, quiet: quiet.1, active: active.1, indicator: indicator.1, error: error.1 },
+                    Self {
+                        fill,
+                        text: text.1,
+                        quiet: quiet.1,
+                        active: active.1,
+                        indicator: indicator.1,
+                        error: error.1,
+                    },
                     [text.0, quiet.0, active.0, indicator.0, error.0],
                 )
             }
@@ -684,7 +813,10 @@ macro_rules! names {
 pub fn contrast_rows(live: &ColorTokens, base: &FieldBase) -> Vec<Rule> {
     const NAMES: [[&str; 7]; 3] = [names!("light"), names!("dark"), names!("theme")];
     let mut rows = Vec::new();
-    for (i, c) in [ColorTokens::NEUTRAL_LIGHT, ColorTokens::NEUTRAL_DARK, *live].iter().enumerate() {
+    for (i, c) in [ColorTokens::NEUTRAL_LIGHT, ColorTokens::NEUTRAL_DARK, *live]
+        .iter()
+        .enumerate()
+    {
         let (p, roles) = Paints::from_colors(c, false, base);
         let on_fill = |x: Hsla| contrast(x, p.fill);
         let values = [
@@ -694,7 +826,11 @@ pub fn contrast_rows(live: &ColorTokens, base: &FieldBase) -> Vec<Rule> {
             (on_fill(p.indicator), roles[3], base.ui_contrast),
             (contrast(p.indicator, c.surface), roles[3], base.ui_contrast),
             (on_fill(p.error), roles[4], base.text_contrast),
-            (on_fill(c.muted_foreground), "muted_foreground (the editor's own placeholder colour)", base.text_contrast),
+            (
+                on_fill(c.muted_foreground),
+                "muted_foreground (the editor's own placeholder colour)",
+                base.text_contrast,
+            ),
         ];
         for (name, (value, role, _)) in NAMES[i].iter().zip(values) {
             rows.push(rule(
@@ -938,7 +1074,12 @@ impl RenderOnce for ElasticField {
         let tokens = cx.theme().parts.elastic_field;
         let metrics = self.metrics.unwrap_or(tokens.metrics);
         let tuning = self.tuning.unwrap_or(tokens.tuning);
-        let (state, config, label, width) = (self.state.clone(), self.config, self.label.clone(), self.width);
+        let (state, config, label, width) = (
+            self.state.clone(),
+            self.config,
+            self.label.clone(),
+            self.width,
+        );
         let disabled = state.read(cx).disabled;
         let field = state.read(cx).field.clone();
         let (helper, error) = {
@@ -1091,29 +1232,70 @@ impl RenderOnce for ElasticField {
                         if let Some(p) = part("icon").filter(|p| p.opacity > 0.) {
                             let colour = mix(paints.quiet, paints.text, model.icon_morph());
                             for line in crate::icons::text::magnifier_to_clear(model.icon_morph()) {
-                                stroke_polyline(window, logical(&p.bounds, s), &line, false, icon_stroke, colour);
+                                stroke_polyline(
+                                    window,
+                                    logical(&p.bounds, s),
+                                    &line,
+                                    false,
+                                    icon_stroke,
+                                    colour,
+                                );
                             }
                         }
                         if let Some(p) = part("chevron").filter(|p| p.opacity > 0.) {
-                            paint_chevron(window, logical(&p.bounds, s), trail_turn, paints.quiet, metrics.base.u);
+                            paint_chevron(
+                                window,
+                                logical(&p.bounds, s),
+                                trail_turn,
+                                paints.quiet,
+                                metrics.base.u,
+                            );
                         }
                         if let Some(p) = part("label").filter(|p| p.opacity > 0.) {
                             let b = logical(&p.bounds, s);
-                            let size = metrics.font + (metrics.small - metrics.font) * model.floated();
+                            let size =
+                                metrics.font + (metrics.small - metrics.font) * model.floated();
                             let colour = mix(
                                 mix(paints.quiet, paints.active, model.bar_extent()),
                                 paints.error,
                                 err,
                             );
-                            paint_text(window, cx, &label, &font, size, colour, b.origin, b.size.height);
+                            paint_text(
+                                window,
+                                cx,
+                                &label,
+                                &font,
+                                size,
+                                colour,
+                                b.origin,
+                                b.size.height,
+                            );
                         }
                         if let Some(p) = part("helper").filter(|p| p.opacity > 0.) {
                             let b = logical(&p.bounds, s);
                             // The hint and the error trade places along one line, one grid unit apart.
                             let slide = metrics.base.u;
                             let at = |dy: f32| point(b.origin.x, b.origin.y + px(dy));
-                            paint_text(window, cx, &helper, &font, metrics.small, fade(paints.quiet, 1. - err), at(-slide * err), b.size.height);
-                            paint_text(window, cx, &error_text, &font, metrics.small, fade(paints.error, err), at(slide * (1. - err)), b.size.height);
+                            paint_text(
+                                window,
+                                cx,
+                                &helper,
+                                &font,
+                                metrics.small,
+                                fade(paints.quiet, 1. - err),
+                                at(-slide * err),
+                                b.size.height,
+                            );
+                            paint_text(
+                                window,
+                                cx,
+                                &error_text,
+                                &font,
+                                metrics.small,
+                                fade(paints.error, err),
+                                at(slide * (1. - err)),
+                                b.size.height,
+                            );
                         }
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);
@@ -1123,30 +1305,36 @@ impl RenderOnce for ElasticField {
                         }
                         // Presses on the leading or trailing icon column.
                         let (hit, target) = (hitbox, metrics.base.target);
-                        let (field, lead_state) = (press_field_of(&paint_state, cx), paint_state.clone());
+                        let (field, lead_state) =
+                            (press_field_of(&paint_state, cx), paint_state.clone());
                         let trail_press = on_trail.clone();
-                        window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
-                            if !phase.bubble() || event.button != MouseButton::Left || !hit.is_hovered(window) {
-                                return;
-                            }
-                            let along = f32::from(event.position.x - bounds.origin.x);
-                            if lead == Lead::Search && along < target {
-                                let filled = !field.read(cx).text().is_empty();
-                                field.update(cx, |f, cx| {
-                                    // The person cleared it: a change, as typing it away would be.
-                                    if filled {
-                                        f.set_text("", window, cx);
-                                        cx.emit(super::TextFieldEvent::Change);
-                                    }
-                                    f.focus(window, cx);
-                                });
-                                lead_state.update(cx, |_, cx| cx.notify());
-                            } else if trail == Trail::Chevron && along > width - target {
-                                if let Some(press) = &trail_press {
-                                    press(window, cx);
+                        window.on_mouse_event(
+                            move |event: &gpui::MouseDownEvent, phase, window, cx| {
+                                if !phase.bubble()
+                                    || event.button != MouseButton::Left
+                                    || !hit.is_hovered(window)
+                                {
+                                    return;
                                 }
-                            }
-                        });
+                                let along = f32::from(event.position.x - bounds.origin.x);
+                                if lead == Lead::Search && along < target {
+                                    let filled = !field.read(cx).text().is_empty();
+                                    field.update(cx, |f, cx| {
+                                        // The person cleared it: a change, as typing it away would be.
+                                        if filled {
+                                            f.set_text("", window, cx);
+                                            cx.emit(super::TextFieldEvent::Change);
+                                        }
+                                        f.focus(window, cx);
+                                    });
+                                    lead_state.update(cx, |_, cx| cx.notify());
+                                } else if trail == Trail::Chevron && along > width - target {
+                                    if let Some(press) = &trail_press {
+                                        press(window, cx);
+                                    }
+                                }
+                            },
+                        );
                     },
                 )
                 .size_full()
@@ -1173,7 +1361,13 @@ fn press_field_of(state: &Entity<ElasticFieldState>, cx: &App) -> Entity<TextFie
 }
 
 /// The chevron turning from down to up on parallax-icons' own morph pair, in the 20 px slot centred on `bounds`.
-pub(crate) fn paint_chevron(window: &mut Window, bounds: Bounds<Pixels>, t: f32, color: Hsla, u: f32) {
+pub(crate) fn paint_chevron(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    t: f32,
+    color: Hsla,
+    u: f32,
+) {
     let pair = parallax_icons::MORPHS
         .iter()
         .find(|p| p.a == "chevron-down" && p.b == "chevron-up");
@@ -1193,7 +1387,12 @@ pub(crate) fn paint_check(window: &mut Window, bounds: Bounds<Pixels>, color: Hs
     let paths: Vec<Vec<parallax_icons::Seg>> = parallax_icons::ICONS
         .iter()
         .find(|i| i.name == "check")
-        .map(|i| i.paths.iter().filter_map(|d| parallax_icons::parse_path(d).ok()).collect())
+        .map(|i| {
+            i.paths
+                .iter()
+                .filter_map(|d| parallax_icons::parse_path(d).ok())
+                .collect()
+        })
         .unwrap_or_default();
     let size = f32::from(bounds.size.width);
     let style = parallax_icons::IconStyle {

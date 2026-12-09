@@ -10,10 +10,11 @@
 //! springs, the pure parts function ([`list_parts`]), and the select that morphs its closed field into that list.
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, ContentMask, Entity, WeakEntity, EventEmitter, Font, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    ParentElement as _, Pixels, Point, RenderOnce, ScrollDelta, ScrollWheelEvent, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, deferred, div, point, px, size,
+    App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Font,
+    Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollDelta, ScrollWheelEvent,
+    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas,
+    deferred, div, point, px, size,
 };
 use std::rc::Rc;
 
@@ -28,11 +29,11 @@ use crate::slider::elastic::{
     spring_for,
 };
 use crate::switch::elastic::{contrast, mix};
-use crate::theme_tokens::ColorTokens;
 use crate::text_field::elastic::{
-    Config, FieldBase, FieldInput, FieldMetrics, FieldModel, FieldTarget, FieldTuning, InOut,
-    Lead, Paints, Trail, fade, field_parts, follow, logical, paint_text, pick, text_width,
+    Config, FieldBase, FieldInput, FieldMetrics, FieldModel, FieldTarget, FieldTuning, InOut, Lead,
+    Paints, Trail, fade, field_parts, follow, logical, paint_text, pick, text_width,
 };
+use crate::theme_tokens::ColorTokens;
 
 const UNIT: f32 = 100.;
 
@@ -300,7 +301,8 @@ impl ListModel {
     fn goals(&self) -> Vec<(SpringState, f32)> {
         let on = |b: bool| if b { UNIT } else { 0. };
         let (ys, _) = tops(&self.rows, self.metrics.row_h);
-        let at = |i: Option<usize>, s: &SpringState| i.and_then(|i| ys.get(i).copied()).unwrap_or(s.x);
+        let at =
+            |i: Option<usize>, s: &SpringState| i.and_then(|i| ys.get(i).copied()).unwrap_or(s.x);
         let mut goals = vec![
             (self.open, on(self.target.open)),
             (self.hl, at(self.target.active, &self.hl)),
@@ -338,13 +340,8 @@ impl ListModel {
             ListIn::Show(target) => {
                 let was = self.rows.len();
                 // New rows start at their target: a row never grows from nothing unless it comes back.
-                self.rows.resize(
-                    target.shown.count,
-                    SpringState {
-                        x: UNIT,
-                        v: 0.,
-                    },
-                );
+                self.rows
+                    .resize(target.shown.count, SpringState { x: UNIT, v: 0. });
                 for (r, shown) in self.rows.iter_mut().zip(target.shown.flags()).skip(was) {
                     r.x = if shown { UNIT } else { 0. };
                 }
@@ -355,7 +352,10 @@ impl ListModel {
     }
 
     fn step(&mut self, dt: f32) {
-        let (row_h, view_max) = (self.metrics.row_h, self.metrics.max_rows * self.metrics.row_h);
+        let (row_h, view_max) = (
+            self.metrics.row_h,
+            self.metrics.max_rows * self.metrics.row_h,
+        );
         let t = self.tuning;
         let on = |b: bool| if b { UNIT } else { 0. };
         for (r, shown) in self.rows.iter_mut().zip(self.target.shown.flags()) {
@@ -415,7 +415,8 @@ pub fn row_layout(model: &ListModel, f: &ListFrame) -> Vec<(f32, f32)> {
         .enumerate()
         .map(|(i, y)| {
             let n = (i as f32).min(m.max_rows - 1.);
-            let reveal = ((o - n * model.tuning.delay) / (1. - (m.max_rows - 1.) * model.tuning.delay))
+            let reveal = ((o - n * model.tuning.delay)
+                / (1. - (m.max_rows - 1.) * model.tuning.delay))
                 .clamp(0., 1.);
             (top + dev((y - model.scroll.x) * s), reveal)
         })
@@ -466,7 +467,11 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 w - 2. * inset,
                 row,
             ),
-            opacity: if open && model.check_on.x > 0. { 1. } else { 0. },
+            opacity: if open && model.check_on.x > 0. {
+                1.
+            } else {
+                0.
+            },
         },
         Part {
             name: "check",
@@ -476,7 +481,11 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
                 check,
                 check,
             ),
-            opacity: if open && model.check_on.x > 0. { 1. } else { 0. },
+            opacity: if open && model.check_on.x > 0. {
+                1.
+            } else {
+                0.
+            },
         },
         Part {
             name: "text0",
@@ -490,26 +499,186 @@ pub fn list_parts(model: &ListModel, f: &ListFrame) -> Vec<Part> {
 pub fn list_geometry(m: &ListMetrics, t: &ListTuning) -> Vec<Rule> {
     let b = &m.base;
     vec![
-        rule("row", "row height", m.row_h, "T − 2u = 40", "The owner's 40 px menu row; above WCAG 2.5.8's 24 px, under HIG's 44 because a row is also a target on its full width (a wide target is easier by Fitts's law).", When::Spec, Measure::None),
-        rule("row", "rows shown", b.max_rows, "6", "Hick's law: 7 ± 2 choices read at a glance; more scroll.", When::Spec, Measure::None),
-        rule("panel", "inset", m.inset, "2u = 4", "Equal above the first row, below the last and beside the highlight; the highlight stays inside the panel's silhouette.", When::Spec, Measure::None),
-        rule("panel", "panel radius", m.field.radius, "= field radius = 6u", "The closed field and the list are one surface: one radius.", When::Spec, Measure::None),
-        rule("highlight", "hover box radius", m.row_r, "panel radius − inset = 8", "Concentric radii: the highlight's curve runs parallel to the panel's (the owner's item radius 9, on the grid).", When::Spec, Measure::None),
-        rule("selected", "chosen box radius", m.row_r, "panel radius − inset = 8", "Same concentric curve as the hover box: both boxes sit inset from the panel, so their corners run parallel to its.", When::Spec, Measure::None),
-        rule("selected", "chosen box left inset", m.inset, "inset", "Equal to the hover box's and the panel's other insets.", When::Always, Measure::Distance(("panel", Side::Left), ("selected", Side::Left))),
-        rule("selected", "chosen box right inset", m.inset, "inset", "Mirrors the left.", When::Always, Measure::Distance(("selected", Side::Right), ("panel", Side::Right))),
-        rule("selected", "size constant across phases (chosen box height)", m.row_h, "row", "One row, one shared element that travels (Encouraged #20).", When::Always, Measure::Height("selected")),
-        rule("highlight", "highlight left inset", m.inset, "inset", "Equal on both sides; no border (Avoid #8): a solid role carries the state (Avoid #7).", When::Always, Measure::Distance(("panel", Side::Left), ("highlight", Side::Left))),
-        rule("highlight", "highlight right inset", m.inset, "inset", "Mirrors the left.", When::Always, Measure::Distance(("highlight", Side::Right), ("panel", Side::Right))),
-        rule("highlight", "size constant across phases (highlight height)", m.row_h, "row", "The highlight is exactly one row; it travels between rows as one shared element (Encouraged #20).", When::Always, Measure::Height("highlight")),
-        rule("text", "text left edge", m.field.pad_x, "pad = 6u", "Option text starts at the field's left edge: label, value and options share one.", When::Always, Measure::Distance(("panel", Side::Left), ("text0", Side::Left))),
-        rule("text", "text row", m.field.value_row, "even(font·√2) = 20", "Centred in its 40 px row, 10 px above and below, both whole pixels.", When::Always, Measure::Height("text0")),
-        rule("check", "check size", m.check, "= icon = 20", "One icon size across the family.", When::Always, Measure::Width("check")),
-        rule("check", "check right inset", m.field.pad_x, "pad = 6u", "Mirrors the text's left edge.", When::Always, Measure::Distance(("check", Side::Right), ("panel", Side::Right))),
-        rule("motion", "open spring", t.open.0.0, "ζ = 1, t = 0.3 s", "Material medium 300 ms, critically damped (Encouraged #13); closing runs 20% faster (#1).", When::Spec, Measure::None),
-        rule("motion", "row spring", t.row.0.0, "ζ = 1, t = 0.2 s", "Rows leaving and returning, the highlight, the check and the scroll: Material short 200 ms.", When::Spec, Measure::None),
-        rule("motion", "row stagger", b.row_delay, "30 ms per row", "The owner's staggers are 30–120 ms: the body (surface) moves first, the rows (details) settle a beat later. Each rises 2 px as it arrives.", When::Spec, Measure::None),
-        rule("motion", "morph, never teleport", 0., "surface, rows, highlight, check, scroll are springs", "The closed field grows into the list; filtered rows shrink and the rest slide up; the highlight appears in place and then travels.", When::Spec, Measure::None),
+        rule(
+            "row",
+            "row height",
+            m.row_h,
+            "T − 2u = 40",
+            "The owner's 40 px menu row; above WCAG 2.5.8's 24 px, under HIG's 44 because a row is also a target on its full width (a wide target is easier by Fitts's law).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "row",
+            "rows shown",
+            b.max_rows,
+            "6",
+            "Hick's law: 7 ± 2 choices read at a glance; more scroll.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "panel",
+            "inset",
+            m.inset,
+            "2u = 4",
+            "Equal above the first row, below the last and beside the highlight; the highlight stays inside the panel's silhouette.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "panel",
+            "panel radius",
+            m.field.radius,
+            "= field radius = 6u",
+            "The closed field and the list are one surface: one radius.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "highlight",
+            "hover box radius",
+            m.row_r,
+            "panel radius − inset = 8",
+            "Concentric radii: the highlight's curve runs parallel to the panel's (the owner's item radius 9, on the grid).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "selected",
+            "chosen box radius",
+            m.row_r,
+            "panel radius − inset = 8",
+            "Same concentric curve as the hover box: both boxes sit inset from the panel, so their corners run parallel to its.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "selected",
+            "chosen box left inset",
+            m.inset,
+            "inset",
+            "Equal to the hover box's and the panel's other insets.",
+            When::Always,
+            Measure::Distance(("panel", Side::Left), ("selected", Side::Left)),
+        ),
+        rule(
+            "selected",
+            "chosen box right inset",
+            m.inset,
+            "inset",
+            "Mirrors the left.",
+            When::Always,
+            Measure::Distance(("selected", Side::Right), ("panel", Side::Right)),
+        ),
+        rule(
+            "selected",
+            "size constant across phases (chosen box height)",
+            m.row_h,
+            "row",
+            "One row, one shared element that travels (Encouraged #20).",
+            When::Always,
+            Measure::Height("selected"),
+        ),
+        rule(
+            "highlight",
+            "highlight left inset",
+            m.inset,
+            "inset",
+            "Equal on both sides; no border (Avoid #8): a solid role carries the state (Avoid #7).",
+            When::Always,
+            Measure::Distance(("panel", Side::Left), ("highlight", Side::Left)),
+        ),
+        rule(
+            "highlight",
+            "highlight right inset",
+            m.inset,
+            "inset",
+            "Mirrors the left.",
+            When::Always,
+            Measure::Distance(("highlight", Side::Right), ("panel", Side::Right)),
+        ),
+        rule(
+            "highlight",
+            "size constant across phases (highlight height)",
+            m.row_h,
+            "row",
+            "The highlight is exactly one row; it travels between rows as one shared element (Encouraged #20).",
+            When::Always,
+            Measure::Height("highlight"),
+        ),
+        rule(
+            "text",
+            "text left edge",
+            m.field.pad_x,
+            "pad = 6u",
+            "Option text starts at the field's left edge: label, value and options share one.",
+            When::Always,
+            Measure::Distance(("panel", Side::Left), ("text0", Side::Left)),
+        ),
+        rule(
+            "text",
+            "text row",
+            m.field.value_row,
+            "even(font·√2) = 20",
+            "Centred in its 40 px row, 10 px above and below, both whole pixels.",
+            When::Always,
+            Measure::Height("text0"),
+        ),
+        rule(
+            "check",
+            "check size",
+            m.check,
+            "= icon = 20",
+            "One icon size across the family.",
+            When::Always,
+            Measure::Width("check"),
+        ),
+        rule(
+            "check",
+            "check right inset",
+            m.field.pad_x,
+            "pad = 6u",
+            "Mirrors the text's left edge.",
+            When::Always,
+            Measure::Distance(("check", Side::Right), ("panel", Side::Right)),
+        ),
+        rule(
+            "motion",
+            "open spring",
+            t.open.0.0,
+            "ζ = 1, t = 0.3 s",
+            "Material medium 300 ms, critically damped (Encouraged #13); closing runs 20% faster (#1).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "row spring",
+            t.row.0.0,
+            "ζ = 1, t = 0.2 s",
+            "Rows leaving and returning, the highlight, the check and the scroll: Material short 200 ms.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "row stagger",
+            b.row_delay,
+            "30 ms per row",
+            "The owner's staggers are 30–120 ms: the body (surface) moves first, the rows (details) settle a beat later. Each rises 2 px as it arrives.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph, never teleport",
+            0.,
+            "surface, rows, highlight, check, scroll are springs",
+            "The closed field grows into the list; filtered rows shrink and the rest slide up; the highlight appears in place and then travels.",
+            When::Spec,
+            Measure::None,
+        ),
     ]
 }
 
@@ -544,7 +713,12 @@ impl ListPaints {
             hover,
             hover_text: p.text,
             selected: c.primary,
-            selected_text: pick(&[c.primary_foreground, c.foreground, c.surface], c.primary, min, c.primary_foreground),
+            selected_text: pick(
+                &[c.primary_foreground, c.foreground, c.surface],
+                c.primary,
+                min,
+                c.primary_foreground,
+            ),
         }
     }
 }
@@ -553,14 +727,30 @@ impl ListPaints {
 pub fn list_contrast_rows(live: &ColorTokens, base: &FieldBase) -> Vec<Rule> {
     // One name pair per palette, in the order of the palettes below; add a pair to add a palette.
     const NAMES: [[&str; 2]; 3] = [
-        ["hover text on hover box (light)", "chosen text on primary box (light)"],
-        ["hover text on hover box (dark)", "chosen text on primary box (dark)"],
-        ["hover text on hover box (theme)", "chosen text on primary box (theme)"],
+        [
+            "hover text on hover box (light)",
+            "chosen text on primary box (light)",
+        ],
+        [
+            "hover text on hover box (dark)",
+            "chosen text on primary box (dark)",
+        ],
+        [
+            "hover text on hover box (theme)",
+            "chosen text on primary box (theme)",
+        ],
     ];
     let mut rows = Vec::new();
-    for (names, c) in NAMES.iter().zip([ColorTokens::NEUTRAL_LIGHT, ColorTokens::NEUTRAL_DARK, *live]) {
+    for (names, c) in
+        NAMES
+            .iter()
+            .zip([ColorTokens::NEUTRAL_LIGHT, ColorTokens::NEUTRAL_DARK, *live])
+    {
         let l = ListPaints::from_colors(&c, &Paints::from_colors(&c, false, base).0);
-        for (name, a, b) in [(names[0], l.hover_text, l.hover), (names[1], l.selected_text, l.selected)] {
+        for (name, a, b) in [
+            (names[0], l.hover_text, l.hover),
+            (names[1], l.selected_text, l.selected),
+        ] {
             rows.push(rule(
                 "colour",
                 name,
@@ -602,7 +792,12 @@ pub(crate) fn paint_list(
         return;
     };
     let head = even(frame.head * s);
-    let area = rect(panel.origin.x, panel.origin.y + head, panel.size.width, panel.size.height - head);
+    let area = rect(
+        panel.origin.x,
+        panel.origin.y + head,
+        panel.size.width,
+        panel.size.height - head,
+    );
     if area.size.height <= 0. {
         return;
     }
@@ -612,43 +807,59 @@ pub(crate) fn paint_list(
     let row_h = even(m.row_h * s);
     let pad = dev(m.field.pad_x * s);
     let trow = even(m.field.value_row * s);
-    window.with_content_mask(Some(ContentMask { bounds: logical(&area, s) }), |window| {
-        // Hover first, the chosen box over it; both are shared travelling boxes (Encouraged #20).
-        for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
-            if let Some(p) = part(name) {
-                window.paint_quad(
-                    gpui::fill(logical(&p.bounds, s), colour).corner_radii(gpui::Corners::all(px(m.row_r))),
+    window.with_content_mask(
+        Some(ContentMask {
+            bounds: logical(&area, s),
+        }),
+        |window| {
+            // Hover first, the chosen box over it; both are shared travelling boxes (Encouraged #20).
+            for (name, colour) in [("highlight", boxes.hover), ("selected", boxes.selected)] {
+                if let Some(p) = part(name) {
+                    window.paint_quad(
+                        gpui::fill(logical(&p.bounds, s), colour)
+                            .corner_radii(gpui::Corners::all(px(m.row_r))),
+                    );
+                }
+            }
+            let selected_top = part("selected").map(|p| p.bounds.origin.y);
+            for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
+                let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
+                if alpha <= 0. {
+                    continue;
+                }
+                let rise = (1. - reveal) * m.base.field.u * s;
+                let at = point(
+                    px((panel.origin.x + pad) / s),
+                    px((top + (row_h - trow) / 2. + rise) / s),
+                );
+                // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
+                let covered =
+                    selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
+                let colour = match row.disabled {
+                    true => paints.quiet,
+                    false => mix(paints.text, boxes.selected_text, covered),
+                };
+                paint_text(
+                    window,
+                    cx,
+                    &row.label,
+                    font,
+                    m.field.font,
+                    fade(colour, alpha),
+                    at,
+                    px(trow / s),
                 );
             }
-        }
-        let selected_top = part("selected").map(|p| p.bounds.origin.y);
-        for (i, (row, (top, reveal))) in rows.iter().zip(&tracks).enumerate() {
-            let alpha = reveal * model.rows.get(i).map_or(1., |r| r.x / UNIT);
-            if alpha <= 0. {
-                continue;
+            if let Some(p) = part("check") {
+                crate::text_field::elastic::paint_check(
+                    window,
+                    logical(&p.bounds, s),
+                    fade(boxes.selected_text, model.check_on.x / UNIT),
+                    m.base.field.u,
+                );
             }
-            let rise = (1. - reveal) * m.base.field.u * s;
-            let at = point(
-                px((panel.origin.x + pad) / s),
-                px((top + (row_h - trow) / 2. + rise) / s),
-            );
-            // The text turns on-primary as the chosen box slides under its row (a fraction of the row covered).
-            let covered = selected_top.map_or(0., |y| (1. - (y - top).abs() / row_h).clamp(0., 1.));
-            let colour = match row.disabled {
-                true => paints.quiet,
-                false => mix(paints.text, boxes.selected_text, covered),
-            };
-            paint_text(window, cx, &row.label, font, m.field.font, fade(colour, alpha), at, px(trow / s));
-        }
-        if let Some(p) = part("check") {
-            crate::text_field::elastic::paint_check(
-                window,
-                logical(&p.bounds, s),
-                fade(boxes.selected_text, model.check_on.x / UNIT),
-                m.base.field.u,
-            );
-        }
-    });
+        },
+    );
 }
 
 /// The select's model: the field's (label, indicator, chevron) and the list's, one clock.
@@ -729,10 +940,7 @@ impl SelectModel {
 
 /// The select's parts: the field's, with the panel, highlight, check and text slot from the list, and the indicator on
 /// the panel's bottom edge.
-pub fn select_parts(
-    model: &SelectModel,
-    frame: &crate::text_field::elastic::Frame,
-) -> Vec<Part> {
+pub fn select_parts(model: &SelectModel, frame: &crate::text_field::elastic::Frame) -> Vec<Part> {
     let lf = ListFrame {
         origin: frame.origin,
         width: frame.width,
@@ -758,8 +966,24 @@ pub fn select_parts(
 pub fn select_geometry(m: &ListMetrics, t: &ListTuning, ft: &FieldTuning) -> Vec<Rule> {
     let mut rows = crate::text_field::elastic::geometry(&m.field, ft, SELECT_CONFIG);
     rows.extend(list_geometry(m, t));
-    rows.push(rule("panel", "panel flush with field", 0., "panel_left − field_left = 0", "The list is the field grown: same left edge, same width.", When::Always, Measure::Distance(("field", Side::Left), ("panel", Side::Left))));
-    rows.push(rule("panel", "panel top", 0., "panel_top − field_top = 0", "The panel starts where the field starts and grows downwards only.", When::Always, Measure::Distance(("field", Side::Top), ("panel", Side::Top))));
+    rows.push(rule(
+        "panel",
+        "panel flush with field",
+        0.,
+        "panel_left − field_left = 0",
+        "The list is the field grown: same left edge, same width.",
+        When::Always,
+        Measure::Distance(("field", Side::Left), ("panel", Side::Left)),
+    ));
+    rows.push(rule(
+        "panel",
+        "panel top",
+        0.,
+        "panel_top − field_top = 0",
+        "The panel starts where the field starts and grows downwards only.",
+        When::Always,
+        Measure::Distance(("field", Side::Top), ("panel", Side::Top)),
+    ));
     rows
 }
 
@@ -1030,7 +1254,10 @@ impl RenderOnce for ElasticSelect {
         });
         let in_sheet = select.read(cx).surface().in_sheet();
         let value_id = state.read(cx).value_id;
-        let field_target = FieldTarget { value_id, ..field_target };
+        let field_target = FieldTarget {
+            value_id,
+            ..field_target
+        };
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
@@ -1064,187 +1291,260 @@ impl RenderOnce for ElasticSelect {
         let key_state = state.clone();
         let key_select = select.clone();
         let a11y_label = label.clone();
-        let panel = canvas(
-            |_, _, _| {},
-            move |bounds, _, window, cx| {
-                let s = window.scale_factor();
-                let model = paint_state.read(cx).model.clone();
-                let (helper, error, last_error) = {
-                    let st = paint_state.read(cx);
-                    (
-                        st.helper.clone().unwrap_or_default(),
-                        st.error.clone().unwrap_or_default(),
-                        st.last_error.clone(),
-                    )
-                };
-                let error_text = if error.is_empty() { last_error } else { error };
-                let frame = crate::text_field::elastic::Frame {
-                    origin: bounds.origin,
-                    width,
-                    scale: s,
-                    config: Config {
-                        helper: helper_room,
-                        ..SELECT_CONFIG
-                    },
-                    label: &label,
-                    label_width: text_width(window, &label, &font, fm.font),
-                    helper_width: text_width(window, &helper, &font, fm.small)
-                        .max(text_width(window, &error_text, &font, fm.small)),
-                    metrics: fm,
-                };
-                let parts = select_parts(&model, &frame);
-                let part = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
-                let lf = ListFrame {
-                    origin: bounds.origin,
-                    width,
-                    scale: s,
-                    head: fm.height,
-                };
-                // The one surface: the field's own height, growing downwards.
-                if let Some(p) = part("panel") {
-                    window.paint_quad(
-                        gpui::fill(logical(&p.bounds, s), paints.fill)
-                            .corner_radii(gpui::Corners::all(px(fm.radius))),
-                    );
-                }
-                let err = model.field.error_weight();
-                if let Some(p) = part("indicator") {
-                    window.paint_quad(gpui::fill(
-                        logical(&p.bounds, s),
-                        mix(paints.indicator, paints.error, err),
-                    ));
-                }
-                let f = model.field.floated();
-                if let Some(p) = part("label") {
-                    let b = logical(&p.bounds, s);
-                    let size = fm.font + (fm.small - fm.font) * f;
-                    let colour = mix(
-                        mix(paints.quiet, paints.active, model.field.bar_extent()),
-                        paints.error,
-                        err,
-                    );
-                    paint_text(window, cx, &label, &font, size, colour, b.origin, b.size.height);
-                }
-                if let Some(p) = part("value") {
-                    let b = logical(&p.bounds, s);
-                    // Changing text crossfades in place: the old and the new at one x and baseline.
-                    let (old, new) = paint_state.read(cx).value.clone();
-                    let v = model.field.value_fade();
-                    let hint = |t: &SharedString| if t.is_empty() { placeholder.clone() } else { t.clone() };
-                    let tone = |t: &SharedString| if t.is_empty() { fade(paints.quiet, f) } else { paints.text };
-                    paint_text(window, cx, &hint(&old), &font, fm.font, fade(tone(&old), 1. - v), b.origin, b.size.height);
-                    paint_text(window, cx, &hint(&new), &font, fm.font, fade(tone(&new), v), b.origin, b.size.height);
-                }
-                if let Some(p) = part("chevron") {
-                    crate::text_field::elastic::paint_chevron(window, logical(&p.bounds, s), model.list.opened(), paints.quiet, fm.base.u);
-                }
-                if let Some(p) = part("helper") {
-                    let b = logical(&p.bounds, s);
-                    let slide = fm.base.u;
-                    let at = |dy: f32| point(b.origin.x, b.origin.y + px(dy));
-                    paint_text(window, cx, &helper, &font, fm.small, fade(paints.quiet, 1. - err), at(-slide * err), b.size.height);
-                    paint_text(window, cx, &error_text, &font, fm.small, fade(paints.error, err), at(slide * (1. - err)), b.size.height);
-                }
-                paint_list(window, cx, &model.list, &lf, &rows, &paints, &font);
-                if let Some(hook) = &on_parts {
-                    hook(&parts, window, cx);
-                }
-                if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
-                    window.request_animation_frame();
-                }
-                // Pointer: the head toggles, a row picks or highlights, a press outside closes, the wheel scrolls.
-                let panel_bounds = parts
-                    .iter()
-                    .find(|p| p.name == "panel")
-                    .map(|p| logical(&p.bounds, s))
-                    .unwrap_or(bounds);
-                let open = model.list.target.open;
-                let head = fm.height;
-                let row_at = {
-                    let tracks = row_layout(&model.list, &lf);
-                    let row_h = model.list.metrics.row_h;
-                    move |y: Pixels| {
-                        let y = f32::from(y) * s;
-                        tracks.iter().position(|(top, _)| y >= *top && y < top + row_h * s)
+        let panel =
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, cx| {
+                    let s = window.scale_factor();
+                    let model = paint_state.read(cx).model.clone();
+                    let (helper, error, last_error) = {
+                        let st = paint_state.read(cx);
+                        (
+                            st.helper.clone().unwrap_or_default(),
+                            st.error.clone().unwrap_or_default(),
+                            st.last_error.clone(),
+                        )
+                    };
+                    let error_text = if error.is_empty() { last_error } else { error };
+                    let frame =
+                        crate::text_field::elastic::Frame {
+                            origin: bounds.origin,
+                            width,
+                            scale: s,
+                            config: Config {
+                                helper: helper_room,
+                                ..SELECT_CONFIG
+                            },
+                            label: &label,
+                            label_width: text_width(window, &label, &font, fm.font),
+                            helper_width: text_width(window, &helper, &font, fm.small)
+                                .max(text_width(window, &error_text, &font, fm.small)),
+                            metrics: fm,
+                        };
+                    let parts = select_parts(&model, &frame);
+                    let part = |name: &str| parts.iter().find(|p| p.name == name && p.opacity > 0.);
+                    let lf = ListFrame {
+                        origin: bounds.origin,
+                        width,
+                        scale: s,
+                        head: fm.height,
+                    };
+                    // The one surface: the field's own height, growing downwards.
+                    if let Some(p) = part("panel") {
+                        window.paint_quad(
+                            gpui::fill(logical(&p.bounds, s), paints.fill)
+                                .corner_radii(gpui::Corners::all(px(fm.radius))),
+                        );
                     }
-                };
-                let outside = {
-                    let (state, select) = (paint_state.clone(), paint_select.clone());
-                    move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window: &mut Window, cx: &mut App| {
-                        if phase.bubble() && open && !panel_bounds.contains(&event.position) {
-                            let _ = &select;
-                            act(&state, ListInput::Cancel, window, cx);
-                        }
+                    let err = model.field.error_weight();
+                    if let Some(p) = part("indicator") {
+                        window.paint_quad(gpui::fill(
+                            logical(&p.bounds, s),
+                            mix(paints.indicator, paints.error, err),
+                        ));
                     }
-                };
-                window.on_mouse_event(outside);
-                let press = {
-                    let (state, select) = (paint_state.clone(), paint_select.clone());
-                    move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window: &mut Window, cx: &mut App| {
-                        if !phase.bubble()
-                            || event.button != MouseButton::Left
-                            || !panel_bounds.contains(&event.position)
-                            || state.read(cx).disabled
-                        {
-                            return;
-                        }
-                        let down = f32::from(event.position.y - bounds.origin.y);
-                        if down < head {
-                            let focus = select.read(cx).focus_handle.clone();
-                            window.focus(&focus, cx);
-                            let input = match open {
-                                true => ListInput::Cancel,
-                                false => ListInput::Open(Target::Selected),
-                            };
-                            act(&state, input, window, cx);
-                        } else if let Some(i) = row_at(event.position.y) {
-                            act(&state, ListInput::Pick(i), window, cx);
-                        }
+                    let f = model.field.floated();
+                    if let Some(p) = part("label") {
+                        let b = logical(&p.bounds, s);
+                        let size = fm.font + (fm.small - fm.font) * f;
+                        let colour = mix(
+                            mix(paints.quiet, paints.active, model.field.bar_extent()),
+                            paints.error,
+                            err,
+                        );
+                        paint_text(
+                            window,
+                            cx,
+                            &label,
+                            &font,
+                            size,
+                            colour,
+                            b.origin,
+                            b.size.height,
+                        );
                     }
-                };
-                window.on_mouse_event(press);
-                if open {
-                    let (state, row_at) = (paint_state.clone(), {
+                    if let Some(p) = part("value") {
+                        let b = logical(&p.bounds, s);
+                        // Changing text crossfades in place: the old and the new at one x and baseline.
+                        let (old, new) = paint_state.read(cx).value.clone();
+                        let v = model.field.value_fade();
+                        let hint = |t: &SharedString| {
+                            if t.is_empty() {
+                                placeholder.clone()
+                            } else {
+                                t.clone()
+                            }
+                        };
+                        let tone = |t: &SharedString| {
+                            if t.is_empty() {
+                                fade(paints.quiet, f)
+                            } else {
+                                paints.text
+                            }
+                        };
+                        paint_text(
+                            window,
+                            cx,
+                            &hint(&old),
+                            &font,
+                            fm.font,
+                            fade(tone(&old), 1. - v),
+                            b.origin,
+                            b.size.height,
+                        );
+                        paint_text(
+                            window,
+                            cx,
+                            &hint(&new),
+                            &font,
+                            fm.font,
+                            fade(tone(&new), v),
+                            b.origin,
+                            b.size.height,
+                        );
+                    }
+                    if let Some(p) = part("chevron") {
+                        crate::text_field::elastic::paint_chevron(
+                            window,
+                            logical(&p.bounds, s),
+                            model.list.opened(),
+                            paints.quiet,
+                            fm.base.u,
+                        );
+                    }
+                    if let Some(p) = part("helper") {
+                        let b = logical(&p.bounds, s);
+                        let slide = fm.base.u;
+                        let at = |dy: f32| point(b.origin.x, b.origin.y + px(dy));
+                        paint_text(
+                            window,
+                            cx,
+                            &helper,
+                            &font,
+                            fm.small,
+                            fade(paints.quiet, 1. - err),
+                            at(-slide * err),
+                            b.size.height,
+                        );
+                        paint_text(
+                            window,
+                            cx,
+                            &error_text,
+                            &font,
+                            fm.small,
+                            fade(paints.error, err),
+                            at(slide * (1. - err)),
+                            b.size.height,
+                        );
+                    }
+                    paint_list(window, cx, &model.list, &lf, &rows, &paints, &font);
+                    if let Some(hook) = &on_parts {
+                        hook(&parts, window, cx);
+                    }
+                    if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
+                        window.request_animation_frame();
+                    }
+                    // Pointer: the head toggles, a row picks or highlights, a press outside closes, the wheel scrolls.
+                    let panel_bounds = parts
+                        .iter()
+                        .find(|p| p.name == "panel")
+                        .map(|p| logical(&p.bounds, s))
+                        .unwrap_or(bounds);
+                    let open = model.list.target.open;
+                    let head = fm.height;
+                    let row_at = {
                         let tracks = row_layout(&model.list, &lf);
                         let row_h = model.list.metrics.row_h;
-                        let active = model.list.target.active;
                         move |y: Pixels| {
                             let y = f32::from(y) * s;
                             tracks
                                 .iter()
                                 .position(|(top, _)| y >= *top && y < top + row_h * s)
-                                .filter(|i| Some(*i) != active)
                         }
-                    });
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                        if phase.bubble() && panel_bounds.contains(&event.position) {
-                            if let Some(i) = row_at(event.position.y) {
-                                act(&state, ListInput::Hover(i), window, cx);
+                    };
+                    let outside = {
+                        let (state, select) = (paint_state.clone(), paint_select.clone());
+                        move |event: &MouseDownEvent,
+                              phase: gpui::DispatchPhase,
+                              window: &mut Window,
+                              cx: &mut App| {
+                            if phase.bubble() && open && !panel_bounds.contains(&event.position) {
+                                let _ = &select;
+                                act(&state, ListInput::Cancel, window, cx);
                             }
                         }
-                    });
-                    let state = paint_state.clone();
-                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, _, cx| {
-                        if phase.bubble() && panel_bounds.contains(&event.position) {
-                            let dy = match event.delta {
-                                ScrollDelta::Pixels(d) => -f32::from(d.y),
-                                ScrollDelta::Lines(d) => -d.y * 20.,
-                            };
-                            state.update(cx, |s, cx| {
-                                let t = s.clock.now();
-                                s.model.apply(Timed {
-                                    t,
-                                    input: SelectInput::List(ListIn::Wheel(dy)),
-                                });
-                                cx.notify();
-                            });
+                    };
+                    window.on_mouse_event(outside);
+                    let press = {
+                        let (state, select) = (paint_state.clone(), paint_select.clone());
+                        move |event: &MouseDownEvent,
+                              phase: gpui::DispatchPhase,
+                              window: &mut Window,
+                              cx: &mut App| {
+                            if !phase.bubble()
+                                || event.button != MouseButton::Left
+                                || !panel_bounds.contains(&event.position)
+                                || state.read(cx).disabled
+                            {
+                                return;
+                            }
+                            let down = f32::from(event.position.y - bounds.origin.y);
+                            if down < head {
+                                let focus = select.read(cx).focus_handle.clone();
+                                window.focus(&focus, cx);
+                                let input = match open {
+                                    true => ListInput::Cancel,
+                                    false => ListInput::Open(Target::Selected),
+                                };
+                                act(&state, input, window, cx);
+                            } else if let Some(i) = row_at(event.position.y) {
+                                act(&state, ListInput::Pick(i), window, cx);
+                            }
                         }
-                    });
-                }
-            },
-        )
-        .size_full()
-        .absolute();
+                    };
+                    window.on_mouse_event(press);
+                    if open {
+                        let (state, row_at) = (paint_state.clone(), {
+                            let tracks = row_layout(&model.list, &lf);
+                            let row_h = model.list.metrics.row_h;
+                            let active = model.list.target.active;
+                            move |y: Pixels| {
+                                let y = f32::from(y) * s;
+                                tracks
+                                    .iter()
+                                    .position(|(top, _)| y >= *top && y < top + row_h * s)
+                                    .filter(|i| Some(*i) != active)
+                            }
+                        });
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                            if phase.bubble() && panel_bounds.contains(&event.position) {
+                                if let Some(i) = row_at(event.position.y) {
+                                    act(&state, ListInput::Hover(i), window, cx);
+                                }
+                            }
+                        });
+                        let state = paint_state.clone();
+                        window.on_mouse_event(move |event: &ScrollWheelEvent, phase, _, cx| {
+                            if phase.bubble() && panel_bounds.contains(&event.position) {
+                                let dy = match event.delta {
+                                    ScrollDelta::Pixels(d) => -f32::from(d.y),
+                                    ScrollDelta::Lines(d) => -d.y * 20.,
+                                };
+                                state.update(cx, |s, cx| {
+                                    let t = s.clock.now();
+                                    s.model.apply(Timed {
+                                        t,
+                                        input: SelectInput::List(ListIn::Wheel(dy)),
+                                    });
+                                    cx.notify();
+                                });
+                            }
+                        });
+                    }
+                },
+            )
+            .size_full()
+            .absolute();
         let list_focus_node = div().track_focus(&list_focus).size(px(0.));
         div()
             .id(("elastic-select", state.entity_id()))
@@ -1265,7 +1565,13 @@ impl RenderOnce for ElasticSelect {
             // In a sheet, the list's focus is there.
             .when(!in_sheet, |this| this.child(list_focus_node))
             .child(deferred(
-                div().absolute().top(px(0.)).left(px(0.)).w(px(width)).h(px(full)).child(panel),
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .w(px(width))
+                    .h(px(full))
+                    .child(panel),
             ))
     }
 }
@@ -1339,13 +1645,15 @@ pub(crate) fn list_canvas(
             if let Some(head) = keep.filter(|_| model.target.open) {
                 let head_rect = Bounds::new(bounds.origin, size(px(width), px(head)));
                 let act = host.act.clone();
-                window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
-                    let inside = head_rect.contains(&event.position)
-                        || panel_rect.is_some_and(|p| p.contains(&event.position));
-                    if phase.bubble() && !inside {
-                        act(ListInput::Cancel, window, cx);
-                    }
-                });
+                window.on_mouse_event(
+                    move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
+                        let inside = head_rect.contains(&event.position)
+                            || panel_rect.is_some_and(|p| p.contains(&event.position));
+                        if phase.bubble() && !inside {
+                            act(ListInput::Cancel, window, cx);
+                        }
+                    },
+                );
             }
             let Some(panel) = panel_rect else {
                 return;
@@ -1356,38 +1664,46 @@ pub(crate) fn list_canvas(
             let shown = model.target.shown;
             let row_at = move |y: Pixels| {
                 let y = f32::from(y) * s;
-                let item = tracks.iter().position(|(top, _)| y >= *top && y < top + row_h)?;
+                let item = tracks
+                    .iter()
+                    .position(|(top, _)| y >= *top && y < top + row_h)?;
                 shown.row_of(item)
             };
             let (act, at) = (host.act.clone(), row_at.clone());
-            window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
-                if phase.bubble()
-                    && event.button == MouseButton::Left
-                    && panel.contains(&event.position)
-                    && let Some(row) = at(event.position.y)
-                {
-                    act(ListInput::Pick(row), window, cx);
-                }
-            });
+            window.on_mouse_event(
+                move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
+                    if phase.bubble()
+                        && event.button == MouseButton::Left
+                        && panel.contains(&event.position)
+                        && let Some(row) = at(event.position.y)
+                    {
+                        act(ListInput::Pick(row), window, cx);
+                    }
+                },
+            );
             let act = host.act.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase: gpui::DispatchPhase, window, cx| {
-                if phase.bubble()
-                    && panel.contains(&event.position)
-                    && let Some(row) = row_at(event.position.y)
-                {
-                    act(ListInput::Hover(row), window, cx);
-                }
-            });
+            window.on_mouse_event(
+                move |event: &MouseMoveEvent, phase: gpui::DispatchPhase, window, cx| {
+                    if phase.bubble()
+                        && panel.contains(&event.position)
+                        && let Some(row) = row_at(event.position.y)
+                    {
+                        act(ListInput::Hover(row), window, cx);
+                    }
+                },
+            );
             let wheel = host.wheel.clone();
-            window.on_mouse_event(move |event: &gpui::ScrollEvent, phase: gpui::DispatchPhase, _, cx| {
-                if phase.bubble() && panel.contains(&event.position) {
-                    let dy = match event.delta {
-                        ScrollDelta::Pixels(d) => -f32::from(d.y),
-                        ScrollDelta::Lines(d) => -d.y * 20.,
-                    };
-                    wheel(dy, cx);
-                }
-            });
+            window.on_mouse_event(
+                move |event: &gpui::ScrollEvent, phase: gpui::DispatchPhase, _, cx| {
+                    if phase.bubble() && panel.contains(&event.position) {
+                        let dy = match event.delta {
+                            ScrollDelta::Pixels(d) => -f32::from(d.y),
+                            ScrollDelta::Lines(d) => -d.y * 20.,
+                        };
+                        wheel(dy, cx);
+                    }
+                },
+            );
         },
     )
     .size_full()
@@ -1420,7 +1736,10 @@ impl SheetList {
         let t = self.clock.now();
         self.model.advance_to(t);
         if self.model.target != target {
-            self.model.apply(Timed { t, input: ListIn::Show(target) });
+            self.model.apply(Timed {
+                t,
+                input: ListIn::Show(target),
+            });
         }
     }
 
@@ -1440,7 +1759,10 @@ impl SheetList {
             wheel: Rc::new(move |dy, cx| {
                 wheel.update(cx, |list, cx| {
                     let t = list.clock.now();
-                    list.model.apply(Timed { t, input: ListIn::Wheel(dy) });
+                    list.model.apply(Timed {
+                        t,
+                        input: ListIn::Wheel(dy),
+                    });
                     cx.notify();
                 })
             }),
@@ -1452,7 +1774,12 @@ impl SheetList {
 
 /// The select's keys on `select`, wherever its keyboard focus is (the trigger, its list in place or in a sheet):
 /// whether the key was its.
-fn select_key(select: &Entity<SelectState>, event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
+fn select_key(
+    select: &Entity<SelectState>,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     let open = select.read(cx).is_open();
     if let Some(input) = key_input(open, &event.keystroke.key) {
         select.update(cx, |s, cx| s.apply(input, window, cx));
@@ -1485,7 +1812,10 @@ fn select_sheet(
                 let s = select.read(cx);
                 (ElasticSelectState::rows(s), s.list_focus.clone())
             };
-            let height = super::elastic_list::list_height(&cx.theme().parts.elastic_select.metrics, rows.len());
+            let height = super::elastic_list::list_height(
+                &cx.theme().parts.elastic_select.metrics,
+                rows.len(),
+            );
             let (pick, keys) = (select.clone(), select.clone());
             let host = SheetList::host(&list, move |input, window, cx| {
                 pick.update(cx, |s, cx| s.apply(input, window, cx))
@@ -1521,10 +1851,15 @@ use gpui::prelude::FluentBuilder as _;
 
 /// Bounds of a part in logical px (for harness rules).
 pub fn bounds_of(parts: &[Part], name: &str, scale: f32) -> Option<Bounds<Pixels>> {
-    parts
-        .iter()
-        .find(|p| p.name == name)
-        .map(|p| Bounds::new(point(px(p.bounds.origin.x / scale), px(p.bounds.origin.y / scale)), size(px(p.bounds.size.width / scale), px(p.bounds.size.height / scale))))
+    parts.iter().find(|p| p.name == name).map(|p| {
+        Bounds::new(
+            point(px(p.bounds.origin.x / scale), px(p.bounds.origin.y / scale)),
+            size(
+                px(p.bounds.size.width / scale),
+                px(p.bounds.size.height / scale),
+            ),
+        )
+    })
 }
 
 /// A colour used where a list item is hovered: the highlight's role. Exposed for the harness's justify panel.

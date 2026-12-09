@@ -10,7 +10,9 @@ use jiff::civil;
 use parallax_motion::touch_physics::SpringState;
 
 use crate::calendar::elastic::{CalendarInput, CalendarMetrics, CalendarModel, CalendarTuning};
-use crate::pickers::{Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests};
+use crate::pickers::{
+    Colour, Draw, Frame, Look, PickerBase, PickerTokens, Ptr, Role, Subject, go, rests,
+};
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, rect, rule, spring_for,
 };
@@ -127,27 +129,188 @@ pub fn geometry(m: &DatePickerMetrics, t: &DatePickerTuning) -> Vec<Rule> {
     let b = &m.base;
     let _ = t;
     let mut rules = vec![
-        rule("base", "u (grid unit)", b.u, "u = 2", "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.", When::Spec, Measure::None),
-        rule("base", "target", b.target, "T = 44", "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).", When::Spec, Measure::None),
-        rule("frame", "size constant across phases (width)", m.open_w(), "7·cell + 2·pad", "Owner rule (the Button): the box is sized once for the widest phase (open); the surface morphs inside it, so nothing around the picker moves.", When::Always, Measure::Width("frame")),
-        rule("frame", "size constant across phases (height)", m.open_h(), "2·pad + T + gap + calendar", "As the width.", When::Always, Measure::Height("frame")),
-        rule("frame", "closed field box height", m.field.height, "h = T", "Owner rule (the Button): the field box keeps its height whatever the phase or value.", When::Always, Measure::Height("field-box")),
-        rule("frame", "closed card equals the field box", 0., "card_right − field_box_right = 0 at rest closed", "Closed, the card is exactly the field's box (no value, focus or phase widens it); the field row inside is the date field's own slot layout.", When::RestAtMin, Measure::Distance(("field-box", Side::Right), ("card", Side::Right))),
-        rule("card", "closed height", m.field.height, "h = field height = T", "Closed, the surface is the field's own rectangle: the picker rests as one target.", When::RestAtMin, Measure::Height("card")),
-        rule("card", "open height", m.open_h(), "h = 2·pad + T + gap + calendar", "Pad, field row, gap and the calendar's header, weekday row and six rows.", When::RestAtMax, Measure::Height("card")),
-        rule("card", "open width", m.open_w(), "w = 7·cell + 2·pad", "The calendar's seven target-wide columns plus the pad on both sides.", When::RestAtMax, Measure::Width("card")),
-        rule("card", "open radius", m.open_radius(), "r = field radius + pad = 12", "Concentric radii: the field row's curve (8) runs parallel to the surface's, one pad inside. Closed, the radius is the field's 8: it grows with the surface.", When::Spec, Measure::None),
-        rule("card", "pad", m.pad, "pad = 2u", "Two grid units, the field's own inset: the field row keeps its distance to the edge as it moves in.", When::Spec, Measure::None),
-        rule("card", "calendar gap", m.gap, "gap = u", "One grid unit: the calendar's header row is itself a full target, so no extra air.", When::Spec, Measure::None),
-        rule("card", "calendar travel", m.travel, "travel = even(T / φ) = 28", "The calendar settles in from one weekday row above its place, a beat after the surface: Overlap, revealed by the growing surface's clip, never by opacity.", When::Spec, Measure::None),
-        rule("calendar", "cell", m.calendar.cell, "cell = T", "As the calendar: every day a full target.", When::Always, Measure::Width("day")),
-        rule("motion", "card grows inside the reserved box", 0., "card = overlay opening inside the frame (open size)", "Allowed by design: an overlay opening, not a widget resizing: the reserved box is the open size at all times (frame rows above), so nothing around the picker moves; the card grows from the field's rectangle by one spring.", When::Spec, Measure::None),
-        rule("motion", "morph, never teleport", 0., "card width, height and radius are one spring toward open or closed", "The field's rectangle becomes the calendar's surface: it grows from where it is; an interruption retargets from the current size; no bounce (Encouraged #13).", When::Spec, Measure::None),
-        rule("motion", "settle ζ", b.settle_zeta, "ζ = 1", "Critically damped: calm.", When::Spec, Measure::None),
-        rule("motion", "settle time", b.settle_time, "300 ms", "Material medium duration.", When::Spec, Measure::None),
-        rule("motion", "detail lag", b.detail_lag_time, "100 ms", "Overlap: the owner's 70–120 ms stagger.", When::Spec, Measure::None),
+        rule(
+            "base",
+            "u (grid unit)",
+            b.u,
+            "u = 2",
+            "Pixel grid: an even unit puts half of any multiple on a whole pixel at 1x.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "base",
+            "target",
+            b.target,
+            "T = 44",
+            "Fitts / minimum touch target: Apple HIG 44 pt (WCAG 2.5.8 24 px minimum).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "frame",
+            "size constant across phases (width)",
+            m.open_w(),
+            "7·cell + 2·pad",
+            "Owner rule (the Button): the box is sized once for the widest phase (open); the surface morphs inside it, so nothing around the picker moves.",
+            When::Always,
+            Measure::Width("frame"),
+        ),
+        rule(
+            "frame",
+            "size constant across phases (height)",
+            m.open_h(),
+            "2·pad + T + gap + calendar",
+            "As the width.",
+            When::Always,
+            Measure::Height("frame"),
+        ),
+        rule(
+            "frame",
+            "closed field box height",
+            m.field.height,
+            "h = T",
+            "Owner rule (the Button): the field box keeps its height whatever the phase or value.",
+            When::Always,
+            Measure::Height("field-box"),
+        ),
+        rule(
+            "frame",
+            "closed card equals the field box",
+            0.,
+            "card_right − field_box_right = 0 at rest closed",
+            "Closed, the card is exactly the field's box (no value, focus or phase widens it); the field row inside is the date field's own slot layout.",
+            When::RestAtMin,
+            Measure::Distance(("field-box", Side::Right), ("card", Side::Right)),
+        ),
+        rule(
+            "card",
+            "closed height",
+            m.field.height,
+            "h = field height = T",
+            "Closed, the surface is the field's own rectangle: the picker rests as one target.",
+            When::RestAtMin,
+            Measure::Height("card"),
+        ),
+        rule(
+            "card",
+            "open height",
+            m.open_h(),
+            "h = 2·pad + T + gap + calendar",
+            "Pad, field row, gap and the calendar's header, weekday row and six rows.",
+            When::RestAtMax,
+            Measure::Height("card"),
+        ),
+        rule(
+            "card",
+            "open width",
+            m.open_w(),
+            "w = 7·cell + 2·pad",
+            "The calendar's seven target-wide columns plus the pad on both sides.",
+            When::RestAtMax,
+            Measure::Width("card"),
+        ),
+        rule(
+            "card",
+            "open radius",
+            m.open_radius(),
+            "r = field radius + pad = 12",
+            "Concentric radii: the field row's curve (8) runs parallel to the surface's, one pad inside. Closed, the radius is the field's 8: it grows with the surface.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "card",
+            "pad",
+            m.pad,
+            "pad = 2u",
+            "Two grid units, the field's own inset: the field row keeps its distance to the edge as it moves in.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "card",
+            "calendar gap",
+            m.gap,
+            "gap = u",
+            "One grid unit: the calendar's header row is itself a full target, so no extra air.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "card",
+            "calendar travel",
+            m.travel,
+            "travel = even(T / φ) = 28",
+            "The calendar settles in from one weekday row above its place, a beat after the surface: Overlap, revealed by the growing surface's clip, never by opacity.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "calendar",
+            "cell",
+            m.calendar.cell,
+            "cell = T",
+            "As the calendar: every day a full target.",
+            When::Always,
+            Measure::Width("day"),
+        ),
+        rule(
+            "motion",
+            "card grows inside the reserved box",
+            0.,
+            "card = overlay opening inside the frame (open size)",
+            "Allowed by design: an overlay opening, not a widget resizing: the reserved box is the open size at all times (frame rows above), so nothing around the picker moves; the card grows from the field's rectangle by one spring.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "morph, never teleport",
+            0.,
+            "card width, height and radius are one spring toward open or closed",
+            "The field's rectangle becomes the calendar's surface: it grows from where it is; an interruption retargets from the current size; no bounce (Encouraged #13).",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "settle ζ",
+            b.settle_zeta,
+            "ζ = 1",
+            "Critically damped: calm.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "settle time",
+            b.settle_time,
+            "300 ms",
+            "Material medium duration.",
+            When::Spec,
+            Measure::None,
+        ),
+        rule(
+            "motion",
+            "detail lag",
+            b.detail_lag_time,
+            "100 ms",
+            "Overlap: the owner's 70–120 ms stagger.",
+            When::Spec,
+            Measure::None,
+        ),
     ];
-    rules.extend(crate::calendar::elastic::geometry(&m.calendar, &t.calendar).into_iter().filter(|r| r.part == "indicator" || r.part == "ring" || r.part == "header" || r.part == "weekday"));
+    rules.extend(
+        crate::calendar::elastic::geometry(&m.calendar, &t.calendar)
+            .into_iter()
+            .filter(|r| {
+                r.part == "indicator"
+                    || r.part == "ring"
+                    || r.part == "header"
+                    || r.part == "weekday"
+            }),
+    );
     rules
 }
 
@@ -265,7 +428,10 @@ impl DatePickerModel {
                 self.field.apply(Timed { t, input });
                 if let Some(d) = self.field.editor.date() {
                     if self.calendar.selected != Some(d) {
-                        self.calendar.apply(Timed { t, input: CalendarInput::Select(d) });
+                        self.calendar.apply(Timed {
+                            t,
+                            input: CalendarInput::Select(d),
+                        });
                     }
                 }
             }
@@ -340,26 +506,39 @@ impl Subject for DatePickerModel {
         let card = rect(ox, oy, w, h);
         // The reserved box is the open size, always (owner rule, the Button): the surface grows inside it and the
         // widget's neighbours never move.
-        let mut out = vec![Draw::new("frame", rect(ox, oy, even(m.open_w() * s), even(m.open_h() * s)), 0., Look::Bare)];
+        let mut out = vec![Draw::new(
+            "frame",
+            rect(ox, oy, even(m.open_w() * s), even(m.open_h() * s)),
+            0.,
+            Look::Bare,
+        )];
         out.push(Draw::new(
             "card",
             card,
             radius,
             Look::Fill(Colour::Role(Role::Field)),
         ));
-        let at = |dx: f32, dy: f32| gpui::point(f.origin.x + gpui::px(dx), f.origin.y + gpui::px(dy));
+        let at =
+            |dx: f32, dy: f32| gpui::point(f.origin.x + gpui::px(dx), f.origin.y + gpui::px(dy));
         // The field row moves from the surface's corner to one pad inside it.
         let row = Frame {
             origin: at(m.pad * k, m.pad * k),
             ..*f
         };
         // The closed field's box, constant: the card equals it at rest closed (the row below).
-        out.push(Draw::new("field-box", rect(ox, oy, field_w, even(m.field.height * s)), 0., Look::Bare));
+        out.push(Draw::new(
+            "field-box",
+            rect(ox, oy, field_w, even(m.field.height * s)),
+            0.,
+            Look::Bare,
+        ));
         out.extend(
             self.field
                 .draws(&m.field, &row)
                 .into_iter()
-                .filter(|d| d.part.name != "field" && d.part.name != "ring" && d.part.name != "frame")
+                .filter(|d| {
+                    d.part.name != "field" && d.part.name != "ring" && d.part.name != "frame"
+                })
                 .map(|d| d.clipped(card)),
         );
         // The calendar settles in a beat later, from one row above its place, revealed by the surface.
@@ -370,11 +549,16 @@ impl Subject for DatePickerModel {
             ..*f
         };
         let visible = k > 0. && d > 0.;
-        out.extend(self.calendar.draws(&m.calendar, &cal).into_iter().map(|mut d| {
-            d.clip = Some(meet(card, d.clip.unwrap_or(card)));
-            d.part.opacity *= f32::from(u8::from(visible));
-            d
-        }));
+        out.extend(
+            self.calendar
+                .draws(&m.calendar, &cal)
+                .into_iter()
+                .map(|mut d| {
+                    d.clip = Some(meet(card, d.clip.unwrap_or(card)));
+                    d.part.opacity *= f32::from(u8::from(visible));
+                    d
+                }),
+        );
         let ring = dev((m.field.ring_gap + m.field.ring_w) * s);
         out.push(
             Draw::new(
@@ -395,7 +579,10 @@ impl Subject for DatePickerModel {
         let row_top = if self.open { m.pad } else { 0. };
         let row_left = row_top;
         if y < row_top + m.field.height {
-            let inner = Frame { width: m.open_w(), ..*f };
+            let inner = Frame {
+                width: m.open_w(),
+                ..*f
+            };
             let mut out: Vec<_> = self
                 .field
                 .pointer(&m.field, &inner, Ptr::Down(x - row_left, y - row_top))
@@ -408,7 +595,10 @@ impl Subject for DatePickerModel {
         if !self.open {
             return Vec::new();
         }
-        let cal = Frame { width: m.cal_w(), ..*f };
+        let cal = Frame {
+            width: m.cal_w(),
+            ..*f
+        };
         let (cx, cy) = (x - m.pad, y - (m.pad + m.field.height + m.gap));
         self.calendar
             .pointer(&m.calendar, &cal, Ptr::Down(cx, cy))
@@ -419,10 +609,14 @@ impl Subject for DatePickerModel {
 
     fn key(&self, key: &str, shift: bool) -> Option<DatePickerInput> {
         match (self.open, key) {
-            (true, "escape") if self.calendar.level != crate::calendar::elastic::Level::Days => self.calendar.key(key, shift).map(DatePickerInput::Calendar),
+            (true, "escape") if self.calendar.level != crate::calendar::elastic::Level::Days => {
+                self.calendar.key(key, shift).map(DatePickerInput::Calendar)
+            }
             (_, "escape") => Some(DatePickerInput::Open(false)),
             // Enter on a year or month grid zooms in; on the days it closes.
-            (true, "enter") if self.calendar.level == crate::calendar::elastic::Level::Days => Some(DatePickerInput::Open(false)),
+            (true, "enter") if self.calendar.level == crate::calendar::elastic::Level::Days => {
+                Some(DatePickerInput::Open(false))
+            }
             (false, "enter") => Some(DatePickerInput::Open(true)),
             (true, _) => self.calendar.key(key, shift).map(DatePickerInput::Calendar),
             (false, _) => self.field.key(key, shift).map(DatePickerInput::Field),
@@ -449,6 +643,9 @@ impl Subject for DatePickerModel {
     }
 
     fn value_text(&self) -> String {
-        self.calendar.selected.map(|d: civil::Date| d.to_string()).unwrap_or_default()
+        self.calendar
+            .selected
+            .map(|d: civil::Date| d.to_string())
+            .unwrap_or_default()
     }
 }

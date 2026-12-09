@@ -542,18 +542,31 @@ pub enum Placement {
 }
 
 /// The placements in the order they are tried. Add one to extend.
-const ORDER: [Placement; 4] = [Placement::Top, Placement::Bottom, Placement::Right, Placement::Left];
+const ORDER: [Placement; 4] = [
+    Placement::Top,
+    Placement::Bottom,
+    Placement::Right,
+    Placement::Left,
+];
 
 /// The tip's rect (logical px) for `placement`: `w` by `h`, `gap` from `anchor` and centred on it on the other axis.
 fn tip_at(placement: Placement, anchor: Bounds<f32>, w: f32, h: f32, gap: f32) -> Bounds<f32> {
-    let (x, y, aw, ah) = (anchor.origin.x, anchor.origin.y, anchor.size.width, anchor.size.height);
+    let (x, y, aw, ah) = (
+        anchor.origin.x,
+        anchor.origin.y,
+        anchor.size.width,
+        anchor.size.height,
+    );
     let origin = match placement {
         Placement::Top => (x + aw / 2. - w / 2., y - gap - h),
         Placement::Bottom => (x + aw / 2. - w / 2., y + ah + gap),
         Placement::Right => (x + aw + gap, y + ah / 2. - h / 2.),
         Placement::Left => (x - gap - w, y + ah / 2. - h / 2.),
     };
-    Bounds { origin: gpui::point(origin.0, origin.1), size: gpui::size(w, h) }
+    Bounds {
+        origin: gpui::point(origin.0, origin.1),
+        size: gpui::size(w, h),
+    }
 }
 
 /// The placement for a `w` by `h` tip: the first of [`ORDER`] whose full-size rect lies inside `window` (less the
@@ -656,7 +669,12 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
     let on = f32::from(u8::from(grow > 0.));
     let (aw, ah) = (even(m.arrow_w * s * k), even(m.arrow_h * s * k));
     // The caret's box: on the anchor-facing edge, outside the tip, centred on the anchor's centre line.
-    let (tx, ty, tr, tb) = (tip.origin.x, tip.origin.y, tip.origin.x + w, tip.origin.y + h);
+    let (tx, ty, tr, tb) = (
+        tip.origin.x,
+        tip.origin.y,
+        tip.origin.x + w,
+        tip.origin.y + h,
+    );
     let (cx, cy) = (ox + a / 2., oy + a / 2.);
     let arrow = match frame.placement {
         Placement::Top => rect(cx - aw / 2., tb, aw, ah),
@@ -664,7 +682,10 @@ pub fn tooltip_parts(model: &TooltipModel, frame: &Frame) -> Vec<Part> {
         Placement::Right => rect(tx - ah, cy - aw / 2., ah, aw),
         Placement::Left => rect(tr, cy - aw / 2., ah, aw),
     };
-    let first = text_boxes(&tip, frame).first().copied().unwrap_or_else(|| rect(0., 0., 0., 0.));
+    let first = text_boxes(&tip, frame)
+        .first()
+        .copied()
+        .unwrap_or_else(|| rect(0., 0., 0., 0.));
     vec![
         Part {
             name: "anchor",
@@ -774,7 +795,8 @@ impl RenderOnce for ElasticTooltip {
             .read(cx)
             .clone();
         // Where the tip sits is decided while it is closed and held while it is open (it never jumps).
-        let placed = window.use_keyed_state(("elastic-tooltip-placement", id), cx, |_, _| Placement::Top);
+        let placed =
+            window.use_keyed_state(("elastic-tooltip-placement", id), cx, |_, _| Placement::Top);
         let (hover_state, paint_focus) = (state.clone(), focus.clone());
         div()
             .id(("elastic-tooltip", id))
@@ -793,7 +815,8 @@ impl RenderOnce for ElasticTooltip {
                     move |bounds: Bounds<gpui::Pixels>, _, window, cx| {
                         let s = window.scale_factor();
                         // Keyboard focus shows the tip; the paint reports focus changes (a mouse focus does not).
-                        let focused = paint_focus.contains_focused(window, cx) && window.last_input_was_keyboard();
+                        let focused = paint_focus.contains_focused(window, cx)
+                            && window.last_input_was_keyboard();
                         if state.read(cx).model.focused != focused {
                             state.update(cx, |st, cx| st.input(TooltipInput::Focus(focused), cx));
                         }
@@ -815,16 +838,28 @@ impl RenderOnce for ElasticTooltip {
                         let width_of = |window: &mut Window, t: &str| {
                             f32::from(shape(window, cx, t, metrics.base.font, ink).width)
                         };
-                        let lines = wrap(&text, metrics.max_w - 2. * metrics.pad_x, |t| width_of(window, t));
-                        let text_width = lines.iter().map(|l| width_of(window, l)).fold(0., f32::max);
+                        let lines = wrap(&text, metrics.max_w - 2. * metrics.pad_x, |t| {
+                            width_of(window, t)
+                        });
+                        let text_width =
+                            lines.iter().map(|l| width_of(window, l)).fold(0., f32::max);
                         let anchor = Bounds {
-                            origin: gpui::point(f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
-                            size: gpui::size(f32::from(bounds.size.width), f32::from(bounds.size.height)),
+                            origin: gpui::point(
+                                f32::from(bounds.origin.x),
+                                f32::from(bounds.origin.y),
+                            ),
+                            size: gpui::size(
+                                f32::from(bounds.size.width),
+                                f32::from(bounds.size.height),
+                            ),
                         };
                         if !model.open && !model.visible() {
                             let viewport = window.viewport_size();
                             let mouse = window.mouse_position();
-                            let (w, h) = (text_width + 2. * metrics.pad_x, metrics.height_of(lines.len()));
+                            let (w, h) = (
+                                text_width + 2. * metrics.pad_x,
+                                metrics.height_of(lines.len()),
+                            );
                             let p = place(
                                 anchor,
                                 w,
@@ -856,7 +891,8 @@ impl RenderOnce for ElasticTooltip {
                         if let Some((tip, _)) = get("tip") {
                             fill_part(window, &tip, s, dev(metrics.radius * s), fill);
                             if let Some((a, _)) = get("arrow") {
-                                let [p0, p1, p2] = arrow_points(placement, &a).map(|q| gpui::point(px(q.x / s), px(q.y / s)));
+                                let [p0, p1, p2] = arrow_points(placement, &a)
+                                    .map(|q| gpui::point(px(q.x / s), px(q.y / s)));
                                 let mut path = gpui::PathBuilder::fill();
                                 path.move_to(p0);
                                 path.line_to(p1);
@@ -874,7 +910,8 @@ impl RenderOnce for ElasticTooltip {
                                     let mut faded = ink;
                                     faded.a *= a;
                                     for (words, b) in lines.iter().zip(text_boxes(&tip, &frame)) {
-                                        let line = shape(window, cx, words, metrics.base.font, faded);
+                                        let line =
+                                            shape(window, cx, words, metrics.base.font, faded);
                                         paint_cap(window, cx, &line, &b, s);
                                     }
                                 }
@@ -883,7 +920,10 @@ impl RenderOnce for ElasticTooltip {
                         // Escape dismisses it wherever the focus is (WCAG 1.4.13), until the pointer leaves.
                         let esc = state.clone();
                         window.on_key_event(move |event: &gpui::KeyDownEvent, phase, _, cx| {
-                            if phase.bubble() && event.keystroke.key == "escape" && esc.read(cx).model.open {
+                            if phase.bubble()
+                                && event.keystroke.key == "escape"
+                                && esc.read(cx).model.open
+                            {
                                 esc.update(cx, |s, cx| s.input(TooltipInput::Dismiss, cx));
                             }
                         });
