@@ -16,9 +16,8 @@ it failed and passed in, follow-up); delete it once its follow-up lands.
 
 Rows that fail every run because of a product bug found by the check, released over by owner decision (2026-12-03).
 
-| Target | Row | Evidence | Failed in | Follow-up |
-|---|---|---|---|---|
-| Windows (`essentials windows`) | `scripts/system-colors-windows-check.sh`: `FAIL: accent.raw #0067C0 expected 0` | after the accent changes live to #C42B1C, 2447 px show the new accent and 243 px still the old #0067C0 ([system-colors.md](system-colors.md)) | 47272891848 (a8549e33, v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1) | find which part keeps the old accent (a cached colour or a frame not redrawn) |
+None open. The Windows accent row (2026-12-09) was the check counting ClearType's blue text fringe as the old
+accent; [system-colors-windows-check.sh](../scripts/system-colors-windows-check.sh) now ignores it.
 
 ## Removed checks
 
