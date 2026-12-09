@@ -30,7 +30,7 @@ pub struct Page {
 }
 
 /// The pages, named as the reference app's. To add one: a row.
-pub const PAGES: [Page; 19] = [
+pub const PAGES: [Page; 21] = [
     Page {
         name: "buttons",
         draw: buttons,
@@ -130,6 +130,18 @@ pub const PAGES: [Page; 19] = [
     Page {
         name: "scaffold",
         draw: crate::scaffold::draw,
+        open: None,
+    },
+    // Not a reference app page: cards in an AutoGrid reflowing with the width (docs/widgets-grid.md).
+    Page {
+        name: "grid",
+        draw: crate::grid::draw,
+        open: None,
+    },
+    // Not a reference app page: a tab bar, rail or sidebar by size class (docs/widgets-navigation-shell.md).
+    Page {
+        name: "shell",
+        draw: crate::shell::draw,
         open: None,
     },
 ];

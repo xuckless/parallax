@@ -163,7 +163,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 
 **Tier 3**
 
-- [ ] **5. AutoGrid and NavigationShell.** `AutoGrid::min_col(px(240.))`: columns = `floor((W + gap) / (min + gap))`,
+- [x] **5. AutoGrid and NavigationShell.** `AutoGrid::min_col(px(240.))`: columns = `floor((W + gap) / (min + gap))`,
       at least one, laid out with GPUI's own grid (`grid_cols`), CSS `repeat(auto-fit, minmax(…))` in one call.
       `SizeClass` (Tier 1) drives `NavigationShell`: one route table shown as a tab bar, a rail or a drawer. Sources:
       the CSS Grid auto-fit formula, Flutter `flutter_adaptive_scaffold`.

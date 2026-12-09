@@ -1,16 +1,19 @@
 //! Container-owned spacing (docs/widgets-layout.md): leaf widgets carry no outer margin, the container they sit in
 //! owns every gap. [`VStack`] / [`HStack`] / [`Cluster`] gap by a [`Space`] step, [`Section`] spaces its title,
 //! description and body by data, [`Split`] divides two panes, [`Spacer`] takes the free room and [`Divider`] draws a
-//! one-device-pixel line. [`Form`] lays labelled rows out for its own width.
+//! one-device-pixel line. [`Form`] lays labelled rows out for its own width. [`AutoGrid`] fits as many equal columns
+//! as its width holds.
 
 mod divider;
 mod form;
+mod grid;
 mod section;
 mod split;
 mod stack;
 
 pub use divider::Divider;
 pub use form::{Form, FormRow, FormTokens, LabelAlign};
+pub use grid::AutoGrid;
 pub use section::Section;
 pub use split::Split;
 pub use stack::{Cluster, HStack, Spacer, Stack, VStack};
@@ -35,6 +38,9 @@ pub struct LayoutTokens {
     pub form: FormTokens,
     /// The [`crate::Scaffold`]'s margins, drawer and title bar.
     pub scaffold: crate::ScaffoldTokens,
+    /// The gap between an [`AutoGrid`]'s columns and rows: [`Space::Section`], the next step over the
+    /// [`Space::Group`] padding inside the cards a grid usually holds ([`Space::next`]).
+    pub grid_gap: Space,
 }
 
 /// The gaps inside a [`Section`], as spacing steps: tighter inside the heading than between the heading and the
@@ -107,6 +113,7 @@ impl LayoutTokens {
             },
             form: FormTokens::derive(),
             scaffold: crate::ScaffoldTokens::derive(&crate::slider::elastic::ElasticBase::DEFAULT),
+            grid_gap: Space::Group.next(),
         }
     }
 }

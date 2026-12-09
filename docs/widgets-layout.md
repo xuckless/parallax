@@ -19,6 +19,7 @@ VStack::new(Space::Section)
 | `Spacer::new()` | takes the free room (`flex_1`) | | |
 | `Divider::horizontal()` / `vertical()` | a one-device-pixel line, no room taken | insets from `theme.layout.divider` | Braid `Divider` |
 | `Split::horizontal(id, a, b)` / `vertical` | two panes, a draggable divider | half each, 100 px minimum | gpui-kit `Resizable` |
+| `AutoGrid::min_col(id, min)` | equal columns, as many as fit ([widgets-grid.md](widgets-grid.md)) | gap `theme.layout.grid_gap` | CSS `auto-fit` |
 
 `VStack`, `HStack` and `Cluster` all build one `Stack`. Its gap sits between children only, so no stack pads its own
 edges and two containers never pad twice. Flutter's other `Wrap` alignments are GPUI calls: `alignment` is
