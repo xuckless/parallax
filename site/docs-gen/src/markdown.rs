@@ -460,7 +460,7 @@ mod tests {
             (
                 "a demo that scrolls keeps the finger",
                 "# Hi\n\n```rust demo=virtual_list\nlet x = 1;\n```\n",
-                Some(&["demo=\"virtual_list\" touch=\"demo\" style="]),
+                Some(&["demo=\"virtual_list\" data-theme=\"site\" touch=\"demo\" style="]),
             ),
             (
                 "inlined svg, its alt dropped",
