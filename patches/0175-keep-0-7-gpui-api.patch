@@ -1,0 +1,115 @@
+Keep parallax-gpui's public API as Parallax 0.7.0 shipped it across the move to zed-industries/gpui.
+
+What: three shapes the sync changed go back, each without changing behaviour:
+- `PlatformAtlas::take_glyphs_invalidated` (new with the per-window glyph cache, Zed #67917) gets a default that
+  returns `true`: an atlas written outside GPUI keeps compiling, and the window clears its glyph cache every frame for
+  it, as windows did before that cache existed. GPUI's own atlases keep their real answer.
+- `HeadlessAtlas` is a tuple struct again (its state, then the new invalidation flag), as before Zed #67917 made it a
+  plain struct. Its fields stay private; only the shape cargo-semver-checks compares changes.
+- `gpui::_accessibility` and `gpui::_ownership_and_data_flow` (rustdoc-only modules, `#[cfg(doc)]`, removed by
+  zed-industries/gpui #278 when the guides moved to the GPUI docs site) come back as empty modules that link there.
+
+Why: a GPUI sync that changes a re-exported item is a breaking change for Parallax apps (docs/api-stability.md,
+cargo-semver-checks on the fork decides), and these three were the only items `scripts/semver-check.sh --fork` found
+against the fork 0.7.0 shipped (0.3.16-parallax.8). With them back the sync ships as a 0.7.x patch release. The next
+0.N line drops this patch.
+
+Upstream: not for filing (compatibility for Parallax's 0.7 line only).
+
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -93,6 +93,13 @@
+ #[cfg(any(test, feature = "bench-support"))]
+ pub mod randomized_element_tree;
+ 
++/// Moved to GPUI's documentation: [Accessibility](https://gpui.rs/docs/app/accessibility/).
++#[cfg(doc)]
++pub mod _accessibility {}
++/// Moved to GPUI's documentation: [Entities and Data Flow](https://gpui.rs/docs/concepts/entities/).
++#[cfg(doc)]
++pub mod _ownership_and_data_flow {}
++
+ #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+ mod bench;
+ #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -2060,8 +2060,11 @@
+     fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
+ 
+     /// Returns `true` if the atlas was cleared or any glyph tile was removed
+-    /// since the last call.
+-    fn take_glyphs_invalidated(&self) -> bool;
++    /// since the last call. The default says so on every call, so an atlas
++    /// that does not track it never leaves a window drawing a stale glyph tile.
++    fn take_glyphs_invalidated(&self) -> bool {
++        true
++    }
+ 
+     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+     fn contains(&self, _key: &AtlasKey) -> bool {
+@@ -2192,19 +2195,19 @@
+ /// A sprite atlas for windows without a GPU. It hands out uniquely identified
+ /// tiles without uploading any pixels, so glyph, SVG, and image painting can
+ /// run to completion in tests and headless platforms.
+-pub struct HeadlessAtlas {
+-    state: parking_lot::Mutex<AtlasState<HeadlessAtlasBackend>>,
+-    glyphs_invalidated: AtlasInvalidationFlag,
+-}
++///
++/// A tuple struct (the atlas state, then its glyph invalidation flag), as it
++/// was before the flag was added.
++pub struct HeadlessAtlas(
++    parking_lot::Mutex<AtlasState<HeadlessAtlasBackend>>,
++    AtlasInvalidationFlag,
++);
+ 
+ impl Default for HeadlessAtlas {
+     fn default() -> Self {
+         let state = AtlasState::default();
+         let glyphs_invalidated = state.glyphs_invalidated_flag();
+-        Self {
+-            state: parking_lot::Mutex::new(state),
+-            glyphs_invalidated,
+-        }
++        Self(parking_lot::Mutex::new(state), glyphs_invalidated)
+     }
+ }
+ 
+@@ -2265,28 +2268,28 @@
+         key: AtlasKey,
+         build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
+     ) -> Result<Option<AtlasTile>> {
+-        self.state.lock().get_or_insert_with(key, build)
++        self.0.lock().get_or_insert_with(key, build)
+     }
+ 
+     fn remove(&self, key: &AtlasKey) {
+-        self.state.lock().remove(key);
++        self.0.lock().remove(key);
+     }
+ 
+     fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
+-        self.state.lock().remove_where(predicate);
++        self.0.lock().remove_where(predicate);
+     }
+ 
+     fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+-        self.state.lock().texture_bytes(texture_id)
++        self.0.lock().texture_bytes(texture_id)
+     }
+ 
+     fn take_glyphs_invalidated(&self) -> bool {
+-        self.glyphs_invalidated.take()
++        self.1.take()
+     }
+ 
+     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+     fn contains(&self, key: &AtlasKey) -> bool {
+-        self.state.lock().contains(key)
++        self.0.lock().contains(key)
+     }
+ }
+ 
