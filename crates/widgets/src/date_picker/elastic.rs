@@ -426,13 +426,13 @@ impl DatePickerModel {
             }
             DatePickerInput::Field(input) => {
                 self.field.apply(Timed { t, input });
-                if let Some(d) = self.field.editor.date() {
-                    if self.calendar.selected != Some(d) {
-                        self.calendar.apply(Timed {
-                            t,
-                            input: CalendarInput::Select(d),
-                        });
-                    }
+                if let Some(d) = self.field.editor.date()
+                    && self.calendar.selected != Some(d)
+                {
+                    self.calendar.apply(Timed {
+                        t,
+                        input: CalendarInput::Select(d),
+                    });
                 }
             }
         }

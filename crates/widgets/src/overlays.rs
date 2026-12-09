@@ -1070,6 +1070,10 @@ macro_rules! each {
 
 /// A widget's model.
 #[derive(Clone, Debug, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one model per overlay, held in place and replayed, never moved in bulk"
+)]
 pub enum Body {
     /// See [`PopoverModel`].
     Popover(PopoverModel),

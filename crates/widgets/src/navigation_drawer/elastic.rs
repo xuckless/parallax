@@ -435,9 +435,9 @@ impl Motion for DrawerModel {
             (frac * 2.).min(1.),
         ));
         let panel_on = f32::from(u8::from(x * s >= 1.));
-        for i in 0..m.items {
+        for (i, hov) in self.hov.iter().enumerate().take(m.items) {
             let (ia, _) = Self::span(m, i);
-            let k = self.hov[i].at(now).clamp(0., 1.);
+            let k = hov.at(now).clamp(0., 1.);
             out.push(
                 Piece::fill(
                     "item-hover",

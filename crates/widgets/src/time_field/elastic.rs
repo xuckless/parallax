@@ -341,7 +341,7 @@ pub struct FieldModel {
     /// The clock time reached, s.
     pub time: f64,
     /// The segments and their values.
-    pub editor: SegmentEditor,
+    pub(crate) editor: SegmentEditor,
     /// Whether the field has focus.
     pub focused: bool,
     /// The highlight's place along the segments (fractional index).
@@ -704,7 +704,7 @@ impl Subject for FieldModel {
             .zip(self.editor.segments())
             .min_by(|(a, _), (b, _)| {
                 let d = |s: &&(f32, f32, f32)| (x - (s.0 + s.1 / 2.)).abs();
-                d(&a).total_cmp(&d(&b))
+                d(a).total_cmp(&d(b))
             })
             .map(|(_, seg)| *seg);
         let mut out = vec![FieldInput::Focus(true)];

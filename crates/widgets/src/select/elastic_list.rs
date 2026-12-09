@@ -7,8 +7,8 @@
 use gpui::{
     App, Context, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, RenderOnce,
-    ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, canvas, div, px,
+    ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    canvas, div, px,
 };
 
 use super::elastic::{
@@ -86,7 +86,7 @@ impl ElasticListState {
     }
 
     /// Runs `input` through the select list's transition table (an always-open list keeps its popup open).
-    pub fn input(&mut self, input: ListInput, cx: &mut Context<Self>) {
+    pub(crate) fn input(&mut self, input: ListInput, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
@@ -286,20 +286,21 @@ impl RenderOnce for ElasticSelectList {
                         let state = paint_state.clone();
                         window.on_mouse_event(
                             move |event: &MouseMoveEvent, phase: gpui::DispatchPhase, _, cx| {
-                                if phase.bubble() && bounds.contains(&event.position) {
-                                    if let Some(i) = row_at(event.position.y) {
-                                        state.update(cx, |s, cx| {
-                                            if s.active != Some(i) {
-                                                s.input(ListInput::Hover(i), cx)
-                                            }
-                                        });
-                                    }
+                                if phase.bubble()
+                                    && bounds.contains(&event.position)
+                                    && let Some(i) = row_at(event.position.y)
+                                {
+                                    state.update(cx, |s, cx| {
+                                        if s.active != Some(i) {
+                                            s.input(ListInput::Hover(i), cx)
+                                        }
+                                    });
                                 }
                             },
                         );
                         let state = paint_state.clone();
                         window.on_mouse_event(
-                            move |event: &ScrollWheelEvent, phase: gpui::DispatchPhase, _, cx| {
+                            move |event: &ScrollEvent, phase: gpui::DispatchPhase, _, cx| {
                                 if phase.bubble() && bounds.contains(&event.position) {
                                     let dy = match event.delta {
                                         ScrollDelta::Pixels(d) => -f32::from(d.y),

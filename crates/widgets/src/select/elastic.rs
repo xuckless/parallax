@@ -12,7 +12,7 @@
 use gpui::{
     App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle, Font,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollDelta, ScrollWheelEvent,
+    MouseMoveEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollDelta, ScrollEvent,
     SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas,
     deferred, div, point, px, size,
 };
@@ -1542,14 +1542,15 @@ impl RenderOnce for ElasticSelect {
                             }
                         });
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                            if phase.bubble() && panel_bounds.contains(&event.position) {
-                                if let Some(i) = row_at(event.position.y) {
-                                    act(&state, ListInput::Hover(i), window, cx);
-                                }
+                            if phase.bubble()
+                                && panel_bounds.contains(&event.position)
+                                && let Some(i) = row_at(event.position.y)
+                            {
+                                act(&state, ListInput::Hover(i), window, cx);
                             }
                         });
                         let state = paint_state.clone();
-                        window.on_mouse_event(move |event: &ScrollWheelEvent, phase, _, cx| {
+                        window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
                             if phase.bubble() && panel_bounds.contains(&event.position) {
                                 let dy = match event.delta {
                                     ScrollDelta::Pixels(d) => -f32::from(d.y),

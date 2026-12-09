@@ -103,7 +103,7 @@ pub struct RefreshTokens {
 
 /// The refresh control's geometry table.
 pub fn geometry(m: &RefreshMetrics, t: &RefreshTuning) -> Vec<Rule> {
-    let mut rows = vec![
+    let rows = vec![
         rule(
             "base",
             "u (grid unit)",

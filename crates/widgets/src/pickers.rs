@@ -853,7 +853,7 @@ fn paint_draw(
                 .collect();
             let mut style = cx
                 .try_global::<parallax_icons::IconTheme>()
-                .map(|t| t.style.clone())
+                .map(|t| t.style)
                 .unwrap_or_default();
             // The 24 keyline box, centred in the part's box: the icon never moves with the part's phase.
             style.size = px(parallax_icons::GRID);

@@ -448,10 +448,10 @@ pub fn segmented_parts(model: &SegmentedModel, frame: &Frame) -> Vec<Part> {
             opacity: 1.,
         },
     ];
-    for i in 0..model.n {
+    for (i, &name) in LABELS.iter().enumerate().take(model.n) {
         let lw = dev(frame.label_widths.get(i).copied().unwrap_or(0.) * s);
         parts.push(Part {
-            name: LABELS[i],
+            name,
             bounds: rect(
                 dev(left + i as f32 * sd + (sd - lw) / 2.),
                 cy - row / 2.,

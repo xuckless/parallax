@@ -1550,11 +1550,23 @@ impl RenderOnce for ElasticSlider {
                             };
                             // Part → how it is drawn. A new part adds a row.
                             let painted = match part.name {
-                                "rail" => Ok(window.paint_quad(quad(paints.rail, radius))),
-                                "fill" => Ok(window.paint_quad(quad(paints.fill, radius))),
-                                "thumb" => Ok(window.paint_quad(quad(paints.fill, radius))),
-                                "bubble" => Ok(window
-                                    .paint_quad(quad(paints.bubble, px(metrics.bubble_radius)))),
+                                "rail" => {
+                                    window.paint_quad(quad(paints.rail, radius));
+                                    Ok(())
+                                }
+                                "fill" => {
+                                    window.paint_quad(quad(paints.fill, radius));
+                                    Ok(())
+                                }
+                                "thumb" => {
+                                    window.paint_quad(quad(paints.fill, radius));
+                                    Ok(())
+                                }
+                                "bubble" => {
+                                    window
+                                        .paint_quad(quad(paints.bubble, px(metrics.bubble_radius)));
+                                    Ok(())
+                                }
                                 "bubble-text" => text(&bubble_line, window, cx),
                                 "label" => text(&label_line, window, cx),
                                 "value" => text(&value_line, window, cx),

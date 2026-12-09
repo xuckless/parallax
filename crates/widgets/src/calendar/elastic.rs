@@ -953,15 +953,15 @@ impl Subject for CalendarModel {
         // The title of each grid, sliding with that grid's view (the days' a beat behind), faded by its weight.
         let views = [self.view.x, self.vm.x, self.vy.x];
         let title_views = [self.title.x, self.vm.x, self.vy.x];
-        for l in 0..3 {
+        for (l, &title_view) in title_views.iter().enumerate() {
             if visible(l) <= 0. {
                 continue;
             }
-            for page in pages(title_views[l]) {
-                if (page as f32 - title_views[l]).abs() >= 1. {
+            for page in pages(title_view) {
+                if (page as f32 - title_view).abs() >= 1. {
                     continue;
                 }
-                let offset = dev((page as f32 - title_views[l]) * title_rect.size.width);
+                let offset = dev((page as f32 - title_view) * title_rect.size.width);
                 let text = match l {
                     0 => {
                         let month = page + ZERO;
@@ -1285,7 +1285,6 @@ impl Subject for CalendarModel {
                     _ => Vec::new(),
                 }
             }
-            _ => Vec::new(),
         }
     }
 

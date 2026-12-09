@@ -233,6 +233,7 @@ impl<M: Motion> ChoiceState<M> {
 
 /// Wires the pointer to a state: `down` maps a press (px inside `bounds`) to an input, `moved` and `up` map the
 /// held pointer's moves and release (moves are listened for only while the model is held, the release always).
+#[allow(clippy::too_many_arguments)]
 pub fn wire<M: Motion>(
     window: &mut Window,
     hitbox: Hitbox,

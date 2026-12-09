@@ -295,8 +295,8 @@ impl Motion for MenuModel {
         ];
         let items = &f.content.items;
         let name = |i: usize| items.get(i).cloned().unwrap_or_default();
-        for i in 0..m.items {
-            let t = self.ticks[i].at(now).clamp(0., 1.);
+        for (i, tick) in self.ticks.iter().enumerate().take(m.items) {
+            let t = tick.at(now).clamp(0., 1.);
             out.push(Piece::fill(
                 "anchor-swatch",
                 f.about(ax + 2. * m.swatch, cy, m.swatch, m.swatch),

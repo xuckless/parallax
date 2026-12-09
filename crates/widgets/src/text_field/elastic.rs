@@ -855,6 +855,7 @@ pub fn contrast_rows(live: &ColorTokens, base: &FieldBase) -> Vec<Rule> {
 }
 
 /// Shapes `text` at `size` in `font` and paints it with its line box at `origin` (device-px aligned by the caller).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_text(
     window: &mut Window,
     cx: &mut App,
@@ -1414,10 +1415,11 @@ impl RenderOnce for ElasticField {
                                         f.focus(window, cx);
                                     });
                                     lead_state.update(cx, |_, cx| cx.notify());
-                                } else if trail == Trail::Chevron && along > width - target {
-                                    if let Some(press) = &trail_press {
-                                        press(window, cx);
-                                    }
+                                } else if trail == Trail::Chevron
+                                    && along > width - target
+                                    && let Some(press) = &trail_press
+                                {
+                                    press(window, cx);
                                 }
                             },
                         );

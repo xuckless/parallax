@@ -85,7 +85,7 @@ pub struct AvatarTokens {
 
 /// The avatar's geometry table.
 pub fn geometry(m: &AvatarMetrics, t: &AvatarTuning) -> Vec<Rule> {
-    let mut rows = vec![
+    let rows = vec![
         rule(
             "base",
             "u (grid unit)",
@@ -357,14 +357,7 @@ impl RenderOnce for ElasticAvatar {
                         (b.origin.x + b.size.width / 2.) / s,
                         (b.origin.y + b.size.height / 2.) / s,
                     );
-                    paint_cap_centred(
-                        window,
-                        cx,
-                        &line,
-                        centre,
-                        f32::from(b.size.height) / s,
-                        m.font * 1.25,
-                    );
+                    paint_cap_centred(window, cx, &line, centre, b.size.height / s, m.font * 1.25);
                     parts
                 },
             ))
