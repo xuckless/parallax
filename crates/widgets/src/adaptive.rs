@@ -123,9 +123,12 @@ impl RenderOnce for SizeClassLayout {
             width,
             size_class: SizeClass::from_width(width),
         };
+        // `min_w_0`: in a narrower flex row (a pane beside a sidebar, a split) a wide first build must not hold the
+        // box at its min-content width (flexbox's `min-width: auto`), or the measure records the overflow.
         div()
             .relative()
             .w_full()
+            .min_w_0()
             .when(!shown, |this| this.opacity(0.))
             .child((self.build)(available, window, cx))
             .child(measure(move |bounds, _, cx| {
