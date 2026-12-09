@@ -1,7 +1,7 @@
 gpui_macos and gpui_windows use Parallax's AccessKit fork crates, parallax-accesskit-macos and -windows.
 
-What: the `accesskit_macos` and `accesskit_windows` dependencies name the packages `parallax-accesskit-macos` 0.26.3
-and `parallax-accesskit-windows` 0.34.0 (the versions upstream's lock resolves), keeping the library names, so no code
+What: the `accesskit_macos` and `accesskit_windows` dependencies name the packages `parallax-accesskit-macos` 0.27.3
+and `parallax-accesskit-windows` 0.35.3 (the versions upstream's lock resolves), keeping the library names, so no code
 changes. fork-crates.sh pins each to its fork version and a sibling path; Zed's manifest change is
 patches/zed/0090-desktop-accesskit-fork-crates.manifest.patch.
 
@@ -14,29 +14,31 @@ The owner chose fork crates over an AccessKit PR (2026-11-28); their sources and
 Upstream PR: none; Zed would take this only once AccessKit has the hooks.
 
 diff --git a/gpui-pre-macos/Cargo.toml b/gpui-pre-macos/Cargo.toml
-index 76dbbec..949cf1d 100644
+index 9a90c34..f7bf90a 100644
 --- a/gpui-pre-macos/Cargo.toml
 +++ b/gpui-pre-macos/Cargo.toml
-@@ -64,7 +64,8 @@ version = "0.24.0"
- features = ["enumn"]
+@@ -65,8 +65,8 @@ features = ["enumn"]
+ package = "accesskit"
  
  [target.'cfg(target_os = "macos")'.dependencies.accesskit_macos]
--version = "0.26.0"
-+version = "=0.26.3"
+-version = "0.27.2"
+-package = "accesskit_macos"
++version = "=0.27.3"
 +package = "parallax-accesskit-macos"
  
  [target.'cfg(target_os = "macos")'.dependencies.anyhow]
  version = "1.0.86"
 diff --git a/gpui-pre-windows/Cargo.toml b/gpui-pre-windows/Cargo.toml
-index 7d3a133..5cd2dc7 100644
+index 56b4165..d77815e 100644
 --- a/gpui-pre-windows/Cargo.toml
 +++ b/gpui-pre-windows/Cargo.toml
-@@ -52,7 +52,8 @@ version = "0.24.0"
- features = ["enumn"]
+@@ -60,8 +60,8 @@ features = ["enumn"]
+ package = "accesskit"
  
  [target.'cfg(target_os = "windows")'.dependencies.accesskit_windows]
--version = "0.34"
-+version = "=0.34.0"
+-version = "0.35.2"
+-package = "accesskit_windows"
++version = "=0.35.3"
 +package = "parallax-accesskit-windows"
  
  [target.'cfg(target_os = "windows")'.dependencies.anyhow]

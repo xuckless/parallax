@@ -710,10 +710,10 @@ index c34d559..2e93703 100644
          let mut gpu = 0.0;
          for frame_index in 0..140 {
              let scene = &scenes[if capture { frame_index % 2 } else { 0 }];
-diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
+diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
 index abd57bb..a9e7a6f 100644
---- a/gpui-pre-windows/src/material.hlsl
-+++ b/gpui-pre-windows/src/material.hlsl
+--- a/gpui-pre-d3d11/src/material.hlsl
++++ b/gpui-pre-d3d11/src/material.hlsl
 @@ -97,13 +97,17 @@ float2 glass_grain(float2 p) {
      return float2(v >> 8u) / 16777216.0;
  }
@@ -745,10 +745,10 @@ index abd57bb..a9e7a6f 100644
      float d = dg.x;
      float2 g = dg.yz;
      float cov = saturate(0.5 - d);
-diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
+diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
 index 8dd96ae..dde7e83 100644
---- a/gpui-pre-windows/src/shaders.hlsl
-+++ b/gpui-pre-windows/src/shaders.hlsl
+--- a/gpui-pre-d3d11/src/shaders.hlsl
++++ b/gpui-pre-d3d11/src/shaders.hlsl
 @@ -304,14 +304,49 @@ float quad_sdf_impl(float2 corner_center_to_point, float corner_radius) {
      }
  }

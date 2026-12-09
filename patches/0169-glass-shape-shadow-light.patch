@@ -44,6 +44,18 @@ index 7821ebc..cae665d 100644
      // by the tests), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
      unsafe {
          encoder.setVertexBuffer_offset_atIndex(
+diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
+index 6b278f5..fd9e5c5 100644
+--- a/gpui-pre-d3d11/src/material.hlsl
++++ b/gpui-pre-d3d11/src/material.hlsl
+@@ -28,6 +28,7 @@ struct BackdropMaterial {
+     float4 morph;      // the rect it morphs from: x, y (from the bounds' origin), width, height
+     float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
+     float4 mask;       // mask start x, y, end x, y (from the bounds' origin)
++    float4 light;      // shadow, light x, light y, drawn shape id bits (patch 0160; not read here yet)
+ };
+ 
+ struct BackdropGroup {
 diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
 index 595da21..8e822c5 100644
 --- a/gpui-pre-wgpu/src/shaders_material.wgsl
@@ -353,18 +365,6 @@ index d4a4cfd..053ad76 100644
 +        }],
 +    })
 +}
-diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
-index 6b278f5..fd9e5c5 100644
---- a/gpui-pre-windows/src/material.hlsl
-+++ b/gpui-pre-windows/src/material.hlsl
-@@ -28,6 +28,7 @@ struct BackdropMaterial {
-     float4 morph;      // the rect it morphs from: x, y (from the bounds' origin), width, height
-     float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
-     float4 mask;       // mask start x, y, end x, y (from the bounds' origin)
-+    float4 light;      // shadow, light x, light y, drawn shape id bits (patch 0160; not read here yet)
- };
- 
- struct BackdropGroup {
 diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
 index 5c77b0c..030b16a 100644
 --- a/gpui-pre/src/material.rs
@@ -572,13 +572,13 @@ index 8831dd4..be33bae 100644
          self.native_view_bounds.clear();
          self.backdrop_group_orders.clear();
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 0afe173..1b4ff26 100644
+index 11a5710..27c5900 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -5949,6 +5949,28 @@ impl Window {
-     /// [`Window::material_tier`] decides how much of it draws; at the Solid tier it is a quad of its fallback colour.
-     ///
-     /// This method should only be called as part of the paint phase of element drawing.
+@@ -5958,6 +5958,28 @@ impl Window {
+         self.insert_quad(quad);
+     }
+ 
 +    /// Paints glass cut from a drawn shape (patch 0160): `shape`'s distance field, stretched over `bounds`, is the
 +    /// glass's outline instead of the rounded rect. Build the shape once ([`BackdropShape::from_coverage`]) at the
 +    /// bounds' device size and keep it: renderers cache its texture by id.
@@ -601,6 +601,6 @@ index 0afe173..1b4ff26 100644
 +        );
 +    }
 +
-     pub fn paint_backdrop(
-         &mut self,
-         bounds: Bounds<Pixels>,
+     /// Paints a backdrop material into the scene for the next frame at the current z-index: the renderer draws it
+     /// from what was painted before it within `bounds` and the material's reach. The window's
+     /// [`Window::material_tier`] decides how much of it draws; at the Solid tier it is a quad of its fallback colour.

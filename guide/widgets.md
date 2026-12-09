@@ -25,7 +25,8 @@ A window that shows overlays (popover, menu, dialog, toast) wraps its view in `R
 cx.open_window(WindowOptions::default(), |window, cx| {
     let view = cx.new(|_| MyView);
     cx.new(|cx| Root::new(view, window, cx))
-});
+})
+.detach_and_log_err(cx); // windows open asynchronously; dropping the task cancels the request
 ```
 
 ## Pages
@@ -53,5 +54,5 @@ API: [docs.rs/parallax-widgets](https://docs.rs/parallax-widgets), [api/parallax
 Next: [Theming](theming.md), [Buttons](widgets-buttons.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

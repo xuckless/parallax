@@ -7,7 +7,7 @@ use std::{cell::Cell, rc::Rc};
 
 use parallax::gpui::{
     App, Bounds, NativeView, Pixels, Window,
-    accesskit::{Action, ActionRequest, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate},
+    accesskit::{Action, ActionRequest, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate},
 };
 
 const PAGE: NodeId = NodeId(1);
@@ -91,7 +91,7 @@ pub fn page(state: Page, bounds: Rect) -> TreeUpdate {
     }
     TreeUpdate {
         nodes,
-        tree: Some(Tree::new(PAGE)),
+        tree: Some(TreeInfo::new(PAGE)),
         // GPUI gives the graft its own tree id.
         tree_id: TreeId::ROOT,
         focus: PAGE,

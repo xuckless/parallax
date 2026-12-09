@@ -46,7 +46,7 @@ in (`cfg(target_os = "windows")` is the crate's own); the behaviour follows the 
 Upstream PR: not filed yet.
 
 diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index d7511dc..c12692d 100644
+index b28715e..7182ed1 100644
 --- a/gpui-pre-windows/src/events.rs
 +++ b/gpui-pre-windows/src/events.rs
 @@ -1,4 +1,4 @@
@@ -55,7 +55,7 @@ index d7511dc..c12692d 100644
  
  use anyhow::Context as _;
  use gpui_util::ResultExt;
-@@ -6,20 +6,56 @@ use windows::{
+@@ -6,11 +6,15 @@ use windows::{
      Win32::{
          Foundation::*,
          Graphics::Gdi::*,
@@ -73,9 +73,10 @@ index d7511dc..c12692d 100644
              WindowsAndMessaging::*,
          },
      },
-     core::PCWSTR,
- };
+@@ -19,9 +23,41 @@ use windows::{
  
+ #[cfg(feature = "d3d11")]
+ use crate::graphics::GraphicsSession;
 +use crate::pointer::{self, PointerInput};
  use crate::*;
  use gpui::*;
@@ -112,9 +113,9 @@ index d7511dc..c12692d 100644
 +}
 +
  pub(crate) const WM_GPUI_CURSOR_STYLE_CHANGED: u32 = WM_USER + 1;
- pub(crate) const WM_GPUI_CLOSE_ONE_WINDOW: u32 = WM_USER + 2;
- pub(crate) const WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD: u32 = WM_USER + 3;
-@@ -86,6 +122,12 @@ impl WindowsWindowInner {
+ pub(crate) const WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD: u32 = WM_GPUI_CURSOR_STYLE_CHANGED + 1;
+ pub(crate) const WM_GPUI_DOCK_MENU_ACTION: u32 = WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD + 1;
+@@ -87,6 +123,12 @@ impl WindowsWindowInner {
          wparam: WPARAM,
          lparam: LPARAM,
      ) -> LRESULT {
@@ -127,7 +128,7 @@ index d7511dc..c12692d 100644
          let handled = match msg {
              // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
              // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
-@@ -147,6 +189,11 @@ impl WindowsWindowInner {
+@@ -148,6 +190,11 @@ impl WindowsWindowInner {
              }
              WM_MOUSEWHEEL => self.handle_mouse_wheel_msg(handle, wparam, lparam),
              WM_MOUSEHWHEEL => self.handle_mouse_horizontal_wheel_msg(handle, wparam, lparam),
@@ -139,7 +140,7 @@ index d7511dc..c12692d 100644
              WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
              WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
              WM_CHAR => self.handle_char_msg(wparam),
-@@ -394,6 +441,183 @@ impl WindowsWindowInner {
+@@ -396,6 +443,183 @@ impl WindowsWindowInner {
          if handled { Some(0) } else { Some(1) }
      }
  
@@ -324,11 +325,11 @@ index d7511dc..c12692d 100644
          self.state.hovered.set(false);
          // The next window's `WM_SETCURSOR` picks its own cursor, so we just clear
 diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
-index e7a45a0..8c9b847 100644
+index 95dc1fb..7aeb183 100644
 --- a/gpui-pre-windows/src/gpui_windows.rs
 +++ b/gpui-pre-windows/src/gpui_windows.rs
-@@ -13,6 +13,7 @@ mod display;
- mod events;
+@@ -11,6 +11,7 @@ mod events;
+ mod graphics;
  mod keyboard;
  mod platform;
 +mod pointer;
@@ -1173,7 +1174,7 @@ index 0000000..2591d4c
 +    }
 +}
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 3418138..6bcd264 100644
+index 24677fa..5d3fddc 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
 @@ -91,6 +91,10 @@ pub struct WindowsWindowState {
@@ -1187,7 +1188,7 @@ index 3418138..6bcd264 100644
  }
  
  pub(crate) struct WindowsWindowInner {
-@@ -193,6 +197,8 @@ impl WindowsWindowState {
+@@ -195,6 +199,8 @@ impl WindowsWindowState {
              direct_manipulation,
              a11y: RefCell::new(None),
              mouse_position: Cell::new(Point::default()),

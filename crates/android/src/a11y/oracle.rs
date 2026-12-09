@@ -10,7 +10,7 @@
 
 use accesskit::{
     Action, ActionData, ActionRequest, Node, NodeId, Rect, Role, TextPosition, TextSelection,
-    Toggled, Tree, TreeId, TreeUpdate, Uuid,
+    Toggled, TreeId, TreeInfo, TreeUpdate, Uuid,
 };
 use jni::sys::jint;
 
@@ -36,7 +36,7 @@ fn window(children: Vec<Node>, focus: NodeId) -> TreeUpdate {
     nodes.extend(ids.into_iter().zip(children));
     TreeUpdate {
         nodes,
-        tree: Some(Tree::new(ROOT)),
+        tree: Some(TreeInfo::new(ROOT)),
         tree_id: TreeId::ROOT,
         focus,
     }
@@ -1083,7 +1083,7 @@ fn grafted_tree() {
     button.add_action(Action::Focus);
     let events = adapter.update_if_active(|| TreeUpdate {
         nodes: vec![(ROOT, page), (NodeId(1), heading), (NodeId(2), button)],
-        tree: Some(Tree::new(ROOT)),
+        tree: Some(TreeInfo::new(ROOT)),
         tree_id: graft,
         focus: ROOT,
     });

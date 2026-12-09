@@ -15,10 +15,11 @@ once after (Chromium's `DCLayerTree::CommitAndClearPendingOverlays` order: prese
 (black by default, as on macOS) fills a 1×1 swap chain stretched under the views, shown only for an opaque window
 while a view is shown, where a view's content hasn't caught up with its element. A lost device rebuilds every view's
 visuals from the content the app gave. A view whose last handle is dropped while the renderer is borrowed (it draws)
-is taken out of the tree when the next frame starts, never left behind. The code is in `native_views.rs` (pure
-decisions, new) and `directx_renderer/native_view_tree.rs` (the visual tree and the attachment, next to 0056's hole
-pipeline); `directx_renderer.rs`, `window.rs` and `gpui_windows.rs` get only hooks (fields, a call per stage, the
-module rows).
+is taken out of the tree when the next frame starts, never left behind. The code is in gpui_d3d11's
+`native_views.rs` (pure decisions, new) and `directx_renderer/native_view_tree.rs` (the visual tree, next to 0056's
+hole pipeline), and gpui_windows' `native_view_attachment.rs` (the attachment, which needs the window);
+`directx_renderer.rs`, `window.rs`, `graphics.rs` (stubs for builds without d3d11), `gpui_windows.rs`,
+`gpui_d3d11.rs` and gpui_d3d11's `Cargo.toml` (windows-numerics) get only hooks.
 
 Why: GPUI on Windows already presents through DirectComposition, so the
 app's content is one more visual in the same tree: no child window (no airspace problem: GPUI's window keeps all
@@ -36,28 +37,42 @@ reaches its element with positions in the view; 0 GPUI frames per second while o
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 470bd81..10ba5d9 100644
---- a/gpui-pre-windows/src/directx_renderer.rs
-+++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -20,7 +20,7 @@ use windows::{
-     core::{HSTRING, Interface},
- };
+diff --git a/gpui-pre-d3d11/Cargo.toml b/gpui-pre-d3d11/Cargo.toml
+index 4ce3b77..1f347fa 100644
+--- a/gpui-pre-d3d11/Cargo.toml
++++ b/gpui-pre-d3d11/Cargo.toml
+@@ -114,6 +114,9 @@ features = [
+     "Win32_Graphics_Dxgi_Common",
+ ]
  
++[target.'cfg(target_os = "windows")'.dependencies.windows-numerics]
++version = "0.3"
++
+ [target.'cfg(target_os = "windows")'.build-dependencies.find-msvc-tools]
+ version = "0.1.11"
+ 
+diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+index 9bf6e2c..a18f7bc 100644
+--- a/gpui-pre-d3d11/src/directx_renderer.rs
++++ b/gpui-pre-d3d11/src/directx_renderer.rs
+@@ -66,7 +66,7 @@ use windows::{
+ use crate::FontRenderingParams;
+ use crate::directx_atlas::DirectXAtlas;
+ use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
 -use crate::directx_renderer::native_view_tree::NativeViewHole;
 +use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree, NativeViews};
- use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
- use crate::*;
+ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
  
-@@ -46,6 +46,7 @@ pub(crate) struct DirectXRenderer {
+ mod native_view_tree;
+@@ -83,6 +83,7 @@ pub struct D3D11Renderer {
      globals: DirectXGlobalElements,
      pipelines: DirectXRenderPipelines,
      direct_composition: Option<DirectComposition>,
 +    native_views: NativeViews,
-     font_info: &'static FontInfo,
+     font_rendering_params: FontRenderingParams,
+     invalidate_devices: Arc<AtomicBool>,
  
-     width: u32,
-@@ -117,10 +118,13 @@ impl Drop for Annotation<'_> {
+@@ -155,10 +156,13 @@ impl Drop for Annotation<'_> {
      }
  }
  
@@ -72,33 +87,23 @@ index 470bd81..10ba5d9 100644
  }
  
  impl DirectXRendererDevices {
-@@ -168,8 +172,15 @@ impl DirectXRenderer {
+@@ -208,6 +212,7 @@ impl D3D11Renderer {
              .context("Creating DirectX devices")?;
          let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
  
--        let resources = DirectXResources::new(&devices, 1, 1, hwnd, disable_direct_composition)
--            .context("Creating DirectX resources")?;
 +        let native_views = NativeViews::default();
-+        let resources = DirectXResources::new(
-+            &devices,
-+            1,
-+            1,
-+            hwnd,
-+            disable_direct_composition,
-+        )
-+        .context("Creating DirectX resources")?;
+         let resources = DirectXResources::new(&devices, 1, 1, hwnd, disable_direct_composition)
+             .context("Creating DirectX resources")?;
          let globals = DirectXGlobalElements::new(&devices.device)
-             .context("Creating DirectX global elements")?;
-         let pipelines = DirectXRenderPipelines::new(&devices.device)
-@@ -194,6 +205,7 @@ impl DirectXRenderer {
+@@ -234,6 +239,7 @@ impl D3D11Renderer {
              globals,
              pipelines,
              direct_composition,
 +            native_views,
-             font_info: Self::get_font_info(),
+             font_rendering_params,
+             invalidate_devices,
              width: 1,
-             height: 1,
-@@ -327,9 +339,10 @@ impl DirectXRenderer {
+@@ -375,9 +381,10 @@ impl D3D11Renderer {
          let direct_composition = if disable_direct_composition {
              None
          } else {
@@ -110,7 +115,7 @@ index 470bd81..10ba5d9 100644
              Some(composition)
          };
  
-@@ -361,8 +374,9 @@ impl DirectXRenderer {
+@@ -410,8 +417,9 @@ impl D3D11Renderer {
              // and so likely do not have the textures anymore that are required for drawing
              return Ok(());
          }
@@ -121,7 +126,7 @@ index 470bd81..10ba5d9 100644
      }
  
      /// Clear the render target for `background_appearance` and encode every
-@@ -1043,19 +1057,26 @@ impl DirectComposition {
+@@ -1088,19 +1096,26 @@ impl DirectComposition {
      pub fn new(dxgi_device: &IDXGIDevice, hwnd: HWND) -> Result<Self> {
          let comp_device = get_comp_device(dxgi_device)?;
          let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, false) }?;
@@ -150,11 +155,11 @@ index 470bd81..10ba5d9 100644
              self.comp_device.Commit()?;
          }
          Ok(())
-diff --git a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-index 4b69595..ae69fdd 100644
---- a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-+++ b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-@@ -1,13 +1,51 @@
+diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+index c0dc423..566ba7f 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+@@ -1,13 +1,44 @@
 -//! The hole each native view shows through in GPUI's frame (docs/native-view-windows.md in Parallax), cleared in
 -//! paint order as the Metal renderer's `native_views` pipeline does.
 +//! Native views in the renderer's DirectComposition tree (docs/native-view-windows.md in Parallax). Each view is the
@@ -167,18 +172,12 @@ index 4b69595..ae69fdd 100644
 +//! LICENSE-CHROMIUM.
  
 -use std::ops::Range;
-+use std::{
-+    any::Any,
-+    cell::RefCell,
-+    ops::Range,
-+    rc::{Rc, Weak},
-+};
++use std::{cell::RefCell, ops::Range, rc::Rc};
  
  use anyhow::{Context as _, Result};
 -use gpui::{Bounds, ScaledPixels, Scene};
 -use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 +use gpui::{Bounds, NativeViewId, ScaledPixels, Scene, WindowBackgroundAppearance};
-+use gpui_util::ResultExt as _;
 +use windows::{
 +    Win32::Graphics::{
 +        Direct3D11::ID3D11Device,
@@ -191,13 +190,12 @@ index 4b69595..ae69fdd 100644
 +    core::IUnknown,
 +};
  
--use super::{DirectXRenderer, PipelineState, create_opaque_blend_state, shader_resources::ShaderModule};
+-use super::{D3D11Renderer, PipelineState, create_opaque_blend_state, shader_resources::ShaderModule};
 +use super::{
-+    DirectComposition, DirectXRenderer, DirectXRendererDevices, PipelineState,
++    DirectComposition, D3D11Renderer, DirectXRendererDevices, PipelineState,
 +    create_opaque_blend_state, create_render_target_and_its_view,
 +    create_swap_chain_for_composition, shader_resources::ShaderModule,
 +};
-+use crate::WindowsWindowInner;
 +use crate::native_views::{Frame, Placement};
 +
 +/// What the renderer keeps of its native views across devices.
@@ -206,13 +204,13 @@ index 4b69595..ae69fdd 100644
 +    /// The content of every attached view, as the app gave it; a lost device's new composition device shows it again.
 +    contents: Vec<(NativeViewId, IUnknown)>,
 +    /// Views whose last handle was dropped while the renderer was borrowed (it draws), taken out of the tree when the
-+    /// next frame starts. Shared with each `NativeViewAttachment`.
++    /// next frame starts. Shared with each attachment gpui_windows hands the app.
 +    detached: Rc<RefCell<Vec<NativeViewId>>>,
 +}
  
  /// The part of the swap chain a native view shows through: cleared to transparent in paint order, as the Metal
  /// renderer's `native_views` pipeline does, so elements painted after the view still cover it.
-@@ -29,7 +67,268 @@ pub(super) fn hole_pipeline(device: &ID3D11Device) -> Result<PipelineState<Nativ
+@@ -29,7 +60,241 @@ pub(super) fn hole_pipeline(device: &ID3D11Device) -> Result<PipelineState<Nativ
      )
  }
  
@@ -394,53 +392,26 @@ index 4b69595..ae69fdd 100644
 +    }
 +}
 +
-+/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content.
-+struct NativeViewAttachment {
-+    window: Weak<WindowsWindowInner>,
-+    id: NativeViewId,
-+    /// The renderer's [`NativeViews::detached`].
-+    detached: Rc<RefCell<Vec<NativeViewId>>>,
-+}
-+
-+impl Drop for NativeViewAttachment {
-+    fn drop(&mut self) {
-+        let Some(window) = self.window.upgrade() else {
-+            return;
-+        };
-+        // At once, as a dropped `NSView` leaves its window; while the window draws (app code it runs, such as a
-+        // device-changed callback, may drop a view), at the start of the next frame.
-+        match window.state.renderer.try_borrow_mut() {
-+            Ok(mut renderer) => {
-+                renderer.detach_native_view(self.id).log_err();
-+            }
-+            Err(_) => self.detached.borrow_mut().push(self.id),
-+        }
-+    }
-+}
-+
- impl DirectXRenderer {
-+    /// Shows `content` under the window's GPUI content once a scene paints the native view `id`. The attachment
-+    /// returned keeps it there.
-+    pub(crate) fn attach_native_view(
+ impl D3D11Renderer {
++    /// Shows `content` under the window's GPUI content once a scene paints the native view `id`. Returns the queue
++    /// the caller's attachment pushes `id` to when it is dropped while the renderer is borrowed (it draws); the next
++    /// frame takes those views out.
++    pub fn attach_native_view(
 +        &mut self,
 +        id: NativeViewId,
 +        content: IUnknown,
-+        window: &Rc<WindowsWindowInner>,
-+    ) -> Result<Box<dyn Any>> {
++    ) -> Result<Rc<RefCell<Vec<NativeViewId>>>> {
 +        let composition = self
 +            .direct_composition
 +            .as_mut()
 +            .context("native views need DirectComposition, which GPUI_DISABLE_DIRECT_COMPOSITION turned off")?;
 +        composition.view_tree.attach(&composition.comp_device, id, &content)?;
 +        self.native_views.contents.push((id, content));
-+        Ok(Box::new(NativeViewAttachment {
-+            window: Rc::downgrade(window),
-+            id,
-+            detached: self.native_views.detached.clone(),
-+        }))
++        Ok(self.native_views.detached.clone())
 +    }
 +
-+    fn detach_native_view(&mut self, id: NativeViewId) -> Result<()> {
++    /// Takes the view out of the tree at once, as a dropped `NSView` leaves its window, and releases its content.
++    pub fn detach_native_view(&mut self, id: NativeViewId) -> Result<()> {
 +        self.native_views.contents.retain(|(view, _)| *view != id);
 +        let Some(composition) = &mut self.direct_composition else {
 +            return Ok(());
@@ -481,23 +452,23 @@ index 4b69595..ae69fdd 100644
      pub(super) fn upload_native_view_holes(&mut self, scene: &Scene) -> Result<()> {
          if scene.native_views.is_empty() {
              return Ok(());
-diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
-index bff01be..150a617 100644
---- a/gpui-pre-windows/src/gpui_windows.rs
-+++ b/gpui-pre-windows/src/gpui_windows.rs
-@@ -14,6 +14,7 @@ mod display;
- mod events;
- mod keyboard;
- mod platform;
+diff --git a/gpui-pre-d3d11/src/gpui_d3d11.rs b/gpui-pre-d3d11/src/gpui_d3d11.rs
+index ae8cac6..43270de 100644
+--- a/gpui-pre-d3d11/src/gpui_d3d11.rs
++++ b/gpui-pre-d3d11/src/gpui_d3d11.rs
+@@ -3,6 +3,7 @@
+ mod directx_atlas;
+ mod directx_devices;
+ mod directx_renderer;
 +mod native_views;
- mod pointer;
- mod system_notifications;
- mod system_settings;
-diff --git a/gpui-pre-windows/src/native_views.rs b/gpui-pre-windows/src/native_views.rs
+ 
+ use std::sync::{
+     Arc,
+diff --git a/gpui-pre-d3d11/src/native_views.rs b/gpui-pre-d3d11/src/native_views.rs
 new file mode 100644
 index 0000000..5c1ac59
 --- /dev/null
-+++ b/gpui-pre-windows/src/native_views.rs
++++ b/gpui-pre-d3d11/src/native_views.rs
 @@ -0,0 +1,159 @@
 +//! What DirectComposition shows of a window's native views, decided on plain values so it is tested on any host
 +//! (Parallax's `scripts/patch-test.sh` builds this file on its own); `directx_renderer.rs` applies it to the visual
@@ -658,11 +629,88 @@ index 0000000..5c1ac59
 +        }
 +    }
 +}
+diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
+index 1b7f517..1efa49d 100644
+--- a/gpui-pre-windows/src/gpui_windows.rs
++++ b/gpui-pre-windows/src/gpui_windows.rs
+@@ -12,6 +12,7 @@ mod events;
+ mod graphics;
+ mod keyboard;
+ mod platform;
++mod native_view_attachment;
+ mod pointer;
+ mod system_notifications;
+ mod system_settings;
+diff --git a/gpui-pre-windows/src/graphics.rs b/gpui-pre-windows/src/graphics.rs
+index 39bfd01..8968db2 100644
+--- a/gpui-pre-windows/src/graphics.rs
++++ b/gpui-pre-windows/src/graphics.rs
+@@ -75,6 +75,18 @@ mod unavailable {
+         pub(crate) fn gpu_specs(&self) -> Result<GpuSpecs> {
+             match *self {}
+         }
++
++        pub(crate) fn attach_native_view(
++            &mut self,
++            _id: gpui::NativeViewId,
++            _content: windows::core::IUnknown,
++        ) -> Result<std::rc::Rc<std::cell::RefCell<Vec<gpui::NativeViewId>>>> {
++            match *self {}
++        }
++
++        pub(crate) fn detach_native_view(&mut self, _id: gpui::NativeViewId) -> Result<()> {
++            match *self {}
++        }
+     }
+ }
+ pub(crate) const WINDOWING_REQUIRES_D3D11: &str = "Windows windowing requires the `d3d11` feature";
+diff --git a/gpui-pre-windows/src/native_view_attachment.rs b/gpui-pre-windows/src/native_view_attachment.rs
+new file mode 100644
+index 0000000..258b8f7
+--- /dev/null
++++ b/gpui-pre-windows/src/native_view_attachment.rs
+@@ -0,0 +1,36 @@
++//! What keeps a native view in its window's DirectComposition tree (gpui_d3d11's `native_view_tree.rs`, docs/
++//! native-view-windows.md in Parallax): dropping it takes the view out.
++
++use std::{
++    cell::RefCell,
++    rc::{Rc, Weak},
++};
++
++use gpui::NativeViewId;
++use gpui_util::ResultExt as _;
++
++use crate::WindowsWindowInner;
++
++/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content.
++pub(crate) struct NativeViewAttachment {
++    pub(crate) window: Weak<WindowsWindowInner>,
++    pub(crate) id: NativeViewId,
++    /// The renderer's queue of views dropped while it was borrowed, from `D3D11Renderer::attach_native_view`.
++    pub(crate) detached: Rc<RefCell<Vec<NativeViewId>>>,
++}
++
++impl Drop for NativeViewAttachment {
++    fn drop(&mut self) {
++        let Some(window) = self.window.upgrade() else {
++            return;
++        };
++        // At once, as a dropped `NSView` leaves its window; while the window draws (app code it runs, such as a
++        // device-changed callback, may drop a view), at the start of the next frame.
++        match window.state.renderer.try_borrow_mut() {
++            Ok(mut renderer) => {
++                renderer.detach_native_view(self.id).log_err();
++            }
++            Err(_) => self.detached.borrow_mut().push(self.id),
++        }
++    }
++}
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 6bcd264..465c60b 100644
+index 5d3fddc..951887e 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
-@@ -1031,6 +1031,29 @@ impl PlatformWindow for WindowsWindow {
+@@ -1059,6 +1059,35 @@ impl PlatformWindow for WindowsWindow {
              .set(Some(callback));
      }
  
@@ -676,12 +724,18 @@ index 6bcd264..465c60b 100644
 +        let raw = view.as_ptr();
 +        // SAFETY: the caller guarantees `view` is a live COM object; the clone is a reference of our own.
 +        let content = unsafe { IUnknown::from_raw_borrowed(&raw) }?.clone();
-+        self.state
++        let detached = self
++            .state
 +            .renderer
 +            .borrow_mut()
-+            .attach_native_view(id, content, &self.0)
++            .attach_native_view(id, content)
 +            .context("attaching a native view")
-+            .log_err()
++            .log_err()?;
++        Some(Box::new(crate::native_view_attachment::NativeViewAttachment {
++            window: Rc::downgrade(&self.inner),
++            id,
++            detached,
++        }))
 +    }
 +
 +    /// A DirectComposition visual takes no input: the window's own messages carry the mouse over it.
@@ -690,5 +744,5 @@ index 6bcd264..465c60b 100644
 +    }
 +
      fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
-         self.0
+         self.inner
              .state

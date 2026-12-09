@@ -47,7 +47,7 @@ Direct3D 11 `far_apart_panes_capture_a_rect_each_and_reuse_them`. docs/material-
 Upstream PR: none (filing paused).
 
 diff --git a/gpui-pre-apple/Cargo.toml b/gpui-pre-apple/Cargo.toml
-index 617ca83..ddbca71 100644
+index 1ff6db4..e75b98c 100644
 --- a/gpui-pre-apple/Cargo.toml
 +++ b/gpui-pre-apple/Cargo.toml
 @@ -218,6 +218,7 @@ default-features = false
@@ -57,7 +57,7 @@ index 617ca83..ddbca71 100644
 +    "objc2-core-foundation",
      "block2",
      "dispatch2",
-     "MTLAllocation",
+     "objc2-core-foundation",
 diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
 index b69415e..8711099 100644
 --- a/gpui-pre-apple/src/metal_backdrop.rs
@@ -1284,18 +1284,18 @@ index 8add41e..8175807 100644
  // 96 × 96 pane at (32, 32); each row checks one part of the material.
  
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index 514b858..b4587d8 100644
+index 68ebb08..f68a016 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
 +++ b/gpui-pre-apple/src/metal_renderer.rs
-@@ -32,6 +32,7 @@ use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
- use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
- use parking_lot::Mutex;
+@@ -36,6 +36,7 @@ use parking_lot::Mutex;
  
+ #[cfg(feature = "bench-support")]
+ use std::collections::VecDeque;
 +use std::sync::atomic::{AtomicU64, Ordering};
  use std::{cell::Cell, mem, mem::MaybeUninit, ops::Range, ptr, slice, sync::Arc};
  
  mod custom_material;
-@@ -154,6 +155,9 @@ pub struct MetalRenderer {
+@@ -158,6 +159,9 @@ pub struct MetalRenderer {
      headless_render_target: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
      /// Draws custom materials (the app's material shaders).
      custom_materials: custom_material::CustomMaterialRenderer,
@@ -1305,7 +1305,7 @@ index 514b858..b4587d8 100644
  }
  
  impl MetalRenderer {
-@@ -423,6 +427,7 @@ impl MetalRenderer {
+@@ -427,6 +431,7 @@ impl MetalRenderer {
              #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
              headless_render_target: None,
              custom_materials: Default::default(),
@@ -1313,7 +1313,7 @@ index 514b858..b4587d8 100644
          })
      }
  
-@@ -589,14 +594,21 @@ impl MetalRenderer {
+@@ -593,14 +598,21 @@ impl MetalRenderer {
          let instance_buffer_pool = self.instance_buffer_pool.clone();
          let atlas_frame = self.sprite_atlas.begin_frame();
          let frame_resources = Cell::new(Some((writer.finish(), surface_textures, atlas_frame)));
@@ -1336,7 +1336,7 @@ index 514b858..b4587d8 100644
              },
          );
          // SAFETY: Metal copies the live block and invokes it once after this frame completes.
-@@ -779,7 +791,7 @@ impl MetalRenderer {
+@@ -787,7 +799,7 @@ impl MetalRenderer {
          bind_globals(&command_encoder, &viewport_size, &depth_scale);
  
          // Each pass segment a reading batch ends draws its own opaque quads (metal_backdrop.rs).
@@ -1345,7 +1345,7 @@ index 514b858..b4587d8 100644
          let quads_below = backdrop::quads_below(&scene.quads, backdrop::next_read(scene, None));
          self.draw_opaque_quads(0..quads_below, instance_bindings, &command_encoder);
          command_encoder.setDepthStencilState(Some(&self.depth_test_state));
-@@ -813,7 +825,6 @@ impl MetalRenderer {
+@@ -821,7 +833,6 @@ impl MetalRenderer {
                      );
                  command_encoder = self.draw_backdrops(
                      batch,
@@ -1353,7 +1353,7 @@ index 514b858..b4587d8 100644
                      scene,
                      instance_bindings,
                      command_encoder,
-@@ -882,18 +893,22 @@ impl MetalRenderer {
+@@ -890,18 +901,22 @@ impl MetalRenderer {
                  // A backdrop batch reads (above); only an empty one gets here, and draws nothing.
                  PrimitiveBatch::Backdrops(_) => {}
                  // Custom materials that don't read the backdrop.
@@ -1388,6 +1388,1385 @@ index 514b858..b4587d8 100644
                  // Kinds newer than this renderer draw nothing.
                  _ => {}
              }
+diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+index 335c4bb..9ea899b 100644
+--- a/gpui-pre-d3d11/src/directx_renderer.rs
++++ b/gpui-pre-d3d11/src/directx_renderer.rs
+@@ -72,6 +72,7 @@ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shade
+ mod backdrop_plan;
+ mod custom_material;
+ mod directx_backdrop;
++mod gpu_timer;
+ mod native_view_surface;
+ mod native_view_tree;
+ 
+@@ -140,6 +141,8 @@ struct DirectXRenderPipelines {
+     backdrops: directx_backdrop::BackdropPipelines,
+     /// Custom materials (the app's material shaders, patch 0154), compiled on the device these pipelines belong to.
+     custom_materials: custom_material::CustomMaterialRenderer,
++    /// Times each frame on the GPU for the window's frame-time governor (patch 0156).
++    gpu_timer: Option<gpu_timer::GpuTimer>,
+ }
+ 
+ struct DirectXGlobalElements {
+@@ -479,7 +482,17 @@ impl D3D11Renderer {
+             self.draw_opaque_quads(opaque_quad_limit)?;
+         }
+ 
+-        let mut behind = directx_backdrop::Behind::new(scene, [self.width, self.height], opaque);
++        if let (Some(devices), Some(timer)) = (&self.devices, &self.pipelines.gpu_timer) {
++            timer.begin(&devices.device_context);
++        }
++        if let Some(devices) = &self.devices {
++            self.pipelines.backdrops.start_frame(
++                &devices.device,
++                scene,
++                [self.width, self.height],
++                opaque,
++            )?;
++        }
+         let mut quad_cursor: u32 = 0;
+         let mut path_tile_cursor = 0;
+         for batch in scene.batches() {
+@@ -522,18 +535,15 @@ impl D3D11Renderer {
+                 }
+                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range.clone()]),
+                 PrimitiveBatch::NativeViews(range) => self.draw_native_view_holes(range.clone()),
+-                PrimitiveBatch::Backdrops(range) => self.draw_backdrops(
+-                    scene,
+-                    range.clone(),
+-                    quad_depth(quad_cursor, depth_scale),
+-                    &behind,
+-                ),
+-                PrimitiveBatch::CustomMaterials { .. } => self.draw_custom_materials(
+-                    scene,
+-                    &batch,
+-                    quad_depth(quad_cursor, depth_scale),
+-                    &behind,
+-                ),
++                // A batch that reads the backdrop: backdrops, and custom materials whose shader reads it.
++                PrimitiveBatch::Backdrops(_) | PrimitiveBatch::CustomMaterials { .. }
++                    if gpui::backdrop_plan::reads(scene, &batch) =>
++                {
++                    self.draw_reading(scene, &batch, quad_depth(quad_cursor, depth_scale))
++                }
++                PrimitiveBatch::CustomMaterials { shader, range } => {
++                    self.draw_custom_materials(scene, *shader, range.clone())
++                }
+                 // Kinds newer than this renderer draw nothing.
+                 _ => Ok(()),
+             }
+@@ -551,7 +561,9 @@ impl D3D11Renderer {
+                     scene.surfaces.len(),
+                 )
+             })?;
+-            behind.add(scene, &batch, &mut self.pipelines.backdrops.paths);
++        }
++        if let (Some(devices), Some(timer)) = (&self.devices, &self.pipelines.gpu_timer) {
++            timer.end(&devices.device_context);
+         }
+         self.discard_depth_buffer();
+         Ok(())
+@@ -1133,6 +1145,7 @@ impl DirectXRenderPipelines {
+             native_view_holes,
+             backdrops,
+             custom_materials: Default::default(),
++            gpu_timer: gpu_timer::GpuTimer::new(device).log_err(),
+         })
+     }
+ }
+diff --git a/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs b/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
+index cdc5ef9..09c1272 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
+@@ -1,17 +1,9 @@
+-//! What the Direct3D 11 renderer decides about backdrop materials, as plain values: the GPU tier, where the opaque
+-//! pass stops, the rect a batch captures, how deep its blur pyramid goes, and whether a pyramid can be reused.
+-//! `directx_backdrop.rs` acts on these. Plain `gpui` and `std` only, so its rows run on any host
++//! What the Direct3D 11 renderer decides about backdrop materials, as plain values: the GPU tier and where the
++//! opaque pass stops. The captures and pyramid reuse are GPUI's `backdrop_plan` (patch 0156), shared with wgpu and
++//! Metal. `directx_backdrop.rs` acts on these. Plain `gpui` and `std` only, so its rows run on any host
+ //! (`scripts/patch-test.sh`'s `windows-pure` crate).
+ 
+-use gpui::{
+-    Bounds, GpuTier, PaintBackdrop, PaintCustomMaterial, PrimitiveBatch, ScaledPixels, Scene,
+-};
+-
+-/// The deepest pyramid level below the captured image, as the owner's glass shader (private) @ 8bba8d9 caps its
+-/// pyramid (`engine.ts`: `Math.min(7, …)`).
+-pub(crate) const MAX_LEVELS: u32 = 7;
+-/// Pyramid textures grow in whole granules, so every level is exactly half the one above.
+-pub(crate) const PYRAMID_GRANULE: u32 = 1 << MAX_LEVELS;
++use gpui::{GpuTier, PrimitiveBatch};
+ 
+ /// What a Direct3D 11 device draws of a backdrop material ([`gpui::tier`]'s GPU input): feature level 11_0 on a
+ /// hardware adapter draws everything; WARP and other software adapters, and feature level 10_1, draw blur only.
+@@ -35,44 +27,6 @@ pub(crate) fn software_adapter(flagged: bool, vendor: u32, device: u32) -> bool
+     flagged || SOFTWARE_ADAPTERS.contains(&(vendor, device))
+ }
+ 
+-/// What `batch` reads of the target drawn before it: the union of its reach and the deepest blur it reads, device
+-/// pixels. `None` for a batch that reads nothing. Backdrops read; custom materials (patch 0154) read when their
+-/// shader calls `backdrop`, blurring by up to their reach. One arm per kind that reads.
+-pub(crate) fn reads(scene: &Scene, batch: &PrimitiveBatch) -> Option<(Bounds<ScaledPixels>, f32)> {
+-    match batch {
+-        PrimitiveBatch::Backdrops(range) => {
+-            let backdrops = &scene.backdrops[range.clone()];
+-            let reach = backdrops
+-                .iter()
+-                .map(PaintBackdrop::reach_bounds)
+-                .reduce(|a, b| a.union(&b))?;
+-            let frost = backdrops
+-                .iter()
+-                .map(|backdrop| backdrop.material.frost)
+-                .fold(0., f32::max);
+-            Some((reach, frost))
+-        }
+-        PrimitiveBatch::CustomMaterials { shader, range }
+-            if scene
+-                .material_shaders
+-                .get(*shader)
+-                .is_some_and(|shader| shader.reads_backdrop) =>
+-        {
+-            let materials = &scene.custom_materials[range.clone()];
+-            let reach = materials
+-                .iter()
+-                .map(PaintCustomMaterial::reach_bounds)
+-                .reduce(|a, b| a.union(&b))?;
+-            let blur = materials
+-                .iter()
+-                .map(|material| material.material.reach)
+-                .fold(0., f32::max);
+-            Some((reach, blur))
+-        }
+-        _ => None,
+-    }
+-}
+-
+ /// How many quads the opaque pass draws: those drawn before the first backdrop batch, or all of them.
+ ///
+ /// The opaque pass draws ahead of every batch, so an opaque quad painted over a backdrop would already be in the
+@@ -93,105 +47,9 @@ pub(crate) fn opaque_quad_limit(
+     quad_count
+ }
+ 
+-/// The part of the target one backdrop batch reads, in device pixels, and the pyramid levels built from it.
+-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-pub(crate) struct Capture {
+-    pub(crate) origin: [u32; 2],
+-    pub(crate) size: [u32; 2],
+-    pub(crate) levels: u32,
+-}
+-
+-/// The levels a blur radius (device pixels) reads: the shader mixes levels `floor(lod)` and `floor(lod) + 1`. The
+-/// same rule as patch 0151's, so both renderers build the same pyramid.
+-pub(crate) fn levels_for(frost: f32) -> u32 {
+-    if frost < 0.5 {
+-        return 0;
+-    }
+-    let lod = (frost.log2() - 0.9).max(0.0);
+-    (lod.floor() as u32 + 2).min(MAX_LEVELS)
+-}
+-
+-/// What a batch captures: the union of its reach rects (bounds plus blur and bend) clipped to the target, rounded
+-/// out to whole pixels, the origin on the grid of its deepest level so a pane moving over a still backdrop builds
+-/// the same pyramid; levels for its deepest frost. `None` when none of it is on the target.
+-pub(crate) fn capture(backdrops: &[PaintBackdrop], target: [u32; 2]) -> Option<Capture> {
+-    let reach = backdrops
+-        .iter()
+-        .map(PaintBackdrop::reach_bounds)
+-        .reduce(|a, b| a.union(&b))?;
+-    let frost = backdrops
+-        .iter()
+-        .map(|backdrop| backdrop.material.frost)
+-        .fold(0., f32::max);
+-    capture_reach(reach, frost, target)
+-}
+-
+-/// What a batch reading `reach` with blur up to `blur` captures ([`capture`]'s rule for any reading batch).
+-pub(crate) fn capture_reach(
+-    reach: Bounds<ScaledPixels>,
+-    blur: f32,
+-    target: [u32; 2],
+-) -> Option<Capture> {
+-    let levels = levels_for(blur);
+-    let grid = 1u32 << levels;
+-    let [width, height] = target.map(|v| v as f32);
+-    let left = reach.origin.x.0.clamp(0., width).floor() as u32;
+-    let top = reach.origin.y.0.clamp(0., height).floor() as u32;
+-    let right = (reach.origin.x.0 + reach.size.width.0)
+-        .clamp(0., width)
+-        .ceil() as u32;
+-    let bottom = (reach.origin.y.0 + reach.size.height.0)
+-        .clamp(0., height)
+-        .ceil() as u32;
+-    let origin = [left / grid * grid, top / grid * grid];
+-    (right > left && bottom > top).then_some(Capture {
+-        origin,
+-        size: [right - origin[0], bottom - origin[1]],
+-        levels,
+-    })
+-}
+-
+-/// Captured texels at a level: each level halves the one above, rounding up.
+-pub(crate) fn level_extent(size: u32, level: u32) -> u32 {
+-    size.div_ceil(1 << level)
+-}
+-
+-/// A pyramid texture's size for a capture: whole granules.
+-pub(crate) fn pyramid_extent(size: [u32; 2]) -> [u32; 2] {
+-    size.map(|v| v.next_multiple_of(PYRAMID_GRANULE))
+-}
+-
+-/// Whether a batch has to capture and blur again. The pyramid keeps the key of what it was built from, a hash of
+-/// everything drawn before the batch and of the captured rect; `None` is a frame whose content can't be hashed.
+-pub(crate) fn needs_capture(built: Option<u64>, key: Option<u64>) -> bool {
+-    match (built, key) {
+-        (Some(built), Some(key)) => built != key,
+-        (None, _) | (_, None) => true,
+-    }
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use gpui::{
+-        BackdropMaterial, Bounds, ContentMask, CornerShape, Corners, MaterialTier, ScaledPixels,
+-        point, size,
+-    };
+-
+-    fn backdrop(x: f32, y: f32, w: f32, h: f32, frost: f32) -> PaintBackdrop {
+-        PaintBackdrop {
+-            order: 0,
+-            tier: MaterialTier::Full,
+-            corner_shape: CornerShape::Circular,
+-            bounds: Bounds::new(
+-                point(ScaledPixels(x), ScaledPixels(y)),
+-                size(ScaledPixels(w), ScaledPixels(h)),
+-            ),
+-            content_mask: ContentMask::default(),
+-            corner_radii: Corners::default(),
+-            material: BackdropMaterial::frosted(frost),
+-        }
+-    }
+ 
+     #[test]
+     fn the_gpu_tier_of_a_device() {
+@@ -264,112 +122,4 @@ mod tests {
+             );
+         }
+     }
+-
+-    #[test]
+-    fn levels_cover_the_frost() {
+-        // (name, frost in device pixels, levels built). The shader reads levels floor(lod) and floor(lod) + 1.
+-        let rows = [
+-            ("no frost: none", 0., 0),
+-            ("half a pixel reads levels 0 and 1", 0.5, 2),
+-            ("12 px reads levels 2 and 3", 12., 4),
+-            ("a huge radius stops at seven", 4000., MAX_LEVELS),
+-        ];
+-        for (name, frost, expected) in rows {
+-            assert_eq!(levels_for(frost), expected, "{name}");
+-        }
+-    }
+-
+-    #[test]
+-    fn a_batch_captures_its_reach_inside_the_target() {
+-        // (name, backdrops, target, capture). Reach is bounds grown by frost (frosted has no depth).
+-        let rows = [
+-            (
+-                "one panel: bounds plus frost, origin on the level grid",
+-                vec![backdrop(100., 100., 200., 100., 10.)],
+-                [800, 600],
+-                Some(Capture {
+-                    origin: [80, 80],
+-                    size: [230, 130],
+-                    levels: 4,
+-                }),
+-            ),
+-            (
+-                "two panels: their union, the deepest frost",
+-                vec![
+-                    backdrop(100., 100., 100., 100., 0.),
+-                    backdrop(300., 250., 50., 50., 1.),
+-                ],
+-                [800, 600],
+-                Some(Capture {
+-                    origin: [100, 100],
+-                    size: [251, 201],
+-                    levels: 2,
+-                }),
+-            ),
+-            (
+-                "no frost: whole pixels only",
+-                vec![backdrop(10.5, 10.25, 20., 20., 0.)],
+-                [800, 600],
+-                Some(Capture {
+-                    origin: [10, 10],
+-                    size: [21, 21],
+-                    levels: 0,
+-                }),
+-            ),
+-            (
+-                "clipped to the target",
+-                vec![backdrop(-50., 550., 200., 100., 0.)],
+-                [800, 600],
+-                Some(Capture {
+-                    origin: [0, 550],
+-                    size: [150, 50],
+-                    levels: 0,
+-                }),
+-            ),
+-            (
+-                "off the target: nothing",
+-                vec![backdrop(900., 0., 50., 50., 0.)],
+-                [800, 600],
+-                None,
+-            ),
+-        ];
+-        for (name, backdrops, target, expected) in rows {
+-            assert_eq!(capture(&backdrops, target), expected, "{name}");
+-        }
+-    }
+-
+-    #[test]
+-    fn pyramids_grow_in_granules_and_levels_halve() {
+-        // (name, captured size, pyramid size).
+-        let rows = [
+-            ("a small capture takes one granule", [10, 200], [128, 256]),
+-            ("a granule exactly", [128, 128], [128, 128]),
+-        ];
+-        for (name, size, expected) in rows {
+-            assert_eq!(pyramid_extent(size), expected, "{name}");
+-        }
+-        // (name, size, level, texels).
+-        let rows = [
+-            ("level 0 is the capture", 230, 0, 230),
+-            ("odd sizes round up", 230, 3, 29),
+-        ];
+-        for (name, size, level, expected) in rows {
+-            assert_eq!(level_extent(size, level), expected, "{name}");
+-        }
+-    }
+-
+-    #[test]
+-    fn a_pyramid_is_reused_only_for_the_same_key() {
+-        // (name, key the pyramid was built from, this batch's key, capture again).
+-        let rows = [
+-            ("nothing built yet", None, Some(1), true),
+-            ("same content behind", Some(1), Some(1), false),
+-            ("content behind changed", Some(1), Some(2), true),
+-            ("content that can't be hashed", Some(1), None, true),
+-            ("never built, never hashed", None, None, true),
+-        ];
+-        for (name, built, key, expected) in rows {
+-            assert_eq!(needs_capture(built, key), expected, "{name}");
+-        }
+-    }
+ }
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
+index add1122..c410870 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
+@@ -3,14 +3,13 @@
+ //! its materials from it (`material.hlsl`, ported from the owner's glass shader (private) @ 8bba8d9). The decisions
+ //! are plain values in `backdrop_plan.rs`, the same rules as patch 0151's wgpu renderer. docs/material-directx.md.
+ //!
+-//! Cost rules: only the batch's reach rect is copied and blurred, and only the levels its frost reads are built; the
+-//! levels halve, so blurring happens on downsampled copies; one pyramid serves the whole batch; a batch whose
+-//! content behind is unchanged since its pyramid was built skips the copy and the blur; pyramids grow in granules
+-//! and are kept across frames, so nothing is allocated per frame once they fit.
++//! Cost rules: only each region's reach rect is copied and blurred, and only the levels its frost reads are built;
++//! the levels halve, so blurring happens on downsampled copies. GPUI's `backdrop_plan` (patch 0156) decides the
++//! regions: far-apart panes of a batch capture a rect each, a batch over an unchanged backdrop reads an earlier
++//! capture, and a region whose pyramid still holds it (by key, whichever batch or frame built it) skips the copy and
++//! the blur. Pyramids are kept across frames in an LRU cache by bytes, so nothing is allocated per frame once warm.
+ 
+-use std::hash::{DefaultHasher, Hasher};
+-
+-use gpui::{GpuTier, MaterialUniforms, PaintBackdrop};
++use gpui::{GpuTier, PaintBackdrop, ShaderId, size};
+ use windows::Win32::Graphics::{
+     Direct3D::{D3D_FEATURE_LEVEL_11_0, D3D_SRV_DIMENSION_TEXTURE2D},
+     Direct3D11::{
+@@ -21,7 +20,10 @@ use windows::Win32::Graphics::{
+     },
+ };
+ 
+-use super::backdrop_plan::{self, MAX_LEVELS};
++use gpui::backdrop_plan::{
++    Acquired, BackdropPlan, MAX_LEVELS, PYRAMID_CACHE_BUDGET, PyramidCache, Region, level_extent,
++};
++
+ use super::*;
+ 
+ /// Mip levels a pyramid has: level 0 plus [`MAX_LEVELS`].
+@@ -33,24 +35,39 @@ pub(super) struct BackdropPipelines {
+     pyramid_fragment: ID3D11PixelShader,
+     pyramid_blend: ID3D11BlendState,
+     params: Option<ID3D11Buffer>,
+-    /// One per backdrop batch of a frame, in batch order, kept across frames.
+-    pyramids: Vec<Pyramid>,
+-    /// A path batch's GPU records, gathered to hash them ([`Behind::add`]); kept across frames.
+-    pub(super) paths: PathScratch,
++    /// The frame's captures and draws (GPUI's `backdrop_plan`, patch 0156).
++    plan: BackdropPlan,
++    /// Pyramids found by what they hold, kept across frames.
++    pyramids: PyramidCache<Pyramid>,
++    /// One per region of `plan`.
++    pub(super) regions: Vec<RegionDraw>,
++    /// The reading batch drawn next.
++    next: usize,
+ }
+ 
+-/// The paints, curves and tiles of a batch of paths, as the renderer uploads them.
+-pub(super) type PathScratch = (Vec<PathPaint>, Vec<PathCurve>, Vec<PathTile>);
++/// What a region of the plan does this frame.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum Action {
++    /// Its batch copies it from the target and builds its pyramid first.
++    Capture,
++    /// Its pyramid already holds it: drawn with no copy and no blur.
++    Reuse,
++}
+ 
+-/// A batch's pyramid texture, its level 0 the captured rect at the top-left, and a view per mip level.
++/// One region of the frame being drawn: its pyramid's entry in the cache and what it does.
++#[derive(Clone, Copy, Debug)]
++pub(super) struct RegionDraw {
++    entry: usize,
++    pub(super) action: Action,
++}
++
++/// A pyramid texture, its level 0 the captured rect at the top-left, and a view per mip level.
+ struct Pyramid {
+     size: [u32; 2],
+     texture: ID3D11Texture2D,
+     targets: [Option<ID3D11RenderTargetView>; MIPS],
+     levels: [Option<ID3D11ShaderResourceView>; MIPS],
+     all_levels: Option<ID3D11ShaderResourceView>,
+-    /// The key of what the texture holds ([`backdrop_plan::needs_capture`]).
+-    built: Option<u64>,
+ }
+ 
+ /// `BackdropParams` in material.hlsl (patch 0151's `CaptureParams`).
+@@ -86,8 +103,11 @@ impl BackdropPipelines {
+             pyramid_fragment,
+             pyramid_blend: create_opaque_blend_state(device)?,
+             params: create_constant_buffer::<BackdropParams>(device)?,
+-            pyramids: Vec::new(),
+-            paths: Default::default(),
++            plan: BackdropPlan::default(),
++            // B8G8R8A8: four bytes a texel.
++            pyramids: PyramidCache::new(PYRAMID_CACHE_BUDGET, 4),
++            regions: Vec::new(),
++            next: 0,
+         })
+     }
+ 
+@@ -103,36 +123,47 @@ impl BackdropPipelines {
+         self.material
+             .update_buffer(device, device_context, backdrops)
+     }
+-}
+ 
+-impl Pyramid {
+-    /// Batch `index`'s pyramid, grown when a capture doesn't fit it (never shrunk).
+-    fn for_batch<'a>(
+-        pyramids: &'a mut Vec<Self>,
+-        index: usize,
++    /// Plans the frame's captures on a `target`-sized target and finds each region's pyramid: the one that holds
++    /// it, or one to capture into, made when none fits.
++    pub(super) fn start_frame(
++        &mut self,
+         device: &ID3D11Device,
+-        extent: [u32; 2],
+-    ) -> Result<&'a mut Self> {
+-        let fits = pyramids
+-            .get(index)
+-            .is_some_and(|pyramid| pyramid.size[0] >= extent[0] && pyramid.size[1] >= extent[1]);
+-        if !fits {
+-            let size = match pyramids.get(index) {
+-                Some(pyramid) => [
+-                    extent[0].max(pyramid.size[0]),
+-                    extent[1].max(pyramid.size[1]),
+-                ],
+-                None => extent,
++        scene: &Scene,
++        target: [u32; 2],
++        opaque: bool,
++    ) -> Result<()> {
++        self.next = 0;
++        self.regions.clear();
++        let frame = size(
++            DevicePixels(target[0] as i32),
++            DevicePixels(target[1] as i32),
++        );
++        // An opaque window's capture differs from a transparent one's.
++        self.plan.plan(scene, frame, opaque as u64);
++        if self.plan.regions.is_empty() {
++            return Ok(());
++        }
++        self.pyramids.begin_frame();
++        for region in &self.plan.regions {
++            let (entry, action) = match self.pyramids.acquire(region) {
++                Acquired::Reuse(entry) => (entry, Action::Reuse),
++                Acquired::Capture(entry) => (entry, Action::Capture),
++                Acquired::Allocate(extent) => {
++                    let pyramid = Pyramid::new(device, [extent.0, extent.1])?;
++                    (
++                        self.pyramids.insert(pyramid, extent, region),
++                        Action::Capture,
++                    )
++                }
+             };
+-            let pyramid = Self::new(device, size)?;
+-            match pyramids.get_mut(index) {
+-                Some(slot) => *slot = pyramid,
+-                None => pyramids.push(pyramid),
+-            }
++            self.regions.push(RegionDraw { entry, action });
+         }
+-        pyramids.get_mut(index).context("pyramid missing")
++        Ok(())
+     }
++}
+ 
++impl Pyramid {
+     fn new(device: &ID3D11Device, size: [u32; 2]) -> Result<Self> {
+         let desc = D3D11_TEXTURE2D_DESC {
+             Width: size[0],
+@@ -150,6 +181,7 @@ impl Pyramid {
+             MiscFlags: 0,
+         };
+         let mut texture = None;
++        // SAFETY: the device is live, `desc` and the out-pointer outlive the call, and no initial data is passed.
+         unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture))? };
+         let texture = texture.context("creating a backdrop pyramid")?;
+         let mut targets: [Option<ID3D11RenderTargetView>; MIPS] = Default::default();
+@@ -164,6 +196,8 @@ impl Pyramid {
+                     },
+                 },
+             };
++            // SAFETY: the device and texture are live; the view descriptors name a mip the texture has (`MIPS`
++            // levels), and they and the out-pointers outlive the calls.
+             unsafe {
+                 device.CreateRenderTargetView(
+                     &texture,
+@@ -178,6 +212,7 @@ impl Pyramid {
+             }
+         }
+         let mut all_levels = None;
++        // SAFETY: as above; the view covers the texture's `MIPS` levels.
+         unsafe {
+             device.CreateShaderResourceView(
+                 &texture,
+@@ -191,7 +226,6 @@ impl Pyramid {
+             targets,
+             levels,
+             all_levels,
+-            built: None,
+         })
+     }
+ }
+@@ -209,135 +243,15 @@ fn level_view_desc(most_detailed: u32, count: u32) -> D3D11_SHADER_RESOURCE_VIEW
+     }
+ }
+ 
+-/// What has been drawn before the current batch, for the pyramid's key, and how many backdrop batches before it
+-/// captured (its pyramid slot: a batch wholly off the target captures nothing and takes no slot).
+-pub(super) struct Behind {
+-    rows: Rows,
+-    batch: usize,
+-    target: [u32; 2],
+-}
+-
+-/// A running hash of every drawn batch's instance rows, or `Uncacheable` once a batch drew something its rows don't
+-/// describe. `Unused` when the scene has no backdrop, so a frame without glass hashes nothing.
+-enum Rows {
+-    Unused,
+-    Hashed(DefaultHasher),
+-    Uncacheable,
+-}
+-
+-impl Behind {
+-    pub(super) fn new(scene: &Scene, target: [u32; 2], opaque: bool) -> Self {
+-        let rows = match scene.backdrops.is_empty() && scene.custom_materials.is_empty() {
+-            true => Rows::Unused,
+-            false => {
+-                let mut hasher = DefaultHasher::new();
+-                hasher.write_u32(target[0]);
+-                hasher.write_u32(target[1]);
+-                hasher.write_u8(opaque as u8);
+-                Rows::Hashed(hasher)
+-            }
+-        };
+-        Behind {
+-            rows,
+-            batch: 0,
+-            target,
+-        }
++/// The parameters the material reads `region` with from a pyramid of `size` texels.
++fn region_params(region: &Region, size: [u32; 2]) -> BackdropParams {
++    BackdropParams {
++        origin: [region.rect.x as f32, region.rect.y as f32],
++        size: size.map(|v| v as f32),
++        valid: [region.rect.width as f32, region.rect.height as f32],
++        max_lod: region.levels as f32,
++        pad: 0.,
+     }
+-
+-    /// Adds a drawn batch. One arm per batch kind: the rows a kind is drawn from (a path's paint, curves and tiles,
+-    /// gathered in `paths`; a native view's hole, its bounds and clip), or `Uncacheable` for a kind newer than this
+-    /// renderer.
+-    pub(super) fn add(&mut self, scene: &Scene, batch: &PrimitiveBatch, paths: &mut PathScratch) {
+-        let rows = match batch {
+-            PrimitiveBatch::Shadows(range) => Some(row_bytes(&scene.shadows[range.clone()])),
+-            PrimitiveBatch::Quads(range) => Some(row_bytes(&scene.quads[range.clone()])),
+-            PrimitiveBatch::Underlines(range) => Some(row_bytes(&scene.underlines[range.clone()])),
+-            PrimitiveBatch::MonochromeSprites { range, .. } => {
+-                Some(row_bytes(&scene.monochrome_sprites[range.clone()]))
+-            }
+-            PrimitiveBatch::SubpixelSprites { range, .. } => {
+-                Some(row_bytes(&scene.subpixel_sprites[range.clone()]))
+-            }
+-            PrimitiveBatch::PolychromeSprites { range, .. } => {
+-                Some(row_bytes(&scene.polychrome_sprites[range.clone()]))
+-            }
+-            PrimitiveBatch::Backdrops(range) => Some(row_bytes(&scene.backdrops[range.clone()])),
+-            // A custom material draws from its uniforms and shader only (patch 0154).
+-            PrimitiveBatch::CustomMaterials { shader, range } => {
+-                if let Rows::Hashed(hasher) = &mut self.rows {
+-                    hasher.write_u64(shader.0);
+-                    for material in &scene.custom_materials[range.clone()] {
+-                        hasher.write(MaterialUniforms::new(material, [0., 0.], false).as_bytes());
+-                    }
+-                }
+-                Some(&[][..])
+-            }
+-            // This renderer draws nothing for surfaces.
+-            PrimitiveBatch::Surfaces(_) => Some(&[][..]),
+-            PrimitiveBatch::Paths(range) => {
+-                if let Rows::Hashed(hasher) = &mut self.rows {
+-                    let (paints, curves, tiles) = paths;
+-                    paints.clear();
+-                    curves.clear();
+-                    tiles.clear();
+-                    for path in &scene.paths[range.clone()] {
+-                        path.append_to(paints, curves, tiles);
+-                    }
+-                    hasher.write(row_bytes(paints));
+-                    hasher.write(row_bytes(curves));
+-                    hasher.write(row_bytes(tiles));
+-                }
+-                Some(&[][..])
+-            }
+-            PrimitiveBatch::NativeViews(range) => {
+-                if let Rows::Hashed(hasher) = &mut self.rows {
+-                    for view in &scene.native_views[range.clone()] {
+-                        hasher.write(row_bytes(&[view.bounds, view.content_mask.bounds]));
+-                    }
+-                }
+-                Some(&[][..])
+-            }
+-            // Kinds newer than this renderer.
+-            _ => None,
+-        };
+-        // A batch that reads the backdrop takes a pyramid slot only when its capture lies on screen (patch 0153).
+-        if backdrop_plan::reads(scene, batch)
+-            .and_then(|(reach, blur)| backdrop_plan::capture_reach(reach, blur, self.target))
+-            .is_some()
+-        {
+-            self.batch += 1;
+-        }
+-        match (&mut self.rows, rows) {
+-            (Rows::Hashed(hasher), Some(rows)) => hasher.write(rows),
+-            (state @ Rows::Hashed(_), None) => *state = Rows::Uncacheable,
+-            (Rows::Unused | Rows::Uncacheable, _) => {}
+-        }
+-    }
+-
+-    /// The key of a pyramid captured at `capture` after what has been drawn so far.
+-    fn key(&self, capture: &backdrop_plan::Capture) -> Option<u64> {
+-        match &self.rows {
+-            Rows::Hashed(hasher) => {
+-                let mut hasher = hasher.clone();
+-                capture
+-                    .origin
+-                    .iter()
+-                    .chain(&capture.size)
+-                    .chain(std::iter::once(&capture.levels))
+-                    .for_each(|v| hasher.write_u32(*v));
+-                Some(hasher.finish())
+-            }
+-            Rows::Unused | Rows::Uncacheable => None,
+-        }
+-    }
+-}
+-
+-/// A scene's instance rows as bytes.
+-fn row_bytes<T: Copy>(rows: &[T]) -> &[u8] {
+-    // SAFETY: the scene's instance rows (`Quad`, `Shadow`, `Underline`, the sprites, `PaintBackdrop`, the paths'
+-    // `PathPaint`, `PathCurve` and `PathTile`, a native view's `Bounds`) are `repr(C)` structs of 4-byte fields,
+-    // padding included as named fields, so every byte is initialised; the renderer uploads these same bytes to the GPU.
+-    unsafe { slice::from_raw_parts(rows.as_ptr().cast::<u8>(), std::mem::size_of_val(rows)) }
+ }
+ 
+ impl D3D11Renderer {
+@@ -346,8 +260,10 @@ impl D3D11Renderer {
+         let Some(devices) = self.devices.as_ref() else {
+             return GpuTier::None;
+         };
++        // SAFETY: the device and adapter are live; neither call takes a pointer of ours.
+         let feature_level_11 =
+             unsafe { devices.device.GetFeatureLevel() }.0 >= D3D_FEATURE_LEVEL_11_0.0;
++        // SAFETY: as above; `GetDesc1` returns the descriptor by value.
+         let software = unsafe { devices.adapter.GetDesc1() }.is_ok_and(|desc| {
+             backdrop_plan::software_adapter(
+                 desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0,
+@@ -358,194 +274,201 @@ impl D3D11Renderer {
+         backdrop_plan::gpu_tier(feature_level_11, software)
+     }
+ 
+-    /// Draws one batch of backdrops over what has been drawn so far, at the batch's depth.
+-    pub(super) fn draw_backdrops(
++    /// How long the GPU took for the latest frames it finished since the last call (the slowest of them), for the
++    /// window's frame-time governor (patch 0156).
++    pub fn gpu_frame_time(&self) -> Option<std::time::Duration> {
++        let devices = self.devices.as_ref()?;
++        self.pipelines
++            .gpu_timer
++            .as_ref()?
++            .take(&devices.device_context)
++    }
++
++    /// Draws the next batch that reads the backdrop (backdrops, or custom materials whose shader reads it) at the
++    /// batch's depth: first the regions it captures (copy and blur), then one draw per run of its elements, each
++    /// from its region's pyramid.
++    pub(super) fn draw_reading(
+         &mut self,
+         scene: &Scene,
+-        range: Range<usize>,
++        batch: &PrimitiveBatch,
+         depth: f32,
+-        behind: &Behind,
+     ) -> Result<()> {
+-        let Some(capture) =
+-            backdrop_plan::capture(&scene.backdrops[range.clone()], [self.width, self.height])
+-        else {
++        let index = self.pipelines.backdrops.next;
++        self.pipelines.backdrops.next += 1;
++        let Some(planned) = self.pipelines.backdrops.plan.batches.get(index).cloned() else {
+             return Ok(());
+         };
+-        self.build_pyramid(capture, depth, behind)?;
++        for region in planned.captures {
++            if self.pipelines.backdrops.regions[region].action == Action::Capture {
++                self.capture(region)?;
++            }
++        }
+         let devices = self.devices.as_ref().context("devices missing")?;
++        let resources = self.resources.as_ref().context("resources missing")?;
+         let context = &devices.device_context;
++        let viewport = D3D11_VIEWPORT {
++            MinDepth: depth,
++            MaxDepth: depth,
++            ..resources.viewport
++        };
++        // SAFETY: the context and the views bound are live; Direct3D keeps its own references to them.
++        unsafe {
++            context.OMSetRenderTargets(
++                Some(slice::from_ref(&resources.render_target_view)),
++                resources.depth_stencil_view.as_ref(),
++            );
++            context.RSSetViewports(Some(slice::from_ref(&viewport)));
++        }
+         let pipelines = &self.pipelines.backdrops;
+-        pipelines.material.draw_range_with_texture(
+-            context,
+-            slice::from_ref(&pipelines.pyramids[behind.batch].all_levels),
+-            self.globals
+-                .batch_params_buffer
+-                .as_ref()
+-                .context("batch params buffer missing")?,
+-            slice::from_ref(&self.globals.sampler),
+-            range.start as u32,
+-            range.len() as u32,
+-        )
++        let params = pipelines
++            .params
++            .as_ref()
++            .context("backdrop params missing")?;
++        // SAFETY: the context and the constant buffer are live; Direct3D keeps its own reference.
++        unsafe {
++            context.PSSetConstantBuffers(2, Some(slice::from_ref(&pipelines.params)));
++        }
++        for run in &pipelines.plan.runs[planned.runs] {
++            let region = &pipelines.plan.regions[run.region];
++            let pyramid = pipelines
++                .pyramids
++                .get(pipelines.regions[run.region].entry)
++                .context("a planned region has a pyramid")?;
++            update_buffer(context, params, &[region_params(region, pyramid.size)])?;
++            // One arm per kind `gpui::backdrop_plan::reads` names.
++            match batch {
++                PrimitiveBatch::Backdrops(range) => pipelines.material.draw_range_with_texture(
++                    context,
++                    slice::from_ref(&pyramid.all_levels),
++                    self.globals
++                        .batch_params_buffer
++                        .as_ref()
++                        .context("batch params buffer missing")?,
++                    slice::from_ref(&self.globals.sampler),
++                    (range.start + run.elements.start) as u32,
++                    run.elements.len() as u32,
++                )?,
++                PrimitiveBatch::CustomMaterials { shader, range } => {
++                    self.pipelines.custom_materials.draw(
++                        context,
++                        scene,
++                        *shader,
++                        range.start + run.elements.start..range.start + run.elements.end,
++                        RENDER_TARGET_FORMAT,
++                        [resources.viewport.Width, resources.viewport.Height],
++                        pyramid.all_levels.as_ref().map(|view| (view, params)),
++                    )?
++                }
++                _ => {}
++            }
++        }
++        Ok(())
+     }
+ 
+-    /// Draws one batch of custom materials of shader `shader` (patch 0154) at the batch's depth, first capturing
+-    /// what is behind them into a pyramid, as a backdrop batch does, when the shader reads it.
++    /// Draws one batch of custom materials of shader `shader` (patch 0154) that doesn't read the backdrop, at the
++    /// batch's depth.
+     pub(super) fn draw_custom_materials(
+         &mut self,
+         scene: &Scene,
+-        batch: &PrimitiveBatch,
+-        depth: f32,
+-        behind: &Behind,
++        shader: ShaderId,
++        range: Range<usize>,
+     ) -> Result<()> {
+-        let PrimitiveBatch::CustomMaterials { shader, range } = batch else {
+-            return Ok(());
+-        };
+-        let capture = backdrop_plan::reads(scene, batch).and_then(|(reach, blur)| {
+-            backdrop_plan::capture_reach(reach, blur, [self.width, self.height])
+-        });
+-        if let Some(capture) = capture {
+-            self.build_pyramid(capture, depth, behind)?;
+-        }
+         let devices = self.devices.as_ref().context("devices missing")?;
+         let resources = self.resources.as_ref().context("resources missing")?;
+-        let pipelines = &self.pipelines.backdrops;
+-        let pyramid = match (capture, &pipelines.params) {
+-            (Some(_), Some(params)) => pipelines.pyramids[behind.batch]
+-                .all_levels
+-                .as_ref()
+-                .map(|view| (view, params)),
+-            _ => None,
+-        };
+         self.pipelines.custom_materials.draw(
+             &devices.device_context,
+             scene,
+-            *shader,
+-            range.clone(),
++            shader,
++            range,
+             RENDER_TARGET_FORMAT,
+             [resources.viewport.Width, resources.viewport.Height],
+-            pyramid,
++            None,
+         )
+     }
+ 
+-    /// Copies `capture` from the target into batch `behind.batch`'s pyramid and blurs it (unless what is behind
+-    /// is unchanged since it was built), then leaves the target bound at `depth` and the capture's parameters in
+-    /// `BackdropParams`, ready for the batch's materials.
+-    fn build_pyramid(
+-        &mut self,
+-        capture: backdrop_plan::Capture,
+-        depth: f32,
+-        behind: &Behind,
+-    ) -> Result<()> {
++    /// Copies region `index` of the plan from the target into its pyramid and builds the levels it reads. Leaves
++    /// the pyramid's last level bound as the render target.
++    fn capture(&mut self, index: usize) -> Result<()> {
+         let devices = self.devices.as_ref().context("devices missing")?;
+         let resources = self.resources.as_ref().context("resources missing")?;
+         let context = &devices.device_context;
+-        let pipelines = &mut self.pipelines.backdrops;
+-        let extent = backdrop_plan::pyramid_extent(capture.size);
+-        let pyramid = Pyramid::for_batch(
+-            &mut pipelines.pyramids,
+-            behind.batch,
+-            &devices.device,
+-            extent,
+-        )?;
++        let pipelines = &self.pipelines.backdrops;
++        let region = &pipelines.plan.regions[index];
++        let pyramid = pipelines
++            .pyramids
++            .get(pipelines.regions[index].entry)
++            .context("a captured region has a pyramid")?;
+         let params = pipelines
+             .params
+             .as_ref()
+             .context("backdrop params missing")?;
+-        let key = behind.key(&capture);
++        let render_target = resources
++            .render_target
++            .as_ref()
++            .context("render target missing")?;
++        let rect = region.rect;
++        let copied = D3D11_BOX {
++            left: rect.x,
++            top: rect.y,
++            front: 0,
++            right: rect.x + rect.width,
++            bottom: rect.y + rect.height,
++            back: 1,
++        };
++        // SAFETY: the context, pyramid and render target are live and of one format; `copied` lies inside the
++        // render target (the region is clipped to the frame) and fits the pyramid's level 0 (sized from it). The
++        // state set after is live objects only, which Direct3D keeps references to.
+         unsafe {
++            context.CopySubresourceRegion(
++                &pyramid.texture,
++                0,
++                0,
++                0,
++                0,
++                render_target,
++                0,
++                Some(&copied),
++            );
+             context.PSSetConstantBuffers(2, Some(slice::from_ref(&pipelines.params)));
++            context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
++            context.VSSetShader(&pipelines.pyramid_vertex, None);
++            context.PSSetShader(&pipelines.pyramid_fragment, None);
++            context.OMSetBlendState(&pipelines.pyramid_blend, None, 0xFFFFFFFF);
++            context.PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
+         }
+-        if backdrop_plan::needs_capture(pyramid.built, key) {
+-            let render_target = resources
+-                .render_target
+-                .as_ref()
+-                .context("render target missing")?;
+-            let [left, top] = capture.origin;
+-            let region = D3D11_BOX {
+-                left,
+-                top,
+-                front: 0,
+-                right: left + capture.size[0],
+-                bottom: top + capture.size[1],
+-                back: 1,
++        // Level k from level k - 1: one render-target switch per level, no depth.
++        for level in 1..=region.levels {
++            let read = level - 1;
++            update_buffer(
++                context,
++                params,
++                &[BackdropParams {
++                    size: pyramid.size.map(|v| (v >> read) as f32),
++                    valid: [rect.width, rect.height].map(|v| level_extent(v, read) as f32),
++                    ..BackdropParams::default()
++                }],
++            )?;
++            let viewport = D3D11_VIEWPORT {
++                TopLeftX: 0.,
++                TopLeftY: 0.,
++                Width: level_extent(rect.width, level) as f32,
++                Height: level_extent(rect.height, level) as f32,
++                MinDepth: 0.,
++                MaxDepth: 1.,
+             };
++            // SAFETY: the context and the pyramid's views are live; level `level` is written while level `read` is
++            // read, never one view bound both ways, and the read slot is unbound after the draw.
+             unsafe {
+-                context.CopySubresourceRegion(
+-                    &pyramid.texture,
+-                    0,
+-                    0,
+-                    0,
+-                    0,
+-                    render_target,
+-                    0,
+-                    Some(&region),
++                context.OMSetRenderTargets(
++                    Some(slice::from_ref(&pyramid.targets[level as usize])),
++                    None,
+                 );
+-                context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+-                context.VSSetShader(&pipelines.pyramid_vertex, None);
+-                context.PSSetShader(&pipelines.pyramid_fragment, None);
+-                context.OMSetBlendState(&pipelines.pyramid_blend, None, 0xFFFFFFFF);
+-                context.PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
++                context.RSSetViewports(Some(slice::from_ref(&viewport)));
++                context
++                    .PSSetShaderResources(0, Some(slice::from_ref(&pyramid.levels[read as usize])));
++                context.Draw(4, 0);
++                context.PSSetShaderResources(0, Some(&[None]));
+             }
+-            // Level k from level k - 1: one render-target switch per level, no depth.
+-            for level in 1..=capture.levels {
+-                let read = level - 1;
+-                update_buffer(
+-                    context,
+-                    params,
+-                    &[BackdropParams {
+-                        size: pyramid.size.map(|v| (v >> read) as f32),
+-                        valid: capture
+-                            .size
+-                            .map(|v| backdrop_plan::level_extent(v, read) as f32),
+-                        ..BackdropParams::default()
+-                    }],
+-                )?;
+-                let viewport = D3D11_VIEWPORT {
+-                    TopLeftX: 0.,
+-                    TopLeftY: 0.,
+-                    Width: backdrop_plan::level_extent(capture.size[0], level) as f32,
+-                    Height: backdrop_plan::level_extent(capture.size[1], level) as f32,
+-                    MinDepth: 0.,
+-                    MaxDepth: 1.,
+-                };
+-                unsafe {
+-                    context.OMSetRenderTargets(
+-                        Some(slice::from_ref(&pyramid.targets[level as usize])),
+-                        None,
+-                    );
+-                    context.RSSetViewports(Some(slice::from_ref(&viewport)));
+-                    context.PSSetShaderResources(
+-                        0,
+-                        Some(slice::from_ref(&pyramid.levels[read as usize])),
+-                    );
+-                    context.Draw(4, 0);
+-                    context.PSSetShaderResources(0, Some(&[None]));
+-                }
+-            }
+-            pyramid.built = key;
+-        }
+-        update_buffer(
+-            context,
+-            params,
+-            &[BackdropParams {
+-                origin: capture.origin.map(|v| v as f32),
+-                size: pyramid.size.map(|v| v as f32),
+-                valid: capture.size.map(|v| v as f32),
+-                max_lod: capture.levels as f32,
+-                pad: 0.,
+-            }],
+-        )?;
+-        let viewport = D3D11_VIEWPORT {
+-            MinDepth: depth,
+-            MaxDepth: depth,
+-            ..resources.viewport
+-        };
+-        unsafe {
+-            context.OMSetRenderTargets(
+-                Some(slice::from_ref(&resources.render_target_view)),
+-                resources.depth_stencil_view.as_ref(),
+-            );
+-            context.RSSetViewports(Some(slice::from_ref(&viewport)));
+         }
+         Ok(())
+     }
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+index 11cd84f..230ffaf 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+@@ -11,7 +11,6 @@ use gpui::{
+     BackdropMaterial, Background, Bounds, ContentMask, CornerShape, Corners, Edges, Hsla,
+     MaterialTier, Quad, ScaledPixels, hsla, point, size,
+ };
+-use windows::Win32::Foundation::S_OK;
+ use windows::Win32::Graphics::Direct3D11::{
+     D3D11_QUERY_DATA_TIMESTAMP_DISJOINT, D3D11_QUERY_DESC, D3D11_QUERY_TIMESTAMP,
+     D3D11_QUERY_TIMESTAMP_DISJOINT, ID3D11Query,
+@@ -184,29 +183,65 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
+         scene.finish();
+         scene
+     };
+-    let built = |renderer: &D3D11Renderer| {
+-        renderer
+-            .pipelines
+-            .backdrops
+-            .pyramids
+-            .first()
+-            .and_then(|p| p.built)
++    let actions = |renderer: &D3D11Renderer| -> Vec<Action> {
++        let regions = &renderer.pipelines.backdrops.regions;
++        regions.iter().map(|region| region.action).collect()
+     };
+     let first = renderer.render_to_image(&scene_with(RED), WindowBackgroundAppearance::Opaque)?;
+-    let first_key = built(&renderer);
++    let first_actions = actions(&renderer);
+     let again = renderer.render_to_image(&scene_with(RED), WindowBackgroundAppearance::Opaque)?;
+-    let again_key = built(&renderer);
++    let again_actions = actions(&renderer);
+     renderer.render_to_image(&scene_with(GREEN), WindowBackgroundAppearance::Opaque)?;
+-    let changed_key = built(&renderer);
++    let changed_actions = actions(&renderer);
+     // (name, holds).
+     let rows = [
+-        ("the first frame builds a pyramid", first_key.is_some()),
+-        ("the same scene keeps its key", again_key == first_key),
++        (
++            "the first frame builds a pyramid",
++            first_actions == [Action::Capture],
++        ),
++        ("the same scene reuses it", again_actions == [Action::Reuse]),
+         ("and draws the same", again == first),
+         (
+             "a change behind the glass builds again",
+-            changed_key != first_key,
++            changed_actions == [Action::Capture],
++        ),
++    ];
++    for (name, holds) in rows {
++        anyhow::ensure!(holds, "{name}");
++    }
++    Ok(())
++}
++
++/// Patch 0156's plan on Direct3D 11, as wgpu's and Metal's `regions_reuse_pyramids_across_batches_and_frames`:
++/// far-apart panes of a batch capture a rect each and reuse them all in an unchanged frame, which draws the same.
++#[test]
++fn far_apart_panes_capture_a_rect_each_and_reuse_them() -> Result<()> {
++    const SIZE: [u32; 2] = [1280, 960];
++    let mut renderer = renderer(SIZE)?;
++    let mut scene = Scene::default();
++    stripes(&mut scene, SIZE);
++    for [x, y] in [[20., 20.], [1160., 20.], [20., 880.], [1160., 880.]] {
++        scene.insert_primitive(glass([x, y, 100., 60.], BackdropMaterial::glass(), SIZE));
++    }
++    scene.finish();
++    let actions = |renderer: &D3D11Renderer| -> Vec<Action> {
++        let regions = &renderer.pipelines.backdrops.regions;
++        regions.iter().map(|region| region.action).collect()
++    };
++    let first = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
++    let first_actions = actions(&renderer);
++    let again = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
++    // (name, holds).
++    let rows = [
++        (
++            "each pane captures its own rect",
++            first_actions == [Action::Capture; 4],
++        ),
++        (
++            "an unchanged frame reuses them all",
++            actions(&renderer) == [Action::Reuse; 4],
+         ),
++        ("and draws the same", again == first),
+     ];
+     for (name, holds) in rows {
+         anyhow::ensure!(holds, "{name}");
+@@ -214,8 +249,8 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
+     Ok(())
+ }
+ 
+-/// A backdrop batch wholly off the target captures nothing and takes no pyramid slot, so a later batch still finds
+-/// its own.
++/// A backdrop batch wholly off the target captures nothing and takes no pyramid, so a later batch still finds its
++/// own.
+ #[test]
+ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
+     const SIZE: [u32; 2] = [256, 160];
+@@ -251,8 +286,8 @@ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
+         ("the scene has two backdrop batches", batches == 2),
+         ("the frame draws", drawn.is_ok()),
+         (
+-            "the on-screen batch has the first pyramid",
+-            renderer.pipelines.backdrops.pyramids.len() == 1,
++            "only the on-screen batch captures",
++            renderer.pipelines.backdrops.regions.len() == 1,
+         ),
+     ];
+     for (name, holds) in rows {
+@@ -381,25 +416,12 @@ impl GpuTimer {
+     }
+ }
+ 
+-/// A query's data once the GPU has it. `GetData` returns `S_FALSE` until then, which the `windows` crate's wrapper
+-/// reports as success, so this calls the method through its vtable for the raw `HRESULT`.
++/// A query's data once the GPU has it.
+ fn wait_for<T: Default>(context: &ID3D11DeviceContext, query: &ID3D11Query) -> Result<T> {
+-    let mut data = T::default();
+     loop {
+-        // SAFETY: `data` is a live `T` of the size passed, the layout the query kind returns; both interfaces are live.
+-        let result = unsafe {
+-            (Interface::vtable(context).GetData)(
+-                Interface::as_raw(context),
+-                Interface::as_raw(query),
+-                (&mut data as *mut T).cast(),
+-                std::mem::size_of::<T>() as u32,
+-                0,
+-            )
+-        };
+-        if result == S_OK {
++        if let Some(data) = super::super::gpu_timer::query_data(context, query, 0)? {
+             return Ok(data);
+         }
+-        result.ok()?;
+         std::thread::yield_now();
+     }
+ }
+diff --git a/gpui-pre-d3d11/src/directx_renderer/gpu_timer.rs b/gpui-pre-d3d11/src/directx_renderer/gpu_timer.rs
+new file mode 100644
+index 0000000..f4a9b53
+--- /dev/null
++++ b/gpui-pre-d3d11/src/directx_renderer/gpu_timer.rs
+@@ -0,0 +1,144 @@
++//! GPU time per frame on Direct3D 11, for the window's frame-time governor (patch 0156): timestamp queries around
++//! each frame's work in a ring of three, read a frame or more later without waiting on the GPU
++//! (`D3D11_ASYNC_GETDATA_DONOTFLUSH`). docs/material-cache.md.
++
++use std::cell::Cell;
++use std::time::Duration;
++
++use windows::Win32::Graphics::Direct3D11::{
++    D3D11_ASYNC_GETDATA_DONOTFLUSH, D3D11_QUERY_DATA_TIMESTAMP_DISJOINT, D3D11_QUERY_DESC,
++    D3D11_QUERY_TIMESTAMP, D3D11_QUERY_TIMESTAMP_DISJOINT, ID3D11Query,
++};
++
++use super::*;
++
++/// Frames the timer follows at once: a frame that finds its slot still pending goes untimed.
++const RING: usize = 3;
++
++/// The queries of one timed frame.
++struct Frame {
++    disjoint: ID3D11Query,
++    start: ID3D11Query,
++    end: ID3D11Query,
++    /// Ended, not read yet.
++    pending: Cell<bool>,
++}
++
++pub(super) struct GpuTimer {
++    ring: [Frame; RING],
++    /// The slot the next frame takes.
++    next: Cell<usize>,
++    /// The slot of the frame being recorded.
++    recording: Cell<Option<usize>>,
++}
++
++impl GpuTimer {
++    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
++        let query = |kind| -> Result<ID3D11Query> {
++            let mut query = None;
++            // SAFETY: the device is live; the descriptor and the out-pointer outlive the call.
++            unsafe {
++                device.CreateQuery(
++                    &D3D11_QUERY_DESC {
++                        Query: kind,
++                        MiscFlags: 0,
++                    },
++                    Some(&mut query),
++                )?
++            };
++            query.context("creating a timestamp query")
++        };
++        let frame = || -> Result<Frame> {
++            Ok(Frame {
++                disjoint: query(D3D11_QUERY_TIMESTAMP_DISJOINT)?,
++                start: query(D3D11_QUERY_TIMESTAMP)?,
++                end: query(D3D11_QUERY_TIMESTAMP)?,
++                pending: Cell::new(false),
++            })
++        };
++        Ok(Self {
++            ring: [frame()?, frame()?, frame()?],
++            next: Cell::new(0),
++            recording: Cell::new(None),
++        })
++    }
++
++    /// Starts timing the frame about to be drawn, unless its slot still waits to be read.
++    pub(super) fn begin(&self, context: &ID3D11DeviceContext) {
++        let slot = self.next.get();
++        let frame = &self.ring[slot];
++        if frame.pending.get() {
++            return;
++        }
++        // SAFETY: the context and this slot's queries are live; the slot isn't pending, so its queries are free.
++        unsafe {
++            context.Begin(&frame.disjoint);
++            context.End(&frame.start);
++        }
++        self.recording.set(Some(slot));
++    }
++
++    /// Ends timing the frame drawn since [`GpuTimer::begin`].
++    pub(super) fn end(&self, context: &ID3D11DeviceContext) {
++        let Some(slot) = self.recording.take() else {
++            return;
++        };
++        let frame = &self.ring[slot];
++        // SAFETY: the context and the queries `begin` started are live.
++        unsafe {
++            context.End(&frame.end);
++            context.End(&frame.disjoint);
++        }
++        frame.pending.set(true);
++        self.next.set((slot + 1) % RING);
++    }
++
++    /// The GPU time of the slowest frame finished since the last call; frees every slot it reads.
++    pub(super) fn take(&self, context: &ID3D11DeviceContext) -> Option<Duration> {
++        let mut slowest = None;
++        for frame in self.ring.iter().filter(|frame| frame.pending.get()) {
++            let read =
++                |query| query_data::<u64>(context, query, D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32);
++            let disjoint = query_data::<D3D11_QUERY_DATA_TIMESTAMP_DISJOINT>(
++                context,
++                &frame.disjoint,
++                D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32,
++            );
++            let (Ok(Some(disjoint)), Ok(Some(start)), Ok(Some(end))) =
++                (disjoint, read(&frame.start), read(&frame.end))
++            else {
++                continue;
++            };
++            frame.pending.set(false);
++            let time = (!disjoint.Disjoint.as_bool() && disjoint.Frequency > 0).then(|| {
++                Duration::from_secs_f64(
++                    end.saturating_sub(start) as f64 / disjoint.Frequency as f64,
++                )
++            });
++            slowest = slowest.max(time);
++        }
++        slowest
++    }
++}
++
++/// A query's data, or `None` while the GPU hasn't produced it. `GetData` returns `S_FALSE` until then, which the
++/// `windows` crate's wrapper reports as success, so this calls the method through its vtable for the raw `HRESULT`.
++pub(super) fn query_data<T: Default>(
++    context: &ID3D11DeviceContext,
++    query: &ID3D11Query,
++    flags: u32,
++) -> Result<Option<T>> {
++    let mut data = T::default();
++    // SAFETY: `data` is a live `T` of the size passed, the layout the query kind returns; both interfaces are live.
++    let result = unsafe {
++        (Interface::vtable(context).GetData)(
++            Interface::as_raw(context),
++            Interface::as_raw(query),
++            (&mut data as *mut T).cast(),
++            std::mem::size_of::<T>() as u32,
++            flags,
++        )
++    };
++    result.ok()?;
++    Ok((result == windows::Win32::Foundation::S_OK).then_some(data))
++}
 diff --git a/gpui-pre-ios/src/ios/window.rs b/gpui-pre-ios/src/ios/window.rs
 index 4e19e61..61cd470 100644
 --- a/gpui-pre-ios/src/ios/window.rs
@@ -1438,7 +2817,7 @@ index e6d20ef..945fdd6 100644
          // Volume 0% means don't increase or decrease from system volume
          let _ = self.0.xcb.bell(0);
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index 7efed21..8ccd71c 100644
+index 6a444e4..ae52c0c 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
 @@ -2355,6 +2355,14 @@ impl PlatformWindow for MacWindow {
@@ -1472,7 +2851,7 @@ index abe01a8..969ac3b 100644
      /// opens there (Flutter's `placeElement`). Not mid-composition (Flutter's
      /// `updateElementPlacement`: moving a composing element disturbs the IME),
 diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
-index c2aed03..87b59db 100644
+index f293a22..18d3eee 100644
 --- a/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/gpui-pre-wgpu/src/wgpu_context.rs
 @@ -443,6 +443,8 @@ impl WgpuContext {
@@ -1481,11 +2860,11 @@ index c2aed03..87b59db 100644
          let mut required_features = wgpu::Features::empty();
 +        // Frames are timed on the GPU for the frame-time governor where the adapter can (patch 0156).
 +        required_features |= adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
-         if dual_source_blending {
-             required_features |= wgpu::Features::DUAL_SOURCE_BLENDING;
-         } else {
+         // Lets benchmarks measure frames on the GPU when the adapter supports it.
+         #[cfg(feature = "bench-support")]
+         {
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index a1885a3..6954c68 100644
+index 806a801..d83e1d0 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -19,6 +19,7 @@ use std::sync::Arc;
@@ -1535,7 +2914,7 @@ index a1885a3..6954c68 100644
              #[cfg(all(
                  not(target_family = "wasm"),
                  any(test, feature = "bench-support", feature = "test-support")
-@@ -1589,6 +1601,10 @@ impl WgpuRendererCore {
+@@ -1591,6 +1603,10 @@ impl WgpuRendererCore {
                      label: Some("main_encoder"),
                  });
  
@@ -1546,7 +2925,7 @@ index a1885a3..6954c68 100644
          // A frame whose backdrops capture from a surface that can't be copied is drawn off screen.
          let frame_view = self.backdrops.indirect_view().unwrap_or(target.view);
          {
-@@ -1634,7 +1650,7 @@ impl WgpuRendererCore {
+@@ -1637,7 +1653,7 @@ impl WgpuRendererCore {
                  // backdrop) is a step: the pass ends there for its capture and resumes. Nothing drawn after it is
                  // behind a prepass quad (the prepass stopped at the first capture), so the resumed pass starts its
                  // depth over.
@@ -1555,7 +2934,7 @@ index a1885a3..6954c68 100644
                      backdrop_step += 1;
                      backdrop_step - 1
                  });
-@@ -1752,14 +1768,31 @@ impl WgpuRendererCore {
+@@ -1759,14 +1775,31 @@ impl WgpuRendererCore {
                              premultiplied_alpha: self.resources.pipelines.premultiplied_alpha,
                              pyramid_layout: self.backdrops.pyramid_layout(),
                          };
@@ -1595,7 +2974,7 @@ index a1885a3..6954c68 100644
                      }
                      // Kinds newer than this renderer draw nothing.
                      _ => {}
-@@ -1767,11 +1800,17 @@ impl WgpuRendererCore {
+@@ -1777,11 +1810,17 @@ impl WgpuRendererCore {
              }
          }
          self.backdrops.blit(&mut encoder, target.view);
@@ -3409,1376 +4788,26 @@ index 2e93703..d346663 100644
 +    }
 +    Ok(())
 +}
-diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 046f542..c745276 100644
---- a/gpui-pre-windows/src/directx_renderer.rs
-+++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -27,6 +27,7 @@ use crate::*;
- mod backdrop_plan;
- mod custom_material;
- mod directx_backdrop;
-+mod gpu_timer;
- pub(crate) mod native_view_host;
- mod native_view_surface;
- pub(crate) mod native_view_tree;
-@@ -103,6 +104,8 @@ struct DirectXRenderPipelines {
-     backdrops: directx_backdrop::BackdropPipelines,
-     /// Custom materials (the app's material shaders, patch 0154), compiled on the device these pipelines belong to.
-     custom_materials: custom_material::CustomMaterialRenderer,
-+    /// Times each frame on the GPU for the window's frame-time governor (patch 0156).
-+    gpu_timer: Option<gpu_timer::GpuTimer>,
- }
- 
- struct DirectXGlobalElements {
-@@ -437,7 +440,17 @@ impl DirectXRenderer {
-             self.draw_opaque_quads(opaque_quad_limit)?;
+diff --git a/gpui-pre-windows/src/graphics.rs b/gpui-pre-windows/src/graphics.rs
+index c67225a..fdc2eed 100644
+--- a/gpui-pre-windows/src/graphics.rs
++++ b/gpui-pre-windows/src/graphics.rs
+@@ -80,6 +80,10 @@ mod unavailable {
+             match *self {}
          }
  
--        let mut behind = directx_backdrop::Behind::new(scene, [self.width, self.height], opaque);
-+        if let (Some(devices), Some(timer)) = (&self.devices, &self.pipelines.gpu_timer) {
-+            timer.begin(&devices.device_context);
++        pub(crate) fn gpu_frame_time(&self) -> Option<std::time::Duration> {
++            match *self {}
 +        }
-+        if let Some(devices) = &self.devices {
-+            self.pipelines.backdrops.start_frame(
-+                &devices.device,
-+                scene,
-+                [self.width, self.height],
-+                opaque,
-+            )?;
-+        }
-         let mut quad_cursor: u32 = 0;
-         let mut path_tile_cursor = 0;
-         for batch in scene.batches() {
-@@ -480,18 +493,15 @@ impl DirectXRenderer {
-                 }
-                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range.clone()]),
-                 PrimitiveBatch::NativeViews(range) => self.draw_native_view_holes(range.clone()),
--                PrimitiveBatch::Backdrops(range) => self.draw_backdrops(
--                    scene,
--                    range.clone(),
--                    quad_depth(quad_cursor, depth_scale),
--                    &behind,
--                ),
--                PrimitiveBatch::CustomMaterials { .. } => self.draw_custom_materials(
--                    scene,
--                    &batch,
--                    quad_depth(quad_cursor, depth_scale),
--                    &behind,
--                ),
-+                // A batch that reads the backdrop: backdrops, and custom materials whose shader reads it.
-+                PrimitiveBatch::Backdrops(_) | PrimitiveBatch::CustomMaterials { .. }
-+                    if gpui::backdrop_plan::reads(scene, &batch) =>
-+                {
-+                    self.draw_reading(scene, &batch, quad_depth(quad_cursor, depth_scale))
-+                }
-+                PrimitiveBatch::CustomMaterials { shader, range } => {
-+                    self.draw_custom_materials(scene, *shader, range.clone())
-+                }
-                 // Kinds newer than this renderer draw nothing.
-                 _ => Ok(()),
-             }
-@@ -509,7 +519,9 @@ impl DirectXRenderer {
-                     scene.surfaces.len(),
-                 )
-             })?;
--            behind.add(scene, &batch, &mut self.pipelines.backdrops.paths);
-+        }
-+        if let (Some(devices), Some(timer)) = (&self.devices, &self.pipelines.gpu_timer) {
-+            timer.end(&devices.device_context);
-         }
-         self.discard_depth_buffer();
-         Ok(())
-@@ -1095,6 +1107,7 @@ impl DirectXRenderPipelines {
-             native_view_holes,
-             backdrops,
-             custom_materials: Default::default(),
-+            gpu_timer: gpu_timer::GpuTimer::new(device).log_err(),
-         })
-     }
- }
-diff --git a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-index cdc5ef9..09c1272 100644
---- a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-+++ b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-@@ -1,17 +1,9 @@
--//! What the Direct3D 11 renderer decides about backdrop materials, as plain values: the GPU tier, where the opaque
--//! pass stops, the rect a batch captures, how deep its blur pyramid goes, and whether a pyramid can be reused.
--//! `directx_backdrop.rs` acts on these. Plain `gpui` and `std` only, so its rows run on any host
-+//! What the Direct3D 11 renderer decides about backdrop materials, as plain values: the GPU tier and where the
-+//! opaque pass stops. The captures and pyramid reuse are GPUI's `backdrop_plan` (patch 0156), shared with wgpu and
-+//! Metal. `directx_backdrop.rs` acts on these. Plain `gpui` and `std` only, so its rows run on any host
- //! (`scripts/patch-test.sh`'s `windows-pure` crate).
- 
--use gpui::{
--    Bounds, GpuTier, PaintBackdrop, PaintCustomMaterial, PrimitiveBatch, ScaledPixels, Scene,
--};
--
--/// The deepest pyramid level below the captured image, as the owner's glass shader (private) @ 8bba8d9 caps its
--/// pyramid (`engine.ts`: `Math.min(7, …)`).
--pub(crate) const MAX_LEVELS: u32 = 7;
--/// Pyramid textures grow in whole granules, so every level is exactly half the one above.
--pub(crate) const PYRAMID_GRANULE: u32 = 1 << MAX_LEVELS;
-+use gpui::{GpuTier, PrimitiveBatch};
- 
- /// What a Direct3D 11 device draws of a backdrop material ([`gpui::tier`]'s GPU input): feature level 11_0 on a
- /// hardware adapter draws everything; WARP and other software adapters, and feature level 10_1, draw blur only.
-@@ -35,44 +27,6 @@ pub(crate) fn software_adapter(flagged: bool, vendor: u32, device: u32) -> bool
-     flagged || SOFTWARE_ADAPTERS.contains(&(vendor, device))
- }
- 
--/// What `batch` reads of the target drawn before it: the union of its reach and the deepest blur it reads, device
--/// pixels. `None` for a batch that reads nothing. Backdrops read; custom materials (patch 0154) read when their
--/// shader calls `backdrop`, blurring by up to their reach. One arm per kind that reads.
--pub(crate) fn reads(scene: &Scene, batch: &PrimitiveBatch) -> Option<(Bounds<ScaledPixels>, f32)> {
--    match batch {
--        PrimitiveBatch::Backdrops(range) => {
--            let backdrops = &scene.backdrops[range.clone()];
--            let reach = backdrops
--                .iter()
--                .map(PaintBackdrop::reach_bounds)
--                .reduce(|a, b| a.union(&b))?;
--            let frost = backdrops
--                .iter()
--                .map(|backdrop| backdrop.material.frost)
--                .fold(0., f32::max);
--            Some((reach, frost))
--        }
--        PrimitiveBatch::CustomMaterials { shader, range }
--            if scene
--                .material_shaders
--                .get(*shader)
--                .is_some_and(|shader| shader.reads_backdrop) =>
--        {
--            let materials = &scene.custom_materials[range.clone()];
--            let reach = materials
--                .iter()
--                .map(PaintCustomMaterial::reach_bounds)
--                .reduce(|a, b| a.union(&b))?;
--            let blur = materials
--                .iter()
--                .map(|material| material.material.reach)
--                .fold(0., f32::max);
--            Some((reach, blur))
--        }
--        _ => None,
--    }
--}
--
- /// How many quads the opaque pass draws: those drawn before the first backdrop batch, or all of them.
- ///
- /// The opaque pass draws ahead of every batch, so an opaque quad painted over a backdrop would already be in the
-@@ -93,105 +47,9 @@ pub(crate) fn opaque_quad_limit(
-     quad_count
- }
- 
--/// The part of the target one backdrop batch reads, in device pixels, and the pyramid levels built from it.
--#[derive(Clone, Copy, Debug, PartialEq, Eq)]
--pub(crate) struct Capture {
--    pub(crate) origin: [u32; 2],
--    pub(crate) size: [u32; 2],
--    pub(crate) levels: u32,
--}
--
--/// The levels a blur radius (device pixels) reads: the shader mixes levels `floor(lod)` and `floor(lod) + 1`. The
--/// same rule as patch 0151's, so both renderers build the same pyramid.
--pub(crate) fn levels_for(frost: f32) -> u32 {
--    if frost < 0.5 {
--        return 0;
--    }
--    let lod = (frost.log2() - 0.9).max(0.0);
--    (lod.floor() as u32 + 2).min(MAX_LEVELS)
--}
--
--/// What a batch captures: the union of its reach rects (bounds plus blur and bend) clipped to the target, rounded
--/// out to whole pixels, the origin on the grid of its deepest level so a pane moving over a still backdrop builds
--/// the same pyramid; levels for its deepest frost. `None` when none of it is on the target.
--pub(crate) fn capture(backdrops: &[PaintBackdrop], target: [u32; 2]) -> Option<Capture> {
--    let reach = backdrops
--        .iter()
--        .map(PaintBackdrop::reach_bounds)
--        .reduce(|a, b| a.union(&b))?;
--    let frost = backdrops
--        .iter()
--        .map(|backdrop| backdrop.material.frost)
--        .fold(0., f32::max);
--    capture_reach(reach, frost, target)
--}
--
--/// What a batch reading `reach` with blur up to `blur` captures ([`capture`]'s rule for any reading batch).
--pub(crate) fn capture_reach(
--    reach: Bounds<ScaledPixels>,
--    blur: f32,
--    target: [u32; 2],
--) -> Option<Capture> {
--    let levels = levels_for(blur);
--    let grid = 1u32 << levels;
--    let [width, height] = target.map(|v| v as f32);
--    let left = reach.origin.x.0.clamp(0., width).floor() as u32;
--    let top = reach.origin.y.0.clamp(0., height).floor() as u32;
--    let right = (reach.origin.x.0 + reach.size.width.0)
--        .clamp(0., width)
--        .ceil() as u32;
--    let bottom = (reach.origin.y.0 + reach.size.height.0)
--        .clamp(0., height)
--        .ceil() as u32;
--    let origin = [left / grid * grid, top / grid * grid];
--    (right > left && bottom > top).then_some(Capture {
--        origin,
--        size: [right - origin[0], bottom - origin[1]],
--        levels,
--    })
--}
--
--/// Captured texels at a level: each level halves the one above, rounding up.
--pub(crate) fn level_extent(size: u32, level: u32) -> u32 {
--    size.div_ceil(1 << level)
--}
--
--/// A pyramid texture's size for a capture: whole granules.
--pub(crate) fn pyramid_extent(size: [u32; 2]) -> [u32; 2] {
--    size.map(|v| v.next_multiple_of(PYRAMID_GRANULE))
--}
--
--/// Whether a batch has to capture and blur again. The pyramid keeps the key of what it was built from, a hash of
--/// everything drawn before the batch and of the captured rect; `None` is a frame whose content can't be hashed.
--pub(crate) fn needs_capture(built: Option<u64>, key: Option<u64>) -> bool {
--    match (built, key) {
--        (Some(built), Some(key)) => built != key,
--        (None, _) | (_, None) => true,
--    }
--}
--
- #[cfg(test)]
- mod tests {
-     use super::*;
--    use gpui::{
--        BackdropMaterial, Bounds, ContentMask, CornerShape, Corners, MaterialTier, ScaledPixels,
--        point, size,
--    };
--
--    fn backdrop(x: f32, y: f32, w: f32, h: f32, frost: f32) -> PaintBackdrop {
--        PaintBackdrop {
--            order: 0,
--            tier: MaterialTier::Full,
--            corner_shape: CornerShape::Circular,
--            bounds: Bounds::new(
--                point(ScaledPixels(x), ScaledPixels(y)),
--                size(ScaledPixels(w), ScaledPixels(h)),
--            ),
--            content_mask: ContentMask::default(),
--            corner_radii: Corners::default(),
--            material: BackdropMaterial::frosted(frost),
--        }
--    }
- 
-     #[test]
-     fn the_gpu_tier_of_a_device() {
-@@ -264,112 +122,4 @@ mod tests {
-             );
-         }
-     }
--
--    #[test]
--    fn levels_cover_the_frost() {
--        // (name, frost in device pixels, levels built). The shader reads levels floor(lod) and floor(lod) + 1.
--        let rows = [
--            ("no frost: none", 0., 0),
--            ("half a pixel reads levels 0 and 1", 0.5, 2),
--            ("12 px reads levels 2 and 3", 12., 4),
--            ("a huge radius stops at seven", 4000., MAX_LEVELS),
--        ];
--        for (name, frost, expected) in rows {
--            assert_eq!(levels_for(frost), expected, "{name}");
--        }
--    }
--
--    #[test]
--    fn a_batch_captures_its_reach_inside_the_target() {
--        // (name, backdrops, target, capture). Reach is bounds grown by frost (frosted has no depth).
--        let rows = [
--            (
--                "one panel: bounds plus frost, origin on the level grid",
--                vec![backdrop(100., 100., 200., 100., 10.)],
--                [800, 600],
--                Some(Capture {
--                    origin: [80, 80],
--                    size: [230, 130],
--                    levels: 4,
--                }),
--            ),
--            (
--                "two panels: their union, the deepest frost",
--                vec![
--                    backdrop(100., 100., 100., 100., 0.),
--                    backdrop(300., 250., 50., 50., 1.),
--                ],
--                [800, 600],
--                Some(Capture {
--                    origin: [100, 100],
--                    size: [251, 201],
--                    levels: 2,
--                }),
--            ),
--            (
--                "no frost: whole pixels only",
--                vec![backdrop(10.5, 10.25, 20., 20., 0.)],
--                [800, 600],
--                Some(Capture {
--                    origin: [10, 10],
--                    size: [21, 21],
--                    levels: 0,
--                }),
--            ),
--            (
--                "clipped to the target",
--                vec![backdrop(-50., 550., 200., 100., 0.)],
--                [800, 600],
--                Some(Capture {
--                    origin: [0, 550],
--                    size: [150, 50],
--                    levels: 0,
--                }),
--            ),
--            (
--                "off the target: nothing",
--                vec![backdrop(900., 0., 50., 50., 0.)],
--                [800, 600],
--                None,
--            ),
--        ];
--        for (name, backdrops, target, expected) in rows {
--            assert_eq!(capture(&backdrops, target), expected, "{name}");
--        }
--    }
--
--    #[test]
--    fn pyramids_grow_in_granules_and_levels_halve() {
--        // (name, captured size, pyramid size).
--        let rows = [
--            ("a small capture takes one granule", [10, 200], [128, 256]),
--            ("a granule exactly", [128, 128], [128, 128]),
--        ];
--        for (name, size, expected) in rows {
--            assert_eq!(pyramid_extent(size), expected, "{name}");
--        }
--        // (name, size, level, texels).
--        let rows = [
--            ("level 0 is the capture", 230, 0, 230),
--            ("odd sizes round up", 230, 3, 29),
--        ];
--        for (name, size, level, expected) in rows {
--            assert_eq!(level_extent(size, level), expected, "{name}");
--        }
--    }
--
--    #[test]
--    fn a_pyramid_is_reused_only_for_the_same_key() {
--        // (name, key the pyramid was built from, this batch's key, capture again).
--        let rows = [
--            ("nothing built yet", None, Some(1), true),
--            ("same content behind", Some(1), Some(1), false),
--            ("content behind changed", Some(1), Some(2), true),
--            ("content that can't be hashed", Some(1), None, true),
--            ("never built, never hashed", None, None, true),
--        ];
--        for (name, built, key, expected) in rows {
--            assert_eq!(needs_capture(built, key), expected, "{name}");
--        }
--    }
- }
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index 8ff2f31..ba1d18a 100644
---- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -3,14 +3,16 @@
- //! its materials from it (`material.hlsl`, ported from the owner's glass shader (private) @ 8bba8d9). The decisions
- //! are plain values in `backdrop_plan.rs`, the same rules as patch 0151's wgpu renderer. docs/material-directx.md.
- //!
--//! Cost rules: only the batch's reach rect is copied and blurred, and only the levels its frost reads are built; the
--//! levels halve, so blurring happens on downsampled copies; one pyramid serves the whole batch; a batch whose
--//! content behind is unchanged since its pyramid was built skips the copy and the blur; pyramids grow in granules
--//! and are kept across frames, so nothing is allocated per frame once they fit.
-+//! Cost rules: only each region's reach rect is copied and blurred, and only the levels its frost reads are built;
-+//! the levels halve, so blurring happens on downsampled copies. GPUI's `backdrop_plan` (patch 0156) decides the
-+//! regions: far-apart panes of a batch capture a rect each, a batch over an unchanged backdrop reads an earlier
-+//! capture, and a region whose pyramid still holds it (by key, whichever batch or frame built it) skips the copy and
-+//! the blur. Pyramids are kept across frames in an LRU cache by bytes, so nothing is allocated per frame once warm.
- 
--use std::hash::{DefaultHasher, Hasher};
-+use gpui::backdrop_plan::{
-+    Acquired, BackdropPlan, MAX_LEVELS, PYRAMID_CACHE_BUDGET, PyramidCache, Region, level_extent,
-+};
- 
--use super::backdrop_plan::{self, MAX_LEVELS};
- use super::*;
- 
- /// Mip levels a pyramid has: level 0 plus [`MAX_LEVELS`].
-@@ -22,24 +24,39 @@ pub(super) struct BackdropPipelines {
-     pyramid_fragment: ID3D11PixelShader,
-     pyramid_blend: ID3D11BlendState,
-     params: Option<ID3D11Buffer>,
--    /// One per backdrop batch of a frame, in batch order, kept across frames.
--    pyramids: Vec<Pyramid>,
--    /// A path batch's GPU records, gathered to hash them ([`Behind::add`]); kept across frames.
--    pub(super) paths: PathScratch,
-+    /// The frame's captures and draws (GPUI's `backdrop_plan`, patch 0156).
-+    plan: BackdropPlan,
-+    /// Pyramids found by what they hold, kept across frames.
-+    pyramids: PyramidCache<Pyramid>,
-+    /// One per region of `plan`.
-+    pub(super) regions: Vec<RegionDraw>,
-+    /// The reading batch drawn next.
-+    next: usize,
- }
- 
--/// The paints, curves and tiles of a batch of paths, as the renderer uploads them.
--pub(super) type PathScratch = (Vec<PathPaint>, Vec<PathCurve>, Vec<PathTile>);
-+/// What a region of the plan does this frame.
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub(super) enum Action {
-+    /// Its batch copies it from the target and builds its pyramid first.
-+    Capture,
-+    /// Its pyramid already holds it: drawn with no copy and no blur.
-+    Reuse,
-+}
 +
-+/// One region of the frame being drawn: its pyramid's entry in the cache and what it does.
-+#[derive(Clone, Copy, Debug)]
-+pub(super) struct RegionDraw {
-+    entry: usize,
-+    pub(super) action: Action,
-+}
- 
--/// A batch's pyramid texture, its level 0 the captured rect at the top-left, and a view per mip level.
-+/// A pyramid texture, its level 0 the captured rect at the top-left, and a view per mip level.
- struct Pyramid {
-     size: [u32; 2],
-     texture: ID3D11Texture2D,
-     targets: [Option<ID3D11RenderTargetView>; MIPS],
-     levels: [Option<ID3D11ShaderResourceView>; MIPS],
-     all_levels: Option<ID3D11ShaderResourceView>,
--    /// The key of what the texture holds ([`backdrop_plan::needs_capture`]).
--    built: Option<u64>,
- }
- 
- /// `BackdropParams` in material.hlsl (patch 0151's `CaptureParams`).
-@@ -77,8 +94,11 @@ impl BackdropPipelines {
-             pyramid_fragment,
-             pyramid_blend: create_opaque_blend_state(device)?,
-             params: create_constant_buffer::<BackdropParams>(device)?,
--            pyramids: Vec::new(),
--            paths: Default::default(),
-+            plan: BackdropPlan::default(),
-+            // B8G8R8A8: four bytes a texel.
-+            pyramids: PyramidCache::new(PYRAMID_CACHE_BUDGET, 4),
-+            regions: Vec::new(),
-+            next: 0,
-         })
-     }
- 
-@@ -94,36 +114,47 @@ impl BackdropPipelines {
-         self.material
-             .update_buffer(device, device_context, backdrops)
-     }
--}
- 
--impl Pyramid {
--    /// Batch `index`'s pyramid, grown when a capture doesn't fit it (never shrunk).
--    fn for_batch<'a>(
--        pyramids: &'a mut Vec<Self>,
--        index: usize,
-+    /// Plans the frame's captures on a `target`-sized target and finds each region's pyramid: the one that holds
-+    /// it, or one to capture into, made when none fits.
-+    pub(super) fn start_frame(
-+        &mut self,
-         device: &ID3D11Device,
--        extent: [u32; 2],
--    ) -> Result<&'a mut Self> {
--        let fits = pyramids
--            .get(index)
--            .is_some_and(|pyramid| pyramid.size[0] >= extent[0] && pyramid.size[1] >= extent[1]);
--        if !fits {
--            let size = match pyramids.get(index) {
--                Some(pyramid) => [
--                    extent[0].max(pyramid.size[0]),
--                    extent[1].max(pyramid.size[1]),
--                ],
--                None => extent,
-+        scene: &Scene,
-+        target: [u32; 2],
-+        opaque: bool,
-+    ) -> Result<()> {
-+        self.next = 0;
-+        self.regions.clear();
-+        let frame = size(
-+            DevicePixels(target[0] as i32),
-+            DevicePixels(target[1] as i32),
-+        );
-+        // An opaque window's capture differs from a transparent one's.
-+        self.plan.plan(scene, frame, opaque as u64);
-+        if self.plan.regions.is_empty() {
-+            return Ok(());
-+        }
-+        self.pyramids.begin_frame();
-+        for region in &self.plan.regions {
-+            let (entry, action) = match self.pyramids.acquire(region) {
-+                Acquired::Reuse(entry) => (entry, Action::Reuse),
-+                Acquired::Capture(entry) => (entry, Action::Capture),
-+                Acquired::Allocate(extent) => {
-+                    let pyramid = Pyramid::new(device, [extent.0, extent.1])?;
-+                    (
-+                        self.pyramids.insert(pyramid, extent, region),
-+                        Action::Capture,
-+                    )
-+                }
-             };
--            let pyramid = Self::new(device, size)?;
--            match pyramids.get_mut(index) {
--                Some(slot) => *slot = pyramid,
--                None => pyramids.push(pyramid),
--            }
-+            self.regions.push(RegionDraw { entry, action });
-         }
--        pyramids.get_mut(index).context("pyramid missing")
-+        Ok(())
-     }
-+}
- 
-+impl Pyramid {
-     fn new(device: &ID3D11Device, size: [u32; 2]) -> Result<Self> {
-         let desc = D3D11_TEXTURE2D_DESC {
-             Width: size[0],
-@@ -141,6 +172,7 @@ impl Pyramid {
-             MiscFlags: 0,
-         };
-         let mut texture = None;
-+        // SAFETY: the device is live, `desc` and the out-pointer outlive the call, and no initial data is passed.
-         unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture))? };
-         let texture = texture.context("creating a backdrop pyramid")?;
-         let mut targets: [Option<ID3D11RenderTargetView>; MIPS] = Default::default();
-@@ -155,6 +187,8 @@ impl Pyramid {
-                     },
-                 },
-             };
-+            // SAFETY: the device and texture are live; the view descriptors name a mip the texture has (`MIPS`
-+            // levels), and they and the out-pointers outlive the calls.
-             unsafe {
-                 device.CreateRenderTargetView(
-                     &texture,
-@@ -169,6 +203,7 @@ impl Pyramid {
-             }
-         }
-         let mut all_levels = None;
-+        // SAFETY: as above; the view covers the texture's `MIPS` levels.
-         unsafe {
-             device.CreateShaderResourceView(
-                 &texture,
-@@ -182,7 +217,6 @@ impl Pyramid {
-             targets,
-             levels,
-             all_levels,
--            built: None,
-         })
-     }
- }
-@@ -200,145 +234,27 @@ fn level_view_desc(most_detailed: u32, count: u32) -> D3D11_SHADER_RESOURCE_VIEW
-     }
- }
- 
--/// What has been drawn before the current batch, for the pyramid's key, and how many backdrop batches before it
--/// captured (its pyramid slot: a batch wholly off the target captures nothing and takes no slot).
--pub(super) struct Behind {
--    rows: Rows,
--    batch: usize,
--    target: [u32; 2],
--}
--
--/// A running hash of every drawn batch's instance rows, or `Uncacheable` once a batch drew something its rows don't
--/// describe. `Unused` when the scene has no backdrop, so a frame without glass hashes nothing.
--enum Rows {
--    Unused,
--    Hashed(DefaultHasher),
--    Uncacheable,
--}
--
--impl Behind {
--    pub(super) fn new(scene: &Scene, target: [u32; 2], opaque: bool) -> Self {
--        let rows = match scene.backdrops.is_empty() && scene.custom_materials.is_empty() {
--            true => Rows::Unused,
--            false => {
--                let mut hasher = DefaultHasher::new();
--                hasher.write_u32(target[0]);
--                hasher.write_u32(target[1]);
--                hasher.write_u8(opaque as u8);
--                Rows::Hashed(hasher)
--            }
--        };
--        Behind {
--            rows,
--            batch: 0,
--            target,
--        }
--    }
--
--    /// Adds a drawn batch. One arm per batch kind: the rows a kind is drawn from (a path's paint, curves and tiles,
--    /// gathered in `paths`; a native view's hole, its bounds and clip), or `Uncacheable` for a kind newer than this
--    /// renderer.
--    pub(super) fn add(&mut self, scene: &Scene, batch: &PrimitiveBatch, paths: &mut PathScratch) {
--        let rows = match batch {
--            PrimitiveBatch::Shadows(range) => Some(row_bytes(&scene.shadows[range.clone()])),
--            PrimitiveBatch::Quads(range) => Some(row_bytes(&scene.quads[range.clone()])),
--            PrimitiveBatch::Underlines(range) => Some(row_bytes(&scene.underlines[range.clone()])),
--            PrimitiveBatch::MonochromeSprites { range, .. } => {
--                Some(row_bytes(&scene.monochrome_sprites[range.clone()]))
--            }
--            PrimitiveBatch::SubpixelSprites { range, .. } => {
--                Some(row_bytes(&scene.subpixel_sprites[range.clone()]))
--            }
--            PrimitiveBatch::PolychromeSprites { range, .. } => {
--                Some(row_bytes(&scene.polychrome_sprites[range.clone()]))
--            }
--            PrimitiveBatch::Backdrops(range) => Some(row_bytes(&scene.backdrops[range.clone()])),
--            // A custom material draws from its uniforms and shader only (patch 0154).
--            PrimitiveBatch::CustomMaterials { shader, range } => {
--                if let Rows::Hashed(hasher) = &mut self.rows {
--                    hasher.write_u64(shader.0);
--                    for material in &scene.custom_materials[range.clone()] {
--                        hasher.write(MaterialUniforms::new(material, [0., 0.], false).as_bytes());
--                    }
--                }
--                Some(&[][..])
--            }
--            // This renderer draws nothing for surfaces.
--            PrimitiveBatch::Surfaces(_) => Some(&[][..]),
--            PrimitiveBatch::Paths(range) => {
--                if let Rows::Hashed(hasher) = &mut self.rows {
--                    let (paints, curves, tiles) = paths;
--                    paints.clear();
--                    curves.clear();
--                    tiles.clear();
--                    for path in &scene.paths[range.clone()] {
--                        path.append_to(paints, curves, tiles);
--                    }
--                    hasher.write(row_bytes(paints));
--                    hasher.write(row_bytes(curves));
--                    hasher.write(row_bytes(tiles));
--                }
--                Some(&[][..])
--            }
--            PrimitiveBatch::NativeViews(range) => {
--                if let Rows::Hashed(hasher) = &mut self.rows {
--                    for view in &scene.native_views[range.clone()] {
--                        hasher.write(row_bytes(&[view.bounds, view.content_mask.bounds]));
--                    }
--                }
--                Some(&[][..])
--            }
--            // Kinds newer than this renderer.
--            _ => None,
--        };
--        // A batch that reads the backdrop takes a pyramid slot only when its capture lies on screen (patch 0153).
--        if backdrop_plan::reads(scene, batch)
--            .and_then(|(reach, blur)| backdrop_plan::capture_reach(reach, blur, self.target))
--            .is_some()
--        {
--            self.batch += 1;
--        }
--        match (&mut self.rows, rows) {
--            (Rows::Hashed(hasher), Some(rows)) => hasher.write(rows),
--            (state @ Rows::Hashed(_), None) => *state = Rows::Uncacheable,
--            (Rows::Unused | Rows::Uncacheable, _) => {}
--        }
--    }
--
--    /// The key of a pyramid captured at `capture` after what has been drawn so far.
--    fn key(&self, capture: &backdrop_plan::Capture) -> Option<u64> {
--        match &self.rows {
--            Rows::Hashed(hasher) => {
--                let mut hasher = hasher.clone();
--                capture
--                    .origin
--                    .iter()
--                    .chain(&capture.size)
--                    .chain(std::iter::once(&capture.levels))
--                    .for_each(|v| hasher.write_u32(*v));
--                Some(hasher.finish())
--            }
--            Rows::Unused | Rows::Uncacheable => None,
--        }
-+/// The parameters the material reads `region` with from a pyramid of `size` texels.
-+fn region_params(region: &Region, size: [u32; 2]) -> BackdropParams {
-+    BackdropParams {
-+        origin: [region.rect.x as f32, region.rect.y as f32],
-+        size: size.map(|v| v as f32),
-+        valid: [region.rect.width as f32, region.rect.height as f32],
-+        max_lod: region.levels as f32,
-+        pad: 0.,
-     }
- }
- 
--/// A scene's instance rows as bytes.
--fn row_bytes<T: Copy>(rows: &[T]) -> &[u8] {
--    // SAFETY: the scene's instance rows (`Quad`, `Shadow`, `Underline`, the sprites, `PaintBackdrop`, the paths'
--    // `PathPaint`, `PathCurve` and `PathTile`, a native view's `Bounds`) are `repr(C)` structs of 4-byte fields,
--    // padding included as named fields, so every byte is initialised; the renderer uploads these same bytes to the GPU.
--    unsafe { slice::from_raw_parts(rows.as_ptr().cast::<u8>(), std::mem::size_of_val(rows)) }
--}
--
- impl DirectXRenderer {
-     /// What this renderer's device draws of a backdrop material.
-     pub(crate) fn gpu_tier(&self) -> GpuTier {
-         let Some(devices) = self.devices.as_ref() else {
-             return GpuTier::None;
-         };
-+        // SAFETY: the device and adapter are live; neither call takes a pointer of ours.
-         let feature_level_11 =
-             unsafe { devices.device.GetFeatureLevel() }.0 >= D3D_FEATURE_LEVEL_11_0.0;
-+        // SAFETY: as above; `GetDesc1` returns the descriptor by value.
-         let software = unsafe { devices.adapter.GetDesc1() }.is_ok_and(|desc| {
-             backdrop_plan::software_adapter(
-                 desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0,
-@@ -349,194 +265,201 @@ impl DirectXRenderer {
-         backdrop_plan::gpu_tier(feature_level_11, software)
-     }
- 
--    /// Draws one batch of backdrops over what has been drawn so far, at the batch's depth.
--    pub(super) fn draw_backdrops(
-+    /// How long the GPU took for the latest frames it finished since the last call (the slowest of them), for the
-+    /// window's frame-time governor (patch 0156).
-+    pub(crate) fn gpu_frame_time(&self) -> Option<std::time::Duration> {
-+        let devices = self.devices.as_ref()?;
-+        self.pipelines
-+            .gpu_timer
-+            .as_ref()?
-+            .take(&devices.device_context)
-+    }
-+
-+    /// Draws the next batch that reads the backdrop (backdrops, or custom materials whose shader reads it) at the
-+    /// batch's depth: first the regions it captures (copy and blur), then one draw per run of its elements, each
-+    /// from its region's pyramid.
-+    pub(super) fn draw_reading(
-         &mut self,
-         scene: &Scene,
--        range: Range<usize>,
-+        batch: &PrimitiveBatch,
-         depth: f32,
--        behind: &Behind,
-     ) -> Result<()> {
--        let Some(capture) =
--            backdrop_plan::capture(&scene.backdrops[range.clone()], [self.width, self.height])
--        else {
-+        let index = self.pipelines.backdrops.next;
-+        self.pipelines.backdrops.next += 1;
-+        let Some(planned) = self.pipelines.backdrops.plan.batches.get(index).cloned() else {
-             return Ok(());
-         };
--        self.build_pyramid(capture, depth, behind)?;
-+        for region in planned.captures {
-+            if self.pipelines.backdrops.regions[region].action == Action::Capture {
-+                self.capture(region)?;
-+            }
-+        }
-         let devices = self.devices.as_ref().context("devices missing")?;
-+        let resources = self.resources.as_ref().context("resources missing")?;
-         let context = &devices.device_context;
-+        let viewport = D3D11_VIEWPORT {
-+            MinDepth: depth,
-+            MaxDepth: depth,
-+            ..resources.viewport
-+        };
-+        // SAFETY: the context and the views bound are live; Direct3D keeps its own references to them.
-+        unsafe {
-+            context.OMSetRenderTargets(
-+                Some(slice::from_ref(&resources.render_target_view)),
-+                resources.depth_stencil_view.as_ref(),
-+            );
-+            context.RSSetViewports(Some(slice::from_ref(&viewport)));
-+        }
-         let pipelines = &self.pipelines.backdrops;
--        pipelines.material.draw_range_with_texture(
--            context,
--            slice::from_ref(&pipelines.pyramids[behind.batch].all_levels),
--            self.globals
--                .batch_params_buffer
--                .as_ref()
--                .context("batch params buffer missing")?,
--            slice::from_ref(&self.globals.sampler),
--            range.start as u32,
--            range.len() as u32,
--        )
-+        let params = pipelines
-+            .params
-+            .as_ref()
-+            .context("backdrop params missing")?;
-+        // SAFETY: the context and the constant buffer are live; Direct3D keeps its own reference.
-+        unsafe {
-+            context.PSSetConstantBuffers(2, Some(slice::from_ref(&pipelines.params)));
-+        }
-+        for run in &pipelines.plan.runs[planned.runs] {
-+            let region = &pipelines.plan.regions[run.region];
-+            let pyramid = pipelines
-+                .pyramids
-+                .get(pipelines.regions[run.region].entry)
-+                .context("a planned region has a pyramid")?;
-+            update_buffer(context, params, &[region_params(region, pyramid.size)])?;
-+            // One arm per kind `gpui::backdrop_plan::reads` names.
-+            match batch {
-+                PrimitiveBatch::Backdrops(range) => pipelines.material.draw_range_with_texture(
-+                    context,
-+                    slice::from_ref(&pyramid.all_levels),
-+                    self.globals
-+                        .batch_params_buffer
-+                        .as_ref()
-+                        .context("batch params buffer missing")?,
-+                    slice::from_ref(&self.globals.sampler),
-+                    (range.start + run.elements.start) as u32,
-+                    run.elements.len() as u32,
-+                )?,
-+                PrimitiveBatch::CustomMaterials { shader, range } => {
-+                    self.pipelines.custom_materials.draw(
-+                        context,
-+                        scene,
-+                        *shader,
-+                        range.start + run.elements.start..range.start + run.elements.end,
-+                        RENDER_TARGET_FORMAT,
-+                        [resources.viewport.Width, resources.viewport.Height],
-+                        pyramid.all_levels.as_ref().map(|view| (view, params)),
-+                    )?
-+                }
-+                _ => {}
-+            }
-+        }
-+        Ok(())
-     }
- 
--    /// Draws one batch of custom materials of shader `shader` (patch 0154) at the batch's depth, first capturing
--    /// what is behind them into a pyramid, as a backdrop batch does, when the shader reads it.
-+    /// Draws one batch of custom materials of shader `shader` (patch 0154) that doesn't read the backdrop, at the
-+    /// batch's depth.
-     pub(super) fn draw_custom_materials(
-         &mut self,
-         scene: &Scene,
--        batch: &PrimitiveBatch,
--        depth: f32,
--        behind: &Behind,
-+        shader: ShaderId,
-+        range: Range<usize>,
-     ) -> Result<()> {
--        let PrimitiveBatch::CustomMaterials { shader, range } = batch else {
--            return Ok(());
--        };
--        let capture = backdrop_plan::reads(scene, batch).and_then(|(reach, blur)| {
--            backdrop_plan::capture_reach(reach, blur, [self.width, self.height])
--        });
--        if let Some(capture) = capture {
--            self.build_pyramid(capture, depth, behind)?;
--        }
-         let devices = self.devices.as_ref().context("devices missing")?;
-         let resources = self.resources.as_ref().context("resources missing")?;
--        let pipelines = &self.pipelines.backdrops;
--        let pyramid = match (capture, &pipelines.params) {
--            (Some(_), Some(params)) => pipelines.pyramids[behind.batch]
--                .all_levels
--                .as_ref()
--                .map(|view| (view, params)),
--            _ => None,
--        };
-         self.pipelines.custom_materials.draw(
-             &devices.device_context,
-             scene,
--            *shader,
--            range.clone(),
-+            shader,
-+            range,
-             RENDER_TARGET_FORMAT,
-             [resources.viewport.Width, resources.viewport.Height],
--            pyramid,
-+            None,
-         )
-     }
- 
--    /// Copies `capture` from the target into batch `behind.batch`'s pyramid and blurs it (unless what is behind
--    /// is unchanged since it was built), then leaves the target bound at `depth` and the capture's parameters in
--    /// `BackdropParams`, ready for the batch's materials.
--    fn build_pyramid(
--        &mut self,
--        capture: backdrop_plan::Capture,
--        depth: f32,
--        behind: &Behind,
--    ) -> Result<()> {
-+    /// Copies region `index` of the plan from the target into its pyramid and builds the levels it reads. Leaves
-+    /// the pyramid's last level bound as the render target.
-+    fn capture(&mut self, index: usize) -> Result<()> {
-         let devices = self.devices.as_ref().context("devices missing")?;
-         let resources = self.resources.as_ref().context("resources missing")?;
-         let context = &devices.device_context;
--        let pipelines = &mut self.pipelines.backdrops;
--        let extent = backdrop_plan::pyramid_extent(capture.size);
--        let pyramid = Pyramid::for_batch(
--            &mut pipelines.pyramids,
--            behind.batch,
--            &devices.device,
--            extent,
--        )?;
-+        let pipelines = &self.pipelines.backdrops;
-+        let region = &pipelines.plan.regions[index];
-+        let pyramid = pipelines
-+            .pyramids
-+            .get(pipelines.regions[index].entry)
-+            .context("a captured region has a pyramid")?;
-         let params = pipelines
-             .params
-             .as_ref()
-             .context("backdrop params missing")?;
--        let key = behind.key(&capture);
-+        let render_target = resources
-+            .render_target
-+            .as_ref()
-+            .context("render target missing")?;
-+        let rect = region.rect;
-+        let copied = D3D11_BOX {
-+            left: rect.x,
-+            top: rect.y,
-+            front: 0,
-+            right: rect.x + rect.width,
-+            bottom: rect.y + rect.height,
-+            back: 1,
-+        };
-+        // SAFETY: the context, pyramid and render target are live and of one format; `copied` lies inside the
-+        // render target (the region is clipped to the frame) and fits the pyramid's level 0 (sized from it). The
-+        // state set after is live objects only, which Direct3D keeps references to.
-         unsafe {
-+            context.CopySubresourceRegion(
-+                &pyramid.texture,
-+                0,
-+                0,
-+                0,
-+                0,
-+                render_target,
-+                0,
-+                Some(&copied),
-+            );
-             context.PSSetConstantBuffers(2, Some(slice::from_ref(&pipelines.params)));
-+            context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-+            context.VSSetShader(&pipelines.pyramid_vertex, None);
-+            context.PSSetShader(&pipelines.pyramid_fragment, None);
-+            context.OMSetBlendState(&pipelines.pyramid_blend, None, 0xFFFFFFFF);
-+            context.PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
-         }
--        if backdrop_plan::needs_capture(pyramid.built, key) {
--            let render_target = resources
--                .render_target
--                .as_ref()
--                .context("render target missing")?;
--            let [left, top] = capture.origin;
--            let region = D3D11_BOX {
--                left,
--                top,
--                front: 0,
--                right: left + capture.size[0],
--                bottom: top + capture.size[1],
--                back: 1,
-+        // Level k from level k - 1: one render-target switch per level, no depth.
-+        for level in 1..=region.levels {
-+            let read = level - 1;
-+            update_buffer(
-+                context,
-+                params,
-+                &[BackdropParams {
-+                    size: pyramid.size.map(|v| (v >> read) as f32),
-+                    valid: [rect.width, rect.height].map(|v| level_extent(v, read) as f32),
-+                    ..BackdropParams::default()
-+                }],
-+            )?;
-+            let viewport = D3D11_VIEWPORT {
-+                TopLeftX: 0.,
-+                TopLeftY: 0.,
-+                Width: level_extent(rect.width, level) as f32,
-+                Height: level_extent(rect.height, level) as f32,
-+                MinDepth: 0.,
-+                MaxDepth: 1.,
-             };
-+            // SAFETY: the context and the pyramid's views are live; level `level` is written while level `read` is
-+            // read, never one view bound both ways, and the read slot is unbound after the draw.
-             unsafe {
--                context.CopySubresourceRegion(
--                    &pyramid.texture,
--                    0,
--                    0,
--                    0,
--                    0,
--                    render_target,
--                    0,
--                    Some(&region),
-+                context.OMSetRenderTargets(
-+                    Some(slice::from_ref(&pyramid.targets[level as usize])),
-+                    None,
-                 );
--                context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
--                context.VSSetShader(&pipelines.pyramid_vertex, None);
--                context.PSSetShader(&pipelines.pyramid_fragment, None);
--                context.OMSetBlendState(&pipelines.pyramid_blend, None, 0xFFFFFFFF);
--                context.PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
--            }
--            // Level k from level k - 1: one render-target switch per level, no depth.
--            for level in 1..=capture.levels {
--                let read = level - 1;
--                update_buffer(
--                    context,
--                    params,
--                    &[BackdropParams {
--                        size: pyramid.size.map(|v| (v >> read) as f32),
--                        valid: capture
--                            .size
--                            .map(|v| backdrop_plan::level_extent(v, read) as f32),
--                        ..BackdropParams::default()
--                    }],
--                )?;
--                let viewport = D3D11_VIEWPORT {
--                    TopLeftX: 0.,
--                    TopLeftY: 0.,
--                    Width: backdrop_plan::level_extent(capture.size[0], level) as f32,
--                    Height: backdrop_plan::level_extent(capture.size[1], level) as f32,
--                    MinDepth: 0.,
--                    MaxDepth: 1.,
--                };
--                unsafe {
--                    context.OMSetRenderTargets(
--                        Some(slice::from_ref(&pyramid.targets[level as usize])),
--                        None,
--                    );
--                    context.RSSetViewports(Some(slice::from_ref(&viewport)));
--                    context.PSSetShaderResources(
--                        0,
--                        Some(slice::from_ref(&pyramid.levels[read as usize])),
--                    );
--                    context.Draw(4, 0);
--                    context.PSSetShaderResources(0, Some(&[None]));
--                }
-+                context.RSSetViewports(Some(slice::from_ref(&viewport)));
-+                context
-+                    .PSSetShaderResources(0, Some(slice::from_ref(&pyramid.levels[read as usize])));
-+                context.Draw(4, 0);
-+                context.PSSetShaderResources(0, Some(&[None]));
-             }
--            pyramid.built = key;
--        }
--        update_buffer(
--            context,
--            params,
--            &[BackdropParams {
--                origin: capture.origin.map(|v| v as f32),
--                size: pyramid.size.map(|v| v as f32),
--                valid: capture.size.map(|v| v as f32),
--                max_lod: capture.levels as f32,
--                pad: 0.,
--            }],
--        )?;
--        let viewport = D3D11_VIEWPORT {
--            MinDepth: depth,
--            MaxDepth: depth,
--            ..resources.viewport
--        };
--        unsafe {
--            context.OMSetRenderTargets(
--                Some(slice::from_ref(&resources.render_target_view)),
--                resources.depth_stencil_view.as_ref(),
--            );
--            context.RSSetViewports(Some(slice::from_ref(&viewport)));
-         }
-         Ok(())
-     }
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-index 1c7a79b..e74cca0 100644
---- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-@@ -11,7 +11,6 @@ use gpui::{
-     BackdropMaterial, Background, ContentMask, CornerShape, Corners, Edges, MaterialTier, Quad,
-     point, size,
- };
--use windows::Win32::Foundation::S_OK;
- 
- const RED: Hsla = hsla(0., 1., 0.5, 1.);
- const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
-@@ -173,29 +172,65 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
-         scene.finish();
-         scene
-     };
--    let built = |renderer: &DirectXRenderer| {
--        renderer
--            .pipelines
--            .backdrops
--            .pyramids
--            .first()
--            .and_then(|p| p.built)
-+    let actions = |renderer: &DirectXRenderer| -> Vec<Action> {
-+        let regions = &renderer.pipelines.backdrops.regions;
-+        regions.iter().map(|region| region.action).collect()
-     };
-     let first = renderer.render_to_image(&scene_with(RED), WindowBackgroundAppearance::Opaque)?;
--    let first_key = built(&renderer);
-+    let first_actions = actions(&renderer);
-     let again = renderer.render_to_image(&scene_with(RED), WindowBackgroundAppearance::Opaque)?;
--    let again_key = built(&renderer);
-+    let again_actions = actions(&renderer);
-     renderer.render_to_image(&scene_with(GREEN), WindowBackgroundAppearance::Opaque)?;
--    let changed_key = built(&renderer);
-+    let changed_actions = actions(&renderer);
-     // (name, holds).
-     let rows = [
--        ("the first frame builds a pyramid", first_key.is_some()),
--        ("the same scene keeps its key", again_key == first_key),
-+        (
-+            "the first frame builds a pyramid",
-+            first_actions == [Action::Capture],
-+        ),
-+        ("the same scene reuses it", again_actions == [Action::Reuse]),
-         ("and draws the same", again == first),
-         (
-             "a change behind the glass builds again",
--            changed_key != first_key,
-+            changed_actions == [Action::Capture],
-+        ),
-+    ];
-+    for (name, holds) in rows {
-+        anyhow::ensure!(holds, "{name}");
-+    }
-+    Ok(())
-+}
-+
-+/// Patch 0156's plan on Direct3D 11, as wgpu's and Metal's `regions_reuse_pyramids_across_batches_and_frames`:
-+/// far-apart panes of a batch capture a rect each and reuse them all in an unchanged frame, which draws the same.
-+#[test]
-+fn far_apart_panes_capture_a_rect_each_and_reuse_them() -> Result<()> {
-+    const SIZE: [u32; 2] = [1280, 960];
-+    let mut renderer = renderer(SIZE)?;
-+    let mut scene = Scene::default();
-+    stripes(&mut scene, SIZE);
-+    for [x, y] in [[20., 20.], [1160., 20.], [20., 880.], [1160., 880.]] {
-+        scene.insert_primitive(glass([x, y, 100., 60.], BackdropMaterial::glass(), SIZE));
-+    }
-+    scene.finish();
-+    let actions = |renderer: &DirectXRenderer| -> Vec<Action> {
-+        let regions = &renderer.pipelines.backdrops.regions;
-+        regions.iter().map(|region| region.action).collect()
-+    };
-+    let first = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
-+    let first_actions = actions(&renderer);
-+    let again = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
-+    // (name, holds).
-+    let rows = [
-+        (
-+            "each pane captures its own rect",
-+            first_actions == [Action::Capture; 4],
-+        ),
-+        (
-+            "an unchanged frame reuses them all",
-+            actions(&renderer) == [Action::Reuse; 4],
-         ),
-+        ("and draws the same", again == first),
-     ];
-     for (name, holds) in rows {
-         anyhow::ensure!(holds, "{name}");
-@@ -203,8 +238,8 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
-     Ok(())
- }
- 
--/// A backdrop batch wholly off the target captures nothing and takes no pyramid slot, so a later batch still finds
--/// its own.
-+/// A backdrop batch wholly off the target captures nothing and takes no pyramid, so a later batch still finds its
-+/// own.
- #[test]
- fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
-     const SIZE: [u32; 2] = [256, 160];
-@@ -240,8 +275,8 @@ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
-         ("the scene has two backdrop batches", batches == 2),
-         ("the frame draws", drawn.is_ok()),
-         (
--            "the on-screen batch has the first pyramid",
--            renderer.pipelines.backdrops.pyramids.len() == 1,
-+            "only the on-screen batch captures",
-+            renderer.pipelines.backdrops.regions.len() == 1,
-         ),
-     ];
-     for (name, holds) in rows {
-@@ -370,25 +405,12 @@ impl GpuTimer {
-     }
- }
- 
--/// A query's data once the GPU has it. `GetData` returns `S_FALSE` until then, which the `windows` crate's wrapper
--/// reports as success, so this calls the method through its vtable for the raw `HRESULT`.
-+/// A query's data once the GPU has it.
- fn wait_for<T: Default>(context: &ID3D11DeviceContext, query: &ID3D11Query) -> Result<T> {
--    let mut data = T::default();
-     loop {
--        // SAFETY: `data` is a live `T` of the size passed, the layout the query kind returns; both interfaces are live.
--        let result = unsafe {
--            (Interface::vtable(context).GetData)(
--                Interface::as_raw(context),
--                Interface::as_raw(query),
--                (&mut data as *mut T).cast(),
--                std::mem::size_of::<T>() as u32,
--                0,
--            )
--        };
--        if result == S_OK {
-+        if let Some(data) = super::super::gpu_timer::query_data(context, query, 0)? {
-             return Ok(data);
-         }
--        result.ok()?;
-         std::thread::yield_now();
-     }
- }
-diff --git a/gpui-pre-windows/src/directx_renderer/gpu_timer.rs b/gpui-pre-windows/src/directx_renderer/gpu_timer.rs
-new file mode 100644
-index 0000000..ffafff0
---- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/gpu_timer.rs
-@@ -0,0 +1,139 @@
-+//! GPU time per frame on Direct3D 11, for the window's frame-time governor (patch 0156): timestamp queries around
-+//! each frame's work in a ring of three, read a frame or more later without waiting on the GPU
-+//! (`D3D11_ASYNC_GETDATA_DONOTFLUSH`). docs/material-cache.md.
-+
-+use std::cell::Cell;
-+use std::time::Duration;
-+
-+use super::*;
-+
-+/// Frames the timer follows at once: a frame that finds its slot still pending goes untimed.
-+const RING: usize = 3;
-+
-+/// The queries of one timed frame.
-+struct Frame {
-+    disjoint: ID3D11Query,
-+    start: ID3D11Query,
-+    end: ID3D11Query,
-+    /// Ended, not read yet.
-+    pending: Cell<bool>,
-+}
-+
-+pub(super) struct GpuTimer {
-+    ring: [Frame; RING],
-+    /// The slot the next frame takes.
-+    next: Cell<usize>,
-+    /// The slot of the frame being recorded.
-+    recording: Cell<Option<usize>>,
-+}
-+
-+impl GpuTimer {
-+    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
-+        let query = |kind| -> Result<ID3D11Query> {
-+            let mut query = None;
-+            // SAFETY: the device is live; the descriptor and the out-pointer outlive the call.
-+            unsafe {
-+                device.CreateQuery(
-+                    &D3D11_QUERY_DESC {
-+                        Query: kind,
-+                        MiscFlags: 0,
-+                    },
-+                    Some(&mut query),
-+                )?
-+            };
-+            query.context("creating a timestamp query")
-+        };
-+        let frame = || -> Result<Frame> {
-+            Ok(Frame {
-+                disjoint: query(D3D11_QUERY_TIMESTAMP_DISJOINT)?,
-+                start: query(D3D11_QUERY_TIMESTAMP)?,
-+                end: query(D3D11_QUERY_TIMESTAMP)?,
-+                pending: Cell::new(false),
-+            })
-+        };
-+        Ok(Self {
-+            ring: [frame()?, frame()?, frame()?],
-+            next: Cell::new(0),
-+            recording: Cell::new(None),
-+        })
-+    }
-+
-+    /// Starts timing the frame about to be drawn, unless its slot still waits to be read.
-+    pub(super) fn begin(&self, context: &ID3D11DeviceContext) {
-+        let slot = self.next.get();
-+        let frame = &self.ring[slot];
-+        if frame.pending.get() {
-+            return;
-+        }
-+        // SAFETY: the context and this slot's queries are live; the slot isn't pending, so its queries are free.
-+        unsafe {
-+            context.Begin(&frame.disjoint);
-+            context.End(&frame.start);
-+        }
-+        self.recording.set(Some(slot));
-+    }
-+
-+    /// Ends timing the frame drawn since [`GpuTimer::begin`].
-+    pub(super) fn end(&self, context: &ID3D11DeviceContext) {
-+        let Some(slot) = self.recording.take() else {
-+            return;
-+        };
-+        let frame = &self.ring[slot];
-+        // SAFETY: the context and the queries `begin` started are live.
-+        unsafe {
-+            context.End(&frame.end);
-+            context.End(&frame.disjoint);
-+        }
-+        frame.pending.set(true);
-+        self.next.set((slot + 1) % RING);
-+    }
-+
-+    /// The GPU time of the slowest frame finished since the last call; frees every slot it reads.
-+    pub(super) fn take(&self, context: &ID3D11DeviceContext) -> Option<Duration> {
-+        let mut slowest = None;
-+        for frame in self.ring.iter().filter(|frame| frame.pending.get()) {
-+            let read =
-+                |query| query_data::<u64>(context, query, D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32);
-+            let disjoint = query_data::<D3D11_QUERY_DATA_TIMESTAMP_DISJOINT>(
-+                context,
-+                &frame.disjoint,
-+                D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32,
-+            );
-+            let (Ok(Some(disjoint)), Ok(Some(start)), Ok(Some(end))) =
-+                (disjoint, read(&frame.start), read(&frame.end))
-+            else {
-+                continue;
-+            };
-+            frame.pending.set(false);
-+            let time = (!disjoint.Disjoint.as_bool() && disjoint.Frequency > 0).then(|| {
-+                Duration::from_secs_f64(
-+                    end.saturating_sub(start) as f64 / disjoint.Frequency as f64,
-+                )
-+            });
-+            slowest = slowest.max(time);
-+        }
-+        slowest
-+    }
-+}
-+
-+/// A query's data, or `None` while the GPU hasn't produced it. `GetData` returns `S_FALSE` until then, which the
-+/// `windows` crate's wrapper reports as success, so this calls the method through its vtable for the raw `HRESULT`.
-+pub(super) fn query_data<T: Default>(
-+    context: &ID3D11DeviceContext,
-+    query: &ID3D11Query,
-+    flags: u32,
-+) -> Result<Option<T>> {
-+    let mut data = T::default();
-+    // SAFETY: `data` is a live `T` of the size passed, the layout the query kind returns; both interfaces are live.
-+    let result = unsafe {
-+        (Interface::vtable(context).GetData)(
-+            Interface::as_raw(context),
-+            Interface::as_raw(query),
-+            (&mut data as *mut T).cast(),
-+            std::mem::size_of::<T>() as u32,
-+            flags,
-+        )
-+    };
-+    result.ok()?;
-+    Ok((result == windows::Win32::Foundation::S_OK).then_some(data))
-+}
+         pub(crate) fn attach_native_view(
+             &mut self,
+             _id: gpui::NativeViewId,
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index de7b0f0..98aafd3 100644
+index f3972fb..483ec53 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
-@@ -1107,6 +1107,10 @@ impl PlatformWindow for WindowsWindow {
+@@ -1132,6 +1132,10 @@ impl PlatformWindow for WindowsWindow {
          self.state.renderer.borrow().gpu_tier()
      }
  
@@ -6598,7 +6627,7 @@ index d73c385..418716c 100644
      fn a_painted_backdrop_is_in_device_pixels_at_the_element_opacity(
          cx: &mut crate::TestAppContext,
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 3fe6ce6..96c4663 100644
+index 3af096e..1992eb8 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
 @@ -1572,6 +1572,18 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
@@ -6621,7 +6650,7 @@ index 3fe6ce6..96c4663 100644
  
      // Mobile platform methods.
 diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
-index 55c36af..7ba10e9 100644
+index ff7618d..624fcab 100644
 --- a/gpui-pre/src/platform/test/window.rs
 +++ b/gpui-pre/src/platform/test/window.rs
 @@ -73,6 +73,7 @@ pub(crate) struct TestWindowState {
@@ -6632,7 +6661,7 @@ index 55c36af..7ba10e9 100644
      backdrops: Vec<PaintBackdrop>,
      custom_materials: Vec<PaintCustomMaterial>,
  }
-@@ -142,6 +143,7 @@ impl TestWindow {
+@@ -150,6 +151,7 @@ impl TestWindow {
              virtual_keyboard_requests: 0,
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
@@ -6640,7 +6669,7 @@ index 55c36af..7ba10e9 100644
              backdrops: Vec::new(),
              custom_materials: Vec::new(),
              virtual_keyboard_dismissals: 0,
-@@ -265,6 +267,12 @@ impl TestWindow {
+@@ -273,6 +275,12 @@ impl TestWindow {
          self.0.lock().gpu_tier = gpu_tier;
      }
  
@@ -6653,7 +6682,7 @@ index 55c36af..7ba10e9 100644
      /// The backdrop materials in the last frame drawn, in drawing order. Solid ones are quads, so never here.
      pub fn backdrops(&self) -> Vec<PaintBackdrop> {
          self.0.lock().backdrops.clone()
-@@ -849,6 +857,10 @@ impl PlatformWindow for TestWindow {
+@@ -857,6 +865,10 @@ impl PlatformWindow for TestWindow {
          self.0.lock().gpu_tier
      }
  
@@ -6665,7 +6694,7 @@ index 55c36af..7ba10e9 100644
          self.0.lock().decorations
      }
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 84155b1..466f8cb 100644
+index 60cef1c..599c060 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -1528,6 +1528,8 @@ pub struct Window {
@@ -6677,7 +6706,7 @@ index 84155b1..466f8cb 100644
      /// When the window opened: custom materials' time counts from here.
      opened_at: Instant,
      next_hitbox_id: HitboxId,
-@@ -2838,6 +2840,7 @@ impl Window {
+@@ -2837,6 +2839,7 @@ impl Window {
              next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
              // Set from the renderer and the app at the start of every draw, before anything paints.
              material_tier: MaterialTier::Solid,
@@ -6685,7 +6714,7 @@ index 84155b1..466f8cb 100644
              opened_at: Instant::now(),
              next_frame_callbacks,
              next_hitbox_id: HitboxId(0),
-@@ -4477,11 +4480,30 @@ impl Window {
+@@ -4491,11 +4494,30 @@ impl Window {
          {
              self.platform_window.end_composition();
          }
@@ -6717,7 +6746,7 @@ index 84155b1..466f8cb 100644
          self.invalidate_entities();
          cx.entities.clear_accessed();
          debug_assert!(self.rendered_entity_stack.is_empty());
-@@ -4687,6 +4709,9 @@ impl Window {
+@@ -4701,6 +4723,9 @@ impl Window {
              self.scene_animation_interval.get().is_some(),
          );
          self.needs_present.set(false);

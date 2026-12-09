@@ -1,36 +1,33 @@
 # Pristine GPUI snapshot. Never hand-edit anything in upstream/; change it only through patches/.
 
-gpui-pre version: 0.3.16-zed.20261203.g0ad6d70
-Zed commit:       0ad6d70f1b520918cffe20dd1a4816a10a702023 (zed-industries/zed, 2026-12-03)
+gpui-pre version: 0.3.16
+Zed commit:       344bcda06a42124147911e689684d48a8853ef6b (zed-industries/zed, 2026-12-06)
                   Read from [package.metadata.gpui-pre] zed-rev in every vendored Cargo.toml.
 Zed toolchain:    1.100.0 (rust-toolchain.toml at that commit)
-Vendored on:      2026-12-02
+Vendored on:      2026-12-08
 
-How: scripts/vendor-zed.py on zed-industries/zed at the commit above (the gpui-pre fallback): Zed's crates
-renamed and packaged as gpui-pre-* 0.3.16-zed.20261203.g0ad6d70 with `cargo package`, gpui-pre's adaptations reapplied (each file
-marked `// Modified for gpui-pre`), .cargo-checksum.json generated as a pristine check. Third-party deps resolve
-from crates.io.
+How: `cargo vendor` of a scratch crate depending on gpui-pre, gpui-pre-platform (feature gpui_wgpu),
+gpui-pre-wgpu, gpui-pre-ios, gpui-pre-web and gpui-pre-bench-metrics, all =0.3.16, for all
+targets. Only the gpui-pre-* directories were copied here, unmodified (.cargo-checksum.json kept as a pristine
+check). Third-party deps resolve from crates.io.
 
 Crates (crates.io name, version, Zed crate):
-  gpui-pre                     0.3.16-zed.20261203.g0ad6d70  gpui
-  gpui-pre-apple               0.3.16-zed.20261203.g0ad6d70  gpui_apple
-  gpui-pre-bench-metrics       0.3.16-zed.20261203.g0ad6d70  bench_metrics
-  gpui-pre-collections         0.3.16-zed.20261203.g0ad6d70  collections
-  gpui-pre-derive-refineable   0.3.16-zed.20261203.g0ad6d70  derive_refineable
-  gpui-pre-http-client         0.3.16-zed.20261203.g0ad6d70  http_client
-  gpui-pre-ios                 0.3.16-zed.20261203.g0ad6d70  gpui_ios
-  gpui-pre-linux               0.3.16-zed.20261203.g0ad6d70  gpui_linux
-  gpui-pre-macos               0.3.16-zed.20261203.g0ad6d70  gpui_macos
-  gpui-pre-macros              0.3.16-zed.20261203.g0ad6d70  gpui_macros
-  gpui-pre-platform            0.3.16-zed.20261203.g0ad6d70  gpui_platform
-  gpui-pre-refineable          0.3.16-zed.20261203.g0ad6d70  refineable
-  gpui-pre-scheduler           0.3.16-zed.20261203.g0ad6d70  scheduler
-  gpui-pre-shared-string       0.3.16-zed.20261203.g0ad6d70  gpui_shared_string
-  gpui-pre-sum-tree            0.3.16-zed.20261203.g0ad6d70  sum_tree
-  gpui-pre-util                0.3.16-zed.20261203.g0ad6d70  gpui_util
-  gpui-pre-web                 0.3.16-zed.20261203.g0ad6d70  gpui_web
-  gpui-pre-wgpu                0.3.16-zed.20261203.g0ad6d70  gpui_wgpu
-  gpui-pre-windows             0.3.16-zed.20261203.g0ad6d70  gpui_windows
-  gpui-pre-zlog                0.3.16-zed.20261203.g0ad6d70  zlog
-  gpui-pre-ztracing            0.3.16-zed.20261203.g0ad6d70  ztracing
-  gpui-pre-ztracing-macro      0.3.16-zed.20261203.g0ad6d70  ztracing_macro
+  gpui-pre                     0.3.16  gpui
+  gpui-pre-apple               0.3.16  gpui_apple
+  gpui-pre-bench-metrics       0.3.16  bench_metrics
+  gpui-pre-d3d11               0.3.16  gpui_d3d11
+  gpui-pre-derive-refineable   0.3.16  derive_refineable
+  gpui-pre-http-client         0.3.16  http_client
+  gpui-pre-ios                 0.3.16  gpui_ios
+  gpui-pre-linux               0.3.16  gpui_linux
+  gpui-pre-macos               0.3.16  gpui_macos
+  gpui-pre-macros              0.3.16  gpui_macros
+  gpui-pre-platform            0.3.16  gpui_platform
+  gpui-pre-refineable          0.3.16  refineable
+  gpui-pre-scheduler           0.3.16  scheduler
+  gpui-pre-shared-string       0.3.16  gpui_shared_string
+  gpui-pre-sum-tree            0.3.16  sum_tree
+  gpui-pre-util                0.3.16  gpui_util
+  gpui-pre-web                 0.3.16  gpui_web
+  gpui-pre-wgpu                0.3.16  gpui_wgpu
+  gpui-pre-windows             0.3.16  gpui_windows

@@ -2341,7 +2341,7 @@ const PLATFORM_VIEW_ROWS: &[Row] = &[
 /// nodes' actions go to its tree (Parallax: Flutter has no grafts).
 #[wasm_bindgen_test]
 fn grafted_tree_renders_under_its_placeholder() {
-    use gpui::accesskit::{Tree, TreeId, TreeUpdate};
+    use gpui::accesskit::{TreeId, TreeInfo, TreeUpdate};
     let mut t = SemanticsTester::new();
     let graft = TreeId(gpui::accesskit::Uuid::from_u128(7));
     apply(
@@ -2362,7 +2362,7 @@ fn grafted_tree_renders_under_its_placeholder() {
             ),
             (NodeId(1), button(|n| n.set_label("Inside"))),
         ],
-        tree: Some(Tree::new(NodeId(0))),
+        tree: Some(TreeInfo::new(NodeId(0))),
         tree_id: graft,
         focus: NodeId(0),
     });
@@ -2509,7 +2509,7 @@ async fn live_regions_announce() {
                 .into_iter()
                 .map(|(id, node)| (NodeId(id), node))
                 .collect(),
-            tree: first.then(|| gpui::accesskit::Tree::new(NodeId(0))),
+            tree: first.then(|| gpui::accesskit::TreeInfo::new(NodeId(0))),
             tree_id: gpui::accesskit::TreeId::ROOT,
             focus: NodeId(0),
         };

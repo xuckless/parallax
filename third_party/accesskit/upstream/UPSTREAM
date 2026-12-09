@@ -3,7 +3,7 @@
 # One line per crate: name, version (the one upstream GPUI's Cargo.lock resolves), sha256 of the .crate, AccessKit
 # tag (its commit is in third_party/accesskit/PORTED.md).
 
-accesskit_macos        0.26.3  ce02dc63b43f0c9296af9ac946312a2dc8814427d7a64d2d600971dac55b6076  accesskit_macos-v0.26.3
-accesskit_windows      0.34.0  106c2b961215864d1c2e703ee63269c25c4e80a577ffb2c1017b9c17dcdf83a1  accesskit_windows-v0.34.0
-accesskit_atspi_common 0.19.1  023da0e5097f46df7092d5280b02efb9bbf8d93298daeced42652463e357d636  accesskit_atspi_common-v0.19.1
-accesskit_unix         0.22.1  03e156ed3802e35eefe894ef2671bc6c889303d8a7e110b5e1b48f504b91362f  accesskit_unix-v0.22.1
+accesskit_macos        0.27.3  1b39619ee890fc2143aea1eb3463c27a7bbf345c8d26d3e95ccb7493f1fa70e8  accesskit_macos-v0.27.3
+accesskit_windows      0.35.3  2cf48dbd04039df6029473f97881c7302010896ff48fa1d967422f312f44a12c  accesskit_windows-v0.35.3
+accesskit_atspi_common 0.21.2  49d8189d4f4ea662799d2ecfc5274643d6c00ae0537f3b117e59cb71674ebb0a  accesskit_atspi_common-v0.21.2
+accesskit_unix         0.24.2  f3306042385f495780540ed0689c8caf3b976b13a6caccda93be9b745417060e  accesskit_unix-v0.24.2

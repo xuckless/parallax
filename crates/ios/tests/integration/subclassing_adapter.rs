@@ -53,10 +53,11 @@ fn query_accessibility(view: &UIView) {
     let _: *mut NSArray<NSObject> = unsafe { msg_send![view, accessibilityElements] };
     // UIKit doesn't implement this method on plain views.
     let responds: Bool =
-        unsafe { msg_send![view, respondsToSelector: sel!(accessibilityHitTest:)] };
+        unsafe { msg_send![view, respondsToSelector: sel!(accessibilityHitTest:withEvent:)] };
     if responds.as_bool() {
-        let _: *mut AnyObject =
-            unsafe { msg_send![view, accessibilityHitTest: CGPoint::new(0., 0.)] };
+        let _: *mut AnyObject = unsafe {
+            msg_send![view, accessibilityHitTest: CGPoint::new(0., 0.), withEvent: std::ptr::null_mut::<AnyObject>()]
+        };
     }
     let superclass: &AnyClass = unsafe { msg_send![view, superclass] };
     assert_eq!(superclass.name(), c"UIResponder");

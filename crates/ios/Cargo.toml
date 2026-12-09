@@ -20,15 +20,15 @@ default-target = "aarch64-apple-ios"
 workspace = true
 
 # Off iOS the crate is empty (src/lib.rs), so the workspace builds on every host.
-# Versions match gpui_ios's (upstream/gpui-pre-ios/Cargo.toml) and GPUI's AccessKit pin (accesskit 0.24, consumer 0.38).
+# Versions match gpui_ios's (upstream/gpui-pre-ios/Cargo.toml) and GPUI's AccessKit pin (accesskit 0.25, consumer 0.39).
 [target.'cfg(target_os = "ios")'.dependencies]
-accesskit = "0.24.1"
-accesskit_consumer = "0.38.0"
+accesskit = "0.25.2"
+accesskit_consumer = "0.39.3"
 # The accessibility host this crate fills (patch 0082).
 gpui_ios.workspace = true
 log = "0.4"
-# Same version and hasher as accesskit_consumer 0.38.
-hashbrown = { version = "0.16", default-features = false, features = ["default-hasher"] }
+# Same version and hasher as accesskit_consumer 0.39.
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }
 objc2 = "0.6"
 # No default features (every framework type), like gpui_ios: only what the adapter names.
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }

@@ -43,13 +43,14 @@ Zed's fonts by family name.
 
 ## Backends' pure modules
 
-gpui_windows, gpui_ios and gpui_apple compile only on their own OS and gpui_web only on wasm32, and CI never builds a dependency's
+gpui_windows, gpui_d3d11, gpui_ios and gpui_apple compile only on their own OS and gpui_web only on wasm32, and CI never builds a dependency's
 tests on those rows. Their pure decision modules (plain values, no `windows`, objc2 or `web_sys` crate) therefore run
-here: after GPUI's tests, the script adds one scratch crate per `pure_crates` row (`windows-pure`, `web-pure`,
+here: after GPUI's tests, the script adds one scratch crate per `pure_crates` row (`windows-pure`, `d3d11-pure`, `web-pure`,
 `ios-pure`, `apple-pure`) to the scratch workspace, with each module of the row included by `#[path]` on `parallax-gpui`, and runs
 its lib tests, in the backend's own edition (read from its fork manifest). Today: gpui_windows's `pointer.rs`
-([desktop-touch-windows.md](desktop-touch-windows.md)), `accessibility_display.rs` ([os-settings.md](os-settings.md)) and
-`native_views.rs` ([native-view-windows.md](native-view-windows.md)); gpui_web's `text_editing.rs` and `ime_edit_range.rs`
+([desktop-touch-windows.md](desktop-touch-windows.md)) and `accessibility_display.rs` ([os-settings.md](os-settings.md));
+gpui_d3d11's `native_views.rs` ([native-view-windows.md](native-view-windows.md)), `directx_renderer/backdrop_plan.rs`
+([material-directx.md](material-directx.md)) and `directx_renderer/hdr_plan.rs`; gpui_web's `text_editing.rs` and `ime_edit_range.rs`
 ([web-text-input.md](web-text-input.md)), `page_lifecycle.rs`, `keyboard_inset.rs` and `browser_history.rs` ([web-history.md](web-history.md))
 ([web-lifecycle.md](web-lifecycle.md)), `native_view_layout.rs` ([native-view-web.md](native-view-web.md)); gpui_ios's `ios/keyboard.rs`, `ios/keyboard_inset.rs` and `ios/spring_animation.rs`
 ([ios-keyboard.md](ios-keyboard.md)) and `ios/native_view_state.rs` ([native-view-apple.md](native-view-apple.md)), `ios/alert.rs`, `ios/document_picker.rs` and `ios/app_menu.rs` ([os-dialogs.md](os-dialogs.md)); gpui_apple's `native_view_placement.rs` ([native-view-apple.md](native-view-apple.md)) and `path_filter_types.rs` ([os-dialogs.md](os-dialogs.md)). A listed module must use only `gpui` and `std`.
@@ -60,5 +61,5 @@ The `patch-tests` job in [ci.yml](../.github/workflows/ci.yml) ([ci.md](ci.md)) 
 from the per-target build matrix.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

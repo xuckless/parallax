@@ -350,10 +350,12 @@ pub fn open_window(cx: &mut App) {
         let demo = cx.new(Demo::new);
         cx.new(|cx| Root::new(demo, window, cx))
     });
-    match opened {
+    // The window opens asynchronously; the detached task keeps the request alive.
+    cx.spawn(async move |_| match opened.await {
         Ok(_) => log::info!("native-ui: window open"),
         Err(error) => log::error!("native-ui: cannot open the window: {error:#}"),
-    }
+    })
+    .detach();
     cx.activate(true);
 }
 

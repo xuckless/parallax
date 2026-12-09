@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{FontId, GlyphId, LineLayout};
+use gpui::{FontId, GlyphId, LineLayout, ShapedGlyphs};
 
 /// Cluster ids start here, above every font's own glyph ids (OpenType's are 16-bit): such a `GlyphId` names a cluster
 /// in [`Clusters`], never a glyph in a font.
@@ -69,14 +69,16 @@ pub(crate) fn mark(
             .unwrap_or(text.len())
     };
     for run in emoji_runs {
-        let glyphs = &mut layout.runs[run].glyphs;
+        // GPUI's `ShapedGlyphs` keeps its index order and is changed whole (GPUI 0.3.16).
+        let mut glyphs = std::mem::take(&mut layout.runs[run].glyphs).into_vec();
         glyphs.dedup_by_key(|glyph| glyph.index);
-        for glyph in glyphs {
+        for glyph in &mut glyphs {
             glyph.is_emoji = true;
             if let Some(cluster) = text.get(glyph.index..end(glyph.index)) {
                 glyph.id = cluster_id(cluster);
             }
         }
+        layout.runs[run].glyphs = ShapedGlyphs::from_vec(glyphs);
     }
 }
 

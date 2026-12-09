@@ -18,7 +18,7 @@ Not filed with AccessKit (owner decision, 2026-11-28: fork crates, no AccessKit 
 VoiceOver over examples/native-view is an owner check (no Accessibility grant over ssh).
 
 diff --git a/accesskit_macos/src/adapter.rs b/accesskit_macos/src/adapter.rs
-index 0f894ce..edf24d5 100644
+index 86b4b00..bd01d63 100644
 --- a/accesskit_macos/src/adapter.rs
 +++ b/accesskit_macos/src/adapter.rs
 @@ -7,6 +7,7 @@ use crate::{
@@ -36,7 +36,7 @@ index 0f894ce..edf24d5 100644
 -use std::{ffi::c_void, ptr::null_mut, rc::Rc};
 +use std::{ffi::c_void, rc::Rc};
  
- const PLACEHOLDER_ROOT_ID: LocalNodeId = LocalNodeId(0);
+ const PLACEHOLDER_ROOT_ID: NodeId = NodeId(0);
  
 @@ -75,6 +76,8 @@ impl ActionHandler for PlaceholderActionHandler {
  #[derive(Debug)]
@@ -65,7 +65,7 @@ index 0f894ce..edf24d5 100644
 +    /// # Safety
 +    ///
 +    /// Every pointer must be a valid, unreleased `NSView`.
-+    pub unsafe fn set_native_views(&mut self, views: &[(LocalNodeId, *mut c_void)]) {
++    pub unsafe fn set_native_views(&mut self, views: &[(NodeId, *mut c_void)]) {
 +        let views = views
 +            .iter()
 +            .filter_map(|&(node_id, view)| {
@@ -180,7 +180,7 @@ index 0f894ce..edf24d5 100644
      }
  }
 diff --git a/accesskit_macos/src/context.rs b/accesskit_macos/src/context.rs
-index 687fcbc..d03f558 100644
+index fe2f100..52459c7 100644
 --- a/accesskit_macos/src/context.rs
 +++ b/accesskit_macos/src/context.rs
 @@ -3,7 +3,7 @@
@@ -190,11 +190,11 @@ index 687fcbc..d03f558 100644
 -use crate::node::PlatformNode;
 +use crate::{native_views::NativeViews, node::PlatformNode};
  use accesskit::{ActionHandler, ActionRequest};
- use accesskit_consumer::{NodeId, Tree};
+ use accesskit_consumer::{FullNodeId, Tree};
  use hashbrown::HashMap;
 @@ -37,6 +37,8 @@ pub(crate) struct Context {
      pub(crate) action_handler: Rc<dyn ActionHandlerNoMut>,
-     platform_nodes: RefCell<HashMap<NodeId, Id<PlatformNode>>>,
+     platform_nodes: RefCell<HashMap<FullNodeId, Id<PlatformNode>>>,
      pub(crate) mtm: MainThreadMarker,
 +    /// Parallax: platform views at native-view placeholders, shared with the adapter (native_views.rs).
 +    pub(crate) native_views: Rc<NativeViews>,
@@ -246,8 +246,8 @@ index 0000000..3f95084
 +//! accessibility parent), and hit tests and focus on the placeholder go into the view. The view answers for its own
 +//! content.
 +
-+use accesskit::{NodeId as LocalNodeId, TreeId};
-+use accesskit_consumer::{Node, Tree};
++use accesskit::{NodeId, TreeId};
++use accesskit_consumer::{NodeRef, Tree};
 +use hashbrown::HashMap;
 +use objc2::{msg_send, msg_send_id, rc::Id, runtime::AnyObject};
 +use objc2_app_kit::NSView;
@@ -256,16 +256,16 @@ index 0000000..3f95084
 +
 +/// Placeholder node in the window's own tree → the view. AppKit asks on the main thread only.
 +#[derive(Debug, Default)]
-+pub(crate) struct NativeViews(RefCell<HashMap<LocalNodeId, Id<NSView>>>);
++pub(crate) struct NativeViews(RefCell<HashMap<NodeId, Id<NSView>>>);
 +
 +impl NativeViews {
 +    /// Replaces the views with `views`: the placeholder's node id and the view.
-+    pub(crate) fn set(&self, views: Vec<(LocalNodeId, Id<NSView>)>) {
++    pub(crate) fn set(&self, views: Vec<(NodeId, Id<NSView>)>) {
 +        *self.0.borrow_mut() = views.into_iter().collect();
 +    }
 +
 +    /// The view when `node` is a placeholder of the window's own tree that has one.
-+    pub(crate) fn view(&self, tree: &Tree, node: &Node) -> Option<Id<NSView>> {
++    pub(crate) fn view(&self, tree: &Tree, node: &NodeRef) -> Option<Id<NSView>> {
 +        let (local_id, tree_id) = tree.state().locate_node(node.id())?;
 +        (tree_id == TreeId::ROOT)
 +            .then(|| self.0.borrow().get(&local_id).cloned())
@@ -317,10 +317,10 @@ index 0000000..3f95084
 +    }
 +}
 diff --git a/accesskit_macos/src/node.rs b/accesskit_macos/src/node.rs
-index 16314b5..1e79fe3 100644
+index 7be2e59..ed6a949 100644
 --- a/accesskit_macos/src/node.rs
 +++ b/accesskit_macos/src/node.rs
-@@ -421,12 +421,12 @@ declare_class!(
+@@ -447,12 +447,12 @@ declare_class!(
          }
  
          #[method_id(accessibilityChildren)]
@@ -335,7 +335,7 @@ index 16314b5..1e79fe3 100644
              // For now, we assume the children are in navigation order.
              self.children_internal()
          }
-@@ -1326,13 +1326,23 @@ impl PlatformNode {
+@@ -1355,13 +1355,23 @@ impl PlatformNode {
          self.resolve_with_context(|node, _, _| f(node))
      }
  
@@ -367,11 +367,11 @@ index 16314b5..1e79fe3 100644
      }
  }
 diff --git a/accesskit_macos/src/subclass.rs b/accesskit_macos/src/subclass.rs
-index a873f7c..c3fafe0 100644
+index f4ebc19..1885673 100644
 --- a/accesskit_macos/src/subclass.rs
 +++ b/accesskit_macos/src/subclass.rs
-@@ -102,16 +102,24 @@ unsafe extern "C" fn focus(this: &NSView, _cmd: Sel) -> *mut NSObject {
-     let associated = associated_object(this);
+@@ -135,7 +135,12 @@ unsafe extern "C" fn focus(this: &NSView, _cmd: Sel) -> *mut NSObject {
+     };
      let mut state = associated.ivars().state.borrow_mut();
      let state_mut = &mut *state;
 -    state_mut.adapter.focus(&mut *state_mut.activation_handler)
@@ -384,7 +384,8 @@ index a873f7c..c3fafe0 100644
  }
  
  unsafe extern "C" fn hit_test(this: &NSView, _cmd: Sel, point: NSPoint) -> *mut NSObject {
-     let associated = associated_object(this);
+@@ -144,9 +149,12 @@ unsafe extern "C" fn hit_test(this: &NSView, _cmd: Sel, point: NSPoint) -> *mut
+     };
      let mut state = associated.ivars().state.borrow_mut();
      let state_mut = &mut *state;
 -    state_mut
@@ -397,8 +398,8 @@ index a873f7c..c3fafe0 100644
 +    answer.resolve()
  }
  
- /// Uses dynamic Objective-C subclassing to implement the `NSView`
-@@ -207,6 +215,17 @@ impl SubclassingAdapter {
+ fn subclass_of(prev_class: &'static AnyClass) -> &'static AnyClass {
+@@ -267,6 +275,17 @@ impl SubclassingAdapter {
          }
      }
  

@@ -16,7 +16,7 @@ use super::mode::{HostEvent, Phase, SemanticsMode, next_phase};
 use super::node::{PlatformView, SemanticsNodeUpdate, semantics_id};
 use super::owner::{Env, Owner};
 use super::text_field::SemanticsTextEditingStrategy;
-use accesskit_consumer::{Node, Tree, TreeChangeHandler};
+use accesskit_consumer::{NodeRef, Tree, TreeChangeHandler};
 use gpui::A11yCallbacks;
 use gpui::accesskit::{NodeId, TreeId, TreeUpdate};
 use gpui_web::{A11yHost, A11yHostFactory, A11yHostWindow, A11yNativeView};
@@ -534,13 +534,13 @@ impl SemanticsTree {
 /// The nodes an AccessKit update changed: added, updated, and those focus moved from or to (their `isFocused`).
 #[derive(Default)]
 struct Changes {
-    ids: Vec<accesskit_consumer::NodeId>,
+    ids: Vec<accesskit_consumer::FullNodeId>,
 }
 
 impl Changes {
     /// The node, and the graft node above a grafted tree's root (its child is new).
-    fn push(&mut self, node: &Node) {
-        let graft = node.parent().filter(Node::is_graft);
+    fn push(&mut self, node: &NodeRef) {
+        let graft = node.parent().filter(NodeRef::is_graft);
         for id in std::iter::once(node.id()).chain(graft.map(|graft| graft.id())) {
             if !self.ids.contains(&id) {
                 self.ids.push(id);
@@ -550,20 +550,20 @@ impl Changes {
 }
 
 impl TreeChangeHandler for Changes {
-    fn node_added(&mut self, node: &Node) {
+    fn node_added(&mut self, node: &NodeRef) {
         self.push(node);
     }
 
-    fn node_updated(&mut self, _old_node: &Node, new_node: &Node) {
+    fn node_updated(&mut self, _old_node: &NodeRef, new_node: &NodeRef) {
         self.push(new_node);
     }
 
-    fn focus_moved(&mut self, old_node: Option<&Node>, new_node: Option<&Node>) {
+    fn focus_moved(&mut self, old_node: Option<&NodeRef>, new_node: Option<&NodeRef>) {
         for node in [old_node, new_node].into_iter().flatten() {
             self.push(node);
         }
     }
 
     /// Removed nodes leave through their parents' children (`Owner::update_semantics` detaches them).
-    fn node_removed(&mut self, _node: &Node) {}
+    fn node_removed(&mut self, _node: &NodeRef) {}
 }

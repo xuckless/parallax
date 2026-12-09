@@ -44,7 +44,7 @@ scripts/sync-upstream.sh --zed ec7624f   # fallback if gpui-pre stops: vendor Ze
 [`scripts/sync-upstream.sh`](../scripts/sync-upstream.sh):
 
 1. `cargo vendor`s a scratch crate on the vendor roots listed in the script (`gpui-pre`, `gpui-pre-platform`,
-   `gpui-pre-wgpu`, `gpui-pre-ios`, `gpui-pre-web`, and the optional deps `gpui-pre-bench-metrics`, `gpui-pre-zlog`)
+   `gpui-pre-wgpu`, `gpui-pre-ios`, `gpui-pre-web`, and the optional dep `gpui-pre-bench-metrics`; `gpui-pre-d3d11` comes in through `gpui-pre-windows`)
    and replaces `upstream/` wholesale with the `gpui-pre-*` crates. Every `gpui-pre-*` crate any vendored manifest
    names must be vendored, optional ones too, or the fork crates could not be published.
 2. Rewrites `upstream/UPSTREAM` (Zed commit from each crate's `[package.metadata.gpui-pre] zed-rev`) and prints
@@ -80,5 +80,5 @@ against Zed main ([upstream-drift.md](upstream-drift.md)). Upstream behaviour th
 [upstream-notes.md](upstream-notes.md) with the Zed commit.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

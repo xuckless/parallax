@@ -17,7 +17,10 @@ What (gpui core):
   bubble running an element's listeners in reverse, the view moves first, its own `on_scroll` listeners hear the
   event (a bottom sheet hands a body drag to itself), and the event stops last. Upstream moved every scroll view
   under the pointer at once, so a drag in a scrolled text area also scrolled the page.
-- `elements/div.rs`: `Div::prepaint` calls `take_reveal` when it scrolls (a few lines after its children); paint
+- `elements/div.rs`: `Div::prepaint` calls `take_reveal` when it scrolls (a few lines after its children) and
+  stores its offset only if no child changed the offset while it prepainted: a child's `ScrollHandle::set_offset`
+  there wins (storing the offset read before the children undid it, so a view that scrolled itself while it laid
+  out never moved, revision 2); paint
   registers the chaining listener before the mouse listeners, and the scroll listener measures its range
   (`scroll_max`) and says whether it took the scroll.
 
@@ -36,10 +39,10 @@ text, at the edge the page, flings, long press still selects) on GPUI's test pla
 
 Upstream PR: not filed (patch rule 14).
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index b62d3a1..9056b6e 100644
+index f844149..8722d65 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -2250,6 +2250,7 @@ impl Element for Div {
+@@ -2265,6 +2265,7 @@ impl Element for Div {
          };
  
          let overscroll_position = self.interactivity.overscroll_position.clone();
@@ -47,20 +50,26 @@ index b62d3a1..9056b6e 100644
          let child_layout_ids = &request_layout.child_layout_ids;
          self.interactivity.prepaint(
              global_id,
-@@ -2309,6 +2310,12 @@ impl Element for Div {
+@@ -2324,6 +2325,18 @@ impl Element for Div {
                              }
                          }
                      });
 +                    // A scroll container reveals what a descendant asked for (reveal.rs).
++                    // An offset a child set while it prepainted (`ScrollHandle::set_offset`)
++                    // wins over a reveal measured at the old one.
 +                    if let Some(cell) = &scroll_cell {
 +                        let max = super::reveal::scroll_max(content_size, bounds, style, window);
-+                        *cell.borrow_mut() =
++                        let revealed =
 +                            super::reveal::take_reveal(bounds, scroll_offset, max, window);
++                        let mut offset = cell.borrow_mut();
++                        if *offset == scroll_offset {
++                            *offset = revealed;
++                        }
 +                    }
  
                      if let Some(listener) = self.prepaint_listener.as_ref() {
                          listener(children_bounds, window, cx);
-@@ -2964,6 +2971,11 @@ impl Interactivity {
+@@ -3008,6 +3021,11 @@ impl Interactivity {
                                                  );
                                              }
  
@@ -72,7 +81,7 @@ index b62d3a1..9056b6e 100644
                                              self.paint_mouse_listeners(
                                                  global_id,
                                                  hitbox,
-@@ -2972,7 +2984,9 @@ impl Interactivity {
+@@ -3016,7 +3034,9 @@ impl Interactivity {
                                                  window,
                                                  cx,
                                              );
@@ -83,7 +92,7 @@ index b62d3a1..9056b6e 100644
                                          }
  
                                          self.paint_keyboard_listeners(window, cx);
-@@ -3798,10 +3812,11 @@ impl Interactivity {
+@@ -3845,10 +3865,11 @@ impl Interactivity {
          &self,
          hitbox: &Hitbox,
          style: &Style,
@@ -96,7 +105,7 @@ index b62d3a1..9056b6e 100644
              let ongoing_scroll = self.ongoing_scroll.clone();
              let overscroll_position = self.overscroll_position.clone();
              let overscroll = self.overscroll;
-@@ -3811,6 +3826,8 @@ impl Interactivity {
+@@ -3858,6 +3879,8 @@ impl Interactivity {
              let line_height = window.line_height();
              let hitbox = hitbox.clone();
              let current_view = window.current_view();
@@ -105,7 +114,7 @@ index b62d3a1..9056b6e 100644
              window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                  if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                      let mut scroll_offset = scroll_offset.borrow_mut();
-@@ -3930,6 +3947,15 @@ impl Interactivity {
+@@ -3977,6 +4000,15 @@ impl Interactivity {
                      if *scroll_offset != old_scroll_offset {
                          cx.notify(current_view);
                      }

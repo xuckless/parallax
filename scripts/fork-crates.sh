@@ -29,12 +29,12 @@ ported=(
     "gpui-pre gpui-pre-apple gpui-pre-ios gpui-pre-web gpui-pre-windows gpui-pre-macos|BSD-3-Clause|third_party/flutter/LICENSE:LICENSE-FLUTTER|Some patches port code from [Flutter](https://github.com/flutter/flutter) (Copyright 2014 The Flutter Authors), under the BSD 3-Clause License (see LICENSE-FLUTTER); each ported file names its source. Parallax is not affiliated with or endorsed by Google or the Flutter project."
     "gpui-pre-ios|MIT|third_party/react-native/LICENSE:LICENSE-REACT-NATIVE|Some patches port code from [React Native](https://github.com/facebook/react-native) (Copyright Meta Platforms, Inc. and affiliates), under the MIT License (see LICENSE-REACT-NATIVE); each ported file names its source."
     "gpui-pre-windows gpui-pre-linux|||Some patches port code from [winit](https://github.com/rust-windowing/winit) (Copyright the winit contributors), under the Apache License 2.0; each ported file names its source."
-    "gpui-pre-linux gpui-pre-windows|BSD-3-Clause|third_party/chromium/LICENSE:LICENSE-CHROMIUM|Some patches port or adapt code from [Chromium](https://chromium.googlesource.com/chromium/src) (Copyright The Chromium Authors), under the BSD 3-Clause License (see LICENSE-CHROMIUM); each such file names its source."
+    "gpui-pre-linux gpui-pre-d3d11|BSD-3-Clause|third_party/chromium/LICENSE:LICENSE-CHROMIUM|Some patches port or adapt code from [Chromium](https://chromium.googlesource.com/chromium/src) (Copyright The Chromium Authors), under the BSD 3-Clause License (see LICENSE-CHROMIUM); each such file names its source."
     "gpui-pre gpui-pre-linux|||Some patches port code from [AccessKit](https://github.com/AccessKit/accesskit) (Copyright The AccessKit Authors), under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0); each ported file names its source."
     "gpui-pre-apple gpui-pre-ios|MIT|third_party/expo/LICENSE:LICENSE-EXPO|Some patches port code from [Expo](https://github.com/expo/expo) (Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)), under the MIT License (see LICENSE-EXPO); each ported file names its source."
     "gpui-pre-ios|||Some patches port code from [Tauri](https://github.com/tauri-apps/plugins-workspace) (Copyright the Tauri Programme within The Commons Conservancy), under the Apache License 2.0 (Tauri is Apache-2.0 OR MIT); each ported file names its source."
-    "gpui-pre-windows|MIT|third_party/winui/LICENSE:LICENSE-WINUI|Some patches take values from [microsoft-ui-xaml](https://github.com/microsoft/microsoft-ui-xaml) (Copyright (c) Microsoft Corporation), under the MIT License (see LICENSE-WINUI); each such file names its source."
-    "gpui-pre-windows|||Some patches port code from [wgpu](https://github.com/gfx-rs/wgpu) (Copyright The gfx-rs developers), under the Apache License 2.0 (wgpu is MIT OR Apache-2.0); each ported file names its source."
+    "gpui-pre-d3d11|MIT|third_party/winui/LICENSE:LICENSE-WINUI|Some patches take values from [microsoft-ui-xaml](https://github.com/microsoft/microsoft-ui-xaml) (Copyright (c) Microsoft Corporation), under the MIT License (see LICENSE-WINUI); each such file names its source."
+    "gpui-pre-d3d11|||Some patches port code from [wgpu](https://github.com/gfx-rs/wgpu) (Copyright The gfx-rs developers), under the Apache License 2.0 (wgpu is MIT OR Apache-2.0); each ported file names its source."
     "gpui-pre-web|||Some patches port code from [page-lifecycle](https://github.com/GoogleChromeLabs/page-lifecycle) (Copyright 2018 Google Inc.), under the Apache License 2.0; each ported file names its source."
 )
 
@@ -96,7 +96,7 @@ rewrite_manifest() {
             for (i = 1; i <= n; i++) {
                 dep = lines[i]
                 gsub(/^package = "|"$/, "", dep)
-                if (lines[i] ~ /^package = "gpui-pre(-[a-z-]+)?"$/) pin = gpui_version
+                if (lines[i] ~ /^package = "gpui-pre(-[a-z0-9-]+)?"$/) pin = gpui_version
                 else if (lines[i] ~ /^package = "parallax-accesskit-[a-z-]+"$/) {
                     if (!(dep in accesskit)) { print "no AccessKit fork crate " dep > "/dev/stderr"; exit 1 }
                     pin = accesskit[dep]
@@ -229,7 +229,7 @@ README
 done <<<"$accesskit_crates"
 
 # Every fork crate a manifest depends on (optional ones too) must be one we build, or its publish cannot resolve.
-missing="$(sed -n -E 's/^package = "(parallax-(gpui|accesskit)[a-z-]*)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
+missing="$(sed -n -E 's/^package = "(parallax-(gpui|accesskit)[a-z0-9-]*)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
     | comm -23 - <(printf '%s\n' "${members[@]}" | sort))"
 [[ -z $missing ]] || die "these are depended on but not vendored (add a vendor root in sync-upstream.sh, or a crate to
 third_party/accesskit/upstream/):

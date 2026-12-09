@@ -126,9 +126,9 @@ jobs:
               # read them) and its GPU timing table, drawn by the Direct3D 11 renderer offscreen on the runner's WARP;
               # then glass panels in a window, screenshot through touch-inject (docs/material-directx.md).
               cp -r goldens build/goldens
-              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-windows --features test-support --lib directx_backdrop --target-dir target/parallax-gpui -- --nocapture --test-threads=1
+              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-d3d11 --features test-support --lib directx_backdrop --target-dir target/parallax-gpui -- --nocapture --test-threads=1
               # Patch 0154's custom material rows: the HLSL naga wrote, compiled by D3DCompile (docs/material-shaders.md).
-              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-windows --features test-support --lib custom_material --target-dir target/parallax-gpui -- --test-threads=1
+              cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-d3d11 --features test-support --lib custom_material --target-dir target/parallax-gpui -- --test-threads=1
               scripts/windows-backdrop-check.sh
           - target: macos
             os: macos-latest

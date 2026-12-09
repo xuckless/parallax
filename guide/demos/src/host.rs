@@ -6,7 +6,7 @@
 //! [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): every mount sets that theme for the
 //! island's window (`Theme::set_for_window`), so each island shows its own look.
 
-use parallax::gpui::{AnyElement, WindowHandle};
+use parallax::gpui::{AnyElement, Task, WindowHandle};
 use parallax::platform::behaviour::Behaviour;
 use parallax::prelude::*;
 
@@ -223,7 +223,13 @@ pub fn launch(cx: &mut App) {
 }
 
 /// Opens an island's window: a [`DemoHost`] in a `Root` (overlay demos need it), returned so [`mount`] can switch.
-pub fn open_window(cx: &mut App) -> Option<(WindowHandle<Root>, Entity<DemoHost>)> {
+/// The window opens asynchronously (GPUI 0.3.16): the task resolves to it once it is open.
+pub fn open_window(
+    cx: &mut App,
+) -> (
+    Task<parallax::gpui::Result<WindowHandle<Root>>>,
+    Entity<DemoHost>,
+) {
     let host = cx.new(|_| DemoHost::default());
     let root_host = host.clone();
     // An island opening as the reader scrolls must not take the keyboard from the one in use: a window takes
@@ -234,15 +240,10 @@ pub fn open_window(cx: &mut App) -> Option<(WindowHandle<Root>, Entity<DemoHost>
         inactive_frame_interval: None,
         ..WindowOptions::default()
     };
-    match cx.open_window(options, |window, cx| {
+    let opening = cx.open_window(options, |window, cx| {
         cx.new(|cx| Root::new(root_host, window, cx))
-    }) {
-        Ok(window) => Some((window, host)),
-        Err(error) => {
-            log::error!("guide demos: cannot open the window: {error:#}");
-            None
-        }
-    }
+    });
+    (opening, host)
 }
 
 #[cfg(target_family = "wasm")]
@@ -264,18 +265,30 @@ mod web {
     }
 
     /// One island: a GPUI window whose canvas fills a page element.
+    #[derive(Clone)]
     struct Island {
         element: web_sys::Element,
         window: WindowHandle<Root>,
         host: Entity<DemoHost>,
     }
 
+    /// An island whose window is still opening (windows open asynchronously): the mounts of its element made
+    /// meanwhile, in order.
+    struct Opening {
+        element: web_sys::Element,
+        mounts: Vec<Mount>,
+    }
+
     /// The page's GPUI app as `mount` sees it.
     enum Host {
         /// GPUI is still starting (graphics, fonts): mounts wait here, in order.
         Starting { pending: Vec<Mount> },
-        /// Running: one island per mounted element.
-        Ready { app: AsyncApp, islands: Vec<Island> },
+        /// Running: one island per mounted element, and the islands whose windows are still opening.
+        Ready {
+            app: AsyncApp,
+            islands: Vec<Island>,
+            opening: Vec<Opening>,
+        },
         /// No graphics: every mount fails.
         Failed,
     }
@@ -286,34 +299,76 @@ mod web {
         static HOST: RefCell<Host> = const { RefCell::new(Host::Starting { pending: Vec::new() }) };
     }
 
-    /// Shows demo `id` in `element`'s island, opening the island (a window whose canvas moves into `element`) the
-    /// first time. A new island is kept only once it shows; on any failure its window closes again.
-    fn show(
+    /// Opens `opening`'s island (a window whose canvas moves into its element): once the window is open, its
+    /// mounts are shown in order and settled. A new island is kept only once one of them shows; otherwise, or when
+    /// its element was unmounted meanwhile, its window closes again.
+    fn open(app: &AsyncApp, opening: Opening) {
+        let element = opening.element.clone();
+        let (task, host) = app.update(super::open_window);
+        HOST.with_borrow_mut(|state| match state {
+            Host::Ready { opening: all, .. } => all.push(opening),
+            Host::Starting { .. } | Host::Failed => {}
+        });
+        app.spawn(async move |cx: &mut AsyncApp| {
+            let window = task.await;
+            cx.update(|cx| opened(cx, &element, window, host));
+        })
+        .detach();
+    }
+
+    /// Ends an [`open`]: keeps the island and shows its element's mounts, or closes the window.
+    fn opened(
         cx: &mut App,
-        islands: &mut Vec<Island>,
-        id: &str,
         element: &web_sys::Element,
-    ) -> Result<(), JsValue> {
-        if let Some(island) = islands.iter().find(|island| island.element == *element) {
-            return show_in(cx, island, id);
-        }
-        let (window, host) = super::open_window(cx)
-            .ok_or_else(|| JsValue::from_str("guide demos: cannot open a window"))?;
+        window: parallax::gpui::Result<WindowHandle<Root>>,
+        host: Entity<DemoHost>,
+    ) {
+        let mounts = HOST.with_borrow_mut(|state| match state {
+            Host::Ready { opening, .. } => opening
+                .iter()
+                .position(|opening| opening.element == *element)
+                .map(|index| opening.remove(index).mounts),
+            Host::Starting { .. } | Host::Failed => None,
+        });
+        let window = match window {
+            Ok(window) => window,
+            Err(error) => {
+                let error = JsValue::from(format!("guide demos: cannot open a window: {error:#}"));
+                for mount in mounts.iter().flatten() {
+                    settle(mount, Err(error.clone()));
+                }
+                return;
+            }
+        };
         let island = Island {
             element: element.clone(),
             window,
             host,
         };
-        let placed = show_in(cx, &island, id).and_then(|()| {
-            let canvas = parallax::web::window_canvas(window.into())
-                .ok_or_else(|| JsValue::from_str("guide demos: the window has no canvas"))?;
-            element.append_child(&canvas).map(drop)
-        });
-        match placed {
-            Ok(()) => islands.push(island),
+        // Unmounted while opening: the window goes again.
+        let Some(mounts) = mounts else {
+            return close(cx, &island);
+        };
+        let shown: Vec<Result<(), JsValue>> = mounts
+            .iter()
+            .map(|mount| show_in(cx, &island, &mount.id))
+            .collect();
+        let placed = match shown.iter().any(Result::is_ok) {
+            true => parallax::web::window_canvas(window.into())
+                .ok_or_else(|| JsValue::from_str("guide demos: the window has no canvas"))
+                .and_then(|canvas| element.append_child(&canvas).map(drop)),
+            false => Err(JsValue::from_str("guide demos: no demo shows")),
+        };
+        match &placed {
+            Ok(()) => HOST.with_borrow_mut(|state| match state {
+                Host::Ready { islands, .. } => islands.push(island),
+                Host::Starting { .. } | Host::Failed => {}
+            }),
             Err(_) => close(cx, &island),
         }
-        placed
+        for (mount, shown) in mounts.iter().zip(shown) {
+            settle(mount, shown.and(placed.clone()));
+        }
     }
 
     /// Gives `island`'s window the look its element names (`data-look`, `data-appearance`; neutral and dark when
@@ -387,18 +442,60 @@ mod web {
         })
     }
 
-    /// Shows a mount now, or keeps it until GPUI runs.
+    /// What a mount does now: wait (for GPUI, or for its island's window to open), show in its open island, open
+    /// an island, or fail.
+    enum Placement {
+        Waiting,
+        Show(AsyncApp, Island, Mount),
+        Open(AsyncApp, Mount),
+        Fail(Mount),
+    }
+
+    /// Shows a mount now, or keeps it until GPUI runs or its island's window is open. The decision is taken with
+    /// the host borrowed; GPUI is called after, so an island opening meanwhile finds the host free.
     fn place(mount: Mount) {
-        HOST.with_borrow_mut(|host| match host {
-            Host::Starting { pending } => pending.push(mount),
-            Host::Ready { app, islands } => {
-                let shown = app
-                    .clone()
-                    .update(|cx| show(cx, islands, &mount.id, &mount.element));
+        let placement = HOST.with_borrow_mut(|host| match host {
+            Host::Starting { pending } => {
+                pending.push(mount);
+                Placement::Waiting
+            }
+            Host::Ready {
+                app,
+                islands,
+                opening,
+            } => {
+                let island = islands
+                    .iter()
+                    .find(|island| island.element == mount.element);
+                let waiting = opening
+                    .iter_mut()
+                    .find(|opening| opening.element == mount.element);
+                match (island, waiting) {
+                    (Some(island), _) => Placement::Show(app.clone(), island.clone(), mount),
+                    (None, Some(waiting)) => {
+                        waiting.mounts.push(mount);
+                        Placement::Waiting
+                    }
+                    (None, None) => Placement::Open(app.clone(), mount),
+                }
+            }
+            Host::Failed => Placement::Fail(mount),
+        });
+        match placement {
+            Placement::Waiting => {}
+            Placement::Show(app, island, mount) => {
+                let shown = app.update(|cx| show_in(cx, &island, &mount.id));
                 settle(&mount, shown);
             }
-            Host::Failed => settle(&mount, Err("guide demos: no graphics".into())),
-        });
+            Placement::Open(app, mount) => open(
+                &app,
+                Opening {
+                    element: mount.element.clone(),
+                    mounts: vec![mount],
+                },
+            ),
+            Placement::Fail(mount) => settle(&mount, Err("guide demos: no graphics".into())),
+        }
     }
 
     /// Closes `element`'s island, if it has one: its window and canvas go. A mount still waiting for GPUI is
@@ -415,10 +512,23 @@ mod web {
                     settle(&mount, Err("guide demos: unmounted".into()));
                 }
             }
-            Host::Ready { app, islands } => {
+            Host::Ready {
+                app,
+                islands,
+                opening,
+            } => {
                 if let Some(index) = islands.iter().position(|island| island.element == element) {
                     let island = islands.remove(index);
                     app.clone().update(|cx| close(cx, &island));
+                }
+                // An island still opening closes when its window opens (`opened` finds it gone).
+                if let Some(index) = opening
+                    .iter()
+                    .position(|opening| opening.element == element)
+                {
+                    for mount in opening.remove(index).mounts {
+                        settle(&mount, Err("guide demos: unmounted".into()));
+                    }
                 }
             }
             Host::Failed => {}
@@ -431,6 +541,7 @@ mod web {
             Some(app) => Host::Ready {
                 app,
                 islands: Vec::new(),
+                opening: Vec::new(),
             },
             None => Host::Failed,
         };

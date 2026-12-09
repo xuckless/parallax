@@ -82,7 +82,7 @@ index 6736508..41aca4d 100644
              pending_physical_size: Cell::new(None),
              raf_id: Cell::new(None),
 diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
-index a0a9de7..401b7ca 100644
+index 838cc40..f6ae96f 100644
 --- a/gpui-pre/src/app.rs
 +++ b/gpui-pre/src/app.rs
 @@ -54,14 +54,14 @@ use crate::{
@@ -95,16 +95,16 @@ index a0a9de7..401b7ca 100644
 -    PromptButton, PromptHandle, PromptLevel, Render, RenderImage, RenderablePromptHandle,
 -    Reservation, ScreenCaptureSource, SharedString, SubscriberSet, Subscription, SvgRenderer,
 -    SystemNotification, SystemNotificationResponse, Task, TextRenderingMode, TextSystem,
--    ThermalState, Window, WindowAppearance, WindowBounds, WindowButtonLayout, WindowHandle,
--    WindowId, WindowInvalidator, WindowingRequest,
+-    ThermalState, Window, WindowAppearance, WindowButtonLayout, WindowHandle, WindowId,
+-    WindowInvalidator, WindowingRequest,
 +    FocusMap, ForegroundExecutor, GestureTuning, Global, KeyBinding, KeyContext, Keymap, Keystroke,
 +    LayoutId, Menu, MenuItem, MissingGlyph, OwnedMenu, PathPromptOptions, Pixels, Platform,
 +    PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper, Point, PowerMode, Priority,
 +    PromptBuilder, PromptButton, PromptHandle, PromptLevel, Render, RenderImage,
 +    RenderablePromptHandle, Reservation, ScreenCaptureSource, SharedString, SubscriberSet,
 +    Subscription, SvgRenderer, SystemNotification, SystemNotificationResponse, Task,
-+    TextRenderingMode, TextSystem, ThermalState, Window, WindowAppearance, WindowBounds,
-+    WindowButtonLayout, WindowHandle, WindowId, WindowInvalidator, WindowingRequest,
++    TextRenderingMode, TextSystem, ThermalState, Window, WindowAppearance, WindowButtonLayout,
++    WindowHandle, WindowId, WindowInvalidator, WindowingRequest,
      colors::{Colors, GlobalColors},
      hash, init_app_menus,
  };
@@ -117,7 +117,7 @@ index a0a9de7..401b7ca 100644
      /// Origin of the shared clock that phase-locks synced repeating animations.
      pub(crate) synced_animation_epoch: Instant,
      power_mode: PowerMode,
-@@ -1178,6 +1180,7 @@ impl App {
+@@ -1177,6 +1179,7 @@ impl App {
                  quitting: false,
                  cursor_hide_mode: CursorHideMode::default(),
                  reduce_motion: false,
@@ -125,7 +125,7 @@ index a0a9de7..401b7ca 100644
                  synced_animation_epoch,
                  power_mode,
                  accessibility_force_disabled: false,
-@@ -1520,6 +1523,23 @@ impl App {
+@@ -1519,6 +1522,23 @@ impl App {
          self.reduce_motion
      }
  
@@ -234,27 +234,27 @@ index f165502..80748c7 100644
      fn slow_release_does_not_start_momentum() {
          let mut recognizer = TouchGestureRecognizer::new(GestureTuning::default());
 diff --git a/gpui-pre/src/platform.rs b/gpui-pre/src/platform.rs
-index 5f6283f..9a33035 100644
+index 0e0da34..00b53c8 100644
 --- a/gpui-pre/src/platform.rs
 +++ b/gpui-pre/src/platform.rs
 @@ -39,11 +39,11 @@ pub(crate) type PlatformScreenCaptureFrame =
  use crate::{
      Action, AnyWindowHandle, App, AsyncWindowContext, BackgroundExecutor, Bounds, Corners,
      DEFAULT_WINDOW_SIZE, DevicePixels, DispatchEventResult, Edges, ExternalDragPayload, Font,
--    FontId, FontMetrics, FontRun, ForegroundExecutor, GlyphId, GpuSpecs, Hsla, ImageSource, Keymap,
--    LineLayout, MissingGlyphSink, Pixels, PlatformGestures, PlatformInput, Point, Priority,
+-    FontId, FontMetrics, FontRun, ForegroundExecutor, Global, GlyphId, GpuSpecs, Hsla, ImageSource,
+-    Keymap, LineLayout, MissingGlyphSink, Pixels, PlatformGestures, PlatformInput, Point, Priority,
 -    RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Scene, ShapedGlyph,
 -    ShapedRun, SharedString, Size, SvgRenderer, SystemWindowTab, Task, Window, WindowControlArea,
 -    hash, point, px, size,
-+    FontId, FontMetrics, FontRun, ForegroundExecutor, GestureTuning, GlyphId, GpuSpecs, Hsla,
-+    ImageSource, Keymap, LineLayout, MissingGlyphSink, Pixels, PlatformGestures, PlatformInput,
-+    Point, Priority, RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Scene,
-+    ShapedGlyph, ShapedRun, SharedString, Size, SvgRenderer, SystemWindowTab, Task, Window,
-+    WindowControlArea, hash, point, px, size,
++    FontId, FontMetrics, FontRun, ForegroundExecutor, GestureTuning, Global, GlyphId, GpuSpecs,
++    Hsla, ImageSource, Keymap, LineLayout, MissingGlyphSink, Pixels, PlatformGestures,
++    PlatformInput, Point, Priority, RenderGlyphParams, RenderImage, RenderImageParams,
++    RenderSvgParams, Scene, ShapedGlyph, ShapedRun, SharedString, Size, SvgRenderer,
++    SystemWindowTab, Task, Window, WindowControlArea, hash, point, px, size,
  };
  #[cfg(any(target_os = "linux", target_os = "freebsd"))]
  use anyhow::bail;
-@@ -2981,6 +2981,10 @@ pub struct WindowParams {
+@@ -3010,6 +3010,10 @@ pub struct WindowParams {
  
      #[cfg(target_os = "macos")]
      pub use_display_p3: bool,
@@ -266,10 +266,10 @@ index 5f6283f..9a33035 100644
  
  /// Represents the status of how a window should be opened.
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 8f0b9c9..8822ffb 100644
+index 6f225e7..5e3b910 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -28,9 +28,7 @@ use crate::{
+@@ -29,9 +29,7 @@ use crate::{
      WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };
  
@@ -281,9 +281,9 @@ index 8f0b9c9..8822ffb 100644
  use anyhow::{Context as _, Result, anyhow};
  use derive_more::{Deref, DerefMut};
 @@ -1970,6 +1968,7 @@ impl Window {
-             .map(|(_, bounds)| bounds);
-         let window_bounds = window_bounds
-             .unwrap_or_else(|| default_bounds(active_window_bounds, display.as_deref()));
+                 .map(Window::window_bounds);
+             default_bounds(active_window_bounds, display.as_deref())
+         });
 +        let gesture_tuning = cx.gesture_tuning();
          let mut platform_window = cx.platform.open_window(
              handle,
@@ -296,7 +296,7 @@ index 8f0b9c9..8822ffb 100644
              },
          )?;
  
-@@ -2771,11 +2771,7 @@ impl Window {
+@@ -2770,11 +2770,7 @@ impl Window {
              #[cfg(feature = "profiler")]
              window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
              last_input_modality: InputModality::Mouse,
@@ -309,7 +309,7 @@ index 8f0b9c9..8822ffb 100644
              touch_prediction_enabled: true,
              pointer_source: None,
              touch_routes: FxHashMap::default(),
-@@ -4171,7 +4167,7 @@ impl Window {
+@@ -4185,7 +4181,7 @@ impl Window {
      /// Restarts touch recognition with the tuning a test passes, in place of
      /// the platform's.
      #[cfg(test)]
@@ -318,7 +318,7 @@ index 8f0b9c9..8822ffb 100644
          self.touch_gestures = TouchGestureRecognizer::new(tuning);
      }
  
-@@ -9039,7 +9035,7 @@ mod tests {
+@@ -9054,7 +9050,7 @@ mod tests {
          AnyWindowHandle, AppContext as _, AtlasKey, BackGestureEvent, BackGesturePhase,
          BackGestureSource, Bounds, ContentMask, Context, Corners, CursorStyle, DevicePixels,
          DispatchPhase, DragMoveEvent, Empty, Entity, ExternalDragPayload, ExternalPaths,
@@ -327,7 +327,7 @@ index 8f0b9c9..8822ffb 100644
          InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, LongPressEvent, MouseButton,
          MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, PlatformAtlas as _,
          PlatformInput, Point, PointerDevice, PointerSource, Render, RenderGlyphParams, RenderImage,
-@@ -11050,6 +11046,50 @@ mod tests {
+@@ -11154,6 +11150,50 @@ mod tests {
          }
      }
  

@@ -94,6 +94,21 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.2`
+  ([compatibility.md](docs/compatibility.md)). Toolchain unchanged (1.100.0). Upstream changes apps see:
+  `App::open_window` returns a task (Zed `2593960`), AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39.3),
+  the Direct3D 11 renderer is its own crate (`parallax-gpui-d3d11`, Zed `9ad6cc9`), and `gpui-pre-zlog`, `-ztracing`
+  and `-collections` are gone. Patches refreshed for it: 0003, 0008, 0014, 0021, 0039, 0042, 0047, 0056-0058, 0071,
+  0073, 0079, 0081, 0090, 0093, 0095, 0150, 0151, 0153-0156, 0158, 0160-0163, 0168, 0169; none dropped. The
+  renderer halves of the Windows patches moved into gpui_d3d11. Migration below.
+- AccessKit fork crates on AccessKit 0.25: `parallax-accesskit-macos` 0.27.3, `-windows` 0.35.3, `-unix` 0.24.2,
+  `-atspi-common` 0.21.2. AccessKit patches 0009 (#782) and 0013 (#788) dropped (AccessKit ships them); 0016 keeps
+  only #821's test ([accesskit-fork-crates.md](docs/accesskit-fork-crates.md)).
+- parallax-android's AccessKit adapter follows `accesskit_android` 0.9.1 and parallax-ios's `accesskit_ios` 0.3.0:
+  iOS takes the `html_id` as the `accessibilityIdentifier` before the author id (AccessKit #776) and answers
+  `accessibilityHitTest:withEvent:` (#888).
+- `parallax::app` / `app_fixed`, the examples and the plugin template open their window asynchronously and log a
+  failure when it lands; Android warns about an Activity left without a window after the open task has run.
 - A touch long press on a `ContextMenu` now lifts a preview by default (`PreviewOn::Touch`); a right click still
   opens the plain menu.
 - The elastic widgets fill their column by default (`Width::Fill`) instead of a fixed 300 px; switches and
@@ -110,6 +125,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- Linux, Android and the web: a variable font (one file for every weight) draws bold, and any other weight, at the
+  weight asked for; it drew and measured at its default weight (fork patch 0172, revision 2).
+- A scroll view keeps an offset set while its children lay out (`ScrollHandle::set_offset` during prepaint); fork
+  patch 0111's reveal wrote the old offset back over it (revision 2).
 - A touch tap presses and releases the elastic widgets (button, slider, switch, toast, checkbox, radio, segmented,
   pickers, containers) in one go; it no longer takes a second tap.
 - A finger drag reaches the elastic slider, switch, toast swipe, carousel, swipe actions, scroll view, pull to refresh,
@@ -136,6 +155,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Migration
 
+- Opening a window directly with GPUI: `cx.open_window(..)` returns a `Task<Result<WindowHandle<V>>>`. Detach it
+  (`.detach_and_log_err(cx)`, in `parallax::prelude`) or await it in `cx.spawn`; dropping it cancels the window. The
+  root-view closure is `FnOnce + 'static`, so move what it uses into it (`move |window, cx| ..`).
+  [migrations/0.7.md](docs/migrations/0.7.md).
+- Code that uses AccessKit types (`parallax::gpui::accesskit`, or your own `accesskit` dependency, now 0.25):
+  `accesskit::Tree` is `TreeInfo`; `accesskit_consumer` 0.39's `Node` is `NodeRef` and its `NodeId` `FullNodeId`.
+- `ScrollModel` (new in this line) gained `scrollbar` and `inside` during it: build one with `ScrollModel::new`.
 - To keep an elastic widget at its old 300 px: `.width(300.)` on it, or `.max_w(300.)` to fill up to 300 px
   ([widgets-fluid.md](docs/widgets-fluid.md)).
 

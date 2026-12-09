@@ -26,10 +26,11 @@ behind is unchanged skips the copy and the blur: the renderer hashes the instanc
 it (only in frames with backdrops) and each pyramid keeps the key it was built from. Paths hash their paints, curves and
 tiles, native view holes their bounds and clip, as patch 0151 does.
 
-`DirectXRenderer::gpu_tier` (and the window's `PlatformWindow::gpu_tier`) reports `High` on a hardware adapter at
+`D3D11Renderer::gpu_tier` (gpui_d3d11; the window's `PlatformWindow::gpu_tier` asks it, with a stub in
+gpui_windows' `graphics.rs` for builds without d3d11) reports `High` on a hardware adapter at
 feature level 11_0 and up, `Low` on WARP (also when DXGI hides its software flag, as for "Microsoft Basic Render Driver":
 `backdrop_plan::SOFTWARE_ADAPTERS`) and feature level 10_1. The decisions are plain values in
-`backdrop_plan.rs`, tested on any host (`scripts/patch-test.sh`'s `windows-pure`); the golden rows, an acrylic
+`backdrop_plan.rs`, tested on any host (`scripts/patch-test.sh`'s `d3d11-pure`); the golden rows, an acrylic
 parameter row, pyramid reuse and a GPU timing table run on Windows (`directx_backdrop/tests.rs`, CI's windows row).
 
 Why a patch: the renderer's batch loop, its opaque pass and its shaders are GPUI's own. New code is in new files
@@ -37,42 +38,51 @@ Why a patch: the renderer's batch loop, its opaque pass and its shaders are GPUI
 
 Upstream: not filed (patch rule 14). Docs: docs/material-directx.md.
 
-diff --git a/gpui-pre-windows/build.rs b/gpui-pre-windows/build.rs
-index ab50859..275a890 100644
---- a/gpui-pre-windows/build.rs
-+++ b/gpui-pre-windows/build.rs
-@@ -50,6 +50,8 @@ mod shader_compilation {
-         let out_dir = std::env::var("OUT_DIR").unwrap();
+diff --git a/gpui-pre-d3d11/build.rs b/gpui-pre-d3d11/build.rs
+index 2273f20..24c1a9f 100644
+--- a/gpui-pre-d3d11/build.rs
++++ b/gpui-pre-d3d11/build.rs
+@@ -5,7 +5,7 @@ use std::{
+     path::{Path, PathBuf},
+ };
  
-         println!("cargo:rerun-if-changed={}", shader_path.display());
-+        // shaders.hlsl includes it.
-+        println!("cargo:rerun-if-changed={}", shader_path.with_file_name("material.hlsl").display());
+-const SHADER_MODULES: [&str; 9] = [
++const SHADER_MODULES: [&str; 11] = [
+     "quad",
+     "opaque_quad",
+     "shadow",
+@@ -15,6 +15,8 @@ const SHADER_MODULES: [&str; 9] = [
+     "subpixel_sprite",
+     "polychrome_sprite",
+     "native_view",
++    "backdrop_material",
++    "backdrop_pyramid",
+ ];
  
-         // Check if fxc.exe is available
-         let fxc_path = find_fxc_compiler();
-@@ -65,6 +67,8 @@ mod shader_compilation {
-             "subpixel_sprite",
-             "polychrome_sprite",
-             "native_view",
-+            "backdrop_material",
-+            "backdrop_pyramid",
-         ];
+ /// Pairs of (entry point suffix, compiled file suffix).
+@@ -33,6 +35,8 @@ fn shader_object_name(module: &str, file_suffix: &str) -> String {
+ fn main() {
+     println!("cargo:rerun-if-changed=build.rs");
+     println!("cargo:rerun-if-changed=src/shaders.hlsl");
++    // shaders.hlsl includes it.
++    println!("cargo:rerun-if-changed=src/material.hlsl");
+     println!("cargo:rerun-if-env-changed=GPUI_FXC_PATH");
+     println!("cargo:rerun-if-env-changed=GPUI_SHADERS_DIR");
  
-         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
-diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 15d10b3..9053095 100644
---- a/gpui-pre-windows/src/directx_renderer.rs
-+++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -24,6 +24,8 @@ use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree,
- use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
- use crate::*;
+diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+index 4c3b596..2811717 100644
+--- a/gpui-pre-d3d11/src/directx_renderer.rs
++++ b/gpui-pre-d3d11/src/directx_renderer.rs
+@@ -69,6 +69,8 @@ use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
+ use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree, NativeViews};
+ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
  
 +mod backdrop_plan;
 +mod directx_backdrop;
- pub(crate) mod native_view_host;
  mod native_view_surface;
- pub(crate) mod native_view_tree;
-@@ -97,6 +99,7 @@ struct DirectXRenderPipelines {
+ mod native_view_tree;
+ 
+@@ -134,6 +136,7 @@ struct DirectXRenderPipelines {
      subpixel_sprites: PipelineState<SubpixelSprite>,
      poly_sprites: PipelineState<PolychromeSprite>,
      native_view_holes: PipelineState<NativeViewHole>,
@@ -80,7 +90,7 @@ index 15d10b3..9053095 100644
  }
  
  struct DirectXGlobalElements {
-@@ -219,7 +222,12 @@ impl DirectXRenderer {
+@@ -254,7 +257,12 @@ impl D3D11Renderer {
          self.atlas.clone()
      }
  
@@ -94,9 +104,9 @@ index 15d10b3..9053095 100644
          let resources = self.resources.as_ref().expect("resources missing");
          let device_context = &self
              .devices
-@@ -236,7 +244,8 @@ impl DirectXRenderer {
-                 subpixel_enhanced_contrast: self.font_info.subpixel_enhanced_contrast,
-                 is_bgr: self.font_info.is_bgr as u32,
+@@ -277,7 +285,8 @@ impl D3D11Renderer {
+                 subpixel_enhanced_contrast,
+                 is_bgr: is_bgr as u32,
                  depth_scale,
 -                _pad: [0; 2],
 +                opaque_quad_limit: opaque_quad_limit as u32,
@@ -104,7 +114,7 @@ index 15d10b3..9053095 100644
              }],
          )?;
          unsafe {
-@@ -392,12 +401,15 @@ impl DirectXRenderer {
+@@ -434,12 +443,15 @@ impl D3D11Renderer {
          background_appearance: WindowBackgroundAppearance,
      ) -> Result<()> {
          let depth_scale = quad_depth_scale(scene.quads.len());
@@ -120,7 +130,7 @@ index 15d10b3..9053095 100644
          )?;
          self.upload_scene_buffers(scene)?;
  
-@@ -414,9 +426,10 @@ impl DirectXRenderer {
+@@ -456,9 +468,10 @@ impl D3D11Renderer {
                      HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
                  )
              });
@@ -132,7 +142,7 @@ index 15d10b3..9053095 100644
          let mut quad_cursor: u32 = 0;
          let mut path_tile_cursor = 0;
          for batch in scene.batches() {
-@@ -433,7 +446,7 @@ impl DirectXRenderer {
+@@ -475,7 +488,7 @@ impl D3D11Renderer {
                  self.set_viewport_depth_range(depth, depth)?;
              }
  
@@ -141,7 +151,7 @@ index 15d10b3..9053095 100644
                  PrimitiveBatch::Shadows(range) => self.draw_shadows(range.start, range.len()),
                  PrimitiveBatch::Quads(range) => {
                      quad_cursor += range.len() as u32;
-@@ -441,7 +454,7 @@ impl DirectXRenderer {
+@@ -483,7 +496,7 @@ impl D3D11Renderer {
                  }
                  PrimitiveBatch::Paths(range) => {
                      let tiles_start = path_tile_cursor;
@@ -150,7 +160,7 @@ index 15d10b3..9053095 100644
                          .iter()
                          .map(PaintedPath::tile_count)
                          .sum::<usize>();
-@@ -449,19 +462,22 @@ impl DirectXRenderer {
+@@ -491,19 +504,22 @@ impl D3D11Renderer {
                  }
                  PrimitiveBatch::Underlines(range) => self.draw_underlines(range.start, range.len()),
                  PrimitiveBatch::MonochromeSprites { texture_id, range } => {
@@ -181,7 +191,7 @@ index 15d10b3..9053095 100644
                  // Kinds newer than this renderer draw nothing.
                  _ => Ok(()),
              }
-@@ -479,6 +495,7 @@ impl DirectXRenderer {
+@@ -521,6 +537,7 @@ impl D3D11Renderer {
                      scene.surfaces.len(),
                  )
              })?;
@@ -189,7 +199,7 @@ index 15d10b3..9053095 100644
          }
          self.discard_depth_buffer();
          Ok(())
-@@ -721,6 +738,11 @@ impl DirectXRenderer {
+@@ -772,6 +789,11 @@ impl D3D11Renderer {
              )?;
          }
  
@@ -201,7 +211,7 @@ index 15d10b3..9053095 100644
          self.upload_native_view_holes(scene)
      }
  
-@@ -1043,6 +1065,7 @@ impl DirectXRenderPipelines {
+@@ -1081,6 +1103,7 @@ impl DirectXRenderPipelines {
          )?;
          let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
          let native_view_holes = native_view_tree::hole_pipeline(device)?;
@@ -209,7 +219,7 @@ index 15d10b3..9053095 100644
  
          Ok(Self {
              shadow_pipeline,
-@@ -1056,6 +1079,7 @@ impl DirectXRenderPipelines {
+@@ -1094,6 +1117,7 @@ impl DirectXRenderPipelines {
              subpixel_sprites,
              poly_sprites,
              native_view_holes,
@@ -217,7 +227,7 @@ index 15d10b3..9053095 100644
          })
      }
  }
-@@ -1130,7 +1154,9 @@ struct GlobalParams {
+@@ -1168,7 +1192,9 @@ struct GlobalParams {
      subpixel_enhanced_contrast: f32,
      is_bgr: u32,
      depth_scale: f32,
@@ -228,7 +238,7 @@ index 15d10b3..9053095 100644
  }
  
  #[derive(Clone, Copy, Debug, Default)]
-@@ -1782,6 +1808,8 @@ pub(crate) mod shader_resources {
+@@ -1807,6 +1833,8 @@ pub(crate) mod shader_resources {
          SubpixelSprite,
          PolychromeSprite,
          NativeView,
@@ -237,35 +247,30 @@ index 15d10b3..9053095 100644
      }
  
      #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-@@ -1859,6 +1887,14 @@ pub(crate) mod shader_resources {
-                     ShaderTarget::Vertex => NATIVE_VIEW_VERTEX_BYTES,
-                     ShaderTarget::Fragment => NATIVE_VIEW_FRAGMENT_BYTES,
-                 },
-+                ShaderModule::BackdropMaterial => match target {
-+                    ShaderTarget::Vertex => BACKDROP_MATERIAL_VERTEX_BYTES,
-+                    ShaderTarget::Fragment => BACKDROP_MATERIAL_FRAGMENT_BYTES,
-+                },
-+                ShaderModule::BackdropPyramid => match target {
-+                    ShaderTarget::Vertex => BACKDROP_PYRAMID_VERTEX_BYTES,
-+                    ShaderTarget::Fragment => BACKDROP_PYRAMID_FRAGMENT_BYTES,
-+                },
-             };
-             Self { inner: bytes }
-         }
-@@ -1940,6 +1976,8 @@ pub(crate) mod shader_resources {
-                 ShaderModule::SubpixelSprite => "subpixel_sprite",
-                 ShaderModule::PolychromeSprite => "polychrome_sprite",
-                 ShaderModule::NativeView => "native_view",
-+                ShaderModule::BackdropMaterial => "backdrop_material",
-+                ShaderModule::BackdropPyramid => "backdrop_pyramid",
+@@ -1853,6 +1881,18 @@ pub(crate) mod shader_resources {
              }
-         }
-     }
-diff --git a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
+             (ShaderModule::NativeView, ShaderStage::Vertex) => compiled_shader!("native_view_vs"),
+             (ShaderModule::NativeView, ShaderStage::Fragment) => compiled_shader!("native_view_ps"),
++            (ShaderModule::BackdropMaterial, ShaderStage::Vertex) => {
++                compiled_shader!("backdrop_material_vs")
++            }
++            (ShaderModule::BackdropMaterial, ShaderStage::Fragment) => {
++                compiled_shader!("backdrop_material_ps")
++            }
++            (ShaderModule::BackdropPyramid, ShaderStage::Vertex) => {
++                compiled_shader!("backdrop_pyramid_vs")
++            }
++            (ShaderModule::BackdropPyramid, ShaderStage::Fragment) => {
++                compiled_shader!("backdrop_pyramid_ps")
++            }
+         };
+         // The build script emits empty placeholders when it cannot run fxc.exe.
+         anyhow::ensure!(
+diff --git a/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs b/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
 new file mode 100644
 index 0000000..1dd9278
 --- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
 @@ -0,0 +1,326 @@
 +//! What the Direct3D 11 renderer decides about backdrop materials, as plain values: the GPU tier, where the opaque
 +//! pass stops, the rect a batch captures, how deep its blur pyramid goes, and whether a pyramid can be reused.
@@ -593,12 +598,12 @@ index 0000000..1dd9278
 +        }
 +    }
 +}
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
 new file mode 100644
-index 0000000..c71414e
+index 0000000..4556a89
 --- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -0,0 +1,479 @@
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
+@@ -0,0 +1,488 @@
 +//! Backdrop materials on Direct3D 11 (patch 0153): a batch of backdrops copies the part of the back buffer it reads
 +//! into its pyramid texture, builds the copy's blur pyramid by drawing each mip level from the one above, and draws
 +//! its materials from it (`material.hlsl`, ported from the owner's glass shader (private) @ 8bba8d9). The decisions
@@ -610,6 +615,17 @@ index 0000000..c71414e
 +//! and are kept across frames, so nothing is allocated per frame once they fit.
 +
 +use std::hash::{DefaultHasher, Hasher};
++
++use gpui::{GpuTier, PaintBackdrop};
++use windows::Win32::Graphics::{
++    Direct3D::{D3D_FEATURE_LEVEL_11_0, D3D_SRV_DIMENSION_TEXTURE2D},
++    Direct3D11::{
++        D3D11_BIND_RENDER_TARGET, D3D11_BOX, D3D11_RENDER_TARGET_VIEW_DESC,
++        D3D11_RENDER_TARGET_VIEW_DESC_0, D3D11_RTV_DIMENSION_TEXTURE2D,
++        D3D11_SHADER_RESOURCE_VIEW_DESC, D3D11_SHADER_RESOURCE_VIEW_DESC_0, D3D11_TEX2D_RTV,
++        D3D11_TEX2D_SRV,
++    },
++};
 +
 +use super::backdrop_plan::{self, MAX_LEVELS};
 +use super::*;
@@ -657,14 +673,12 @@ index 0000000..c71414e
 +impl BackdropPipelines {
 +    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
 +        let pyramid_vertex = {
-+            let raw_shader =
-+                RawShaderBytes::new(ShaderModule::BackdropPyramid, ShaderTarget::Vertex)?;
-+            create_vertex_shader(device, raw_shader.as_bytes())?
++            let bytes = shader_bytes(ShaderModule::BackdropPyramid, ShaderStage::Vertex)?;
++            create_vertex_shader(device, bytes)?
 +        };
 +        let pyramid_fragment = {
-+            let raw_shader =
-+                RawShaderBytes::new(ShaderModule::BackdropPyramid, ShaderTarget::Fragment)?;
-+            create_fragment_shader(device, raw_shader.as_bytes())?
++            let bytes = shader_bytes(ShaderModule::BackdropPyramid, ShaderStage::Fragment)?;
++            create_fragment_shader(device, bytes)?
 +        };
 +        Ok(Self {
 +            material: PipelineState::new(
@@ -920,9 +934,9 @@ index 0000000..c71414e
 +    unsafe { slice::from_raw_parts(rows.as_ptr().cast::<u8>(), std::mem::size_of_val(rows)) }
 +}
 +
-+impl DirectXRenderer {
++impl D3D11Renderer {
 +    /// What this renderer's device draws of a backdrop material.
-+    pub(crate) fn gpu_tier(&self) -> GpuTier {
++    pub fn gpu_tier(&self) -> GpuTier {
 +        let Some(devices) = self.devices.as_ref() else {
 +            return GpuTier::None;
 +        };
@@ -1078,15 +1092,15 @@ index 0000000..c71414e
 +
 +#[cfg(all(test, feature = "test-support"))]
 +mod tests;
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
 new file mode 100644
-index 0000000..c4ad6e5
+index 0000000..25ded53
 --- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-@@ -0,0 +1,394 @@
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+@@ -0,0 +1,405 @@
 +//! Backdrop rows drawn by the real renderer into an offscreen composition swap chain (never presented, no window) on
 +//! the machine's first Direct3D 11 adapter: WARP ("Microsoft Basic Render Driver") on CI's runners. Run with
-+//! `cargo test -p parallax-gpui-windows --features test-support --lib directx_backdrop`, with the repository's
++//! `cargo test -p parallax-gpui-d3d11 --features test-support --lib directx_backdrop`, with the repository's
 +//! `goldens/` copied beside the fork crates (docs/material-directx.md).
 +
 +use super::*;
@@ -1094,17 +1108,21 @@ index 0000000..c4ad6e5
 +use core::prelude::v1::test;
 +use gpui::material_goldens::{GOLDEN_SIZE, check_golden, golden_backdrop, golden_scene};
 +use gpui::{
-+    BackdropMaterial, Background, ContentMask, CornerShape, Corners, Edges, MaterialTier, Quad,
-+    point, size,
++    BackdropMaterial, Background, Bounds, ContentMask, CornerShape, Corners, Edges, Hsla,
++    MaterialTier, Quad, ScaledPixels, hsla, point, size,
 +};
 +use windows::Win32::Foundation::S_OK;
++use windows::Win32::Graphics::Direct3D11::{
++    D3D11_QUERY_DATA_TIMESTAMP_DISJOINT, D3D11_QUERY_DESC, D3D11_QUERY_TIMESTAMP,
++    D3D11_QUERY_TIMESTAMP_DISJOINT, ID3D11Query,
++};
 +
 +const RED: Hsla = hsla(0., 1., 0.5, 1.);
 +const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
 +const GREEN: Hsla = hsla(1. / 3., 1., 0.5, 1.);
 +const BLUE: Hsla = hsla(2. / 3., 1., 0.5, 1.);
 +
-+fn renderer(target: [u32; 2]) -> Result<DirectXRenderer> {
++fn renderer(target: [u32; 2]) -> Result<D3D11Renderer> {
 +    let directx_devices = DirectXDevices::new()?;
 +    let devices = DirectXRendererDevices::new(&directx_devices, false)?;
 +    let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
@@ -1112,7 +1130,7 @@ index 0000000..c4ad6e5
 +    let resources = DirectXResources::new(&devices, target[0], target[1], HWND::default(), false)?;
 +    let globals = DirectXGlobalElements::new(&devices.device)?;
 +    let pipelines = DirectXRenderPipelines::new(&devices.device)?;
-+    Ok(DirectXRenderer {
++    Ok(D3D11Renderer {
 +        hwnd: HWND::default(),
 +        atlas,
 +        devices: Some(devices),
@@ -1121,14 +1139,21 @@ index 0000000..c4ad6e5
 +        pipelines,
 +        direct_composition: None,
 +        native_views: NativeViews::default(),
-+        font_info: DirectXRenderer::get_font_info(),
++        // DirectWrite's default rendering parameters; the rows draw no text.
++        font_rendering_params: FontRenderingParams {
++            gamma_ratios: gpui::get_gamma_correction_ratios(1.8),
++            grayscale_enhanced_contrast: 1.0,
++            subpixel_enhanced_contrast: 0.5,
++            is_bgr: false,
++        },
++        invalidate_devices: Arc::new(AtomicBool::new(false)),
 +        width: target[0],
 +        height: target[1],
 +        skip_draws: false,
 +    })
 +}
 +
-+fn golden_renderer() -> Result<DirectXRenderer> {
++fn golden_renderer() -> Result<D3D11Renderer> {
 +    renderer([GOLDEN_SIZE.width.0 as u32, GOLDEN_SIZE.height.0 as u32])
 +}
 +
@@ -1259,7 +1284,7 @@ index 0000000..c4ad6e5
 +        scene.finish();
 +        scene
 +    };
-+    let built = |renderer: &DirectXRenderer| {
++    let built = |renderer: &D3D11Renderer| {
 +        renderer
 +            .pipelines
 +            .backdrops
@@ -1478,11 +1503,11 @@ index 0000000..c4ad6e5
 +        std::thread::yield_now();
 +    }
 +}
-diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
+diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
 new file mode 100644
 index 0000000..abd57bb
 --- /dev/null
-+++ b/gpui-pre-windows/src/material.hlsl
++++ b/gpui-pre-d3d11/src/material.hlsl
 @@ -0,0 +1,255 @@
 +// Backdrop materials on Direct3D 11: glass and frost drawn from what is behind an element.
 +//
@@ -1739,11 +1764,11 @@ index 0000000..abd57bb
 +    c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add;
 +    return float4(c, cov * m.surface.w);
 +}
-diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
-index bdc868a..8dd96ae 100644
---- a/gpui-pre-windows/src/shaders.hlsl
-+++ b/gpui-pre-windows/src/shaders.hlsl
-@@ -7,7 +7,9 @@ cbuffer GlobalParams: register(b0) {
+diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
+index de5ad39..ab43a99 100644
+--- a/gpui-pre-d3d11/src/shaders.hlsl
++++ b/gpui-pre-d3d11/src/shaders.hlsl
+@@ -5,7 +5,9 @@ cbuffer GlobalParams: register(b0) {
      float subpixel_enhanced_contrast;
      uint is_bgr;
      float depth_scale;
@@ -1754,7 +1779,7 @@ index bdc868a..8dd96ae 100644
  };
  
  cbuffer BatchParams: register(b1) {
-@@ -534,7 +536,7 @@ QuadFragmentInput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_
+@@ -532,7 +534,7 @@ QuadFragmentInput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_
      uint quad_id = batch_start_index + instance_id;
      Quad quad = quads[quad_id];
  
@@ -1763,17 +1788,32 @@ index bdc868a..8dd96ae 100644
          QuadFragmentInput culled = (QuadFragmentInput)0;
          culled.position = CULLED_POSITION;
          return culled;
-@@ -1396,3 +1398,5 @@ float4 native_view_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_Inst
+@@ -1444,3 +1446,5 @@ float4 native_view_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_Inst
  float4 native_view_fragment(float4 position: SV_Position): SV_Target {
      return float4(0.0, 0.0, 0.0, 0.0);
  }
 +
 +#include "material.hlsl"
+diff --git a/gpui-pre-windows/src/graphics.rs b/gpui-pre-windows/src/graphics.rs
+index a6ab6c7..c67225a 100644
+--- a/gpui-pre-windows/src/graphics.rs
++++ b/gpui-pre-windows/src/graphics.rs
+@@ -76,6 +76,10 @@ mod unavailable {
+             match *self {}
+         }
+ 
++        pub(crate) fn gpu_tier(&self) -> gpui::GpuTier {
++            match *self {}
++        }
++
+         pub(crate) fn attach_native_view(
+             &mut self,
+             _id: gpui::NativeViewId,
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 16bb80b..de7b0f0 100644
+index e0d1e6b..f3972fb 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
-@@ -1103,6 +1103,10 @@ impl PlatformWindow for WindowsWindow {
+@@ -1128,6 +1128,10 @@ impl PlatformWindow for WindowsWindow {
          self.state.renderer.borrow().gpu_specs().log_err()
      }
  

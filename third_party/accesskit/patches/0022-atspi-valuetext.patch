@@ -17,20 +17,20 @@ slider's `aria-valuetext` ("2 of 10"). Under W3C Core-AAM (ATK/AT-SPI), `"valuet
 rows) and `valuetext_events`.
 
 diff --git a/accesskit_atspi_common/src/events.rs b/accesskit_atspi_common/src/events.rs
-index aadc1a5..c9b677e 100644
+index c176c4b..a1cef18 100644
 --- a/accesskit_atspi_common/src/events.rs
 +++ b/accesskit_atspi_common/src/events.rs
-@@ -42,6 +42,8 @@ pub enum Property {
+@@ -46,6 +46,8 @@ pub enum Property {
  pub enum ObjectEvent {
-     ActiveDescendantChanged(NodeId),
+     ActiveDescendantChanged(FullNodeId),
      Announcement(String, Politeness),
 +    // Parallax: AT-SPI `object:attributes-changed`, emitted when an object attribute such as "valuetext" changes.
 +    AttributesChanged,
      BoundsChanged(Rect),
      CaretMoved(i32),
-     ChildAdded(usize, NodeId),
+     ChildAdded(usize, FullNodeId),
 diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
-index 6665313..dedcece 100644
+index 6bfaf7a..b628ba3 100644
 --- a/accesskit_atspi_common/src/node.rs
 +++ b/accesskit_atspi_common/src/node.rs
 @@ -41,6 +41,17 @@ const ARIA_RANGE_DEFAULTS: &[(Role, (f64, f64))] = &[
@@ -51,7 +51,7 @@ index 6665313..dedcece 100644
  fn aria_range_default(role: Role) -> Option<(f64, f64)> {
      ARIA_RANGE_DEFAULTS
          .iter()
-@@ -461,6 +472,20 @@ impl NodeWrapper<'_> {
+@@ -468,6 +479,20 @@ impl NodeWrapper<'_> {
          self.0.braille_role_description()
      }
  
@@ -72,7 +72,7 @@ index 6665313..dedcece 100644
      fn attributes(&self) -> HashMap<&'static str, String> {
          let mut attributes = HashMap::new();
          if let Some(placeholder) = self.placeholder() {
-@@ -501,6 +526,9 @@ impl NodeWrapper<'_> {
+@@ -511,6 +536,9 @@ impl NodeWrapper<'_> {
          if let Some(role_description) = self.braille_role_description() {
              attributes.insert("brailleroledescription", role_description.to_string());
          }
@@ -82,7 +82,7 @@ index 6665313..dedcece 100644
  
          attributes
      }
-@@ -709,14 +737,18 @@ impl NodeWrapper<'_> {
+@@ -763,14 +791,18 @@ impl NodeWrapper<'_> {
                  ObjectEvent::PropertyChanged(Property::Role(role)),
              );
          }
@@ -309,10 +309,10 @@ index 02388a9..4c288ab 100644
 +    }
 +}
 diff --git a/accesskit_atspi_common/src/simplified.rs b/accesskit_atspi_common/src/simplified.rs
-index 9ff3580..7f76b21 100644
+index c1fec21..fb3b7f4 100644
 --- a/accesskit_atspi_common/src/simplified.rs
 +++ b/accesskit_atspi_common/src/simplified.rs
-@@ -636,6 +636,13 @@ impl Event {
+@@ -706,6 +706,13 @@ impl Event {
                          detail2: 0,
                          data: Some(EventData::String(message)),
                      },
@@ -327,10 +327,10 @@ index 9ff3580..7f76b21 100644
                          kind: "object:bounds-changed".into(),
                          source,
 diff --git a/accesskit_unix/src/atspi/bus.rs b/accesskit_unix/src/atspi/bus.rs
-index 7d53330..22aad8e 100644
+index 2181ee6..0969417 100644
 --- a/accesskit_unix/src/atspi/bus.rs
 +++ b/accesskit_unix/src/atspi/bus.rs
-@@ -246,6 +246,7 @@ impl Bus {
+@@ -270,6 +270,7 @@ impl Bus {
          let signal = match event {
              ObjectEvent::ActiveDescendantChanged(_) => "ActiveDescendantChanged",
              ObjectEvent::Announcement(_, _) => "Announcement",
@@ -338,7 +338,7 @@ index 7d53330..22aad8e 100644
              ObjectEvent::BoundsChanged(_) => "BoundsChanged",
              ObjectEvent::CaretMoved(_) => "TextCaretMoved",
              ObjectEvent::ChildAdded(_, _) | ObjectEvent::ChildRemoved(_) => "ChildrenChanged",
-@@ -271,6 +272,10 @@ impl Bus {
+@@ -295,6 +296,10 @@ impl Bus {
                  body.any_data = message.into();
                  self.emit_event(target, interface, signal, body).await
              }

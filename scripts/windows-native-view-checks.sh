@@ -30,7 +30,7 @@ view_colour=10c0**
 cover_hex=ff8000
 # Screenshots while the view slides: the owner's bar for "hole and view in step" (2026-11-27).
 moving_shots=100
-# The surface's line per GPUI frame copied (gpui_windows' native_view_surface.rs).
+# The surface's line per GPUI frame copied (gpui_d3d11's native_view_surface.rs).
 copied='GPUI frame copied into the surface'
 failures=0
 

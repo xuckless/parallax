@@ -8,24 +8,24 @@ objc2's runtime and windows-core's COM marshalling do not build there. GPUI's ow
 the same way.
 
 diff --git a/accesskit_macos/Cargo.toml b/accesskit_macos/Cargo.toml
-index 7ceef54..418bd38 100644
+index 6713453..ac9b214 100644
 --- a/accesskit_macos/Cargo.toml
 +++ b/accesskit_macos/Cargo.toml
-@@ -40,21 +40,21 @@ default-target = "x86_64-apple-darwin"
- name = "accesskit_macos"
- path = "src/lib.rs"
+@@ -44,21 +44,21 @@ name = "integration"
+ path = "tests/integration/main.rs"
+ harness = false
  
 -[dependencies.accesskit]
 +[target.'cfg(target_os = "macos")'.dependencies.accesskit]
- version = "0.24.1"
+ version = "0.25.2"
  
 -[dependencies.accesskit_consumer]
 +[target.'cfg(target_os = "macos")'.dependencies.accesskit_consumer]
- version = "0.38.0"
+ version = "0.39.3"
  
 -[dependencies.hashbrown]
 +[target.'cfg(target_os = "macos")'.dependencies.hashbrown]
- version = "0.16"
+ version = "0.17"
  features = ["default-hasher"]
  default-features = false
  
@@ -38,7 +38,7 @@ index 7ceef54..418bd38 100644
  version = "0.2.0"
  features = [
      "NSAccessibility",
-@@ -68,7 +68,7 @@ features = [
+@@ -72,7 +72,7 @@ features = [
      "NSWindow",
  ]
  
@@ -61,24 +61,24 @@ index 5b79542..8553214 100644
  
  mod context;
 diff --git a/accesskit_windows/Cargo.toml b/accesskit_windows/Cargo.toml
-index d62d9e3..3878f0f 100644
+index 80473da..a4d7e2a 100644
 --- a/accesskit_windows/Cargo.toml
 +++ b/accesskit_windows/Cargo.toml
-@@ -45,21 +45,21 @@ path = "src/lib.rs"
- name = "hello_world"
- path = "examples/hello_world.rs"
+@@ -41,21 +41,21 @@ targets = []
+ name = "accesskit_windows"
+ path = "src/lib.rs"
  
 -[dependencies.accesskit]
 +[target.'cfg(target_os = "windows")'.dependencies.accesskit]
- version = "0.24.1"
+ version = "0.25.2"
  
 -[dependencies.accesskit_consumer]
 +[target.'cfg(target_os = "windows")'.dependencies.accesskit_consumer]
- version = "0.38.0"
+ version = "0.39.3"
  
 -[dependencies.hashbrown]
 +[target.'cfg(target_os = "windows")'.dependencies.hashbrown]
- version = "0.16"
+ version = "0.17"
  features = ["default-hasher"]
  default-features = false
  
@@ -91,7 +91,7 @@ index d62d9e3..3878f0f 100644
  version = "0.62.0"
  features = [
      "Win32_Foundation",
-@@ -74,7 +74,7 @@ features = [
+@@ -70,7 +70,7 @@ features = [
      "Win32_UI_WindowsAndMessaging",
  ]
  
@@ -99,7 +99,7 @@ index d62d9e3..3878f0f 100644
 +[target.'cfg(target_os = "windows")'.dependencies.windows-core]
  version = "0.62.0"
  
- [dev-dependencies.once_cell]
+ [dev-dependencies.parking_lot]
 diff --git a/accesskit_windows/src/lib.rs b/accesskit_windows/src/lib.rs
 index 7aee09b..cd1b646 100644
 --- a/accesskit_windows/src/lib.rs

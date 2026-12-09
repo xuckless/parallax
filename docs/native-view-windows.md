@@ -27,7 +27,7 @@ copies nor draws for it.
 | Piece | Where |
 |---|---|
 | Visual tree, back to front under one root: background, the views (a clip visual over a content visual each, after Chromium's `VisualSubtree`), GPUI's own visual | `directx_renderer/native_view_tree.rs` (new in 0056–0058), `DirectComposition::new` |
-| What a frame shows (placement from core's `native_view_placement`, order, background) and the present step (`present_step`, one table), as plain values with host tests | `native_views.rs` (pure, in [patch-test.sh](../scripts/patch-test.sh)'s windows-pure row) |
+| What a frame shows (placement from core's `native_view_placement`, order, background) and the present step (`present_step`, one table), as plain values with host tests | `native_views.rs` (pure, gpui_d3d11, in [patch-test.sh](../scripts/patch-test.sh)'s d3d11-pure row) |
 | The hole: `PrimitiveBatch::NativeViews` writes transparent black, blending off, at the batch's depth, so later opaque quads keep their pixels | `native_view_*` in `shaders.hlsl` |
 | GPUI's frame: rendered into the swap chain's back buffer; while a view shows, copied into a DComp surface instead of presented | `directx_renderer/native_view_surface.rs` (`Presenting::show`) |
 | Frame order: render, show (present or copy), restack/place only what changed, then one `Commit` (Chromium's `CommitAndClearPendingOverlays`) | `prepare_native_views`, `present_native_views` |
@@ -46,7 +46,7 @@ surface (committed with the views' removal) and presented to the swap chain; the
 chain, which then already holds a current frame, so no stale one flashes. Logged at info: `native views: GPUI's
 frame shows through a composition surface, alpha mode Premultiplied` and back. A view dropped while the window draws
 leaves the tree at the next frame's start.
-Each copy logs at debug (`gpui_windows::directx_renderer::native_view_surface`), which the checks count.
+Each copy logs at debug (`gpui_d3d11::directx_renderer::native_view_surface`), which the checks count.
 
 ## Checks
 
@@ -71,5 +71,5 @@ Cross-checking on Linux: `cargo clippy --target x86_64-pc-windows-gnu` works wit
 on `PATH` (gpui's build script embeds a manifest; `cargo check` never links it).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

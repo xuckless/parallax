@@ -1,6 +1,6 @@
 gpui_linux uses Parallax's AccessKit fork crate parallax-accesskit-unix.
 
-What: the `accesskit_unix` dependency names the package `parallax-accesskit-unix` 0.22.1 (the version upstream's lock
+What: the `accesskit_unix` dependency names the package `parallax-accesskit-unix` 0.24.2 (the version upstream's lock
 resolves), keeping the library name, so no code changes. fork-crates.sh pins it to its fork version and a sibling
 path, as 0090 does for macOS and Windows; Zed's manifest change is
 patches/zed/0095-linux-accesskit-fork-crates.manifest.patch.
@@ -14,15 +14,18 @@ parallax-accesskit-unix depends on it (AccessKit patch 0010), since a `[patch]` 
 Upstream PR: none; the fixes belong in AccessKit.
 
 diff --git a/gpui-pre-linux/Cargo.toml b/gpui-pre-linux/Cargo.toml
+index 7e0cffb..1f687f5 100644
 --- a/gpui-pre-linux/Cargo.toml
 +++ b/gpui-pre-linux/Cargo.toml
-@@ -84,7 +84,8 @@
- features = ["enumn"]
+@@ -85,9 +85,9 @@ features = ["enumn"]
+ package = "accesskit"
  
  [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.accesskit_unix]
--version = "0.22"
-+version = "=0.22.1"
-+package = "parallax-accesskit-unix"
+-version = "0.24.1"
++version = "=0.24.2"
  optional = true
+-package = "accesskit_unix"
++package = "parallax-accesskit-unix"
  
  [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.anyhow]
+ version = "1.0.86"

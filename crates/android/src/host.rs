@@ -267,11 +267,25 @@ impl MainThreadHost {
             Some(app) => app.update(self.open_window),
             None => self.start(locales),
         }
-        if window.is_requested() {
-            log::warn!(
-                "parallax: the app opened no window for Activity {}: it stays black",
-                window.activity.0
-            );
+        // GPUI opens windows asynchronously (0.3.16, Zed 2593960): the app's open request is a task on GPUI's
+        // executor, so the check is one too, spawned after it, and runs once the window had its turn to open.
+        let activity = window.activity;
+        if let AppState::Running { cx, .. } = &*self.app.borrow() {
+            cx.spawn(async move |_| {
+                with_host(|host| {
+                    if host
+                        .shell
+                        .window(activity)
+                        .is_some_and(|window| window.is_requested())
+                    {
+                        log::warn!(
+                            "parallax: the app opened no window for Activity {}: it stays black",
+                            activity.0
+                        );
+                    }
+                })
+            })
+            .detach();
         }
     }
 

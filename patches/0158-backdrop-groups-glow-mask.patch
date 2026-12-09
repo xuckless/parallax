@@ -752,10 +752,10 @@ index d346663..1c991a2 100644
          (name, [scene(&panes, 0), scene(&panes, 1)], capture)
      });
      // (row name, corner shape)
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
 index e74cca0..c5e54e7 100644
---- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
+--- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
 @@ -82,6 +82,7 @@ fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintB
          content_mask: whole_target(target),
          corner_radii: Corners::all(ScaledPixels(16.)),
@@ -764,10 +764,10 @@ index e74cca0..c5e54e7 100644
      }
  }
  
-diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
+diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
 index a9e7a6f..815bb64 100644
---- a/gpui-pre-windows/src/material.hlsl
-+++ b/gpui-pre-windows/src/material.hlsl
+--- a/gpui-pre-d3d11/src/material.hlsl
++++ b/gpui-pre-d3d11/src/material.hlsl
 @@ -6,11 +6,13 @@
  // rounded box with its analytic normal, the height profile across the bezel (circular arc to squircle by `soft`),
  // Snell at the curved top and the flat back plus the air gap, per-channel dispersion, frost from the blur pyramid (a

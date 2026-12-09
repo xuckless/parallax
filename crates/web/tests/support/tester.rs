@@ -7,7 +7,7 @@
 //! pattern as Flutter's tests do: only the attributes and style properties the pattern names are compared
 //! (`name--missing` asserts an attribute is absent), children in order, white space between elements ignored.
 
-use gpui::accesskit::{ActionRequest, Node, NodeId, Rect, Role, Tree, TreeId, TreeUpdate};
+use gpui::accesskit::{ActionRequest, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate};
 use parallax_web::semantics::host::SemanticsTree;
 use parallax_web::semantics::node::PlatformView;
 use parallax_web::semantics::owner::{Env, Owner};
@@ -107,7 +107,7 @@ impl SemanticsTester {
     pub fn apply(&mut self) -> &mut Self {
         let update = TreeUpdate {
             nodes: std::mem::take(&mut self.node_updates),
-            tree: self.root.take().map(Tree::new),
+            tree: self.root.take().map(TreeInfo::new),
             tree_id: TreeId::ROOT,
             focus: self.focus,
         };

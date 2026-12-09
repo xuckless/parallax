@@ -10,7 +10,7 @@ Why: accesskit_windows 0.34 (and AccessKit main 0977e030) reported a missing bou
 `range_bounds` rows.
 
 diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
-index 297360f..adc0138 100644
+index 4ca18d9..cf287b9 100644
 --- a/accesskit_windows/src/node.rs
 +++ b/accesskit_windows/src/node.rs
 @@ -37,6 +37,21 @@ use crate::{
@@ -32,10 +32,10 @@ index 297360f..adc0138 100644
 +        .map(|(_, bounds)| *bounds)
 +}
 +
- fn runtime_id_from_node_id(id: NodeId) -> [i32; RUNTIME_ID_SIZE] {
-     static_assertions::assert_eq_size!(NodeId, u128);
+ fn runtime_id_from_node_id(id: FullNodeId) -> [i32; RUNTIME_ID_SIZE] {
+     static_assertions::assert_eq_size!(FullNodeId, u128);
      let id: u128 = id.into();
-@@ -621,12 +636,28 @@ impl NodeWrapper<'_> {
+@@ -622,12 +637,28 @@ impl NodeWrapper<'_> {
          self.node.numeric_value().unwrap()
      }
  

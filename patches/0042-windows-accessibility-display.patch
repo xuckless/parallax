@@ -71,20 +71,20 @@ index 0000000..04f7fef
 +    }
 +}
 diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index 31b53aa..0678075 100644
+index 7182ed1..adc7881 100644
 --- a/gpui-pre-windows/src/events.rs
 +++ b/gpui-pre-windows/src/events.rs
-@@ -65,6 +65,8 @@ pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_USER + 6;
- pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_USER + 7;
- pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
- pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_USER + 11;
+@@ -66,6 +66,8 @@ pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_GPUI_FORCE_UPDATE_WIN
+ pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_GPUI_KEYBOARD_LAYOUT_CHANGED + 1;
+ pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_GPUI_GPU_DEVICE_LOST + 1;
+ pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_GPUI_DISPLAYS_CHANGED + 1;
 +// Parallax: WM_APP range, so upstream's next WM_USER id cannot collide with ours.
 +pub(crate) const WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED: u32 = WM_APP + 1;
  
  const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
  
 diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
-index 8c9b847..bff01be 100644
+index 7aeb183..1b7f517 100644
 --- a/gpui-pre-windows/src/gpui_windows.rs
 +++ b/gpui-pre-windows/src/gpui_windows.rs
 @@ -1,5 +1,6 @@
@@ -95,19 +95,19 @@ index 8c9b847..bff01be 100644
  mod destination_list;
  mod dialog;
 diff --git a/gpui-pre-windows/src/platform.rs b/gpui-pre-windows/src/platform.rs
-index 8145ae9..4bdcac1 100644
+index e6e4ce1..bf4b1ac 100644
 --- a/gpui-pre-windows/src/platform.rs
 +++ b/gpui-pre-windows/src/platform.rs
-@@ -102,6 +102,8 @@ pub(crate) struct WindowsPlatformState {
+@@ -100,6 +100,8 @@ pub(crate) struct WindowsPlatformState {
      pub(crate) draw_coordinator: Rc<DrawCoordinator>,
-     directx_devices: RefCell<Option<DirectXDevices>>,
+     graphics: RefCell<Option<GraphicsSession>>,
      low_power_mode_enabled: Cell<bool>,
 +    /// As last read; `WM_SETTINGCHANGE` reads them again.
 +    accessibility_display: Cell<AccessibilityDisplaySettings>,
  }
  
  #[derive(Default)]
-@@ -117,6 +119,7 @@ struct PlatformCallbacks {
+@@ -115,6 +117,7 @@ struct PlatformCallbacks {
      system_wake: Cell<Option<Box<dyn FnMut()>>>,
      low_power_mode_change: Cell<Option<Box<dyn FnMut()>>>,
      displays_changed: Cell<Option<Box<dyn FnMut()>>>,
@@ -115,15 +115,15 @@ index 8145ae9..4bdcac1 100644
  }
  
  impl WindowsPlatformState {
-@@ -133,6 +136,7 @@ impl WindowsPlatformState {
+@@ -131,6 +134,7 @@ impl WindowsPlatformState {
              draw_coordinator: Rc::new(DrawCoordinator::new()),
-             directx_devices: RefCell::new(directx_devices),
+             graphics: RefCell::new(None),
              low_power_mode_enabled: Cell::new(false),
 +            accessibility_display: Cell::new(read_accessibility_display_settings()),
              menus: RefCell::new(Vec::new()),
          }
      }
-@@ -891,6 +895,21 @@ impl Platform for WindowsPlatform {
+@@ -907,6 +911,21 @@ impl Platform for WindowsPlatform {
          }
      }
  
@@ -145,26 +145,31 @@ index 8145ae9..4bdcac1 100644
      fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
          self.inner
              .state
-@@ -1231,8 +1250,10 @@ impl WindowsPlatformInner {
+@@ -1241,12 +1260,14 @@ impl WindowsPlatformInner {
+             WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
              | WM_GPUI_DOCK_MENU_ACTION
              | WM_GPUI_KEYBOARD_LAYOUT_CHANGED
-             | WM_GPUI_DISPLAYS_CHANGED
-+            | WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED
-             | WM_GPUI_GPU_DEVICE_LOST => self.handle_gpui_events(msg, wparam, lparam),
+-            | WM_GPUI_DISPLAYS_CHANGED => self.handle_gpui_events(msg, wparam, lparam),
++            | WM_GPUI_DISPLAYS_CHANGED
++            | WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED => self.handle_gpui_events(msg, wparam, lparam),
+             #[cfg(feature = "d3d11")]
+             WM_GPUI_FORCE_UPDATE_WINDOW | WM_GPUI_GPU_DEVICE_LOST => {
+                 self.handle_gpui_events(msg, wparam, lparam)
+             }
              WM_POWERBROADCAST => self.handle_power_broadcast(wparam, lparam),
 +            WM_SETTINGCHANGE => self.handle_setting_change(handle),
              WM_DISPLAYCHANGE => self.handle_display_change(handle),
              WM_QUERYENDSESSION => Some(1),
              WM_ENDSESSION if wparam.0 != 0 => self.handle_end_session(),
-@@ -1259,6 +1280,7 @@ impl WindowsPlatformInner {
+@@ -1274,6 +1295,7 @@ impl WindowsPlatformInner {
              WM_GPUI_DOCK_MENU_ACTION => self.handle_dock_action_event(lparam.0 as _),
              WM_GPUI_KEYBOARD_LAYOUT_CHANGED => self.handle_keyboard_layout_change(),
              WM_GPUI_DISPLAYS_CHANGED => self.handle_displays_changed(),
 +            WM_GPUI_ACCESSIBILITY_DISPLAY_CHANGED => self.handle_accessibility_display_changed(),
+             #[cfg(feature = "d3d11")]
              WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
              _ => unreachable!(),
-         }
-@@ -1279,6 +1301,33 @@ impl WindowsPlatformInner {
+@@ -1295,6 +1317,33 @@ impl WindowsPlatformInner {
          Some(0)
      }
  
@@ -198,7 +203,7 @@ index 8145ae9..4bdcac1 100644
      fn handle_displays_changed(&self) -> Option<isize> {
          self.with_callback(
              |callbacks| &callbacks.displays_changed,
-@@ -1644,6 +1693,26 @@ fn file_open_dialog(
+@@ -1683,6 +1732,26 @@ fn file_open_dialog(
      Ok(Some(paths))
  }
  

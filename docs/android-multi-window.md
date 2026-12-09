@@ -37,8 +37,9 @@ callback:
 2. A later Activity's first surface runs `open_window` in the running app.
 
 Before either the window moves `Waiting → Requested`; `Platform::open_window` binds the newest `Requested` window
-(`Requested → Open`) and builds its renderer on the Activity's surface. An `open_window` that opens no window leaves
-the Activity black (logged); opening a window with no Activity waiting is `Error::NoActivityForWindow`, since
+(`Requested → Open`) and builds its renderer on the Activity's surface. GPUI opens windows asynchronously, so
+`Platform::open_window` runs on the executor's next turn, not inside the app's `open_window`; an `open_window` that
+opens no window leaves the Activity black (logged once the open task has had its turn); opening a window with no Activity waiting is `Error::NoActivityForWindow`, since
 Android opens windows only through Activities.
 
 The facade's `parallax::android_main!` applies the behaviour table before `launch` ([behaviour.md](behaviour.md)).
@@ -68,5 +69,5 @@ retuned.
 Checking it on an emulator: [android-multi-window-check.md](android-multi-window-check.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

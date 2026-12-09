@@ -1,16 +1,16 @@
 [package]
 name = "gpui-pre-platform"
-version = "0.3.16-zed.20261203.g0ad6d70"
+version = "0.3.16"
 edition = { workspace = true }
 publish = true
 license = "Apache-2.0"
-description = "Zed's `gpui_platform` crate (gpui-pre snapshot of zed@0ad6d70)"
+description = "Zed's `gpui_platform` crate (gpui-pre snapshot of zed@344bcda)"
 repository = "https://github.com/zed-industries/zed"
 
 [package.metadata.gpui-pre]
 zed-crate = "gpui_platform"
 zed-version = "0.1.0"
-zed-rev = "0ad6d70f1b520918cffe20dd1a4816a10a702023"
+zed-rev = "344bcda06a42124147911e689684d48a8853ef6b"
 
 [lib]
 path = "src/gpui_platform.rs"
@@ -20,7 +20,12 @@ name = "gpui_platform"
 [features]
 default = ["multithreaded"]
 multithreaded = ["gpui_web/multithreaded"]
-bench-support = ["gpui/bench-support", "gpui_macos/bench-support", "gpui_wgpu/bench-support"]
+bench-support = [
+    "gpui/bench-support",
+    "gpui_macos/bench-support",
+    "gpui_wgpu/bench-support",
+    "font-kit",
+]
 font-kit = ["gpui_macos/font-kit"]
 inspector = ["gpui/inspector"]
 test-support = [
@@ -89,5 +94,15 @@ required-features = ["bench-support"]
 
 [[bench]]
 name = "primitives"
+harness = false
+required-features = ["bench-support"]
+
+[[bench]]
+name = "dashboard_table"
+harness = false
+required-features = ["bench-support"]
+
+[[bench]]
+name = "realistic_ui"
 harness = false
 required-features = ["bench-support"]
