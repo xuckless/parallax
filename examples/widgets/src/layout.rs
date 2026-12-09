@@ -62,7 +62,7 @@ pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
             .child(
                 Section::new("HStack, Spacer, Divider").child(
                     HStack::new(Space::Related)
-                        .child(Text::body("Leading"))
+                        .child(Text::body("Leading").truncate())
                         .child(Spacer::new())
                         .child(Button::new("layout-cancel", "Cancel"))
                         .child(Divider::vertical())
