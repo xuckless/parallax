@@ -22,7 +22,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, Global, IntoElement, ParentElement as _, Pixels,
-    PointerDevice, RenderOnce, SharedString, Styled as _, Window, div, px,
+    PointerDevice, RenderOnce, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _,
+    px,
 };
 
 use crate::measure::measure;
@@ -68,7 +69,8 @@ impl SizeClass {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct AvailableWidth {
-    /// The width in logical pixels, as last laid out (the window's width on the first frame).
+    /// The width in logical pixels, as last laid out (the window's width on the first frame, which is drawn
+    /// invisible).
     pub width: Pixels,
     /// [`SizeClass::from_width`] of it.
     pub size_class: SizeClass,
@@ -86,8 +88,9 @@ type BuildForWidth = Box<dyn FnOnce(AvailableWidth, &mut Window, &mut App) -> An
 /// ```
 ///
 /// The width is measured each frame and kept under the element's id; a change redraws with the new width the next
-/// frame, so the first frame of a new layout uses the window's width. The child must not set the box's width (it
-/// fills its parent), or the width would chase itself.
+/// frame. GPUI lays out before it can build for a width, so the very first frame builds for the window's width and
+/// is drawn invisible (opacity 0, still laid out): a form in a narrow pane never flashes its wide layout. The child
+/// must not set the box's width (it fills its parent), or the width would chase itself.
 #[derive(IntoElement)]
 pub struct SizeClassLayout {
     id: ElementId,
@@ -110,9 +113,12 @@ impl SizeClassLayout {
 
 impl RenderOnce for SizeClassLayout {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let measured =
-            window.use_keyed_state(self.id, cx, |window, _| window.viewport_size().width);
-        let width = *measured.read(cx);
+        // `None` until the box has been laid out once.
+        let measured = window.use_keyed_state(self.id, cx, |_, _| None::<Pixels>);
+        let (width, shown) = match *measured.read(cx) {
+            Some(width) => (width, true),
+            None => (window.viewport_size().width, false),
+        };
         let available = AvailableWidth {
             width,
             size_class: SizeClass::from_width(width),
@@ -120,10 +126,12 @@ impl RenderOnce for SizeClassLayout {
         div()
             .relative()
             .w_full()
+            .when(!shown, |this| this.opacity(0.))
             .child((self.build)(available, window, cx))
             .child(measure(move |bounds, _, cx| {
-                measured.update(cx, |width, _| {
-                    std::mem::replace(width, bounds.size.width) != bounds.size.width
+                let width = Some(bounds.size.width);
+                measured.update(cx, |measured, _| {
+                    std::mem::replace(measured, width) != width
                 })
             }))
     }

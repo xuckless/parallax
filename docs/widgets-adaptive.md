@@ -15,7 +15,8 @@ reaches; add a class with its starting width.
 - `SizeClassLayout::new(id, |available, window, cx| …)`: a full-width box that builds its child for the width its
   parent gives it (`AvailableWidth { width, size_class }`, Flutter's `LayoutBuilder` for widths). The width is
   measured each frame with [measure.rs](../crates/widgets/src/measure.rs) and kept under `id`; a change redraws the
-  next frame, so a new layout's first frame uses the window's width. Its child must not set the box's width.
+  next frame. GPUI cannot build for a width before layout, so the very first frame builds for the window's width
+  and is drawn invisible (opacity 0): no one-frame flash of the wrong layout. Its child must not set the box's width.
 
 [Form](widgets-form.md) (#4), AutoGrid and NavigationShell (#5) read it.
 
