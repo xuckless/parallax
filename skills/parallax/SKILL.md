@@ -22,6 +22,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    set size, line height, colour and the OS text scale for you (no `text_size(px(..) * scale)`); gaps and padding
    come from `Space::{Inline, Tight, Related, Group, Section, Page}.px(window, cx)`, sized by the device's density
    ([widgets-typography.md](../../docs/widgets-typography.md), [widgets-space.md](../../docs/widgets-space.md)).
+   **Containers own spacing**: widgets have no outer margin; lay them out with `VStack::new(Space::Related)`,
+   `HStack`, `Cluster` (wraps), `Section::new("Title").description(…)`, `Spacer`, `Divider::horizontal()` and
+   `Split::horizontal(id, a, b)`. A scroll view or list that should take the rest of a stack and scroll goes in with
+   `.fill(…)`, not `.child(…)` ([widgets-layout.md](../../docs/widgets-layout.md)).
    **Surface depth**: a container takes the tier it sits on and paints the next; hand that inner tier to what it
    holds: `let on = SurfaceTier::Ground.up(); Card::new("c").child(Switch::new("s", on_off).tier(on))`
    (Card, Dialog, Popover `.tier(t)`; generic Button/Switch/Slider, ElasticField/Select, `Text` `.tier(t)`;
@@ -31,9 +35,12 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    `window.use_keyed_state(key, cx, init)`. The generic widgets do it as builders in `parallax::widgets::generic`
    (import by name; the prelude's `Switch`/`Button` are the OS looks):
    `Switch::new("big", self.big).on_change(cx.listener(|this, on: &bool, _, cx| { this.big = *on; cx.notify() }))`,
-   `Slider::new("vol", self.volume)`, `Checkbox`, `RadioGroup`, `Segmented`, `SpinButton`,
-   `Button::new("wave", "Say hello").on_click(..)`. The widget shows your value; a change you don't store springs
-   back. See [widgets-generic.md](../../docs/widgets-generic.md).
+   `Slider::new("vol", self.volume).range(0., 11.)`, `Checkbox`, `RadioGroup`, `Segmented`, `SpinButton`,
+   `Button::new("wave", "Say hello").on_click(..)`, `TextField::new("name", self.name.clone())` (its closure gets
+   `&SharedString`; `TextField::search`), `Select::new("theme", self.theme, ["Light", "Dark"])`, `Combobox`, `Tabs`,
+   `TabBar`, `Menu`, `ButtonGroup`, `Carousel`, `DatePicker`. The widget shows your value; a change you don't store
+   springs back (text waits for the IME to commit). Select, combobox and menu open in place, in a sheet or as the OS
+   menu by `.presentation(..)`. See [widgets-generic.md](../../docs/widgets-generic.md).
 7. **Errors are typed**: `parallax::Error`, one enum per crate. Do not `unwrap` or `panic!` in library code.
 8. **Accessibility is on**: give widgets `.accessibility_label(..)`, your own elements an id and `.role(..)`.
 9. **Web** needs embedded fonts (`cx.text_system().add_fonts`).
@@ -107,7 +114,8 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | ContextMenu long-press preview (`.preview_on(PreviewOn::…)`, `.preview(…)`, `.preview_tokens(…)`) | [widgets-menu-preview](../../docs/widgets-menu-preview.md) |
 | Size classes, adaptive overlays (`SizeClass`, `SizeClassLayout`, `.presentation(OverlayPresentation::…)`) | [widgets-adaptive](../../docs/widgets-adaptive.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
-| List (`animated_layout`), VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
+| List (`animated_layout`), VirtualList, Card, Avatar, pinch to zoom (`ZoomView`) | [widgets-lists](../../guide/widgets-lists.md) |
+| ScrollView: pull to refresh, iOS status-bar tap to the top (`.scrolls_to_top(false)` opts out) | [widgets-scroll-view](../../docs/widgets-scroll-view.md) |
 | Tabs, SegmentedControl, TabBar, AppBar (`flexible_title`) | [widgets-navigation](../../guide/widgets-navigation.md) |
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |

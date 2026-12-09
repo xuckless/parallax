@@ -1133,8 +1133,10 @@ impl RenderOnce for ElasticField {
                             if lead == Lead::Search && along < target {
                                 let filled = !field.read(cx).text().is_empty();
                                 field.update(cx, |f, cx| {
+                                    // The person cleared it: a change, as typing it away would be.
                                     if filled {
                                         f.set_text("", window, cx);
+                                        cx.emit(super::TextFieldEvent::Change);
                                     }
                                     f.focus(window, cx);
                                 });

@@ -18,6 +18,7 @@ pub mod focus_trap;
 pub mod geometry;
 pub mod icons;
 mod global_state;
+pub mod layout;
 pub mod layout_direction;
 mod measure;
 pub mod choice_kit;
@@ -112,6 +113,7 @@ pub mod scrollbar;
 pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
+pub mod zoom_view;
 // Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
 // (docs/widgets-navigation.md), navigation drawer and search bar (docs/widgets-navigation-drawer.md,
 // docs/widgets-search-bar.md).
@@ -218,6 +220,10 @@ pub use select_list::{
 };
 pub(crate) use select_root::{SelectRoot, Semantics};
 pub use skeleton::{Skeleton, SkeletonGroup, SkeletonMotion, SkeletonPart, SkeletonShape};
+pub use layout::{
+    Cluster, Divider, DividerTokens, HStack, LayoutTokens, Section, SectionGaps, Spacer, Split,
+    SplitTokens, Stack, VStack,
+};
 pub use space::{Space, SpaceTokens};
 pub use surface::{SurfaceTier, SurfaceTokens};
 pub use slider::{Slider, SliderEvent, SliderMotion, SliderPart, SliderState, SliderValue, Thumb};
@@ -267,11 +273,14 @@ pub use toast::{
     TOAST_PRIORITY, Toast, ToastCloseReason, ToastConfig, ToastIcon, ToastId, ToastMode,
     ToastMotion, ToastPart, ToastSwipe, ToastTimeout, Toasts,
 };
-pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
+pub use toggle_control::{
+    LabelSide, ToggleMotion, TogglePart, TouchHold, TouchPointer, on_touch_pointer,
+};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
 pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;
 pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
+pub use zoom_view::{ZoomTuning, ZoomView};
 
 use gpui::App;
 

@@ -303,6 +303,13 @@ impl GroupModel {
         }
     }
 
+    /// The app sets which buttons are on at time `t` (no activation): each fill moves from where it is. Not an
+    /// input: a person changes the mask only by activating buttons.
+    pub fn set_mask(&mut self, mask: u8, t: f64) {
+        self.advance_to(t);
+        self.chosen.mask = mask;
+    }
+
     /// Whether button `i` is on.
     pub fn on(&self, i: usize) -> bool {
         self.chosen.mask >> i & 1 == 1

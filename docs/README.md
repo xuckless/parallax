@@ -23,7 +23,7 @@ For app developers, start here:
 | [widgets.md](widgets.md) | `parallax-widgets` overview: its modules and the shared one-rule modules, start-up (`init`, `Theme::set`, `Root`), how a widget reads the theme, how to add a widget |
 | [widget-harness.md](widget-harness.md) | The dev widget harness: blueprint canvas, rulers, loupe, part bounds, the motion timeline and alignment report, owner notes |
 | [icons.md](icons.md) | Icons: the Lucide set as path data, IconStyle, overriding and adding icons, morph pairs |
-| [widgets-generic.md](widgets-generic.md) | The generic widgets as value-in, closure-out builders (`widgets::generic::{Switch, Slider, Button, …}`): Flutter's controlled pattern, the keyed state, what is not covered yet |
+| [widgets-generic.md](widgets-generic.md) | The generic widgets as value-in, closure-out builders (`widgets::generic::{Switch, Slider, Button, …}`): Flutter's controlled pattern, the keyed state, text and the IME, what is not covered |
 | [widgets-choice.md](widgets-choice.md) | The generic checkbox, radio group, segmented control, button group, split button and spin button: shared kit, harness subjects |
 | [hackable-widgets.md](hackable-widgets.md) | The generic widgets as a brand baseline: every number a named field with a derived default (base, metrics, tuning), instance over theme over derived, the elastic slider and switch as examples |
 | [web-islands-guide.md](web-islands-guide.md) | Building a website with Parallax: an HTML shell with `<parallax-island>`s, why it beats a Parallax shell, the attributes, page settings, the live-window limit |
@@ -119,6 +119,7 @@ How the code works:
 | [patch-tests.md](patch-tests.md) | patch-test.sh: running GPUI's own lib tests (every patch's tests) on the fork crate, stand-in fonts, skipped tests, the CI job |
 | [gesture-recognizers.md](gesture-recognizers.md) | Patch 0013: Flutter's recognizer tests as table rows through the test platform, the tuning, slop, per-target tap-count and fling-distance fixes, the touch trace format for trace replay |
 | [touch-drag.md](touch-drag.md) | Patches 0044–0045: claiming a touch drag at touch down or competing for it past the slop (Flutter's tap-and-drag recognizers), the slop per `TouchDragKind`, who uses it, the tests |
+| [touch-drag-axis.md](touch-drag-axis.md) | Patch 0170: every element under a touch competes for its drag on its own axis, the innermost per kind; the axis the finger moves along picks the winner (Flutter's arena) |
 | [patch-translation.md](patch-translation.md) | patch-paths.sh: vendored ↔ Zed layout, refused files, the crate table |
 | [platform.md](platform.md) | Target → platform table, how an app gets its GPUI platform, adding a target, errors on unsupported targets |
 | [api-surface-core.md](api-surface-core.md) | What the core crates (platform, android, ios, web) expose, what is hidden, `#[non_exhaustive]` rules, GPUI types our patches grow |
@@ -234,7 +235,7 @@ How the code works:
 | [traces-desktop.md](traces-desktop.md) | Gate 3's desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
 | [traces.md](traces.md) | Touch traces for Gate 2: hello's trace pad recorder, record-traces.sh on the Android emulator, headless Chromium (CDP) and the iOS simulator (idb), the replay test and its tolerance |
 | [scroll-physics.md](scroll-physics.md) | Patch 0012: GPUI's one `ScrollPhysics` (Flutter's bouncing and clamping physics) for flings, overscroll and the table, Flutter's physics module on GPUI's springs, what is not ported yet, the ported test tables |
-| [widgets-adaptive.md](widgets-adaptive.md) | `SizeClass` (compact, medium, expanded from any width; `SizeClassLayout`) and adaptive overlays: the (size class × opening device) → popover, sheet or native table for `Select`, `Combobox` and `DropdownMenu`, the native presenter hook |
+| [widgets-adaptive.md](widgets-adaptive.md) | `SizeClass` (compact, medium, expanded from any width; `SizeClassLayout`) and adaptive overlays: the (size class × opening device) → popover, sheet or native table for `Select`, `Combobox`, `DropdownMenu` and the generic select, combobox and menu, the native presenter hook |
 | [widgets-select.md](widgets-select.md) | parallax-widgets' `Select` and `Combobox`: the list's decisions (transition, filter, groups, React Aria's text rules), keys, pointer and touch, size and placement, screen-reader tree, parts, states and motion |
 | [widgets-select-parity.md](widgets-select-parity.md) | `Select` and `Combobox` against gpui-kit, Flutter, React Aria and Radix: each feature present or deferred, with why |
 | [widgets-text-field.md](widgets-text-field.md) | parallax-widgets' `TextField` and its multi-line mode: builder, editing states, secure input, helper and error text, offsets and formatting, parts, states and motion, theme tokens, tests |
@@ -251,6 +252,7 @@ How the code works:
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
 | [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |
+| [widgets-layout.md](widgets-layout.md) | Container-owned spacing: `VStack` / `HStack` / `Cluster` (Braid Stack / Inline, Flutter `Wrap`), `fill` and the Taffy min-size trap, `Section` gaps as data, `Spacer`, the one-device-pixel `Divider`, `Split` (gpui-kit `Resizable`), `.animated_layout` on stacks |
 | [widgets-space.md](widgets-space.md) | Spacing tokens: `Space::{Inline … Page}` (T over powers of φ on the u grid), density from the behaviour row (Flutter's `VisualDensity`), proximity by construction, overriding |
 | [widgets-surface.md](widgets-surface.md) | Surface depth: `SurfaceTier` passed down by value, `Theme::colors_on` / `material_on`, Material 3's surface-container tone steps, muted text held at 4.5:1 |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
@@ -288,6 +290,7 @@ How the code works:
 | [widgets-feedback.md](widgets-feedback.md) | `ProgressBar`, `LevelBar`, `Spinner` (circular, spokes and morph), `Skeleton`, `Badge`, `Banner`: behaviour, screen readers, endless animations without idle frames, parts and motion, parity |
 | [widgets-loading.md](widgets-loading.md) | The spinner's morph look and contained variant: androidx's graphics-shapes (rounded polygons, morphs) and Material 3 Expressive's loading indicator timing, size and colours |
 | [widgets-expander-carousel.md](widgets-expander-carousel.md) | `Expander` (AdwExpanderRow: disclosure table, enable switch, slide-down reveal) and `Carousel` with `CarouselDots` (AdwCarousel: paged swipe with snap, keys, dots) |
+| [widgets-zoom.md](widgets-zoom.md) | `ZoomView` (Flutter's InteractiveViewer): pinch, double tap, Ctrl/Cmd + wheel, pan while zoomed, inertia, rubber band; `ZoomTuning`; living inside a scroll view or carousel |
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
 
 ---

@@ -390,3 +390,12 @@ parallax-icons (crates/icons) ports the icon drawings of Lucide (https://github.
 2f44fd7ca3943a86f73de4416ab316c8261eb232), licensed under the ISC License; the icons Lucide derived from Feather are
 under the MIT License (third_party/lucide/PORTED.md, crates/icons/LICENSE-LUCIDE). Copyright (c) 2026 Lucide Icons
 and Contributors; Copyright (c) 2013-present Cole Bemis (Feather).
+
+parallax-widgets' layout containers (VStack, HStack, Cluster, Section, Divider) follow the Stack, Inline and Divider
+layout rules of Braid (https://github.com/seek-oss/braid-design-system @ braid-design-system@34.11.1:
+packages/braid-design-system/src/lib/components/Stack/Stack.tsx, Inline/Inline.tsx, Divider/Divider.tsx), licensed
+under the MIT License (LICENSE-BRAID in parallax-widgets, third_party/braid/LICENSE, third_party/braid/PORTED.md).
+Copyright (c) 2018 SEEK. Cluster takes Flutter's Wrap defaults (packages/flutter/lib/src/rendering/wrap.dart, 3.50.1)
+under the BSD 3-Clause License (LICENSE-FLUTTER). Split ports GPUI Kit's resizable panels
+(https://github.com/longbridge/gpui-kit @ 57db94a: crates/base/src/resizable/), licensed under the Apache License 2.0
+(LICENSE-GPUI-KIT). Copyright 2024 - 2026 Longbridge.

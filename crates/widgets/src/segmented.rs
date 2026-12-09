@@ -619,12 +619,15 @@ impl RenderOnce for SegmentedControl {
                                 window.compete_for_touch_drag(TouchDragKind::Horizontal);
                                 DragInput::TouchDown
                             }
-                            (TouchPhase::Started, TouchDragStart::PastSlop(_)) => {
-                                DragInput::TouchPastSlop {
-                                    from: None,
-                                    over: None,
-                                }
-                            }
+                            (
+                                TouchPhase::Started,
+                                TouchDragStart::PastSlop(TouchDragKind::Horizontal),
+                            ) => DragInput::TouchPastSlop {
+                                from: None,
+                                over: None,
+                            },
+                            // A drag of another kind won: what holds the segments follows it.
+                            (TouchPhase::Started, TouchDragStart::PastSlop(_)) => return,
                             (TouchPhase::Moved, _) => DragInput::Move { over: None },
                             (TouchPhase::Ended, _) => DragInput::Release,
                             (TouchPhase::Cancelled, _) => DragInput::Cancel,

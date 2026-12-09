@@ -12,8 +12,8 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, DispatchPhase, Div, ElementId, Entity, FocusHandle,
     Hsla, InteractiveElement as _, IntoElement, KeyBinding, ParentElement, PathBuilder, Pixels,
     Point, RenderOnce, Role, ScrollEvent, ScrollHandle, ScrollSource, SharedString, Stateful,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Task, TouchPhase, Window,
-    accesskit::Action, actions, canvas, div, point, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, StatusBarTapEvent, StyleRefinement, Styled, Task, TouchPhase,
+    Window, accesskit::Action, actions, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{Motion, Transition};
 use web_time::Instant;
@@ -84,6 +84,8 @@ pub struct ScrollViewMotion {
     pub snap: Transition,
     /// The indicator going away after a refresh or a cancelled pull (`theme.motion.refresh_dismiss`).
     pub dismiss: Transition,
+    /// The content going back to its top when the status bar is tapped, iOS (`theme.motion.scroll_to_top`).
+    pub to_top: Transition,
 }
 
 impl ScrollViewMotion {
@@ -92,6 +94,7 @@ impl ScrollViewMotion {
         Self {
             snap: motion.refresh_snap.clone(),
             dismiss: motion.refresh_dismiss.clone(),
+            to_top: motion.scroll_to_top.clone(),
         }
     }
 
@@ -104,6 +107,12 @@ impl ScrollViewMotion {
     /// The indicator going away.
     pub fn dismiss(mut self, transition: impl Into<Transition>) -> Self {
         self.dismiss = transition.into();
+        self
+    }
+
+    /// The content going back to its top on a status-bar tap.
+    pub fn to_top(mut self, transition: impl Into<Transition>) -> Self {
+        self.to_top = transition.into();
         self
     }
 }
@@ -356,6 +365,28 @@ pub(crate) fn pull_layer(
     .left_0()
 }
 
+/// Hears a status-bar tap (iOS, fork patch 0171) for a scroll view that scrolls to the top. The tap has no position,
+/// so every scroll view's listener hears it in the bubble phase, the frontmost first (of nested views, the outer one,
+/// whose layer paints after its content); the first `take`s it and stops it, as Flutter's foreground primary scroll
+/// view takes it alone.
+pub(crate) fn status_bar_layer(take: impl Fn(&mut Window, &mut App) + 'static) -> impl IntoElement {
+    let take = Rc::new(take);
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let take = take.clone();
+            window.on_mouse_event(move |_: &StatusBarTapEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble {
+                    take(window, cx);
+                    cx.stop_propagation();
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
 /// A refresh indicator: the app's slot or the default spinner, in the indicator box, as a screen reader's "Refresh"
 /// button (busy while refreshing). Shared by the scroll view and the virtual list.
 #[allow(clippy::too_many_arguments)]
@@ -476,6 +507,7 @@ pub struct ScrollView {
     focus: Option<FocusHandle>,
     accessibility_id: Option<SharedString>,
     scrollbars: Scrollbars,
+    scrolls_to_top: bool,
 }
 
 /// Per-scroll-view state kept across frames.
@@ -483,6 +515,8 @@ struct ScrollViewState {
     handle: ScrollHandle,
     focus: FocusHandle,
     refresher: Entity<Refresher>,
+    /// The offset's way back to the top after a status-bar tap; it drives the offset while it animates.
+    to_top: Motion<f32>,
 }
 
 impl ScrollView {
@@ -502,6 +536,7 @@ impl ScrollView {
             focus: None,
             accessibility_id: None,
             scrollbars: Scrollbars::Auto,
+            scrolls_to_top: true,
         }
     }
 
@@ -566,6 +601,13 @@ impl ScrollView {
     /// Uses the app's focus handle for the scroll view's Tab stop.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
+        self
+    }
+
+    /// Whether a tap on the status bar (iOS) scrolls it to the top (default true, as React Native's `scrollsToTop`).
+    /// The frontmost scroll view that has it on takes the tap; turn it off on the others to pick one.
+    pub fn scrolls_to_top(mut self, on: bool) -> Self {
+        self.scrolls_to_top = on;
         self
     }
 }
@@ -650,6 +692,7 @@ impl RenderOnce for ScrollView {
             handle: ScrollHandle::new(),
             focus: cx.focus_handle().tab_stop(true),
             refresher: cx.new(|_| Refresher::new(&tokens)),
+            to_top: Motion::new(0.).with_reduce_motion(tokens.reduce_motion),
         });
         let (handle, focus, refresher) = {
             let state = state.read(cx);
@@ -659,6 +702,16 @@ impl RenderOnce for ScrollView {
                 state.refresher.clone(),
             )
         };
+        // While the scroll to the top runs, it sets the offset each frame.
+        let to_top = state.update(cx, |state, cx| {
+            state
+                .to_top
+                .is_animating()
+                .then(|| state.to_top.sample(window, cx))
+        });
+        if let Some(y) = to_top {
+            handle.set_offset(point(handle.offset().x, px(y)));
+        }
         let viewport = handle.bounds().size.height;
         let frame = refresher.update(cx, |refresher, cx| {
             refresher.frame(viewport, spinner_size, &rule, &motion, reduce, window, cx)
@@ -778,6 +831,44 @@ impl RenderOnce for ScrollView {
                     handle.offset().y >= px(0.)
                 })
             }))
+            .when(self.scrolls_to_top, |this| {
+                let (state, handle, transition) =
+                    (state.clone(), handle.clone(), motion.to_top.clone());
+                this.child(status_bar_layer(move |_, cx| {
+                    state.update(cx, |state, cx| {
+                        state.to_top.set(f32::from(handle.offset().y));
+                        state.to_top.to(0., transition.clone());
+                        cx.notify();
+                    });
+                }))
+            })
+            .when(to_top.is_some(), |this| {
+                let state = state.clone();
+                this.child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            let state = state.clone();
+                            window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                                // A new pan (touch or trackpad) or a wheel notch takes the content back, as a drag
+                                // interrupts Flutter's `animateTo`; a fling's momentum does not.
+                                let interrupts = event.touch_phase == TouchPhase::Started
+                                    || !event.delta.precise();
+                                if phase == DispatchPhase::Capture
+                                    && bounds.contains(&event.position)
+                                    && interrupts
+                                {
+                                    state.update(cx, |state, _| state.to_top.stop());
+                                }
+                            });
+                        },
+                    )
+                    .absolute()
+                    .size_full()
+                    .top_0()
+                    .left_0(),
+                )
+            })
             .children(self.scrollbars.bar(
                 ElementId::Name(format!("{}-scrollbar", self.id).into()),
                 &handle,

@@ -1482,9 +1482,11 @@ impl ListRow {
                                         state.touch = SwipeTouch::Offered(start);
                                     }
                                 }
-                                (TouchPhase::Started, TouchDragStart::PastSlop(_), resting)
-                                    if state.touch == SwipeTouch::Offered(start) =>
-                                {
+                                (
+                                    TouchPhase::Started,
+                                    TouchDragStart::PastSlop(TouchDragKind::Horizontal),
+                                    resting,
+                                ) if state.touch == SwipeTouch::Offered(start) => {
                                     cx.stop_propagation();
                                     let from = resting.rest(&geometry, direction);
                                     state.offset.track(point(px(from), px(0.)), now);

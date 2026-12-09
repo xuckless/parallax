@@ -69,12 +69,19 @@ pub fn demo_button_variants(window: &mut Window, cx: &mut App) -> impl IntoEleme
 #[rustfmt::skip]
 pub fn demo_controlled(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::prelude::*;
-    use parallax::widgets::generic::{Button, RadioGroup, Slider, Switch};
-    struct Prefs { wifi: bool, volume: f32, size: Option<usize> }
-    let fresh = || Prefs { wifi: true, volume: 40., size: Some(1) };
+    use parallax::widgets::generic::{Button, RadioGroup, Select, Slider, Switch, TextField};
+    #[derive(Clone)]
+    struct Prefs { name: SharedString, theme: Option<usize>, wifi: bool, volume: f32, size: Option<usize> }
+    let fresh = || Prefs { name: "Ada".into(), theme: None, wifi: true, volume: 40., size: Some(1) };
     let prefs = window.use_keyed_state("prefs", cx, move |_, _| fresh());
-    let Prefs { wifi, volume, size } = *prefs.read(cx);
+    let Prefs { name, theme, wifi, volume, size } = prefs.read(cx).clone();
     div().flex().flex_col().gap_2()
+        // The app keeps the name to 12 characters: a longer edit springs back to what it stored.
+        .child(TextField::new("name", name).label("Name").on_change(
+            window.listener_for(&prefs, |p, text: &SharedString, _, cx| {
+                p.name = text.chars().take(12).collect::<String>().into(); cx.notify() })))
+        .child(Select::new("theme", theme, ["Light", "Dark", "System"]).label("Theme").placeholder("Pick one")
+            .on_change(window.listener_for(&prefs, |p, i: &Option<usize>, _, cx| { p.theme = *i; cx.notify() })))
         .child(Switch::new("wifi", wifi).label("Wi-Fi").on_change(
             window.listener_for(&prefs, |p, on: &bool, _, cx| { p.wifi = *on; cx.notify() })))
         .child(Slider::new("volume", volume).label("Volume").on_change(
@@ -294,6 +301,35 @@ pub fn demo_card_avatar(window: &mut Window, cx: &mut App) -> impl IntoElement {
     div().flex().items_center().gap_4()
         .child(ElasticCard::new(&card).width(240.).pressable(true).child("Lisbon").child("Three days by the sea"))
         .child(ElasticAvatar::new(&avatar, "Ada Lovelace"))
+}
+
+#[rustfmt::skip]
+pub fn demo_zoom(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use std::sync::Arc;
+    use parallax::{gpui::{Image, ImageFormat, ObjectFit, img}, prelude::*, widgets::ZoomView};
+    let bytes = include_bytes!("../../../site/web/og.png");
+    let photo = window.use_keyed_state("photo", cx, |_, _| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
+    let scale = window.use_keyed_state("scale", cx, |_, _| 1f32);
+    let shown = format!("{:.0}%", *scale.read(cx) * 100.);
+    div().flex().flex_col().gap_2().w(px(360.))
+        .child(div().h(px(190.)).rounded_lg().overflow_hidden().child(
+            ZoomView::new("photo", img(photo.read(cx).clone()).size_full().object_fit(ObjectFit::Cover))
+                .on_change(window.listener_for(&scale, |scale, now: &f32, _, cx| { *scale = *now; cx.notify() }))))
+        .child(shown)
+}
+
+#[rustfmt::skip]
+pub fn demo_zoom_in_scroll(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use std::sync::Arc;
+    use parallax::{gpui::{Image, ImageFormat, ObjectFit, img}, prelude::*, widgets::{ScrollView, ZoomView}};
+    let bytes = include_bytes!("../../../site/web/og.png");
+    let photo = window.use_keyed_state("photo", cx, |_, _| Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())));
+    let photo = photo.read(cx).clone();
+    div().w(px(360.)).h(px(320.)).child(ScrollView::new("feed").child(
+        div().flex().flex_col().gap_3().children((0..4usize).map(|n| {
+            div().flex_none().h(px(180.)).rounded_lg().overflow_hidden()
+                .child(ZoomView::new(("post", n), img(photo.clone()).size_full().object_fit(ObjectFit::Cover)))
+        }))))
 }
 
 #[rustfmt::skip]

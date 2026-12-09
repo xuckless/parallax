@@ -7,7 +7,8 @@
 
 use gpui::{
     AnyElement, App, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use super::kit::*;
@@ -492,6 +493,7 @@ pub struct ElasticScroll {
     label: SharedString,
     tuning: Option<ScrollTuning>,
     on_parts: Option<PartsHook>,
+    scrolls_to_top: bool,
     children: Vec<AnyElement>,
 }
 
@@ -504,6 +506,7 @@ impl ElasticScroll {
             label: "Scroll view".into(),
             tuning: None,
             on_parts: None,
+            scrolls_to_top: true,
             children: Vec::new(),
         }
     }
@@ -515,6 +518,12 @@ impl ElasticScroll {
     /// The feel for this instance, over the theme's.
     pub fn tuning(mut self, t: ScrollTuning) -> Self {
         self.tuning = Some(t);
+        self
+    }
+    /// Whether a tap on the status bar (iOS) scrolls it to the start, as the Home key does (default true, as React
+    /// Native's `scrollsToTop`). The frontmost scroll view that has it on takes the tap.
+    pub fn scrolls_to_top(mut self, on: bool) -> Self {
+        self.scrolls_to_top = on;
         self
     }
     /// Debug hook: every drawn part each paint, device px.
@@ -548,6 +557,7 @@ impl RenderOnce for ElasticScroll {
         let dis = state.read(cx).disabled;
         let focus = state.read(cx).focus.clone();
         let key_state = state.clone();
+        let top_state = state.clone();
         let hook = self.on_parts;
         div()
             .id(("elastic-scroll", state.entity_id()))
@@ -565,6 +575,8 @@ impl RenderOnce for ElasticScroll {
                     cx.stop_propagation();
                 }
             })
+            // Under the content: what the content holds competes for a finger drag first.
+            .child(touch_layer(&state))
             .child(
                 div()
                     .absolute()
@@ -607,6 +619,11 @@ impl RenderOnce for ElasticScroll {
                             )),
                     ),
             )
+            .when(self.scrolls_to_top, |this| {
+                this.child(crate::scroll_view::status_bar_layer(move |_, cx| {
+                    top_state.update(cx, |s, cx| s.send(Act::Own(ScrollIn::Edge(false)), cx));
+                }))
+            })
             .child(ring_overlay(
                 &state,
                 m.base,

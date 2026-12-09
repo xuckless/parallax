@@ -24,6 +24,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   GPUI: `icon("search")`, `IconStyle` (every number a field: instance over `theme.parts.icons` over default), `IconSet`
   to override or add icons by path data or SVG, and morph pairs (`Icon::morph`). Lucide is ISC-licensed and credited in
   `NOTICE` and `third_party/lucide`.
+- parallax-widgets: `on_touch_pointer`, `TouchHold` and `TouchPointer`: a widget follows a won finger drag as a
+  pointer's press, moves and release, the wiring every elastic widget uses ([touch-drag.md](docs/touch-drag.md)).
 - The dev widget harness (`cargo run -p widget-harness`): a subject registry (one file and one line per widget), the
   slider, switch, button, icons, glass and review pages, scrubbable timelines and an alignment report
   ([widget-harness.md](docs/widget-harness.md)).
@@ -33,6 +35,21 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `BackdropMaterial::glass()` has a 0 bezel: a flat sheet with a bright edge instead of a lens.
 - The docs site: every page ends with a small "last updated / raise an issue" stamp, and the guide has pages for web
   islands, hackable widgets and icons.
+
+### Fixed
+
+- A touch tap presses and releases the elastic widgets (button, slider, switch, toast, checkbox, radio, segmented,
+  pickers, containers) in one go; it no longer takes a second tap.
+- A finger drag reaches the elastic slider, switch, toast swipe, carousel, swipe actions, scroll view, pull to refresh,
+  time dial and colour picker: each competes for the touch drag on its axis ([touch-drag.md](docs/touch-drag.md)).
+- Web: a clicked window is active for that same pointerdown, a touch's first tap included (fork patch 0166,
+  revision 9).
+- A finger drag reaches a widget inside another that follows the finger: a horizontal slider, switch or text field in
+  an elastic scroll view or pull to refresh, a vertical slider in a carousel. Every element under the touch competes
+  for the drag on its own axis and the axis the finger moves along picks the winner, the innermost of each kind first,
+  as in Flutter's gesture arena (fork patch 0170, revision 10; [touch-drag.md](docs/touch-drag.md)). A listener of
+  `TouchDragEvent` that competes now hears drags of other kinds win: it checks the kind in
+  `TouchDragStart::PastSlop(kind)`.
 
 ## [0.6.2] - 2026-12-04
 

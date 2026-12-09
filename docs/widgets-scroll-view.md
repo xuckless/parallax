@@ -27,10 +27,16 @@ ScrollView::new("feed").accessibility_label("Feed")
   button (`refresh_label` for other languages) that refreshes on Click and is busy while refreshing.
 - **Reduce motion**: the indicator lands where it goes and the spinner stands still (parallax-motion's table).
 - **Slots**: `.indicator(|state, progress, window, cx| …)` replaces the default arc spinner.
+- **Status-bar tap (iOS)**: tapping the status bar scrolls back to the top along `ScrollViewMotion::to_top`
+  (`theme.motion.scroll_to_top`: Flutter's `Scaffold.handleStatusBarTap`, 1000 ms `easeOutCirc`); a new pan or a
+  wheel notch stops it. Fork patch 0171 sends `StatusBarTapEvent` from Flutter's hidden `scrollsToTop` scroll view.
+  On by default, as React Native's `scrollsToTop`; `.scrolls_to_top(false)` opts out. The frontmost scroll view that
+  has it on takes the tap (of nested ones, the outer); `ElasticScroll` goes to its start as Home does. Other
+  targets never send it.
 
 | Parts (`ScrollViewPart`) | States | Motion (`ScrollViewMotion`) |
 |---|---|---|
-| `Root` (also GPUI `Styled`), `Content`, `Indicator`, `Spinner` (its `text_color` is the arc's) | `FocusVisible` (root), `Busy` (refreshing) | `snap` (`theme.motion.refresh_snap`), `dismiss` (`theme.motion.refresh_dismiss`) |
+| `Root` (also GPUI `Styled`), `Content`, `Indicator`, `Spinner` (its `text_color` is the arc's) | `FocusVisible` (root), `Busy` (refreshing) | `snap` (`theme.motion.refresh_snap`), `dismiss` (`theme.motion.refresh_dismiss`), `to_top` (`theme.motion.scroll_to_top`) |
 
 ## Parity
 
@@ -41,7 +47,7 @@ ScrollView::new("feed").accessibility_label("Feed")
 | Refresh by keyboard and screen reader | — | `show()` | — | present (F5, Ctrl/Cmd+R, the Refresh button) |
 | Keyboard scrolling | `Scrollable` | `Scrollable` shortcuts | — | present |
 | Scrollbar | `scrollbar.rs` (3.4k lines) | `Scrollbar` | `showsVerticalScrollIndicator` | present: `.scrollbar(Scrollbars::…)`, [widgets-scrollbar.md](widgets-scrollbar.md) |
-| Scroll to top on a status-bar tap (iOS) | — | `PrimaryScrollController` | `scrollsToTop` | deferred: `gpui_ios` reports no status-bar tap; needs a fork patch |
+| Scroll to top on a status-bar tap (iOS) | — | `PrimaryScrollController` | `scrollsToTop` | present: `.scrolls_to_top(bool)`, patch 0171 |
 | Pull on a horizontal or reversed list | — | (bottom indicator) | — | deferred (Flutter drops horizontal too) |
 
 Tests: [refresh.rs](../crates/widgets/src/refresh.rs) (one row per state × input, Flutter's rules) and
@@ -49,5 +55,5 @@ Tests: [refresh.rs](../crates/widgets/src/refresh.rs) (one row per state × inpu
 button, reduce motion, the styling contract).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -197,6 +197,11 @@ impl CarouselState {
         self.page
     }
 
+    /// Whether a pointer or finger drags the pages: the person's page wins until the release.
+    pub(crate) fn dragging(&self) -> bool {
+        matches!(self.drag, Drag::Held { .. })
+    }
+
     /// The position in pages at the last frame, fractional while it moves (AdwCarousel's `position`).
     pub fn position(&self) -> f32 {
         self.position.value()
@@ -503,7 +508,11 @@ fn drag_layer(state: Entity<CarouselState>, snap: Transition, scale: f32) -> imp
                             s.drag = Drag::Offered;
                         }
                     }
-                    (TouchPhase::Started, TouchDragStart::PastSlop(_), Drag::Offered) => {
+                    (
+                        TouchPhase::Started,
+                        TouchDragStart::PastSlop(TouchDragKind::Horizontal),
+                        Drag::Offered,
+                    ) => {
                         cx.stop_propagation();
                         let from = s.position.value();
                         s.position.track(from, now);

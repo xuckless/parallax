@@ -12,8 +12,8 @@
 use gpui::{
     App, Bounds, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Point, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TouchDragEvent, TouchDragKind,
-    Window, accesskit::Live as AriaLive, canvas, div, px,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TouchDragKind, Window,
+    accesskit::Live as AriaLive, canvas, div, px,
 };
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
@@ -25,7 +25,7 @@ use crate::feedback::{
 };
 use crate::icons::feedback::status_icon;
 use crate::theme_feedback::Status;
-use crate::toggle_control::TouchPointer;
+use crate::{TouchPointer, on_touch_pointer};
 
 /// The base numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -922,34 +922,22 @@ impl RenderOnce for ElasticToast {
                                     });
                                 }
                             });
-                            // Touch: GPUI gives a finger drag only to a control that competes for it, else the page
-                            // scrolls. Won past the slop, it feeds the mouse's press, moves and release.
-                            let touch = state.clone();
+                            // Touch: a won finger drag feeds the mouse's press, moves and release.
                             let focus = focus.clone();
-                            window.on_mouse_event(
-                                move |event: &TouchDragEvent, phase, window, cx| {
-                                    if !phase.bubble() {
-                                        return;
+                            let x = |p: Point<gpui::Pixels>| f32::from(p.x);
+                            on_touch_pointer(
+                                window,
+                                &state,
+                                TouchDragKind::Horizontal,
+                                |s| &mut s.touch,
+                                move |_, event, _| logical.contains(&event.start_position),
+                                move |s, pointer, window, cx| match pointer {
+                                    TouchPointer::Down(at) => {
+                                        window.focus(&focus, cx);
+                                        s.input(ToastInput::Press(x(at)), cx)
                                     }
-                                    let hit = logical.contains(&event.start_position);
-                                    let x = |p: Point<gpui::Pixels>| f32::from(p.x);
-                                    touch.update(cx, |s, cx| {
-                                        let kind = TouchDragKind::Horizontal;
-                                        match s.touch.touch_pointer(event, hit, kind, window, cx) {
-                                            Some(TouchPointer::Down { start, at }) => {
-                                                window.focus(&focus, cx);
-                                                s.input(ToastInput::Press(x(start)), cx);
-                                                s.input(ToastInput::Move(x(at)), cx);
-                                            }
-                                            Some(TouchPointer::Move(at)) => {
-                                                s.input(ToastInput::Move(x(at)), cx)
-                                            }
-                                            Some(TouchPointer::Up) => {
-                                                s.input(ToastInput::Release, cx)
-                                            }
-                                            None => {}
-                                        }
-                                    });
+                                    TouchPointer::Move(at) => s.input(ToastInput::Move(x(at)), cx),
+                                    TouchPointer::Up => s.input(ToastInput::Release, cx),
                                 },
                             );
                         }

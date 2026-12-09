@@ -10,16 +10,19 @@
 //! springs, the pure parts function ([`list_parts`]), and the select that morphs its closed field into that list.
 
 use gpui::{
-    App, Bounds, Context, ContentMask, Entity, EventEmitter, Font, FocusHandle, Hsla,
+    App, AppContext as _, Bounds, Context, ContentMask, Entity, WeakEntity, EventEmitter, Font, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     ParentElement as _, Pixels, Point, RenderOnce, ScrollDelta, ScrollWheelEvent, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, canvas, deferred, div, point, px, size,
 };
+use std::rc::Rc;
+
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use super::SelectState;
 use crate::ActiveTheme as _;
-use crate::select_list::{ListInput, ListOwner as _, Target, typed_text};
+use crate::adaptive::OverlayPresentation;
+use crate::select_list::{ListInput, ListOwner as _, SheetBody, SheetLook, Target, typed_text};
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, rect, rule,
     spring_for,
@@ -851,7 +854,8 @@ impl ElasticSelectState {
         cx: &App,
     ) -> (FieldTarget, ListTarget) {
         let s = select.read(cx);
-        let open = s.is_open();
+        // A list in a sheet or a native menu leaves the field closed.
+        let open = s.surface().anchored();
         (
             FieldTarget {
                 focused: focused || open,
@@ -901,6 +905,7 @@ pub struct ElasticSelect {
     width: f32,
     metrics: Option<ListMetrics>,
     tuning: Option<ListTuning>,
+    presentation: OverlayPresentation,
     on_parts: Option<PartsHook>,
     tier: crate::surface::SurfaceTier,
 }
@@ -915,6 +920,7 @@ impl ElasticSelect {
             width: 300.,
             metrics: None,
             tuning: None,
+            presentation: OverlayPresentation::Auto,
             on_parts: None,
             tier: crate::surface::SurfaceTier::Ground,
         }
@@ -924,6 +930,14 @@ impl ElasticSelect {
     /// fill, track and text resolve against it (docs/widgets-surface.md).
     pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
         self.tier = tier;
+        self
+    }
+
+    /// Where the open list shows: by the size class and the opening device ([`OverlayPresentation::Auto`], the
+    /// default: the field grows into its list for a precise pointer or a wide window, a sheet holding the same list
+    /// for touch on a compact one, the OS menu where `parallax-native-ui` installs one), or the one the app forces.
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.presentation = presentation;
         self
     }
 
@@ -1002,6 +1016,19 @@ impl RenderOnce for ElasticSelect {
                 s.value_id += 1;
             }
         });
+        let label_text = self.label.clone();
+        let weak = select.downgrade();
+        select.update(cx, |s, _| {
+            let first = sheet_target(s);
+            s.surface_mut().set_generic(
+                self.presentation,
+                SheetLook::Generic {
+                    label: (!label_text.is_empty()).then_some(label_text),
+                    body: Rc::new(select_sheet(weak, first)),
+                },
+            )
+        });
+        let in_sheet = select.read(cx).surface().in_sheet();
         let value_id = state.read(cx).value_id;
         let field_target = FieldTarget { value_id, ..field_target };
         state.update(cx, |s, _| {
@@ -1231,23 +1258,262 @@ impl RenderOnce for ElasticSelect {
             .aria_disabled(disabled)
             .when_some(selected_label.clone(), |this, value| this.aria_value(value))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if key_state.read(cx).disabled {
-                    return;
-                }
-                let open = key_select.read(cx).is_open();
-                if let Some(input) = key_input(open, &event.keystroke.key) {
-                    act(&key_state, input, window, cx);
+                if !key_state.read(cx).disabled && select_key(&key_select, event, window, cx) {
                     cx.stop_propagation();
-                } else if let Some(text) = typed_text(&event.keystroke) {
-                    cx.stop_propagation();
-                    let text = text.to_owned();
-                    key_select.update(cx, |s, cx| s.type_letter(&text, window, cx));
                 }
             })
-            .child(list_focus_node)
+            // In a sheet, the list's focus is there.
+            .when(!in_sheet, |this| this.child(list_focus_node))
             .child(deferred(
                 div().absolute().top(px(0.)).left(px(0.)).w(px(width)).h(px(full)).child(panel),
             ))
+    }
+}
+
+/// Reads a list's model as it stands, and whether its clock is live.
+type ReadList = Rc<dyn Fn(&App) -> (ListModel, bool)>;
+/// Scrolls a list by px.
+type WheelList = Rc<dyn Fn(f32, &mut App)>;
+/// Hands a list input to the list's owner.
+type ActOnList = Rc<dyn Fn(ListInput, &mut Window, &mut App)>;
+/// Gets a list's drawn parts.
+type ListParts = Rc<dyn Fn(&[Part], &mut Window, &mut App)>;
+
+/// What a [`list_canvas`] needs from the list's owner each frame.
+pub(crate) struct ListHost {
+    /// The model as it stands, and whether its clock is live (the canvas then asks for frames while it moves).
+    pub read: ReadList,
+    /// The wheel moved the list by this many px.
+    pub wheel: WheelList,
+    /// A row pressed (`Pick`) or under the pointer (`Hover`), as the row the list shows (a combobox's filtered
+    /// index); `Cancel` for a press outside.
+    pub act: ActOnList,
+    /// Debug hook: the list's drawn parts each paint, in device px (the harness).
+    pub parts: Option<ListParts>,
+}
+
+/// A generic list on its own surface, `width` wide (the canvas's width for `None`) and `top` px below the canvas's
+/// top: the panel and rows of
+/// `host`'s model, a press on a row picks it, the pointer highlights, the wheel scrolls. `keep`: a band of that
+/// height at the canvas's top (a combobox's field) that, with the panel, is inside while the list is open; a press
+/// anywhere else cancels. `None` leaves presses outside to the surface around it (a sheet's scrim). The combobox's
+/// list under its field, and every generic list in a sheet, draw here.
+pub(crate) fn list_canvas(
+    host: ListHost,
+    rows: Vec<Row>,
+    width: Option<f32>,
+    top: f32,
+    keep: Option<f32>,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, cx| {
+            let s = window.scale_factor();
+            let width = width.unwrap_or(f32::from(bounds.size.width));
+            let (model, live) = (host.read)(cx);
+            let fm = cx.theme().parts.elastic_field.metrics;
+            let paints = Paints::of(cx, false, &fm.base);
+            let font = elastic_font(window, cx);
+            let lf = ListFrame {
+                origin: point(bounds.origin.x, bounds.origin.y + px(top)),
+                width,
+                scale: s,
+                head: 0.,
+            };
+            let parts = list_parts(&model, &lf);
+            let panel = parts.iter().find(|p| p.name == "panel" && p.opacity > 0.);
+            if let Some(p) = panel {
+                window.paint_quad(
+                    gpui::fill(logical(&p.bounds, s), paints.fill)
+                        .corner_radii(gpui::Corners::all(px(fm.radius))),
+                );
+            }
+            paint_list(window, cx, &model, &lf, &rows, &paints, &font);
+            if let Some(hook) = &host.parts {
+                hook(&parts, window, cx);
+            }
+            if model.moving() && live {
+                window.request_animation_frame();
+            }
+            let panel_rect = panel.map(|p| logical(&p.bounds, s));
+            if let Some(head) = keep.filter(|_| model.target.open) {
+                let head_rect = Bounds::new(bounds.origin, size(px(width), px(head)));
+                let act = host.act.clone();
+                window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
+                    let inside = head_rect.contains(&event.position)
+                        || panel_rect.is_some_and(|p| p.contains(&event.position));
+                    if phase.bubble() && !inside {
+                        act(ListInput::Cancel, window, cx);
+                    }
+                });
+            }
+            let Some(panel) = panel_rect else {
+                return;
+            };
+            let tracks = row_layout(&model, &lf);
+            let row_h = model.metrics.row_h * s;
+            // The item under the pointer, as the row the list shows.
+            let shown = model.target.shown;
+            let row_at = move |y: Pixels| {
+                let y = f32::from(y) * s;
+                let item = tracks.iter().position(|(top, _)| y >= *top && y < top + row_h)?;
+                shown.row_of(item)
+            };
+            let (act, at) = (host.act.clone(), row_at.clone());
+            window.on_mouse_event(move |event: &MouseDownEvent, phase: gpui::DispatchPhase, window, cx| {
+                if phase.bubble()
+                    && event.button == MouseButton::Left
+                    && panel.contains(&event.position)
+                    && let Some(row) = at(event.position.y)
+                {
+                    act(ListInput::Pick(row), window, cx);
+                }
+            });
+            let act = host.act.clone();
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase: gpui::DispatchPhase, window, cx| {
+                if phase.bubble()
+                    && panel.contains(&event.position)
+                    && let Some(row) = row_at(event.position.y)
+                {
+                    act(ListInput::Hover(row), window, cx);
+                }
+            });
+            let wheel = host.wheel.clone();
+            window.on_mouse_event(move |event: &gpui::ScrollEvent, phase: gpui::DispatchPhase, _, cx| {
+                if phase.bubble() && panel.contains(&event.position) {
+                    let dy = match event.delta {
+                        ScrollDelta::Pixels(d) => -f32::from(d.y),
+                        ScrollDelta::Lines(d) => -d.y * 20.,
+                    };
+                    wheel(dy, cx);
+                }
+            });
+        },
+    )
+    .size_full()
+}
+
+/// A generic list shown on its own in a sheet (a select's, a menu's): its motion on the live clock, made as the sheet
+/// opens and dropped with it.
+pub(crate) struct SheetList {
+    model: ListModel,
+    clock: Clock,
+}
+
+impl SheetList {
+    /// At rest showing `target`, on the theme's numbers.
+    pub(crate) fn new(target: ListTarget, cx: &App) -> Self {
+        let clock = Clock::Live(web_time::Instant::now());
+        let ElasticSelectTokens { metrics, tuning } = cx.theme().parts.elastic_select;
+        let mut model = ListModel::new(metrics, target, clock.now());
+        model.tuning = tuning;
+        Self { model, clock }
+    }
+
+    /// What it moves toward.
+    pub(crate) fn target(&self) -> ListTarget {
+        self.model.target
+    }
+
+    /// Moves toward `target` from where it is, at the clock's now.
+    pub(crate) fn show(&mut self, target: ListTarget) {
+        let t = self.clock.now();
+        self.model.advance_to(t);
+        if self.model.target != target {
+            self.model.apply(Timed { t, input: ListIn::Show(target) });
+        }
+    }
+
+    /// The host for [`list_canvas`]: reads this list, scrolls it, and hands rows to `act`.
+    pub(crate) fn host(
+        list: &Entity<SheetList>,
+        act: impl Fn(ListInput, &mut Window, &mut App) + 'static,
+    ) -> ListHost {
+        let (read, wheel) = (list.clone(), list.clone());
+        ListHost {
+            read: Rc::new(move |cx| {
+                let list = read.read(cx);
+                let mut model = list.model.clone();
+                model.advance_to(list.clock.now());
+                (model, true)
+            }),
+            wheel: Rc::new(move |dy, cx| {
+                wheel.update(cx, |list, cx| {
+                    let t = list.clock.now();
+                    list.model.apply(Timed { t, input: ListIn::Wheel(dy) });
+                    cx.notify();
+                })
+            }),
+            act: Rc::new(act),
+            parts: None,
+        }
+    }
+}
+
+/// The select's keys on `select`, wherever its keyboard focus is (the trigger, its list in place or in a sheet):
+/// whether the key was its.
+fn select_key(select: &Entity<SelectState>, event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
+    let open = select.read(cx).is_open();
+    if let Some(input) = key_input(open, &event.keystroke.key) {
+        select.update(cx, |s, cx| s.apply(input, window, cx));
+        true
+    } else if let Some(text) = typed_text(&event.keystroke) {
+        let text = text.to_owned();
+        select.update(cx, |s, cx| s.type_letter(&text, window, cx));
+        true
+    } else {
+        false
+    }
+}
+
+/// What a select's sheet holds (a [`SheetLook::Generic`] body): its rows as a generic list with its own motion,
+/// holding the select's list focus and keys. Weak, as the select keeps it. The sheet opens while the select is
+/// mid-update, so its list starts at `first` (the select's last frame) and follows the select from its first frame.
+fn select_sheet(
+    select: WeakEntity<SelectState>,
+    first: ListTarget,
+) -> impl Fn(&mut Window, &mut App) -> SheetBody {
+    move |_, cx| {
+        let Some(select) = select.upgrade() else {
+            return Box::new(|_, _| Vec::new());
+        };
+        let list = cx.new(|cx| SheetList::new(first, cx));
+        Box::new(move |_, cx| {
+            let target = sheet_target(select.read(cx));
+            list.update(cx, |list, _| list.show(target));
+            let (rows, focus) = {
+                let s = select.read(cx);
+                (ElasticSelectState::rows(s), s.list_focus.clone())
+            };
+            let height = super::elastic_list::list_height(&cx.theme().parts.elastic_select.metrics, rows.len());
+            let (pick, keys) = (select.clone(), select.clone());
+            let host = SheetList::host(&list, move |input, window, cx| {
+                pick.update(cx, |s, cx| s.apply(input, window, cx))
+            });
+            vec![
+                div()
+                    .track_focus(&focus)
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if select_key(&keys, event, window, cx) {
+                            cx.stop_propagation();
+                        }
+                    })
+                    .w_full()
+                    .h(px(height))
+                    .child(list_canvas(host, rows, None, 0., None))
+                    .into_any_element(),
+            ]
+        })
+    }
+}
+
+/// What a select's list in a sheet shows: open, every row, its active and chosen options.
+fn sheet_target(s: &SelectState) -> ListTarget {
+    ListTarget {
+        open: true,
+        active: s.active_index(),
+        selected: s.selected,
+        shown: Shown::from_fn(s.items.len(), |_| true),
     }
 }
 

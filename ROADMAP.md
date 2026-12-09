@@ -95,12 +95,15 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 - [x] **Context menu preview.** A long press lifts the element, blurs what is behind it and shows a preview with the
       menu under it (iOS Haptic Touch), drawn by GPUI in the generic `ContextMenu` on every target (owner decision,
       2026-12-08).
-- [ ] **Tap the status bar to scroll to the top (iOS).** The nearest scroll view scrolls to its start. Port Flutter's
+- [x] **Tap the status bar to scroll to the top (iOS).** The nearest scroll view scrolls to its start. Port Flutter's
       status-bar tap handling (`FlutterViewController.mm`, hidden `scrollsToTop` scroll view).
 - [x] **8. Value in, closure out.** `Switch::new("big", self.big).on_change(…)`, `Slider::new("vol", self.volume)`,
       `Button::new("wave", "Say hello").on_click(…)`: the widget keeps its spring model internally with
       `window.use_keyed_state(id)`. An explicit `&Entity<*State>` stays available for programmatic control and harness
       recording. Source: Flutter's controlled widgets (`value` + `onChanged`). The touch fix above is not part of #8.
+      Extended to every generic widget with a plain value: text field and search bar (`TextEditingController`
+      semantics: the app's text lands when no IME composes), select, combobox, tabs, tab bar, menu, button group,
+      carousel, date picker; the slider takes a range.
       The `parallax::app` entry point lands with the Scaffold in Tier 2 (owner decision, 2026-12-08).
 - [x] **6. Semantic typography.** `Heading::display`, `Heading::h1..h3`, `Text::body`, `muted`, `caption`, `mono`,
       and `Prose`, which caps line length at about 65ch. They take the look's type scale, line height, text scale,
@@ -111,14 +114,15 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       outer gaps, every edge on whole device pixels. Density is chosen once per device at start (touch screen or
       fine pointer), from a visible table row, so a hybrid laptop never reflows on a mouse ↔ touch switch (owner
       decision, 2026-12-08). Source: Flutter `VisualDensity`.
-- [x] **11. Layout motion between siblings.** `.animated_layout()` on plain elements and lists (on `VStack` once #3
-      lands in Tier 2), so siblings spring to their new places when a banner closes, an expander opens or a row
+- [x] **11. Layout motion between siblings.** `.animated_layout()` on plain elements and lists (on `VStack` too: a stack is a
+      `ParentElement`), so siblings spring to their new places when a banner closes, an expander opens or a row
       moves; an app bar title that collapses as you scroll. On `parallax-motion`'s `implicit.rs` (Reanimated layout presets, `AnimatedSize`) and patch 0096. Source:
       Flutter `flexible_space_bar.dart`.
 - [x] **10. Adaptive overlays.** One (size class × pointer device) → presentation table: a popover for a precise
       pointer on a wide window, a sheet on touch on a compact one, or `Native`: filled by `parallax-native-ui` when the
       app uses it (widgets can't depend on the plugin), a sheet otherwise (owner decision, 2026-12-08). Wired into
-      Select, Combobox and DropdownMenu. On
+      Select, Combobox and DropdownMenu, and the generic select, combobox and menu (their sheet keeps the generic
+      list). On
       `dialog.rs`'s `Presentation::Sheet` and the date picker's `PickerPresentation`. Source: React Spectrum
       overlays (Tray versus Popover).
 
@@ -130,7 +134,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       `.max_w(…)`. No `.w(px(300.))` in widgets, no width arithmetic in app code. Shrink guards built in (`min_w_0` on
       text, `flex_none` on icons), so long labels wrap or truncate. Shared first baseline across labels, inputs,
       buttons and values. Sources: Capsize (MIT) for the text-box trim, Taffy `AlignItems::Baseline`.
-- [ ] **3. Container-owned spacing.** Leaf widgets have no outer margin. `VStack` / `HStack` (gap token, cross
+- [x] **3. Container-owned spacing.** Leaf widgets have no outer margin. `VStack` / `HStack` (gap token, cross
       alignment, `min_h_0` / `min_w_0` set so a scroll view or virtual list inside a stack scrolls), `Cluster`
       (wrapping row of chips and buttons), `Section` (title, description and body gaps as data, first and last edges
       trimmed), `Split`, `Spacer`, `Divider` (one device pixel). Sources: Braid (MIT) Stack / Inline / ContentBlock,
@@ -154,7 +158,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 
 - [ ] **Edge swipe opens the drawer**, with the Scaffold's drawer slot. Source: Flutter `DrawerController` (drag
       edge width, fling velocity).
-- [ ] **Pinch to zoom**: a `ZoomView` on the existing pinch recognizer (scale, pan, double tap to zoom). Source:
+- [x] **Pinch to zoom**: a `ZoomView` on the existing pinch recognizer (scale, pan, double tap to zoom). Source:
       Flutter `InteractiveViewer`.
 
 **Tier 3**

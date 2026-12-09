@@ -8,6 +8,7 @@ mod catalogue;
 mod color;
 mod feedback;
 mod gallery;
+mod layout;
 mod lists;
 mod material;
 mod materials;
