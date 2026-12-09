@@ -13,6 +13,7 @@ mod material;
 mod materials;
 mod options;
 mod screens;
+mod surface;
 mod type_space;
 
 #[cfg(test)]
