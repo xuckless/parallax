@@ -91,8 +91,8 @@ pub fn draw(demo: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElem
                 .gap(Space::Related.px(window, cx))
                 .child(div().flex_none().size(px(44.)).rounded(px(22.)).bg(colors.secondary))
                 .child(Text::body(
-                    "Inside a flex row, text shrinks and wraps instead of pushing the row past the window: every \
-                     text role sets min_w_0.",
+                    "Inside a flex row, text shrinks to its widest word and wraps instead of pushing the row \
+                     past the window.",
                 )),
         )
         .child(
