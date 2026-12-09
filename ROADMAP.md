@@ -135,7 +135,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       (wrapping row of chips and buttons), `Section` (title, description and body gaps as data, first and last edges
       trimmed), `Split`, `Spacer`, `Divider` (one device pixel). Sources: Braid (MIT) Stack / Inline / ContentBlock,
       Flutter `Wrap`, gpui-component `Resizable` for `Split`.
-- [ ] **9. Surface depth.** Inside a card, sheet, popover or sidebar, the surface steps a tier, and controls, borders
+- [x] **9. Surface depth.** Inside a card, sheet, popover or sidebar, the surface steps a tier, and controls, borders
       and muted text resolve against the surface they sit on. The tier is passed down as a value, no patch and no state
       on `Window` (owner decision, 2026-12-08). Sources: Material 3 surface-container tones
       (material-color-utilities, Apache-2.0), Apple's base versus elevated colours.

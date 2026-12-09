@@ -22,6 +22,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    set size, line height, colour and the OS text scale for you (no `text_size(px(..) * scale)`); gaps and padding
    come from `Space::{Inline, Tight, Related, Group, Section, Page}.px(window, cx)`, sized by the device's density
    ([widgets-typography.md](../../docs/widgets-typography.md), [widgets-space.md](../../docs/widgets-space.md)).
+   **Surface depth**: a container takes the tier it sits on and paints the next; hand that inner tier to what it
+   holds: `let on = SurfaceTier::Ground.up(); Card::new("c").child(Switch::new("s", on_off).tier(on))`
+   (Card, Dialog, Popover `.tier(t)`; generic Button/Switch/Slider, ElasticField/Select, `Text` `.tier(t)`;
+   [widgets-surface.md](../../docs/widgets-surface.md)).
 5. **Overlays** (popover, menu, dialog, sheet, toast) need the window's view wrapped in `Root`.
 6. **Keep state yourself**: widgets take the value and report changes. Use a view field or
    `window.use_keyed_state(key, cx, init)`. The generic widgets do it as builders in `parallax::widgets::generic`
