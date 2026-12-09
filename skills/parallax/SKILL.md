@@ -26,6 +26,9 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    `HStack`, `Cluster` (wraps), `Section::new("Title").description(…)`, `Spacer`, `Divider::horizontal()` and
    `Split::horizontal(id, a, b)`. A scroll view or list that should take the rest of a stack and scroll goes in with
    `.fill(…)`, not `.child(…)` ([widgets-layout.md](../../docs/widgets-layout.md)).
+   **Check a layout by eye**: in a debug build press Ctrl/Cmd+Shift+I (Alt+Shift+I on the web) in any `Root`
+   window: padding, gaps, baselines, small tap targets, low contrast and overflowing children are painted live
+   ([inspector.md](../../docs/inspector.md)).
    **Forms**: `Form::new(id).row(FormRow::new("Email", control).help(…).error(Option<…>).required(true))`: labels
    beside the controls on a wide form, above on a compact one, by the form's own width; never branch on width
    ([widgets-form.md](../../docs/widgets-form.md)).
