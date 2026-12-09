@@ -1,0 +1,317 @@
+// Ported from longbridge/gpui-component crates/component/src/form/form.rs and field.rs @
+// 57db94a3eaa74709237dfb37c61e764759b1906e. Copyright 2024 Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
+// The help-text rule is ported from adobe/react-spectrum packages/@adobe/react-spectrum/src/label/HelpText.tsx and
+// Field.tsx, and packages/react-aria/src/label/useField.ts @ 0621b6d. Copyright 2020 Adobe. Apache-2.0, see
+// third_party/react-aria/LICENSE.
+//
+// gpui-component's field: a label (with a danger-coloured `*` when required) beside or above the control, its width
+// shared by every row in the side layout, the control filling the rest (`flex_1`, `min_w_0`), the description under
+// the control, indented by the label's width beside it; a label-less row keeps the indent. React Spectrum's
+// `HelpText`: an error message, while the field is invalid, shows in place of the description; `useField` describes
+// the field by both (`aria-describedby`), and the required marker stays out of the name
+// (`includeNecessityIndicatorInAccessibilityName` false). Changed: gpui-component's fixed `label_width(140)` and
+// caller-chosen axis become the widest label, measured and capped, and the form's own size class (SwiftUI's
+// `LabeledContent` "automatically adapts to its container"; `ColumnsFormStyle`'s label column beside a value column,
+// developer.apple.com/documentation/swiftui; no code). Dropped: the field grid's columns and spans, `label_fn`, the
+// `Sizable` sizes (spacing steps instead), visibility. The label and help text reach the accessibility tree as the
+// control group's name and description (`aria_label`, `aria_description`): the fork has no `labelled_by` /
+// `described_by` relation yet.
+
+use gpui::{
+    AnyElement, App, ElementId, Font, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun,
+    Window, div, prelude::FluentBuilder as _, px,
+};
+
+use super::{HStack, VStack};
+use crate::ActiveTheme as _;
+use crate::adaptive::{AvailableWidth, SizeClass, SizeClassLayout};
+use crate::space::Space;
+use crate::typography::Text;
+
+/// The form's look values, in `theme.layout.form`. Precedence: [`Form::tokens`] > these > the derived default
+/// ([`LayoutTokens::derive`](super::LayoutTokens::derive)).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct FormTokens {
+    /// Between rows: [`Space::Group`]. A row is a group (label, control, help line), so the gap between rows is one
+    /// step above `part_gap` inside a row (the Law of Proximity holds with help lines).
+    pub row_gap: Space,
+    /// Between the label column and the control column, side by side: [`Space::Group`], a gutter as wide as the row
+    /// gap, so labels and controls read as one grid.
+    pub column_gap: Space,
+    /// Inside a row: label above control, control above its help line: [`Space::Tight`], the parts of one item.
+    pub part_gap: Space,
+    /// Between the last row and the footer: [`Space::Section`], one step above `row_gap` (actions are their own
+    /// group).
+    pub footer_gap: Space,
+    /// The most of the form's width the label column takes: 1/φ² (0.382), so the controls keep the larger golden
+    /// part. A longer label wraps.
+    pub label_max_share: f32,
+    /// The height of a control's first row, which a label beside it centres on: T = 44, the generic controls' height
+    /// (`ElasticBase::target`). Text of one size centred on one line shares its baseline.
+    pub control_row: Pixels,
+    /// Where labels sit in their column.
+    pub label_align: LabelAlign,
+}
+
+impl FormTokens {
+    /// The derived defaults (each field's doc gives its reason).
+    pub fn derive() -> Self {
+        Self {
+            row_gap: Space::Group,
+            column_gap: Space::Group,
+            part_gap: Space::Tight,
+            footer_gap: Space::Section,
+            label_max_share: 1. / (std::f32::consts::GOLDEN_RATIO * std::f32::consts::GOLDEN_RATIO),
+            control_row: px(crate::slider::elastic::ElasticBase::DEFAULT.target),
+            label_align: LabelAlign::Start,
+        }
+    }
+}
+
+/// Where a label sits in the label column, in reading direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelAlign {
+    /// Against the column's start (gpui-component, React Spectrum's default `labelAlign`).
+    Start,
+    /// Against the column's end, next to its control (SwiftUI's `ColumnsFormStyle`, macOS forms).
+    End,
+}
+
+/// Where a row's label goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Placement {
+    /// In a shared column beside the control.
+    Beside,
+    /// Over the control.
+    Above,
+}
+
+/// The form's own size class → where labels go: above on a compact width (a phone, a narrow pane), beside from
+/// medium up. Change a row to change the collapse.
+fn placement(class: SizeClass) -> Placement {
+    match class {
+        SizeClass::Compact => Placement::Above,
+        SizeClass::Medium | SizeClass::Expanded => Placement::Beside,
+    }
+}
+
+/// One row of a [`Form`]: a label, a control (any element), an optional help line and error, and whether it is
+/// required.
+pub struct FormRow {
+    label: SharedString,
+    control: AnyElement,
+    help: Option<SharedString>,
+    error: Option<SharedString>,
+    required: bool,
+}
+
+impl FormRow {
+    /// `label` for `control`. An empty label draws none (a check box carrying its own) and keeps the indent beside.
+    pub fn new(label: impl Into<SharedString>, control: impl IntoElement) -> Self {
+        Self {
+            label: label.into(),
+            control: control.into_any_element(),
+            help: None,
+            error: None,
+            required: false,
+        }
+    }
+
+    /// A muted line under the control: what to enter, why it is asked.
+    pub fn help(mut self, help: impl Into<SharedString>) -> Self {
+        self.help = Some(help.into());
+        self
+    }
+
+    /// The error, while the value is invalid: shown in place of the help line, in the danger colour, and the
+    /// control is reported invalid. `None`: valid.
+    pub fn error(mut self, error: Option<SharedString>) -> Self {
+        self.error = error;
+        self
+    }
+
+    /// Required: a `*` after the label, and the control is reported required.
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+}
+
+/// Labelled rows that lay themselves out for the width the form is given: labels in a shared column beside the
+/// controls (as wide as the widest label, capped) from a medium width up, above the controls on a compact one. App
+/// code never branches on width.
+///
+/// ```ignore
+/// Form::new("sign-up")
+///     .row(FormRow::new("Email", generic::TextField::new("email", &self.email)).required(true)
+///         .help("We never share it.").error(self.email_error.clone()))
+///     .footer(generic::Button::new("create", "Create account"))
+/// ```
+#[derive(IntoElement)]
+pub struct Form {
+    id: ElementId,
+    rows: Vec<FormRow>,
+    footer: Option<AnyElement>,
+    tokens: Option<FormTokens>,
+}
+
+impl Form {
+    /// An empty form keyed `id` (keeps its measured width; unique among its siblings).
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            rows: Vec::new(),
+            footer: None,
+            tokens: None,
+        }
+    }
+
+    /// Adds a row.
+    pub fn row(mut self, row: FormRow) -> Self {
+        self.rows.push(row);
+        self
+    }
+
+    /// Adds rows.
+    pub fn rows(mut self, rows: impl IntoIterator<Item = FormRow>) -> Self {
+        self.rows.extend(rows);
+        self
+    }
+
+    /// The actions under the rows (a submit button): in the control column beside, full width above.
+    pub fn footer(mut self, footer: impl IntoElement) -> Self {
+        self.footer = Some(footer.into_any_element());
+        self
+    }
+
+    /// This form's look values, over the theme's.
+    pub fn tokens(mut self, tokens: FormTokens) -> Self {
+        self.tokens = Some(tokens);
+        self
+    }
+
+    fn build(self, available: AvailableWidth, window: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = cx.theme();
+        let t = self.tokens.unwrap_or(theme.layout.form);
+        let (danger, body) = (theme.colors.danger, theme.text.body);
+        let scale = window.scale_factor();
+        let text_size = body.size * cx.text_scale_factor();
+        let placement = placement(available.size_class);
+
+        // The label column: the widest label (and its marker), measured in the font it is drawn in, at most
+        // `label_max_share` of the form, on whole device pixels so no label wraps by rounding.
+        let mut font: Font = window.text_style().font();
+        if let Some(family) = theme.text.font_family.clone() {
+            font.family = family;
+        }
+        font.weight = body.weight;
+        let inline = Space::Inline.px(window, cx);
+        let width_of = |text: SharedString, window: &mut Window| {
+            let run = TextRun {
+                len: text.len(),
+                font: font.clone(),
+                color: danger,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            window
+                .text_system()
+                .shape_line(text, text_size, &[run], None)
+                .width
+        };
+        let marker = width_of("*".into(), window) + inline;
+        let widest = self
+            .rows
+            .iter()
+            .filter(|row| !row.label.is_empty())
+            .map(|row| width_of(row.label.clone(), window) + if row.required { marker } else { px(0.) })
+            .fold(px(0.), Pixels::max);
+        let label_w = px(((widest.min(available.width * t.label_max_share)) * scale).as_f32().ceil() / scale);
+        // A label beside its control centres its first line on the control's first row: same-size text centred on
+        // one line shares its baseline.
+        let line = text_size * body.line_height;
+        let label_top = px((((t.control_row - line) / 2.).max(px(0.)) * scale).as_f32().round() / scale);
+
+        let rows = self.rows.into_iter().enumerate().map(|(ix, row)| {
+            // React Spectrum's HelpText: the error, while there is one, in place of the help line.
+            let message = row.error.clone().or(row.help.clone());
+            let help = message.clone().map(|text| {
+                // Hidden from the tree: it is the control group's description.
+                div().id(("form-help", ix)).aria_hidden(true).child(
+                    Text::caption(text).when(row.error.is_some(), |this| this.text_color(danger)),
+                )
+            });
+            let labelled = !row.label.is_empty();
+            let label = labelled.then(|| {
+                // Hidden from the tree: it is the control group's name; the marker stays out of it.
+                let line = HStack::new(Space::Inline)
+                    .items_start()
+                    .when(t.label_align == LabelAlign::End, |this| this.justify_end())
+                    .child(Text::body(row.label.clone()))
+                    .when(row.required, |this| this.child(Text::body("*").text_color(danger)));
+                div().id(("form-label", ix)).aria_hidden(true).child(line)
+            });
+            // The control's node group: named by the label, described by the help line or error. One id path in
+            // both layouts, so the control keeps its state when the form collapses.
+            let control = div()
+                .id(("form-row", ix))
+                .role(Role::Group)
+                .flex()
+                .flex_col()
+                .items_start()
+                .w_full()
+                .when(labelled, |this| this.aria_label(row.label.clone()))
+                .when_some(message, |this, text| this.aria_description(text))
+                .aria_invalid(row.error.is_some())
+                .aria_required(row.required)
+                .child(row.control);
+            match placement {
+                Placement::Beside => HStack::new(t.column_gap)
+                    .items_start()
+                    .child(div().flex_none().w(label_w).pt(label_top).children(label))
+                    .child(
+                        VStack::new(t.part_gap)
+                            .flex_1()
+                            .min_w_0()
+                            .child(control)
+                            .children(help),
+                    )
+                    .into_any_element(),
+                Placement::Above => VStack::new(t.part_gap)
+                    .children(label)
+                    .child(control)
+                    .children(help)
+                    .into_any_element(),
+            }
+        });
+        let footer = self.footer.map(|footer| match placement {
+            Placement::Beside => HStack::new(t.column_gap)
+                .items_start()
+                .child(div().flex_none().w(label_w))
+                .child(div().flex_1().min_w_0().child(footer))
+                .into_any_element(),
+            Placement::Above => footer,
+        });
+        // The form's id scopes its rows' ids, so two forms side by side keep theirs apart.
+        div()
+            .id(self.id)
+            .w_full()
+            .child(
+                VStack::new(t.footer_gap)
+                    .child(VStack::new(t.row_gap).children(rows))
+                    .children(footer),
+            )
+            .into_any_element()
+    }
+}
+
+impl RenderOnce for Form {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        SizeClassLayout::new(self.id.clone(), move |available, window, cx| {
+            self.build(available, window, cx)
+        })
+    }
+}

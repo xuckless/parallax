@@ -1,14 +1,16 @@
 //! Container-owned spacing (docs/widgets-layout.md): leaf widgets carry no outer margin, the container they sit in
 //! owns every gap. [`VStack`] / [`HStack`] / [`Cluster`] gap by a [`Space`] step, [`Section`] spaces its title,
 //! description and body by data, [`Split`] divides two panes, [`Spacer`] takes the free room and [`Divider`] draws a
-//! one-device-pixel line.
+//! one-device-pixel line. [`Form`] lays labelled rows out for its own width.
 
 mod divider;
+mod form;
 mod section;
 mod split;
 mod stack;
 
 pub use divider::Divider;
+pub use form::{Form, FormRow, FormTokens, LabelAlign};
 pub use section::Section;
 pub use split::Split;
 pub use stack::{Cluster, HStack, Spacer, Stack, VStack};
@@ -29,6 +31,8 @@ pub struct LayoutTokens {
     pub divider: DividerTokens,
     /// A [`Split`]'s handle.
     pub split: SplitTokens,
+    /// A [`Form`]'s gaps, label column and label alignment.
+    pub form: FormTokens,
 }
 
 /// The gaps inside a [`Section`], as spacing steps: tighter inside the heading than between the heading and the
@@ -99,6 +103,7 @@ impl LayoutTokens {
                 // One Group step: the padding inside a pane, the smallest move that reads as a resize.
                 key_step: Space::Group,
             },
+            form: FormTokens::derive(),
         }
     }
 }
