@@ -8,7 +8,9 @@ edition.workspace = true
 # AndroidX's graphics-shapes and Compose material3's button group, floating toolbar, wide rail and loading indicator
 # (Apache-2.0, LICENSE-ANDROIDX),
 # Radix's slider thumb names and menu pointer grace area (MIT, LICENSE-RADIX), React Native Gesture Handler's swipe
-# release (MIT, LICENSE-RN-GESTURE-HANDLER), Sonner's toast rules (MIT, LICENSE-SONNER), flutter_animate's shimmer
+# release (MIT, LICENSE-RN-GESTURE-HANDLER), Sonner's toast rules (MIT, LICENSE-SONNER), Radix Themes' heading and
+# code sizes (MIT, LICENSE-RADIX-THEMES), Tailwind Typography's prose measure (MIT, LICENSE-TAILWIND-TYPOGRAPHY),
+# flutter_animate's shimmer
 # (BSD-3-Clause, LICENSE-FLUTTER-ANIMATE) and Flutter's bottom sheet, switch, slider, dropdown menu open-on-tap rules,
 # text editing (undo history, shortcuts), pull to refresh, full swipe, dismissible, snack bar and indicators
 # (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.

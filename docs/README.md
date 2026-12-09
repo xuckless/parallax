@@ -247,6 +247,7 @@ How the code works:
 | [widgets-floating-toolbar.md](widgets-floating-toolbar.md) | `FloatingToolbar` (Material 3 Expressive: a pill of buttons, a FAB beside it that it collapses into, `Expansion`, toolbar keys) |
 | [widgets-theme.md](widgets-theme.md) | The widget theme as data: token groups (colour roles, type ramp, sizes and the touch target, radius, shadow, motion, material, the theme sheet), the neutral preset, reduce motion, adding a token |
 | [widgets-type-and-material.md](widgets-type-and-material.md) | The type ramp (`TextTokens`: roles, who reads them, the OS text scale) and the material roles (`MaterialTokens`: which widget paints which surface) |
+| [widgets-typography.md](widgets-typography.md) | Semantic text: `Heading::display` / `h1..h3`, `Text::body` / `muted` / `caption` / `mono`, `Prose` (65ch measure); roles, colours, text scale, tabular numerals, wrapping, the monospaced family |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
 | [widgets-parts.md](widgets-parts.md) | Shared parts a look can add (ink, press morph, thumb, track, floating label, ring, arrow, pill, `Stroke`, `SideBorders`): tokens in `Theme::parts`, part names, which are wired |
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar`: values, bounds and matchers, the WAI-ARIA grid keys, screen-reader grid with full-date names, parts and page motion, the day slot, parity |
@@ -284,5 +285,5 @@ How the code works:
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

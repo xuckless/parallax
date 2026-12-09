@@ -31,6 +31,7 @@ pub mod theme;
 mod theme_styles;
 mod theme_text;
 pub mod theme_tokens;
+pub mod typography;
 mod type_ahead;
 
 // Foundation widgets.
@@ -256,6 +257,7 @@ pub use toast::{
 };
 pub use toggle_control::{LabelSide, ToggleMotion, TogglePart};
 pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, TooltipPart};
+pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;
 pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
 
