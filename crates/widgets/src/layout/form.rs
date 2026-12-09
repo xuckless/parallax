@@ -26,6 +26,7 @@ use super::{HStack, VStack};
 use crate::ActiveTheme as _;
 use crate::adaptive::{AvailableWidth, SizeClass, SizeClassLayout};
 use crate::space::Space;
+use crate::surface::SurfaceTier;
 use crate::typography::Text;
 
 /// The form's look values, in `theme.layout.form`. Precedence: [`Form::tokens`] > these > the derived default
@@ -224,6 +225,7 @@ pub struct Form {
     rows: Vec<FormRow>,
     footer: Option<AnyElement>,
     tokens: Option<FormTokens>,
+    tier: SurfaceTier,
 }
 
 impl Form {
@@ -234,6 +236,7 @@ impl Form {
             rows: Vec::new(),
             footer: None,
             tokens: None,
+            tier: SurfaceTier::Ground,
         }
     }
 
@@ -252,6 +255,13 @@ impl Form {
     /// The actions under the rows (a submit button): in the control column beside, full width above.
     pub fn footer(mut self, footer: impl IntoElement) -> Self {
         self.footer = Some(footer.into_any_element());
+        self
+    }
+
+    /// The tier the form sits on (inside a card or sheet, its inner tier): its labels, help lines and errors keep
+    /// their contrast against it.
+    pub fn tier(mut self, tier: SurfaceTier) -> Self {
+        self.tier = tier;
         self
     }
 
@@ -315,6 +325,7 @@ impl Form {
 
         // Label and message ids, unique in the window as the form's id is: `useField`'s generated ids.
         let form_name = self.id.to_string();
+        let tier = self.tier;
         let rows = self.rows.into_iter().enumerate().map(|(ix, row)| {
             // React Spectrum's HelpText: the error, while there is one, in place of the help line.
             let message = row.error.clone().or(row.help.clone());
@@ -327,6 +338,7 @@ impl Form {
                     .aria_value(text.clone())
                     .child(
                         Text::caption(text)
+                            .tier(tier)
                             .when(row.error.is_some(), |this| this.text_color(danger)),
                     )
             });
@@ -337,9 +349,13 @@ impl Form {
                 let line = HStack::new(Space::Inline)
                     .items_start()
                     .when(t.label_align == LabelAlign::End, |this| this.justify_end())
-                    .child(label_text(row.label.clone(), placement))
+                    .child(label_text(row.label.clone(), placement).tier(tier))
                     .when(row.required, |this| {
-                        this.child(label_text("*".into(), placement).text_color(danger))
+                        this.child(
+                            label_text("*".into(), placement)
+                                .tier(tier)
+                                .text_color(danger),
+                        )
                     });
                 div()
                     .id(("form-label", ix))

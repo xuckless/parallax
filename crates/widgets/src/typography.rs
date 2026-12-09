@@ -13,9 +13,9 @@ use std::panic::Location;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, FontFeatures, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    App, ElementId, FontFeatures, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::theme_text::Typeset as _;
@@ -306,8 +306,9 @@ fn instance_id(id: ElementId, window: &mut Window) -> ElementId {
 /// its parent up to the measure.
 #[derive(IntoElement)]
 pub struct Prose {
-    paragraphs: Vec<AnyElement>,
+    paragraphs: Vec<Text>,
     measure: Option<f32>,
+    tier: crate::surface::SurfaceTier,
     style: StyleRefinement,
 }
 
@@ -315,13 +316,17 @@ impl Prose {
     /// A block of `paragraphs`.
     pub fn new(paragraphs: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         Self {
-            paragraphs: paragraphs
-                .into_iter()
-                .map(|text| Text::body(text).into_any_element())
-                .collect(),
+            paragraphs: paragraphs.into_iter().map(Text::body).collect(),
             measure: None,
+            tier: crate::surface::SurfaceTier::Ground,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// The tier the prose sits on (inside a card or sheet, its inner tier).
+    pub fn tier(mut self, tier: crate::surface::SurfaceTier) -> Self {
+        self.tier = tier;
+        self
     }
 
     /// The longest line in widths of "0", over the theme's [`TextTokens::measure`].
@@ -341,6 +346,7 @@ impl RenderOnce for Prose {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let text = &cx.theme().text;
         let size = text.body.size * cx.text_scale_factor();
+        let tier = self.tier;
         let measure = self.measure.unwrap_or(text.measure);
         // CSS's `ch`: the advance of "0" in the font the text is set in; 0.5em where it cannot be measured.
         let font = window.text_style().font();
@@ -357,6 +363,10 @@ impl RenderOnce for Prose {
             .max_w(ch * measure)
             .gap(gap)
             .refine_style(&self.style)
-            .children(self.paragraphs)
+            .children(
+                self.paragraphs
+                    .into_iter()
+                    .map(|paragraph| paragraph.tier(tier)),
+            )
     }
 }
