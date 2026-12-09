@@ -722,6 +722,18 @@ enum Placing {
     Preview(Bounds<Pixels>),
 }
 
+impl Placing {
+    /// Where a dropdown menu asked as `presentation` opens now, by the device dispatching (a press or a key).
+    fn presented(presentation: OverlayPresentation, window: &Window, cx: &App) -> Placing {
+        // Surface → placing. Add a row with a new surface.
+        match presentation.resolve(window, cx) {
+            OverlaySurface::Popover => Placing::Trigger,
+            OverlaySurface::Sheet => Placing::Sheet,
+            OverlaySurface::Native => Placing::Native,
+        }
+    }
+}
+
 /// The menu's lifecycle.
 enum Stage {
     Closed,
@@ -2087,11 +2099,7 @@ impl RenderOnce for DropdownMenu {
                 .aria_has_popup(HasPopup::Menu)
                 .on_click(move |event, window, cx| {
                     let nav = event.is_keyboard().then_some(Nav::First);
-                    let placing = match presentation.resolve(window, cx) {
-                        OverlaySurface::Popover => Placing::Trigger,
-                        OverlaySurface::Sheet => Placing::Sheet,
-                        OverlaySurface::Native => Placing::Native,
-                    };
+                    let placing = Placing::presented(presentation, window, cx);
                     state.update(cx, |state, cx| match state.is_open() {
                         true => state.close(window, cx),
                         false => {
@@ -2120,13 +2128,15 @@ impl RenderOnce for DropdownMenu {
             .on_position(record_anchor(&anchored, None))
             .key_context(BUTTON_CONTEXT)
             .on_action(move |_: &SelectDown, window, cx| {
+                let placing = Placing::presented(presentation, window, cx);
                 down.update(cx, |state, cx| {
-                    state.open(Placing::Trigger, Some(Nav::First), window, cx)
+                    state.open(placing, Some(Nav::First), window, cx)
                 });
             })
             .on_action(move |_: &SelectUp, window, cx| {
+                let placing = Placing::presented(presentation, window, cx);
                 up.update(cx, |state, cx| {
-                    state.open(Placing::Trigger, Some(Nav::Last), window, cx)
+                    state.open(placing, Some(Nav::Last), window, cx)
                 });
             })
             .when_some(content, |popup, content| popup.content(content))
