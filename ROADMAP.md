@@ -178,7 +178,7 @@ Deferred until after Tier 3 (owner decision, 2026-12-08): **drag and drop betwee
 another app on iPad and Android split screen); needs each OS's drag API and fork patches.
 
 **Gate:** a ten-line `parallax::app` window looks right, scrolls, and reflows on phone, tablet and desktop widths,
-passed by the owner by eye.
+passed by the owner by eye. **Passed 2026-12-08** (owner, by eye; shipped in 0.7.0).
 
 ### Wave 22 onwards: Phase 10, OS style presets
 
