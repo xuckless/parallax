@@ -27,7 +27,7 @@ actions!(
         TabPrev
     ]
 );
-const CONTEXT: &str = "Root";
+pub(crate) const CONTEXT: &str = "Root";
 
 /// Scan at most one cycle of the rendered tab order, preserving containment
 /// regardless of how many controls exist behind a modal. GPUI exposes traversal
@@ -153,7 +153,8 @@ pub struct Root {
     view: AnyView,
     style: StyleRefinement,
     plugins: Vec<Plugin>,
-    /// Runs Tab and Shift-Tab while nothing in the window is focused. GPUI
+    /// Runs Tab, Shift-Tab and, in debug builds, the layout inspector's toggle while nothing in the
+    /// window is focused. GPUI
     /// dispatches a keystroke from the focused element, or from the window's
     /// root element when nothing is focused, which is above the root's key
     /// context, so the bindings below match nothing there.
@@ -252,6 +253,10 @@ impl Root {
             } else if bound_to(&TabPrev, cx) {
                 advance_focus(window, cx, Window::focus_prev);
             }
+            #[cfg(any(debug_assertions, feature = "inspector"))]
+            if bound_to(&crate::inspector::ToggleInspector, cx) {
+                crate::inspector::toggle(window, cx);
+            }
         });
         Self {
             view: view.into(),
@@ -343,7 +348,7 @@ impl Render for Root {
             }
             (_, None) => None,
         };
-        let mut content = div()
+        let content = div()
             .id("root")
             .key_context(CONTEXT)
             .when_some(family, |this, family| this.font_family(family))
@@ -371,6 +376,12 @@ impl Render for Root {
                     })
                     .child(plugin.view.clone())
             }));
+        // The layout inspector's toggle while something in the window is focused (docs/inspector.md).
+        #[cfg(any(debug_assertions, feature = "inspector"))]
+        let content = content.on_action(|_: &crate::inspector::ToggleInspector, window, cx| {
+            crate::inspector::toggle(window, cx)
+        });
+        let mut content = content;
         for plugin in &self.plugins {
             (plugin.style)(&mut content, window, cx);
         }

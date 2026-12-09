@@ -1535,6 +1535,7 @@ impl Render for Harness {
                                 &format!("{}", (x * s).round()),
                                 10.,
                                 ink.guide,
+                                None,
                             );
                         }
                         Guide::Horizontal(y) => {
@@ -1553,6 +1554,7 @@ impl Render for Harness {
                                 &format!("{}", (y * s).round()),
                                 10.,
                                 ink.guide,
+                                None,
                             );
                         }
                     }
@@ -1619,6 +1621,7 @@ impl Render for Harness {
                         &format!("{:.0}, {:.0} dp", rel.0, rel.1),
                         11.,
                         ink.text,
+                        None,
                     );
                 }
             },
@@ -2165,6 +2168,7 @@ impl Harness {
                         title,
                         10.,
                         ink.text,
+                        None,
                     );
                     let all: Vec<f32> = series
                         .iter()
@@ -2209,6 +2213,7 @@ impl Harness {
                             label,
                             10.,
                             colours[i % 2],
+                            None,
                         );
                     }
                     text(
@@ -2218,6 +2223,7 @@ impl Harness {
                         &format!("{lo:.1}…{hi:.1}"),
                         10.,
                         ink.text,
+                        None,
                     );
                     hair(
                         window,

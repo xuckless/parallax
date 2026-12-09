@@ -51,19 +51,24 @@ const TICKS: [(i32, f32); 3] = [(10, 14.), (5, 9.), (1, 5.)];
 /// A ruler number's size: small enough to sit above a 14 px major tick in a 20 px ruler.
 const RULER_LABEL: f32 = 9.;
 
+/// A label's line height, in text sizes: the harness's, inside the 1.3–1.5 UI band.
+pub const LABEL_LINE: f32 = 1.3;
+
 /// A 1-device-pixel line on whole pixels: a quad, so it is crisp.
 pub fn hair(window: &mut Window, b: Bounds<Pixels>, color: Hsla) {
     window.paint_quad(fill(b, color));
 }
 
-/// One line of text at `at` (its top-left), `size` px; returns its width.
+/// One line of text at `at` (its top-left), `size` px, on `ground` when given (a box a fifth of the text size wider
+/// on each side, so the text never touches its edge); returns the text's width.
 pub fn label(
     window: &mut Window,
     cx: &mut App,
     at: Point<Pixels>,
     s: &str,
-    size: f32,
+    size_px: f32,
     color: Hsla,
+    ground: Option<Hsla>,
 ) -> Pixels {
     let run = TextRun {
         len: s.len(),
@@ -75,9 +80,18 @@ pub fn label(
     };
     let shaped = window
         .text_system()
-        .shape_line(s.to_string().into(), px(size), &[run], None);
+        .shape_line(s.to_string().into(), px(size_px), &[run], None);
     let width = shaped.width;
-    let _ = shaped.paint(at, px(size * 1.3), TextAlign::Left, None, window, cx);
+    let line = px(size_px * LABEL_LINE);
+    let at = match ground {
+        Some(ground) => {
+            let pad = px(size_px / 5.);
+            window.paint_quad(fill(Bounds::new(at, size(width + pad * 2., line)), ground));
+            point(at.x + pad, at.y)
+        }
+        None => at,
+    };
+    let _ = shaped.paint(at, line, TextAlign::Left, None, window, cx);
     width
 }
 
@@ -145,7 +159,7 @@ pub fn paint_ruler(
                 Axis::Horizontal => point(px(v + 3.), by),
             };
             let number = format!("{}", ((v - o) * s).round());
-            label(window, cx, at, &number, RULER_LABEL, ink.text);
+            label(window, cx, at, &number, RULER_LABEL, ink.text, None);
         }
         v += TICK_STEP;
     }

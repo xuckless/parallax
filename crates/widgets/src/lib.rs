@@ -17,6 +17,8 @@ pub mod containers;
 pub mod focus_trap;
 pub mod blueprint;
 pub mod geometry;
+#[cfg(any(debug_assertions, feature = "inspector"))]
+pub mod inspector;
 pub mod icons;
 mod global_state;
 pub mod layout;
@@ -305,6 +307,8 @@ pub fn init(cx: &mut App) {
     GlobalState::init(cx);
     focus_trap::init(cx);
     root::init(cx);
+    #[cfg(any(debug_assertions, feature = "inspector"))]
+    inspector::init(cx);
     popover::init(cx);
     select_root::init(cx);
     combobox_root::init(cx);
