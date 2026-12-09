@@ -16,6 +16,7 @@ use parallax_platform::behaviour::Behaviour;
 use crate::{
     Error,
     color_picker::ColorPickerTokens,
+    layout::LayoutTokens,
     part_tokens::PartTokens,
     slider::elastic::ElasticBase,
     space::SpaceTokens,
@@ -64,6 +65,8 @@ pub struct Theme {
     pub radius: RadiusTokens,
     /// The spacing steps containers pad and gap with (docs/widgets-space.md).
     pub space: SpaceTokens,
+    /// Section gaps, divider insets and the split handle (docs/widgets-layout.md).
+    pub layout: LayoutTokens,
     /// Drop shadows by elevation.
     pub shadow: ShadowTokens,
     /// Default transitions, reduced motion and tooltip timing.
@@ -95,14 +98,16 @@ impl Theme {
             Appearance::Light => ColorTokens::NEUTRAL_LIGHT,
             Appearance::Dark => ColorTokens::NEUTRAL_DARK,
         };
+        // The device's density, read once from the row: a hybrid laptop never reflows on a mouse ↔ touch switch.
+        let space = SpaceTokens::derive(&ElasticBase::DEFAULT, behaviour.primary_input.density());
         Theme {
             appearance,
             colors,
             text: TextTokens::NEUTRAL,
             size: SizeTokens::neutral(behaviour.min_touch_target),
             radius: RadiusTokens::NEUTRAL,
-            // The device's density, read once from the row: a hybrid laptop never reflows on a mouse ↔ touch switch.
-            space: SpaceTokens::derive(&ElasticBase::DEFAULT, behaviour.primary_input.density()),
+            space,
+            layout: LayoutTokens::derive(&space),
             shadow: ShadowTokens::elevations(colors.shadow),
             motion: MotionTokens::neutral(),
             material: MaterialTokens::frosted(&colors),

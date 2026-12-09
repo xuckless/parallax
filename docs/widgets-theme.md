@@ -13,6 +13,7 @@ global with `theme.set(cx)` (which redraws every window), and every widget reads
 | `text` | `TextTokens` | The type ramp: font family and fallbacks (set on the window's `Root`), `display`, `title`, `body`, `body_small`, `label_large`/`label`/`label_small` (controls by size, `control(size)`), `caption`, `caption_small`, each a size, weight and line height that follows the OS text scale ([widgets-type-and-material.md](widgets-type-and-material.md)) |
 | `size` | `SizeTokens` | `controls` (small, medium, large: height, padding, gap, icon size), `min_touch_target`, border and focus ring widths, overlay offset, margin and padding, `toggles` (one row per control size, read with `toggle(size)`: check box and radio box, mark, switch track, slider track and thumb), a list's max height, a tooltip's max width, `nav` (`NavMetrics`: app bar, large title, tab bar and rail, tab and indicator, segmented control sizes; `center_title`) |
 | `radius` | `RadiusTokens` | `sm`, `md`, `lg`, `full` |
+| `layout` | `LayoutTokens` | `Section` gaps, `Divider` insets, `Split` handle band, minimum pane and key step ([widgets-layout.md](widgets-layout.md)) |
 | `shadow` | `ShadowTokens` | `sm`, `md`, `lg` elevations |
 | `motion` | `MotionTokens` | `open`, `close`, `dialog` (a dialog's or sheet's open and close where a look springs them apart from popups; `None` follows `open`, `close`), `hover`, `toggle` (a switch's or slider's thumb), `fast_spatial` (a press or toggle's shape change: a button group's pressed item, a floating toolbar's collapse; neutral = `toggle`'s timing, Material's spring in a look), `dial` (a time dial's hand: Flutter's 200 ms `standardEasing`), `indicator` (a tab's underline, a segmented thumb, a tab bar pill), `bar` (an app bar's tint and title fade) as `parallax::motion::Transition`s (timed or spring), `reduce_motion`; tooltip timing (`tooltip_show_delay`, `tooltip_grace_period`, `tooltip_touch_duration`); `swipe` (a swiped row settling), `refresh_snap`, `refresh_dismiss` (the refresh indicator) |
 | `feedback` | `FeedbackTokens` | Status colours (neutral, info, success, warning, danger: fill and text), toast (width, stack gap and peek, max visible, duration), progress (height, endless period), spinner (look, size, stroke, periods), skeleton (effect, period, colours, line size), badge sizes and cap, their default transitions ([widgets-feedback.md](widgets-feedback.md)) |
@@ -80,5 +81,5 @@ read it in the widget; a new palette is a `ColorTokens` const and a row in `Them
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
