@@ -107,6 +107,9 @@ Fork `parallax-gpui*` revision 4 of 0.3.16 (`0.3.16-parallax.4`).
 - parallax-widgets: `.scrollbar(Scrollbars)` on the generic `ElasticScroll` and `ElasticVirtualList` (`Auto` keeps
   the fading overlay thumb; `Hover`, `Always`, `Hidden`) and on `Scaffold`, passed to its scrolling body
   ([widgets-scrollbar.md](docs/widgets-scrollbar.md)).
+- parallax-widgets: the generic `Button` takes `.size(ControlSize)` (the themed `Button`'s sizes); small and large
+  derive from the theme's control-size table, medium is unchanged, `.metrics(..)` still wins
+  ([widgets-generic.md](docs/widgets-generic.md)).
 
 ### Changed
 

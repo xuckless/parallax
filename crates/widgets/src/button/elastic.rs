@@ -178,6 +178,32 @@ impl ButtonMetrics {
 
     /// The owner's design, derived from [`ButtonBase::DEFAULT`].
     pub const DESIGN: Self = Self::derive(ButtonBase::DEFAULT);
+
+    /// These metrics (the medium row) at `size`: medium is `self` unchanged; small and large re-derive from `self`'s
+    /// base with the target scaled by the theme's control height ratio (`sizes`, size over medium) and the font by
+    /// its label ratio (`text`, `text.control(size)` over `text.control(Medium)`), the target on the grid and the font
+    /// on a whole px, so the elastic button steps like the themed one.
+    pub fn sized(
+        self,
+        size: crate::ControlSize,
+        sizes: &crate::SizeTokens,
+        text: &crate::TextTokens,
+    ) -> Self {
+        let medium = crate::ControlSize::Medium;
+        match size {
+            crate::ControlSize::Medium => self,
+            crate::ControlSize::Small | crate::ControlSize::Large => {
+                let height = sizes.control(size).height / sizes.control(medium).height;
+                let font = text.control(size).size / text.control(medium).size;
+                let b = self.base;
+                Self::derive(ButtonBase {
+                    target: even(b.target * height),
+                    font: (b.font * font).round(),
+                    ..b
+                })
+            }
+        }
+    }
 }
 
 impl Default for ButtonMetrics {
@@ -1125,6 +1151,7 @@ pub struct ElasticButton {
     holds: Holds,
     variant: Variant,
     metrics: Option<ButtonMetrics>,
+    size: crate::ControlSize,
     tuning: Option<ButtonTuning>,
     on_parts: Option<PartsHook>,
     tier: crate::surface::SurfaceTier,
@@ -1142,6 +1169,7 @@ impl ElasticButton {
             holds: Holds::Icon(Layout::Leading),
             variant: Variant::Primary,
             metrics: None,
+            size: crate::ControlSize::Medium,
             tuning: None,
             on_parts: None,
             tier: crate::surface::SurfaceTier::Ground,
@@ -1210,9 +1238,15 @@ impl ElasticButton {
         self
     }
 
-    /// Sizes for this instance, over the theme's (`theme.parts.elastic_button.metrics`).
+    /// Sizes for this instance, over the theme's (`theme.parts.elastic_button.metrics`) and over `.size(..)`.
     pub fn metrics(mut self, metrics: ButtonMetrics) -> Self {
         self.metrics = Some(metrics);
+        self
+    }
+
+    /// The size row (medium by default): the theme's metrics at that size ([`ButtonMetrics::sized`]).
+    pub fn size(mut self, size: crate::ControlSize) -> Self {
+        self.size = size;
         self
     }
 
@@ -1259,9 +1293,12 @@ fn stroke(
 
 impl RenderOnce for ElasticButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        // Instance over theme over the derived default (the theme's tokens default to it).
-        let tokens = cx.theme().parts.elastic_button;
-        let metrics = self.metrics.unwrap_or(tokens.metrics);
+        // Instance over theme at the instance's size over the derived default (the theme's tokens default to it).
+        let theme = cx.theme();
+        let tokens = theme.parts.elastic_button;
+        let metrics = self
+            .metrics
+            .unwrap_or_else(|| tokens.metrics.sized(self.size, &theme.size, &theme.text));
         let tuning = self.tuning.unwrap_or(tokens.tuning);
         let state = self.state.clone();
         state.update(cx, |s, _| {

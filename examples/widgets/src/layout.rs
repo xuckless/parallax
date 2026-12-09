@@ -6,9 +6,10 @@
 use parallax::gpui::{
     AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div, px,
 };
+use parallax::widgets::generic::Button;
 use parallax::widgets::{
-    ActiveTheme as _, Button, ButtonVariant, Cluster, ControlSize, Divider, HStack, Heading,
-    ScrollView, Section, Space, Spacer, Split, Text, VStack,
+    ActiveTheme as _, Cluster, ControlSize, Divider, HStack, Heading, ScrollView, Section, Space,
+    Spacer, Split, Text, VStack,
 };
 
 use crate::Demo;
@@ -63,18 +64,9 @@ pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
                     HStack::new(Space::Related)
                         .child(Text::body("Leading").truncate())
                         .child(Spacer::new())
-                        .child(
-                            Button::new("layout-cancel")
-                                .size(ControlSize::Small)
-                                .child("Cancel"),
-                        )
+                        .child(Button::new("layout-cancel", "Cancel").size(ControlSize::Small))
                         .child(Divider::vertical())
-                        .child(
-                            Button::new("layout-save")
-                                .variant(ButtonVariant::Primary)
-                                .size(ControlSize::Small)
-                                .child("Save"),
-                        ),
+                        .child(Button::new("layout-save", "Save").size(ControlSize::Small)),
                 ),
             )
             .child(

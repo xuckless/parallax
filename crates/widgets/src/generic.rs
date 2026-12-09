@@ -639,9 +639,16 @@ impl Button {
         self
     }
 
-    /// Sizes for this instance, over the theme's.
+    /// Sizes for this instance, over the theme's and over `.size(..)`.
     pub fn metrics(mut self, metrics: ButtonMetrics) -> Self {
         self.edits.push(Box::new(move |e| e.metrics(metrics)));
+        self
+    }
+
+    /// The size row, the themed Button's [`ControlSize`](crate::ControlSize) (medium by default): small and large
+    /// derive from the theme's metrics by its control-size table ([`ButtonMetrics::sized`]).
+    pub fn size(mut self, size: crate::ControlSize) -> Self {
+        self.edits.push(Box::new(move |e| e.size(size)));
         self
     }
 
