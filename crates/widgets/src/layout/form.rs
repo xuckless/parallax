@@ -1,5 +1,5 @@
-// Ported from longbridge/gpui-component crates/component/src/form/form.rs and field.rs @
-// 57db94a3eaa74709237dfb37c61e764759b1906e. Copyright 2024 Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
+// Ported from longbridge/gpui-kit (formerly gpui-component) crates/component/src/form/form.rs and field.rs @ 57db94a.
+// Copyright 2024 - 2026 Longbridge. Apache-2.0, see third_party/gpui-kit/LICENSE.
 // The help-text rule is ported from adobe/react-spectrum packages/@adobe/react-spectrum/src/label/HelpText.tsx and
 // Field.tsx, and packages/react-aria/src/label/useField.ts @ 0621b6d. Copyright 2020 Adobe. Apache-2.0, see
 // third_party/react-aria/LICENSE.
@@ -227,13 +227,21 @@ impl Form {
             .rows
             .iter()
             .filter(|row| !row.label.is_empty())
-            .map(|row| width_of(row.label.clone(), window) + if row.required { marker } else { px(0.) })
+            .map(|row| {
+                width_of(row.label.clone(), window) + if row.required { marker } else { px(0.) }
+            })
             .fold(px(0.), Pixels::max);
-        let label_w = px(((widest.min(available.width * t.label_max_share)) * scale).as_f32().ceil() / scale);
+        let label_w = px(((widest.min(available.width * t.label_max_share)) * scale)
+            .as_f32()
+            .ceil()
+            / scale);
         // A label beside its control centres its first line on the control's first row: same-size text centred on
         // one line shares its baseline.
         let line = text_size * body.line_height;
-        let label_top = px((((t.control_row - line) / 2.).max(px(0.)) * scale).as_f32().round() / scale);
+        let label_top = px((((t.control_row - line) / 2.).max(px(0.)) * scale)
+            .as_f32()
+            .round()
+            / scale);
 
         let rows = self.rows.into_iter().enumerate().map(|(ix, row)| {
             // React Spectrum's HelpText: the error, while there is one, in place of the help line.
@@ -251,7 +259,9 @@ impl Form {
                     .items_start()
                     .when(t.label_align == LabelAlign::End, |this| this.justify_end())
                     .child(Text::body(row.label.clone()))
-                    .when(row.required, |this| this.child(Text::body("*").text_color(danger)));
+                    .when(row.required, |this| {
+                        this.child(Text::body("*").text_color(danger))
+                    });
                 div().id(("form-label", ix)).aria_hidden(true).child(line)
             });
             // The control's node group: named by the label, described by the help line or error. One id path in

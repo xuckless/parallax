@@ -17,7 +17,7 @@ reaches; add a class with its starting width.
   measured each frame with [measure.rs](../crates/widgets/src/measure.rs) and kept under `id`; a change redraws the
   next frame, so a new layout's first frame uses the window's width. Its child must not set the box's width.
 
-Form (#4), AutoGrid and NavigationShell (#5) read it.
+[Form](widgets-form.md) (#4), AutoGrid and NavigationShell (#5) read it.
 
 ## Adaptive overlays
 
