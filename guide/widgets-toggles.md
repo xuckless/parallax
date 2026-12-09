@@ -8,12 +8,19 @@ value each render, store the change in the closure. The widget keeps its motion 
 ```rust demo=controlled
 fn demo_controlled(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::prelude::*;
-    use parallax::widgets::generic::{Button, RadioGroup, Slider, Switch};
-    struct Prefs { wifi: bool, volume: f32, size: Option<usize> }
-    let fresh = || Prefs { wifi: true, volume: 40., size: Some(1) };
+    use parallax::widgets::generic::{Button, RadioGroup, Select, Slider, Switch, TextField};
+    #[derive(Clone)]
+    struct Prefs { name: SharedString, theme: Option<usize>, wifi: bool, volume: f32, size: Option<usize> }
+    let fresh = || Prefs { name: "Ada".into(), theme: None, wifi: true, volume: 40., size: Some(1) };
     let prefs = window.use_keyed_state("prefs", cx, move |_, _| fresh());
-    let Prefs { wifi, volume, size } = *prefs.read(cx);
+    let Prefs { name, theme, wifi, volume, size } = prefs.read(cx).clone();
     div().flex().flex_col().gap_2()
+        // The app keeps the name to 12 characters: a longer edit springs back to what it stored.
+        .child(TextField::new("name", name).label("Name").on_change(
+            window.listener_for(&prefs, |p, text: &SharedString, _, cx| {
+                p.name = text.chars().take(12).collect::<String>().into(); cx.notify() })))
+        .child(Select::new("theme", theme, ["Light", "Dark", "System"]).label("Theme").placeholder("Pick one")
+            .on_change(window.listener_for(&prefs, |p, i: &Option<usize>, _, cx| { p.theme = *i; cx.notify() })))
         .child(Switch::new("wifi", wifi).label("Wi-Fi").on_change(
             window.listener_for(&prefs, |p, on: &bool, _, cx| { p.wifi = *on; cx.notify() })))
         .child(Slider::new("volume", volume).label("Volume").on_change(
@@ -26,8 +33,10 @@ fn demo_controlled(window: &mut Window, cx: &mut App) -> impl IntoElement {
 ```
 
 The builders live in `widgets::generic` (`Switch`, `Slider`, `Checkbox`, `RadioGroup`, `Segmented`, `SpinButton`,
-`Button`); import them by name, so they win over the prelude's OS-look `Switch` and `Button`. A change the app does
-not store springs back; a value the app changes animates there. Reset above shows it.
+`Button`, `TextField`, `Select`, `Combobox`, `Tabs`, `TabBar`, `Menu`, `ButtonGroup`, `Carousel`, `DatePicker`);
+import them by name, so they win over the prelude's OS-look `Switch`, `Button`, `TextField` and `Select`. A change the
+app does not store springs back; a value the app changes animates there. Reset above shows it, and so does the name:
+the app keeps 12 characters, so a 13th springs back (after the IME commits, if one is composing).
 
 For programmatic control or harness recording, use the elastic widgets under them, `ElasticSwitch`,
 `ElasticCheckbox` and `ElasticRadioGroup`. Each draws over a state entity that holds the value and its motion: make
