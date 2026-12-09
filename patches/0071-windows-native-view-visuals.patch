@@ -230,7 +230,7 @@ index c4001b6..43d8139 100644
  
          self.atlas
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index 655bc8a..0af7569 100644
+index cdbf9ce..a22e5b4 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -10,6 +10,7 @@

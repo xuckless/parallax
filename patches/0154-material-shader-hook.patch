@@ -3319,7 +3319,7 @@ index 25ded53..11cd84f 100644
      let directx_devices = DirectXDevices::new()?;
      let devices = DirectXRendererDevices::new(&directx_devices, false)?;
      let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
-@@ -62,7 +62,7 @@ fn goldens() -> std::path::PathBuf {
+@@ -66,7 +66,7 @@ fn goldens() -> std::path::PathBuf {
      std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../goldens/material")
  }
  
@@ -3328,7 +3328,7 @@ index 25ded53..11cd84f 100644
      Bounds::new(
          point(ScaledPixels(rect[0]), ScaledPixels(rect[1])),
          size(ScaledPixels(rect[2]), ScaledPixels(rect[3])),
-@@ -75,7 +75,7 @@ fn whole_target(target: [u32; 2]) -> ContentMask<ScaledPixels> {
+@@ -79,7 +79,7 @@ fn whole_target(target: [u32; 2]) -> ContentMask<ScaledPixels> {
      }
  }
  

@@ -4539,7 +4539,7 @@ index 11cd84f..230ffaf 100644
  use windows::Win32::Graphics::Direct3D11::{
      D3D11_QUERY_DATA_TIMESTAMP_DISJOINT, D3D11_QUERY_DESC, D3D11_QUERY_TIMESTAMP,
      D3D11_QUERY_TIMESTAMP_DISJOINT, ID3D11Query,
-@@ -184,29 +183,65 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
+@@ -188,29 +187,65 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
          scene.finish();
          scene
      };
@@ -4618,7 +4618,7 @@ index 11cd84f..230ffaf 100644
      ];
      for (name, holds) in rows {
          anyhow::ensure!(holds, "{name}");
-@@ -214,8 +249,8 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
+@@ -218,8 +253,8 @@ fn an_unchanged_backdrop_reuses_its_pyramid() -> Result<()> {
      Ok(())
  }
  
@@ -4629,7 +4629,7 @@ index 11cd84f..230ffaf 100644
  #[test]
  fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
      const SIZE: [u32; 2] = [256, 160];
-@@ -251,8 +286,8 @@ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
+@@ -255,8 +290,8 @@ fn an_off_screen_batch_leaves_no_gap_in_the_pyramids() -> Result<()> {
          ("the scene has two backdrop batches", batches == 2),
          ("the frame draws", drawn.is_ok()),
          (
@@ -4640,7 +4640,7 @@ index 11cd84f..230ffaf 100644
          ),
      ];
      for (name, holds) in rows {
-@@ -381,25 +416,12 @@ impl GpuTimer {
+@@ -385,25 +420,12 @@ impl GpuTimer {
      }
  }
  

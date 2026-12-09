@@ -712,21 +712,20 @@ diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs 
 index a064f5c..1fd3ecf 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
-@@ -26,9 +26,11 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Ren
-     let devices = DirectXRendererDevices::new(&directx_devices, false)?;
-     let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
-     // A composition swap chain needs no window, and this one is never presented.
--    let resources = DirectXResources::new(&devices, target[0], target[1], HWND::default(), false)?;
+@@ -30,9 +30,10 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Ren
+         hwnd: HWND::default(),
+         disable_direct_composition: false,
+     };
+-    let resources = DirectXResources::new(&devices, target[0], target[1], kind)?;
 +    let output = hdr_plan::Output::Standard;
-+    let resources =
-+        DirectXResources::new(&devices, target[0], target[1], HWND::default(), false, output)?;
++    let resources = DirectXResources::new(&devices, target[0], target[1], kind, output)?;
      let globals = DirectXGlobalElements::new(&devices.device)?;
 -    let pipelines = DirectXRenderPipelines::new(&devices.device)?;
 +    let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(output))?;
      Ok(D3D11Renderer {
-         hwnd: HWND::default(),
+         target: kind,
          atlas,
-@@ -48,6 +50,8 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Ren
+@@ -52,6 +53,8 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Ren
          invalidate_devices: Arc::new(AtomicBool::new(false)),
          width: target[0],
          height: target[1],
@@ -1299,7 +1298,7 @@ index 0000000..85f0257
 +    }
 +}
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
-index 42febcb..eb12abe 100644
+index 1774649..689fe0e 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
 @@ -13,7 +13,7 @@ use windows::Win32::{
@@ -1311,7 +1310,7 @@ index 42febcb..eb12abe 100644
  use crate::native_views::{PresentStep, Showing, present_step};
  
  /// What GPUI's own visual shows (`Showing`, with the surface).
-@@ -92,7 +92,7 @@ impl Presenting {
+@@ -93,7 +93,7 @@ impl Presenting {
                              let surface = comp_device.CreateSurface(
                                  width,
                                  height,
@@ -1320,7 +1319,7 @@ index 42febcb..eb12abe 100644
                                  DXGI_ALPHA_MODE_PREMULTIPLIED,
                              )?;
                              comp_visual.SetContent(&surface)?;
-@@ -121,12 +121,11 @@ fn copy(
+@@ -122,12 +122,11 @@ fn copy(
      context: &ID3D11DeviceContext,
  ) -> Result<()> {
      let render_target = resources
@@ -1336,7 +1335,7 @@ index 42febcb..eb12abe 100644
          let texture: ID3D11Texture2D = surface.BeginDraw(None, &mut offset)?;
          context.CopySubresourceRegion(
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index 0af7569..48aa0f5 100644
+index a22e5b4..917c766 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -25,7 +25,7 @@ use windows::{
@@ -1355,7 +1354,7 @@ index 0af7569..48aa0f5 100644
 -            None => create_swap_chain_for_composition(&devices.dxgi_factory, &devices.device, 1, 1)?,
 +            None => create_swap_chain_for_composition(&devices.dxgi_factory, &devices.device, 1, 1, RENDER_TARGET_FORMAT)?,
          };
-         let (_, render_target_view) = create_render_target_and_its_view(&swap_chain, &devices.device)?;
+         let (_, render_target_view) = create_render_target_and_its_view(Some(&swap_chain), &devices.device, 1, 1)?;
          // SAFETY: the view is of this swap chain's current back buffer, on GPUI's device and context.
 diff --git a/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs b/gpui_renderer_d3d11/src/gpui_renderer_d3d11.rs
 index 7acd78e..fcdf590 100644

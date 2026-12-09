@@ -14,7 +14,7 @@ to `322df1c` (2026-12-09), instead of the gpui-pre 0.3.16 snapshot crates (Zed `
 line: nothing an app sees breaks (`scripts/semver-check.sh` on every facade and plugin crate,
 and `--fork` on `parallax-gpui` against the `0.3.16-parallax.8` 0.7.0 shipped). No migration.
 
-Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.1.g322df1c` (same crate names; [gpui-fork-versions.md](docs/gpui-fork-versions.md)
+Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.2.g322df1c` (same crate names; [gpui-fork-versions.md](docs/gpui-fork-versions.md)
 explains the version and why it sorts below `0.3.16-parallax.8`).
 
 ### Changed

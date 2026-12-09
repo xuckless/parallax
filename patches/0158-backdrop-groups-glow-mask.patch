@@ -756,7 +756,7 @@ diff --git a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs 
 index e74cca0..c5e54e7 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
-@@ -82,6 +82,7 @@ fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintB
+@@ -97,6 +97,7 @@ fn glass(rect: [f32; 4], material: BackdropMaterial, target: [u32; 2]) -> PaintB
          content_mask: whole_target(target),
          corner_radii: Corners::all(ScaledPixels(16.)),
          material,

@@ -39,10 +39,10 @@ index a18f7bc..9f80f7c 100644
  const RENDER_TARGET_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
 new file mode 100644
-index 0000000..42febcb
+index 0000000..1774649
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_surface.rs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,147 @@
 +//! GPUI's frame while native views show (docs/native-view-windows.md in Parallax): copied into a DirectComposition
 +//! surface, which changes only on `Commit`, so the frame, its holes and the views' placement reach the screen in the
 +//! same composition frame. With no view shown, the swap chain presents as upstream. `crate::native_views::present_step`
@@ -54,7 +54,7 @@ index 0000000..42febcb
 +    Graphics::{
 +        Direct3D11::{ID3D11DeviceContext, ID3D11Texture2D},
 +        DirectComposition::{IDCompositionDevice, IDCompositionSurface, IDCompositionVisual},
-+        Dxgi::{Common::DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_PRESENT},
++        Dxgi::{Common::DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_PRESENT, IDXGISwapChain1},
 +    },
 +};
 +
@@ -86,13 +86,14 @@ index 0000000..42febcb
 +        }
 +    }
 +
-+    /// Shows this frame, rendered into the swap chain's back buffer, by `present_step`. Returns the step, which says
++    /// Shows this frame, rendered into `swap_chain`'s back buffer, by `present_step`. Returns the step, which says
 +    /// whether it needs a `Commit`.
 +    pub(super) fn show(
 +        &mut self,
 +        shows_views: bool,
 +        comp_device: &IDCompositionDevice,
 +        comp_visual: &IDCompositionVisual,
++        swap_chain: &IDXGISwapChain1,
 +        resources: &DirectXResources,
 +        context: &ID3D11DeviceContext,
 +        size: [u32; 2],
@@ -100,7 +101,7 @@ index 0000000..42febcb
 +        let (step, next) = present_step(self.showing(), shows_views);
 +        let present = || {
 +            // SAFETY: the swap chain is live and its back buffer holds this frame.
-+            unsafe { resources.swap_chain.Present(0, DXGI_PRESENT(0)) }
++            unsafe { swap_chain.Present(0, DXGI_PRESENT(0)) }
 +                .ok()
 +                .context("Presenting swap chain failed")
 +        };
@@ -114,7 +115,7 @@ index 0000000..42febcb
 +                present()?;
 +                log::info!("native views: GPUI's frame presents through its swap chain again");
 +                // SAFETY: the visual belongs to this device and the swap chain is live.
-+                unsafe { comp_visual.SetContent(&resources.swap_chain) }?;
++                unsafe { comp_visual.SetContent(swap_chain) }?;
 +                Self::SwapChain
 +            }
 +            (PresentStep::CopyToSurface | PresentStep::CopyToSurfaceAndPresent, next) => {
@@ -190,7 +191,7 @@ index 0000000..42febcb
 +    Ok(())
 +}
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index 566ba7f..655bc8a 100644
+index 48727f5..cdbf9ce 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -28,7 +28,8 @@ use super::{
@@ -221,7 +222,7 @@ index 566ba7f..655bc8a 100644
              })
          }
      }
-@@ -279,16 +284,34 @@ impl D3D11Renderer {
+@@ -279,16 +284,37 @@ impl D3D11Renderer {
          Ok(Frame::new(&scene.native_views, appearance))
      }
  
@@ -242,10 +243,13 @@ index 566ba7f..655bc8a 100644
          let devices = self.devices.as_ref().context("devices missing")?;
 -        if composition.view_tree.place_views(frame, devices)? {
 +        let resources = self.resources.as_ref().context("resources missing")?;
++        // Only offscreen renderers lack a swap chain, and they have no DirectComposition either.
++        let swap_chain = resources.swap_chain.as_ref().context("DirectComposition needs a swap chain")?;
 +        let step = composition.view_tree.presenting.show(
 +            !frame.views.is_empty(),
 +            &composition.comp_device,
 +            &composition.comp_visual,
++            swap_chain,
 +            resources,
 +            &devices.device_context,
 +            [self.width, self.height],

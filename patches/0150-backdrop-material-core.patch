@@ -1681,6 +1681,18 @@ index 43d8139..2973d72 100644
              }
              .with_context(|| {
                  format!(
+diff --git a/gpui_renderer_d3d11/src/headless.rs b/gpui_renderer_d3d11/src/headless.rs
+index 24a7469..889e302 100644
+--- a/gpui_renderer_d3d11/src/headless.rs
++++ b/gpui_renderer_d3d11/src/headless.rs
+@@ -331,6 +331,7 @@ mod tests {
+         Quad {
+             order: 0,
+             border_style: BorderStyle::Solid,
++            corner_shape: Default::default(),
+             bounds,
+             content_mask: ContentMask { bounds },
+             background: color.into(),
 diff --git a/gpui_renderer_wgpu/src/wgpu_renderer.rs b/gpui_renderer_wgpu/src/wgpu_renderer.rs
 index f024f14..387a88c 100644
 --- a/gpui_renderer_wgpu/src/wgpu_renderer.rs

@@ -273,7 +273,7 @@ index 9b74294..b701970 100644
          }
          Ok(())
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index c0dc423..566ba7f 100644
+index c0dc423..48727f5 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -1,13 +1,44 @@
@@ -482,7 +482,7 @@ index c0dc423..566ba7f 100644
 +            Some(swap_chain) => swap_chain,
 +            None => create_swap_chain_for_composition(&devices.dxgi_factory, &devices.device, 1, 1)?,
 +        };
-+        let (_, render_target_view) = create_render_target_and_its_view(&swap_chain, &devices.device)?;
++        let (_, render_target_view) = create_render_target_and_its_view(Some(&swap_chain), &devices.device, 1, 1)?;
 +        // SAFETY: the view is of this swap chain's current back buffer, on GPUI's device and context.
 +        unsafe {
 +            devices.device_context.ClearRenderTargetView(

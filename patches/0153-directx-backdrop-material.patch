@@ -1123,7 +1123,7 @@ new file mode 100644
 index 0000000..25ded53
 --- /dev/null
 +++ b/gpui_renderer_d3d11/src/directx_renderer/directx_backdrop/tests.rs
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,409 @@
 +//! Backdrop rows drawn by the real renderer into an offscreen composition swap chain (never presented, no window) on
 +//! the machine's first Direct3D 11 adapter: WARP ("Microsoft Basic Render Driver") on CI's runners. Run with
 +//! `cargo test -p parallax-gpui-d3d11 --features test-support --lib directx_backdrop`, with the repository's
@@ -1153,11 +1153,15 @@ index 0000000..25ded53
 +    let devices = DirectXRendererDevices::new(&directx_devices, false)?;
 +    let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
 +    // A composition swap chain needs no window, and this one is never presented.
-+    let resources = DirectXResources::new(&devices, target[0], target[1], HWND::default(), false)?;
++    let kind = RenderTargetKind::Window {
++        hwnd: HWND::default(),
++        disable_direct_composition: false,
++    };
++    let resources = DirectXResources::new(&devices, target[0], target[1], kind)?;
 +    let globals = DirectXGlobalElements::new(&devices.device)?;
 +    let pipelines = DirectXRenderPipelines::new(&devices.device)?;
 +    Ok(D3D11Renderer {
-+        hwnd: HWND::default(),
++        target: kind,
 +        atlas,
 +        devices: Some(devices),
 +        resources: Some(resources),
@@ -1431,7 +1435,7 @@ index 0000000..25ded53
 +            for frame in 0..FRAMES + 5 {
 +                let scene = &scenes[if changes { frame % 2 } else { 0 }];
 +                let ms = timer.time(&devices.device_context, || {
-+                    renderer.render(scene, WindowBackgroundAppearance::Opaque)
++                    renderer.render(scene, clear_color(WindowBackgroundAppearance::Opaque))
 +                })?;
 +                anyhow::ensure!(ms < 1000., "a frame took {ms} ms");
 +                if frame >= 5 {
