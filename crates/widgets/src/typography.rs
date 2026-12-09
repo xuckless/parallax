@@ -21,6 +21,7 @@ use crate::{ActiveTheme as _, ColorTokens, Root, StyledExt as _, TextTokens, Typ
 
 /// What a [`Text`] is: picks its ramp role, colour, family and accessibility role ([`TextKind::look`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TextKind {
     /// The largest heading: a screen's large title ([`Heading::display`]).
     Display,

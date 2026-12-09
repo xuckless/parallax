@@ -42,6 +42,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- `OverlayPresentation`, `OverlaySurface`, `PreviewOn`, `TextKind` (parallax-widgets) and `PrimaryInput`
+  (parallax-platform) are `#[non_exhaustive]`, so new variants can come in a patch release. Migration: a `match` on
+  one outside its crate needs a `_ =>` arm.
 - `BackdropMaterial::glass()` has a 0 bezel: a flat sheet with a bright edge instead of a lens.
 - The docs site: every page ends with a small "last updated / raise an issue" stamp, and the guide has pages for web
   islands, hackable widgets and icons.

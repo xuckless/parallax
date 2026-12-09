@@ -131,6 +131,7 @@ impl RenderOnce for SizeClassLayout {
 
 /// What an overlay (a select's list, a combobox's list, a dropdown menu) is shown as, as the app asks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OverlayPresentation {
     /// By `OVERLAYS`: the window's size class and the device that opened it.
     #[default]
@@ -146,6 +147,7 @@ pub enum OverlayPresentation {
 
 /// Where an open overlay shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OverlaySurface {
     /// Anchored to its trigger.
     Popover,
