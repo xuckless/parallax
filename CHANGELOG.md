@@ -14,7 +14,7 @@ asynchronously, the layout and app-shell buildout in `parallax-widgets` and the 
 (`parallax-icons`). A breaking line (0.6.3 was prepared but never published: its changes ship here): see
 docs/migrations/0.7.md.
 
-Fork `parallax-gpui*` revision 2 of 0.3.16 (`0.3.16-parallax.2`).
+Fork `parallax-gpui*` revision 3 of 0.3.16 (`0.3.16-parallax.3`).
 
 ### Added
 
@@ -110,7 +110,7 @@ Fork `parallax-gpui*` revision 2 of 0.3.16 (`0.3.16-parallax.2`).
 
 ### Changed
 
-- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.2`
+- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.3`
   ([compatibility.md](docs/compatibility.md)). Toolchain unchanged (1.100.0). Upstream changes apps see:
   `App::open_window` returns a task (Zed `2593960`), AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39.3),
   the Direct3D 11 renderer is its own crate (`parallax-gpui-d3d11`, Zed `9ad6cc9`), and `gpui-pre-zlog`, `-ztracing`
