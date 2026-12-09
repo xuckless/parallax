@@ -287,6 +287,7 @@ How the code works:
 | [widgets-feedback.md](widgets-feedback.md) | `ProgressBar`, `LevelBar`, `Spinner` (circular, spokes and morph), `Skeleton`, `Badge`, `Banner`: behaviour, screen readers, endless animations without idle frames, parts and motion, parity |
 | [widgets-loading.md](widgets-loading.md) | The spinner's morph look and contained variant: androidx's graphics-shapes (rounded polygons, morphs) and Material 3 Expressive's loading indicator timing, size and colours |
 | [widgets-expander-carousel.md](widgets-expander-carousel.md) | `Expander` (AdwExpanderRow: disclosure table, enable switch, slide-down reveal) and `Carousel` with `CarouselDots` (AdwCarousel: paged swipe with snap, keys, dots) |
+| [widgets-zoom.md](widgets-zoom.md) | `ZoomView` (Flutter's InteractiveViewer): pinch, double tap, Ctrl/Cmd + wheel, pan while zoomed, inertia, rubber band; `ZoomTuning`; living inside a scroll view or carousel |
 | [motion-values.md](motion-values.md) | `Motion<T>` (retargets, keeps velocity) and its drivers (timed, Reanimated spring and decay, gesture release, simulations, the app's own), Flutter's `AnimationController` and `CurvedAnimation`, ticking only while moving, the reduce-motion table |
 
 ---
