@@ -58,7 +58,7 @@ patch release (0.6.3), and covers every affected widget (owner decision, 2026-12
 folded into 0.7.0 with the buildout (owner decision, 2026-12-08).
 
 - [x] **A. A tap needs two touches.** A touch `Tap` sends its synthesized `MouseDownEvent` and `MouseUpEvent` one
-      after the other against the same rendered frame ([window.rs](build/gpui-patched/gpui-pre/src/window.rs),
+      after the other against the same rendered frame ([window.rs](upstream/gpui-pre/src/window.rs),
       `RecognizedTouchGesture::Tap`). The elastic widgets add their `MouseUpEvent` (and `MouseMoveEvent`) listener only
       on the frame after they become held, so the first tap's up is lost and the widget stays held until a second tap.
       A mouse hides it, because a frame paints between down and up. Affected: slider and switch
