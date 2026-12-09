@@ -53,6 +53,21 @@ fn demo_app_bar(window: &mut Window, cx: &mut App) -> impl IntoElement {
 }
 ```
 
+`AppBar::flexible_title(FlexibleTitle::default())` gives the OS looks' `AppBar` one title that shrinks from 1.5
+times its toolbar size into the toolbar as the content scrolls (Flutter's `FlexibleSpaceBar`):
+
+```rust demo=flexible_title
+fn demo_flexible_title(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{gpui::ScrollHandle, prelude::*, widgets::*};
+    let scroll = window.use_keyed_state("mail-scroll", cx, |_, _| ScrollHandle::new());
+    let scroll = scroll.read(cx).clone();
+    div().w(px(320.)).h(px(320.)).flex().flex_col().overflow_hidden()
+        .child(AppBar::new("mail").title("Mail").flexible_title(FlexibleTitle::default()).scroll(&scroll).safe_area(false))
+        .child(div().id("mail-list").flex_1().overflow_y_scroll().track_scroll(&scroll)
+            .children((1..=30).map(|n| div().h(px(44.)).px_3().flex().items_center().child(format!("Message {n}")))))
+}
+```
+
 ## Pages behind the bar
 
 The OS looks' `TabBar` and `AppBar` hold pages: `TabStacks` keeps one page stack per tab, and pages come from the

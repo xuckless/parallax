@@ -126,7 +126,7 @@ pub mod tab_bar;
 pub mod tabs;
 
 pub use a11y_disabled::A11yDisabledExt;
-pub use app_bar::{AppBar, AppBarMotion, AppBarPart};
+pub use app_bar::{AppBar, AppBarMotion, AppBarPart, FlexibleTitle};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};
 pub use banner::{Banner, BannerMotion, BannerPart};

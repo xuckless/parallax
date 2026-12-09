@@ -5,14 +5,17 @@
 //! (patch 0097). The child keeps its new size: a size change shows at once (animate sizes with `animate_size` or an
 //! implicit value).
 
+use std::sync::Arc;
+
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Window,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
+    InteractiveElement, Interactivity, IntoElement, LayoutId, ParentElement, Pixels, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window,
 };
 use web_time::Instant;
 
 use super::{presets::LayoutTransition, size::AnimatedSize, steps::Steps};
-use crate::motion::{Motion, MotionKind};
+use crate::motion::{Motion, MotionKind, ReduceMotion};
 
 /// Where a layout-animated element is painted, in layout space (window bounds less the element offset, so scrolling
 /// is not a move).
@@ -24,11 +27,15 @@ pub(super) struct LayoutState {
 }
 
 impl LayoutState {
-    /// Painted at `rect`, resting there.
-    pub(super) fn new(rect: Bounds<Pixels>) -> Self {
+    /// Painted at `rect`, resting there; answers the OS reduce-motion setting by `reduce_motion`.
+    pub(super) fn new(rect: Bounds<Pixels>, reduce_motion: ReduceMotion) -> Self {
         LayoutState {
-            rect: Motion::new(rect).with_kind(MotionKind::LayoutTransition),
-            opacity: Motion::new(1.).with_kind(MotionKind::LayoutTransition),
+            rect: Motion::new(rect)
+                .with_kind(MotionKind::LayoutTransition)
+                .with_reduce_motion(reduce_motion),
+            opacity: Motion::new(1.)
+                .with_kind(MotionKind::LayoutTransition)
+                .with_reduce_motion(reduce_motion),
             target: rect,
         }
     }
@@ -75,6 +82,7 @@ pub trait LayoutExt: IntoElement + Sized {
         LayoutAnimated {
             id: id.into(),
             transition: transition.into(),
+            reduce_motion: ReduceMotion::System,
             child: self.into_any_element(),
         }
     }
@@ -100,7 +108,17 @@ impl<E: IntoElement> LayoutExt for E {}
 pub struct LayoutAnimated {
     id: ElementId,
     transition: LayoutTransition,
+    reduce_motion: ReduceMotion,
     child: AnyElement,
+}
+
+impl LayoutAnimated {
+    /// How the move answers the OS reduce-motion setting (default `System`: reduced, it jumps to the new layout). Read
+    /// when the element first appears.
+    pub fn with_reduce_motion(mut self, reduce_motion: ReduceMotion) -> Self {
+        self.reduce_motion = reduce_motion;
+        self
+    }
 }
 
 impl Element for LayoutAnimated {
@@ -151,7 +169,7 @@ impl Element for LayoutAnimated {
                 let mut state = state.unwrap_or_else(|| {
                     let from = previous
                         .map_or(layout, |rect| Bounds::new(rect.origin - offset, rect.size));
-                    LayoutState::new(from)
+                    LayoutState::new(from, self.reduce_motion)
                 });
                 let (painted, opacity, moving) = state.frame(layout, &self.transition, now, reduce);
                 if moving {
@@ -180,5 +198,120 @@ impl Element for LayoutAnimated {
     ) {
         let opacity = (*opacity < 1.).then_some(*opacity);
         window.with_element_opacity(opacity, |window| self.child.paint(window, cx));
+    }
+}
+
+/// Layout transitions for every child of a parent: siblings spring to their new places when one is inserted, removed,
+/// resized or moved (a banner closing, an expander opening, a row inserted or reordered).
+pub trait AnimatedLayoutExt: ParentElement + Sized {
+    /// Gives each child added after this a [`LayoutExt::layout`] by `transition` (a `Spring`, any `Transition`, or a
+    /// Reanimated preset): `div().flex_col().animated_layout("feed", Spring::GENTLE).keyed_children(rows)`. Children
+    /// are known by key ([`AnimatedLayout::keyed_child`]) or, added with `child` / `children`, by position. `scope`
+    /// names the parent window-wide (patch 0096's bounds history is window-wide), so two parents' keys never meet.
+    fn animated_layout(
+        self,
+        scope: impl Into<SharedString>,
+        transition: impl Into<LayoutTransition>,
+    ) -> AnimatedLayout<Self> {
+        AnimatedLayout {
+            parent: self,
+            scope: scope.into(),
+            transition: transition.into(),
+            reduce_motion: ReduceMotion::System,
+            position: 0,
+        }
+    }
+}
+
+impl<E: ParentElement> AnimatedLayoutExt for E {}
+
+/// A parent whose children move to their new places by a layout transition (see
+/// [`AnimatedLayoutExt::animated_layout`]). Style the parent before or after `animated_layout`: this forwards
+/// `Styled` and `InteractiveElement` to it.
+pub struct AnimatedLayout<E> {
+    parent: E,
+    scope: SharedString,
+    transition: LayoutTransition,
+    reduce_motion: ReduceMotion,
+    /// The next unkeyed child's position.
+    position: u64,
+}
+
+impl<E: ParentElement> AnimatedLayout<E> {
+    /// Adds `child`, known by `key` among this parent's children: it keeps its motion when siblings come, go or swap
+    /// places. Key children that are inserted, removed or reordered.
+    pub fn keyed_child(mut self, key: impl Into<ElementId>, child: impl IntoElement) -> Self {
+        let child = self.wrap(key.into(), child.into_any_element());
+        self.parent.extend([child]);
+        self
+    }
+
+    /// Adds `children` as `(key, child)` pairs (see [`Self::keyed_child`]).
+    pub fn keyed_children<K: Into<ElementId>, C: IntoElement>(
+        mut self,
+        children: impl IntoIterator<Item = (K, C)>,
+    ) -> Self {
+        let children: Vec<AnyElement> = children
+            .into_iter()
+            .map(|(key, child)| self.wrap(key.into(), child.into_any_element()))
+            .collect();
+        self.parent.extend(children);
+        self
+    }
+
+    /// How the moves answer the OS reduce-motion setting (default `System`), for children added after this.
+    pub fn with_reduce_motion(mut self, reduce_motion: ReduceMotion) -> Self {
+        self.reduce_motion = reduce_motion;
+        self
+    }
+
+    /// `child` under its window-wide id: the key, named by the scope.
+    fn wrap(&self, key: ElementId, child: AnyElement) -> AnyElement {
+        LayoutAnimated {
+            id: ElementId::NamedChild(Arc::new(key), self.scope.clone()),
+            transition: self.transition.clone(),
+            reduce_motion: self.reduce_motion,
+            child,
+        }
+        .into_any_element()
+    }
+}
+
+impl<E: ParentElement> ParentElement for AnimatedLayout<E> {
+    /// Children known by position: right for siblings that resize in place (an expander opening moves the ones
+    /// below it). A child inserted or removed shifts the positions after it, so key those
+    /// ([`AnimatedLayout::keyed_child`]).
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        let children: Vec<AnyElement> = elements
+            .into_iter()
+            .map(|child| {
+                let key = ElementId::NamedInteger("position".into(), self.position);
+                self.position += 1;
+                self.wrap(key, child)
+            })
+            .collect();
+        self.parent.extend(children);
+    }
+}
+
+impl<E: Styled> Styled for AnimatedLayout<E> {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.parent.style()
+    }
+}
+
+impl<E: InteractiveElement> InteractiveElement for AnimatedLayout<E> {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.parent.interactivity()
+    }
+}
+
+impl<E: StatefulInteractiveElement> StatefulInteractiveElement for AnimatedLayout<E> {}
+
+impl<E: IntoElement> IntoElement for AnimatedLayout<E> {
+    type Element = E::Element;
+
+    fn into_element(self) -> Self::Element {
+        self.parent.into_element()
     }
 }

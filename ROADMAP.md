@@ -111,7 +111,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       outer gaps, every edge on whole device pixels. Density is chosen once per device at start (touch screen or
       fine pointer), from a visible table row, so a hybrid laptop never reflows on a mouse ↔ touch switch (owner
       decision, 2026-12-08). Source: Flutter `VisualDensity`.
-- [ ] **11. Layout motion between siblings.** `.animated_layout()` on plain elements and lists (on `VStack` once #3
+- [x] **11. Layout motion between siblings.** `.animated_layout()` on plain elements and lists (on `VStack` once #3
       lands in Tier 2), so siblings spring to their new places when a banner closes, an expander opens or a row
       moves; an app bar title that collapses as you scroll. On `parallax-motion`'s `implicit.rs` (Reanimated layout presets, `AnimatedSize`) and patch 0096. Source:
       Flutter `flexible_space_bar.dart`.

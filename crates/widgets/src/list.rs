@@ -12,7 +12,7 @@
 //! subtitle, trailing and accessory slots, separators, plain, grouped and inset-grouped looks, and swipe actions. Long
 //! or selectable lists: [`VirtualList`](crate::VirtualList). See docs/widgets-lists.md.
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, HitboxBehavior, Hsla,
@@ -22,7 +22,9 @@ use gpui::{
     accesskit::Action, canvas, deferred, div, point, prelude::FluentBuilder as _, px, size,
     transparent_black,
 };
-use parallax_motion::{Motion, Release, Transition};
+use parallax_motion::{
+    Curves, LayoutExt as _, LayoutTransition, Motion, Release, Timing, Transition,
+};
 
 use crate::part_draw::{ring_style, selection_pill, stroke_polyline};
 use crate::{
@@ -218,6 +220,8 @@ struct Inherited {
     separators: Separators,
     parts: Rc<StyleSheet<ListPart>>,
     motion: Option<Rc<dyn Fn(ListMotion) -> ListMotion>>,
+    /// Rows move to their new places on insert, remove and reorder ([`List::animated_layout`]).
+    animated_layout: bool,
     last: bool,
 }
 
@@ -228,6 +232,7 @@ impl Inherited {
             separators: Separators::None,
             parts: Rc::new(StyleSheet::default()),
             motion: None,
+            animated_layout: false,
             last: true,
         }
     }
@@ -251,6 +256,7 @@ pub struct List {
     separators: Separators,
     parts: StyleSheet<ListPart>,
     motion: Option<Rc<dyn Fn(ListMotion) -> ListMotion>>,
+    animated_layout: bool,
     label: Option<SharedString>,
     accessibility_id: Option<SharedString>,
     sections: Vec<ListSection>,
@@ -266,6 +272,7 @@ impl List {
             separators: Separators::Inset,
             parts: StyleSheet::default(),
             motion: None,
+            animated_layout: false,
             label: None,
             accessibility_id: None,
             sections: Vec::new(),
@@ -302,6 +309,14 @@ impl List {
     /// The identifier accessibility clients and UI tests see for the list.
     pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
         self.accessibility_id = Some(id.into());
+        self
+    }
+
+    /// Rows spring to their new places when one is inserted, removed or reordered, and when a row above changes
+    /// height (off by default). The move is `ListMotion::reorder` (the theme's swipe spring); reduce motion makes it
+    /// a jump. Rows are known by their ids, so keep a row's id with its data.
+    pub fn animated_layout(mut self, animated_layout: bool) -> Self {
+        self.animated_layout = animated_layout;
         self
     }
 
@@ -343,6 +358,7 @@ impl RenderOnce for List {
             separators: self.separators,
             parts: Rc::new(self.parts),
             motion: self.motion,
+            animated_layout: self.animated_layout,
             last: false,
         };
         let gap = match self.list_style {
@@ -378,6 +394,7 @@ pub struct ListSection {
     rows: Vec<ListRow>,
     on_reorder: Option<OnReorder>,
     move_labels: [SharedString; 2],
+    animated_layout: bool,
     inherited: Option<Inherited>,
 }
 
@@ -393,6 +410,7 @@ impl ListSection {
             rows: Vec::new(),
             on_reorder: None,
             move_labels: ["Move up".into(), "Move down".into()],
+            animated_layout: false,
             inherited: None,
         }
     }
@@ -439,6 +457,13 @@ impl ListSection {
         down: impl Into<SharedString>,
     ) -> Self {
         self.move_labels = [up.into(), down.into()];
+        self
+    }
+
+    /// Rows spring to their new places, for a section shown on its own (see [`List::animated_layout`]; a list's
+    /// setting reaches its sections).
+    pub fn animated_layout(mut self, animated_layout: bool) -> Self {
+        self.animated_layout = animated_layout;
         self
     }
 
@@ -498,6 +523,20 @@ impl RenderOnce for ListSection {
         let footer = self
             .footer
             .map(|footer| text("footer", footer, ListPart::Footer));
+        // Animated layout: rows move by the list's reorder transition, each under a window-wide id (section id, row id).
+        let layout = (self.animated_layout || inherited.animated_layout).then(|| {
+            let motion = ListMotion::from_theme(&theme.motion);
+            let motion = match &inherited.motion {
+                Some(build) => build(motion),
+                None => motion,
+            };
+            let scope = SharedString::from(self.id.to_string());
+            (
+                scope,
+                LayoutTransition::from(motion.reorder),
+                theme.motion.reduce_motion,
+            )
+        });
         let count = self.rows.len();
         let reorder = self.on_reorder.clone().map(|on_reorder| {
             let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ReorderState::new());
@@ -509,27 +548,51 @@ impl RenderOnce for ListSection {
             .into_iter()
             .enumerate()
             .map(|(index, row)| {
+                let key = row.id.clone();
                 let row = row.inherit(Inherited {
                     last: index + 1 == count,
                     ..inherited.clone()
                 });
-                let Some((state, on_reorder)) = &reorder else {
-                    return row.into_any_element();
+                let (row, shift) = match &reorder {
+                    None => (row.into_any_element(), Shift::Rest),
+                    Some((state, on_reorder)) => {
+                        let shift = state.update(cx, |state, _| state.shift(index));
+                        let row = row.reorderable(RowReorder {
+                            index,
+                            count,
+                            shift,
+                            state: state.clone(),
+                            on_reorder: on_reorder.clone(),
+                            labels: self.move_labels.clone(),
+                        });
+                        // The dragged row paints over the rows it passes.
+                        let row = match shift {
+                            Shift::Follow(_) => deferred(row).with_priority(1).into_any_element(),
+                            Shift::Rest | Shift::Aside(_) | Shift::Land(_) => {
+                                row.into_any_element()
+                            }
+                        };
+                        (row, shift)
+                    }
                 };
-                let shift = state.update(cx, |state, _| state.shift(index));
-                let row = row.reorderable(RowReorder {
-                    index,
-                    count,
-                    shift,
-                    state: state.clone(),
-                    on_reorder: on_reorder.clone(),
-                    labels: self.move_labels.clone(),
-                });
-                // The dragged row paints over the rows it passes.
-                match shift {
-                    Shift::Follow(_) => deferred(row).with_priority(1).into_any_element(),
-                    Shift::Rest | Shift::Aside(_) | Shift::Land(_) => row.into_any_element(),
-                }
+                let Some((scope, transition, reduce_motion)) = &layout else {
+                    return row;
+                };
+                // A dropped row already slides from where it was let go (its landing), so its jump to the new slot
+                // is not animated twice. Rows making room cancel out: their shift and their slot move by one spring.
+                let transition = match shift {
+                    Shift::Land(_) => Timing::new(Duration::ZERO, Curves::LINEAR).into(),
+                    Shift::Rest | Shift::Follow(_) | Shift::Aside(_) => transition.clone(),
+                };
+                // A slot of its own: a reorder's shift moves the row inside it, so a drag is not a layout change.
+                div()
+                    .child(row)
+                    .layout(
+                        ElementId::NamedChild(Arc::new(key), scope.clone()),
+                        transition,
+                    )
+                    .with_reduce_motion(*reduce_motion)
+                    .into_any_element()
             })
             .collect();
         // While a mouse drags, follow it; near a scroll view's edge, ask it to scroll (patch 0111's reveal).

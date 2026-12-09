@@ -17,6 +17,30 @@ fn demo_list(window: &mut Window, cx: &mut App) -> impl IntoElement {
 }
 ```
 
+`List::animated_layout(true)` springs the rows of the iOS-style `List` to their new places when one is inserted,
+removed or reordered; rows are known by their ids.
+
+```rust demo=list_layout
+fn demo_list_layout(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::{prelude::*, widgets::*};
+    let people = window.use_keyed_state("people", cx, |_, _| vec!["Ada", "Grace", "Alan", "Edsger", "Barbara"]);
+    let rotate = people.clone();
+    let shown = people.read(cx).clone();
+    div().flex().flex_col().gap_2().w(px(280.))
+        .child(Button::new("rotate").child("Move the last to the top").on_click(move |_, _, cx| {
+            rotate.update(cx, |people, cx| { people.rotate_right(1); cx.notify(); })
+        }))
+        .child(List::new("people").animated_layout(true).section(ListSection::new("all").rows(
+            shown.into_iter().map(|name| {
+                let people = people.clone();
+                ListRow::new(name).title(name).on_click(move |_, _, cx| {
+                    people.update(cx, |people, cx| { people.retain(|p| *p != name); cx.notify(); })
+                })
+            }),
+        )))
+}
+```
+
 ## Long lists
 
 `ElasticVirtualList` builds only the visible rows. `VirtualMetrics::derive(base, view_height, rows)` sizes it; its

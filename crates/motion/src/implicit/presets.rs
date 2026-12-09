@@ -92,6 +92,33 @@ impl LayoutTransition {
     }
 }
 
+/// A plain transition as a [`LinearTransition`]: a spring springs there, a timing moves there on its duration and
+/// curve. So a widget's theme transition (`theme.motion.swipe`) or one of `Spring`'s presets drives a layout too.
+impl From<Transition> for LayoutTransition {
+    fn from(transition: Transition) -> Self {
+        let linear = LinearTransition::default();
+        LayoutTransition::Linear(match transition {
+            Transition::Spring(spring) => linear.spring(spring),
+            Transition::Timing(Timing { duration, curve }) => LinearTransition {
+                easing: Some(curve),
+                ..linear.duration(duration)
+            },
+        })
+    }
+}
+
+impl From<Spring> for LayoutTransition {
+    fn from(spring: Spring) -> Self {
+        Transition::from(spring).into()
+    }
+}
+
+impl From<Timing> for LayoutTransition {
+    fn from(timing: Timing) -> Self {
+        Transition::from(timing).into()
+    }
+}
+
 /// x, y, width, height.
 fn components(rect: Bounds<Pixels>) -> [f32; 4] {
     [

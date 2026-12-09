@@ -37,6 +37,8 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
   `ListMotion::reorder`. Near a virtual list's edge the list scrolls (gpui-kit's `AutoScroll` speed); a static list
   asks its scroll view (patch 0111's reveal). Alt+Up / Alt+Down (Option on a Mac) move the focused or highlighted row;
   screen readers get "Move up" / "Move down" (`move_labels`). `on_reorder(from, to)`: the app moves its data.
+- **Animated layout** (`List::animated_layout(true)`): rows spring to their new places on insert, remove and reorder
+  ([motion-layout-siblings.md](motion-layout-siblings.md)).
 - **`VirtualList`** + app-owned `VirtualListState`: rows per section built only while visible (GPUI's `list`,
   variable heights), optional section headers that stick at the top, `SelectionMode::{None, Single, Multiple}`.
   It is one Tab stop, a listbox: arrows, Home/End, Page Up/Down move the highlight (the row is the list's active
@@ -67,5 +69,5 @@ styling contract), [swipe.rs](../crates/widgets/src/swipe.rs) (release rule rows
 ([examples-widgets.md](examples-widgets.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

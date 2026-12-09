@@ -92,8 +92,8 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | TextField | [widgets-text](../../guide/widgets-text.md) |
 | Select, Combobox, DropdownMenu | [widgets-select](../../guide/widgets-select.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
-| List, VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
-| Tabs, SegmentedControl, TabBar, AppBar | [widgets-navigation](../../guide/widgets-navigation.md) |
+| List (`animated_layout`), VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
+| Tabs, SegmentedControl, TabBar, AppBar (`flexible_title`) | [widgets-navigation](../../guide/widgets-navigation.md) |
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |
 | Hackable generic slider and switch | [widgets-hackable](../../guide/widgets-hackable.md) |
@@ -101,7 +101,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Web islands in your own HTML site | [islands](../../guide/islands.md) |
 | Theme, tokens, StyleSheet, parts, per-window theme | [theming](../../guide/theming.md) |
 | Looks: Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux | [looks](../../guide/looks.md) |
-| Motion: springs, curves, chains, navigator, arrive | [motion](../../guide/motion.md) |
+| Motion: springs, curves, chains, siblings that move (`animated_layout`), navigator, arrive | [motion](../../guide/motion.md) |
 | Glass and backdrop materials, shape, shadow and light, custom WGSL | [glass](../../guide/glass.md) |
 | HDR windows and images | [hdr](../../guide/hdr.md) |
 | Native OS UI plugin | [native-ui](../../guide/native-ui.md) |
@@ -124,5 +124,5 @@ Each guide page that shows a widget has a runnable snippet: a block marked `rust
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
