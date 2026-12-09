@@ -179,6 +179,8 @@ Hard rules:
   One allowed exception (owner decision, 2026-12-08): the native overlay presenter is an app-scoped GPUI `Global`
   installed explicitly by `set_native_overlay_presenter` (`crates/widgets/src/adaptive.rs`), because
   `parallax-widgets` cannot depend on the native-ui plugin.
+  A second (owner decision, 2026-12-08): the debug-only layout inspector keeps per-window state in a GPUI `Global`
+  (`crates/widgets/src/inspector.rs`), compiled out of release builds and cleared when a window closes.
 - **No hidden behaviour.** No action at a distance: no `Drop` side effects beyond freeing resources (closing the OS
   window a platform window owns counts as freeing it, as upstream's macOS and iOS windows do; on Android that finishes
   the Activity),
