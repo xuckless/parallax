@@ -409,9 +409,9 @@ index 0000000..ecb222f
 +#[non_exhaustive]
 +#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 +pub enum GpuTier {
-+    /// A renderer that draws no backdrops (yet), such as the test platform without a renderer.
++    /// A renderer that draws no backdrops: the test platform without a renderer, a software wgpu adapter.
 +    None,
-+    /// GL, WebGL2, software adapters, Direct3D below feature level 11_0.
++    /// GL, WebGL2, WARP, Direct3D below feature level 11_0.
 +    Low,
 +    /// Vulkan, Metal, Direct3D 12, WebGPU, Direct3D 11 at feature level 11_0 and up.
 +    High,

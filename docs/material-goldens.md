@@ -24,7 +24,8 @@ backend draws the same rows the same way:
 
 ## Running them
 
-- wgpu: `scripts/patch-test.sh backdrop` (it links `goldens/` beside the scratch crates). CI runs it on lavapipe.
+- wgpu: `scripts/patch-test.sh backdrop` (it links `goldens/` beside the scratch crates). CI runs it on lavapipe;
+  each golden scene sets its backdrops' tier itself, so lavapipe's own Solid GPU tier does not reach them.
 - Metal and Direct3D 11: the backend's headless render (`render_scene_to_image`) of each `golden_rows()` scene,
   checked with `check_golden` against the same directory.
 
@@ -34,5 +35,5 @@ Add the row to `golden_rows()` in the patch that adds the feature, run the wgpu 
 it. A change that moves an existing image needs its reason in the commit; the other backends follow it.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

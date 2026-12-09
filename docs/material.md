@@ -33,8 +33,8 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
 | Input | Ceiling |
 |---|---|
 | `PlatformWindow::gpu_tier()`: `High` (Vulkan, Metal, D3D12, WebGPU, D3D11 FL 11_0+) | Full |
-| `GpuTier::Low` (GL, WebGL2, software, D3D11 below FL 11_0) | Blur |
-| `GpuTier::None` (the default: a renderer that draws no backdrops yet; the test platform) | Solid |
+| `GpuTier::Low` (GL, WebGL2, WARP, D3D11 below FL 11_0) | Blur |
+| `GpuTier::None` (the default: a renderer that draws no backdrops yet; the test platform; a software wgpu adapter) | Solid |
 | `App::reduce_transparency()` on | Solid |
 | `App::set_material_tier_cap(cap)` (default Full) | `cap` |
 | `MaterialGovernor::ceiling()`: the window's GPU frames ran over budget ([material-cache.md](material-cache.md)) | one tier down per slow window |
@@ -80,5 +80,5 @@ Add a row for each new input. The table's tests are in `material.rs` (`the_tier_
 in 0.6.0 ([api-stability.md](api-stability.md)). After it, new materials, kinds and tiers are additions.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

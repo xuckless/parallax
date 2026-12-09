@@ -24,7 +24,9 @@ quads from there on draw in their batches. So nothing painted over a backdrop is
 nothing drawn after a capture can be hidden by a prepass quad: the resumed pass clears depth and never stores it.
 
 `WgpuRenderer::gpu_tier` reports the adapter's tier (one table: Vulkan, Metal, Direct3D 12 and WebGPU draw Full;
-GL, WebGL2 and software adapters draw Blur); the Linux, web and Android windows report it, so their backdrops draw.
+GL and WebGL2 draw Blur; software adapters, wgpu's `DeviceType::Cpu`, draw Solid: on the Android emulator's
+SwiftShader a full-height frosted sheet costs 0.6-2.5 s a frame); the Linux, web and Android windows report it, so
+their backdrops draw.
 
 Also fixes upstream's transport choice on GL: a device without `BUFFER_BINDINGS_NOT_16_BYTE_ALIGNED` (the Android
 emulator's GLES 3.1) can't bind `array<PathTile>` (56 bytes), so `path_tiles` failed validation and paths didn't
@@ -629,7 +631,7 @@ index b234e11..d6cd773 100644
      /// Returns `None` once GPU resources have been released by `destroy` or a pending
      /// device recovery.
 +    /// What this renderer draws of a backdrop material: everything on Vulkan, Metal, Direct3D 12 and WebGPU, blur
-+    /// on GL, WebGL2 and software adapters.
++    /// on GL and WebGL2, and only the fallback colour on software adapters.
 +    pub fn gpu_tier(&self) -> gpui::GpuTier {
 +        self.core()
 +            .map_or(gpui::GpuTier::None, |core| {
@@ -893,7 +895,7 @@ index b234e11..d6cd773 100644
          #[cfg(feature = "bench-support")]
          if result.is_err() && recorded_frame {
              if let Some(profiler) = &mut self.gpu_frame_profiler {
-@@ -2921,6 +3000,61 @@ trait FrameQueries {
+@@ -2921,6 +3000,63 @@ trait FrameQueries {
      fn pass_ending(&mut self, pass: &mut wgpu::RenderPass<'_>);
  }
  
@@ -936,10 +938,12 @@ index b234e11..d6cd773 100644
 +    pass
 +}
 +
-+/// An adapter's GPU tier. One row per backend; a software adapter draws blur whatever its backend.
++/// An adapter's GPU tier. One row per backend; a software adapter (wgpu's `DeviceType::Cpu`, which its GL backend
++/// also infers from the renderer name: SwiftShader, llvmpipe) draws solid whatever its backend, since blur alone
++/// costs it a frame of 0.6-2.5 s (the Android emulator's SwiftShader under ANGLE, lavapipe). To extend: a row.
 +fn gpu_tier(device_type: wgpu::DeviceType, backend: wgpu::Backend) -> gpui::GpuTier {
 +    match (device_type, backend) {
-+        (wgpu::DeviceType::Cpu, _) => gpui::GpuTier::Low,
++        (wgpu::DeviceType::Cpu, _) => gpui::GpuTier::None,
 +        (_, wgpu::Backend::Gl) => gpui::GpuTier::Low,
 +        (_, wgpu::Backend::Noop) => gpui::GpuTier::None,
 +        (
@@ -955,7 +959,7 @@ index b234e11..d6cd773 100644
  fn instance_range(range: Range<usize>) -> Range<u32> {
      range.start as u32..range.end as u32
  }
-@@ -2982,6 +3116,7 @@ impl RenderingParameters {
+@@ -2982,6 +3118,7 @@ impl RenderingParameters {
  mod tests {
      use super::*;
  
@@ -2173,7 +2177,7 @@ new file mode 100644
 index 0000000..c34d559
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,347 @@
 +use super::*;
 +use crate::wgpu_renderer::backdrop::{self, Action};
 +use gpui::material_goldens::{
@@ -2399,10 +2403,16 @@ index 0000000..c34d559
 +            GpuTier::Low,
 +        ),
 +        (
-+            "a software Vulkan adapter",
++            "a software Vulkan adapter (lavapipe, SwiftShader)",
 +            DeviceType::Cpu,
 +            Backend::Vulkan,
-+            GpuTier::Low,
++            GpuTier::None,
++        ),
++        (
++            "software GL (the Android emulator's ANGLE on SwiftShader)",
++            DeviceType::Cpu,
++            Backend::Gl,
++            GpuTier::None,
 +        ),
 +        (
 +            "the no-op backend",

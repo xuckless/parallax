@@ -32,8 +32,9 @@ How the wgpu renderer (Linux, Android, the web) draws `PrimitiveBatch::Backdrops
 
 Pyramids (in the cache, LRU by bytes), the off-screen frame and the uniform slots persist: once warm, a frame
 allocates nothing of its own. Frames are timed with timestamp queries where the adapter has them
-(`wgpu_renderer/gpu_timer.rs`) for the frame-time governor. Tiers: `gpu_tier` (one table) gives Full on Vulkan, Metal, D3D12, WebGPU and Blur on
-GL, WebGL2 and software adapters; Blur skips refraction, dispersion and the rims.
+(`wgpu_renderer/gpu_timer.rs`) for the frame-time governor. Tiers: `gpu_tier` (one table) gives Full on Vulkan, Metal, D3D12, WebGPU, Blur on
+GL and WebGL2, and Solid on software adapters (`DeviceType::Cpu`: lavapipe, SwiftShader, llvmpipe, the Android
+emulator's GL on SwiftShader), where blur alone costs 0.6-2.5 s a frame; Blur skips refraction, dispersion and the rims.
 
 ## Numbers
 
@@ -74,5 +75,5 @@ Layers, ink and water; a tilt-driven light (one constant now). Groups, glow, mor
 ([material-groups.md](material-groups.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
