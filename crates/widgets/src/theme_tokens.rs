@@ -508,6 +508,8 @@ pub struct MotionTokens {
     pub refresh_snap: Transition,
     /// A refresh indicator going away when the refresh is done or cancelled (`_kIndicatorScaleDuration`).
     pub refresh_dismiss: Transition,
+    /// A scroll view going to its top when the status bar is tapped (iOS): Flutter's `Scaffold.handleStatusBarTap`.
+    pub scroll_to_top: Transition,
     /// A focused text field's caret blink (gpui-base's `CursorBlink`): `CursorBlink::Steady` for none.
     pub caret_blink: CursorBlink,
 }
@@ -542,6 +544,9 @@ impl MotionTokens {
             swipe: Spring::SNAPPY.into(),
             refresh_snap: Timing::new(Duration::from_millis(150), Curves::EASE_OUT).into(),
             refresh_dismiss: Timing::new(Duration::from_millis(200), Curves::EASE_IN).into(),
+            // Flutter's scaffold.dart `handleStatusBarTap` @ 3.50.1: `animateTo(0.0, duration: 1000 ms, curve:
+            // Curves.easeOutCirc)`: a long, fast-starting glide, so a long way up still reads as one move.
+            scroll_to_top: Timing::new(Duration::from_millis(1000), Curves::EASE_OUT_CIRC).into(),
             caret_blink: CursorBlink::default(),
         }
     }

@@ -98,6 +98,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Size classes, adaptive overlays (`SizeClass`, `SizeClassLayout`, `.presentation(OverlayPresentation::…)`) | [widgets-adaptive](../../docs/widgets-adaptive.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
 | List (`animated_layout`), VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
+| ScrollView: pull to refresh, iOS status-bar tap to the top (`.scrolls_to_top(false)` opts out) | [widgets-scroll-view](../../docs/widgets-scroll-view.md) |
 | Tabs, SegmentedControl, TabBar, AppBar (`flexible_title`) | [widgets-navigation](../../guide/widgets-navigation.md) |
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |

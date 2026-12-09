@@ -95,7 +95,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 - [ ] **Context menu preview.** A long press lifts the element, blurs what is behind it and shows a preview with the
       menu under it (iOS Haptic Touch), drawn by GPUI in the generic `ContextMenu` on every target (owner decision,
       2026-12-08).
-- [ ] **Tap the status bar to scroll to the top (iOS).** The nearest scroll view scrolls to its start. Port Flutter's
+- [x] **Tap the status bar to scroll to the top (iOS).** The nearest scroll view scrolls to its start. Port Flutter's
       status-bar tap handling (`FlutterViewController.mm`, hidden `scrollsToTop` scroll view).
 - [ ] **8. Value in, closure out.** `Switch::new("big", self.big).on_change(…)`, `Slider::new("vol", self.volume)`,
       `Button::new("wave", "Say hello").on_click(…)`: the widget keeps its spring model internally with
