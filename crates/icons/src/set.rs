@@ -193,6 +193,12 @@ const SHAPES: &[&str] = &[
 /// `<polygon>`, in file order, as one stroked path each. Fills, transforms and styles are ignored: icons are
 /// stroke drawings, coloured by [`crate::IconStyle`]. A `viewBox` other than `0 0 24 24` is refused (scale the file first).
 pub fn parse_svg(svg: &str) -> Result<Paths, Error> {
+    svg_paths(svg)?.iter().map(|d| parse_path(d)).collect()
+}
+
+/// The path strings [`parse_svg`] draws, one per shape element in file order, each shape written as the equal path
+/// string (the Lucide generator, `crates/icons-gen`, writes the built-in table with it).
+pub fn svg_paths(svg: &str) -> Result<Vec<String>, Error> {
     let mut paths = Vec::new();
     let mut rest = svg;
     while let Some(open) = rest.find('<') {
@@ -212,12 +218,12 @@ pub fn parse_svg(svg: &str) -> Result<Paths, Error> {
                 }
             }
         } else if let Some(&element) = SHAPES.iter().find(|s| **s == name) {
-            paths.push(parse_path(&shape_to_d(element, &tag[name.len()..])?)?);
+            paths.push(shape_to_d(element, &tag[name.len()..])?);
         }
         rest = &rest[end..];
     }
     if paths.is_empty() {
         return Err(Error::Empty);
     }
-    Ok(paths.into())
+    Ok(paths)
 }

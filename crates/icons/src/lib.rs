@@ -4,6 +4,7 @@
 //! [`MORPHS`] are pairs drawn on one skeleton so [`Icon::morph`] interpolates instead of jumping. docs/icons.md.
 
 mod data;
+mod names;
 mod element;
 mod morph;
 mod path;
@@ -13,8 +14,9 @@ mod style;
 pub use data::ICONS;
 pub use element::{Icon, IconTheme, icon, paint_paths};
 pub use morph::{MORPHS, MorphPair, morph};
+pub use names::PARALLAX_NAMES;
 pub use path::{ArcSeg, Seg, parse_path};
-pub use set::{IconSet, parse_svg};
+pub use set::{IconSet, parse_svg, svg_paths};
 pub use style::{
     GRID, IconColor, IconOverride, IconRule, IconStyle, MIN_STROKE_DEVICE_PX, SIZE_LARGE,
     SIZE_MEDIUM, SIZE_SMALL, STROKE_AT_GRID, U, geometry,

@@ -4437,6 +4437,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-icons-gen"
+version = "0.6.2"
+dependencies = [
+ "anyhow",
+ "parallax-icons",
+ "serde_json",
+]
+
+[[package]]
 name = "parallax-ios"
 version = "0.6.2"
 dependencies = [

@@ -1,0 +1,17 @@
+[package]
+name = "parallax-icons-gen"
+description = "Dev-only: writes parallax-icons' built-in table (crates/icons/src/generated/lucide.rs) from Lucide's icons/*.svg and icons/*.json at a pinned tag (docs/icons.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+# A generator run by hand at each Lucide update; its output is committed, so it is never published.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1"
+parallax-icons.workspace = true
+serde_json = "1"
