@@ -28,6 +28,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `NOTICE` and `third_party/lucide`.
 - parallax-widgets: `on_touch_pointer`, `TouchHold` and `TouchPointer`: a widget follows a won finger drag as a
   pointer's press, moves and release, the wiring every elastic widget uses ([touch-drag.md](docs/touch-drag.md)).
+- parallax-widgets: the generic (elastic) widget set, about 50 widgets with no fixed look, every size and feel a
+  field over the theme: choice (checkbox, radio group, segmented control, button group, split button, spin button),
+  text (text field, search bar), lists (select, select list, combobox), pickers (calendar, date and time fields, date
+  picker, time dial, colour picker), containers (card, avatar, list, expander, scroll view, virtual list, carousel,
+  pull to refresh, swipe actions), feedback (spinner, progress bar and ring, level bar, skeleton, badge, banner, toast,
+  tooltip) and overlays (popover, menu, dialog, tabs, tab bar, app bars, drawer, floating toolbar), each with a harness
+  subject.
 - The dev widget harness (`cargo run -p widget-harness`): a subject registry (one file and one line per widget), the
   slider, switch, button, icons, glass and review pages, scrubbable timelines and an alignment report
   ([widget-harness.md](docs/widget-harness.md)).
@@ -120,6 +127,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (parallax-platform) are `#[non_exhaustive]`, so new variants can come in a patch release. Migration: a `match` on
   one outside its crate needs a `_ =>` arm.
 - `BackdropMaterial::glass()` has a 0 bezel: a flat sheet with a bright edge instead of a lens.
+- The docs site's homepage is the new design, with a Motion section and live generic widgets as Parallax islands;
+  the guide's live widget demos use the generic widgets in the docs theme.
 - The docs site: every page ends with a small "last updated / raise an issue" stamp, and the guide has pages for web
   islands, hackable widgets and icons.
 

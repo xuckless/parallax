@@ -16,3 +16,7 @@ toolbar. They sit next to the OS-look widgets of the same names (`<widget>/elast
   anchor and indicators stretch while they travel.
 - Harness: [overlay_kind.rs](../examples/widget-harness/src/subjects/overlay_kind.rs), one subject over all nine
   (`widget-harness`, picker names Popover to Toolbar).
+
+---
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

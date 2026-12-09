@@ -32,7 +32,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 4. **Fork crates first**, when the fork version changed: `scripts/publish-fork.sh --dry-run`, then
    `scripts/publish-fork.sh` ([gpui-fork-crates.md](gpui-fork-crates.md)); `--published` exits 0 once all are up.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
-   `parallax-platform`, `parallax-ext`, `parallax-widgets`, `parallax`, the plugins (`parallax-native-ui`,
+   `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax`, the plugins (`parallax-native-ui`,
    `parallax-presets`, `parallax-3d`), then
    `cargo-parallax`
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
@@ -45,5 +45,5 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 Never publish from a dirty tree, and never put session links in tags, release notes or commits.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
