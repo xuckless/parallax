@@ -6,7 +6,8 @@ authors.workspace = true
 edition.workspace = true
 # Ports code from GPUI Kit's gpui-base (Apache-2.0, LICENSE-GPUI-KIT), React Aria (Apache-2.0, LICENSE-REACT-ARIA),
 # AndroidX's graphics-shapes and Compose material3's button group, floating toolbar, wide rail and loading indicator
-# (Apache-2.0, LICENSE-ANDROIDX),
+# (Apache-2.0, LICENSE-ANDROIDX), material-color-utilities' tone and contrast maths and Material 3's surface tones
+# (Apache-2.0, LICENSE-MATERIAL-COLOR-UTILITIES),
 # Radix's slider thumb names and menu pointer grace area (MIT, LICENSE-RADIX), React Native Gesture Handler's swipe
 # release (MIT, LICENSE-RN-GESTURE-HANDLER), Sonner's toast rules (MIT, LICENSE-SONNER), Radix Themes' heading and
 # code sizes (MIT, LICENSE-RADIX-THEMES), Tailwind Typography's prose measure (MIT, LICENSE-TAILWIND-TYPOGRAPHY),
