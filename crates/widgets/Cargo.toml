@@ -10,10 +10,11 @@ edition.workspace = true
 # Radix's slider thumb names and menu pointer grace area (MIT, LICENSE-RADIX), React Native Gesture Handler's swipe
 # release (MIT, LICENSE-RN-GESTURE-HANDLER), Sonner's toast rules (MIT, LICENSE-SONNER), Radix Themes' heading and
 # code sizes (MIT, LICENSE-RADIX-THEMES), Tailwind Typography's prose measure (MIT, LICENSE-TAILWIND-TYPOGRAPHY),
+# Braid's Stack, Inline and Divider layout rules (MIT, LICENSE-BRAID),
 # flutter_animate's shimmer
 # (BSD-3-Clause, LICENSE-FLUTTER-ANIMATE) and Flutter's bottom sheet, switch, slider, dropdown menu open-on-tap rules,
 # text editing (undo history, shortcuts), pull to refresh, full swipe, dismissible, snack bar, indicators and the
-# flexible space bar's title collapse
+# flexible space bar's title collapse, and Wrap's alignment defaults
 # (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
 license = "Apache-2.0 AND BSD-3-Clause AND ISC AND MIT"
 repository.workspace = true
