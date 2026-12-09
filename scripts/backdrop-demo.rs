@@ -67,19 +67,26 @@ fn main() {
         .min(10);
     application().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx);
-        cx.open_window(
+        let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             },
-            |_, cx| {
+            move |_, cx| {
                 cx.new(|_| Demo {
                     panels,
                     logged: false,
                 })
             },
-        )
-        .expect("the demo window opens");
+        );
+        // The window opens asynchronously; the detached task keeps the request alive. A failure goes to the log the
+        // check script prints, rather than leaving it to time out waiting for "window open".
+        cx.spawn(async move |_| {
+            if let Err(error) = opened.await {
+                eprintln!("backdrop-demo: cannot open the window: {error:#}");
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }
