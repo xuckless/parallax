@@ -90,7 +90,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 
 **Tier 1**
 
-- [ ] **SizeClass** (moved up from #5, owner decision 2026-12-08): Compact, Medium, Expanded from the available width,
+- [x] **SizeClass** (moved up from #5, owner decision 2026-12-08): Compact, Medium, Expanded from the available width,
       one table (Flutter `flutter_adaptive_scaffold`: 600 / 840). #10, #4 and #5 read it.
 - [ ] **Context menu preview.** A long press lifts the element, blurs what is behind it and shows a preview with the
       menu under it (iOS Haptic Touch), drawn by GPUI in the generic `ContextMenu` on every target (owner decision,
@@ -115,7 +115,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       lands in Tier 2), so siblings spring to their new places when a banner closes, an expander opens or a row
       moves; an app bar title that collapses as you scroll. On `parallax-motion`'s `implicit.rs` (Reanimated layout presets, `AnimatedSize`) and patch 0096. Source:
       Flutter `flexible_space_bar.dart`.
-- [ ] **10. Adaptive overlays.** One (size class × pointer device) → presentation table: a popover for a precise
+- [x] **10. Adaptive overlays.** One (size class × pointer device) → presentation table: a popover for a precise
       pointer on a wide window, a sheet on touch on a compact one, or `Native`: filled by `parallax-native-ui` when the
       app uses it (widgets can't depend on the plugin), a sheet otherwise (owner decision, 2026-12-08). Wired into
       Select, Combobox and DropdownMenu. On

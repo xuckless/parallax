@@ -24,15 +24,15 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, Semantics, StyleSheet,
-    StyledExt as _,
+    ActiveTheme as _, ComboboxRoot, ControlSize, Customize, LayoutDirection, OverlayPresentation,
+    Semantics, StyleSheet, StyledExt as _,
     actions::{Cancel, SelectDown, SelectUp},
     pointer::press_by_touch,
     root::advance_focus,
     select_list::{
         ClearAction, Filter, ListInput, ListLook, ListOwner, ListPopup, ListSurface, OPEN_CONTEXT,
         RenderItem, SelectAndTab, SelectAndTabPrev, SelectItem, SelectMotion, SelectPart, Target,
-        anchored_list, contains, matches, trailing, transition,
+        anchored_list, contains, matches, present, trailing, transition,
     },
     text_field::{Editing, TextField, TextFieldEvent},
 };
@@ -262,7 +262,11 @@ impl ComboboxState {
         self.shown = matches(&self.items, &text, self.filter.as_ref());
         let empty = self.shown.is_empty() && !self.surface.loading;
         self.draft = if empty { Draft::NoMatch } else { Draft::Edited };
+        // A sheet stays up while nothing matches (React Spectrum's tray): the person is typing in it.
         let input = match (empty, self.surface.popup()) {
+            (true, ListPopup::Open { .. }) if self.surface.in_sheet() => {
+                ListInput::Highlight(Target::First)
+            }
             (true, _) => ListInput::Cancel,
             (false, ListPopup::Closed) => ListInput::Open(Target::First),
             (false, ListPopup::Open { .. }) => ListInput::Highlight(Target::First),
@@ -281,6 +285,7 @@ impl ComboboxState {
         let empty = self.shown.is_empty() && !self.surface.loading;
         let focused = self.field.focus_handle(cx).is_focused(window);
         match (self.surface.popup(), empty, self.draft, focused) {
+            (ListPopup::Open { .. }, true, _, _) if self.surface.in_sheet() => {}
             (ListPopup::Open { .. }, true, _, _) => {
                 if self.draft == Draft::Edited {
                     self.draft = Draft::NoMatch;
@@ -386,6 +391,8 @@ impl ListOwner for ComboboxState {
             &enabled,
             self.surface.loading,
         );
+        let change = (self.surface.popup().is_open(), popup.is_open());
+        present(self, change, false, Some(self.field.clone()), window, cx);
         self.surface.set(popup, input.reveals(), cx);
         if let Some(ix) = commit.and_then(|row| self.shown.get(row).copied()) {
             let label = self.items[ix].label.clone();
@@ -440,6 +447,7 @@ pub struct Combobox {
     clear_label: SharedString,
     styles: StyleSheet<SelectPart>,
     motion: Option<Customize<SelectMotion>>,
+    presentation: OverlayPresentation,
     style: StyleRefinement,
 }
 
@@ -461,8 +469,17 @@ impl Combobox {
             clear_label: "Clear".into(),
             styles: StyleSheet::default(),
             motion: None,
+            presentation: OverlayPresentation::Auto,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// What the open list shows as: by the size class and the opening device ([`OverlayPresentation::Auto`], the
+    /// default: a sheet for touch on a compact window, with the field moved into it; a popover otherwise), or the
+    /// one the app forces. A combobox has no native form: `Native` shows a sheet.
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.presentation = presentation;
+        self
     }
 
     /// The name screen readers give the combobox and its list.
@@ -557,11 +574,12 @@ impl RenderOnce for Combobox {
         let disabled = self.disabled;
         state.update(cx, |state, cx| state.set_disabled(disabled, window, cx));
         let read = state.read(cx);
-        let (open, field) = (read.is_open(), read.field.clone());
+        let (open, field, in_sheet) = (read.is_open(), read.field.clone(), read.surface.in_sheet());
         let focus_handle = field.focus_handle(cx);
         let text: SharedString = field.read(cx).text().to_owned().into();
         let has_value = !text.is_empty() || read.selected.is_some();
         let look = ListLook {
+            presentation: self.presentation,
             label: self.label.clone(),
             accessibility_id: self.accessibility_id.clone(),
             size: self.size,
@@ -607,7 +625,14 @@ impl RenderOnce for Combobox {
                             }
                         })
                     })
-                    .child(field.clone()),
+                    // While the list is in a sheet the field is there (one entity draws in one place); its text
+                    // stands in here.
+                    .map(|this| match in_sheet {
+                        true => this
+                            .px(cx.theme().size.control(self.size).padding_x)
+                            .child(text.clone()),
+                        false => this.child(field.clone()),
+                    }),
             )
             .child(trailing(clear, &look, cx));
         let popup = anchored_list(&state, visual, look, &focus_handle, window, cx);

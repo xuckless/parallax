@@ -6,6 +6,7 @@
 // Foundation: theme, overlay infrastructure and shared helpers (docs/widgets-theme.md, docs/widgets-overlays.md).
 mod a11y_disabled;
 pub mod actions;
+pub mod adaptive;
 pub mod component_traits;
 /// 8-bit colour channels and `#RRGGBB` text: the one rounding rule the colour picker and plugins (an OS colour
 /// picker's answer) share.
@@ -128,6 +129,10 @@ pub mod tab_bar;
 pub mod tabs;
 
 pub use a11y_disabled::A11yDisabledExt;
+pub use adaptive::{
+    AvailableWidth, NativeOverlay, NativeOverlayAnswer, NativeOverlayRow, OverlayPresentation,
+    OverlaySurface, SizeClass, SizeClassLayout, set_native_overlay_presenter,
+};
 pub use app_bar::{AppBar, AppBarMotion, AppBarPart, FlexibleTitle};
 pub use avatar::{Avatar, AvatarGroup, AvatarPart, AvatarSize, AvatarStatus};
 pub use badge::{Badge, BadgeContent, BadgeCorner, BadgeMotion, BadgePart};

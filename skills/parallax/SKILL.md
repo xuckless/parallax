@@ -95,6 +95,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Slider, ProgressBar, Spinner | [widgets-sliders](../../guide/widgets-sliders.md) |
 | TextField | [widgets-text](../../guide/widgets-text.md) |
 | Select, Combobox, DropdownMenu | [widgets-select](../../guide/widgets-select.md) |
+| Size classes, adaptive overlays (`SizeClass`, `SizeClassLayout`, `.presentation(OverlayPresentation::…)`) | [widgets-adaptive](../../docs/widgets-adaptive.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
 | List (`animated_layout`), VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
 | Tabs, SegmentedControl, TabBar, AppBar (`flexible_title`) | [widgets-navigation](../../guide/widgets-navigation.md) |

@@ -59,4 +59,5 @@ use parallax::gpui::App;
 /// fallback menus open in joins every widgets `Root`.
 pub fn init(cx: &mut App) {
     fallback::init(cx);
+    menu::install_overlay_presenter(cx);
 }

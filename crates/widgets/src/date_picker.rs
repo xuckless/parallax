@@ -21,13 +21,14 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels,
-    Refineable as _, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Subscription, Window, accesskit::HasPopup, actions, div,
-    prelude::FluentBuilder as _, px,
+    PointerDevice, Refineable as _, Render, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
+    accesskit::HasPopup, actions, div, prelude::FluentBuilder as _,
 };
 use jiff::civil::{self, Time, Weekday};
 use parallax_motion::Transition;
 
+use crate::adaptive::{self, OverlayPresentation, OverlaySurface, SizeClass};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
@@ -154,46 +155,20 @@ pub enum Panel {
     Sheet,
 }
 
-/// A window's width class (Material's window size classes: compact below 600 dp).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SizeClass {
-    Compact,
-    Regular,
-}
-
-/// The input that opened the picker.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pointer {
-    Touch,
-    /// A mouse, trackpad, pen or keyboard.
-    Fine,
-}
-
-/// The widest a compact window is (Material's compact width class).
-const COMPACT_WIDTH: Pixels = px(600.);
-
-/// (size class, pointer) → where the calendar shows: a bottom sheet on a compact window opened by touch (Flutter's
-/// `showDatePicker`, React Spectrum's mobile tray), a popover otherwise (a narrow desktop window keeps it; it flips
-/// and scrolls). Change a row to change the platform feel.
-const PRESENTATION: [(SizeClass, Pointer, Panel); 4] = [
-    (SizeClass::Compact, Pointer::Touch, Panel::Sheet),
-    (SizeClass::Compact, Pointer::Fine, Panel::Popover),
-    (SizeClass::Regular, Pointer::Touch, Panel::Popover),
-    (SizeClass::Regular, Pointer::Fine, Panel::Popover),
-];
-
-/// Where an [`PickerPresentation::Auto`] picker opens in a window `width` wide, opened by touch or not.
+/// Where an [`PickerPresentation::Auto`] picker opens in a window `width` wide, opened by touch or not: the shared
+/// overlay table (crate::adaptive), whose native row is a bottom sheet here (Flutter's `showDatePicker`, React
+/// Spectrum's mobile tray), as the picker has no native form.
 fn auto_panel(width: Pixels, touch: bool) -> Panel {
-    let size = if width < COMPACT_WIDTH {
-        SizeClass::Compact
-    } else {
-        SizeClass::Regular
-    };
-    let pointer = if touch { Pointer::Touch } else { Pointer::Fine };
-    PRESENTATION
-        .iter()
-        .find(|(s, p, _)| *s == size && *p == pointer)
-        .map_or(Panel::Popover, |(_, _, panel)| *panel)
+    let device = touch.then_some(PointerDevice::Touch);
+    match adaptive::surface(
+        OverlayPresentation::Auto,
+        SizeClass::from_width(width),
+        device,
+        false,
+    ) {
+        OverlaySurface::Popover => Panel::Popover,
+        OverlaySurface::Sheet | OverlaySurface::Native => Panel::Sheet,
+    }
 }
 
 /// A date picker's committed value, open state, the calendar it shows and the fields it types into.
@@ -1126,6 +1101,8 @@ impl RenderOnce for DatePicker {
                 let panel = match presentation {
                     PickerPresentation::Popover => Panel::Popover,
                     PickerPresentation::Sheet => Panel::Sheet,
+                    // The window's last input stands for the opening device: the popover may announce its opening
+                    // outside the press that caused it.
                     PickerPresentation::Auto => {
                         auto_panel(window.viewport_size().width, window.last_input_was_touch())
                     }

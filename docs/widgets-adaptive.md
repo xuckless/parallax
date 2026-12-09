@@ -1,0 +1,53 @@
+# Size classes and adaptive overlays
+
+[adaptive.rs](../crates/widgets/src/adaptive.rs) in parallax-widgets: how much room a layout has, and where a
+select's, combobox's or dropdown menu's list opens. ROADMAP, layout and app-shell buildout, Tier 1 (SizeClass, #10).
+
+## SizeClass
+
+`SizeClass::{Compact, Medium, Expanded}` from a width in logical pixels, one table, `SIZE_CLASSES`: compact from 0,
+medium from 600, expanded from 840 (flutter_adaptive_scaffold's `Breakpoints`, Material 3's window size classes;
+ledger row in [third_party/flutter/PORTED.md](../third_party/flutter/PORTED.md)). A width belongs to the last row it
+reaches; add a class with its starting width.
+
+- `SizeClass::from_width(w)`: any width.
+- `SizeClass::of_window(window)`: the window's width, for whole-window choices (overlays, the app shell).
+- `SizeClassLayout::new(id, |available, window, cx| …)`: a full-width box that builds its child for the width its
+  parent gives it (`AvailableWidth { width, size_class }`, Flutter's `LayoutBuilder` for widths). The width is
+  measured each frame with [measure.rs](../crates/widgets/src/measure.rs) and kept under `id`; a change redraws the
+  next frame, so a new layout's first frame uses the window's width. Its child must not set the box's width.
+
+Form (#4), AutoGrid and NavigationShell (#5) read it.
+
+## Adaptive overlays
+
+`Select`, `Combobox` and `DropdownMenu` take `.presentation(OverlayPresentation)`: `Auto` (the default), or a forced
+`Popover`, `Sheet` or `Native`. `Auto` reads `OVERLAYS`, (window size class × the device that opened the list) →
+`OverlaySurface`:
+
+| Size class | Touch | Mouse, pen, key |
+|---|---|---|
+| Compact | `Native` (a sheet without a presenter) | `Popover` |
+| Medium, Expanded | `Popover` | `Popover` |
+
+The rule is React Spectrum's (`Picker`, `MenuTrigger`, `ComboBox`: a tray on a small screen; ledger row in
+[third_party/react-aria/PORTED.md](../third_party/react-aria/PORTED.md)), with the device added: a mouse on a narrow
+desktop window keeps its popover. The device is `Window::pointer_source` inside the press that opens the list
+([pointer-source.md](pointer-source.md)); a key opens a popover. Change a row to change the feel.
+
+- **Sheet:** a bottom sheet (`Modals`, [widgets-dialog.md](widgets-dialog.md)) fitting its content, titled with the
+  widget's label, holding the same listbox (or menu) the popover would. A combobox moves its field into the sheet and
+  the sheet stays up while nothing matches (React Spectrum's `MobileComboBox`). Picking closes it; a drag, the scrim
+  or back cancels. Without a `Root` there is no sheet and the list stays anchored.
+- **Native:** parallax-widgets cannot depend on [parallax-native-ui](native-ui.md), so the OS menu comes through a
+  hook: `set_native_overlay_presenter(cx, |overlay, answer, window, cx| …)` gets a `NativeOverlay` (anchor bounds,
+  label, `NativeOverlayRow`s) and calls `answer` once with the chosen row's path, or `None`. `parallax_native_ui::init`
+  installs one (its `popup_menu` under the trigger) where the popup-menu route is `Native` (macOS, Windows, iOS,
+  Android); elsewhere, or without the plugin, `Native` is a sheet. A combobox and the date picker have no native form.
+- The date picker's `PickerPresentation::Auto` reads the same table (its native row is its sheet).
+
+Not yet adaptive: the generic (elastic) select, combobox and menu draw their own lists, so they stay popovers.
+
+---
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
