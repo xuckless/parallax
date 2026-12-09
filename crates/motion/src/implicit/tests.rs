@@ -23,7 +23,7 @@ use super::{
 use crate::{
     chain::BaseAnimationBuilder,
     curves::{Curve, Curves},
-    motion::{MotionValue, Spring, Timing, Transition},
+    motion::{MotionValue, ReduceMotion, Spring, Timing, Transition},
 };
 
 fn ms(millis: u64) -> Duration {
@@ -232,7 +232,7 @@ fn layout_rows(
 ) {
     let transition = transition.into();
     let start = Instant::now();
-    let mut state = LayoutState::new(FROM);
+    let mut state = LayoutState::new(FROM, ReduceMotion::System);
     // Laid out at FROM, then at TO from `start` on.
     state.frame(FROM, &transition, start, false);
     state.frame(TO, &transition, start, false);
@@ -387,12 +387,12 @@ fn a_springified_layout_move_keeps_its_velocity_when_retargeted() {
     let transition: LayoutTransition = LinearTransition::default().springify().into();
     let start = Instant::now();
     let further = rect(400., 400., 200., 100.);
-    let mut state = LayoutState::new(FROM);
+    let mut state = LayoutState::new(FROM, ReduceMotion::System);
     state.frame(TO, &transition, start, false);
     let (midway, _, _) = state.frame(TO, &transition, start + ms(50), false);
     state.frame(further, &transition, start + ms(50), false);
     let (next, _, moving) = state.frame(further, &transition, start + ms(66), false);
-    let mut rest = LayoutState::new(midway);
+    let mut rest = LayoutState::new(midway, ReduceMotion::System);
     rest.frame(further, &transition, start, false);
     let (from_rest, _, _) = rest.frame(further, &transition, start + ms(16), false);
     assert!(
@@ -404,7 +404,7 @@ fn a_springified_layout_move_keeps_its_velocity_when_retargeted() {
 #[test]
 fn layout_rests_without_a_move_and_jumps_when_reduced() {
     let transition = LayoutTransition::default();
-    let mut state = LayoutState::new(FROM);
+    let mut state = LayoutState::new(FROM, ReduceMotion::System);
     // (case, target, OS reduces, painted, still moving)
     let rows = [
         ("no move", FROM, false, FROM, false),

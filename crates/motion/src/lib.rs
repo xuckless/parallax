@@ -29,8 +29,9 @@ pub use motion::{
 };
 
 pub use implicit::{
-    CurvedTransition, EntryExitTransition, FadingTransition, Implicit, ImplicitExt,
-    JumpingTransition, LayoutExt, LayoutTransition, LinearTransition, SequencedTransition,
+    AnimatedLayout, AnimatedLayoutExt, CurvedTransition, EntryExitTransition, FadingTransition,
+    Implicit, ImplicitExt, JumpingTransition, LayoutExt, LayoutTransition, LinearTransition,
+    SequencedTransition,
 };
 
 /// Errors of parallax-motion: one enum for the crate (curves and tweens, controllers, the navigator, heroes).
