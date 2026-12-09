@@ -221,6 +221,8 @@ impl ListOwner for SelectState {
         // First, so a sheet records the trigger as where focus goes back to.
         present(self, change, true, None, window, cx);
         match change {
+            // The OS menu holds focus itself: the trigger keeps it, so it is still there after the answer.
+            (false, true) if self.surface.shows_native() => {}
             (false, true) => self.list_focus.focus(window, cx),
             (true, false) => {
                 self.type_ahead = TypeAhead::Idle;
