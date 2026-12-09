@@ -46,7 +46,8 @@ pub mod prelude {
     pub use crate::run;
     pub use ::parallax_ext::text_field_a11y::TextFieldA11yExt;
     pub use ::parallax_motion::{
-        Animatable, AnimateExt, AnimateListExt, Chain, Curve, Curves, ImplicitExt, LayoutExt, Lerp,
+        Animatable, AnimateExt, AnimateListExt, AnimatedLayoutExt, Chain, Curve, Curves,
+        ImplicitExt, LayoutExt, Lerp,
         MotionExt,
     };
     pub use ::parallax_widgets::{
