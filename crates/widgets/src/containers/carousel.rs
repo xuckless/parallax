@@ -342,6 +342,8 @@ impl CarouselModel {
 
 impl Motion for CarouselModel {
     type Own = CarouselIn;
+    // The pages follow the finger across.
+    const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Horizontal);
     fn time(&self) -> f64 {
         self.time
     }

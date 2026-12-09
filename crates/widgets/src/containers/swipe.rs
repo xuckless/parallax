@@ -271,6 +271,8 @@ impl SwipeModel {
 
 impl Motion for SwipeModel {
     type Own = SwipeIn;
+    // The row follows the finger across.
+    const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Horizontal);
     fn time(&self) -> f64 {
         self.time
     }

@@ -353,6 +353,8 @@ impl Subject for ColourModel {
     type Tuning = ColourTuning;
     type Input = ColourInput;
     const ROLE: AccessRole = AccessRole::Group;
+    // The area's cursor follows the finger on both axes (the hue row's along one, inside the same pan).
+    const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Pan);
 
     fn tokens(t: &PickerTokens) -> (ColourMetrics, ColourTuning) {
         (t.colour.metrics, t.colour.tuning)

@@ -359,6 +359,8 @@ impl Subject for DialModel {
     type Tuning = DialTuning;
     type Input = DialInput;
     const ROLE: AccessRole = AccessRole::Group;
+    // The hand follows the finger round the dial, on both axes.
+    const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Pan);
 
     fn tokens(t: &PickerTokens) -> (DialMetrics, DialTuning) {
         (t.time_dial.metrics, t.time_dial.tuning)

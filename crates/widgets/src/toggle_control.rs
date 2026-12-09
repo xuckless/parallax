@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, HitboxBehavior, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, SharedString,
     Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Toggled, TouchDragEvent,
-    TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
+    TouchDragKind, TouchDragStart, TouchPhase, Window, canvas, div, prelude::FluentBuilder as _,
     transparent_black,
 };
 
@@ -269,6 +269,61 @@ impl<G> Hold<G> {
             }
             _ => TouchStep::Ignore,
         }
+    }
+}
+
+/// A won touch drag as the press, moves and release of a pointer, for the elastic widgets: their models take a
+/// mouse's inputs, so a finger feeds the same ones.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TouchPointer {
+    /// The drag won past the slop: press where the finger came down, then move to where it is.
+    Down {
+        start: Point<Pixels>,
+        at: Point<Pixels>,
+    },
+    Move(Point<Pixels>),
+    Up,
+}
+
+impl Hold<()> {
+    /// Follows one touch drag for a control that competes for `kind` when the touch comes down on it (`hit`): the
+    /// pointer step `event` makes, if the drag is this control's.
+    pub(crate) fn touch_pointer(
+        &mut self,
+        event: &TouchDragEvent,
+        hit: bool,
+        kind: TouchDragKind,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<TouchPointer> {
+        let start_position = event.start_position;
+        // Step → next hold and pointer step. A step this hold did not start is ignored.
+        let (next, pointer) = match self.touch_step(event) {
+            TouchStep::Offer if hit && !window.default_prevented() => {
+                window.compete_for_touch_drag(kind);
+                (Hold::TouchOffered { start_position }, None)
+            }
+            TouchStep::Offer => (Hold::Idle, None),
+            TouchStep::Win => (
+                Hold::Touch {
+                    start_position,
+                    grip: (),
+                },
+                Some(TouchPointer::Down {
+                    start: start_position,
+                    at: event.position,
+                }),
+            ),
+            TouchStep::Move => (*self, Some(TouchPointer::Move(event.position))),
+            TouchStep::End => (Hold::Idle, Some(TouchPointer::Up)),
+            TouchStep::Ignore => (*self, None),
+        };
+        if pointer.is_some() {
+            // The drag is this control's: what holds it must not hear it too.
+            cx.stop_propagation();
+        }
+        *self = next;
+        pointer
     }
 }
 

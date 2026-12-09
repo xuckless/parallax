@@ -317,6 +317,8 @@ impl ScrollModel {
 
 impl Motion for ScrollModel {
     type Own = ScrollIn;
+    // The content follows the finger up and down.
+    const TOUCH_DRAG: Option<gpui::TouchDragKind> = Some(gpui::TouchDragKind::Vertical);
     fn time(&self) -> f64 {
         self.time
     }

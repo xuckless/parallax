@@ -12,8 +12,8 @@
 use gpui::{
     App, Bounds, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Point, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    accesskit::Live as AriaLive, canvas, div, px,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TouchDragEvent, TouchDragKind,
+    Window, accesskit::Live as AriaLive, canvas, div, px,
 };
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
@@ -25,6 +25,7 @@ use crate::feedback::{
 };
 use crate::icons::feedback::status_icon;
 use crate::theme_feedback::Status;
+use crate::toggle_control::TouchPointer;
 
 /// The base numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -878,14 +879,14 @@ impl RenderOnce for ElasticToast {
                             // Swipe: a press on the card starts it; the moves (while held) and the release come here.
                             let logical = crate::feedback::logical(&card, s);
                             let press = state.clone();
-                            let focus = focus.clone();
+                            let press_focus = focus.clone();
                             window.on_mouse_event(
                                 move |event: &MouseDownEvent, phase, window, cx| {
                                     if phase.bubble()
                                         && event.button == MouseButton::Left
                                         && logical.contains(&event.position)
                                     {
-                                        window.focus(&focus, cx);
+                                        window.focus(&press_focus, cx);
                                         press.update(cx, |s, cx| {
                                             s.input(
                                                 ToastInput::Press(f32::from(event.position.x)),
@@ -921,6 +922,36 @@ impl RenderOnce for ElasticToast {
                                     });
                                 }
                             });
+                            // Touch: GPUI gives a finger drag only to a control that competes for it, else the page
+                            // scrolls. Won past the slop, it feeds the mouse's press, moves and release.
+                            let touch = state.clone();
+                            let focus = focus.clone();
+                            window.on_mouse_event(
+                                move |event: &TouchDragEvent, phase, window, cx| {
+                                    if !phase.bubble() {
+                                        return;
+                                    }
+                                    let hit = logical.contains(&event.start_position);
+                                    let x = |p: Point<gpui::Pixels>| f32::from(p.x);
+                                    touch.update(cx, |s, cx| {
+                                        let kind = TouchDragKind::Horizontal;
+                                        match s.touch.touch_pointer(event, hit, kind, window, cx) {
+                                            Some(TouchPointer::Down { start, at }) => {
+                                                window.focus(&focus, cx);
+                                                s.input(ToastInput::Press(x(start)), cx);
+                                                s.input(ToastInput::Move(x(at)), cx);
+                                            }
+                                            Some(TouchPointer::Move(at)) => {
+                                                s.input(ToastInput::Move(x(at)), cx)
+                                            }
+                                            Some(TouchPointer::Up) => {
+                                                s.input(ToastInput::Release, cx)
+                                            }
+                                            None => {}
+                                        }
+                                    });
+                                },
+                            );
                         }
                         if let Some(hook) = &on_parts {
                             hook(&parts, window, cx);

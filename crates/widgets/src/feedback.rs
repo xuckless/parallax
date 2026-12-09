@@ -17,6 +17,7 @@ pub use crate::slider::elastic::{
 };
 pub(crate) use crate::slider::elastic::{dev, even, even_const, rect, rule};
 pub use crate::switch::elastic::{contrast, mix};
+use crate::toggle_control::Hold as TouchHold;
 
 /// A feedback widget's motion: a pure model advanced to a clock time and fed timed inputs, so a harness can replay
 /// recorded input at any time. Clone it to replay from a point.
@@ -45,6 +46,8 @@ pub struct Live<M: Motion> {
     pub disabled: bool,
     /// Every input since recording began, when recording.
     pub journal: Option<Vec<Timed<M::Input>>>,
+    /// A finger's drag, for a widget that follows one (the toast's swipe).
+    pub(crate) touch: TouchHold<()>,
 }
 
 impl<M: Motion> Live<M> {
@@ -56,6 +59,7 @@ impl<M: Motion> Live<M> {
             clock,
             disabled: false,
             journal: None,
+            touch: TouchHold::Idle,
         }
     }
 

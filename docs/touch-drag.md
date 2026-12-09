@@ -56,6 +56,10 @@ The behaviour table's `SelectionRules::drag_recognizer` is a `TouchDragKind` ([b
 `TextSelection::touch_drag_kind` returns it, and parallax-widgets' [text field](../crates/widgets/src/text_field/element.rs) competes
 with it for every touch on the field that isn't on a handle or the toolbar, then feeds the won drag to the selection
 engine as a touch press at the start and its moves ([text-selection.md](text-selection.md)).
+The elastic widgets compete on their axis (slider, switch, toast swipe, carousel and swipe actions `Horizontal`; scroll
+view and pull to refresh `Vertical`; time dial and colour picker `Pan`) and feed the won drag to their models as the
+mouse's press, moves and release, through one step table, `Hold::touch_pointer` in
+[toggle_control.rs](../crates/widgets/src/toggle_control.rs); a container or picker model names its kind in `TOUCH_DRAG`.
 
 ## Tests
 
@@ -71,5 +75,5 @@ A drag after a double tap (Flutter's consecutive tap count on the drag), `eagerV
 default when no pan competes, and drag-update throttling.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

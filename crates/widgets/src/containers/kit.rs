@@ -8,7 +8,7 @@
 
 use gpui::{
     App, Bounds, Context, Entity, FocusHandle, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollEvent, Window, point, px, size,
+    MouseUpEvent, Pixels, ScrollEvent, TouchDragEvent, TouchDragKind, Window, point, px, size,
 };
 pub use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
@@ -18,6 +18,7 @@ pub use crate::slider::elastic::{
     spring_for,
 };
 pub(crate) use crate::slider::elastic::{dev, even, even_const, rect, rule};
+use crate::toggle_control::{Hold as TouchHold, TouchPointer};
 
 /// The base numbers every container widget derives from: change one and every size and timing hanging off it follows.
 /// The structural rules (whole pixels, even sizes, concentric radii) hold for any values.
@@ -113,6 +114,9 @@ pub enum Act<I> {
 pub trait Motion: Clone + 'static {
     /// The widget's own inputs.
     type Own: Copy + std::fmt::Debug + PartialEq + 'static;
+    /// The finger drag the widget competes for, along the axis it follows (none: a finger's pan scrolls what holds
+    /// it). A widget that follows the finger sets it.
+    const TOUCH_DRAG: Option<TouchDragKind> = None;
     /// The clock time reached, s.
     fn time(&self) -> f64;
     /// Sets the clock time.
@@ -346,6 +350,8 @@ pub struct ContainerState<M: Motion> {
     pub disabled: bool,
     /// Keyboard focus.
     pub focus: FocusHandle,
+    /// A finger's drag, which the model takes as the pointer's down, moves and up.
+    touch: TouchHold<()>,
 }
 
 impl<M: Motion> ContainerState<M> {
@@ -359,6 +365,7 @@ impl<M: Motion> ContainerState<M> {
             journal: None,
             disabled: false,
             focus: cx.focus_handle(),
+            touch: TouchHold::Idle,
         }
     }
 
@@ -462,6 +469,35 @@ pub fn bind_pointer<M: Motion>(
             });
         }
     });
+    // Touch: GPUI gives a finger drag only to a widget that competes for it, else what holds it scrolls. Won past
+    // the slop, it feeds the mouse's down, moves and up.
+    if let Some(kind) = M::TOUCH_DRAG {
+        let s = state.clone();
+        let hb = hitbox.clone();
+        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+            if !phase.bubble() {
+                return;
+            }
+            let hit = hb.is_hovered(window);
+            s.update(cx, |s, cx| {
+                let hit = hit && !s.disabled;
+                match s.touch.touch_pointer(event, hit, kind, window, cx) {
+                    Some(TouchPointer::Down { start, at }) => {
+                        window.focus(&s.focus, cx);
+                        let ((x0, y0), (x, y)) = (local(start), local(at));
+                        s.send(Act::Ptr(Ptr::Down(x0, y0)), cx);
+                        s.send(Act::Ptr(Ptr::Move(x, y)), cx);
+                    }
+                    Some(TouchPointer::Move(at)) => {
+                        let (x, y) = local(at);
+                        s.send(Act::Ptr(Ptr::Move(x, y)), cx);
+                    }
+                    Some(TouchPointer::Up) => s.send(Act::Ptr(Ptr::Up), cx),
+                    None => {}
+                }
+            });
+        });
+    }
     let s = state.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
         if phase.bubble() && hitbox.is_hovered(window) {

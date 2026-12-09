@@ -14,13 +14,14 @@ use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement as _, Pixels, Point, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas, div, point,
-    px, size,
+    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, TouchDragEvent,
+    TouchDragKind, Window, canvas, div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, band_clamp, spring_step};
 
 use super::{SliderEvent, SliderValue};
 use crate::ActiveTheme as _;
+use crate::toggle_control::{Hold as TouchHold, TouchPointer};
 
 /// The fixed physics step: 0.25 ms, so a quarter of a 240 Hz frame is still a whole number of steps.
 pub const STEP: f64 = 1. / 4000.;
@@ -1176,6 +1177,8 @@ pub struct ElasticSliderState {
     pub journal: Option<Vec<Timed>>,
     focus: FocusHandle,
     last: f32,
+    /// A finger's drag on the track, which the model takes as a press, moves and a release.
+    touch: TouchHold<()>,
 }
 
 /// The model's clock.
@@ -1212,6 +1215,7 @@ impl ElasticSliderState {
             journal: None,
             focus: cx.focus_handle(),
             last: value,
+            touch: TouchHold::Idle,
         }
     }
 
@@ -1520,16 +1524,41 @@ impl RenderOnce for ElasticSlider {
                             f32::from(position.x - bounds.origin.x) - metrics.thumb / 2.
                         };
                         let press_state = paint_state.clone();
+                        let press_hit = hitbox.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase.bubble()
                                 && event.button == MouseButton::Left
-                                && hitbox.is_hovered(window)
+                                && press_hit.is_hovered(window)
                             {
                                 press_state.update(cx, |s, cx| {
                                     window.focus(&s.focus, cx);
                                     s.input(Input::Press(along(event.position)), cx)
                                 });
                             }
+                        });
+                        // Touch: GPUI gives a finger drag only to a control that competes for it, else the page
+                        // scrolls. Won past the slop, it feeds the mouse's press, moves and release.
+                        let touch_state = paint_state.clone();
+                        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                            if !phase.bubble() {
+                                return;
+                            }
+                            let hit = hitbox.is_hovered(window);
+                            touch_state.update(cx, |s, cx| {
+                                let kind = TouchDragKind::Horizontal;
+                                match s.touch.touch_pointer(event, hit, kind, window, cx) {
+                                    Some(TouchPointer::Down { start, at }) => {
+                                        window.focus(&s.focus, cx);
+                                        s.input(Input::Press(along(start)), cx);
+                                        s.input(Input::Move(along(at)), cx);
+                                    }
+                                    Some(TouchPointer::Move(at)) => {
+                                        s.input(Input::Move(along(at)), cx)
+                                    }
+                                    Some(TouchPointer::Up) => s.input(Input::Release, cx),
+                                    None => {}
+                                }
+                            });
                         });
                         if held {
                             let move_state = paint_state.clone();

@@ -15,8 +15,8 @@ use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Hsla, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement as _, Pixels, Point, RenderOnce, Rgba, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Toggled, Window, canvas, div,
-    point, px, size,
+    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Toggled, TouchDragEvent,
+    TouchDragKind, Window, canvas, div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
@@ -25,6 +25,7 @@ use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const,
     kick_for, rect, rule, spring_for,
 };
+use crate::toggle_control::{Hold as TouchHold, TouchPointer};
 
 /// The switch's base numbers. Every default in [`SwitchMetrics`] and [`SwitchTuning`] derives from these: change a
 /// base, call [`SwitchMetrics::derive`], and every size hanging off it follows. The structural rules (equal inset on
@@ -1018,6 +1019,8 @@ pub struct ElasticSwitchState {
     /// Disabled: no input, muted colours.
     pub disabled: bool,
     focus: FocusHandle,
+    /// A finger's drag on the row, which the model takes as a press, moves and a release.
+    touch: TouchHold<()>,
 }
 
 /// The value changed.
@@ -1036,6 +1039,7 @@ impl ElasticSwitchState {
             journal: None,
             disabled: false,
             focus: cx.focus_handle(),
+            touch: TouchHold::Idle,
         }
     }
 
@@ -1266,16 +1270,42 @@ impl RenderOnce for ElasticSwitch {
                         let along =
                             move |position: Point<Pixels>| f32::from(position.x - bounds.origin.x);
                         let press_state = paint_state.clone();
+                        let press_hit = hitbox.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase.bubble()
                                 && event.button == MouseButton::Left
-                                && hitbox.is_hovered(window)
+                                && press_hit.is_hovered(window)
                             {
                                 press_state.update(cx, |s, cx| {
                                     window.focus(&s.focus, cx);
                                     s.input(SwitchInput::Press(along(event.position)), cx)
                                 });
                             }
+                        });
+                        // Touch: GPUI gives a finger drag only to a control that competes for it, else the page
+                        // scrolls. Won past the slop, it feeds the mouse's press, moves and release.
+                        let touch_state = paint_state.clone();
+                        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                            if !phase.bubble() {
+                                return;
+                            }
+                            let hit = hitbox.is_hovered(window);
+                            touch_state.update(cx, |s, cx| {
+                                // A disabled switch leaves the drag to what holds it.
+                                let (hit, kind) = (hit && !s.disabled, TouchDragKind::Horizontal);
+                                match s.touch.touch_pointer(event, hit, kind, window, cx) {
+                                    Some(TouchPointer::Down { start, at }) => {
+                                        window.focus(&s.focus, cx);
+                                        s.input(SwitchInput::Press(along(start)), cx);
+                                        s.input(SwitchInput::Move(along(at)), cx);
+                                    }
+                                    Some(TouchPointer::Move(at)) => {
+                                        s.input(SwitchInput::Move(along(at)), cx)
+                                    }
+                                    Some(TouchPointer::Up) => s.input(SwitchInput::Release, cx),
+                                    None => {}
+                                }
+                            });
                         });
                         if matches!(model.hold, Hold::Held { .. }) {
                             let move_state = paint_state.clone();

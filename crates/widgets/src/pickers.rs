@@ -10,14 +10,15 @@ use gpui::{
     App, Bounds, Context, ContentMask, Entity, EventEmitter, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas, div, point,
-    px, size,
+    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, TouchDragEvent, TouchDragKind,
+    Window, canvas, div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::slider::elastic::{Clock, Part, Rule, Timed, elastic_font};
 use crate::switch::elastic::{contrast, mix};
+use crate::toggle_control::{Hold as TouchHold, TouchPointer};
 
 /// The picker family's base numbers. Every widget's metrics and tuning derive from these, as the switch's do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -299,6 +300,9 @@ pub trait Subject: Clone + std::fmt::Debug + PartialEq + 'static {
     type Input: Copy + std::fmt::Debug + PartialEq + 'static;
     /// The accessible role.
     const ROLE: gpui::Role;
+    /// The finger drag the widget competes for (none: a finger's pan scrolls what holds it). A widget whose
+    /// pointer moves do something sets it.
+    const TOUCH_DRAG: Option<TouchDragKind> = None;
 
     /// This widget's sizes and feel in the theme.
     fn tokens(tokens: &PickerTokens) -> (Self::Metrics, Self::Tuning);
@@ -393,6 +397,8 @@ pub struct PickerState<S: Subject> {
     pub disabled: bool,
     /// Keyboard focus.
     pub focus: FocusHandle,
+    /// A finger's drag, which the model takes as the pointer's down, moves and up.
+    touch: TouchHold<()>,
 }
 
 /// The value changed.
@@ -412,6 +418,7 @@ impl<S: Subject> PickerState<S> {
             journal: None,
             disabled: false,
             focus: cx.focus_handle(),
+            touch: TouchHold::Idle,
         }
     }
 
@@ -642,6 +649,57 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         let rel = move |p: Point<Pixels>| {
                             (f32::from(p.x - origin.x), f32::from(p.y - origin.y))
                         };
+                        // Touch: GPUI gives a finger drag only to a widget that competes for it, else what holds
+                        // it scrolls. Won past the slop, it feeds the mouse's down, moves and up.
+                        if let Some(kind) = S::TOUCH_DRAG {
+                            let touch_state = paint_state.clone();
+                            let touch_measure = measure.clone();
+                            let touch_hit = hitbox.clone();
+                            window.on_mouse_event(
+                                move |event: &TouchDragEvent, phase, window, cx| {
+                                    if !phase.bubble() {
+                                        return;
+                                    }
+                                    let hit = touch_hit.is_hovered(window);
+                                    touch_state.update(cx, |st, cx| {
+                                        let hit = hit && !st.disabled;
+                                        let step =
+                                            st.touch.touch_pointer(event, hit, kind, window, cx);
+                                        let ptrs = match step {
+                                            Some(TouchPointer::Down { start, at }) => {
+                                                window.focus(&st.focus, cx);
+                                                let ((x0, y0), (x, y)) = (rel(start), rel(at));
+                                                vec![Ptr::Down(x0, y0), Ptr::Move(x, y)]
+                                            }
+                                            Some(TouchPointer::Move(at)) => {
+                                                let (x, y) = rel(at);
+                                                vec![Ptr::Move(x, y)]
+                                            }
+                                            Some(TouchPointer::Up) => vec![Ptr::Up],
+                                            None => Vec::new(),
+                                        };
+                                        let frame = Frame {
+                                            origin,
+                                            width,
+                                            scale: s,
+                                            ring: false,
+                                            measure: &touch_measure,
+                                        };
+                                        // In order: each pointer step reads the model the one before left. As the
+                                        // mouse's, moves and the release count only while held.
+                                        for ptr in ptrs {
+                                            if matches!(ptr, Ptr::Down(..)) || st.model.held() {
+                                                let inputs =
+                                                    st.model.pointer(&metrics, &frame, ptr);
+                                                for input in inputs {
+                                                    st.input(input, cx);
+                                                }
+                                            }
+                                        }
+                                    });
+                                },
+                            );
+                        }
                         let press_state = paint_state.clone();
                         let press_measure = measure.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
