@@ -46,6 +46,9 @@ layout node takes the animated size, so siblings follow it smoothly. `RenderAnim
 `Changed`, `Unstable`: a child that changes size every frame is tracked, not chased) are one `state × changed → action,
 next` table in [size.rs](../crates/motion/src/implicit/size.rs).
 
+Every child of a parent at once: `.animated_layout(scope, transition)`
+([motion-layout-siblings.md](motion-layout-siblings.md)).
+
 ## Frames, reduce motion, tests
 
 Both ask for frames only while moving; reduced motion jumps to the new layout or size (the `LayoutTransition` and
@@ -59,5 +62,5 @@ The hero lane's rect maths: `Lerp for Bounds<Pixels>` ([lerp.rs](../crates/motio
 `Motion<Bounds<Pixels>>`; `LayoutTransition::plan` + `Steps` if a flight wants a Reanimated preset.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
