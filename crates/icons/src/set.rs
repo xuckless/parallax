@@ -6,23 +6,26 @@ use std::{collections::BTreeMap, sync::Arc};
 use gpui::SharedString;
 
 use crate::{
-    Error, ICONS,
+    ALIASES, Error, ICONS,
     path::{Seg, parse_path},
 };
 
 /// Parsed drawings: one segment list per stroked path.
 pub type Paths = Arc<[Vec<Seg>]>;
 
-/// Name → drawing. [`IconSet::default`] is the built-in Lucide set.
+/// Name → drawing. [`IconSet::default`] is the built-in Lucide set, every name and alias in [`ICONS`].
 #[derive(Clone, Debug)]
 pub struct IconSet {
     icons: BTreeMap<SharedString, Paths>,
 }
 
 impl Default for IconSet {
+    /// Parses each drawing once; an alias shares its target's parsed drawing.
     fn default() -> Self {
-        let icons = ICONS
+        let is_alias = |name: &str| ALIASES.binary_search_by(|(a, _)| a.cmp(&name)).is_ok();
+        let mut icons: BTreeMap<SharedString, Paths> = ICONS
             .iter()
+            .filter(|row| !is_alias(row.name))
             .filter_map(|row| match parse_all(row.paths) {
                 Ok(paths) => Some((SharedString::new_static(row.name), paths)),
                 Err(error) => {
@@ -31,6 +34,11 @@ impl Default for IconSet {
                 }
             })
             .collect();
+        for (alias, target) in ALIASES {
+            if let Some(paths) = icons.get(*target).cloned() {
+                icons.insert(SharedString::new_static(alias), paths);
+            }
+        }
         Self { icons }
     }
 }
