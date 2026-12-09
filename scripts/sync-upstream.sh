@@ -43,9 +43,8 @@ esac
 echo "syncing upstream/ to $source $version"
 
 # Vendor roots: every gpui-pre-* crate a vendored manifest names, optional deps included, is reachable from these, so
-# the fork crates are complete (fork-crates.sh fails on a missing one). bench-metrics and zlog are optional deps
-# (gpui's bench-support; ztracing's tracing-tracy and web). To add a crate, add a row here and to the "How:" line
-# of UPSTREAM below.
+# the fork crates are complete (fork-crates.sh fails on a missing one). bench-metrics is an optional dep (gpui's
+# bench-support). To add a crate, add a row here and to the "How:" line of UPSTREAM below.
 roots=(
     'gpui-pre = "=VERSION"'
     'gpui-pre-platform = { version = "=VERSION", features = ["gpui_wgpu"] }'
@@ -53,7 +52,6 @@ roots=(
     'gpui-pre-ios = "=VERSION"'
     'gpui-pre-web = "=VERSION"'
     'gpui-pre-bench-metrics = "=VERSION"'
-    'gpui-pre-zlog = "=VERSION"'
 )
 
 # Scratch space lives under build/ (generated, git-ignored) so `git apply --directory` can reach it.
@@ -72,7 +70,7 @@ case $source in
         echo "vendoring (all targets)"
         (cd "$scratch/crate" && cargo vendor --quiet vendor > /dev/null) || die "cargo vendor failed for gpui-pre $version"
         how="\`cargo vendor\` of a scratch crate depending on gpui-pre, gpui-pre-platform (feature gpui_wgpu),
-gpui-pre-wgpu, gpui-pre-ios, gpui-pre-web, gpui-pre-bench-metrics and gpui-pre-zlog, all =$version, for all
+gpui-pre-wgpu, gpui-pre-ios, gpui-pre-web and gpui-pre-bench-metrics, all =$version, for all
 targets. Only the gpui-pre-* directories were copied here, unmodified (.cargo-checksum.json kept as a pristine
 check). Third-party deps resolve from crates.io."
         ;;

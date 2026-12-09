@@ -2,5 +2,5 @@
 # content: sha256 of upstream/UPSTREAM + patches/*.patch that revision is built from; fork-crates.sh fails if it
 # drifts. Change both only with scripts/fork-version.sh (bump / reset), which also repins Cargo.toml.
 # See docs/gpui-fork-crates.md.
-revision = 12
-content = c96146783e493e1dfe6bcbfdee63d0fe981a76b5c21c43422266056030499db0
+revision = 1
+content = 4389480995f11bac34eba11c7d91ac6aee089435ac557f1f98503f298ead4420
