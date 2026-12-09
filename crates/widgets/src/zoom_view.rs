@@ -13,12 +13,12 @@
 // (touch_physics.rs `band`, the containers' 2T) and springs back on release (iOS Photos' feel; Flutter clamps
 // hard), so a fling heads to a clamped target instead of clamping each frame; the wheel zooms only with Ctrl or
 // Cmd held, and a plain wheel or touch pan moves the view only while zoomed in, so at 1× the scroll view around it
-// keeps its scroll (and a pan stopped by an edge goes on to it); the touch pan competes for the drag only while
-// zoomed (docs/touch-drag.md). Added: double tap zooms to 2× about the tap and back (iOS Photos' convention;
-// Flutter has none). Dropped: rotation (`_rotateEnabled` is false in Flutter
-// too; GPUI's paint transform, patch 0098, has no rotation), `panAxis`, `panEnabled` / `scaleEnabled`,
-// `trackpadScrollCausesScale`, `alignment`, `clipBehavior` (always clips), `TransformationController` and the
-// `builder` constructor, `onInteraction*` (one `on_change` with the scale).
+// keeps its scroll (and a wheel pan stopped by an edge goes on to it); the touch pan competes for the drag only
+// while zoomed, on every axis (docs/touch-drag-axis.md). Added: double tap zooms to 2× about the tap and back (iOS
+// Photos' convention; Flutter has none). Dropped: rotation (`_rotateEnabled` is false in Flutter too; GPUI's paint
+// transform, patch 0098, has no rotation), `panAxis`, `panEnabled` / `scaleEnabled`, `trackpadScrollCausesScale`,
+// `alignment`, `clipBehavior` (always clips), `TransformationController` and the `builder` constructor,
+// `onInteraction*` (one `on_change` with the scale).
 
 //! A zoom view: pinch, double tap, Ctrl/Cmd + wheel or a trackpad pinch to zoom its child, drag to pan it while
 //! zoomed, with Flutter's inertia and a rubber band at the limits. See docs/widgets-zoom.md.
@@ -743,6 +743,16 @@ impl RenderOnce for ZoomView {
     }
 }
 
+/// The kinds a zoomed view competes with for a finger. Every kind, since the arena keeps the innermost competitor
+/// per kind and picks the kind by the axis moved (docs/touch-drag-axis.md): competing as `Pan` alone, a vertical move
+/// in a vertical scroll view (the Scaffold's body) or a sideways one in a carousel would go to that container. As the
+/// inner competitor of each kind, the zoomed view pans every way and the container is left out.
+const ZOOMED_DRAG_KINDS: [TouchDragKind; 3] = [
+    TouchDragKind::Pan,
+    TouchDragKind::Horizontal,
+    TouchDragKind::Vertical,
+];
+
 /// The pans: a held mouse followed anywhere in the window, and the finger's pan, competed for in the touch arena
 /// only while zoomed (carousel.rs's pattern), so at rest a drag scrolls what holds the view.
 fn drag_layer(state: gpui::Entity<ZoomState>, t: Rc<ZoomTuning>) -> impl IntoElement {
@@ -814,7 +824,9 @@ fn drag_layer(state: gpui::Entity<ZoomState>, t: Rc<ZoomTuning>) -> impl IntoEle
                                 _ => {}
                             }
                             if competes {
-                                window.compete_for_touch_drag(TouchDragKind::Pan);
+                                for kind in ZOOMED_DRAG_KINDS {
+                                    window.compete_for_touch_drag(kind);
+                                }
                                 s.gesture = Gesture::Offered;
                             }
                             false

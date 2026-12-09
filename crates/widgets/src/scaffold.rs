@@ -463,8 +463,8 @@ impl RenderOnce for Scaffold {
             .bg(ground)
             .text_color(foreground)
             .typeset(body_text, scale)
-            // A tap on the inert background (nothing under it took focus) puts the focused text input away on touch,
-            // as Flutter's `EditableText` taps outside on mobile.
+            // A tap on the inert background (nothing under it took focus) puts the focused text input away on touch:
+            // the ROADMAP's tap outside to dismiss (Flutter's `EditableText` does so only in a mobile browser).
             .on_mouse_down(MouseButton::Left, |_, window, cx| {
                 let touch = window
                     .pointer_source()
