@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Gate 7's no-idle-frames check (docs/motion-idle-check.md): runs examples/motion, whose window opens playing its
 # curves, and passes only when the demo's idle meter logs `motion: idle frames 0 over 2000 ms` after the animation
-# settled, with the animation itself drawn first (`idle window starts, F frames so far`, F > 1). Wayland also counts
+# settled, with the animation itself drawn first (`idle window starts, F frames so far`, F > 1; not judged when the
+# app logs `reduce_motion: true`, where the curves snap). Wayland also counts
 # the app's wl_surface commits in that window (WAYLAND_DEBUG), the web the browser's rAF callbacks: both must be 0.
 #
 # Usage: scripts/motion-idle-check.sh wayland | x11            in a private headless GNOME Shell (linux-run-check.sh)
@@ -19,13 +20,20 @@ shift
 out=$repo/target/motion-idle-check
 mkdir -p "$out"
 
-# Pass or fail on a log holding the demo's lines; the last measurement counts.
+# Pass or fail on a log holding the demo's lines; the last measurement counts. With the OS's reduce motion on (the
+# Android host logs `reduce_motion: true`; CI's emulator runs with animations off) the curves snap, so only the idle
+# half is judged: nothing is animated before it.
 verdict() {
   local before idle
   before=$(grep -ao 'motion: idle window starts, [0-9]* frames' "$1" | tail -n 1 | grep -o '[0-9]*' | tail -n 1)
   idle=$(grep -ao 'motion: idle frames [0-9]*' "$1" | tail -n 1 | grep -o '[0-9]*$')
   echo "motion-idle-check $target: ${idle:-no} frames while idle, ${before:-no} frames before (the animation)"
-  [[ $idle == 0 && ${before:-0} -gt 1 ]]
+  if grep -aqF 'reduce_motion: true' "$1"; then
+    echo "motion-idle-check $target: reduce motion is on, so the animation before is not judged"
+    [[ $idle == 0 ]]
+  else
+    [[ $idle == 0 && ${before:-0} -gt 1 ]]
+  fi
 }
 
 case $target in

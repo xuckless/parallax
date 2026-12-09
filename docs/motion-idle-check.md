@@ -4,7 +4,9 @@ Gate 7 ([gate-7.md](gate-7.md)): "the motion demo runs on every target with no f
 [motion-idle-check.sh](../scripts/motion-idle-check.sh) `<target> [args]` runs [examples/motion](examples-motion.md),
 whose window opens playing an animation, and passes only when the demo's idle meter logs
 `motion: idle frames 0 over 2000 ms` after it settled, and `motion: idle window starts, F frames so far` shows F > 1
-(the animation itself was drawn, so the counter works). The last measurement counts.
+(the animation itself was drawn, so the counter works). The last measurement counts. When the app logs
+`reduce_motion: true` (the Android host's `accessibility display settings` line; CI's emulator runs with animations
+off, so the OS asks for reduced motion and the curves snap) only the idle half is judged.
 
 | Target | How it runs | Also counted outside the app |
 |---|---|---|
@@ -62,5 +64,5 @@ on the web its page runs 2 rAF callbacks while loading and none over the next 3 
 frames; the check keeps it so.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
