@@ -14,7 +14,7 @@ asynchronously, the layout and app-shell buildout in `parallax-widgets` and the 
 (`parallax-icons`). A breaking line (0.6.3 was prepared but never published: its changes ship here): see
 docs/migrations/0.7.md.
 
-Fork `parallax-gpui*` revision 3 of 0.3.16 (`0.3.16-parallax.3`).
+Fork `parallax-gpui*` revision 4 of 0.3.16 (`0.3.16-parallax.4`).
 
 ### Added
 
@@ -110,7 +110,7 @@ Fork `parallax-gpui*` revision 3 of 0.3.16 (`0.3.16-parallax.3`).
 
 ### Changed
 
-- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.3`
+- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.4`
   ([compatibility.md](docs/compatibility.md)). Toolchain unchanged (1.100.0). Upstream changes apps see:
   `App::open_window` returns a task (Zed `2593960`), AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39.3),
   the Direct3D 11 renderer is its own crate (`parallax-gpui-d3d11`, Zed `9ad6cc9`), and `gpui-pre-zlog`, `-ztracing`
@@ -143,6 +143,8 @@ Fork `parallax-gpui*` revision 3 of 0.3.16 (`0.3.16-parallax.3`).
 
 ### Fixed
 
+- Text measured for min-content (a flex item's `min-width: auto`, a grid `min-content` track) is as wide as its widest
+  word, as in CSS; GPUI measured it unwrapped, so text in a crowded row never shrank (fork patch 0173, revision 4).
 - Linux, Android and the web: a variable font (one file for every weight) draws bold, and any other weight, at the
   weight asked for; it drew and measured at its default weight (fork patch 0172, revision 2).
 - A scroll view keeps an offset set while its children lay out (`ScrollHandle::set_offset` during prepaint); fork

@@ -54,6 +54,7 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0169](../patches/0169-glass-shape-shadow-light.patch) | Glass cut from a drawn shape, with shadow and light: `BackdropMaterial::{shadow, light_x, light_y, shape}`, `BackdropShape::from_coverage`, `Window::paint_backdrop_shape`; `glass()` drops its bezel to 0; wgpu only, Metal and HLSL carry the row ([material.md](material.md)) |
 | [0171](../patches/0171-ios-status-bar-tap.patch) | iOS status-bar tap: `PlatformInput::StatusBarTap(StatusBarTapEvent)`, sent by Flutter's hidden `scrollsToTop` scroll view (`window/status_bar.rs`); scroll views go to the top ([widgets-scroll-view.md](widgets-scroll-view.md)) |
 | [0172](../patches/0172-cosmic-text-variable-weight.patch) | gpui_wgpu's cosmic-text system (Linux, Android, web): a variable font draws, shapes and measures at the requested weight on its `wght` axis, one `FontId` per weight ([upstream-notes-2.md](upstream-notes-2.md)) |
+| [0173](../patches/0173-text-min-content-width.patch) | Text's min-content width is its widest word (`WindowTextSystem::min_content_width`, `text_system/min_content.rs`): a MinContent measure wraps there, so a flex item's `min-width: auto` keeps words whole ([upstream-notes-2.md](upstream-notes-2.md)) |
 
 ---
 *Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
