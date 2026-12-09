@@ -33,6 +33,7 @@ use crate::{
 
 /// What shows a [`NavigationShell`]'s destinations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ShellNavigation {
     /// A [`TabBar`] along the bottom (Material's navigation bar).
     TabBar,

@@ -7,6 +7,7 @@ use gpui::{Font, Hsla, ShapedLine, SharedString, Styled, TextRun, TruncateFrom, 
 
 /// How a widget takes its width. Each widget's default is its row in docs/widgets-fluid.md.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Width {
     /// As wide as its content, and never squeezed by its siblings (button, badge, bare switch).
     Hug,

@@ -71,6 +71,7 @@ impl FormTokens {
 
 /// Where a label sits in the label column, in reading direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LabelAlign {
     /// Against the column's start (gpui-component, React Spectrum's default `labelAlign`).
     Start,
