@@ -784,7 +784,7 @@ fn format_number(number: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::accesskit::{Invalid, Node, Tree, TreeId, TreeUpdate};
+    use gpui::accesskit::{Invalid, Node, TreeId, TreeInfo, TreeUpdate};
 
     fn update_for(node: Node, focused: bool) -> SemanticsNodeUpdate {
         let root = NodeId(0);
@@ -794,7 +794,7 @@ mod tests {
         let tree = accesskit_consumer::Tree::new(
             TreeUpdate {
                 nodes: vec![(root, window), (child, node)],
-                tree: Some(Tree::new(root)),
+                tree: Some(TreeInfo::new(root)),
                 tree_id: TreeId::ROOT,
                 focus: if focused { child } else { root },
             },
