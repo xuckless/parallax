@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::{
-    platform::{self, behaviour::current_behaviour},
+    platform::{self, behaviour::device_behaviour},
     run, widgets,
 };
 
@@ -65,7 +65,8 @@ pub fn open_app_window<V: Render>(
     title: impl Into<SharedString>,
     build: impl Fn(&mut Window, &mut Context<V>) -> V + 'static,
 ) {
-    let behaviour = match current_behaviour() {
+    // The device is probed here, once per window, where the row reaches the theme (docs/widgets-space.md).
+    let behaviour = match device_behaviour() {
         Ok(behaviour) => behaviour,
         Err(error) => {
             return log::error!("no behaviour row, so no theme and no window: {error}");

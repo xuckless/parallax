@@ -39,7 +39,7 @@ T moves by Flutter's `VisualDensity.baseSizeAdjustment`, 4 px per step, and the 
 
 The density is chosen once per device, at start, from the behaviour row's `primary_input`
 ([behaviour.md](behaviour.md)), which `device_behaviour()` fills from the device, once, where the app builds its
-theme (the coming `parallax::app` entry point will call it itself): a touch screen on Windows or
+theme (`parallax::app` calls it for its window): a touch screen on Windows or
 Linux, a coarse primary pointer on the web → `Touch`, so a touch laptop gets `Standard`; the table's value holds
 where nothing is probed. `Theme::neutral` derives `theme.space` from it. Nothing re-derives it on a pointer switch, so
 a hybrid laptop never reflows when the user moves from touch to mouse (owner decision, 2026-12-08). An app picks
