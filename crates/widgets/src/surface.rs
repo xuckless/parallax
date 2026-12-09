@@ -6,12 +6,13 @@
 // Dropped: HCT (a role keeps its HSL hue and saturation while its tone moves; for the neutral palette, chroma 0, the
 // two agree), `ContrastCurve` (standard contrast only), the scheme and palette machinery.
 
-//! Surface depth: inside a card, sheet, popover or sidebar the ground steps up a tier, and controls, borders and
-//! muted text inside resolve their colours against that tier. The tier is a plain value the app hands down: a
-//! container takes the tier it sits on (`.tier(…)`) and paints the next one; a control takes the tier it sits on and
-//! reads [`Theme::colors_on`]. See docs/widgets-surface.md.
+//! Surface depth: a card on the page paints the theme's `surface`; inside it, a card, sheet or popover steps a tone
+//! further, and the controls, borders and muted text inside resolve their colours against the tier they sit on. The
+//! tier is a plain value handed down: a container takes the tier it sits on (`.tier(…)`), paints the next one and
+//! passes it to its `.content(|tier, window, cx| …)` closures; a control takes the tier it sits on and reads
+//! [`Theme::colors_on`]. See docs/widgets-surface.md.
 
-use gpui::{Hsla, hsla};
+use gpui::{AnyElement, App, Hsla, IntoElement, Window, hsla};
 
 use crate::{Appearance, Theme, theme_tokens::ColorTokens, theme_tokens::Material};
 
@@ -22,13 +23,13 @@ pub enum SurfaceTier {
     /// The window's background: every control's look before tiers existed.
     #[default]
     Ground,
-    /// A surface on the ground: a card, a sheet, a popover, a sidebar (Material's surfaceContainerLow).
+    /// A surface on the ground: a card, a sheet, a popover on the page, in the theme's own `surface` colours.
     Raised1,
-    /// A surface on a raised one: a card in a card (surfaceContainer).
+    /// A surface on a raised one: a card in a card, a sheet over a card (Material's surfaceContainerLow step).
     Raised2,
-    /// surfaceContainerHigh.
+    /// One step more (surfaceContainer).
     Raised3,
-    /// The highest step; going up from here stays here (surfaceContainerHighest).
+    /// The highest step; going up from here stays here (surfaceContainerHigh).
     Raised4,
 }
 
@@ -64,66 +65,69 @@ impl SurfaceTier {
 }
 
 /// Material 3's surface tones (color_spec_2021.ts, standard contrast): surface, then surfaceContainerLow, Container,
-/// High, Highest. Light containers darken from the surface, dark ones lighten. A row per appearance.
-const MATERIAL3_LIGHT: [f32; 5] = [98., 96., 94., 92., 90.];
-const MATERIAL3_DARK: [f32; 5] = [6., 10., 12., 17., 22.];
+/// High. Light containers darken from the surface, dark ones lighten. A row per appearance.
+const MATERIAL3_LIGHT: [f32; 4] = [98., 96., 94., 92.];
+const MATERIAL3_DARK: [f32; 4] = [6., 10., 12., 17.];
 
-/// How far each tier's ground sits from the window's background, and what muted text keeps against it. Part of the
-/// theme (`theme.surfaces`); a look changes the tones (all zero: flat surfaces, one ground).
+/// How far each tier steps from the theme's own colours, and what muted text keeps against it. Part of the theme
+/// (`theme.surfaces`); a look changes the tones (all zero: every surface in the theme's `surface`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct SurfaceTokens {
-    /// Tone (CIELAB L*, 0–100) added to the background per tier, in [`SurfaceTier::ALL`] order; Ground is 0.
+    /// Tone (CIELAB L*, 0–100) added to the theme's colours per tier, in [`SurfaceTier::ALL`] order. Ground and
+    /// Raised1 are 0: the page and a container on it are the theme as approved; stepping starts at Raised2.
     pub tones: [f32; 5],
-    /// The contrast ratio muted text keeps against its tier's ground: WCAG 2 1.4.3's 4.5:1 for body text.
+    /// The contrast ratio muted text keeps against its tier's surface: WCAG 2 1.4.3's 4.5:1 for body text.
     pub muted_contrast: f32,
 }
 
 impl SurfaceTokens {
-    /// Material 3's steps for `appearance`: each container tone less the surface tone (light 0, −2, −4, −6, −8;
-    /// dark 0, +4, +6, +11, +16).
+    /// Material 3's steps for `appearance`: Ground and Raised1 0, then each container tone less the surface tone
+    /// (light −2, −4, −6; dark +4, +6, +11).
     pub fn material3(appearance: Appearance) -> Self {
         let row = match appearance {
             Appearance::Light => MATERIAL3_LIGHT,
             Appearance::Dark => MATERIAL3_DARK,
         };
+        let step = |i: usize| row[i] - row[0];
         Self {
-            tones: row.map(|tone| tone - row[0]),
+            tones: [0., 0., step(1), step(2), step(3)],
             muted_contrast: 4.5,
         }
     }
 }
 
 impl Theme {
-    /// The colour roles for something sitting on `tier`: Ground is `self.colors` unchanged; above it every role
-    /// measured from the ground (background, surface, secondary, muted, accent, border, input) moves by the tier's
-    /// tone step, so a control keeps the same step from what it sits on, and muted text is pushed to
-    /// `surfaces.muted_contrast` against the new ground. Accents and text on fills stay.
+    /// The colour roles for something sitting on `tier`. Where the tier's tone step is 0 (Ground and Raised1 by
+    /// default) that is `self.colors` unchanged; above it every role measured from what it sits on (background,
+    /// surface, secondary, muted, accent, border, input) moves by the step, so a control keeps the same step from
+    /// its surface, and muted text is pushed to `surfaces.muted_contrast` against the stepped surface. Accents and
+    /// text on fills stay.
     pub fn colors_on(&self, tier: SurfaceTier) -> ColorTokens {
         let c = self.colors;
-        let delta = self.surfaces.tones[tier.index()] - self.surfaces.tones[0];
-        if tier == SurfaceTier::Ground || delta == 0. {
+        let delta = self.surfaces.tones[tier.index()];
+        if delta == 0. {
             return c;
         }
         let step = |role: Hsla| with_tone(role, tone(role) + delta);
-        let background = step(c.background);
-        // Muted text moves with its ground, then keeps the ratio (Material's DynamicColor contrast solve).
+        let surface = step(c.surface);
+        // Muted text moves with its surface, then keeps the ratio (Material's DynamicColor contrast solve).
         let muted = step(c.muted_foreground);
-        let muted_foreground = match contrast(muted, background) >= self.surfaces.muted_contrast {
+        let muted_foreground = match contrast(muted, surface) >= self.surfaces.muted_contrast {
             true => muted,
             false => {
-                let (ground, ratio) = (tone(background), self.surfaces.muted_contrast);
-                let solved = match tone(muted) > ground {
-                    true => lighter(ground, ratio),
-                    false => darker(ground, ratio),
+                let (under, ratio) = (tone(surface), self.surfaces.muted_contrast);
+                let solved = match tone(muted) > under {
+                    true => lighter(under, ratio),
+                    false => darker(under, ratio),
                 };
                 solved.map_or(c.foreground, |t| with_tone(muted, t))
             }
         };
-        // The roles measured from the ground. Add a role here when it is drawn relative to what it sits on.
+        // The roles measured from what they sit on. Add a role here when it is drawn relative to its surface.
         ColorTokens {
-            background,
-            surface: step(c.surface),
+            background: step(c.background),
+            surface,
             secondary: step(c.secondary),
             secondary_hover: step(c.secondary_hover),
             secondary_active: step(c.secondary_active),
@@ -136,10 +140,26 @@ impl Theme {
         }
     }
 
-    /// The material a container sitting on `tier` paints: `material` with its colour (a solid's, a backdrop's tint
-    /// and fallback) replaced by the inner tier's ground. Glass keeps its optics and its tint's strength.
+    /// The colour a control on `tier` actually sits on: the background on Ground, the tier's surface above it.
+    pub fn ground(&self, tier: SurfaceTier) -> Hsla {
+        match tier {
+            SurfaceTier::Ground => self.colors.background,
+            SurfaceTier::Raised1
+            | SurfaceTier::Raised2
+            | SurfaceTier::Raised3
+            | SurfaceTier::Raised4 => self.colors_on(tier).surface,
+        }
+    }
+
+    /// The material a container sitting on `tier` paints: `material` itself where the inner tier does not step (a
+    /// container on the page), else with its colour (a solid's, a backdrop's tint and fallback) replaced by the inner
+    /// tier's surface. Glass keeps its optics and its tint's strength.
     pub fn material_on(&self, material: Material, tier: SurfaceTier) -> Material {
-        let ground = self.colors_on(tier.up()).background;
+        let inner = tier.up();
+        if self.surfaces.tones[inner.index()] == 0. {
+            return material;
+        }
+        let ground = self.colors_on(inner).surface;
         match material {
             Material::Solid(tint) => Material::Solid(Hsla {
                 a: tint.a,
@@ -156,6 +176,34 @@ impl Theme {
                 };
                 Material::Backdrop(m)
             }
+        }
+    }
+}
+
+/// A container's content built when the container renders, given the tier it hands down.
+pub(crate) type OnTier = Box<dyn FnOnce(SurfaceTier, &mut Window, &mut App) -> AnyElement>;
+
+/// One child of a container: built by the app already, or built at render with the container's inner tier.
+pub(crate) enum Child {
+    Built(AnyElement),
+    OnTier(OnTier),
+}
+
+impl Child {
+    /// A `.content(…)` closure as a child.
+    pub(crate) fn on_tier<E: IntoElement>(
+        f: impl FnOnce(SurfaceTier, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        Child::OnTier(Box::new(move |tier, window, cx| {
+            f(tier, window, cx).into_any_element()
+        }))
+    }
+
+    /// The element, building a closure's on `tier`.
+    pub(crate) fn build(self, tier: SurfaceTier, window: &mut Window, cx: &mut App) -> AnyElement {
+        match self {
+            Child::Built(element) => element,
+            Child::OnTier(f) => f(tier, window, cx),
         }
     }
 }
