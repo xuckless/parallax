@@ -25,10 +25,7 @@ use gpui::{
 
 use parallax_motion::{Motion, Transition};
 
-use crate::adaptive::{
-    NativeOverlay, NativeOverlayAnswer, NativeOverlayRow, OverlayPresentation, OverlaySurface,
-    present_native,
-};
+use crate::adaptive::{OverlayPresentation, OverlaySurface, present_native_choice};
 use crate::part_draw::{
     AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
 };
@@ -1243,31 +1240,28 @@ pub(crate) fn present<S: ListOwner>(
                 None => ListShown::Popover,
             },
             OverlaySurface::Native => {
-                let selected = owner.selected();
-                let rows = owner
-                    .rows()
-                    .iter()
-                    .map(|(ix, item)| NativeOverlayRow::Choice {
-                        label: item.label.clone(),
-                        disabled: item.disabled,
-                        checked: Some(selected == Some(*ix)),
-                        destructive: false,
-                    })
-                    .collect();
-                let overlay = NativeOverlay {
-                    anchor: owner.surface().trigger.get(),
-                    label: owner.surface().look.as_ref().and_then(SheetLook::label),
-                    rows,
-                };
+                let rows = owner.rows();
+                let chosen = owner
+                    .selected()
+                    .and_then(|selected| rows.iter().position(|(ix, _)| *ix == selected));
                 let state = cx.entity();
-                let answer: NativeOverlayAnswer = Box::new(move |path, window, cx| {
-                    let input = match path.as_deref() {
-                        Some(&[row]) => ListInput::Pick(row),
-                        Some(_) | None => ListInput::Cancel,
-                    };
-                    state.update(cx, |state, cx| state.apply(input, window, cx));
-                });
-                present_native(overlay, answer, window, cx);
+                present_native_choice(
+                    owner.surface().trigger.get(),
+                    owner.surface().look.as_ref().and_then(SheetLook::label),
+                    rows.iter()
+                        .map(|(_, item)| (item.label.clone(), item.disabled))
+                        .collect(),
+                    chosen,
+                    move |picked, window, cx| {
+                        let input = match picked {
+                            Some(row) => ListInput::Pick(row),
+                            None => ListInput::Cancel,
+                        };
+                        state.update(cx, |state, cx| state.apply(input, window, cx));
+                    },
+                    window,
+                    cx,
+                );
                 ListShown::Native
             }
         },
@@ -1327,6 +1321,7 @@ fn open_sheet<S: ListOwner>(
     let closed = state.clone();
     let opened = crate::adaptive::open_sheet(
         look.label(),
+        None,
         body,
         move |window, cx| {
             closed.update(cx, |state, cx| {

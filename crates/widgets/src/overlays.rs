@@ -23,12 +23,8 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
 use crate::ActiveTheme as _;
-use crate::adaptive::{
-    NativeOverlay, NativeOverlayAnswer, NativeOverlayRow, OverlayPresentation, OverlaySurface,
-    open_sheet, present_native,
-};
-use crate::select::elastic::{ListTarget, Row, SheetList, Shown, list_canvas};
-use crate::select::elastic_list::list_height;
+use crate::adaptive::{OverlayPresentation, OverlaySurface, open_sheet, present_native_choice};
+use crate::select::elastic::{ListTarget, Row, SheetList, Shown};
 use crate::select_list::ListInput;
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, spring_for,
@@ -1709,6 +1705,7 @@ impl OverlayState {
         let state = cx.entity();
         let opened = open_sheet(
             Some(self.content.title.clone()),
+            None,
             move |_, cx| {
                 let chosen = state.read(cx).model.chosen();
                 list.update(cx, |list, _| {
@@ -1719,7 +1716,7 @@ impl OverlayState {
                     list.show(target)
                 });
                 let (pick, hover) = (state.clone(), list.clone());
-                let host = SheetList::host(&list, move |input, window, cx| match input {
+                let act = move |input, window: &mut Window, cx: &mut App| match input {
                     ListInput::Pick(i) => {
                         pick.update(cx, |s, cx| s.input(Input::Pick(i), cx));
                         // The sheet is the newest dialog: nothing opens over a menu's sheet while it is up.
@@ -1737,15 +1734,8 @@ impl OverlayState {
                     | ListInput::Highlight(_)
                     | ListInput::Commit
                     | ListInput::Cancel => {}
-                });
-                let height = list_height(&cx.theme().parts.elastic_select.metrics, n);
-                vec![
-                    div()
-                        .w_full()
-                        .h(px(height))
-                        .child(list_canvas(host, rows.clone(), None, 0., None))
-                        .into_any_element(),
-                ]
+                };
+                vec![SheetList::element(&list, rows.clone(), act, cx).into_any_element()]
             },
             |_, _| {},
             window,
@@ -1758,31 +1748,27 @@ impl OverlayState {
 
     /// Hands the menu's rows to the installed native presenter (a checked row per item); its answer picks here.
     fn present_native(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = self.model.chosen();
         let rows = self
             .content
             .items
             .iter()
-            .enumerate()
-            .map(|(i, label)| NativeOverlayRow::Choice {
-                label: label.clone(),
-                disabled: false,
-                checked: Some(i == chosen),
-                destructive: false,
-            })
+            .map(|label| (label.clone(), false))
             .collect();
-        let overlay = NativeOverlay {
-            anchor: self.trigger.get(),
-            label: Some(self.content.title.clone()),
-            rows,
-        };
         let state = cx.entity();
-        let answer: NativeOverlayAnswer = Box::new(move |path, _, cx| {
-            if let Some(&[row]) = path.as_deref() {
-                state.update(cx, |s, cx| s.input(Input::Pick(row), cx));
-            }
-        });
-        present_native(overlay, answer, window, cx);
+        // The menu stays closed in place while the native one is up, so a dismissal leaves nothing to cancel.
+        present_native_choice(
+            self.trigger.get(),
+            Some(self.content.title.clone()),
+            rows,
+            Some(self.model.chosen()),
+            move |picked, _, cx| {
+                if let Some(row) = picked {
+                    state.update(cx, |s, cx| s.input(Input::Pick(row), cx));
+                }
+            },
+            window,
+            cx,
+        );
     }
 
     /// Feeds an input at the clock's time.

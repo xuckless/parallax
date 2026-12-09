@@ -15,7 +15,6 @@ use crate::pickers::{
 use crate::slider::elastic::{
     Measure, Rule, STEP, Side, Timed, When, dev, even, even_const, kick_for, rect, rule, spring_for,
 };
-use crate::switch::elastic::contrast;
 
 /// Sizes, logical px, derived from [`PickerBase`]; the formula and reason of each is its row in [`geometry`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -535,11 +534,7 @@ impl ColourModel {
 
 /// The higher-contrast of black and white on `c`: the thumb's rim.
 fn rim_of(c: Hsla) -> Hsla {
-    if contrast(gpui::white(), c) >= contrast(gpui::black(), c) {
-        gpui::white()
-    } else {
-        gpui::black()
-    }
+    crate::surface::best_on(gpui::white(), gpui::black(), c)
 }
 
 impl Subject for ColourModel {

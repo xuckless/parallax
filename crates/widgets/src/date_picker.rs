@@ -32,9 +32,9 @@ use crate::adaptive::{self, OverlayPresentation, OverlaySurface, SizeClass};
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
-    DateFieldState, DateOrder, DateTime, Detent, HourCycle, Matcher, Modals, MotionTokens,
-    Placement, Popover, PopoverPart, SegmentLabel, State, StateStyle, StyleSheet, StyledExt as _,
-    TimeField, TimeFieldEvent, TimeFieldState, TimePrecision,
+    DateFieldState, DateOrder, DateTime, HourCycle, Matcher, Modals, MotionTokens, Popover,
+    PopoverPart, SegmentLabel, State, StateStyle, StyleSheet, StyledExt as _, TimeField,
+    TimeFieldEvent, TimeFieldState, TimePrecision,
 };
 
 actions!(
@@ -1212,25 +1212,20 @@ fn open_sheet(
     // The sheet gives focus back to whatever had it when it opened: the trigger, not the calendar the popover's press
     // may have focused.
     trigger.focus(window, cx);
-    let (content, label, id) = (content.clone(), label.clone(), id.clone());
+    let content = content.clone();
     let closed = state.clone();
-    let opened = Modals::open(window, cx, move |dialog, _, cx| {
-        let closed = closed.clone();
-        let dialog = dialog
-            .sheet(Placement::Bottom)
-            .detents([Detent::FitContent])
-            .title(label.clone())
-            .on_close(move |_, _, cx| closed.update(cx, |state, cx| state.show(None, cx)))
-            .child(content.render(cx));
-        match id.clone() {
-            Some(id) => dialog.accessibility_id(id),
-            None => dialog,
-        }
-    });
+    let opened = adaptive::open_sheet(
+        Some(label.clone()),
+        id.clone(),
+        move |_, cx| vec![content.render(cx)],
+        move |_, cx| closed.update(cx, |state, cx| state.show(None, cx)),
+        window,
+        cx,
+    );
     // Without a `Root` there is no sheet: the popover stands in.
     let panel = match opened {
-        Ok(()) => Panel::Sheet,
-        Err(_) => Panel::Popover,
+        true => Panel::Sheet,
+        false => Panel::Popover,
     };
     state.update(cx, |state, cx| state.show(Some(panel), cx));
     // The sheet takes focus to its first control; the calendar's keyboard day is the one the keys need.

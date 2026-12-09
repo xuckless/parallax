@@ -17,8 +17,8 @@ use gpui::{
     FocusHandle, HitboxBehavior, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Orientation, ParentElement as _, Pixels, Point,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    TouchDragEvent, TouchDragKind, Window, canvas, deferred, div, prelude::FluentBuilder as _, px,
-    relative,
+    TouchDragEvent, TouchDragKind, TouchEvent, TouchPhase, Window, canvas, deferred, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use crate::ActiveTheme as _;
@@ -263,10 +263,21 @@ impl RenderOnce for Split {
                         let (state, move_to) = (state.clone(), move_to.clone());
                         move |event: &MouseMoveEvent, phase, window, cx| {
                             let s = state.read(cx);
-                            if let (true, Hold::Pointer(grip)) = (phase.bubble(), s.hold) {
-                                let to = along(s.bounds, event.position) - grip.as_f32();
-                                move_to(to, window, cx);
+                            let Hold::Pointer(grip) = s.hold else { return };
+                            if !phase.bubble() {
+                                return;
                             }
+                            // A move with the button up: it was released outside the window, where no release
+                            // reached us, so the drag ends here.
+                            if event.pressed_button != Some(MouseButton::Left) {
+                                state.update(cx, |s, cx| {
+                                    s.hold = Hold::Idle;
+                                    cx.notify();
+                                });
+                                return;
+                            }
+                            let to = along(s.bounds, event.position) - grip.as_f32();
+                            move_to(to, window, cx);
                         }
                     });
                     window.on_mouse_event({
@@ -277,6 +288,19 @@ impl RenderOnce for Split {
                                     s.hold = Hold::Idle;
                                     cx.notify();
                                 });
+                            }
+                        }
+                    });
+                    // A touch that lifts before the drag it offered wins (a tap on the handle) sends no drag end:
+                    // the offer ends with the touch.
+                    window.on_mouse_event({
+                        let state = state.clone();
+                        move |event: &TouchEvent, phase, _, cx| {
+                            if phase.bubble()
+                                && matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled)
+                                && matches!(state.read(cx).hold, Hold::TouchOffered { .. })
+                            {
+                                state.update(cx, |s, _| s.hold = Hold::Idle);
                             }
                         }
                     });

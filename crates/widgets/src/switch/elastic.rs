@@ -978,13 +978,7 @@ impl Paints {
             .into_iter()
             .find(|t| contrast(*t, ground) >= min_contrast)
             .unwrap_or(c.muted_foreground);
-        let knob_on = |track: Hsla| {
-            if contrast(c.background, track) >= contrast(c.foreground, track) {
-                c.background
-            } else {
-                c.foreground
-            }
-        };
+        let knob_on = |track: Hsla| crate::surface::ink_on(&c, track);
         match disabled {
             false => Self {
                 track: (off_track, c.primary),

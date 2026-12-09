@@ -1006,10 +1006,8 @@ impl Paints {
         let under = if rest.a == 0. { ground } else { rest };
         let label = if disabled || contrast(label, under) >= min_contrast {
             label
-        } else if contrast(c.background, under) >= contrast(c.foreground, under) {
-            c.background
         } else {
-            c.foreground
+            crate::surface::ink_on(&c, under)
         };
         Self {
             fill: (rest, hover),

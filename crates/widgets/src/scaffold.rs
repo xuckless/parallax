@@ -421,7 +421,7 @@ impl RenderOnce for Scaffold {
         let title_bar = self
             .chrome
             .draws_bar(window)
-            .then(|| title_bar::title_bar(&tokens, self.title_bar, window, cx));
+            .then(|| title_bar::title_bar(&self.id, &tokens, self.title_bar, window, cx));
         let app_bar = self.app_bar.map(|bar| bar.in_scaffold(&handle, menu, cx));
         // Flutter's `contentBottom`: the keyboard covers the bottom bar (left out) and the body ends above it.
         let keyboard_up = self.resize_to_avoid_bottom_inset && keyboard > px(0.);

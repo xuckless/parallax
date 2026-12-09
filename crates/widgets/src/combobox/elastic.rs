@@ -330,21 +330,26 @@ impl RenderOnce for ElasticCombobox {
         // While the list is in a sheet the field is there (one entity draws in one place): its place stays empty.
         match in_sheet {
             true => base,
-            false => base.child(field(&state, label, width, cx)).child(deferred(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .w(px(width))
-                    .h(px(full))
-                    .child(list_canvas(
-                        host(&state, self.on_parts),
-                        rows,
-                        Some(width),
-                        fm.height + metrics.gap,
-                        Some(fm.height),
-                    )),
-            )),
+            false => base.child(field(&state, label, width, cx)).child(
+                deferred(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .left(px(0.))
+                        .w(px(width))
+                        .h(px(full))
+                        .child(list_canvas(
+                            host(&state, self.on_parts),
+                            rows,
+                            Some(width),
+                            fm.height + metrics.gap,
+                            Some(fm.height),
+                        )),
+                )
+                // A popup's priority: over a sheet or dialog that holds it (the default would paint under them). Closed,
+                // the list draws nothing.
+                .with_priority(crate::popup::POPUP_PRIORITY),
+            ),
         }
     }
 }

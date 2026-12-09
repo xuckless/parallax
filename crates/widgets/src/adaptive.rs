@@ -22,7 +22,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, Global, IntoElement, ParentElement as _, Pixels,
-    PointerDevice, RenderOnce, SharedString, Styled as _, Window, div, px,
+    PointerDevice, RenderOnce, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _,
+    px,
 };
 
 use crate::measure::measure;
@@ -68,7 +69,8 @@ impl SizeClass {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct AvailableWidth {
-    /// The width in logical pixels, as last laid out (the window's width on the first frame).
+    /// The width in logical pixels, as last laid out (the window's width on the first frame, which is drawn
+    /// invisible).
     pub width: Pixels,
     /// [`SizeClass::from_width`] of it.
     pub size_class: SizeClass,
@@ -86,8 +88,9 @@ type BuildForWidth = Box<dyn FnOnce(AvailableWidth, &mut Window, &mut App) -> An
 /// ```
 ///
 /// The width is measured each frame and kept under the element's id; a change redraws with the new width the next
-/// frame, so the first frame of a new layout uses the window's width. The child must not set the box's width (it
-/// fills its parent), or the width would chase itself.
+/// frame. GPUI lays out before it can build for a width, so the very first frame builds for the window's width and
+/// is drawn invisible (opacity 0, still laid out): a form in a narrow pane never flashes its wide layout. The child
+/// must not set the box's width (it fills its parent), or the width would chase itself.
 #[derive(IntoElement)]
 pub struct SizeClassLayout {
     id: ElementId,
@@ -110,20 +113,28 @@ impl SizeClassLayout {
 
 impl RenderOnce for SizeClassLayout {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let measured =
-            window.use_keyed_state(self.id, cx, |window, _| window.viewport_size().width);
-        let width = *measured.read(cx);
+        // `None` until the box has been laid out once.
+        let measured = window.use_keyed_state(self.id, cx, |_, _| None::<Pixels>);
+        let (width, shown) = match *measured.read(cx) {
+            Some(width) => (width, true),
+            None => (window.viewport_size().width, false),
+        };
         let available = AvailableWidth {
             width,
             size_class: SizeClass::from_width(width),
         };
+        // `min_w_0`: in a narrower flex row (a pane beside a sidebar, a split) a wide first build must not hold the
+        // box at its min-content width (flexbox's `min-width: auto`), or the measure records the overflow.
         div()
             .relative()
             .w_full()
+            .min_w_0()
+            .when(!shown, |this| this.opacity(0.))
             .child((self.build)(available, window, cx))
             .child(measure(move |bounds, _, cx| {
-                measured.update(cx, |width, _| {
-                    std::mem::replace(width, bounds.size.width) != bounds.size.width
+                let width = Some(bounds.size.width);
+                measured.update(cx, |measured, _| {
+                    std::mem::replace(measured, width) != width
                 })
             }))
     }
@@ -340,12 +351,52 @@ pub(crate) fn present_native(
     });
 }
 
+/// Shows a single-choice list (a select's, an overlay menu's) in the native menu: `rows` as (label, disabled) choice
+/// rows hanging from `anchor`, the `chosen` one checked. `answer` gets the picked row's index, or `None` when the
+/// person dismissed the menu; a disabled row, or an answer that names no row, counts as no pick.
+pub(crate) fn present_native_choice(
+    anchor: Bounds<Pixels>,
+    label: Option<SharedString>,
+    rows: Vec<(SharedString, bool)>,
+    chosen: Option<usize>,
+    answer: impl FnOnce(Option<usize>, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let enabled: Vec<bool> = rows.iter().map(|(_, disabled)| !disabled).collect();
+    let rows = rows
+        .into_iter()
+        .enumerate()
+        .map(|(i, (label, disabled))| NativeOverlayRow::Choice {
+            label,
+            disabled,
+            checked: Some(chosen == Some(i)),
+            destructive: false,
+        })
+        .collect();
+    let overlay = NativeOverlay {
+        anchor,
+        label,
+        rows,
+    };
+    let answer: NativeOverlayAnswer = Box::new(move |path, window, cx| {
+        let picked = match path.as_deref() {
+            Some(&[row]) if enabled.get(row) == Some(&true) => Some(row),
+            Some(_) | None => None,
+        };
+        answer(picked, window, cx)
+    });
+    present_native(overlay, answer, window, cx);
+}
+
 /// Opens the bottom sheet an overlay shows in (React Spectrum's tray), fitting its content, titled `title`: `body`
 /// builds what it holds on every frame; `dismissed` runs when the person closes it (a drag, the scrim, back), not
-/// when code closes it with `Modals::close`. False without a `Root`: there is no sheet, and the caller keeps its
-/// popover. Every adaptive overlay that draws its own list opens its sheet here.
+/// when code closes it with `Modals::close`; `accessibility_id` names the sheet's node for assistive technology and
+/// test drivers. False without a `Root`: there is no sheet, and the caller keeps its popover. Every adaptive overlay
+/// opens its sheet here.
 pub(crate) fn open_sheet(
     title: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
     body: impl Fn(&mut Window, &mut App) -> Vec<AnyElement> + 'static,
     dismissed: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
@@ -359,8 +410,12 @@ pub(crate) fn open_sheet(
             .detents([Detent::FitContent])
             .on_close(move |_, window, cx| dismissed(window, cx))
             .children(body(window, cx));
-        match title.clone() {
+        let dialog = match title.clone() {
             Some(title) => dialog.title(title),
+            None => dialog,
+        };
+        match accessibility_id.clone() {
+            Some(id) => dialog.accessibility_id(id),
             None => dialog,
         }
     });

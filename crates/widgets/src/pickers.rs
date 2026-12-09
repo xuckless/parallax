@@ -870,11 +870,4 @@ fn paint_draw(
     }
 }
 
-/// The highest-contrast of two colours on `against`.
-pub fn best_on(a: Hsla, b: Hsla, against: Hsla) -> Hsla {
-    if contrast(a, against) >= contrast(b, against) {
-        a
-    } else {
-        b
-    }
-}
+pub use crate::surface::best_on;

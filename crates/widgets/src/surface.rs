@@ -262,6 +262,21 @@ pub fn contrast(a: Hsla, b: Hsla) -> f32 {
     ratio_of_ys(100. * luminance(a), 100. * luminance(b))
 }
 
+/// The higher-contrast of two colours on `against` (the first on a tie).
+pub fn best_on(a: Hsla, b: Hsla, against: Hsla) -> Hsla {
+    if contrast(a, against) >= contrast(b, against) {
+        a
+    } else {
+        b
+    }
+}
+
+/// Ink on a fill: the higher-contrast of the roles' background and foreground on `on` (WCAG 1.4.3), for text and
+/// icons drawn on a coloured fill.
+pub fn ink_on(c: &ColorTokens, on: Hsla) -> Hsla {
+    best_on(c.background, c.foreground, on)
+}
+
 /// A colour's tone: CIELAB L* (0–100) of its luminance.
 pub fn tone(c: Hsla) -> f32 {
     lstar_from_y(100. * luminance(c))

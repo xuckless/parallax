@@ -74,6 +74,7 @@ impl RenderOnce for AutoGrid {
                 .grid_cols(u16::try_from(columns).unwrap_or(u16::MAX))
                 .gap(gap)
                 .w_full()
+                .min_w_0()
                 .children(children)
                 .into_any_element()
         })

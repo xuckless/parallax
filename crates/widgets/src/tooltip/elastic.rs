@@ -809,136 +809,146 @@ impl RenderOnce for ElasticTooltip {
                 hover_state.update(cx, |s, cx| s.input(TooltipInput::Hover(*hovered), cx));
             })
             .child(self.anchor)
-            .child(gpui::deferred(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds: Bounds<gpui::Pixels>, _, window, cx| {
-                        let s = window.scale_factor();
-                        // Keyboard focus shows the tip; the paint reports focus changes (a mouse focus does not).
-                        let focused = paint_focus.contains_focused(window, cx)
-                            && window.last_input_was_keyboard();
-                        if state.read(cx).model.focused != focused {
-                            state.update(cx, |st, cx| st.input(TooltipInput::Focus(focused), cx));
-                        }
-                        let (model, disabled) = frame_of(&state, cx);
-                        let c = cx.theme().colors;
-                        let (fill, ink) = if disabled {
-                            (c.muted, c.muted_foreground)
-                        } else {
-                            let ink = if contrast(c.background, c.foreground)
-                                >= metrics.base.grid.text_contrast
-                            {
-                                c.background
-                            } else {
-                                ink_on(cx, c.foreground)
-                            };
-                            (c.foreground, ink)
-                        };
-                        // Wrap at the max width (less the padding); the tip is as wide as its widest line.
-                        let width_of = |window: &mut Window, t: &str| {
-                            f32::from(shape(window, cx, t, metrics.base.font, ink).width)
-                        };
-                        let lines = wrap(&text, metrics.max_w - 2. * metrics.pad_x, |t| {
-                            width_of(window, t)
-                        });
-                        let text_width =
-                            lines.iter().map(|l| width_of(window, l)).fold(0., f32::max);
-                        let anchor = Bounds {
-                            origin: gpui::point(
-                                f32::from(bounds.origin.x),
-                                f32::from(bounds.origin.y),
-                            ),
-                            size: gpui::size(
-                                f32::from(bounds.size.width),
-                                f32::from(bounds.size.height),
-                            ),
-                        };
-                        if !model.open && !model.visible() {
-                            let viewport = window.viewport_size();
-                            let mouse = window.mouse_position();
-                            let (w, h) = (
-                                text_width + 2. * metrics.pad_x,
-                                metrics.height_of(lines.len()),
-                            );
-                            let p = place(
-                                anchor,
-                                w,
-                                h,
-                                gpui::size(f32::from(viewport.width), f32::from(viewport.height)),
-                                Some(gpui::point(f32::from(mouse.x), f32::from(mouse.y))),
-                                &metrics,
-                            );
-                            placed.update(cx, |v, _| *v = p);
-                        }
-                        let placement = *placed.read(cx);
-                        let frame = Frame {
-                            origin: bounds.origin,
-                            text_width,
-                            lines: lines.len(),
-                            cap: crate::feedback::cap_height(window, cx, metrics.base.font),
-                            scale: s,
-                            placement,
-                            arrow,
-                            metrics,
-                        };
-                        let parts = tooltip_parts(&model, &frame);
-                        let get = |name: &str| {
-                            parts
-                                .iter()
-                                .find(|p| p.name == name && p.opacity > 0.)
-                                .map(|p| (p.bounds, p.opacity))
-                        };
-                        if let Some((tip, _)) = get("tip") {
-                            fill_part(window, &tip, s, dev(metrics.radius * s), fill);
-                            if let Some((a, _)) = get("arrow") {
-                                let [p0, p1, p2] = arrow_points(placement, &a)
-                                    .map(|q| gpui::point(px(q.x / s), px(q.y / s)));
-                                let mut path = gpui::PathBuilder::fill();
-                                path.move_to(p0);
-                                path.line_to(p1);
-                                path.line_to(p2);
-                                path.close();
-                                if let Ok(path) = path.build() {
-                                    window.paint_path(path, fill);
-                                }
+            .child(
+                gpui::deferred(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds: Bounds<gpui::Pixels>, _, window, cx| {
+                            let s = window.scale_factor();
+                            // Keyboard focus shows the tip; the paint reports focus changes (a mouse focus does not).
+                            let focused = paint_focus.contains_focused(window, cx)
+                                && window.last_input_was_keyboard();
+                            if state.read(cx).model.focused != focused {
+                                state.update(cx, |st, cx| {
+                                    st.input(TooltipInput::Focus(focused), cx)
+                                });
                             }
-                            let mask = ContentMask {
-                                bounds: crate::feedback::logical(&tip, s),
+                            let (model, disabled) = frame_of(&state, cx);
+                            let c = cx.theme().colors;
+                            let (fill, ink) = if disabled {
+                                (c.muted, c.muted_foreground)
+                            } else {
+                                let ink = if contrast(c.background, c.foreground)
+                                    >= metrics.base.grid.text_contrast
+                                {
+                                    c.background
+                                } else {
+                                    ink_on(cx, c.foreground)
+                                };
+                                (c.foreground, ink)
                             };
-                            window.with_content_mask(Some(mask), |window| {
-                                if let Some((_, a)) = get("text") {
-                                    let mut faded = ink;
-                                    faded.a *= a;
-                                    for (words, b) in lines.iter().zip(text_boxes(&tip, &frame)) {
-                                        let line =
-                                            shape(window, cx, words, metrics.base.font, faded);
-                                        paint_cap(window, cx, &line, &b, s);
+                            // Wrap at the max width (less the padding); the tip is as wide as its widest line.
+                            let width_of = |window: &mut Window, t: &str| {
+                                f32::from(shape(window, cx, t, metrics.base.font, ink).width)
+                            };
+                            let lines = wrap(&text, metrics.max_w - 2. * metrics.pad_x, |t| {
+                                width_of(window, t)
+                            });
+                            let text_width =
+                                lines.iter().map(|l| width_of(window, l)).fold(0., f32::max);
+                            let anchor = Bounds {
+                                origin: gpui::point(
+                                    f32::from(bounds.origin.x),
+                                    f32::from(bounds.origin.y),
+                                ),
+                                size: gpui::size(
+                                    f32::from(bounds.size.width),
+                                    f32::from(bounds.size.height),
+                                ),
+                            };
+                            if !model.open && !model.visible() {
+                                let viewport = window.viewport_size();
+                                let mouse = window.mouse_position();
+                                let (w, h) = (
+                                    text_width + 2. * metrics.pad_x,
+                                    metrics.height_of(lines.len()),
+                                );
+                                let p = place(
+                                    anchor,
+                                    w,
+                                    h,
+                                    gpui::size(
+                                        f32::from(viewport.width),
+                                        f32::from(viewport.height),
+                                    ),
+                                    Some(gpui::point(f32::from(mouse.x), f32::from(mouse.y))),
+                                    &metrics,
+                                );
+                                placed.update(cx, |v, _| *v = p);
+                            }
+                            let placement = *placed.read(cx);
+                            let frame = Frame {
+                                origin: bounds.origin,
+                                text_width,
+                                lines: lines.len(),
+                                cap: crate::feedback::cap_height(window, cx, metrics.base.font),
+                                scale: s,
+                                placement,
+                                arrow,
+                                metrics,
+                            };
+                            let parts = tooltip_parts(&model, &frame);
+                            let get = |name: &str| {
+                                parts
+                                    .iter()
+                                    .find(|p| p.name == name && p.opacity > 0.)
+                                    .map(|p| (p.bounds, p.opacity))
+                            };
+                            if let Some((tip, _)) = get("tip") {
+                                fill_part(window, &tip, s, dev(metrics.radius * s), fill);
+                                if let Some((a, _)) = get("arrow") {
+                                    let [p0, p1, p2] = arrow_points(placement, &a)
+                                        .map(|q| gpui::point(px(q.x / s), px(q.y / s)));
+                                    let mut path = gpui::PathBuilder::fill();
+                                    path.move_to(p0);
+                                    path.line_to(p1);
+                                    path.line_to(p2);
+                                    path.close();
+                                    if let Ok(path) = path.build() {
+                                        window.paint_path(path, fill);
                                     }
                                 }
-                            });
-                        }
-                        // Escape dismisses it wherever the focus is (WCAG 1.4.13), until the pointer leaves.
-                        let esc = state.clone();
-                        window.on_key_event(move |event: &gpui::KeyDownEvent, phase, _, cx| {
-                            if phase.bubble()
-                                && event.keystroke.key == "escape"
-                                && esc.read(cx).model.open
-                            {
-                                esc.update(cx, |s, cx| s.input(TooltipInput::Dismiss, cx));
+                                let mask = ContentMask {
+                                    bounds: crate::feedback::logical(&tip, s),
+                                };
+                                window.with_content_mask(Some(mask), |window| {
+                                    if let Some((_, a)) = get("text") {
+                                        let mut faded = ink;
+                                        faded.a *= a;
+                                        for (words, b) in lines.iter().zip(text_boxes(&tip, &frame))
+                                        {
+                                            let line =
+                                                shape(window, cx, words, metrics.base.font, faded);
+                                            paint_cap(window, cx, &line, &b, s);
+                                        }
+                                    }
+                                });
                             }
-                        });
-                        if let Some(hook) = &on_parts {
-                            hook(&parts, window, cx);
-                        }
-                        keep_moving(&model, state.read(cx).clock, window);
-                    },
+                            // Escape dismisses it wherever the focus is (WCAG 1.4.13), until the pointer leaves.
+                            let esc = state.clone();
+                            window.on_key_event(move |event: &gpui::KeyDownEvent, phase, _, cx| {
+                                if phase.bubble()
+                                    && event.keystroke.key == "escape"
+                                    && esc.read(cx).model.open
+                                {
+                                    esc.update(cx, |s, cx| s.input(TooltipInput::Dismiss, cx));
+                                }
+                            });
+                            if let Some(hook) = &on_parts {
+                                hook(&parts, window, cx);
+                            }
+                            keep_moving(&model, state.read(cx).clock, window);
+                        },
+                    )
+                    // Pinned to the anchor's corner: an absolute box with auto insets sits at its flow position (after the
+                    // anchor), which put every reported and painted part one anchor-height too low.
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
                 )
-                // Pinned to the anchor's corner: an absolute box with auto insets sits at its flow position (after the
-                // anchor), which put every reported and painted part one anchor-height too low.
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            ))
+                // A tooltip's priority: over a sheet or dialog that holds the anchor (the default would paint under them).
+                .with_priority(crate::tooltip::TOOLTIP_PRIORITY),
+            )
     }
 }

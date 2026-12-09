@@ -18,7 +18,7 @@
 //! room for the traffic lights. See docs/widgets-scaffold.md.
 
 use gpui::{
-    AnyElement, App, Decorations, InteractiveElement as _, IntoElement, MouseButton,
+    AnyElement, App, Decorations, ElementId, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, TitlebarOptions,
     Window, WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div, point,
     prelude::FluentBuilder as _, px,
@@ -180,13 +180,15 @@ fn controls(
 }
 
 /// The title bar strip: the theme's ground, a drag region, the window controls; `children` sit in the drag region.
+/// Its press state is keyed by the scaffold's `id`, so two scaffolds' bars never share it.
 pub(crate) fn title_bar(
+    id: &ElementId,
     tokens: &ScaffoldTokens,
     children: Vec<AnyElement>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let press = window.use_keyed_state("scaffold-title-bar", cx, |_, _| Press::Idle);
+    let press = window.use_keyed_state((id.clone(), "title-bar"), cx, |_, _| Press::Idle);
     let layout = button_layout(cx);
     let start = controls(layout.left, tokens, window, cx);
     let end = controls(layout.right, tokens, window, cx);
