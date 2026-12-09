@@ -162,7 +162,12 @@ impl RenderOnce for Stack {
         {
             style.flex_direction = Some(FlexDirection::RowReverse);
         }
-        self.base
+        // The layout inspector shows every stack's padding, gaps and overflowing children (docs/inspector.md).
+        #[cfg(any(debug_assertions, feature = "inspector"))]
+        let base = crate::inspector::probe_stack(self.base, window, cx);
+        #[cfg(not(any(debug_assertions, feature = "inspector")))]
+        let base = self.base;
+        base
     }
 }
 

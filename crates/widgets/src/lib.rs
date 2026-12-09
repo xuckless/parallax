@@ -14,6 +14,7 @@ pub mod component_traits;
 pub mod color8 {
     pub use crate::color_picker::{from_hex, from_rgba8, to_hex, to_rgba8};
 }
+pub mod blueprint;
 pub mod choice_kit;
 pub mod containers;
 pub mod fluid;
@@ -21,6 +22,8 @@ pub mod focus_trap;
 pub mod geometry;
 mod global_state;
 pub mod icons;
+#[cfg(any(debug_assertions, feature = "inspector"))]
+pub mod inspector;
 pub mod layout;
 pub mod layout_direction;
 mod measure;
@@ -312,6 +315,8 @@ pub fn init(cx: &mut App) {
     GlobalState::init(cx);
     focus_trap::init(cx);
     root::init(cx);
+    #[cfg(any(debug_assertions, feature = "inspector"))]
+    inspector::init(cx);
     popover::init(cx);
     select_root::init(cx);
     combobox_root::init(cx);

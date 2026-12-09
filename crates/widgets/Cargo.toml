@@ -14,7 +14,8 @@ edition.workspace = true
 # flutter_animate's shimmer
 # (BSD-3-Clause, LICENSE-FLUTTER-ANIMATE) and Flutter's bottom sheet, switch, slider, dropdown menu open-on-tap rules,
 # text editing (undo history, shortcuts), pull to refresh, full swipe, dismissible, snack bar, indicators and the
-# flexible space bar's title collapse, and Wrap's alignment defaults
+# flexible space bar's title collapse, Wrap's alignment defaults, and the debug paint colours and accessibility
+# guideline values the layout inspector uses
 # (BSD-3-Clause, LICENSE-FLUTTER); credits in NOTICE.
 license = "Apache-2.0 AND BSD-3-Clause AND ISC AND MIT"
 repository.workspace = true
@@ -43,6 +44,11 @@ web-time = "1.1"
 # Today's date from the browser on the web, as gpui-base reads it.
 [target.'cfg(target_family = "wasm")'.dependencies]
 jiff = { version = "1.0", features = ["js"] }
+
+[features]
+# The layout inspector (docs/inspector.md) in a release build: a debug tool, not app behaviour; debug builds always
+# have it, as GPUI's own inspector (whose feature this turns on).
+inspector = ["gpui/inspector"]
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

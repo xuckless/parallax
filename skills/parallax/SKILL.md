@@ -47,6 +47,9 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    "Inbox", "mail", |_, _| inbox())).on_change(…)` shows a bottom tab bar, a rail or a sidebar by window size class;
    each destination's content scrolls itself. Mount it in `Root` from `parallax::run`, not inside `parallax::app`
    ([widgets-navigation-shell.md](../../docs/widgets-navigation-shell.md)).
+   **Check a layout by eye**: in a debug build press Ctrl/Cmd+Shift+I (Alt+Shift+I on the web) in any `Root`
+   window: padding, gaps, baselines, small tap targets, low contrast and overflowing children are painted live
+   ([inspector.md](../../docs/inspector.md)).
    **Surface depth**: a container's `.content(|tier, window, cx| …)` hands you the tier inside it; pass it to the
    controls: `Card::new("c").content(|tier, _, _| Switch::new("s", on).tier(tier))` (a nested container takes
    `.tier(tier)`; Popover: `.content_on`). Controls with no tier are Ground

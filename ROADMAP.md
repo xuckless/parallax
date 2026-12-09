@@ -167,7 +167,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       at least one, laid out with GPUI's own grid (`grid_cols`), CSS `repeat(auto-fit, minmax(…))` in one call.
       `SizeClass` (Tier 1) drives `NavigationShell`: one route table shown as a tab bar, a rail or a drawer. Sources:
       the CSS Grid auto-fit formula, Flutter `flutter_adaptive_scaffold`.
-- [ ] **12. In-app layout inspector.** A debug-build overlay, toggled by Ctrl/Cmd+Shift+I, Alt+Shift+I on the web
+- [x] **12. In-app layout inspector.** A debug-build overlay, toggled by Ctrl/Cmd+Shift+I, Alt+Shift+I on the web
       (the browser keeps its DevTools key; owner decision, 2026-12-08), from the widget harness's painters: padding, gaps,
       baselines, touch targets under 44 px, contrast under 4.5:1, flex overflow culprits, live on any window. Sources:
       `examples/widget-harness`, GPUI's hitbox picking, Flutter `debugPaintSizeEnabled` and its accessibility

@@ -43,3 +43,5 @@ gpui = { workspace = true, features = ["test-support"] }
 [features]
 # GPUI's test platform (`TestAppContext`, `#[parallax::gpui::test]`): an app's [dev-dependencies] turns it on.
 test-support = ["gpui/test-support"]
+# The layout inspector (docs/inspector.md) in a release build too; debug builds always have it.
+inspector = ["parallax-widgets/inspector"]
