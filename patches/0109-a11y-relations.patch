@@ -1,16 +1,20 @@
-Add `aria_controls` and a focus-handle active-descendant claim, `aria_active_descendant_for(&FocusHandle)`.
+Add `aria_controls`, `aria_labelled_by`, `aria_described_by` and a focus-handle active-descendant claim,
+`aria_active_descendant_for(&FocusHandle)`.
 
 What:
 - `aria_controls(id)`: the element controls the element whose `accessibility_id` (AccessKit `author_id`) is `id`
   (`aria-controls`); call it again for more. Resolved to node ids once the frame's tree is whole, so the target may
   be anywhere in it; a name no node carries this frame (a closed popup's) is dropped.
+- `aria_labelled_by(id)`, `aria_described_by(id)`: the same, resolved through the same author-id table, to
+  AccessKit's `labelled_by` / `described_by` (`aria-labelledby`, `aria-describedby`): a form row's visible label
+  names its control and its help line or error describes it, wherever each is drawn.
 - `aria_active_descendant_for(&focus_handle)`: while that handle is focused, its element's node gets this element's
   node as its AccessKit `active_descendant`. The tree's focus stays on the focused element (keyboard focus and the
   editable stay there, as the web's container-side `aria-activedescendant` keeps them); AccessKit's consumer, which
   every adapter reads focus through (`TreeState::focus`, `Node::is_focused`), reports the descendant as focused.
 - New file `window/a11y/relations.rs` (`Relations`: claims and author ids, cleared each frame, applied in
-  `finalize`); hooks: one field and three one-line calls in `A11yNodeBuilder`, two setters, two fields and one
-  claim in div.rs's prepaint.
+  `finalize`); hooks: one field and three one-line calls in `A11yNodeBuilder`; in div.rs four setters, the
+  `NamedRelation` enum (relation → AccessKit setter, one match), four fields and one claim in prepaint.
 
 Shape, and why not the existing `aria_active_descendant()`: upstream honours that claim only under a focused
 ancestor and moves the tree's focus to the descendant. A combobox (WAI-ARIA APG) keeps focus in its text field and
@@ -31,10 +35,9 @@ Why a patch: relations need node ids that only the window's tree builder knows a
 Upstream PR: not filed (filing paused, patch rule 14).
 
 diff --git a/gpui-pre/src/elements/div.rs b/gpui-pre/src/elements/div.rs
-index 3ff932b..b62d3a1 100644
 --- a/gpui-pre/src/elements/div.rs
 +++ b/gpui-pre/src/elements/div.rs
-@@ -1450,6 +1450,26 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+@@ -1449,6 +1449,42 @@
          self
      }
  
@@ -58,18 +61,57 @@ index 3ff932b..b62d3a1 100644
 +        self
 +    }
 +
++    /// Say that the element whose [`accessibility_id`][Self::accessibility_id] is `id` labels this one
++    /// (`aria-labelledby`): a form row's visible label names its control. Call it again for each further label.
++    /// A name no element in the window carries this frame is left out.
++    fn aria_labelled_by(mut self, id: impl Into<SharedString>) -> Self {
++        self.interactivity().aria.labelled_by.push(id.into());
++        self
++    }
++
++    /// Say that the element whose [`accessibility_id`][Self::accessibility_id] is `id` describes this one
++    /// (`aria-describedby`): a form row's help line or error describes its control. Call it again for each further
++    /// description. A name no element in the window carries this frame is left out.
++    fn aria_described_by(mut self, id: impl Into<SharedString>) -> Self {
++        self.interactivity().aria.described_by.push(id.into());
++        self
++    }
++
      /// Contribute synthetic accessibility nodes — nodes that don't correspond
      /// to any element — as children of this element's a11y node. For example,
      /// text runs describing an editor's text content.
-@@ -2382,6 +2402,7 @@ pub(crate) struct AriaProperties {
+@@ -2356,6 +2392,18 @@
+     }
+ }
+ 
++/// A relation an element claims to others named by their `accessibility_id`, resolved once the frame's tree is whole
++/// (relations.rs in window/a11y). Add a variant with its setter, and its AccessKit relation in `NamedRelation::set`.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum NamedRelation {
++    /// `aria_controls`: AccessKit's `controls`.
++    Controls,
++    /// `aria_labelled_by`: AccessKit's `labelled_by`.
++    LabelledBy,
++    /// `aria_described_by`: AccessKit's `described_by`.
++    DescribedBy,
++}
++
+ #[derive(Default)]
+ pub(crate) struct AriaProperties {
+     pub(crate) author_id: Option<SharedString>,
+@@ -2379,8 +2427,11 @@
+     pub(crate) column_index: Option<usize>,
+     pub(crate) row_count: Option<usize>,
      pub(crate) column_count: Option<usize>,
++    pub(crate) labelled_by: SmallVec<[SharedString; 1]>,
++    pub(crate) described_by: SmallVec<[SharedString; 1]>,
      pub(crate) live: Option<accesskit::Live>,
      pub(crate) form: crate::window::a11y::form::FormProperties,
 +    pub(crate) controls: SmallVec<[SharedString; 1]>,
  }
  
  /// The interactivity struct. Powers all of the general-purpose
-@@ -2456,6 +2477,7 @@ pub struct Interactivity {
+@@ -2455,6 +2506,7 @@
          Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
      pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
      pub(crate) report_active_descendant_focus: bool,
@@ -77,7 +119,7 @@ index 3ff932b..b62d3a1 100644
      pub(crate) override_role: Option<accesskit::Role>,
      pub(crate) aria: AriaProperties,
  
-@@ -2621,6 +2643,17 @@ impl Interactivity {
+@@ -2620,6 +2672,19 @@
                      .set_active_descendant(global_id.accesskit_node_id());
              }
          }
@@ -87,19 +129,20 @@ index 3ff932b..b62d3a1 100644
 +            let active =
 +                (self.active_descendant_for.as_ref()).is_some_and(|h| h.is_focused(window));
 +            let id = global_id.accesskit_node_id();
-+            window
-+                .a11y
-+                .nodes
-+                .claim_relations(id, &self.aria.controls, active);
++            let named = [
++                (NamedRelation::Controls, &self.aria.controls),
++                (NamedRelation::LabelledBy, &self.aria.labelled_by),
++                (NamedRelation::DescribedBy, &self.aria.described_by),
++            ];
++            window.a11y.nodes.claim_relations(id, named, active);
 +        }
          window.with_optional_element_state::<InteractiveElementState, _>(
              global_id,
              |element_state, window| {
 diff --git a/gpui-pre/src/window/a11y.rs b/gpui-pre/src/window/a11y.rs
-index 7b50e82..9402807 100644
 --- a/gpui-pre/src/window/a11y.rs
 +++ b/gpui-pre/src/window/a11y.rs
-@@ -107,6 +107,7 @@ pub(crate) mod form;
+@@ -107,6 +107,7 @@
  #[cfg(test)]
  mod form_tests;
  pub(crate) mod password;
@@ -107,7 +150,7 @@ index 7b50e82..9402807 100644
  mod set_value;
  pub use password::PASSWORD_MASKING_CHARACTER;
  pub(crate) mod debug;
-@@ -424,6 +425,8 @@ pub(crate) struct A11yNodeBuilder {
+@@ -424,6 +425,8 @@
      /// pattern, which allows a focused container to act as if a descendant is
      /// focused.
      active_descendant: Option<NodeId>,
@@ -116,7 +159,7 @@ index 7b50e82..9402807 100644
      #[cfg(debug_assertions)]
      node_info: FxHashMap<NodeId, debug::NodeDebugInfo>,
  }
-@@ -439,6 +442,7 @@ impl A11yNodeBuilder {
+@@ -439,6 +442,7 @@
              numeric_values: FxHashMap::default(),
              focus: None,
              active_descendant: None,
@@ -124,7 +167,7 @@ index 7b50e82..9402807 100644
              #[cfg(debug_assertions)]
              node_info: FxHashMap::default(),
          }
-@@ -470,6 +474,7 @@ impl A11yNodeBuilder {
+@@ -470,6 +474,7 @@
      fn on_add(&mut self, id: NodeId, node: &mut accesskit::Node) {
          self.lift_set_size(node);
          self.note_numeric_value(id, node);
@@ -132,7 +175,7 @@ index 7b50e82..9402807 100644
          if let Some(parent) = self.ids_stack.last() {
              self.parents.insert(id, *parent);
          }
-@@ -537,6 +542,7 @@ impl A11yNodeBuilder {
+@@ -537,6 +542,7 @@
          self.seen_ids.clear();
          self.parents.clear();
          self.numeric_values.clear();
@@ -140,7 +183,7 @@ index 7b50e82..9402807 100644
          #[cfg(debug_assertions)]
          self.node_info.clear();
          let mut root_node = accesskit::Node::new(accesskit::Role::Window);
-@@ -643,6 +649,7 @@ impl A11yNodeBuilder {
+@@ -643,6 +649,7 @@
              tree_id: accesskit::TreeId::ROOT,
              focus,
          };
@@ -150,23 +193,23 @@ index 7b50e82..9402807 100644
  
 diff --git a/gpui-pre/src/window/a11y/relations.rs b/gpui-pre/src/window/a11y/relations.rs
 new file mode 100644
-index 0000000..402e417
 --- /dev/null
 +++ b/gpui-pre/src/window/a11y/relations.rs
-@@ -0,0 +1,294 @@
-+//! Relations a node claims to other nodes: `aria_controls` (the nodes it controls, named by their
-+//! `accessibility_id`) and `aria_active_descendant_for` (the node a focused handle's node reports as its active
-+//! descendant).
+@@ -0,0 +1,306 @@
++//! Relations a node claims to other nodes: `aria_controls`, `aria_labelled_by` and `aria_described_by` (the nodes
++//! it controls, is labelled by, is described by, named by their `accessibility_id`) and `aria_active_descendant_for`
++//! (the node a focused handle's node reports as its active descendant).
 +//!
-+//! Both are claimed while elements prepaint and resolved once the frame's tree is whole, so the related nodes may
++//! All are claimed while elements prepaint and resolved once the frame's tree is whole, so the related nodes may
 +//! be anywhere in it: a combobox's listbox is a deferred popup under the window root, never under its field, and
-+//! it prepaints after the field. AccessKit carries both as relations (`Node::controls`,
-+//! `Node::active_descendant`); its consumer, which every adapter reads focus through, reports a focused node's
++//! it prepaints after the field; a form row's label may prepaint before or after its control. AccessKit carries
++//! them as relations (`Node::controls`, `Node::labelled_by`, `Node::described_by`, `Node::active_descendant`); its
++//! consumer, which every adapter reads focus through, reports a focused node's
 +//! active descendant as the focus, while the tree's focus stays on the field that holds keyboard focus (as the
 +//! web's container-side `aria-activedescendant` does).
 +
 +use super::A11yNodeBuilder;
-+use crate::SharedString;
++use crate::{NamedRelation, SharedString};
 +use accesskit::{NodeId, TreeUpdate};
 +use gpui_util::collections::FxHashMap;
 +use smallvec::SmallVec;
@@ -174,10 +217,10 @@ index 0000000..402e417
 +/// This frame's relation claims and the author ids they can name. Cleared with the frame.
 +#[derive(Default)]
 +pub(crate) struct Relations {
-+    /// Each node's author id (`accessibility_id`), for `controls` to name.
++    /// Each node's author id (`accessibility_id`), for named relations to name.
 +    author_ids: FxHashMap<String, NodeId>,
-+    /// Nodes and the author ids of the nodes each controls.
-+    controls: Vec<(NodeId, SmallVec<[SharedString; 1]>)>,
++    /// Each claimed relation: the claiming node, the relation, the author ids of the nodes it names.
++    named: Vec<(NodeId, NamedRelation, SmallVec<[SharedString; 1]>)>,
 +    /// The node claimed as the focused node's active descendant.
 +    active_descendant: Option<NodeId>,
 +}
@@ -185,11 +228,11 @@ index 0000000..402e417
 +impl Relations {
 +    pub(super) fn clear(&mut self) {
 +        self.author_ids.clear();
-+        self.controls.clear();
++        self.named.clear();
 +        self.active_descendant = None;
 +    }
 +
-+    /// Records a node added this frame, so a `controls` claim can name it by its author id.
++    /// Records a node added this frame, so a named relation can name it by its author id.
 +    pub(super) fn note(&mut self, id: NodeId, node: &accesskit::Node) {
 +        if let Some(author_id) = node.author_id() {
 +            self.author_ids.insert(author_id.to_string(), id);
@@ -204,11 +247,11 @@ index 0000000..402e417
 +            .active_descendant
 +            .filter(|active| *active != focus && update.nodes.iter().any(|(id, _)| id == active));
 +        for (id, node) in &mut update.nodes {
-+            if let Some((_, names)) = self.controls.iter().find(|(claimer, _)| claimer == id) {
++            for (_, relation, names) in self.named.iter().filter(|(claimer, ..)| claimer == id) {
 +                let targets = names
 +                    .iter()
 +                    .filter_map(|name| self.author_ids.get(name.as_ref()).copied());
-+                node.set_controls(targets.collect::<Vec<_>>());
++                relation.set(node, targets.collect());
 +            }
 +            if *id == focus
 +                && let Some(active) = active_descendant
@@ -219,19 +262,30 @@ index 0000000..402e417
 +    }
 +}
 +
++impl NamedRelation {
++    /// Sets this relation on `node`: the AccessKit relation each variant is.
++    fn set(self, node: &mut accesskit::Node, targets: Vec<NodeId>) {
++        match self {
++            Self::Controls => node.set_controls(targets),
++            Self::LabelledBy => node.set_labelled_by(targets),
++            Self::DescribedBy => node.set_described_by(targets),
++        }
++    }
++}
++
 +impl A11yNodeBuilder {
-+    /// Claims, for the node `id` (an element's, already pushed), the nodes it controls and whether it is the active
-+    /// descendant of the focused node (its `aria_active_descendant_for` handle is focused).
++    /// Claims, for the node `id` (an element's, already pushed), the relations it names by author id and whether it
++    /// is the active descendant of the focused node (its `aria_active_descendant_for` handle is focused).
 +    pub(crate) fn claim_relations(
 +        &mut self,
 +        id: NodeId,
-+        controls: &[SharedString],
++        named: [(NamedRelation, &SmallVec<[SharedString; 1]>); 3],
 +        active_descendant: bool,
 +    ) {
-+        if !controls.is_empty() {
-+            self.relations
-+                .controls
-+                .push((id, controls.iter().cloned().collect()));
++        for (relation, names) in named {
++            if !names.is_empty() {
++                self.relations.named.push((id, relation, names.clone()));
++            }
 +        }
 +        if active_descendant {
 +            if self

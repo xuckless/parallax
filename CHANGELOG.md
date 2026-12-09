@@ -29,9 +29,24 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - The dev widget harness (`cargo run -p widget-harness`): a subject registry (one file and one line per widget), the
   slider, switch, button, icons, glass and review pages, scrubbable timelines and an alignment report
   ([widget-harness.md](docs/widget-harness.md)).
+- Fork patch 0109 extended (revision 12): `aria_labelled_by(id)` and `aria_described_by(id)`, resolved through the
+  same `accessibility_id` table as `aria_controls`, to AccessKit's `labelled_by` / `described_by`; the web semantics
+  DOM writes them as `aria-labelledby` / `aria-describedby` ([widgets-a11y-props.md](docs/widgets-a11y-props.md)).
+- parallax-widgets forms: `FormRow::field(label, control)` for a `FormControl` (the generic and elastic text field):
+  the row's visible label names the control and its help line or error describes it on the control's own node
+  (`FormLink`), the field turns red with the row's error and keeps no empty helper room under it. The form is a
+  `Role::Form` landmark; `FormRow::new` keeps any element, its group now labelled and described by the same
+  relations ([widgets-form.md](docs/widgets-form.md)).
+- parallax-widgets: `.invalid(bool)` (the error look with no message) and `.reserve_helper(bool)` on the generic
+  `TextField` and `ElasticField`.
 
 ### Changed
 
+- A touch long press on a `ContextMenu` now lifts a preview by default (`PreviewOn::Touch`); a right click still
+  opens the plain menu.
+- `OverlayPresentation`, `OverlaySurface`, `PreviewOn`, `TextKind` (parallax-widgets) and `PrimaryInput`
+  (parallax-platform) are `#[non_exhaustive]`, so new variants can come in a patch release. Migration: a `match` on
+  one outside its crate needs a `_ =>` arm.
 - `BackdropMaterial::glass()` has a 0 bezel: a flat sheet with a bright edge instead of a lens.
 - The docs site: every page ends with a small "last updated / raise an issue" stamp, and the guide has pages for web
   islands, hackable widgets and icons.

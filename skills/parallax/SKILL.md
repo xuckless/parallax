@@ -37,9 +37,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    selects, cards and a switch or checkbox with `.label(…)` fill the column (cap with `.max_w(320.)`). Long labels
    cut with an ellipsis. A label beside controls in an `HStack`: `Text::body("Email").cap_trimmed()` shares their
    baseline ([widgets-fluid.md](../../docs/widgets-fluid.md)).
-   **Forms**: `Form::new(id).row(FormRow::new("Email", control).help(…).error(Option<…>).required(true))`: labels
-   beside the controls on a wide form, above on a compact one, by the form's own width; never branch on width
-   ([widgets-form.md](../../docs/widgets-form.md)).
+   **Forms**: `Form::new(id).row(FormRow::field("Email", text_field).help(…).error(Option<…>).required(true))`:
+   labels beside the controls on a wide form, above on a compact one, by the form's own width; never branch on width.
+   `FormRow::field` takes a `FormControl` (the generic text field: the label names it, the error turns it red);
+   `FormRow::new` takes any other control ([widgets-form.md](../../docs/widgets-form.md)).
    **Grids**: `AutoGrid::min_col("cards", px(240.)).children(cards)` fits as many equal columns as its own width
    holds (one at least); never compute columns from the window ([widgets-grid.md](../../docs/widgets-grid.md)).
    **App navigation**: `NavigationShell::new("app", self.place).destination(NavigationDestination::new("inbox",

@@ -477,6 +477,10 @@ pub struct SemanticsNodeUpdate {
     /// The nodes this node controls (`aria-controls`): AccessKit's `controls`, which GPUI resolves from authors'
     /// identifiers (patch 0109), so Flutter's `controlsNodes` identifiers and `identifiersToIds` are not needed.
     pub controls: Vec<NodeId>,
+    /// The nodes that label and describe this node (`aria-labelledby`, `aria-describedby`): AccessKit's
+    /// `labelled_by` / `described_by`, resolved by GPUI the same way (patch 0109). Flutter has neither.
+    pub labelled_by: Vec<NodeId>,
+    pub described_by: Vec<NodeId>,
     /// Parallax's, from AccessKit (Flutter has none of them): the node it reports as focused while it keeps DOM
     /// focus (`aria-activedescendant`), the popup it opens (`aria-haspopup`), how it completes typing
     /// (`aria-autocomplete`).
@@ -561,6 +565,8 @@ impl Default for SemanticsNodeUpdate {
             target: ActionTarget::root(NodeId(0)),
             validation_result: SemanticsValidationResult::None,
             controls: Vec::new(),
+            labelled_by: Vec::new(),
+            described_by: Vec::new(),
             active_descendant: None,
             has_popup: None,
             auto_complete: None,
@@ -652,6 +658,13 @@ impl SemanticsNodeUpdate {
             Some(format_number(value + sign * step))
         };
         let (local_id, tree_id) = node.locate();
+        // A relation's nodes (owns, controls, labelled by, described by) as semantics ids; one not in the tree drops.
+        let related = |ids: &[NodeId]| -> Vec<NodeId> {
+            ids.iter()
+                .filter_map(|related| state.node_by_tree_local_id(*related, tree_id))
+                .map(|related| semantics_id(related.id()))
+                .collect()
+        };
         let names_route = role_flags.scopes_route && !label.trim().is_empty();
         let number = |value: Option<f64>| value.map(format_number).unwrap_or_default();
         Self {
@@ -719,12 +732,7 @@ impl SemanticsNodeUpdate {
                 _ => 0,
             },
             role: role_flags.role,
-            owns: data
-                .owns()
-                .iter()
-                .filter_map(|owned| state.node_by_tree_local_id(*owned, tree_id))
-                .map(|owned| semantics_id(owned.id()))
-                .collect(),
+            owns: related(data.owns()),
             link_url: text(data.url()),
             input_type: match role_flags.text_field {
                 Some(TextField::SingleLine(input_type)) => input_type,
@@ -750,12 +758,9 @@ impl SemanticsNodeUpdate {
                 Some(_) => SemanticsValidationResult::Invalid,
                 None => SemanticsValidationResult::None,
             },
-            controls: data
-                .controls()
-                .iter()
-                .filter_map(|controlled| state.node_by_tree_local_id(*controlled, tree_id))
-                .map(|controlled| semantics_id(controlled.id()))
-                .collect(),
+            controls: related(data.controls()),
+            labelled_by: related(data.labelled_by()),
+            described_by: related(data.described_by()),
             active_descendant: data
                 .active_descendant()
                 .and_then(|active| state.node_by_tree_local_id(active, tree_id))

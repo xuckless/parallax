@@ -4,13 +4,16 @@ Which accessibility property each widget sets, and what each platform's screen r
 are GPUI's (`StatefulInteractiveElement`), several added by our fork: [patch 0108](../patches/0108-a11y-form-properties.patch)
 (`aria_has_popup`, `aria_autocomplete`, `aria_invalid`, `aria_required`, `aria_disabled`, `aria_busy`,
 `aria_modal`, `aria_hidden`), [0109](../patches/0109-a11y-relations.patch) (`aria_controls`,
-`aria_active_descendant_for`) and [0110](../patches/0110-a11y-modal-blocks-background.patch) (a modal node hides
-what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). Widget rules: [widgets.md](widgets.md).
+`aria_labelled_by`, `aria_described_by`, `aria_active_descendant_for`) and
+[0110](../patches/0110-a11y-modal-blocks-background.patch) (a modal node hides what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). Widget rules: [widgets.md](widgets.md).
 
 ## Relations
 
 - `aria_controls(id)` names the target's `accessibility_id`, so give the controlled element one, unique in the
   window (a widget derives it from its own: `"{id}-listbox"`). A closed popup's name is dropped.
+- `aria_labelled_by(id)` / `aria_described_by(id)` name the label's and the description's `accessibility_id` the
+  same way (`aria-labelledby` / `aria-describedby`): a [form row](widgets-form.md) names its control by its visible
+  label and describes it by its help line or error.
 - `aria_active_descendant_for(&focus_handle)` goes on the highlighted option, naming the handle that keeps keyboard
   focus (a combobox's field, a select's trigger, a menu's container). Only while that handle is focused; one
   element per frame. The tree's focus stays on the field, so typing and the IME keep working.
@@ -27,6 +30,7 @@ what is painted under it). How the tree is built: [a11y-core.md](a11y-core.md). 
 | Menu (fix-menu) | submenu item | `aria_has_popup(Menu)` (web: wins over Flutter's guess from `expanded`) |
 | Dialog, sheets (fix-dialog) | dialog node | `aria_modal(true)` in place of `a11y_synthetic_children(…set_modal())`; 0110 then hides the page under it |
 | DatePicker (fix-dates) | trigger | `aria_has_popup(Dialog)` (APG date picker dialog), `aria_expanded`, `aria_controls(calendar)` |
+| Form, FormRow (form-a11y) | form; label, message; control or its group | `Role::Form`; `Role::Label` + `accessibility_id`; `aria_labelled_by`, `aria_described_by`, `aria_invalid`, `aria_required` ([widgets-form.md](widgets-form.md)) |
 | TextField (fix-text) | field | `aria_required`, `aria_invalid` with the message as `aria_description` |
 | ScrollView, VirtualList (lists) | Refresh button | `aria_busy` while refreshing |
 | VirtualList (lists) | highlighted row | `aria_active_descendant_for(&list_focus)`; the sticky header copy `aria_hidden(true)` |
@@ -72,5 +76,5 @@ Windows `properties` (CI), Android `form_states_reach_the_node_info`, web `aria_
 Narrator/NVDA, Orca, TalkBack on a combobox, an invalid required field, a modal dialog and a row's custom actions.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

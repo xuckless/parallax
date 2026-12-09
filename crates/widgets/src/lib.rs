@@ -186,8 +186,9 @@ pub use glass::{GlassGroup, GlassTokens};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout::{
-    AutoGrid, Cluster, Divider, DividerTokens, Form, FormRow, FormTokens, HStack, LabelAlign,
-    LayoutTokens, Section, SectionGaps, Spacer, Split, SplitTokens, Stack, VStack,
+    AutoGrid, Cluster, Divider, DividerTokens, Form, FormControl, FormLink, FormRow, FormTokens,
+    HStack, LabelAlign, LayoutTokens, Section, SectionGaps, Spacer, Split, SplitTokens, Stack,
+    VStack,
 };
 pub use layout_direction::LayoutDirection;
 pub use level_bar::{

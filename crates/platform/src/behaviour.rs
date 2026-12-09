@@ -56,6 +56,7 @@ pub use gpui::overscroll::Overscroll;
 /// row's, filled from the device by [`device_behaviour`]), never re-chosen when a hybrid laptop switches between touch and mouse, so nothing reflows mid-use (owner
 /// decision, 2026-12-08). Picks the row's [`VisualDensity`] ([`PrimaryInput::density`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PrimaryInput {
     /// A touch screen first: phones and tablets.
     Touch,

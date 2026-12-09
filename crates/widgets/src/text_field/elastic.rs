@@ -1022,6 +1022,12 @@ pub struct ElasticField {
     tuning: Option<FieldTuning>,
     on_parts: Option<PartsHook>,
     tier: crate::surface::SurfaceTier,
+    /// Shows the invalid look with no message (`invalid`).
+    invalid: bool,
+    /// Over `metrics.reserve_helper` (`reserve_helper`).
+    reserve_helper: Option<bool>,
+    /// The form row this field sits in (`FormControl`).
+    form_link: Option<crate::layout::FormLink>,
 }
 
 impl ElasticField {
@@ -1039,6 +1045,9 @@ impl ElasticField {
             tuning: None,
             on_parts: None,
             tier: crate::surface::SurfaceTier::Ground,
+            invalid: false,
+            reserve_helper: None,
+            form_link: None,
         }
     }
 
@@ -1100,6 +1109,21 @@ impl ElasticField {
         self
     }
 
+    /// Invalid with no message of its own: the error look (indicator and label in the danger colour, the helper
+    /// line fades as for an error) while `true`, and reported invalid. For a field whose message shows elsewhere (a
+    /// form row's error line).
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// Whether the helper row's room is kept while no helper or error shows, over `metrics.reserve_helper`: off
+    /// where the message shows elsewhere (a form row), so no empty row sits under the field.
+    pub fn reserve_helper(mut self, reserve: bool) -> Self {
+        self.reserve_helper = Some(reserve);
+        self
+    }
+
     /// The feel for this instance, over the theme's.
     pub fn tuning(mut self, tuning: FieldTuning) -> Self {
         self.tuning = Some(tuning);
@@ -1109,6 +1133,16 @@ impl ElasticField {
     /// Debug hook: `hook` gets every drawn part each paint, in device px.
     pub fn on_parts(mut self, hook: impl Fn(&[Part], &mut Window, &mut App) + 'static) -> Self {
         self.on_parts = Some(Box::new(hook));
+        self
+    }
+}
+
+/// In a form row: the row's message shows under the row, so no helper room; its error gives the invalid look; the
+/// row's label, message and state go on the editor's node.
+impl crate::layout::FormControl for ElasticField {
+    fn form_link(mut self, link: crate::layout::FormLink) -> Self {
+        self = self.reserve_helper(false).invalid(link.invalid);
+        self.form_link = Some(link);
         self
     }
 }
@@ -1125,8 +1159,9 @@ impl RenderOnce for ElasticField {
             let s = state.read(cx);
             (s.helper.clone(), s.error.clone())
         };
+        let reserve_helper = self.reserve_helper.unwrap_or(metrics.reserve_helper);
         let config = Config {
-            helper: config.helper || metrics.reserve_helper || helper.is_some() || error.is_some(),
+            helper: config.helper || reserve_helper || helper.is_some() || error.is_some(),
             ..config
         };
         let colors = cx.theme().colors_on(self.tier);
@@ -1147,20 +1182,25 @@ impl RenderOnce for ElasticField {
             true => Editing::Disabled,
             false => Editing::Editable,
         };
-        let described = (label.clone(), helper.clone(), error.clone());
+        let invalid = self.invalid || error.is_some();
+        let described = (label.clone(), helper.clone(), error.clone(), self.form_link);
         field.update(cx, |f, cx| {
             f.set_host_parts(host);
             f.set_a11y_override(Some(Rc::new(move |node| {
-                let (label, helper, error) = described.clone();
+                let (label, helper, error, form_link) = described.clone();
                 let node = match label.is_empty() {
                     true => node,
                     false => node.aria_label(label),
                 };
-                let node = match error.clone().or(helper) {
+                let node = match error.or(helper) {
                     Some(text) => node.aria_description(text),
                     None => node,
                 };
-                node.aria_invalid(error.is_some())
+                let node = node.aria_invalid(invalid);
+                match form_link {
+                    Some(link) => link.apply(node),
+                    None => node,
+                }
             })));
             let _ = cx;
         });
@@ -1175,7 +1215,6 @@ impl RenderOnce for ElasticField {
         };
         let focused = focus.is_focused(window) && !disabled;
         let filled = !field.read(cx).text().is_empty();
-        let has_error = error.is_some();
         state.update(cx, |s, _| {
             let now = s.clock.now();
             s.model.advance_to(now);
@@ -1183,7 +1222,7 @@ impl RenderOnce for ElasticField {
             s.show(FieldTarget {
                 focused,
                 filled,
-                error: has_error,
+                error: invalid,
                 value_id: 0,
             });
         });
@@ -1209,6 +1248,8 @@ impl RenderOnce for ElasticField {
         let on_trail = self.on_trail;
         let on_parts = self.on_parts;
         let trail_turn = self.trail_turn;
+        // Invalid with no message: the last error must not fade back in under the field.
+        let messageless = self.invalid;
         let press_field = field.clone();
         let lead = config.lead;
         let trail = config.trail;
@@ -1241,7 +1282,10 @@ impl RenderOnce for ElasticField {
                                 st.last_error.clone(),
                             )
                         };
-                        let error_text = if error.is_empty() { last_error } else { error };
+                        let error_text = match (error.is_empty(), messageless) {
+                            (true, false) => last_error,
+                            (true, true) | (false, _) => error,
+                        };
                         let label_w = text_width(window, &label, &font, metrics.font);
                         let helper_w = text_width(window, &helper, &font, metrics.small)
                             .max(text_width(window, &error_text, &font, metrics.small));

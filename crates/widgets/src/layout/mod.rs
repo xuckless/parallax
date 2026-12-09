@@ -12,7 +12,7 @@ mod split;
 mod stack;
 
 pub use divider::Divider;
-pub use form::{Form, FormRow, FormTokens, LabelAlign};
+pub use form::{Form, FormControl, FormLink, FormRow, FormTokens, LabelAlign};
 pub use grid::AutoGrid;
 pub use section::Section;
 pub use split::Split;

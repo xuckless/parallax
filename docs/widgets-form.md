@@ -5,7 +5,7 @@ lay themselves out for the width the form is given. App code never branches on w
 
 ```rust
 Form::new("sign-up")
-    .row(FormRow::new("Email", generic::TextField::new("email", self.email.clone()).on_change(…))
+    .row(FormRow::field("Email", generic::TextField::new("email", self.email.clone()).on_change(…))
         .required(true)
         .help("We send the confirmation here.")
         .error(self.email_error()))
@@ -13,7 +13,12 @@ Form::new("sign-up")
     .footer(generic::Button::new("create", "Create account"))
 ```
 
-The control is any element: the [generic value-in builders](widgets-generic.md) or the app's own.
+`FormRow::field` takes a `FormControl`: the generic text field (and `ElasticField`). It carries the row's label,
+message and state on its own node (`FormControl::form_link` gets a `FormLink`), turns red with the row's error
+(`.invalid(bool)`: the look without a message of its own) and drops its empty helper room (`.reserve_helper(false)`;
+the row draws the message). `FormRow::new` takes any element: the other [generic builders](widgets-generic.md) or
+the app's own; a group node around it carries the link. An app control implements `FormControl` with
+`FormLink::apply` on its focusable node.
 
 ## Layout
 
@@ -58,10 +63,12 @@ React Spectrum's rule (`HelpText.tsx`): while `error` is `Some`, it shows in pla
 
 ## Accessibility
 
-Each control sits in a group node named by the row's label (`aria_label`), described by the shown line
-(`aria_description`, `useField`'s `aria-describedby`), with `aria_invalid` and `aria_required` (patch 0108). The
-visible label and line are hidden from the tree, so a reader hears them once. The fork has no `labelled_by` /
-`described_by` relation (patch 0109 adds `aria_controls` and the active descendant only): the group stands in for it.
+React Aria's `useField`: the form is a `Role::Form` landmark; each row's visible label and shown line are `Label`
+nodes with `accessibility_id`s `<form id>-label-<row>` / `<form id>-help-<row>` (give each form in a window its own
+id). The control (or the group around a `FormRow::new` control) is `aria_labelled_by` the label and
+`aria_described_by` the line (patch 0109; `aria-labelledby` / `aria-describedby` on the web), with `aria_invalid`
+and `aria_required` (patch 0108). The line's text also goes on as `aria_description`: AccessKit 0.24's desktop and
+mobile adapters name a node from `labelled_by` but read no described-by relation.
 
 See it: `cargo run -p widgets -- --page form` ([form.rs](../examples/widgets/src/form.rs)), then resize the window
 across 600 px. Ledgers: [gpui-kit](../third_party/gpui-kit/PORTED.md), [react-aria](../third_party/react-aria/PORTED.md).

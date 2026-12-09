@@ -35,6 +35,7 @@ use crate::{Align, positioner::window_margin, state_style::StyleSheet};
 /// When a [`ContextMenu`](super::ContextMenu) lifts its element into a preview instead of opening a plain menu at the
 /// pointer. The keyboard (Shift+F10, the Menu key) always opens the plain menu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PreviewOn {
     /// A touch long press lifts; a right click opens the plain menu at the pointer (iOS: Haptic Touch on touch, a
     /// plain menu for a pointer).

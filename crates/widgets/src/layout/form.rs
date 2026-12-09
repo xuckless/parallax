@@ -13,13 +13,12 @@
 // caller-chosen axis become the widest label, measured and capped, and the form's own size class (SwiftUI's
 // `LabeledContent` "automatically adapts to its container"; `ColumnsFormStyle`'s label column beside a value column,
 // developer.apple.com/documentation/swiftui; no code). Dropped: the field grid's columns and spans, `label_fn`, the
-// `Sizable` sizes (spacing steps instead), visibility. The label and help text reach the accessibility tree as the
-// control group's name and description (`aria_label`, `aria_description`): the fork has no `labelled_by` /
-// `described_by` relation yet.
+// `Sizable` sizes (spacing steps instead), visibility. `useField`'s ids become `accessibility_id`s and its
+// `aria-labelledby` / `aria-describedby` patch 0109's `aria_labelled_by` / `aria_described_by`.
 
 use gpui::{
     AnyElement, App, ElementId, Font, InteractiveElement as _, IntoElement, ParentElement as _,
-    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled as _, TextRun,
     Window, div, prelude::FluentBuilder as _, px,
 };
 
@@ -97,22 +96,91 @@ fn placement(class: SizeClass) -> Placement {
     }
 }
 
-/// One row of a [`Form`]: a label, a control (any element), an optional help line and error, and whether it is
-/// required.
+/// What a [`FormRow`] tells its control ([`FormRow::field`]): the `accessibility_id`s of the row's visible label and
+/// shown message line, and the row's state. React Aria `useField`'s field props.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct FormLink {
+    /// The visible label's id: the control's `aria_labelled_by`. `None`: the row has no label.
+    pub labelled_by: Option<SharedString>,
+    /// The shown help line's or error's id: the control's `aria_described_by`. `None`: nothing shows.
+    pub described_by: Option<SharedString>,
+    /// That line's text, also as `aria_description`: AccessKit 0.24's desktop and mobile adapters read no
+    /// described-by relation.
+    pub description: Option<SharedString>,
+    /// The row shows an error.
+    pub invalid: bool,
+    /// The row is required.
+    pub required: bool,
+}
+
+impl FormLink {
+    /// Puts the link on `element`'s node.
+    pub fn apply<E: StatefulInteractiveElement>(self, element: E) -> E {
+        let element = match self.labelled_by {
+            Some(id) => element.aria_labelled_by(id),
+            None => element,
+        };
+        let element = match self.described_by {
+            Some(id) => element.aria_described_by(id),
+            None => element,
+        };
+        let element = match self.description {
+            Some(text) => element.aria_description(text),
+            None => element,
+        };
+        element
+            .aria_invalid(self.invalid)
+            .aria_required(self.required)
+    }
+}
+
+/// A control that takes its form row's [`FormLink`] onto its own node and drops what the row draws for it (its own
+/// helper room), so [`FormRow::field`] needs no group around it. The generic and elastic text fields implement it.
+pub trait FormControl: IntoElement + 'static {
+    /// This control, wired to its row.
+    fn form_link(self, link: FormLink) -> Self;
+}
+
+/// A row's control.
+enum RowControl {
+    /// Any element ([`FormRow::new`]): a group node around it carries the row's link.
+    Any(AnyElement),
+    /// A [`FormControl`] ([`FormRow::field`]): it carries the link itself.
+    Linked(Box<dyn FnOnce(FormLink) -> AnyElement>),
+}
+
+/// One row of a [`Form`]: a label, a control, an optional help line and error, and whether it is required.
 pub struct FormRow {
     label: SharedString,
-    control: AnyElement,
+    control: RowControl,
     help: Option<SharedString>,
     error: Option<SharedString>,
     required: bool,
 }
 
 impl FormRow {
-    /// `label` for `control`. An empty label draws none (a check box carrying its own) and keeps the indent beside.
+    /// `label` for `control`, any element: a group node around it is named by the label and described by the
+    /// shown line. An empty label draws none (a check box carrying its own) and keeps the indent beside. For a
+    /// [`FormControl`], [`field`](Self::field) puts them on the control itself.
     pub fn new(label: impl Into<SharedString>, control: impl IntoElement) -> Self {
+        Self::with(label.into(), RowControl::Any(control.into_any_element()))
+    }
+
+    /// `label` for `control`, a [`FormControl`] (the generic text field): the label names the control and the
+    /// shown line describes it on its own node, its invalid look follows the row's error, and it keeps no empty
+    /// helper room under it.
+    pub fn field(label: impl Into<SharedString>, control: impl FormControl) -> Self {
+        let control = RowControl::Linked(Box::new(move |link| {
+            control.form_link(link).into_any_element()
+        }));
+        Self::with(label.into(), control)
+    }
+
+    fn with(label: SharedString, control: RowControl) -> Self {
         Self {
-            label: label.into(),
-            control: control.into_any_element(),
+            label,
+            control,
             help: None,
             error: None,
             required: false,
@@ -244,18 +312,27 @@ impl Form {
         let label_top =
             px(crate::capsize::first_baseline(0., f32::from(t.control_row), cap, scale) - cap);
 
+        // Label and message ids, unique in the window as the form's id is: `useField`'s generated ids.
+        let form_name = self.id.to_string();
         let rows = self.rows.into_iter().enumerate().map(|(ix, row)| {
             // React Spectrum's HelpText: the error, while there is one, in place of the help line.
             let message = row.error.clone().or(row.help.clone());
+            let help_id = SharedString::from(format!("{form_name}-help-{ix}"));
             let help = message.clone().map(|text| {
-                // Hidden from the tree: it is the control group's description.
-                div().id(("form-help", ix)).aria_hidden(true).child(
-                    Text::caption(text).when(row.error.is_some(), |this| this.text_color(danger)),
-                )
+                div()
+                    .id(("form-help", ix))
+                    .role(Role::Label)
+                    .accessibility_id(help_id.clone())
+                    .aria_value(text.clone())
+                    .child(
+                        Text::caption(text)
+                            .when(row.error.is_some(), |this| this.text_color(danger)),
+                    )
             });
             let labelled = !row.label.is_empty();
+            let label_id = SharedString::from(format!("{form_name}-label-{ix}"));
             let label = labelled.then(|| {
-                // Hidden from the tree: it is the control group's name; the marker stays out of it.
+                // Its value is the name the control takes; the `*` stays out of it.
                 let line = HStack::new(Space::Inline)
                     .items_start()
                     .when(t.label_align == LabelAlign::End, |this| this.justify_end())
@@ -263,22 +340,32 @@ impl Form {
                     .when(row.required, |this| {
                         this.child(label_text("*".into(), placement).text_color(danger))
                     });
-                div().id(("form-label", ix)).aria_hidden(true).child(line)
+                div()
+                    .id(("form-label", ix))
+                    .role(Role::Label)
+                    .accessibility_id(label_id.clone())
+                    .aria_value(row.label.clone())
+                    .child(line)
             });
-            // The control's node group: named by the label, described by the help line or error. One id path in
-            // both layouts, so the control keeps its state when the form collapses.
-            let control = div()
+            let link = FormLink {
+                labelled_by: labelled.then_some(label_id),
+                described_by: message.is_some().then_some(help_id),
+                description: message,
+                invalid: row.error.is_some(),
+                required: row.required,
+            };
+            // One id path in both layouts, so the control keeps its state when the form collapses. Any element
+            // takes the link on a group node around it; a `FormControl` on its own node.
+            let wrapper = div()
                 .id(("form-row", ix))
-                .role(Role::Group)
                 .flex()
                 .flex_col()
                 .items_start()
-                .w_full()
-                .when(labelled, |this| this.aria_label(row.label.clone()))
-                .when_some(message, |this, text| this.aria_description(text))
-                .aria_invalid(row.error.is_some())
-                .aria_required(row.required)
-                .child(row.control);
+                .w_full();
+            let control = match row.control {
+                RowControl::Any(control) => link.apply(wrapper.role(Role::Group)).child(control),
+                RowControl::Linked(control) => wrapper.child(control(link)),
+            };
             match placement {
                 Placement::Beside => HStack::new(t.column_gap)
                     .items_start()
@@ -306,9 +393,10 @@ impl Form {
                 .into_any_element(),
             Placement::Above => footer,
         });
-        // The form's id scopes its rows' ids, so two forms side by side keep theirs apart.
+        // The form's id scopes its rows' ids, so two forms side by side keep theirs apart. A form landmark.
         div()
             .id(self.id)
+            .role(Role::Form)
             .w_full()
             .child(
                 VStack::new(t.footer_gap)
