@@ -215,10 +215,17 @@ impl Controlled for ElasticSliderState {
         matches!(self.model.hold, Hold::Held { .. })
     }
     fn show(&mut self, value: f32, _: &mut Window, cx: &mut Context<Self>) {
-        // Through the input path, so the slider's last-emitted value moves too; its change event is the app's own
-        // value and `report` drops it.
+        // Beside the input path, as the choice widgets' `show_choice`: the app's value is not the user's, so no
+        // start, release or change event leaves and the journal stays the user's. The last-emitted value moves
+        // with it, so the next user change is measured from the app's value.
         let fraction = (value - self.min) / (self.max - self.min);
-        self.input(Input::Jump(fraction.clamp(0., 1.)), cx);
+        let t = self.clock.now();
+        self.model.apply(Timed {
+            t,
+            input: Input::Jump(fraction.clamp(0., 1.)),
+        });
+        self.last = self.value();
+        cx.notify();
     }
 }
 
