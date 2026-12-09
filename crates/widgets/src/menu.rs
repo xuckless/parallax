@@ -1051,7 +1051,7 @@ impl MenuState {
         let level = Level::new(cx, highlighted, scroll_to, None);
         // First, so a sheet records where focus goes back to.
         let placing = match placing {
-            Placing::Sheet => open_sheet(cx.entity(), window, cx),
+            Placing::Sheet => open_sheet(cx.entity(), self.options.label.clone(), window, cx),
             Placing::Native => {
                 let overlay = NativeOverlay {
                     anchor: self.trigger.get(),
@@ -2167,8 +2167,15 @@ impl RenderOnce for DropdownMenu {
 /// Opens the bottom sheet a dropdown menu shows in (the shared [`crate::adaptive::open_sheet`]): the menu's label as
 /// its title, the menu (and its open submenus) as its body. Without a `Root` there is no sheet, and the menu hangs
 /// from its trigger.
-fn open_sheet(state: Entity<MenuState>, window: &mut Window, cx: &mut App) -> Placing {
-    let label = state.read(cx).options.label.clone();
+///
+/// Runs inside `MenuState::open`, an update of `state`: it must not read `state` itself (GPUI panics), so the
+/// label comes in by value; the sheet's body reads `state` later, at render.
+fn open_sheet(
+    state: Entity<MenuState>,
+    label: Option<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Placing {
     let closed = state.clone();
     let opened = crate::adaptive::open_sheet(
         label,
