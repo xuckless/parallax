@@ -11,23 +11,9 @@ Archive), and accesskit_atspi_common 0.19.1 (and AccessKit main 0977e030) lists 
 Orca lists a node's actions in its "perform action" dialog. Test: 0015's `parallax_tests`, `custom_actions` rows.
 
 diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
-index 029c8b7..6665313 100644
+index db371c7..6bfaf7a 100644
 --- a/accesskit_atspi_common/src/node.rs
 +++ b/accesskit_atspi_common/src/node.rs
-@@ -24,12 +24,12 @@ use std::{
- };
- 
- use crate::{
--    Action as AtspiAction, Error, ObjectEvent, Property, Rect as AtspiRect, Result,
-     adapter::Adapter,
-     context::{AppContext, Context},
-     filters::filter,
-     text_attributes::ATTRIBUTE_GETTERS,
-     util::*,
-+    Action as AtspiAction, Error, ObjectEvent, Property, Rect as AtspiRect, Result,
- };
- 
- /// Parallax: WAI-ARIA 1.2's implicit `aria-valuemin` and `aria-valuemax` per role, (minimum, maximum). A spin button
 @@ -48,6 +48,12 @@ fn aria_range_default(role: Role) -> Option<(f64, f64)> {
          .map(|(_, bounds)| *bounds)
  }
@@ -38,10 +24,10 @@ index 029c8b7..6665313 100644
 +    Custom(&'a accesskit::CustomAction),
 +}
 +
- pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+ pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
  
  impl NodeWrapper<'_> {
-@@ -504,7 +510,7 @@ impl NodeWrapper<'_> {
+@@ -514,7 +520,7 @@ impl NodeWrapper<'_> {
      }
  
      fn supports_action(&self) -> bool {
@@ -50,7 +36,7 @@ index 029c8b7..6665313 100644
      }
  
      fn supports_component(&self) -> bool {
-@@ -559,19 +565,45 @@ impl NodeWrapper<'_> {
+@@ -593,19 +599,45 @@ impl NodeWrapper<'_> {
          }
      }
  
@@ -104,7 +90,7 @@ index 029c8b7..6665313 100644
      }
  
      fn raw_bounds_and_transform(&self) -> (Option<Rect>, Affine) {
-@@ -1096,7 +1128,7 @@ impl PlatformNode {
+@@ -1180,7 +1212,7 @@ impl PlatformNode {
              for i in 0..n_actions {
                  actions.push(AtspiAction {
                      localized_name: wrapper.get_action_name(i as i32),
@@ -113,7 +99,7 @@ index 029c8b7..6665313 100644
                      key_binding: "".into(),
                  });
              }
-@@ -1104,15 +1136,34 @@ impl PlatformNode {
+@@ -1188,15 +1220,34 @@ impl PlatformNode {
          })
      }
  

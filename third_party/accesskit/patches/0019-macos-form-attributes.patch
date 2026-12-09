@@ -11,10 +11,10 @@ none, so VoiceOver never said "invalid data" or that a button opens a menu. Chec
 VoiceOver reads is an owner check (macOS Accessibility is not granted to ssh), docs/widgets-a11y-props.md.
 
 diff --git a/accesskit_macos/src/node.rs b/accesskit_macos/src/node.rs
-index 945d5cc..a167bb2 100644
+index ed6a949..03901f2 100644
 --- a/accesskit_macos/src/node.rs
 +++ b/accesskit_macos/src/node.rs
-@@ -1071,12 +1071,41 @@ declare_class!(
+@@ -1088,14 +1088,43 @@ declare_class!(
          }
  
          #[method_id(accessibilityAttributeValue:)]
@@ -27,6 +27,9 @@ index 945d5cc..a167bb2 100644
                  } else if attr == ns_string!("AXBrailleRoleDescription") && node.has_braille_role_description() {
 -                    return Some(NSString::from_str(node.braille_role_description().unwrap()))
 +                    return Some(Id::into_super(NSString::from_str(node.braille_role_description().unwrap())))
+                 } else if attr == ns_string!("AXDOMIdentifier") && node.has_html_id() {
+-                    return Some(NSString::from_str(node.html_id().unwrap()))
++                    return Some(Id::into_super(NSString::from_str(node.html_id().unwrap())))
 +                }
 +                // Parallax: form and popup attributes, as Chromium's `AXPlatformNodeCocoa` and WebKit answer them
 +                // (VoiceOver reads "invalid data", "has popup" / the popup's kind and the completion kind).
@@ -59,13 +62,15 @@ index 945d5cc..a167bb2 100644
                  }
  
                  None
-@@ -1271,7 +1300,11 @@ declare_class!(
+@@ -1290,9 +1319,13 @@ declare_class!(
                      return node.is_dialog();
                  }
                  if selector == sel!(accessibilityAttributeValue:) {
 +                    // Parallax: or one of the form and popup attributes above.
 +                    let data = node.data();
-                     return node.has_braille_label() || node.has_braille_role_description()
+                     return node.has_braille_label()
+                         || node.has_braille_role_description()
+                         || node.has_html_id()
 +                        || data.invalid().is_some() || node.has_popup().is_some()
 +                        || data.auto_complete().is_some() || data.is_busy()
                  }

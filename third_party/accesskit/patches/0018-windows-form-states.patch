@@ -8,18 +8,20 @@ Why: GPUI patch 0108 sets them on Parallax's widgets, and accesskit_windows 0.34
 neither. Test: 0007's `properties`, `form_states` rows (CI's windows-touch runs it).
 
 diff --git a/accesskit_windows/src/node.rs b/accesskit_windows/src/node.rs
-index adc0138..e215837 100644
+index cf287b9..262c20c 100644
 --- a/accesskit_windows/src/node.rs
 +++ b/accesskit_windows/src/node.rs
-@@ -11,7 +11,7 @@
+@@ -11,8 +11,8 @@
  #![allow(non_upper_case_globals)]
  
  use accesskit::{
--    Action, ActionData, ActionRequest, AriaCurrent, HasPopup, Live, NodeId as LocalNodeId,
-+    Action, ActionData, ActionRequest, AriaCurrent, AutoComplete, HasPopup, Live, NodeId as LocalNodeId,
-     Orientation, Point, Role, SortDirection, Toggled, TreeId,
+-    Action, ActionData, ActionRequest, AriaCurrent, HasPopup, Live, NodeId, Orientation, Point,
+-    Role, SortDirection, Toggled, TreeId,
++    Action, ActionData, ActionRequest, AriaCurrent, AutoComplete, HasPopup, Live, NodeId,
++    Orientation, Point, Role, SortDirection, Toggled, TreeId,
  };
- use accesskit_consumer::{FilterResult, Node, NodeId, Tree, TreeState};
+ use accesskit_consumer::{FilterResult, FullNodeId, NodeRef, Tree, TreeState};
+ use std::{
 @@ -512,6 +512,25 @@ impl NodeWrapper<'_> {
                  .unwrap();
          }
@@ -46,7 +48,7 @@ index adc0138..e215837 100644
          if let Some(level) = self.node.level() {
              properties.write_usize_property("level", level).unwrap();
          }
-@@ -674,6 +693,12 @@ impl NodeWrapper<'_> {
+@@ -675,6 +694,12 @@ impl NodeWrapper<'_> {
          self.node.is_required()
      }
  
@@ -59,7 +61,7 @@ index adc0138..e215837 100644
      fn is_scroll_item_pattern_supported(&self) -> bool {
          self.node.supports_action(Action::ScrollIntoView, &filter)
      }
-@@ -1405,6 +1430,7 @@ properties! {
+@@ -1406,6 +1431,7 @@ properties! {
      (UIA_ClassNamePropertyId, class_name),
      (UIA_OrientationPropertyId, orientation),
      (UIA_IsRequiredForFormPropertyId, is_required),

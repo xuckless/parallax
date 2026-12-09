@@ -10,7 +10,7 @@ with only a value read as a range from -1.8e308 to 1.8e308, where ARIA (and Wind
 Test: 0015's `range_bounds` rows.
 
 diff --git a/accesskit_atspi_common/src/node.rs b/accesskit_atspi_common/src/node.rs
-index d171218..89ff6a6 100644
+index 34a5de9..406bfd8 100644
 --- a/accesskit_atspi_common/src/node.rs
 +++ b/accesskit_atspi_common/src/node.rs
 @@ -32,6 +32,22 @@ use crate::{
@@ -33,10 +33,10 @@ index d171218..89ff6a6 100644
 +        .map(|(_, bounds)| *bounds)
 +}
 +
- pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+ pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
  
  impl NodeWrapper<'_> {
-@@ -1658,12 +1674,22 @@ impl PlatformNode {
+@@ -1777,12 +1793,22 @@ impl PlatformNode {
          })
      }
  
