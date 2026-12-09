@@ -2012,6 +2012,7 @@ impl Harness {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap(px(4.))
                     .child(
                         button("send".into(), "Send (Ctrl+Enter)".into(), true)
