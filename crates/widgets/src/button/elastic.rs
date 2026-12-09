@@ -1295,6 +1295,7 @@ impl RenderOnce for ElasticButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Instance over theme at the instance's size over the derived default (the theme's tokens default to it).
         let theme = cx.theme();
+        let target = theme.size.min_touch_target;
         let tokens = theme.parts.elastic_button;
         let metrics = self
             .metrics
@@ -1416,7 +1417,18 @@ impl RenderOnce for ElasticButton {
             .child(
                 canvas(
                     move |bounds, window, _| {
-                        window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal)
+                        // The tap area grows to the theme's `min_touch_target` on each axis the drawn button is
+                        // smaller on, centred, as the themed Button's; as a hitbox only, so the layout keeps the
+                        // drawn size and the area overlaps neighbours (the topmost hitbox wins where two meet).
+                        let grow = |drawn: Pixels| ((target - drawn) / 2.).max(Pixels::ZERO);
+                        let (x, y) = (grow(bounds.size.width), grow(bounds.size.height));
+                        let hit = bounds.extend(gpui::Edges {
+                            top: y,
+                            right: x,
+                            bottom: y,
+                            left: x,
+                        });
+                        window.insert_hitbox(hit, gpui::HitboxBehavior::Normal)
                     },
                     move |bounds, hitbox, window, cx| {
                         let s = window.scale_factor();
@@ -1576,7 +1588,7 @@ impl RenderOnce for ElasticButton {
                         if model.moving() && matches!(paint_state.read(cx).clock, Clock::Live(_)) {
                             window.request_animation_frame();
                         }
-                        let press_state = paint_state.clone();
+                        let (press_state, hit) = (paint_state.clone(), hitbox.bounds);
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase.bubble()
                                 && event.button == MouseButton::Left
@@ -1592,7 +1604,7 @@ impl RenderOnce for ElasticButton {
                             let move_state = paint_state.clone();
                             window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                                 if phase.bubble() {
-                                    let inside = bounds.contains(&event.position);
+                                    let inside = hit.contains(&event.position);
                                     move_state.update(cx, |s, cx| {
                                         if !inside && s.model.pointer == Pointer::Pressed {
                                             s.input(ButtonInput::Hover(false), cx)

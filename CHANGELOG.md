@@ -110,6 +110,8 @@ Fork `parallax-gpui*` revision 4 of 0.3.16 (`0.3.16-parallax.4`).
 - parallax-widgets: the generic `Button` takes `.size(ControlSize)` (the themed `Button`'s sizes); small and large
   derive from the theme's control-size table, medium is unchanged, `.metrics(..)` still wins
   ([widgets-generic.md](docs/widgets-generic.md)).
+- parallax-widgets: the generic (elastic) `Button`'s tap area is at least the theme's `size.min_touch_target` on each
+  axis, as the themed `Button`'s; the extra area is invisible and takes no layout room.
 
 ### Changed
 

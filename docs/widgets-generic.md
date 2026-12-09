@@ -35,7 +35,9 @@ Switch::new("big", self.big).label("Big").on_change(cx.listener(|this, on: &bool
 Every builder mirrors its elastic widget's look setters (`.label`, `.width`, `.metrics`, `.tuning`, …) and
 `.disabled(bool)`. `Button` also takes `.size(ControlSize)`, the themed `Button`'s enum: medium is the theme's
 `elastic_button.metrics`; small and large re-derive them with the target and font scaled by the theme's control-size
-and label ratios (`ButtonMetrics::sized`); `.metrics(..)` wins over it. Each hugs its content or fills its column, with `.max_w(px)` and `.sizing(Width)`
+and label ratios (`ButtonMetrics::sized`); `.metrics(..)` wins over it. Its tap area grows to the theme's
+`size.min_touch_target` on any axis it is drawn smaller on, centred, as a hitbox only: the layout keeps the drawn size,
+and where two areas overlap the one drawn later wins. Each hugs its content or fills its column, with `.max_w(px)` and `.sizing(Width)`
 ([widgets-fluid.md](widgets-fluid.md)). `Select`, `Combobox` and `Menu` take `.presentation(OverlayPresentation)`
 ([widgets-adaptive.md](widgets-adaptive.md)): in place, a sheet, or the OS menu.
 
