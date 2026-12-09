@@ -1396,7 +1396,8 @@ impl Controlled for OverlayState {
         self.model.chosen()
     }
     fn held(&self) -> bool {
-        self.held()
+        // An open menu is the person choosing: a pick from the app now would close it under them.
+        self.held() || self.model.open()
     }
     fn show(&mut self, chosen: usize, _: &mut Window, cx: &mut Context<Self>) {
         let t = self.clock.now();
