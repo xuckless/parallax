@@ -172,14 +172,14 @@ fi
 scripts/apply-patches.sh
 
 # Regenerate the [patch.crates-io] rows from the fork crates apply-patches.sh just built (fork-crates.sh's naming rule).
-mapfile -t forks < <(find build/parallax-gpui -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
+mapfile -t forks < <(find build/parallax-gpui -mindepth 1 -maxdepth 1 -type d -name "parallax-gpui*" -printf '%f\n' | sort)
 width=0
 for fork in "${forks[@]}"; do if (( ${#fork} > width )); then width=${#fork}; fi; done
 rows="$(for fork in "${forks[@]}"; do
     printf '%-*s = { path = "build/parallax-gpui/%s" }\n' "$width" "$fork" "$fork"
 done)"
 awk -v rows="$rows" '
-    /^parallax-gpui[a-z-]* *= \{ path = "build\/parallax-gpui\// { next }
+    /^parallax-gpui[a-z0-9-]* *= \{ path = "build\/parallax-gpui\// { next }
     { print }
     /^\[patch\.crates-io\]$/ { print rows }
 ' Cargo.toml > "$scratch/Cargo.toml"

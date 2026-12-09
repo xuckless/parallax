@@ -7,7 +7,7 @@
 #     which is not vendored;
 #   - gpui_wgpu's `naga` dev-dependency (its shader tests), which the published crate drops;
 #   - a crates/gpui link to parallax-gpui, the path gpui_wgpu's tests include gpui's test_fonts/ by.
-# Then it tests gpui_windows's and gpui_ios's pure modules (pure_crates below) on the host as scratch crates.
+# Then it tests the pure modules of gpui_windows, gpui_d3d11, gpui_ios and others (pure_crates below) on the host as scratch crates.
 # Usage: scripts/patch-test.sh [libtest args...]   e.g. scripts/patch-test.sh pointer_source
 # Needs GNU sed (sed -i). Run scripts/apply-patches.sh first. See docs/patch-tests.md.
 set -euo pipefail
@@ -66,14 +66,15 @@ done
 
 "${test_cmd[@]}" "${skip_args[@]}" "$@"
 
-# gpui_windows, gpui_ios and gpui_apple build only on their own OS and gpui_web only on wasm32, so their pure decision modules
+# gpui_windows, gpui_d3d11, gpui_ios and gpui_apple build only on their own OS and gpui_web only on wasm32, so their pure decision modules
 # (plain values, no `windows`, objc2 or `web_sys` crate) are tested here as one host crate per backend on
 # parallax-gpui, members of the scratch workspace.
 # One row per backend: "scratch crate:fork crate:modules", each module its path under the crate's src/ without
 # ".rs", space-separated. To add a module, add its path to its backend's row. A module listed must use only `gpui`
 # and `std`.
 pure_crates=(
-    "windows-pure:parallax-gpui-windows:pointer accessibility_display native_views directx_renderer/backdrop_plan directx_renderer/hdr_plan"
+    "windows-pure:parallax-gpui-windows:pointer accessibility_display"
+    "d3d11-pure:parallax-gpui-d3d11:native_views directx_renderer/backdrop_plan directx_renderer/hdr_plan"
     "web-pure:parallax-gpui-web:text_editing ime_edit_range page_lifecycle window_sight window_focus keyboard_inset native_view_layout browser_history key_char"
     "ios-pure:parallax-gpui-ios:ios/keyboard ios/keyboard_inset ios/spring_animation ios/native_view_state ios/alert ios/document_picker ios/app_menu"
     "apple-pure:parallax-gpui-apple:native_view_placement path_filter_types"
