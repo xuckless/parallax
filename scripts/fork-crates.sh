@@ -17,8 +17,36 @@ source scripts/fork-version.sh
 
 die() { echo "fork-crates: $*" >&2; exit 1; }
 
-# The naming rules: gpui-pre → parallax-gpui, gpui-pre-<x> → parallax-gpui-<x>; accesskit_<x> → parallax-accesskit-<x>.
-fork_name() { echo "parallax-gpui${1#gpui-pre}"; }
+# Upstream package (its upstream/ dir) → its fork crate. The fork names predate GPUI's renames of its platform,
+# renderer and scheduler crates and are kept, so a sync never renames a published crate. To extend: one row per new
+# upstream/ crate (sync-upstream.sh lists crates added). AccessKit: accesskit_<x> → parallax-accesskit-<x>.
+forks="
+gpui                    parallax-gpui
+gpui-macros             parallax-gpui-macros
+gpui_bench_metrics      parallax-gpui-bench-metrics
+gpui_derive_refineable  parallax-gpui-derive-refineable
+gpui_http_client        parallax-gpui-http-client
+gpui_platform           parallax-gpui-platform
+gpui_platform_apple     parallax-gpui-apple
+gpui_platform_ios       parallax-gpui-ios
+gpui_platform_linux     parallax-gpui-linux
+gpui_platform_macos     parallax-gpui-macos
+gpui_platform_web       parallax-gpui-web
+gpui_platform_windows   parallax-gpui-windows
+gpui_refineable         parallax-gpui-refineable
+gpui_renderer_d3d11     parallax-gpui-d3d11
+gpui_renderer_wgpu      parallax-gpui-wgpu
+gpui_scheduler          parallax-gpui-scheduler
+gpui_shared_string      parallax-gpui-shared-string
+gpui_sum_tree           parallax-gpui-sum-tree
+gpui_util               parallax-gpui-util
+"
+fork_name() {
+    local fork
+    fork="$(awk -v crate="$1" '$1 == crate { print $2 }' <<<"$forks")"
+    [[ -n $fork ]] || die "$1 has no fork crate: add its row to \`forks\` in fork-crates.sh"
+    echo "$fork"
+}
 accesskit_fork_name() { local x="${1#accesskit_}"; echo "parallax-accesskit-${x//_/-}"; }
 
 # Code our patches port into vendored crates, one row per source, fields split by "|": the crates it lands in, the
@@ -26,16 +54,17 @@ accesskit_fork_name() { local x="${1#accesskit_}"; echo "parallax-accesskit-${x/
 # none) and the credit each README gets. A patch that ports a listed source into another crate adds the crate to its
 # row; one that ports a new source adds a row (and a NOTICE credit, AGENTS.md porting rule 5).
 ported=(
-    "gpui-pre gpui-pre-apple gpui-pre-ios gpui-pre-web gpui-pre-windows gpui-pre-macos|BSD-3-Clause|third_party/flutter/LICENSE:LICENSE-FLUTTER|Some patches port code from [Flutter](https://github.com/flutter/flutter) (Copyright 2014 The Flutter Authors), under the BSD 3-Clause License (see LICENSE-FLUTTER); each ported file names its source. Parallax is not affiliated with or endorsed by Google or the Flutter project."
-    "gpui-pre-ios|MIT|third_party/react-native/LICENSE:LICENSE-REACT-NATIVE|Some patches port code from [React Native](https://github.com/facebook/react-native) (Copyright Meta Platforms, Inc. and affiliates), under the MIT License (see LICENSE-REACT-NATIVE); each ported file names its source."
-    "gpui-pre-windows gpui-pre-linux|||Some patches port code from [winit](https://github.com/rust-windowing/winit) (Copyright the winit contributors), under the Apache License 2.0; each ported file names its source."
-    "gpui-pre-linux gpui-pre-d3d11|BSD-3-Clause|third_party/chromium/LICENSE:LICENSE-CHROMIUM|Some patches port or adapt code from [Chromium](https://chromium.googlesource.com/chromium/src) (Copyright The Chromium Authors), under the BSD 3-Clause License (see LICENSE-CHROMIUM); each such file names its source."
-    "gpui-pre gpui-pre-linux|||Some patches port code from [AccessKit](https://github.com/AccessKit/accesskit) (Copyright The AccessKit Authors), under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0); each ported file names its source."
-    "gpui-pre-apple gpui-pre-ios|MIT|third_party/expo/LICENSE:LICENSE-EXPO|Some patches port code from [Expo](https://github.com/expo/expo) (Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)), under the MIT License (see LICENSE-EXPO); each ported file names its source."
-    "gpui-pre-ios|||Some patches port code from [Tauri](https://github.com/tauri-apps/plugins-workspace) (Copyright the Tauri Programme within The Commons Conservancy), under the Apache License 2.0 (Tauri is Apache-2.0 OR MIT); each ported file names its source."
-    "gpui-pre-d3d11|MIT|third_party/winui/LICENSE:LICENSE-WINUI|Some patches take values from [microsoft-ui-xaml](https://github.com/microsoft/microsoft-ui-xaml) (Copyright (c) Microsoft Corporation), under the MIT License (see LICENSE-WINUI); each such file names its source."
-    "gpui-pre-d3d11|||Some patches port code from [wgpu](https://github.com/gfx-rs/wgpu) (Copyright The gfx-rs developers), under the Apache License 2.0 (wgpu is MIT OR Apache-2.0); each ported file names its source."
-    "gpui-pre-web|||Some patches port code from [page-lifecycle](https://github.com/GoogleChromeLabs/page-lifecycle) (Copyright 2018 Google Inc.), under the Apache License 2.0; each ported file names its source."
+    "gpui gpui_platform_apple gpui_platform_ios gpui_platform_web gpui_platform_windows gpui_platform_macos|BSD-3-Clause|third_party/flutter/LICENSE:LICENSE-FLUTTER|Some patches port code from [Flutter](https://github.com/flutter/flutter) (Copyright 2014 The Flutter Authors), under the BSD 3-Clause License (see LICENSE-FLUTTER); each ported file names its source. Parallax is not affiliated with or endorsed by Google or the Flutter project."
+    "gpui_platform_ios|MIT|third_party/react-native/LICENSE:LICENSE-REACT-NATIVE|Some patches port code from [React Native](https://github.com/facebook/react-native) (Copyright Meta Platforms, Inc. and affiliates), under the MIT License (see LICENSE-REACT-NATIVE); each ported file names its source."
+    "gpui_platform_windows gpui_platform_linux|||Some patches port code from [winit](https://github.com/rust-windowing/winit) (Copyright the winit contributors), under the Apache License 2.0; each ported file names its source."
+    "gpui_platform_linux gpui_renderer_d3d11|BSD-3-Clause|third_party/chromium/LICENSE:LICENSE-CHROMIUM|Some patches port or adapt code from [Chromium](https://chromium.googlesource.com/chromium/src) (Copyright The Chromium Authors), under the BSD 3-Clause License (see LICENSE-CHROMIUM); each such file names its source."
+    "gpui gpui_platform_linux|||Some patches port code from [AccessKit](https://github.com/AccessKit/accesskit) (Copyright The AccessKit Authors), under the Apache License 2.0 (AccessKit is MIT OR Apache-2.0); each ported file names its source."
+    "gpui_platform_apple gpui_platform_ios|MIT|third_party/expo/LICENSE:LICENSE-EXPO|Some patches port code from [Expo](https://github.com/expo/expo) (Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)), under the MIT License (see LICENSE-EXPO); each ported file names its source."
+    "gpui_platform_ios|||Some patches port code from [Tauri](https://github.com/tauri-apps/plugins-workspace) (Copyright the Tauri Programme within The Commons Conservancy), under the Apache License 2.0 (Tauri is Apache-2.0 OR MIT); each ported file names its source."
+    "gpui_renderer_d3d11|MIT|third_party/winui/LICENSE:LICENSE-WINUI|Some patches take values from [microsoft-ui-xaml](https://github.com/microsoft/microsoft-ui-xaml) (Copyright (c) Microsoft Corporation), under the MIT License (see LICENSE-WINUI); each such file names its source."
+    "gpui_renderer_d3d11|||Some patches port code from [wgpu](https://github.com/gfx-rs/wgpu) (Copyright The gfx-rs developers), under the Apache License 2.0 (wgpu is MIT OR Apache-2.0); each ported file names its source."
+    "gpui-macros|||Some patches port code from [GPUI Kit](https://github.com/longbridge/gpui-kit) (Copyright 2024 - 2026 Longbridge), under the Apache License 2.0; each ported file names its source."
+    "gpui_platform_web|||Some patches port code from [page-lifecycle](https://github.com/GoogleChromeLabs/page-lifecycle) (Copyright 2018 Google Inc.), under the Apache License 2.0; each ported file names its source."
 )
 
 # The licence files every AccessKit fork crate ships (source:name): AccessKit's own, Chromium's for the code
@@ -49,8 +78,10 @@ accesskit_licences=(
 fork_check
 upstream_version="$(fork_upstream_version)"
 version="$(fork_version)"
-zed_rev="$(sed -n 's/^Zed commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)"
-[[ -n $zed_rev ]] || die "no Zed commit in upstream/UPSTREAM"
+gpui_rev="$(sed -n 's/^GPUI commit: *\([0-9a-f]\{40\}\).*/\1/p' upstream/UPSTREAM)"
+[[ -n $gpui_rev ]] || die "no GPUI commit in upstream/UPSTREAM"
+# Upstream package → fork crate, as "package=fork;" pairs for rewrite_manifest.
+gpui_pins="$(awk 'NF == 2 { printf "%s=%s;", $1, $2 }' <<<"$forks")"
 [[ -d $in && -d $accesskit_in ]] || die "no $in or $accesskit_in; run scripts/apply-patches.sh"
 
 # The AccessKit fork crates, one "crate vendored-version" line each (from its UPSTREAM file; lines, not an associative
@@ -69,19 +100,21 @@ rewrites both):
 $stale"
 
 # Writes manifest $1 as fork crate $3's manifest $2: version $4, licence $5 (empty: unchanged), description $6.
-# Manifests are crates.io-normalized: one key per line, every dep on a fork crate its own table holding `package`.
-# Per table: in [package] set name, version, description, repository, readme; in a gpui-pre dep table, or one naming
-# a parallax-accesskit-* crate (patch 0090), set the package name, the exact fork version and a path to the sibling
-# fork crate (cargo drops the path on publish; it is what links the crates locally and orders `cargo package
-# --workspace`). Every other line passes through.
+# Manifests are crates.io-normalized: one key per line, every dep its own table, `package` in it only when the dep is
+# renamed. Per table: in [package] set name, version, description, repository, readme; in a dep table on an upstream
+# crate (its `package`, else its key, is in `forks`), or one naming a parallax-accesskit-* crate (patch 0090), set the
+# package to the fork crate, the exact fork version and a path to the sibling fork crate (cargo drops the path on
+# publish; it is what links the crates locally and orders `cargo package --workspace`). Every other line passes through.
 rewrite_manifest() {
     local src=$1 dest=$2 fork=$3 crate_version=$4 license=$5 description=$6
     awk -v fork="$fork" -v version="$crate_version" -v gpui_version="$version" -v license="$license" \
-        -v description="$description" -v accesskit_pins="$accesskit_pins" '
+        -v description="$description" -v accesskit_pins="$accesskit_pins" -v gpui_pins="$gpui_pins" '
         BEGIN {
-            # Fork name → version of each AccessKit fork crate.
+            # Fork name → version of each AccessKit fork crate; upstream package → its fork crate.
             n_pins = split(accesskit_pins, pins, ";")
             for (i = 1; i <= n_pins; i++) if (split(pins[i], pin, "=") == 2) accesskit[pin[1]] = pin[2]
+            n_pins = split(gpui_pins, pins, ";")
+            for (i = 1; i <= n_pins; i++) if (split(pins[i], pin, "=") == 2) gpui_fork[pin[1]] = pin[2]
             # [package] keys we set (key → value); to change another key, add a row.
             package["name"] = fork
             package["version"] = version
@@ -90,32 +123,37 @@ rewrite_manifest() {
             package["readme"] = "README.md"
             if (license != "") package["license"] = license
         }
-        function flush(   i, pin, line, key, dep) {
-            # The fork version this table pins its dep to, or "" when it is no dep on a fork crate.
-            pin = ""
-            for (i = 1; i <= n; i++) {
+        function flush(   i, line, key, dep, pin, name) {
+            # The package this table depends on: its `package`, else the last key of a dep table header.
+            dep = ""
+            if (lines[1] ~ /dependencies\.[A-Za-z0-9_-]+\]$/) {
+                dep = lines[1]
+                sub(/.*dependencies\./, "", dep)
+                sub(/\]$/, "", dep)
+            }
+            for (i = 2; i <= n; i++) if (lines[i] ~ /^package = "/) {
                 dep = lines[i]
                 gsub(/^package = "|"$/, "", dep)
-                if (lines[i] ~ /^package = "gpui-pre(-[a-z0-9-]+)?"$/) pin = gpui_version
-                else if (lines[i] ~ /^package = "parallax-accesskit-[a-z-]+"$/) {
-                    if (!(dep in accesskit)) { print "no AccessKit fork crate " dep > "/dev/stderr"; exit 1 }
-                    pin = accesskit[dep]
-                }
+            }
+            # The fork crate and version this table pins its dep to; none when it is no dep on a fork crate.
+            pin = ""
+            name = ""
+            if (dep in gpui_fork) { pin = gpui_version; name = gpui_fork[dep] }
+            else if (dep ~ /^parallax-accesskit-[a-z-]+$/) {
+                if (!(dep in accesskit)) { print "no AccessKit fork crate " dep > "/dev/stderr"; exit 1 }
+                pin = accesskit[dep]
+                name = dep
             }
             for (i = 1; i <= n; i++) {
                 line = lines[i]
                 key = line
                 sub(/ = .*/, "", key)
-                # The exact pin in a fork dep table becomes the fork version, whatever version a patch hunk names.
+                # The pin and package lines of a fork dep table are rewritten, whatever a patch hunk names there.
+                if (pin != "" && line ~ /^package = /) continue
                 if (table == "[package]" && key in package) line = key " = \"" package[key] "\""
                 else if (pin != "" && line ~ /^version = "=[^"]*"$/) line = "version = \"=" pin "\""
-                else if (pin != "" && line ~ /^package = /) {
-                    sub(/"gpui-pre/, "\"parallax-gpui", line)
-                    dep = line
-                    gsub(/^package = "|"$/, "", dep)
-                    line = line "\npath = \"../" dep "\""
-                }
                 print line
+                if (i == 1 && pin != "") print "package = \"" name "\"\npath = \"../" name "\""
             }
             n = 0
         }
@@ -140,16 +178,17 @@ accesskit_patches="$(patch_list third_party/accesskit/patches)"
 rm -rf "$out"
 mkdir -p "$out"
 members=()
-for dir in "$in"/gpui-pre*/; do
+for dir in "$in"/*/; do
     crate="$(basename "$dir")"
     fork="$(fork_name "$crate")"
     dest="$out/$fork"
     cp -a "$dir" "$dest"
-    # Packaging leftovers of the gpui-pre tarball (and the .git a patch session leaves); cargo regenerates them.
+    # Packaging leftovers of the vendored package (and the .git a patch session leaves); cargo regenerates them.
     rm -rf "$dest/.cargo-checksum.json" "$dest/Cargo.toml.orig" "$dest/Cargo.lock" "$dest/.git"
     [[ -f $dest/LICENSE-APACHE ]] || die "$crate has no LICENSE-APACHE"
-    zed_crate="$(sed -n 's/^zed-crate = "\(.*\)"$/\1/p' "$dest/Cargo.toml")"
-    [[ -n $zed_crate ]] || die "$crate has no [package.metadata.gpui-pre] zed-crate"
+    # Its directory in zed-industries/gpui, from UPSTREAM's crate list.
+    gpui_dir="$(awk -v crate="$crate" '$1 == crate && $3 ~ /^crates\// { print $3 }' upstream/UPSTREAM)"
+    [[ -n $gpui_dir ]] || die "$crate is not in upstream/UPSTREAM's crate list"
     # The rows of `ported` this crate is in: its licence terms, licence files and README credits.
     terms="" credits=""
     for row in "${ported[@]}"; do
@@ -163,21 +202,20 @@ for dir in "$in"/gpui-pre*/; do
     license="${terms:+Apache-2.0$terms}"
 
     rewrite_manifest "$dir/Cargo.toml" "$dest/Cargo.toml" "$fork" "$version" "$license" \
-        "Parallax's build of GPUI $zed_crate: upstream gpui-pre $upstream_version (Zed ${zed_rev:0:7}) + Parallax patches"
+        "Parallax's build of GPUI's $crate: zed-industries/gpui $upstream_version (${gpui_rev:0:7}) + Parallax patches"
 
-    # Anything still naming gpui-pre (outside the description and the gpui-pre metadata table) was missed.
-    leftover="$(grep -n 'gpui-pre' "$dest/Cargo.toml" | grep -v '^[0-9]*:description = \|^[0-9]*:\[package.metadata.gpui-pre\]$' || true)"
-    [[ -z $leftover ]] || die "$fork/Cargo.toml still names gpui-pre:
+    # A pin still naming the vendored version is a dep on an upstream crate the rewrite missed.
+    leftover="$(grep -nF "\"=$upstream_version\"" "$dest/Cargo.toml" || true)"
+    [[ -z $leftover ]] || die "$fork/Cargo.toml still pins upstream's $upstream_version:
 $leftover"
 
     cat > "$dest/README.md" <<README
 # $fork
 
-Parallax's build of GPUI's \`$zed_crate\` crate, published so [Parallax](https://github.com/xuckless/parallax) crates
-can ship its patches. The code is upstream \`$crate\` $upstream_version (on crates.io for a gpui-pre release, vendored from
-Zed's tree by [vendor-zed.py](https://github.com/xuckless/parallax/blob/main/docs/vendor-zed.md) for a \`-zed.\` snapshot),
-a snapshot of [zed-industries/zed@${zed_rev:0:7}](https://github.com/zed-industries/zed/tree/$zed_rev), plus these
-Parallax patches:
+Parallax's build of GPUI's \`$crate\` crate, published so [Parallax](https://github.com/xuckless/parallax) crates
+can ship its patches. The code is upstream \`$crate\` ($upstream_version) from \`$gpui_dir\` of
+[zed-industries/gpui@${gpui_rev:0:7}](https://github.com/zed-industries/gpui/tree/$gpui_rev), plus these Parallax
+patches:
 
 $gpui_patches
 
@@ -188,7 +226,7 @@ GPUI is by Zed Industries, Apache-2.0 (see LICENSE-APACHE). Parallax is not affi
 README
     members+=("$fork")
 done
-[[ ${#members[@]} -gt 0 ]] || die "no gpui-pre* crates in $in"
+[[ ${#members[@]} -gt 0 ]] || die "no crates in $in"
 
 # The AccessKit adapters GPUI's desktop backends use, with our hooks (docs/accesskit-fork-crates.md). They
 # keep AccessKit's licence (MIT OR Apache-2.0) and ship its licence files.
@@ -231,7 +269,7 @@ done <<<"$accesskit_crates"
 # Every fork crate a manifest depends on (optional ones too) must be one we build, or its publish cannot resolve.
 missing="$(sed -n -E 's/^package = "(parallax-(gpui|accesskit)[a-z0-9-]*)"$/\1/p' "$out"/*/Cargo.toml | sort -u \
     | comm -23 - <(printf '%s\n' "${members[@]}" | sort))"
-[[ -z $missing ]] || die "these are depended on but not vendored (add a vendor root in sync-upstream.sh, or a crate to
+[[ -z $missing ]] || die "these are depended on but not vendored (add a 'forks' row for its upstream crate, or a crate to
 third_party/accesskit/upstream/):
 $missing"
 
