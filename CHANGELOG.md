@@ -7,12 +7,6 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
-### Fixed
-
-- parallax-widgets: an `ElasticProgress` bar and ring over one state are two accessibility nodes. They shared one
-  element id, so a debug build panicked on the duplicate node (on the web, every later island of the page stopped
-  opening) and a release build dropped the second.
-
 ## [0.7.0] - 2026-12-08
 
 The layout and app-shell line: GPUI synced to gpui-pre 0.3.16 (Zed `344bcda`), AccessKit 0.25, windows opened
@@ -187,6 +181,9 @@ Fork `parallax-gpui*` revision 4 of 0.3.16 (`0.3.16-parallax.4`).
 - A disabled row in a select's native menu cannot be picked.
 - parallax-widgets: a `Carousel` under a parent with no definite height is as tall as its pages; it was 0 px, so only
   its dots showed ([widgets-expander-carousel.md](docs/widgets-expander-carousel.md)).
+- parallax-widgets: an `ElasticProgress` bar and ring over one state are two accessibility nodes. They shared one
+  element id, so a debug build panicked on the duplicate node (on the web, every later island of the page stopped
+  opening) and a release build dropped the second.
 
 ### Migration
 
