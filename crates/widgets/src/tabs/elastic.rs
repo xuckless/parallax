@@ -166,6 +166,16 @@ impl TabsModel {
         }
     }
 
+    /// At rest on tab `i`, laid out by `metrics` (another tab count or width than the theme's).
+    pub fn sized(metrics: TabsMetrics, i: usize) -> Self {
+        let (a, b) = Self::span(&metrics, i);
+        Self {
+            metrics,
+            ind: Travel::at(a, b),
+            ..Self::new(i)
+        }
+    }
+
     fn span(m: &TabsMetrics, i: usize) -> (f32, f32) {
         let a = m.pad + i as f32 * m.tab_w;
         (a, a + m.tab_w)

@@ -178,6 +178,16 @@ impl MenuModel {
         }
     }
 
+    /// At rest, closed, with row `chosen` ticked (a controlled menu's start).
+    pub fn closed_on(chosen: usize) -> Self {
+        let mut m = Self::new(false);
+        let chosen = chosen.min(m.ticks.len() - 1);
+        m.ticks[0] = Tween::rest(0.);
+        m.ticks[chosen] = Tween::rest(1.);
+        m.chosen = chosen;
+        m
+    }
+
     fn open_to(&mut self, now: f64, open: bool) {
         self.presence.set(now, open, &self.tuning.presence);
         if !open {

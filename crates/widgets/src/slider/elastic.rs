@@ -1205,12 +1205,20 @@ impl EventEmitter<SliderEvent> for ElasticSliderState {}
 impl ElasticSliderState {
     /// 0..=100 in steps of 1, at `value`, on the live clock.
     pub fn new(value: f32, cx: &mut Context<Self>) -> Self {
+        Self::with_range(0., 100., 1., value, cx)
+    }
+
+    /// `min..=max` in steps of `step` (none for `0`), at `value`, on the live clock. A range with no width
+    /// (`max <= min`) becomes `min..=min + 1`, so the knob's fraction stays defined.
+    pub fn with_range(min: f32, max: f32, step: f32, value: f32, cx: &mut Context<Self>) -> Self {
         let clock = Clock::Live(web_time::Instant::now());
+        let max = if max > min { max } else { min + 1. };
+        let value = value.clamp(min, max);
         Self {
-            min: 0.,
-            max: 100.,
-            step: 1.,
-            model: ElasticModel::new(value / 100., clock.now()),
+            min,
+            max,
+            step,
+            model: ElasticModel::new((value - min) / (max - min), clock.now()),
             clock,
             journal: None,
             focus: cx.focus_handle(),
