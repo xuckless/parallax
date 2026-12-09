@@ -29,7 +29,7 @@ role's element, ARIA role and behaviours (`EngineSemanticsRole::spec` in
 | `Menu`, `MenuBar`, `MenuItem…` | `role="menu"` / `"menubar"` owning their items (`aria-owns`), `"menuitem"` (`aria-haspopup`), `"menuitemcheckbox"` / `"menuitemradio"` |
 | `Alert`, `Status`, `ProgressIndicator` | `role="alert"`, `"status"`, `"progressbar"` + `aria-valuemin/max/now` |
 | `Complementary`, `ContentInfo`, `Main`, `Navigation`, `Region`, `Form` | the landmark roles; `<form>` |
-| `invalid`, `controls`, `active_descendant`, `has_popup`, `auto_complete`, `busy`, `hidden` | `aria-invalid`, `aria-controls`, `aria-activedescendant`, `aria-haspopup`, `aria-autocomplete`, `aria-busy`, `aria-hidden` (`ARIA_STATES` in [roles.rs](../crates/web/src/semantics/roles.rs); a focused field's go on the IME mirror) |
+| `invalid`, `controls`, `labelled_by`, `described_by`, `active_descendant`, `has_popup`, `auto_complete`, `busy`, `hidden` | `aria-invalid`, `aria-controls`, `aria-labelledby`, `aria-describedby`, `aria-activedescendant`, `aria-haspopup`, `aria-autocomplete`, `aria-busy`, `aria-hidden` (`ARIA_STATES` in [roles.rs](../crates/web/src/semantics/roles.rs); a focused field's go on the IME mirror) |
 | `live` | announced through `<px-announcement-polite>` / `-assertive>` (assertive: Parallax's addition) |
 | `Focus` action | `tabindex="0"`; GPUI's focus moves DOM focus after the update |
 | `selected`, `expanded`, `required`, `description`, `owns` | `aria-current` (`aria-selected` on tabs, rows, options and grid cells), `aria-expanded`, `aria-required`, `aria-description`, `aria-owns` |
@@ -66,5 +66,5 @@ are on the canvas; AT hit tests ignore `pointer-events`), so every event on them
 GPUI's key listeners (the IME mirror); a copy GPUI handled stops the original (Tab moves GPUI's focus, not the DOM's).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

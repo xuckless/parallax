@@ -30,7 +30,8 @@ pub enum Field {
     PlatformView,
     SetPosition,
     Range,
-    /// Parallax's: `validation_result`, `controls`, `active_descendant`, `has_popup`, `auto_complete`.
+    /// Parallax's: `validation_result`, `controls`, `labelled_by`, `described_by`, `active_descendant`, `has_popup`,
+    /// `auto_complete`.
     States,
 }
 
@@ -79,6 +80,8 @@ const FIELDS: [(Field, Changed); 20] = [
     (Field::States, |a, b| {
         a.validation_result != b.validation_result
             || a.controls != b.controls
+            || a.labelled_by != b.labelled_by
+            || a.described_by != b.described_by
             || a.active_descendant != b.active_descendant
             || a.has_popup != b.has_popup
             || a.auto_complete != b.auto_complete

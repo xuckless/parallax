@@ -49,7 +49,7 @@ fn aria_invalid(result: SemanticsValidationResult) -> Option<String> {
     }
 }
 
-/// Node ids as an ARIA id list (`aria-controls`), none when empty: `SemanticRole._updateControls`.
+/// Node ids as an ARIA id list (`aria-controls`, `aria-labelledby`, `aria-describedby`), none when empty: `SemanticRole._updateControls`.
 fn id_list(ids: &[NodeId], dom_ids: &DomIds) -> Option<String> {
     let ids: Vec<String> = ids.iter().map(|id| dom_ids.node(*id)).collect();
     (!ids.is_empty()).then(|| ids.join(" "))
@@ -65,9 +65,11 @@ pub type AttributeRow = (
 /// value from the node, `None` removes it. Flutter's `aria-invalid` and `aria-controls`, then Parallax's, from
 /// AccessKit properties Flutter's engine has no field for. Not `aria-modal`: Flutter's dialog role sets it on every
 /// dialog (its routes are all modal). Add a row to write another.
-pub const ARIA_STATES: [AttributeRow; 6] = [
+pub const ARIA_STATES: [AttributeRow; 8] = [
     ("aria-invalid", |n, _| aria_invalid(n.validation_result)),
     ("aria-controls", |n, ids| id_list(&n.controls, ids)),
+    ("aria-labelledby", |n, ids| id_list(&n.labelled_by, ids)),
+    ("aria-describedby", |n, ids| id_list(&n.described_by, ids)),
     ("aria-activedescendant", |n, ids| {
         n.active_descendant.map(|id| ids.node(id))
     }),
