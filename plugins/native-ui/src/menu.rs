@@ -462,6 +462,64 @@ impl RenderOnce for AppMenuBar {
     }
 }
 
+/// Fills parallax-widgets' native overlay hook with [`popup_menu`] where the OS draws popup menus: a select's or
+/// dropdown menu's `Native` presentation then opens the OS menu under its trigger (docs/widgets-adaptive.md).
+/// Elsewhere the hook stays empty, and those widgets show their sheet.
+pub(crate) fn install_overlay_presenter(cx: &mut App) {
+    if route(Item::PopupMenu) != Route::Native {
+        return;
+    }
+    set_native_overlay_presenter(cx, |overlay, answer, window, cx| {
+        let items = overlay_items(&overlay.rows, "");
+        let chosen = popup_menu(window, cx, overlay.anchor.bottom_left(), items);
+        window
+            .spawn(cx, async move |cx| {
+                // The row's id is its path, "2" or "3/0" (`overlay_items`).
+                let path = chosen.await.ok().flatten().and_then(|id| {
+                    id.as_str()
+                        .split('/')
+                        .map(|index| index.parse().ok())
+                        .collect::<Option<Vec<usize>>>()
+                });
+                cx.update(|window, cx| answer(path, window, cx)).ok();
+            })
+            .detach();
+    });
+}
+
+/// The widgets' rows as menu rows, each choice's id its path from the top (`prefix` names the submenu's).
+fn overlay_items(rows: &[NativeOverlayRow], prefix: &str) -> Vec<NativeMenuItem> {
+    rows.iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let path = format!("{prefix}{index}");
+            match row {
+                NativeOverlayRow::Choice {
+                    label,
+                    disabled,
+                    checked,
+                    destructive,
+                    ..
+                } => {
+                    let item = NativeMenuItem::new(path, label.clone()).disabled(*disabled);
+                    let item = match checked {
+                        Some(checked) => item.checked(*checked),
+                        None => item,
+                    };
+                    match destructive {
+                        true => item.destructive(),
+                        false => item,
+                    }
+                }
+                NativeOverlayRow::Separator => NativeMenuItem::separator(),
+                NativeOverlayRow::Submenu { label, rows } => {
+                    NativeMenuItem::submenu(label.clone(), overlay_items(rows, &format!("{path}/")))
+                }
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -663,62 +721,4 @@ mod tests {
             assert_eq!(ids, want_ids, "{name}");
         }
     }
-}
-
-/// Fills parallax-widgets' native overlay hook with [`popup_menu`] where the OS draws popup menus: a select's or
-/// dropdown menu's `Native` presentation then opens the OS menu under its trigger (docs/widgets-adaptive.md).
-/// Elsewhere the hook stays empty, and those widgets show their sheet.
-pub(crate) fn install_overlay_presenter(cx: &mut App) {
-    if route(Item::PopupMenu) != Route::Native {
-        return;
-    }
-    set_native_overlay_presenter(cx, |overlay, answer, window, cx| {
-        let items = overlay_items(&overlay.rows, "");
-        let chosen = popup_menu(window, cx, overlay.anchor.bottom_left(), items);
-        window
-            .spawn(cx, async move |cx| {
-                // The row's id is its path, "2" or "3/0" (`overlay_items`).
-                let path = chosen.await.ok().flatten().and_then(|id| {
-                    id.as_str()
-                        .split('/')
-                        .map(|index| index.parse().ok())
-                        .collect::<Option<Vec<usize>>>()
-                });
-                cx.update(|window, cx| answer(path, window, cx)).ok();
-            })
-            .detach();
-    });
-}
-
-/// The widgets' rows as menu rows, each choice's id its path from the top (`prefix` names the submenu's).
-fn overlay_items(rows: &[NativeOverlayRow], prefix: &str) -> Vec<NativeMenuItem> {
-    rows.iter()
-        .enumerate()
-        .map(|(index, row)| {
-            let path = format!("{prefix}{index}");
-            match row {
-                NativeOverlayRow::Choice {
-                    label,
-                    disabled,
-                    checked,
-                    destructive,
-                    ..
-                } => {
-                    let item = NativeMenuItem::new(path, label.clone()).disabled(*disabled);
-                    let item = match checked {
-                        Some(checked) => item.checked(*checked),
-                        None => item,
-                    };
-                    match destructive {
-                        true => item.destructive(),
-                        false => item,
-                    }
-                }
-                NativeOverlayRow::Separator => NativeMenuItem::separator(),
-                NativeOverlayRow::Submenu { label, rows } => {
-                    NativeMenuItem::submenu(label.clone(), overlay_items(rows, &format!("{path}/")))
-                }
-            }
-        })
-        .collect()
 }
