@@ -2,8 +2,8 @@
 
 Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14.
 
-GPUI builds one AccessKit tree in core ([window/a11y.rs](../../upstream/gpui/src/window/a11y.rs),
-[_accessibility.rs](../../upstream/gpui/src/_accessibility.rs)). Upstream adapters: Windows, macOS
+GPUI builds one AccessKit tree in core ([window/a11y.rs](../../upstream/gpui/src/window/a11y.rs); gpui-pre's
+`_accessibility.rs` too, gone from zed-industries/gpui). Upstream adapters: Windows, macOS
 (`accesskit_macos`) and Linux (`accesskit_unix`), per their `Cargo.toml`s. None on iOS, web or Android.
 Shared mapping: Flutter's `SemanticsNode` flags/actions/label → an AccessKit `Node` with the same role, actions and
 label; Flutter's expected platform object (`AccessibilityNodeInfo`, `UIAccessibilityElement` traits, ARIA DOM) is the
@@ -24,5 +24,5 @@ which are MAPPED in the same way as `semantics_test.dart`; read them when `paral
 Area total: 6 rows, 523 cases; EASY 0, MAPPED 3, HARD 3 (rows); ~183 cases salvageable, none until an adapter exists.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
