@@ -16,9 +16,10 @@ use parallax::widgets::{
     ActiveTheme, AppBar, Button, ButtonVariant, Calendar, CalendarState, Checkbox, CheckboxState,
     CloseReason, Combobox, ComboboxState, DateEntry, DatePicker, DatePickerState, DateRangePreset,
     Detent, Dialog, DropdownMenu, Granularity, HourCycle, KeyboardBehavior, LabelSide, MenuBuilder,
-    MenuItem, Modals, PickerPresentation, Placement, Popover, Radio, RadioGroup, SegmentItem,
-    SegmentedControl, Select, SelectItem, SelectState, Slider, SliderState, Switch, TabBar,
-    TabBarItem, TabItem, TabStacks, Tabs, TimeField, TimeFieldState, Tooltip,
+    MenuItem, Modals, OverlayPresentation, PickerPresentation, Placement, Popover, Radio,
+    RadioGroup, SegmentItem, SegmentedControl, Select, SelectItem, SelectState, SizeClassLayout,
+    Slider, SliderState, Switch, TabBar, TabBarItem, TabItem, TabStacks, Tabs, TimeField,
+    TimeFieldState, Tooltip,
     actions::{Cancel, Confirm},
     jiff::civil::{Time, date},
     text_field,
@@ -147,6 +148,8 @@ pub struct Screens {
     calendar: FocusHandle,
     /// Select and combobox: a fruit (Cherry chosen, Blueberry disabled) and a language typed with suggestions.
     fruit: Entity<SelectState>,
+    /// The same fruits, always in a sheet (`OverlayPresentation::Sheet`), to see the compact-touch sheet anywhere.
+    fruit_sheet: Entity<SelectState>,
     language: Entity<ComboboxState>,
     /// A city by region (groups), with each city's country (descriptions); Nairobi chosen, clearable.
     city: Entity<SelectState>,
@@ -242,6 +245,7 @@ impl Screens {
             picker: cx.focus_handle().tab_stop(true),
             calendar: cx.focus_handle().tab_stop(true),
             fruit: cx.new(|cx| SelectState::new(fruits.to_vec(), Some(3), cx)),
+            fruit_sheet: cx.new(|cx| SelectState::new(fruits.to_vec(), Some(3), cx)),
             language: cx.new(|cx| {
                 ComboboxState::new(
                     languages.to_vec(),
@@ -385,9 +389,21 @@ fn buttons(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
 
 /// A select (Enter, Space or a press opens it; arrows, Home/End and letters move; Enter chooses), a combobox
 /// (typing filters the languages; Down and Enter choose one; a tap on the field opens it; ✕ clears) and a grouped,
-/// described, clearable select of cities (letters with Space find "New York").
+/// described, clearable select of cities (letters with Space find "New York"). Each opens by the adaptive table (a
+/// sheet for touch on a compact window, a popover otherwise); the size-class line shows the class of the column's
+/// width, and the last select always opens its sheet.
 fn select(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     column("screen-select", "Select and Combobox", cx)
+        .child(SizeClassLayout::new("size-class", |available, _, _| {
+            div()
+                .id("size-class")
+                .child(format!(
+                    "Size class: {:?} ({:.0} px)",
+                    available.size_class,
+                    f32::from(available.width)
+                ))
+                .into_any_element()
+        }))
         .child(
             Select::new("select-fruit", &demo.screens.fruit)
                 .label("Fruit")
@@ -407,6 +423,12 @@ fn select(demo: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
                 .description("Grouped by region")
                 .cleanable(true)
                 .accessibility_id("select-city"),
+        )
+        .child(
+            Select::new("select-fruit-sheet", &demo.screens.fruit_sheet)
+                .label("Fruit (sheet)")
+                .presentation(OverlayPresentation::Sheet)
+                .accessibility_id("select-fruit-sheet"),
         )
         .into_any_element()
 }
