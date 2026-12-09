@@ -76,6 +76,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   as in Flutter's gesture arena (fork patch 0170, revision 10; [touch-drag.md](docs/touch-drag.md)). A listener of
   `TouchDragEvent` that competes now hears drags of other kinds win: it checks the kind in
   `TouchDragStart::PastSlop(kind)`.
+- An elastic select, combobox list or elastic tooltip inside a sheet or dialog draws over it (they drew under its
+  surface: an empty gap).
+- Split: a tap on the divider leaves no drag pending; a mouse released outside the window ends the drag.
+- Identical headings (one call site, one parent) get distinct accessibility ids; each `Section`'s title takes the
+  app's call site.
+- The scaffold's title bar keeps its press state per scaffold (keyed by the scaffold's id).
+- `SizeClassLayout` (and `Form`, `AutoGrid` on it) draws its first, unmeasured frame invisible, and shrinks below a
+  wide child in a narrower flex row, so a form in a narrow pane never shows or keeps its wide layout.
+- `Section`, `Form` and `Prose` take `.tier(SurfaceTier)`: their muted, help and body text keep contrast in a card or
+  sheet.
+- A disabled row in a select's native menu cannot be picked.
 
 ## [0.6.2] - 2026-12-04
 
