@@ -383,11 +383,11 @@ index b9af2c4..8add41e 100644
  }
  
 diff --git a/gpui-pre-apple/src/metal_renderer.rs b/gpui-pre-apple/src/metal_renderer.rs
-index 02e6a69..514b858 100644
+index 2069c66..68ebb08 100644
 --- a/gpui-pre-apple/src/metal_renderer.rs
 +++ b/gpui-pre-apple/src/metal_renderer.rs
-@@ -34,6 +34,8 @@ use parking_lot::Mutex;
- 
+@@ -38,6 +38,8 @@ use parking_lot::Mutex;
+ use std::collections::VecDeque;
  use std::{cell::Cell, mem, mem::MaybeUninit, ops::Range, ptr, slice, sync::Arc};
  
 +mod custom_material;
@@ -395,7 +395,7 @@ index 02e6a69..514b858 100644
  #[cfg(not(feature = "runtime_shaders"))]
  const SHADERS_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.metallib"));
  #[cfg(feature = "runtime_shaders")]
-@@ -150,6 +152,8 @@ pub struct MetalRenderer {
+@@ -154,6 +156,8 @@ pub struct MetalRenderer {
      /// rendering headlessly without reading pixels back.
      #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
      headless_render_target: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
@@ -404,7 +404,7 @@ index 02e6a69..514b858 100644
  }
  
  impl MetalRenderer {
-@@ -418,6 +422,7 @@ impl MetalRenderer {
+@@ -422,6 +426,7 @@ impl MetalRenderer {
              core_video_texture_cache,
              #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
              headless_render_target: None,
@@ -412,7 +412,7 @@ index 02e6a69..514b858 100644
          })
      }
  
-@@ -508,7 +513,7 @@ impl MetalRenderer {
+@@ -512,7 +517,7 @@ impl MetalRenderer {
          }
          // A backdrop copies what the frame drew under it out of the drawable, so a window that shows one keeps its
          // drawables readable from then on.
@@ -421,7 +421,7 @@ index 02e6a69..514b858 100644
              layer.setFramebufferOnly(false);
          }
          let with_transaction = self.presents_with_transaction || places_native_views;
-@@ -754,6 +759,8 @@ impl MetalRenderer {
+@@ -762,6 +767,8 @@ impl MetalRenderer {
              .context("creating command buffer")?;
          let alpha = if self.opaque { 1. } else { 0. };
          let depth_texture = self.depth_texture_matching(texture)?;
@@ -430,7 +430,7 @@ index 02e6a69..514b858 100644
  
          let mut command_encoder = new_command_encoder_for_texture(
              &command_buffer,
-@@ -771,8 +778,9 @@ impl MetalRenderer {
+@@ -779,8 +786,9 @@ impl MetalRenderer {
          let depth_scale = quad_depth_scale(scene.quads.len());
          bind_globals(&command_encoder, &viewport_size, &depth_scale);
  
@@ -442,7 +442,7 @@ index 02e6a69..514b858 100644
          self.draw_opaque_quads(0..quads_below, instance_bindings, &command_encoder);
          command_encoder.setDepthStencilState(Some(&self.depth_test_state));
  
-@@ -796,6 +804,28 @@ impl MetalRenderer {
+@@ -804,6 +812,28 @@ impl MetalRenderer {
                  zfar,
              });
  
@@ -471,7 +471,7 @@ index 02e6a69..514b858 100644
              match batch {
                  PrimitiveBatch::Shadows(range) => {
                      self.draw_shadows(range, instance_bindings, &command_encoder)
-@@ -849,22 +879,21 @@ impl MetalRenderer {
+@@ -857,22 +887,21 @@ impl MetalRenderer {
                      self.draw_native_views(range, instance_bindings, &command_encoder)
                  }
                  PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
@@ -876,8 +876,796 @@ index 0000000..78de5fb
 +        Ok(())
 +    }
 +}
+diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+index 2811717..335c4bb 100644
+--- a/gpui-pre-d3d11/src/directx_renderer.rs
++++ b/gpui-pre-d3d11/src/directx_renderer.rs
+@@ -70,6 +70,7 @@ use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree,
+ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
+ 
+ mod backdrop_plan;
++mod custom_material;
+ mod directx_backdrop;
+ mod native_view_surface;
+ mod native_view_tree;
+@@ -137,6 +138,8 @@ struct DirectXRenderPipelines {
+     poly_sprites: PipelineState<PolychromeSprite>,
+     native_view_holes: PipelineState<NativeViewHole>,
+     backdrops: directx_backdrop::BackdropPipelines,
++    /// Custom materials (the app's material shaders, patch 0154), compiled on the device these pipelines belong to.
++    custom_materials: custom_material::CustomMaterialRenderer,
+ }
+ 
+ struct DirectXGlobalElements {
+@@ -454,6 +457,11 @@ impl D3D11Renderer {
+             opaque_quad_limit,
+         )?;
+         self.upload_scene_buffers(scene)?;
++        if let Some(devices) = &self.devices {
++            self.pipelines
++                .custom_materials
++                .prepare(&devices.device, scene, RENDER_TARGET_FORMAT)?;
++        }
+ 
+         let annotation = self
+             .devices
+@@ -520,6 +528,12 @@ impl D3D11Renderer {
+                     quad_depth(quad_cursor, depth_scale),
+                     &behind,
+                 ),
++                PrimitiveBatch::CustomMaterials { .. } => self.draw_custom_materials(
++                    scene,
++                    &batch,
++                    quad_depth(quad_cursor, depth_scale),
++                    &behind,
++                ),
+                 // Kinds newer than this renderer draw nothing.
+                 _ => Ok(()),
+             }
+@@ -1118,6 +1132,7 @@ impl DirectXRenderPipelines {
+             poly_sprites,
+             native_view_holes,
+             backdrops,
++            custom_materials: Default::default(),
+         })
+     }
+ }
+diff --git a/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs b/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
+index 1dd9278..cdc5ef9 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/backdrop_plan.rs
+@@ -3,7 +3,9 @@
+ //! `directx_backdrop.rs` acts on these. Plain `gpui` and `std` only, so its rows run on any host
+ //! (`scripts/patch-test.sh`'s `windows-pure` crate).
+ 
+-use gpui::{GpuTier, PaintBackdrop, PrimitiveBatch};
++use gpui::{
++    Bounds, GpuTier, PaintBackdrop, PaintCustomMaterial, PrimitiveBatch, ScaledPixels, Scene,
++};
+ 
+ /// The deepest pyramid level below the captured image, as the owner's glass shader (private) @ 8bba8d9 caps its
+ /// pyramid (`engine.ts`: `Math.min(7, …)`).
+@@ -33,6 +35,44 @@ pub(crate) fn software_adapter(flagged: bool, vendor: u32, device: u32) -> bool
+     flagged || SOFTWARE_ADAPTERS.contains(&(vendor, device))
+ }
+ 
++/// What `batch` reads of the target drawn before it: the union of its reach and the deepest blur it reads, device
++/// pixels. `None` for a batch that reads nothing. Backdrops read; custom materials (patch 0154) read when their
++/// shader calls `backdrop`, blurring by up to their reach. One arm per kind that reads.
++pub(crate) fn reads(scene: &Scene, batch: &PrimitiveBatch) -> Option<(Bounds<ScaledPixels>, f32)> {
++    match batch {
++        PrimitiveBatch::Backdrops(range) => {
++            let backdrops = &scene.backdrops[range.clone()];
++            let reach = backdrops
++                .iter()
++                .map(PaintBackdrop::reach_bounds)
++                .reduce(|a, b| a.union(&b))?;
++            let frost = backdrops
++                .iter()
++                .map(|backdrop| backdrop.material.frost)
++                .fold(0., f32::max);
++            Some((reach, frost))
++        }
++        PrimitiveBatch::CustomMaterials { shader, range }
++            if scene
++                .material_shaders
++                .get(*shader)
++                .is_some_and(|shader| shader.reads_backdrop) =>
++        {
++            let materials = &scene.custom_materials[range.clone()];
++            let reach = materials
++                .iter()
++                .map(PaintCustomMaterial::reach_bounds)
++                .reduce(|a, b| a.union(&b))?;
++            let blur = materials
++                .iter()
++                .map(|material| material.material.reach)
++                .fold(0., f32::max);
++            Some((reach, blur))
++        }
++        _ => None,
++    }
++}
++
+ /// How many quads the opaque pass draws: those drawn before the first backdrop batch, or all of them.
+ ///
+ /// The opaque pass draws ahead of every batch, so an opaque quad painted over a backdrop would already be in the
+@@ -44,7 +84,8 @@ pub(crate) fn opaque_quad_limit(
+     let mut drawn = 0;
+     for batch in batches {
+         match batch {
+-            PrimitiveBatch::Backdrops(_) => return drawn,
++            // A custom material may read the backdrop too (patch 0154).
++            PrimitiveBatch::Backdrops(_) | PrimitiveBatch::CustomMaterials { .. } => return drawn,
+             PrimitiveBatch::Quads(range) => drawn += range.len(),
+             _ => {}
+         }
+@@ -78,12 +119,20 @@ pub(crate) fn capture(backdrops: &[PaintBackdrop], target: [u32; 2]) -> Option<C
+         .iter()
+         .map(PaintBackdrop::reach_bounds)
+         .reduce(|a, b| a.union(&b))?;
+-    let levels = levels_for(
+-        backdrops
+-            .iter()
+-            .map(|backdrop| backdrop.material.frost)
+-            .fold(0., f32::max),
+-    );
++    let frost = backdrops
++        .iter()
++        .map(|backdrop| backdrop.material.frost)
++        .fold(0., f32::max);
++    capture_reach(reach, frost, target)
++}
++
++/// What a batch reading `reach` with blur up to `blur` captures ([`capture`]'s rule for any reading batch).
++pub(crate) fn capture_reach(
++    reach: Bounds<ScaledPixels>,
++    blur: f32,
++    target: [u32; 2],
++) -> Option<Capture> {
++    let levels = levels_for(blur);
+     let grid = 1u32 << levels;
+     let [width, height] = target.map(|v| v as f32);
+     let left = reach.origin.x.0.clamp(0., width).floor() as u32;
+diff --git a/gpui-pre-d3d11/src/directx_renderer/custom_material.rs b/gpui-pre-d3d11/src/directx_renderer/custom_material.rs
+new file mode 100644
+index 0000000..84e85a1
+--- /dev/null
++++ b/gpui-pre-d3d11/src/directx_renderer/custom_material.rs
+@@ -0,0 +1,443 @@
++//! Custom materials on Direct3D 11: the app's material shaders, translated to HLSL (shader model 5.0) by naga at
++//! registration (`MaterialShader::hlsl`), compiled here with `D3DCompile` once per (shader, format) and kept, at
++//! the shader model the device's feature level runs (4.1 on 10_1, [`TARGETS`]).
++//!
++//! One draw per material, its uniforms in a dynamic constant buffer at the registers `gpui::MATERIAL_BINDINGS`
++//! names, which no other pipeline uses. A shader that fails to compile (one that needs shader model 5.0 on a
++//! 10_1 device), or that the scene's registry doesn't know, draws the registry's fallback material (its
++//! fallback colour in its shape), and is logged once. A shader that reads the backdrop binds the built-in
++//! material's pyramid; without one it draws the fallback. See docs/material-shaders.md.
++
++use super::{create_blend_state, create_depth_stencil_state, update_buffer};
++use anyhow::{Context as _, Result};
++use gpui::{
++    MATERIAL_BINDINGS, MaterialResource, MaterialShader, MaterialUniforms, Scene, ShaderId,
++};
++use std::{ops::Range, slice};
++use windows::{
++    Win32::Graphics::{
++        Direct3D::{
++            D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0,
++            D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, Fxc::D3DCompile, ID3DBlob,
++        },
++        Direct3D11::*,
++        Dxgi::Common::DXGI_FORMAT,
++    },
++    core::PCSTR,
++};
++
++struct Shaders {
++    vertex: ID3D11VertexShader,
++    fragment: ID3D11PixelShader,
++}
++
++/// The shaders for one material shader on one render target format, or that they failed (logged when they did).
++struct CachedShaders {
++    shader: ShaderId,
++    format: DXGI_FORMAT,
++    shaders: Option<Shaders>,
++}
++
++/// The state every custom material draws with, built on the first frame with one.
++struct Shared {
++    uniforms: ID3D11Buffer,
++    blend_state: ID3D11BlendState,
++    depth_stencil_state: ID3D11DepthStencilState,
++}
++
++/// Draws a window's custom materials. Holds nothing until the first one.
++#[derive(Default)]
++pub(super) struct CustomMaterialRenderer {
++    shared: Option<Shared>,
++    compiled: Vec<CachedShaders>,
++}
++
++/// The HLSL register of a material resource.
++fn register(resource: MaterialResource) -> u32 {
++    MATERIAL_BINDINGS
++        .iter()
++        .find(|binding| binding.resource == resource)
++        .map_or(0, |binding| binding.hlsl)
++}
++
++impl CustomMaterialRenderer {
++    /// Compiles the shaders the scene's custom materials need that aren't compiled yet (once each).
++    pub fn prepare(
++        &mut self,
++        device: &ID3D11Device,
++        scene: &Scene,
++        format: DXGI_FORMAT,
++    ) -> Result<()> {
++        if scene.custom_materials.is_empty() {
++            return Ok(());
++        }
++        if self.shared.is_none() {
++            self.shared = Some(Shared::new(device)?);
++        }
++        let shaders = &scene.material_shaders;
++        let mut previous = None;
++        for material in &scene.custom_materials {
++            let id = material.material.shader;
++            if previous == Some(id) {
++                continue;
++            }
++            previous = Some(id);
++            if let Some(shader) = shaders.get(id) {
++                self.build(device, shader, format);
++            }
++        }
++        if let Some(fallback) = shaders.fallback() {
++            self.build(device, fallback, format);
++        }
++        Ok(())
++    }
++
++    /// Draws custom materials `range` of the scene, all of shader `shader`. `pyramid` is the built-in material's
++    /// pyramid view and capture constant buffer for this batch, when the frame captured one for it.
++    pub fn draw(
++        &self,
++        context: &ID3D11DeviceContext,
++        scene: &Scene,
++        shader: ShaderId,
++        range: Range<usize>,
++        format: DXGI_FORMAT,
++        viewport: [f32; 2],
++        pyramid: Option<(&ID3D11ShaderResourceView, &ID3D11Buffer)>,
++    ) -> Result<()> {
++        let Some(shared) = &self.shared else {
++            return Ok(());
++        };
++        let wanted = scene.material_shaders.get(shader);
++        let reads_backdrop = wanted.is_some_and(|shader| shader.reads_backdrop);
++        let own = wanted
++            .filter(|_| !reads_backdrop || pyramid.is_some())
++            .and_then(|shader| self.shaders(shader.id, format));
++        let (shaders, pyramid) = match own {
++            Some(shaders) => (shaders, pyramid.filter(|_| reads_backdrop)),
++            None => match scene
++                .material_shaders
++                .fallback()
++                .and_then(|fallback| self.shaders(fallback.id, format))
++            {
++                Some(shaders) => (shaders, None),
++                None => return Ok(()),
++            },
++        };
++        let material = register(MaterialResource::Material);
++        // SAFETY: every object bound is alive for the call; Direct3D keeps its own references.
++        unsafe {
++            context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
++            context.VSSetShader(&shaders.vertex, None);
++            context.PSSetShader(&shaders.fragment, None);
++            context.OMSetBlendState(&shared.blend_state, None, 0xFFFFFFFF);
++            context.OMSetDepthStencilState(&shared.depth_stencil_state, 0);
++            context.VSSetConstantBuffers(
++                material,
++                Some(slice::from_ref(&Some(shared.uniforms.clone()))),
++            );
++            context.PSSetConstantBuffers(
++                material,
++                Some(slice::from_ref(&Some(shared.uniforms.clone()))),
++            );
++            if let Some((view, capture)) = pyramid {
++                context.PSSetShaderResources(
++                    register(MaterialResource::Pyramid),
++                    Some(slice::from_ref(&Some(view.clone()))),
++                );
++                context.PSSetConstantBuffers(
++                    register(MaterialResource::Capture),
++                    Some(slice::from_ref(&Some(capture.clone()))),
++                );
++            }
++        }
++        for material in &scene.custom_materials[range] {
++            let uniforms = MaterialUniforms::new(material, viewport, false);
++            update_buffer(context, &shared.uniforms, slice::from_ref(&uniforms))?;
++            // SAFETY: the pipeline and its constant buffer are bound above.
++            unsafe { context.Draw(4, 0) };
++        }
++        if pyramid.is_some() {
++            // The pyramid is a render target again when the next batch captures.
++            // SAFETY: unbinding a slot.
++            unsafe {
++                context.PSSetShaderResources(register(MaterialResource::Pyramid), Some(&[None]))
++            };
++        }
++        Ok(())
++    }
++
++    fn shaders(&self, shader: ShaderId, format: DXGI_FORMAT) -> Option<&Shaders> {
++        self.compiled
++            .iter()
++            .find(|cached| cached.shader == shader && cached.format == format)
++            .and_then(|cached| cached.shaders.as_ref())
++    }
++
++    /// Compiles `shader` unless it was compiled (or failed) before for `format`, and keeps the result.
++    fn build(&mut self, device: &ID3D11Device, shader: &MaterialShader, format: DXGI_FORMAT) {
++        let known = self
++            .compiled
++            .iter()
++            .any(|cached| cached.shader == shader.id && cached.format == format);
++        if known {
++            return;
++        }
++        let shaders = compile(device, shader)
++            .inspect_err(|error| {
++                log::error!(
++                    "material shader {:x} draws its fallback: {error:#}",
++                    shader.id.0
++                )
++            })
++            .ok();
++        self.compiled.push(CachedShaders {
++            shader: shader.id,
++            format,
++            shaders,
++        });
++    }
++}
++
++impl Shared {
++    fn new(device: &ID3D11Device) -> Result<Self> {
++        let desc = D3D11_BUFFER_DESC {
++            ByteWidth: std::mem::size_of::<MaterialUniforms>() as u32,
++            Usage: D3D11_USAGE_DYNAMIC,
++            BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
++            CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
++            ..Default::default()
++        };
++        let mut uniforms = None;
++        // SAFETY: `desc` describes a valid dynamic constant buffer (a multiple of 16 bytes).
++        unsafe { device.CreateBuffer(&desc, None, Some(&mut uniforms))? };
++        Ok(Self {
++            uniforms: uniforms.context("creating the custom material constant buffer")?,
++            blend_state: create_blend_state(device)?,
++            depth_stencil_state: create_depth_stencil_state(device, D3D11_DEPTH_WRITE_MASK_ZERO)?,
++        })
++    }
++}
++
++/// The shader model each feature level runs, as (lowest feature level, vertex target, pixel target), highest first.
++/// naga writes shader model 5.0; a 10_1 device compiles the same source as 4.1, which most materials (and the
++/// fallback) fit. Add a row for another level.
++const TARGETS: [(D3D_FEATURE_LEVEL, &str, &str); 2] = [
++    (D3D_FEATURE_LEVEL_11_0, "vs_5_0", "ps_5_0"),
++    (D3D_FEATURE_LEVEL_10_1, "vs_4_1", "ps_4_1"),
++];
++
++fn compile(device: &ID3D11Device, shader: &MaterialShader) -> Result<Shaders> {
++    let hlsl = &shader.hlsl;
++    // SAFETY: the device is live; `GetFeatureLevel` takes no pointers.
++    let level = unsafe { device.GetFeatureLevel() };
++    let (_, vertex, fragment) = TARGETS
++        .into_iter()
++        .find(|(lowest, _, _)| level.0 >= lowest.0)
++        .context("a feature level below 10_1")?;
++    let vertex = compile_stage(&hlsl.source, &hlsl.vertex, vertex)?;
++    let fragment = compile_stage(&hlsl.source, &hlsl.fragment, fragment)?;
++    let mut vertex_shader = None;
++    let mut fragment_shader = None;
++    // SAFETY: the blobs hold the bytecode `D3DCompile` produced, alive for the calls.
++    unsafe {
++        device.CreateVertexShader(blob_bytes(&vertex), None, Some(&mut vertex_shader))?;
++        device.CreatePixelShader(blob_bytes(&fragment), None, Some(&mut fragment_shader))?;
++    }
++    Ok(Shaders {
++        vertex: vertex_shader.context("creating the vertex shader")?,
++        fragment: fragment_shader.context("creating the pixel shader")?,
++    })
++}
++
++fn compile_stage(source: &str, entry_point: &str, target: &str) -> Result<ID3DBlob> {
++    let entry_point = format!("{entry_point}\0");
++    let target = format!("{target}\0");
++    let mut code = None;
++    let mut errors = None;
++    // SAFETY: `source` is valid for its length, the names are NUL-terminated and outlive the call.
++    let result = unsafe {
++        D3DCompile(
++            source.as_ptr().cast(),
++            source.len(),
++            PCSTR(c"material".as_ptr().cast()),
++            None,
++            None,
++            PCSTR(entry_point.as_ptr()),
++            PCSTR(target.as_ptr()),
++            0,
++            0,
++            &mut code,
++            Some(&mut errors),
++        )
++    };
++    if let Err(error) = result {
++        let message = errors
++            .as_ref()
++            .map(|blob| String::from_utf8_lossy(blob_bytes(blob)).into_owned())
++            .unwrap_or_else(|| error.to_string());
++        anyhow::bail!("D3DCompile {}: {message}", target.trim_end_matches('\0'));
++    }
++    code.context("D3DCompile returned no bytecode")
++}
++
++fn blob_bytes(blob: &ID3DBlob) -> &[u8] {
++    // SAFETY: a blob's pointer is valid for its size for as long as the blob lives.
++    unsafe { slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize()) }
++}
++
++/// The wgpu rows (`custom_materials_draw_their_shader_or_their_fallback`, `custom_materials_read_the_backdrop`) on
++/// Direct3D 11, drawn by the real renderer offscreen as patch 0153's rows are (WARP on CI). Run with
++/// `cargo test -p parallax-gpui-windows --features test-support --lib custom_material`.
++#[cfg(all(test, feature = "test-support"))]
++mod tests {
++    use super::super::directx_backdrop::tests::{bounds, quad, renderer};
++    use core::prelude::v1::test;
++    use gpui::{
++        ContentMask, Corners, CustomMaterial, MaterialShaders, MaterialTier, PaintCustomMaterial,
++        Scene, ShaderId, WindowBackgroundAppearance,
++    };
++
++    const TARGET: [u32; 2] = [64, 32];
++    const RED: [u8; 4] = [255, 0, 0, 255];
++    const BLUE: [u8; 4] = [0, 0, 255, 255];
++    const GREEN: [u8; 4] = [0, 128, 0, 255];
++    const HALF_BLUE_ON_RED: [u8; 4] = [128, 0, 127, 255];
++
++    /// params[0] everywhere.
++    const FLAT: &str = "// material prelude 1
++fn material(i: MaterialInput) -> vec4<f32> {
++    return i.params[0];
++}
++";
++    /// What is behind, params[0].xy logical pixels away.
++    const BEHIND: &str = "// material prelude 1
++fn material(i: MaterialInput) -> vec4<f32> {
++    return vec4<f32>(backdrop(i.local + i.params[0].xy, 0.0), 1.0);
++}
++";
++
++    fn custom(
++        x: f32,
++        width: f32,
++        material: CustomMaterial,
++        clip_width: f32,
++    ) -> PaintCustomMaterial {
++        PaintCustomMaterial {
++            order: 0,
++            tier: MaterialTier::Full,
++            corner_shape: Default::default(),
++            bounds: bounds([x, 0., width, 32.]),
++            content_mask: ContentMask {
++                bounds: bounds([x, 0., clip_width, 32.]),
++            },
++            corner_radii: Corners::all(8.0.into()),
++            material,
++            time: 0.,
++            scale: 1.,
++        }
++    }
++
++    #[test]
++    fn custom_materials_draw_on_direct3d() -> anyhow::Result<()> {
++        let mut shaders = MaterialShaders::default();
++        let flat = shaders.register(FLAT)?;
++        let behind = shaders.register(BEHIND)?;
++        let blue = CustomMaterial::new(flat, gpui::green()).param(0, [0., 0., 1., 1.]);
++        let unknown = CustomMaterial::new(ShaderId(7), gpui::green());
++        let reads = CustomMaterial::new(behind, gpui::green())
++            .param(0, [24., 0., 0., 0.])
++            .reach(24.);
++        // (row name, material, x, width, clip width, pixel, expected colour). The window is red on the left half,
++        // blue on the right. One row per rule.
++        let rows: [(&str, CustomMaterial, f32, f32, f32, (u32, u32), [u8; 4]); 8] = [
++            (
++                "the shader's colour fills the shape",
++                blue,
++                16.,
++                32.,
++                32.,
++                (20, 16),
++                BLUE,
++            ),
++            (
++                "outside the bounds the window shows",
++                blue,
++                16.,
++                32.,
++                32.,
++                (2, 16),
++                RED,
++            ),
++            (
++                "a rounded corner is left out",
++                blue,
++                16.,
++                32.,
++                32.,
++                (17, 1),
++                RED,
++            ),
++            (
++                "the clip bounds the material",
++                blue,
++                16.,
++                32.,
++                8.,
++                (28, 16),
++                RED,
++            ),
++            (
++                "opacity mixes it with what is behind",
++                blue.opacity(0.5),
++                0.,
++                32.,
++                32.,
++                (16, 16),
++                HALF_BLUE_ON_RED,
++            ),
++            (
++                "an unknown shader draws its fallback",
++                unknown,
++                16.,
++                32.,
++                32.,
++                (20, 16),
++                GREEN,
++            ),
++            (
++                "it reads the backdrop out to its reach",
++                reads,
++                8.,
++                16.,
++                16.,
++                (16, 16),
++                BLUE,
++            ),
++            (
++                "the frame beside it is untouched",
++                reads,
++                8.,
++                16.,
++                16.,
++                (4, 16),
++                RED,
++            ),
++        ];
++        let mut renderer = renderer(TARGET)?;
++        for (name, material, x, width, clip_width, (px, py), expected) in rows {
++            let mut scene = Scene::default();
++            scene.material_shaders = shaders.clone();
++            scene.insert_primitive(quad([0., 0., 32., 32.], gpui::red(), TARGET));
++            scene.insert_primitive(quad([32., 0., 32., 32.], gpui::blue(), TARGET));
++            scene.insert_primitive(custom(x, width, material, clip_width));
++            scene.finish();
++            let image = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
++            let actual = image.get_pixel(px, py).0;
++            assert!(
++                actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
++                "{name}: pixel ({px}, {py}) was {actual:?}, expected {expected:?}"
++            );
++        }
++        Ok(())
++    }
++}
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
+index 4556a89..add1122 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
+@@ -10,7 +10,7 @@
+ 
+ use std::hash::{DefaultHasher, Hasher};
+ 
+-use gpui::{GpuTier, PaintBackdrop};
++use gpui::{GpuTier, MaterialUniforms, PaintBackdrop};
+ use windows::Win32::Graphics::{
+     Direct3D::{D3D_FEATURE_LEVEL_11_0, D3D_SRV_DIMENSION_TEXTURE2D},
+     Direct3D11::{
+@@ -227,7 +227,7 @@ enum Rows {
+ 
+ impl Behind {
+     pub(super) fn new(scene: &Scene, target: [u32; 2], opaque: bool) -> Self {
+-        let rows = match scene.backdrops.is_empty() {
++        let rows = match scene.backdrops.is_empty() && scene.custom_materials.is_empty() {
+             true => Rows::Unused,
+             false => {
+                 let mut hasher = DefaultHasher::new();
+@@ -262,6 +262,16 @@ impl Behind {
+                 Some(row_bytes(&scene.polychrome_sprites[range.clone()]))
+             }
+             PrimitiveBatch::Backdrops(range) => Some(row_bytes(&scene.backdrops[range.clone()])),
++            // A custom material draws from its uniforms and shader only (patch 0154).
++            PrimitiveBatch::CustomMaterials { shader, range } => {
++                if let Rows::Hashed(hasher) = &mut self.rows {
++                    hasher.write_u64(shader.0);
++                    for material in &scene.custom_materials[range.clone()] {
++                        hasher.write(MaterialUniforms::new(material, [0., 0.], false).as_bytes());
++                    }
++                }
++                Some(&[][..])
++            }
+             // This renderer draws nothing for surfaces.
+             PrimitiveBatch::Surfaces(_) => Some(&[][..]),
+             PrimitiveBatch::Paths(range) => {
+@@ -290,8 +300,10 @@ impl Behind {
+             // Kinds newer than this renderer.
+             _ => None,
+         };
+-        if let PrimitiveBatch::Backdrops(range) = batch
+-            && backdrop_plan::capture(&scene.backdrops[range.clone()], self.target).is_some()
++        // A batch that reads the backdrop takes a pyramid slot only when its capture lies on screen (patch 0153).
++        if backdrop_plan::reads(scene, batch)
++            .and_then(|(reach, blur)| backdrop_plan::capture_reach(reach, blur, self.target))
++            .is_some()
+         {
+             self.batch += 1;
+         }
+@@ -354,14 +366,79 @@ impl D3D11Renderer {
+         depth: f32,
+         behind: &Behind,
+     ) -> Result<()> {
+-        let devices = self.devices.as_ref().context("devices missing")?;
+-        let resources = self.resources.as_ref().context("resources missing")?;
+-        let context = &devices.device_context;
+         let Some(capture) =
+             backdrop_plan::capture(&scene.backdrops[range.clone()], [self.width, self.height])
+         else {
+             return Ok(());
+         };
++        self.build_pyramid(capture, depth, behind)?;
++        let devices = self.devices.as_ref().context("devices missing")?;
++        let context = &devices.device_context;
++        let pipelines = &self.pipelines.backdrops;
++        pipelines.material.draw_range_with_texture(
++            context,
++            slice::from_ref(&pipelines.pyramids[behind.batch].all_levels),
++            self.globals
++                .batch_params_buffer
++                .as_ref()
++                .context("batch params buffer missing")?,
++            slice::from_ref(&self.globals.sampler),
++            range.start as u32,
++            range.len() as u32,
++        )
++    }
++
++    /// Draws one batch of custom materials of shader `shader` (patch 0154) at the batch's depth, first capturing
++    /// what is behind them into a pyramid, as a backdrop batch does, when the shader reads it.
++    pub(super) fn draw_custom_materials(
++        &mut self,
++        scene: &Scene,
++        batch: &PrimitiveBatch,
++        depth: f32,
++        behind: &Behind,
++    ) -> Result<()> {
++        let PrimitiveBatch::CustomMaterials { shader, range } = batch else {
++            return Ok(());
++        };
++        let capture = backdrop_plan::reads(scene, batch).and_then(|(reach, blur)| {
++            backdrop_plan::capture_reach(reach, blur, [self.width, self.height])
++        });
++        if let Some(capture) = capture {
++            self.build_pyramid(capture, depth, behind)?;
++        }
++        let devices = self.devices.as_ref().context("devices missing")?;
++        let resources = self.resources.as_ref().context("resources missing")?;
++        let pipelines = &self.pipelines.backdrops;
++        let pyramid = match (capture, &pipelines.params) {
++            (Some(_), Some(params)) => pipelines.pyramids[behind.batch]
++                .all_levels
++                .as_ref()
++                .map(|view| (view, params)),
++            _ => None,
++        };
++        self.pipelines.custom_materials.draw(
++            &devices.device_context,
++            scene,
++            *shader,
++            range.clone(),
++            RENDER_TARGET_FORMAT,
++            [resources.viewport.Width, resources.viewport.Height],
++            pyramid,
++        )
++    }
++
++    /// Copies `capture` from the target into batch `behind.batch`'s pyramid and blurs it (unless what is behind
++    /// is unchanged since it was built), then leaves the target bound at `depth` and the capture's parameters in
++    /// `BackdropParams`, ready for the batch's materials.
++    fn build_pyramid(
++        &mut self,
++        capture: backdrop_plan::Capture,
++        depth: f32,
++        behind: &Behind,
++    ) -> Result<()> {
++        let devices = self.devices.as_ref().context("devices missing")?;
++        let resources = self.resources.as_ref().context("resources missing")?;
++        let context = &devices.device_context;
+         let pipelines = &mut self.pipelines.backdrops;
+         let extent = backdrop_plan::pyramid_extent(capture.size);
+         let pyramid = Pyramid::for_batch(
+@@ -470,19 +547,9 @@ impl D3D11Renderer {
+             );
+             context.RSSetViewports(Some(slice::from_ref(&viewport)));
+         }
+-        pipelines.material.draw_range_with_texture(
+-            context,
+-            slice::from_ref(&pyramid.all_levels),
+-            self.globals
+-                .batch_params_buffer
+-                .as_ref()
+-                .context("batch params buffer missing")?,
+-            slice::from_ref(&self.globals.sampler),
+-            range.start as u32,
+-            range.len() as u32,
+-        )
++        Ok(())
+     }
+ }
+ 
+ #[cfg(all(test, feature = "test-support"))]
+-mod tests;
++pub(super) mod tests;
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+index c0bf14b..965727c 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+@@ -18,7 +18,7 @@ const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
+ const GREEN: Hsla = hsla(1. / 3., 1., 0.5, 1.);
+ const BLUE: Hsla = hsla(2. / 3., 1., 0.5, 1.);
+ 
+-fn renderer(target: [u32; 2]) -> Result<D3D11Renderer> {
++pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Renderer> {
+     let directx_devices = DirectXDevices::new()?;
+     let devices = DirectXRendererDevices::new(&directx_devices, false)?;
+     let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
+@@ -58,7 +58,7 @@ fn goldens() -> std::path::PathBuf {
+     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../goldens/material")
+ }
+ 
+-fn bounds(rect: [f32; 4]) -> Bounds<ScaledPixels> {
++pub(in crate::directx_renderer) fn bounds(rect: [f32; 4]) -> Bounds<ScaledPixels> {
+     Bounds::new(
+         point(ScaledPixels(rect[0]), ScaledPixels(rect[1])),
+         size(ScaledPixels(rect[2]), ScaledPixels(rect[3])),
+@@ -71,7 +71,7 @@ fn whole_target(target: [u32; 2]) -> ContentMask<ScaledPixels> {
+     }
+ }
+ 
+-fn quad(rect: [f32; 4], color: Hsla, target: [u32; 2]) -> Quad {
++pub(in crate::directx_renderer) fn quad(rect: [f32; 4], color: Hsla, target: [u32; 2]) -> Quad {
+     Quad {
+         bounds: bounds(rect),
+         content_mask: whole_target(target),
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 62c572b..a1885a3 100644
+index d6cd773..806a801 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -18,6 +18,7 @@ use std::rc::Rc;
@@ -905,7 +1693,7 @@ index 62c572b..a1885a3 100644
              #[cfg(all(
                  not(target_family = "wasm"),
                  any(test, feature = "bench-support", feature = "test-support")
-@@ -1555,6 +1559,18 @@ impl WgpuRendererCore {
+@@ -1557,6 +1561,18 @@ impl WgpuRendererCore {
              bytemuck::bytes_of(&globals),
          );
          self.prepare_texture_bind_groups(scene);
@@ -924,7 +1712,7 @@ index 62c572b..a1885a3 100644
          self.ensure_depth_texture(size);
          let depth_view = &self
              .depth_texture
-@@ -1614,6 +1630,36 @@ impl WgpuRendererCore {
+@@ -1617,6 +1633,40 @@ impl WgpuRendererCore {
                      maximum_depth,
                  );
  
@@ -939,6 +1727,9 @@ index 62c572b..a1885a3 100644
 +                if let Some(step) = step
 +                    && self.backdrops.captures(step)
 +                {
++                    if let Some(queries) = queries.as_deref_mut() {
++                        queries.pass_ending(&mut pass);
++                    }
 +                    drop(pass);
 +                    self.backdrops.capture(&mut encoder, step, target.texture);
 +                    pass = begin_frame_pass(
@@ -946,6 +1737,7 @@ index 62c572b..a1885a3 100644
 +                        frame_view,
 +                        depth_view,
 +                        wgpu::LoadOp::Load,
++                        queries.as_deref_mut(),
 +                    );
 +                    pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
 +                    pass.set_viewport(
@@ -961,7 +1753,7 @@ index 62c572b..a1885a3 100644
                  match batch {
                      PrimitiveBatch::Quads(range) => {
                          quad_cursor += range.len() as u32;
-@@ -1694,35 +1740,27 @@ impl WgpuRendererCore {
+@@ -1697,39 +1747,27 @@ impl WgpuRendererCore {
                              self.draw_instances(holes, pipeline, instance_range(range), &mut pass);
                          }
                      }
@@ -972,6 +1764,9 @@ index 62c572b..a1885a3 100644
 -                        let step = backdrop_step;
 -                        backdrop_step += 1;
 -                        if self.backdrops.captures(step) {
+-                            if let Some(queries) = queries.as_deref_mut() {
+-                                queries.pass_ending(&mut pass);
+-                            }
 -                            drop(pass);
 -                            self.backdrops.capture(&mut encoder, step, target.texture);
 -                            pass = begin_frame_pass(
@@ -979,6 +1774,7 @@ index 62c572b..a1885a3 100644
 -                                frame_view,
 -                                depth_view,
 -                                wgpu::LoadOp::Load,
+-                                queries.as_deref_mut(),
 -                            );
 -                            pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
 -                            pass.set_viewport(
@@ -1014,7 +1810,7 @@ index 62c572b..a1885a3 100644
                      // Kinds newer than this renderer draw nothing.
                      _ => {}
                  }
-@@ -2831,6 +2869,7 @@ mod tests {
+@@ -3117,6 +3155,7 @@ mod tests {
      use super::*;
  
      mod backdrop;
@@ -1722,790 +2518,11 @@ index 0000000..eacc870
 +    }
 +    Ok(())
 +}
-diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 9053095..046f542 100644
---- a/gpui-pre-windows/src/directx_renderer.rs
-+++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -25,6 +25,7 @@ use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, Sh
- use crate::*;
- 
- mod backdrop_plan;
-+mod custom_material;
- mod directx_backdrop;
- pub(crate) mod native_view_host;
- mod native_view_surface;
-@@ -100,6 +101,8 @@ struct DirectXRenderPipelines {
-     poly_sprites: PipelineState<PolychromeSprite>,
-     native_view_holes: PipelineState<NativeViewHole>,
-     backdrops: directx_backdrop::BackdropPipelines,
-+    /// Custom materials (the app's material shaders, patch 0154), compiled on the device these pipelines belong to.
-+    custom_materials: custom_material::CustomMaterialRenderer,
- }
- 
- struct DirectXGlobalElements {
-@@ -412,6 +415,11 @@ impl DirectXRenderer {
-             opaque_quad_limit,
-         )?;
-         self.upload_scene_buffers(scene)?;
-+        if let Some(devices) = &self.devices {
-+            self.pipelines
-+                .custom_materials
-+                .prepare(&devices.device, scene, RENDER_TARGET_FORMAT)?;
-+        }
- 
-         let annotation = self
-             .devices
-@@ -478,6 +486,12 @@ impl DirectXRenderer {
-                     quad_depth(quad_cursor, depth_scale),
-                     &behind,
-                 ),
-+                PrimitiveBatch::CustomMaterials { .. } => self.draw_custom_materials(
-+                    scene,
-+                    &batch,
-+                    quad_depth(quad_cursor, depth_scale),
-+                    &behind,
-+                ),
-                 // Kinds newer than this renderer draw nothing.
-                 _ => Ok(()),
-             }
-@@ -1080,6 +1094,7 @@ impl DirectXRenderPipelines {
-             poly_sprites,
-             native_view_holes,
-             backdrops,
-+            custom_materials: Default::default(),
-         })
-     }
- }
-diff --git a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-index 1dd9278..cdc5ef9 100644
---- a/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-+++ b/gpui-pre-windows/src/directx_renderer/backdrop_plan.rs
-@@ -3,7 +3,9 @@
- //! `directx_backdrop.rs` acts on these. Plain `gpui` and `std` only, so its rows run on any host
- //! (`scripts/patch-test.sh`'s `windows-pure` crate).
- 
--use gpui::{GpuTier, PaintBackdrop, PrimitiveBatch};
-+use gpui::{
-+    Bounds, GpuTier, PaintBackdrop, PaintCustomMaterial, PrimitiveBatch, ScaledPixels, Scene,
-+};
- 
- /// The deepest pyramid level below the captured image, as the owner's glass shader (private) @ 8bba8d9 caps its
- /// pyramid (`engine.ts`: `Math.min(7, …)`).
-@@ -33,6 +35,44 @@ pub(crate) fn software_adapter(flagged: bool, vendor: u32, device: u32) -> bool
-     flagged || SOFTWARE_ADAPTERS.contains(&(vendor, device))
- }
- 
-+/// What `batch` reads of the target drawn before it: the union of its reach and the deepest blur it reads, device
-+/// pixels. `None` for a batch that reads nothing. Backdrops read; custom materials (patch 0154) read when their
-+/// shader calls `backdrop`, blurring by up to their reach. One arm per kind that reads.
-+pub(crate) fn reads(scene: &Scene, batch: &PrimitiveBatch) -> Option<(Bounds<ScaledPixels>, f32)> {
-+    match batch {
-+        PrimitiveBatch::Backdrops(range) => {
-+            let backdrops = &scene.backdrops[range.clone()];
-+            let reach = backdrops
-+                .iter()
-+                .map(PaintBackdrop::reach_bounds)
-+                .reduce(|a, b| a.union(&b))?;
-+            let frost = backdrops
-+                .iter()
-+                .map(|backdrop| backdrop.material.frost)
-+                .fold(0., f32::max);
-+            Some((reach, frost))
-+        }
-+        PrimitiveBatch::CustomMaterials { shader, range }
-+            if scene
-+                .material_shaders
-+                .get(*shader)
-+                .is_some_and(|shader| shader.reads_backdrop) =>
-+        {
-+            let materials = &scene.custom_materials[range.clone()];
-+            let reach = materials
-+                .iter()
-+                .map(PaintCustomMaterial::reach_bounds)
-+                .reduce(|a, b| a.union(&b))?;
-+            let blur = materials
-+                .iter()
-+                .map(|material| material.material.reach)
-+                .fold(0., f32::max);
-+            Some((reach, blur))
-+        }
-+        _ => None,
-+    }
-+}
-+
- /// How many quads the opaque pass draws: those drawn before the first backdrop batch, or all of them.
- ///
- /// The opaque pass draws ahead of every batch, so an opaque quad painted over a backdrop would already be in the
-@@ -44,7 +84,8 @@ pub(crate) fn opaque_quad_limit(
-     let mut drawn = 0;
-     for batch in batches {
-         match batch {
--            PrimitiveBatch::Backdrops(_) => return drawn,
-+            // A custom material may read the backdrop too (patch 0154).
-+            PrimitiveBatch::Backdrops(_) | PrimitiveBatch::CustomMaterials { .. } => return drawn,
-             PrimitiveBatch::Quads(range) => drawn += range.len(),
-             _ => {}
-         }
-@@ -78,12 +119,20 @@ pub(crate) fn capture(backdrops: &[PaintBackdrop], target: [u32; 2]) -> Option<C
-         .iter()
-         .map(PaintBackdrop::reach_bounds)
-         .reduce(|a, b| a.union(&b))?;
--    let levels = levels_for(
--        backdrops
--            .iter()
--            .map(|backdrop| backdrop.material.frost)
--            .fold(0., f32::max),
--    );
-+    let frost = backdrops
-+        .iter()
-+        .map(|backdrop| backdrop.material.frost)
-+        .fold(0., f32::max);
-+    capture_reach(reach, frost, target)
-+}
-+
-+/// What a batch reading `reach` with blur up to `blur` captures ([`capture`]'s rule for any reading batch).
-+pub(crate) fn capture_reach(
-+    reach: Bounds<ScaledPixels>,
-+    blur: f32,
-+    target: [u32; 2],
-+) -> Option<Capture> {
-+    let levels = levels_for(blur);
-     let grid = 1u32 << levels;
-     let [width, height] = target.map(|v| v as f32);
-     let left = reach.origin.x.0.clamp(0., width).floor() as u32;
-diff --git a/gpui-pre-windows/src/directx_renderer/custom_material.rs b/gpui-pre-windows/src/directx_renderer/custom_material.rs
-new file mode 100644
-index 0000000..84e85a1
---- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/custom_material.rs
-@@ -0,0 +1,443 @@
-+//! Custom materials on Direct3D 11: the app's material shaders, translated to HLSL (shader model 5.0) by naga at
-+//! registration (`MaterialShader::hlsl`), compiled here with `D3DCompile` once per (shader, format) and kept, at
-+//! the shader model the device's feature level runs (4.1 on 10_1, [`TARGETS`]).
-+//!
-+//! One draw per material, its uniforms in a dynamic constant buffer at the registers `gpui::MATERIAL_BINDINGS`
-+//! names, which no other pipeline uses. A shader that fails to compile (one that needs shader model 5.0 on a
-+//! 10_1 device), or that the scene's registry doesn't know, draws the registry's fallback material (its
-+//! fallback colour in its shape), and is logged once. A shader that reads the backdrop binds the built-in
-+//! material's pyramid; without one it draws the fallback. See docs/material-shaders.md.
-+
-+use super::{create_blend_state, create_depth_stencil_state, update_buffer};
-+use anyhow::{Context as _, Result};
-+use gpui::{
-+    MATERIAL_BINDINGS, MaterialResource, MaterialShader, MaterialUniforms, Scene, ShaderId,
-+};
-+use std::{ops::Range, slice};
-+use windows::{
-+    Win32::Graphics::{
-+        Direct3D::{
-+            D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0,
-+            D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, Fxc::D3DCompile, ID3DBlob,
-+        },
-+        Direct3D11::*,
-+        Dxgi::Common::DXGI_FORMAT,
-+    },
-+    core::PCSTR,
-+};
-+
-+struct Shaders {
-+    vertex: ID3D11VertexShader,
-+    fragment: ID3D11PixelShader,
-+}
-+
-+/// The shaders for one material shader on one render target format, or that they failed (logged when they did).
-+struct CachedShaders {
-+    shader: ShaderId,
-+    format: DXGI_FORMAT,
-+    shaders: Option<Shaders>,
-+}
-+
-+/// The state every custom material draws with, built on the first frame with one.
-+struct Shared {
-+    uniforms: ID3D11Buffer,
-+    blend_state: ID3D11BlendState,
-+    depth_stencil_state: ID3D11DepthStencilState,
-+}
-+
-+/// Draws a window's custom materials. Holds nothing until the first one.
-+#[derive(Default)]
-+pub(super) struct CustomMaterialRenderer {
-+    shared: Option<Shared>,
-+    compiled: Vec<CachedShaders>,
-+}
-+
-+/// The HLSL register of a material resource.
-+fn register(resource: MaterialResource) -> u32 {
-+    MATERIAL_BINDINGS
-+        .iter()
-+        .find(|binding| binding.resource == resource)
-+        .map_or(0, |binding| binding.hlsl)
-+}
-+
-+impl CustomMaterialRenderer {
-+    /// Compiles the shaders the scene's custom materials need that aren't compiled yet (once each).
-+    pub fn prepare(
-+        &mut self,
-+        device: &ID3D11Device,
-+        scene: &Scene,
-+        format: DXGI_FORMAT,
-+    ) -> Result<()> {
-+        if scene.custom_materials.is_empty() {
-+            return Ok(());
-+        }
-+        if self.shared.is_none() {
-+            self.shared = Some(Shared::new(device)?);
-+        }
-+        let shaders = &scene.material_shaders;
-+        let mut previous = None;
-+        for material in &scene.custom_materials {
-+            let id = material.material.shader;
-+            if previous == Some(id) {
-+                continue;
-+            }
-+            previous = Some(id);
-+            if let Some(shader) = shaders.get(id) {
-+                self.build(device, shader, format);
-+            }
-+        }
-+        if let Some(fallback) = shaders.fallback() {
-+            self.build(device, fallback, format);
-+        }
-+        Ok(())
-+    }
-+
-+    /// Draws custom materials `range` of the scene, all of shader `shader`. `pyramid` is the built-in material's
-+    /// pyramid view and capture constant buffer for this batch, when the frame captured one for it.
-+    pub fn draw(
-+        &self,
-+        context: &ID3D11DeviceContext,
-+        scene: &Scene,
-+        shader: ShaderId,
-+        range: Range<usize>,
-+        format: DXGI_FORMAT,
-+        viewport: [f32; 2],
-+        pyramid: Option<(&ID3D11ShaderResourceView, &ID3D11Buffer)>,
-+    ) -> Result<()> {
-+        let Some(shared) = &self.shared else {
-+            return Ok(());
-+        };
-+        let wanted = scene.material_shaders.get(shader);
-+        let reads_backdrop = wanted.is_some_and(|shader| shader.reads_backdrop);
-+        let own = wanted
-+            .filter(|_| !reads_backdrop || pyramid.is_some())
-+            .and_then(|shader| self.shaders(shader.id, format));
-+        let (shaders, pyramid) = match own {
-+            Some(shaders) => (shaders, pyramid.filter(|_| reads_backdrop)),
-+            None => match scene
-+                .material_shaders
-+                .fallback()
-+                .and_then(|fallback| self.shaders(fallback.id, format))
-+            {
-+                Some(shaders) => (shaders, None),
-+                None => return Ok(()),
-+            },
-+        };
-+        let material = register(MaterialResource::Material);
-+        // SAFETY: every object bound is alive for the call; Direct3D keeps its own references.
-+        unsafe {
-+            context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-+            context.VSSetShader(&shaders.vertex, None);
-+            context.PSSetShader(&shaders.fragment, None);
-+            context.OMSetBlendState(&shared.blend_state, None, 0xFFFFFFFF);
-+            context.OMSetDepthStencilState(&shared.depth_stencil_state, 0);
-+            context.VSSetConstantBuffers(
-+                material,
-+                Some(slice::from_ref(&Some(shared.uniforms.clone()))),
-+            );
-+            context.PSSetConstantBuffers(
-+                material,
-+                Some(slice::from_ref(&Some(shared.uniforms.clone()))),
-+            );
-+            if let Some((view, capture)) = pyramid {
-+                context.PSSetShaderResources(
-+                    register(MaterialResource::Pyramid),
-+                    Some(slice::from_ref(&Some(view.clone()))),
-+                );
-+                context.PSSetConstantBuffers(
-+                    register(MaterialResource::Capture),
-+                    Some(slice::from_ref(&Some(capture.clone()))),
-+                );
-+            }
-+        }
-+        for material in &scene.custom_materials[range] {
-+            let uniforms = MaterialUniforms::new(material, viewport, false);
-+            update_buffer(context, &shared.uniforms, slice::from_ref(&uniforms))?;
-+            // SAFETY: the pipeline and its constant buffer are bound above.
-+            unsafe { context.Draw(4, 0) };
-+        }
-+        if pyramid.is_some() {
-+            // The pyramid is a render target again when the next batch captures.
-+            // SAFETY: unbinding a slot.
-+            unsafe {
-+                context.PSSetShaderResources(register(MaterialResource::Pyramid), Some(&[None]))
-+            };
-+        }
-+        Ok(())
-+    }
-+
-+    fn shaders(&self, shader: ShaderId, format: DXGI_FORMAT) -> Option<&Shaders> {
-+        self.compiled
-+            .iter()
-+            .find(|cached| cached.shader == shader && cached.format == format)
-+            .and_then(|cached| cached.shaders.as_ref())
-+    }
-+
-+    /// Compiles `shader` unless it was compiled (or failed) before for `format`, and keeps the result.
-+    fn build(&mut self, device: &ID3D11Device, shader: &MaterialShader, format: DXGI_FORMAT) {
-+        let known = self
-+            .compiled
-+            .iter()
-+            .any(|cached| cached.shader == shader.id && cached.format == format);
-+        if known {
-+            return;
-+        }
-+        let shaders = compile(device, shader)
-+            .inspect_err(|error| {
-+                log::error!(
-+                    "material shader {:x} draws its fallback: {error:#}",
-+                    shader.id.0
-+                )
-+            })
-+            .ok();
-+        self.compiled.push(CachedShaders {
-+            shader: shader.id,
-+            format,
-+            shaders,
-+        });
-+    }
-+}
-+
-+impl Shared {
-+    fn new(device: &ID3D11Device) -> Result<Self> {
-+        let desc = D3D11_BUFFER_DESC {
-+            ByteWidth: std::mem::size_of::<MaterialUniforms>() as u32,
-+            Usage: D3D11_USAGE_DYNAMIC,
-+            BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
-+            CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
-+            ..Default::default()
-+        };
-+        let mut uniforms = None;
-+        // SAFETY: `desc` describes a valid dynamic constant buffer (a multiple of 16 bytes).
-+        unsafe { device.CreateBuffer(&desc, None, Some(&mut uniforms))? };
-+        Ok(Self {
-+            uniforms: uniforms.context("creating the custom material constant buffer")?,
-+            blend_state: create_blend_state(device)?,
-+            depth_stencil_state: create_depth_stencil_state(device, D3D11_DEPTH_WRITE_MASK_ZERO)?,
-+        })
-+    }
-+}
-+
-+/// The shader model each feature level runs, as (lowest feature level, vertex target, pixel target), highest first.
-+/// naga writes shader model 5.0; a 10_1 device compiles the same source as 4.1, which most materials (and the
-+/// fallback) fit. Add a row for another level.
-+const TARGETS: [(D3D_FEATURE_LEVEL, &str, &str); 2] = [
-+    (D3D_FEATURE_LEVEL_11_0, "vs_5_0", "ps_5_0"),
-+    (D3D_FEATURE_LEVEL_10_1, "vs_4_1", "ps_4_1"),
-+];
-+
-+fn compile(device: &ID3D11Device, shader: &MaterialShader) -> Result<Shaders> {
-+    let hlsl = &shader.hlsl;
-+    // SAFETY: the device is live; `GetFeatureLevel` takes no pointers.
-+    let level = unsafe { device.GetFeatureLevel() };
-+    let (_, vertex, fragment) = TARGETS
-+        .into_iter()
-+        .find(|(lowest, _, _)| level.0 >= lowest.0)
-+        .context("a feature level below 10_1")?;
-+    let vertex = compile_stage(&hlsl.source, &hlsl.vertex, vertex)?;
-+    let fragment = compile_stage(&hlsl.source, &hlsl.fragment, fragment)?;
-+    let mut vertex_shader = None;
-+    let mut fragment_shader = None;
-+    // SAFETY: the blobs hold the bytecode `D3DCompile` produced, alive for the calls.
-+    unsafe {
-+        device.CreateVertexShader(blob_bytes(&vertex), None, Some(&mut vertex_shader))?;
-+        device.CreatePixelShader(blob_bytes(&fragment), None, Some(&mut fragment_shader))?;
-+    }
-+    Ok(Shaders {
-+        vertex: vertex_shader.context("creating the vertex shader")?,
-+        fragment: fragment_shader.context("creating the pixel shader")?,
-+    })
-+}
-+
-+fn compile_stage(source: &str, entry_point: &str, target: &str) -> Result<ID3DBlob> {
-+    let entry_point = format!("{entry_point}\0");
-+    let target = format!("{target}\0");
-+    let mut code = None;
-+    let mut errors = None;
-+    // SAFETY: `source` is valid for its length, the names are NUL-terminated and outlive the call.
-+    let result = unsafe {
-+        D3DCompile(
-+            source.as_ptr().cast(),
-+            source.len(),
-+            PCSTR(c"material".as_ptr().cast()),
-+            None,
-+            None,
-+            PCSTR(entry_point.as_ptr()),
-+            PCSTR(target.as_ptr()),
-+            0,
-+            0,
-+            &mut code,
-+            Some(&mut errors),
-+        )
-+    };
-+    if let Err(error) = result {
-+        let message = errors
-+            .as_ref()
-+            .map(|blob| String::from_utf8_lossy(blob_bytes(blob)).into_owned())
-+            .unwrap_or_else(|| error.to_string());
-+        anyhow::bail!("D3DCompile {}: {message}", target.trim_end_matches('\0'));
-+    }
-+    code.context("D3DCompile returned no bytecode")
-+}
-+
-+fn blob_bytes(blob: &ID3DBlob) -> &[u8] {
-+    // SAFETY: a blob's pointer is valid for its size for as long as the blob lives.
-+    unsafe { slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize()) }
-+}
-+
-+/// The wgpu rows (`custom_materials_draw_their_shader_or_their_fallback`, `custom_materials_read_the_backdrop`) on
-+/// Direct3D 11, drawn by the real renderer offscreen as patch 0153's rows are (WARP on CI). Run with
-+/// `cargo test -p parallax-gpui-windows --features test-support --lib custom_material`.
-+#[cfg(all(test, feature = "test-support"))]
-+mod tests {
-+    use super::super::directx_backdrop::tests::{bounds, quad, renderer};
-+    use core::prelude::v1::test;
-+    use gpui::{
-+        ContentMask, Corners, CustomMaterial, MaterialShaders, MaterialTier, PaintCustomMaterial,
-+        Scene, ShaderId, WindowBackgroundAppearance,
-+    };
-+
-+    const TARGET: [u32; 2] = [64, 32];
-+    const RED: [u8; 4] = [255, 0, 0, 255];
-+    const BLUE: [u8; 4] = [0, 0, 255, 255];
-+    const GREEN: [u8; 4] = [0, 128, 0, 255];
-+    const HALF_BLUE_ON_RED: [u8; 4] = [128, 0, 127, 255];
-+
-+    /// params[0] everywhere.
-+    const FLAT: &str = "// material prelude 1
-+fn material(i: MaterialInput) -> vec4<f32> {
-+    return i.params[0];
-+}
-+";
-+    /// What is behind, params[0].xy logical pixels away.
-+    const BEHIND: &str = "// material prelude 1
-+fn material(i: MaterialInput) -> vec4<f32> {
-+    return vec4<f32>(backdrop(i.local + i.params[0].xy, 0.0), 1.0);
-+}
-+";
-+
-+    fn custom(
-+        x: f32,
-+        width: f32,
-+        material: CustomMaterial,
-+        clip_width: f32,
-+    ) -> PaintCustomMaterial {
-+        PaintCustomMaterial {
-+            order: 0,
-+            tier: MaterialTier::Full,
-+            corner_shape: Default::default(),
-+            bounds: bounds([x, 0., width, 32.]),
-+            content_mask: ContentMask {
-+                bounds: bounds([x, 0., clip_width, 32.]),
-+            },
-+            corner_radii: Corners::all(8.0.into()),
-+            material,
-+            time: 0.,
-+            scale: 1.,
-+        }
-+    }
-+
-+    #[test]
-+    fn custom_materials_draw_on_direct3d() -> anyhow::Result<()> {
-+        let mut shaders = MaterialShaders::default();
-+        let flat = shaders.register(FLAT)?;
-+        let behind = shaders.register(BEHIND)?;
-+        let blue = CustomMaterial::new(flat, gpui::green()).param(0, [0., 0., 1., 1.]);
-+        let unknown = CustomMaterial::new(ShaderId(7), gpui::green());
-+        let reads = CustomMaterial::new(behind, gpui::green())
-+            .param(0, [24., 0., 0., 0.])
-+            .reach(24.);
-+        // (row name, material, x, width, clip width, pixel, expected colour). The window is red on the left half,
-+        // blue on the right. One row per rule.
-+        let rows: [(&str, CustomMaterial, f32, f32, f32, (u32, u32), [u8; 4]); 8] = [
-+            (
-+                "the shader's colour fills the shape",
-+                blue,
-+                16.,
-+                32.,
-+                32.,
-+                (20, 16),
-+                BLUE,
-+            ),
-+            (
-+                "outside the bounds the window shows",
-+                blue,
-+                16.,
-+                32.,
-+                32.,
-+                (2, 16),
-+                RED,
-+            ),
-+            (
-+                "a rounded corner is left out",
-+                blue,
-+                16.,
-+                32.,
-+                32.,
-+                (17, 1),
-+                RED,
-+            ),
-+            (
-+                "the clip bounds the material",
-+                blue,
-+                16.,
-+                32.,
-+                8.,
-+                (28, 16),
-+                RED,
-+            ),
-+            (
-+                "opacity mixes it with what is behind",
-+                blue.opacity(0.5),
-+                0.,
-+                32.,
-+                32.,
-+                (16, 16),
-+                HALF_BLUE_ON_RED,
-+            ),
-+            (
-+                "an unknown shader draws its fallback",
-+                unknown,
-+                16.,
-+                32.,
-+                32.,
-+                (20, 16),
-+                GREEN,
-+            ),
-+            (
-+                "it reads the backdrop out to its reach",
-+                reads,
-+                8.,
-+                16.,
-+                16.,
-+                (16, 16),
-+                BLUE,
-+            ),
-+            (
-+                "the frame beside it is untouched",
-+                reads,
-+                8.,
-+                16.,
-+                16.,
-+                (4, 16),
-+                RED,
-+            ),
-+        ];
-+        let mut renderer = renderer(TARGET)?;
-+        for (name, material, x, width, clip_width, (px, py), expected) in rows {
-+            let mut scene = Scene::default();
-+            scene.material_shaders = shaders.clone();
-+            scene.insert_primitive(quad([0., 0., 32., 32.], gpui::red(), TARGET));
-+            scene.insert_primitive(quad([32., 0., 32., 32.], gpui::blue(), TARGET));
-+            scene.insert_primitive(custom(x, width, material, clip_width));
-+            scene.finish();
-+            let image = renderer.render_to_image(&scene, WindowBackgroundAppearance::Opaque)?;
-+            let actual = image.get_pixel(px, py).0;
-+            assert!(
-+                actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 3),
-+                "{name}: pixel ({px}, {py}) was {actual:?}, expected {expected:?}"
-+            );
-+        }
-+        Ok(())
-+    }
-+}
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index c71414e..8ff2f31 100644
---- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -218,7 +218,7 @@ enum Rows {
- 
- impl Behind {
-     pub(super) fn new(scene: &Scene, target: [u32; 2], opaque: bool) -> Self {
--        let rows = match scene.backdrops.is_empty() {
-+        let rows = match scene.backdrops.is_empty() && scene.custom_materials.is_empty() {
-             true => Rows::Unused,
-             false => {
-                 let mut hasher = DefaultHasher::new();
-@@ -253,6 +253,16 @@ impl Behind {
-                 Some(row_bytes(&scene.polychrome_sprites[range.clone()]))
-             }
-             PrimitiveBatch::Backdrops(range) => Some(row_bytes(&scene.backdrops[range.clone()])),
-+            // A custom material draws from its uniforms and shader only (patch 0154).
-+            PrimitiveBatch::CustomMaterials { shader, range } => {
-+                if let Rows::Hashed(hasher) = &mut self.rows {
-+                    hasher.write_u64(shader.0);
-+                    for material in &scene.custom_materials[range.clone()] {
-+                        hasher.write(MaterialUniforms::new(material, [0., 0.], false).as_bytes());
-+                    }
-+                }
-+                Some(&[][..])
-+            }
-             // This renderer draws nothing for surfaces.
-             PrimitiveBatch::Surfaces(_) => Some(&[][..]),
-             PrimitiveBatch::Paths(range) => {
-@@ -281,8 +291,10 @@ impl Behind {
-             // Kinds newer than this renderer.
-             _ => None,
-         };
--        if let PrimitiveBatch::Backdrops(range) = batch
--            && backdrop_plan::capture(&scene.backdrops[range.clone()], self.target).is_some()
-+        // A batch that reads the backdrop takes a pyramid slot only when its capture lies on screen (patch 0153).
-+        if backdrop_plan::reads(scene, batch)
-+            .and_then(|(reach, blur)| backdrop_plan::capture_reach(reach, blur, self.target))
-+            .is_some()
-         {
-             self.batch += 1;
-         }
-@@ -345,14 +357,79 @@ impl DirectXRenderer {
-         depth: f32,
-         behind: &Behind,
-     ) -> Result<()> {
--        let devices = self.devices.as_ref().context("devices missing")?;
--        let resources = self.resources.as_ref().context("resources missing")?;
--        let context = &devices.device_context;
-         let Some(capture) =
-             backdrop_plan::capture(&scene.backdrops[range.clone()], [self.width, self.height])
-         else {
-             return Ok(());
-         };
-+        self.build_pyramid(capture, depth, behind)?;
-+        let devices = self.devices.as_ref().context("devices missing")?;
-+        let context = &devices.device_context;
-+        let pipelines = &self.pipelines.backdrops;
-+        pipelines.material.draw_range_with_texture(
-+            context,
-+            slice::from_ref(&pipelines.pyramids[behind.batch].all_levels),
-+            self.globals
-+                .batch_params_buffer
-+                .as_ref()
-+                .context("batch params buffer missing")?,
-+            slice::from_ref(&self.globals.sampler),
-+            range.start as u32,
-+            range.len() as u32,
-+        )
-+    }
-+
-+    /// Draws one batch of custom materials of shader `shader` (patch 0154) at the batch's depth, first capturing
-+    /// what is behind them into a pyramid, as a backdrop batch does, when the shader reads it.
-+    pub(super) fn draw_custom_materials(
-+        &mut self,
-+        scene: &Scene,
-+        batch: &PrimitiveBatch,
-+        depth: f32,
-+        behind: &Behind,
-+    ) -> Result<()> {
-+        let PrimitiveBatch::CustomMaterials { shader, range } = batch else {
-+            return Ok(());
-+        };
-+        let capture = backdrop_plan::reads(scene, batch).and_then(|(reach, blur)| {
-+            backdrop_plan::capture_reach(reach, blur, [self.width, self.height])
-+        });
-+        if let Some(capture) = capture {
-+            self.build_pyramid(capture, depth, behind)?;
-+        }
-+        let devices = self.devices.as_ref().context("devices missing")?;
-+        let resources = self.resources.as_ref().context("resources missing")?;
-+        let pipelines = &self.pipelines.backdrops;
-+        let pyramid = match (capture, &pipelines.params) {
-+            (Some(_), Some(params)) => pipelines.pyramids[behind.batch]
-+                .all_levels
-+                .as_ref()
-+                .map(|view| (view, params)),
-+            _ => None,
-+        };
-+        self.pipelines.custom_materials.draw(
-+            &devices.device_context,
-+            scene,
-+            *shader,
-+            range.clone(),
-+            RENDER_TARGET_FORMAT,
-+            [resources.viewport.Width, resources.viewport.Height],
-+            pyramid,
-+        )
-+    }
-+
-+    /// Copies `capture` from the target into batch `behind.batch`'s pyramid and blurs it (unless what is behind
-+    /// is unchanged since it was built), then leaves the target bound at `depth` and the capture's parameters in
-+    /// `BackdropParams`, ready for the batch's materials.
-+    fn build_pyramid(
-+        &mut self,
-+        capture: backdrop_plan::Capture,
-+        depth: f32,
-+        behind: &Behind,
-+    ) -> Result<()> {
-+        let devices = self.devices.as_ref().context("devices missing")?;
-+        let resources = self.resources.as_ref().context("resources missing")?;
-+        let context = &devices.device_context;
-         let pipelines = &mut self.pipelines.backdrops;
-         let extent = backdrop_plan::pyramid_extent(capture.size);
-         let pyramid = Pyramid::for_batch(
-@@ -461,19 +538,9 @@ impl DirectXRenderer {
-             );
-             context.RSSetViewports(Some(slice::from_ref(&viewport)));
-         }
--        pipelines.material.draw_range_with_texture(
--            context,
--            slice::from_ref(&pyramid.all_levels),
--            self.globals
--                .batch_params_buffer
--                .as_ref()
--                .context("batch params buffer missing")?,
--            slice::from_ref(&self.globals.sampler),
--            range.start as u32,
--            range.len() as u32,
--        )
-+        Ok(())
-     }
- }
- 
- #[cfg(all(test, feature = "test-support"))]
--mod tests;
-+pub(super) mod tests;
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-index c4ad6e5..1c7a79b 100644
---- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-@@ -18,7 +18,7 @@ const YELLOW: Hsla = hsla(1. / 6., 1., 0.5, 1.);
- const GREEN: Hsla = hsla(1. / 3., 1., 0.5, 1.);
- const BLUE: Hsla = hsla(2. / 3., 1., 0.5, 1.);
- 
--fn renderer(target: [u32; 2]) -> Result<DirectXRenderer> {
-+pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<DirectXRenderer> {
-     let directx_devices = DirectXDevices::new()?;
-     let devices = DirectXRendererDevices::new(&directx_devices, false)?;
-     let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
-@@ -51,7 +51,7 @@ fn goldens() -> std::path::PathBuf {
-     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../goldens/material")
- }
- 
--fn bounds(rect: [f32; 4]) -> Bounds<ScaledPixels> {
-+pub(in crate::directx_renderer) fn bounds(rect: [f32; 4]) -> Bounds<ScaledPixels> {
-     Bounds::new(
-         point(ScaledPixels(rect[0]), ScaledPixels(rect[1])),
-         size(ScaledPixels(rect[2]), ScaledPixels(rect[3])),
-@@ -64,7 +64,7 @@ fn whole_target(target: [u32; 2]) -> ContentMask<ScaledPixels> {
-     }
- }
- 
--fn quad(rect: [f32; 4], color: Hsla, target: [u32; 2]) -> Quad {
-+pub(in crate::directx_renderer) fn quad(rect: [f32; 4], color: Hsla, target: [u32; 2]) -> Quad {
-     Quad {
-         bounds: bounds(rect),
-         content_mask: whole_target(target),
 diff --git a/gpui-pre/Cargo.toml b/gpui-pre/Cargo.toml
-index 4857781..c4ac40b 100644
+index 7b5d32b..96d6cc7 100644
 --- a/gpui-pre/Cargo.toml
 +++ b/gpui-pre/Cargo.toml
-@@ -410,6 +410,10 @@ default-features = false
+@@ -406,6 +406,10 @@ default-features = false
  [dependencies.lyon_path]
  version = "1.0.19"
  
@@ -2516,7 +2533,7 @@ index 4857781..c4ac40b 100644
  [dependencies.num_cpus]
  version = "1.13"
  
-@@ -584,6 +588,14 @@ optional = true
+@@ -578,6 +582,14 @@ optional = true
  [dev-dependencies.accesskit_consumer]
  version = "0.38"
  
@@ -2531,7 +2548,7 @@ index 4857781..c4ac40b 100644
  [build-dependencies.embed-resource]
  version = "3.0"
  optional = true
-@@ -642,6 +654,14 @@ default-features = false
+@@ -636,6 +648,14 @@ default-features = false
  [target.'cfg(not(target_family = "wasm"))'.dependencies.pollster]
  version = "0.4.0"
  
@@ -2547,7 +2564,7 @@ index 4857781..c4ac40b 100644
  version = "0.3.4"
  features = ["wasm_js"]
 diff --git a/gpui-pre/src/app.rs b/gpui-pre/src/app.rs
-index e7dd7e3..c820691 100644
+index 7a6e713..acae11f 100644
 --- a/gpui-pre/src/app.rs
 +++ b/gpui-pre/src/app.rs
 @@ -1062,6 +1062,8 @@ pub struct App {
@@ -2559,7 +2576,7 @@ index e7dd7e3..c820691 100644
      /// What the app follows of the OS's display settings ([`App::follow_os_display`]).
      os_display: OsDisplay,
      /// The app's override of the platform's gesture tuning, set by [`App::set_gesture_tuning`].
-@@ -1221,6 +1223,7 @@ impl App {
+@@ -1220,6 +1222,7 @@ impl App {
                  reduce_motion: startup_display.reduce_motion,
                  reduce_transparency: startup_display.reduce_transparency,
                  material_tier_cap: MaterialTier::Full,
@@ -2567,7 +2584,7 @@ index e7dd7e3..c820691 100644
                  os_display: OsDisplay {
                      last: accessibility_display,
                      motion: SetBy::Os,
-@@ -1628,6 +1631,19 @@ impl App {
+@@ -1627,6 +1630,19 @@ impl App {
          self.material_tier_cap
      }
  
@@ -3648,7 +3665,7 @@ index 0000000..c34e64c
 +    return vec4<f32>(color.rgb * multiplier, alpha);
 +}
 diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
-index 3b20d4f..55c36af 100644
+index 6fd80ef..ff7618d 100644
 --- a/gpui-pre/src/platform/test/window.rs
 +++ b/gpui-pre/src/platform/test/window.rs
 @@ -6,7 +6,7 @@ use crate::{
@@ -3668,7 +3685,7 @@ index 3b20d4f..55c36af 100644
  }
  
  #[derive(Clone)]
-@@ -142,6 +143,7 @@ impl TestWindow {
+@@ -150,6 +151,7 @@ impl TestWindow {
              haptics: Vec::new(),
              gpu_tier: GpuTier::None,
              backdrops: Vec::new(),
@@ -3676,7 +3693,7 @@ index 3b20d4f..55c36af 100644
              virtual_keyboard_dismissals: 0,
              composition_ends: 0,
              moved_callback: None,
-@@ -268,6 +270,11 @@ impl TestWindow {
+@@ -276,6 +278,11 @@ impl TestWindow {
          self.0.lock().backdrops.clone()
      }
  
@@ -3688,7 +3705,7 @@ index 3b20d4f..55c36af 100644
      /// The haptics GPUI played on this window, oldest first.
      pub fn haptics(&self) -> Vec<crate::Haptic> {
          self.0.lock().haptics.clone()
-@@ -777,6 +784,7 @@ impl PlatformWindow for TestWindow {
+@@ -785,6 +792,7 @@ impl PlatformWindow for TestWindow {
          state.frame_callback_pending = true;
          state.frame_scheduled = true;
          state.backdrops.clone_from(&scene.backdrops);
@@ -4051,10 +4068,10 @@ index 9683785..a5a8f1f 100644
          for (kind, keeps) in rows {
              assert_eq!(kind.keeps_paint_order(), keeps, "{kind:?}");
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 80547ff..e369d11 100644
+index a7fd8d5..bf1e370 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -28,7 +28,7 @@ use crate::{
+@@ -29,7 +29,7 @@ use crate::{
      WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
  };
  
@@ -4072,7 +4089,7 @@ index 80547ff..e369d11 100644
      next_hitbox_id: HitboxId,
      native_views: Vec<std::rc::Weak<NativeViewState>>,
      next_native_view_id: u64,
-@@ -2836,6 +2838,7 @@ impl Window {
+@@ -2835,6 +2837,7 @@ impl Window {
              next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
              // Set from the renderer and the app at the start of every draw, before anything paints.
              material_tier: MaterialTier::Solid,
@@ -4080,7 +4097,7 @@ index 80547ff..e369d11 100644
              next_frame_callbacks,
              next_hitbox_id: HitboxId(0),
              native_views: Vec::new(),
-@@ -4563,6 +4566,7 @@ impl Window {
+@@ -4577,6 +4580,7 @@ impl Window {
  
          self.layout_engine.as_mut().unwrap().clear();
          self.text_system().finish_frame();
@@ -4088,7 +4105,7 @@ index 80547ff..e369d11 100644
          self.next_frame.scene.native_views_attached = self
              .native_views
              .iter()
-@@ -5842,21 +5846,39 @@ impl Window {
+@@ -5856,21 +5860,39 @@ impl Window {
  
          let opacity = self.element_opacity();
          let scale_factor = self.scale_factor();

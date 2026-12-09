@@ -185,10 +185,10 @@ index 0000000..1740c10
 +    return vec4<f32>(extended_srgb_to_linear(color.rgb), color.a);
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_context.rs b/gpui-pre-wgpu/src/wgpu_context.rs
-index 87b59db..9d251cd 100644
+index 18d3eee..a5ea39a 100644
 --- a/gpui-pre-wgpu/src/wgpu_context.rs
 +++ b/gpui-pre-wgpu/src/wgpu_context.rs
-@@ -672,19 +672,9 @@ impl WgpuContext {
+@@ -678,19 +678,9 @@ impl WgpuContext {
          let (device, queue, dual_source_blending, color_atlas_texture_format) =
              Self::create_device(adapter).await?;
          // Test with the configuration the renderer will use, so that it doesn't need to
@@ -212,7 +212,7 @@ index 87b59db..9d251cd 100644
          Ok((
              device,
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 6954c68..c20bacb 100644
+index d83e1d0..1994596 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -20,6 +20,8 @@ use std::sync::Arc;
@@ -443,9 +443,9 @@ index 6954c68..c20bacb 100644
                  .contains(wgpu::TextureUsages::COPY_SRC),
 +            decode_to: None,
          };
--        if let Err(error) = core.render_frame(scene, target, size, wgpu::Color::TRANSPARENT) {
+-        if let Err(error) = core.render_frame(scene, target, size, wgpu::Color::TRANSPARENT, None) {
 +        if let Err(error) =
-+            core.render_output(scene, self.output, target, size, wgpu::Color::TRANSPARENT)
++            core.render_output(scene, self.output, target, size, wgpu::Color::TRANSPARENT, None)
 +        {
              log::error!("{error:#}");
              return false;
@@ -459,7 +459,7 @@ index 6954c68..c20bacb 100644
              depth_texture: None,
              native_view_hole_inset: ScaledPixels(0.),
              backdrops: backdrop::BackdropRenderer::default(),
-@@ -1477,6 +1593,37 @@ impl WgpuRendererCore {
+@@ -1477,6 +1593,38 @@ impl WgpuRendererCore {
          &mut self.resources
      }
  
@@ -472,10 +472,11 @@ index 6954c68..c20bacb 100644
 +        surface: RenderTarget<'_>,
 +        size: Size<DevicePixels>,
 +        clear_color: wgpu::Color,
++        queries: Option<&mut (dyn FrameQueries + 'static)>,
 +    ) -> Result<wgpu::SubmissionIndex> {
 +        match output {
 +            SurfaceOutput::Standard | SurfaceOutput::ExtendedSrgb => {
-+                self.render_frame(scene, surface, size, clear_color)
++                self.render_frame(scene, surface, size, clear_color, queries)
 +            }
 +            SurfaceOutput::ExtendedLinear => {
 +                let (texture, view) = self.hdr.frame(
@@ -489,7 +490,7 @@ index 6954c68..c20bacb 100644
 +                    copyable: true,
 +                    decode_to: Some(surface.view),
 +                };
-+                self.render_frame(scene, target, size, clear_color)
++                self.render_frame(scene, target, size, clear_color, queries)
 +            }
 +        }
 +    }
@@ -497,7 +498,7 @@ index 6954c68..c20bacb 100644
      fn render_frame(
          &mut self,
          scene: &Scene,
-@@ -1800,6 +1947,9 @@ impl WgpuRendererCore {
+@@ -1810,6 +1958,9 @@ impl WgpuRendererCore {
              }
          }
          self.backdrops.blit(&mut encoder, target.view);
@@ -507,7 +508,7 @@ index 6954c68..c20bacb 100644
          if let Some(timer) = &mut self.gpu_timer {
              timer.end(&mut encoder);
          }
-@@ -2466,6 +2616,7 @@ impl WgpuRenderer {
+@@ -2476,6 +2627,7 @@ impl WgpuRenderer {
              },
              transparent: self.surface_config.alpha_mode != wgpu::CompositeAlphaMode::Opaque,
              preferred_present_mode: Some(self.surface_config.present_mode),
@@ -515,16 +516,16 @@ index 6954c68..c20bacb 100644
          };
  
          let surface = if needs_new_context {
-@@ -2555,6 +2706,8 @@ pub struct WgpuHeadlessRenderer {
+@@ -2565,6 +2717,8 @@ pub struct WgpuHeadlessRenderer {
      /// Whether backdrops copy from the render target, as from a copyable surface. Tests clear it to draw the
      /// frames off screen, as on a surface that can't be copied.
      copyable: bool,
 +    /// The surface the render target stands in for (patch 0161): an 8-bit one, or a float one.
 +    output: SurfaceOutput,
- }
- 
- #[cfg(all(
-@@ -2563,7 +2716,21 @@ pub struct WgpuHeadlessRenderer {
+     /// `None` when the device supports neither timestamp nor pipeline statistics queries.
+     #[cfg(feature = "bench-support")]
+     gpu_frame_profiler: Option<GpuFrameProfiler>,
+@@ -2786,7 +2940,21 @@ impl QueryPool {
  ))]
  impl WgpuHeadlessRenderer {
      pub fn new() -> anyhow::Result<Self> {
@@ -547,7 +548,7 @@ index 6954c68..c20bacb 100644
          // The device may be shared with earlier renderers; observe only errors raised from
          // here on, including any while this renderer builds its pipelines.
          let observed_error_generation = context.errors().current_generation();
-@@ -2571,7 +2738,7 @@ impl WgpuHeadlessRenderer {
+@@ -2796,7 +2964,7 @@ impl WgpuHeadlessRenderer {
          let core = WgpuRendererCore::new(
              &context,
              atlas,
@@ -556,26 +557,32 @@ index 6954c68..c20bacb 100644
              wgpu::CompositeAlphaMode::Opaque,
          );
  
-@@ -2581,6 +2748,7 @@ impl WgpuHeadlessRenderer {
+@@ -2806,6 +2974,7 @@ impl WgpuHeadlessRenderer {
              render_target: None,
              observed_error_generation,
              copyable: true,
 +            output,
+             #[cfg(feature = "bench-support")]
+             gpu_frame_profiler,
          })
-     }
- 
-@@ -2658,23 +2826,73 @@ impl WgpuHeadlessRenderer {
+@@ -2890,6 +3059,7 @@ impl WgpuHeadlessRenderer {
              texture: &render_target.texture,
              view: &render_target.view,
              copyable: self.copyable,
 +            decode_to: None,
          };
-         self.core
--            .render_frame(scene, target, size, wgpu::Color::BLACK)?;
-+            .render_output(scene, self.output, target, size, wgpu::Color::BLACK)?;
-         Ok(())
-     }
- 
+         #[cfg(feature = "bench-support")]
+         let recorded_frame = self.gpu_frame_profiler.is_some() && time_on_gpu;
+@@ -2909,7 +3079,7 @@ impl WgpuHeadlessRenderer {
+         };
+         let result = self
+             .core
+-            .render_frame(scene, target, size, wgpu::Color::BLACK, queries);
++            .render_output(scene, self.output, target, size, wgpu::Color::BLACK, queries);
+         #[cfg(feature = "bench-support")]
+         if result.is_err() && recorded_frame {
+             if let Some(profiler) = &mut self.gpu_frame_profiler {
+@@ -2923,14 +3093,63 @@ impl WgpuHeadlessRenderer {
      /// Copies the current render target back to the CPU. Dimensions come from the
      /// target texture itself, so the copy can never disagree with what was rendered.
      fn read_image(&mut self) -> anyhow::Result<image::RgbaImage> {
@@ -597,7 +604,7 @@ index 6954c68..c20bacb 100644
 +        scene: &Scene,
 +        size: Size<DevicePixels>,
 +    ) -> anyhow::Result<Vec<[f32; 4]>> {
-+        self.render(scene, size)?;
++        self.render(scene, size, false)?;
 +        let format = self.core.target_format;
 +        let (_, _, bytes) = self.read_target()?;
 +        let texel_unorm = |texel: [u8; 4]| texel.map(|channel| f32::from(channel) / 255.0);
@@ -640,7 +647,7 @@ index 6954c68..c20bacb 100644
              .ok_or_else(|| anyhow::anyhow!("Headless render target row size overflowed"))?;
          let padded_bytes_per_row = bytes_per_row
              .checked_next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-@@ -2764,15 +2982,25 @@ impl WgpuHeadlessRenderer {
+@@ -3020,15 +3239,25 @@ impl WgpuHeadlessRenderer {
          }
          drop(mapped_data);
          readback_buffer.unmap();
@@ -674,7 +681,7 @@ index 6954c68..c20bacb 100644
      }
  }
  
-@@ -2909,6 +3137,7 @@ mod tests {
+@@ -3195,6 +3424,7 @@ mod tests {
  
      mod backdrop;
      mod custom_material;
@@ -682,7 +689,7 @@ index 6954c68..c20bacb 100644
      mod native_view_hole;
      use gpui::{
          BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
-@@ -3219,7 +3448,8 @@ mod tests {
+@@ -3573,7 +3803,8 @@ mod tests {
                  19.0_f32.to_bits(),
                  20.0_f32.to_bits(),
                  21.0_f32.to_bits(),

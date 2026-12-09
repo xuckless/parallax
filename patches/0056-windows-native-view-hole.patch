@@ -16,35 +16,44 @@ shows the view, the div over it covers it, and one device pixel past each edge i
 
 Upstream PR: not filed (filing paused, patch rule 14).
 
-diff --git a/gpui-pre-windows/build.rs b/gpui-pre-windows/build.rs
-index 4b5c3d6..b29b426 100644
---- a/gpui-pre-windows/build.rs
-+++ b/gpui-pre-windows/build.rs
-@@ -40,6 +40,7 @@ mod shader_compilation {
-             "monochrome_sprite",
-             "subpixel_sprite",
-             "polychrome_sprite",
-+            "native_view",
-         ];
- 
-         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
-diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index ad733bd..470bd81 100644
---- a/gpui-pre-windows/src/directx_renderer.rs
-+++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -20,8 +20,11 @@ use windows::{
-     core::{HSTRING, Interface},
+diff --git a/gpui-pre-d3d11/build.rs b/gpui-pre-d3d11/build.rs
+index 183008f..2273f20 100644
+--- a/gpui-pre-d3d11/build.rs
++++ b/gpui-pre-d3d11/build.rs
+@@ -5,7 +5,7 @@ use std::{
+     path::{Path, PathBuf},
  };
  
-+use crate::directx_renderer::native_view_tree::NativeViewHole;
- use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
- use crate::*;
-+
-+mod native_view_tree;
- use gpui::*;
+-const SHADER_MODULES: [&str; 8] = [
++const SHADER_MODULES: [&str; 9] = [
+     "quad",
+     "opaque_quad",
+     "shadow",
+@@ -14,6 +14,7 @@ const SHADER_MODULES: [&str; 8] = [
+     "monochrome_sprite",
+     "subpixel_sprite",
+     "polychrome_sprite",
++    "native_view",
+ ];
  
- pub(crate) const DISABLE_DIRECT_COMPOSITION: &str = "GPUI_DISABLE_DIRECT_COMPOSITION";
-@@ -90,6 +93,7 @@ struct DirectXRenderPipelines {
+ /// Pairs of (entry point suffix, compiled file suffix).
+diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+index 00a2153..9bf6e2c 100644
+--- a/gpui-pre-d3d11/src/directx_renderer.rs
++++ b/gpui-pre-d3d11/src/directx_renderer.rs
+@@ -66,8 +66,11 @@ use windows::{
+ use crate::FontRenderingParams;
+ use crate::directx_atlas::DirectXAtlas;
+ use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
++use crate::directx_renderer::native_view_tree::NativeViewHole;
+ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
+ 
++mod native_view_tree;
++
+ const RENDER_TARGET_FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
+ const MAX_INSTANCE_BUFFER_SIZE: usize = 256 * 1024 * 1024;
+ 
+@@ -128,6 +131,7 @@ struct DirectXRenderPipelines {
      mono_sprites: PipelineState<MonochromeSprite>,
      subpixel_sprites: PipelineState<SubpixelSprite>,
      poly_sprites: PipelineState<PolychromeSprite>,
@@ -52,7 +61,7 @@ index ad733bd..470bd81 100644
  }
  
  struct DirectXGlobalElements {
-@@ -438,8 +442,7 @@ impl DirectXRenderer {
+@@ -487,8 +491,7 @@ impl D3D11Renderer {
                      self.draw_polychrome_sprites(texture_id, range.start, range.len())
                  }
                  PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
@@ -62,7 +71,7 @@ index ad733bd..470bd81 100644
              }
              .with_context(|| {
                  format!(
-@@ -697,7 +700,7 @@ impl DirectXRenderer {
+@@ -755,7 +758,7 @@ impl D3D11Renderer {
              )?;
          }
  
@@ -71,7 +80,7 @@ index ad733bd..470bd81 100644
      }
  
      fn draw_shadows(&mut self, start: usize, len: usize) -> Result<()> {
-@@ -1018,6 +1021,7 @@ impl DirectXRenderPipelines {
+@@ -1063,6 +1066,7 @@ impl DirectXRenderPipelines {
              create_blend_state(device)?,
          )?;
          let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
@@ -79,7 +88,7 @@ index ad733bd..470bd81 100644
  
          Ok(Self {
              shadow_pipeline,
-@@ -1030,6 +1034,7 @@ impl DirectXRenderPipelines {
+@@ -1075,6 +1079,7 @@ impl DirectXRenderPipelines {
              mono_sprites,
              subpixel_sprites,
              poly_sprites,
@@ -87,7 +96,7 @@ index ad733bd..470bd81 100644
          })
      }
  }
-@@ -1745,6 +1750,7 @@ pub(crate) mod shader_resources {
+@@ -1780,6 +1785,7 @@ pub(crate) mod shader_resources {
          MonochromeSprite,
          SubpixelSprite,
          PolychromeSprite,
@@ -95,30 +104,20 @@ index ad733bd..470bd81 100644
      }
  
      #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-@@ -1818,6 +1824,10 @@ pub(crate) mod shader_resources {
-                     ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
-                     ShaderTarget::Fragment => POLYCHROME_SPRITE_FRAGMENT_BYTES,
-                 },
-+                ShaderModule::NativeView => match target {
-+                    ShaderTarget::Vertex => NATIVE_VIEW_VERTEX_BYTES,
-+                    ShaderTarget::Fragment => NATIVE_VIEW_FRAGMENT_BYTES,
-+                },
-             };
-             Self { inner: bytes }
-         }
-@@ -1898,6 +1908,7 @@ pub(crate) mod shader_resources {
-                 ShaderModule::MonochromeSprite => "monochrome_sprite",
-                 ShaderModule::SubpixelSprite => "subpixel_sprite",
-                 ShaderModule::PolychromeSprite => "polychrome_sprite",
-+                ShaderModule::NativeView => "native_view",
+@@ -1824,6 +1830,8 @@ pub(crate) mod shader_resources {
+             (ShaderModule::PolychromeSprite, ShaderStage::Fragment) => {
+                 compiled_shader!("polychrome_sprite_ps")
              }
-         }
-     }
-diff --git a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
++            (ShaderModule::NativeView, ShaderStage::Vertex) => compiled_shader!("native_view_vs"),
++            (ShaderModule::NativeView, ShaderStage::Fragment) => compiled_shader!("native_view_ps"),
+         };
+         // The build script emits empty placeholders when it cannot run fxc.exe.
+         anyhow::ensure!(
+diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
 new file mode 100644
-index 0000000..4b69595
+index 0000000..c0dc423
 --- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
 @@ -0,0 +1,68 @@
 +//! The hole each native view shows through in GPUI's frame (docs/native-view-windows.md in Parallax), cleared in
 +//! paint order as the Metal renderer's `native_views` pipeline does.
@@ -129,7 +128,7 @@ index 0000000..4b69595
 +use gpui::{Bounds, ScaledPixels, Scene};
 +use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 +
-+use super::{DirectXRenderer, PipelineState, create_opaque_blend_state, shader_resources::ShaderModule};
++use super::{D3D11Renderer, PipelineState, create_opaque_blend_state, shader_resources::ShaderModule};
 +
 +/// The part of the swap chain a native view shows through: cleared to transparent in paint order, as the Metal
 +/// renderer's `native_views` pipeline does, so elements painted after the view still cover it.
@@ -151,7 +150,7 @@ index 0000000..4b69595
 +    )
 +}
 +
-+impl DirectXRenderer {
++impl D3D11Renderer {
 +    pub(super) fn upload_native_view_holes(&mut self, scene: &Scene) -> Result<()> {
 +        if scene.native_views.is_empty() {
 +            return Ok(());
@@ -188,11 +187,11 @@ index 0000000..4b69595
 +        )
 +    }
 +}
-diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
-index e849773..bdc868a 100644
---- a/gpui-pre-windows/src/shaders.hlsl
-+++ b/gpui-pre-windows/src/shaders.hlsl
-@@ -1370,3 +1370,29 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
+diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
+index ae9484a..de5ad39 100644
+--- a/gpui-pre-d3d11/src/shaders.hlsl
++++ b/gpui-pre-d3d11/src/shaders.hlsl
+@@ -1418,3 +1418,29 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
      color.a *= input.opacity * saturate(0.5 - distance);
      return color;
  }

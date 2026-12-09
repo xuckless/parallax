@@ -16,17 +16,18 @@ the view's content):
 Wayland needs nothing here: grafts reach AT-SPI through accesskit_unix (AT-SPI's Socket/Plug embedding is not in
 accesskit_unix).
 Hooks into upstream files: one trait method each in macOS and Windows window.rs, a field on `WindowsWindowState`,
-a module line and an export in gpui_windows.rs, `try_borrow_mut` in events.rs's `handle_wm_getobject`; `native_view_tree` becomes `pub(crate)`.
+a module line and an export in gpui_windows.rs, `try_borrow_mut` in events.rs's `handle_wm_getobject`, one call in
+0057's `NativeViewAttachment` drop.
 
 Why: a native view was outside reading order on macOS and unreachable on Windows (docs/desktop-a11y.md).
 
 Upstream PR: none; it needs the AccessKit fork crates (patch 0090).
 
 diff --git a/gpui-pre-macos/src/window.rs b/gpui-pre-macos/src/window.rs
-index 7cef815..13856d5 100644
+index 38e3771..30df5f4 100644
 --- a/gpui-pre-macos/src/window.rs
 +++ b/gpui-pre-macos/src/window.rs
-@@ -2616,6 +2616,15 @@ impl PlatformWindow for MacWindow {
+@@ -2674,6 +2674,15 @@ impl PlatformWindow for MacWindow {
      fn a11y_update_window_bounds(&self) {
          // macOS handles window bounds tracking automatically via NSAccessibility.
      }
@@ -43,10 +44,10 @@ index 7cef815..13856d5 100644
  
  struct A11yActivationHandler {
 diff --git a/gpui-pre-macos/src/window/native_views.rs b/gpui-pre-macos/src/window/native_views.rs
-index b6b0ad9..d27abb4 100644
+index c171ffe..81cbe1a 100644
 --- a/gpui-pre-macos/src/window/native_views.rs
 +++ b/gpui-pre-macos/src/window/native_views.rs
-@@ -108,6 +108,27 @@ impl NativeViews {
+@@ -112,6 +112,27 @@ impl NativeViews {
          })
      }
  
@@ -76,7 +77,7 @@ index b6b0ad9..d27abb4 100644
              .iter()
 diff --git a/gpui-pre-windows/src/a11y_native_views.rs b/gpui-pre-windows/src/a11y_native_views.rs
 new file mode 100644
-index 0000000..51bd1c5
+index 0000000..cc6dc24
 --- /dev/null
 +++ b/gpui-pre-windows/src/a11y_native_views.rs
 @@ -0,0 +1,81 @@
@@ -89,7 +90,7 @@ index 0000000..51bd1c5
 +//! chain) can graft a tree instead (`NativeView::set_accessibility_tree`).
 +
 +use crate::WindowsWindowState;
-+use crate::directx_renderer::native_view_tree::NativeViewAttachment;
++use crate::native_view_attachment::NativeViewAttachment;
 +use gpui::{NativeView, NativeViewA11yNode};
 +use gpui_util::ResultExt as _;
 +use windows::core::IUnknown;
@@ -161,52 +162,11 @@ index 0000000..51bd1c5
 +        a11y.adapter.set_native_views(stitched).log_err();
 +    }
 +}
-diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index 14e31b7..8345d05 100644
---- a/gpui-pre-windows/src/directx_renderer.rs
-+++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -26,7 +26,7 @@ use crate::*;
- 
- pub(crate) mod native_view_host;
- mod native_view_surface;
--mod native_view_tree;
-+pub(crate) mod native_view_tree;
- use gpui::*;
- 
- pub(crate) const DISABLE_DIRECT_COMPOSITION: &str = "GPUI_DISABLE_DIRECT_COMPOSITION";
-diff --git a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-index f68f293..017f5ed 100644
---- a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-+++ b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-@@ -260,10 +260,11 @@ impl DirectComposition {
-     }
- }
- 
--/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content.
--struct NativeViewAttachment {
--    window: Weak<WindowsWindowInner>,
--    id: NativeViewId,
-+/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content and its
-+/// UI Automation provider (a11y_native_views.rs).
-+pub(crate) struct NativeViewAttachment {
-+    pub(crate) window: Weak<WindowsWindowInner>,
-+    pub(crate) id: NativeViewId,
-     /// The renderer's [`NativeViews::detached`].
-     detached: Rc<RefCell<Vec<NativeViewId>>>,
- }
-@@ -273,6 +274,7 @@ impl Drop for NativeViewAttachment {
-         let Some(window) = self.window.upgrade() else {
-             return;
-         };
-+        crate::a11y_native_views::remove(&window.state, self.id);
-         // At once, as a dropped `NSView` leaves its window; while the window draws (app code it runs, such as a
-         // device-changed callback, may drop a view), at the start of the next frame.
-         match window.state.renderer.try_borrow_mut() {
 diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index 59f9272..7c3ca71 100644
+index 1a84135..0f6b88f 100644
 --- a/gpui-pre-windows/src/events.rs
 +++ b/gpui-pre-windows/src/events.rs
-@@ -1068,7 +1068,11 @@ impl WindowsWindowInner {
+@@ -1076,7 +1076,11 @@ impl WindowsWindowInner {
  
      fn handle_wm_getobject(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
          let result = {
@@ -220,7 +180,7 @@ index 59f9272..7c3ca71 100644
              a11y.adapter.handle_wm_getobject(
                  accesskit_windows::WPARAM(wparam.0),
 diff --git a/gpui-pre-windows/src/gpui_windows.rs b/gpui-pre-windows/src/gpui_windows.rs
-index 866e88b..2eb15a0 100644
+index e56f625..80e860f 100644
 --- a/gpui-pre-windows/src/gpui_windows.rs
 +++ b/gpui-pre-windows/src/gpui_windows.rs
 @@ -1,5 +1,6 @@
@@ -230,16 +190,38 @@ index 866e88b..2eb15a0 100644
  mod accessibility_display;
  mod clipboard;
  mod destination_list;
-@@ -41,6 +42,7 @@ pub(crate) use vsync::*;
+@@ -37,6 +38,7 @@ pub(crate) use vsync::*;
  pub(crate) use window::*;
  pub(crate) use wrapper::*;
  
 +pub use a11y_native_views::set_native_view_automation_provider;
- pub use directx_renderer::native_view_host::{composition_device, on_composition_device_changed};
+ pub use native_view_host::{composition_device, on_composition_device_changed};
  pub use platform::WindowsPlatform;
  
+diff --git a/gpui-pre-windows/src/native_view_attachment.rs b/gpui-pre-windows/src/native_view_attachment.rs
+index 258b8f7..75b5417 100644
+--- a/gpui-pre-windows/src/native_view_attachment.rs
++++ b/gpui-pre-windows/src/native_view_attachment.rs
+@@ -11,7 +11,8 @@ use gpui_util::ResultExt as _;
+ 
+ use crate::WindowsWindowInner;
+ 
+-/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content.
++/// Keeps a native view in its window's visual tree; dropping it takes the view out and releases its content and its
++/// UI Automation provider (a11y_native_views.rs).
+ pub(crate) struct NativeViewAttachment {
+     pub(crate) window: Weak<WindowsWindowInner>,
+     pub(crate) id: NativeViewId,
+@@ -24,6 +25,7 @@ impl Drop for NativeViewAttachment {
+         let Some(window) = self.window.upgrade() else {
+             return;
+         };
++        crate::a11y_native_views::remove(&window.state, self.id);
+         // At once, as a dropped `NSView` leaves its window; while the window draws (app code it runs, such as a
+         // device-changed callback, may drop a view), at the start of the next frame.
+         match window.state.renderer.try_borrow_mut() {
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 631db0d..a2bf1e3 100644
+index 4e3a77d..e0d1e6b 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
 @@ -90,6 +90,8 @@ pub struct WindowsWindowState {
@@ -251,7 +233,7 @@ index 631db0d..a2bf1e3 100644
      pub mouse_position: Cell<Point<Pixels>>,
      /// The touches and pen strokes down in this window (pointer.rs).
      pub(crate) pointer_contacts: RefCell<crate::pointer::Contacts>,
-@@ -196,6 +198,7 @@ impl WindowsWindowState {
+@@ -198,6 +200,7 @@ impl WindowsWindowState {
              draw_coordinator,
              direct_manipulation,
              a11y: RefCell::new(None),
@@ -259,7 +241,7 @@ index 631db0d..a2bf1e3 100644
              mouse_position: Cell::new(Point::default()),
              pointer_contacts: RefCell::new(crate::pointer::Contacts::default()),
              touch_queue: RefCell::new(crate::pointer::TouchQueue::default()),
-@@ -1146,6 +1149,10 @@ impl PlatformWindow for WindowsWindow {
+@@ -1181,6 +1184,10 @@ impl PlatformWindow for WindowsWindow {
      fn a11y_update_window_bounds(&self) {
          // Windows UIA handles window bounds tracking automatically.
      }

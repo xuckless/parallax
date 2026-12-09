@@ -171,7 +171,7 @@ index 0000000..cc214b0
 +    }
 +}
 diff --git a/gpui-pre/src/platform/test/window.rs b/gpui-pre/src/platform/test/window.rs
-index dc62421..f2b336e 100644
+index e0baa58..2073c13 100644
 --- a/gpui-pre/src/platform/test/window.rs
 +++ b/gpui-pre/src/platform/test/window.rs
 @@ -19,7 +19,6 @@ use std::{
@@ -190,9 +190,9 @@ index dc62421..f2b336e 100644
  }
  
  #[derive(Clone)]
-@@ -96,11 +96,8 @@ impl HasDisplayHandle for TestWindow {
+@@ -104,11 +104,8 @@ impl TestWindow {
+     }
  
- impl TestWindow {
      pub(crate) fn simulate_accessibility_activation(&self) {
 -        let callbacks = self.0.lock().a11y_callbacks.take();
 -        if let Some(callbacks) = callbacks {
@@ -204,7 +204,7 @@ index dc62421..f2b336e 100644
      }
  
      pub(crate) fn new(
-@@ -115,7 +112,6 @@ impl TestWindow {
+@@ -123,7 +120,6 @@ impl TestWindow {
              None => Arc::new(HeadlessAtlas::default()),
          };
          Self(Rc::new(Mutex::new(TestWindowState {
@@ -212,7 +212,7 @@ index dc62421..f2b336e 100644
              bounds: params.bounds,
              display,
              platform,
-@@ -167,6 +163,7 @@ impl TestWindow {
+@@ -175,6 +171,7 @@ impl TestWindow {
              decorations: Decorations::default(),
              external_drag_files: Vec::new(),
              start_external_drag_result: false,
@@ -220,7 +220,7 @@ index dc62421..f2b336e 100644
          })))
      }
      pub fn simulate_close(&self) {
-@@ -427,7 +424,11 @@ impl TestWindow {
+@@ -435,7 +432,11 @@ impl TestWindow {
  
  impl PlatformWindow for TestWindow {
      fn a11y_init(&self, callbacks: crate::A11yCallbacks) {

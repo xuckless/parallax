@@ -9,64 +9,73 @@ What: a `DynamicRange::High` window (patch 0160) gets a float swap chain on Dire
   output's `MaxLuminance` over the SDR white level while Windows HDR is on (`IDXGIOutput6::GetDesc1` and the
   DisplayConfig query, ported from wgpu-hal's `auxil/dxgi/hdr.rs` @ 30.0.2), read at creation, on resize and on
   every `hdr_headroom`. `windows` gains `Win32_Devices_Display`.
+- The renderer lives in gpui_d3d11: `D3D11Session::create_renderer` takes the window's `DynamicRange`, and
+  `D3D11Renderer::hdr_headroom` / `refresh_display` are public for gpui_windows (stubbed in its `graphics.rs` for
+  builds without d3d11).
 
 Why: HDR highlights and glows on Windows, as 0160 gives Apple. SDR stays the default and draws exactly as
 before.
 
 Upstream: not filed (patch rule 14).
 
-diff --git a/gpui-pre-windows/Cargo.toml b/gpui-pre-windows/Cargo.toml
-index 085333e..2826676 100644
---- a/gpui-pre-windows/Cargo.toml
-+++ b/gpui-pre-windows/Cargo.toml
-@@ -166,6 +166,7 @@ features = [
-     "UI_Notifications",
-     "UI_ViewManagement",
-     "Wdk_System_SystemServices",
-+    "Win32_Devices_Display",
-     "Win32_Graphics_Direct3D11",
-     "Win32_Graphics_Direct3D_Fxc",
-     "Win32_Graphics_DirectComposition",
-diff --git a/gpui-pre-windows/build.rs b/gpui-pre-windows/build.rs
-index 275a890..e0f7962 100644
---- a/gpui-pre-windows/build.rs
-+++ b/gpui-pre-windows/build.rs
-@@ -69,6 +69,7 @@ mod shader_compilation {
-             "native_view",
-             "backdrop_material",
-             "backdrop_pyramid",
-+            "hdr_output",
-         ];
+diff --git a/gpui-pre-d3d11/build.rs b/gpui-pre-d3d11/build.rs
+index 24c1a9f..639039f 100644
+--- a/gpui-pre-d3d11/build.rs
++++ b/gpui-pre-d3d11/build.rs
+@@ -5,7 +5,7 @@ use std::{
+     path::{Path, PathBuf},
+ };
  
-         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
-diff --git a/gpui-pre-windows/src/directx_renderer.rs b/gpui-pre-windows/src/directx_renderer.rs
-index c745276..8ef16dc 100644
---- a/gpui-pre-windows/src/directx_renderer.rs
-+++ b/gpui-pre-windows/src/directx_renderer.rs
-@@ -28,6 +28,9 @@ mod backdrop_plan;
+-const SHADER_MODULES: [&str; 11] = [
++const SHADER_MODULES: [&str; 12] = [
+     "quad",
+     "opaque_quad",
+     "shadow",
+@@ -17,6 +17,7 @@ const SHADER_MODULES: [&str; 11] = [
+     "native_view",
+     "backdrop_material",
+     "backdrop_pyramid",
++    "hdr_output",
+ ];
+ 
+ /// Pairs of (entry point suffix, compiled file suffix).
+diff --git a/gpui-pre-d3d11/src/directx_renderer.rs b/gpui-pre-d3d11/src/directx_renderer.rs
+index 9ea899b..d6ab366 100644
+--- a/gpui-pre-d3d11/src/directx_renderer.rs
++++ b/gpui-pre-d3d11/src/directx_renderer.rs
+@@ -9,7 +9,7 @@ use std::{
+ 
+ use anyhow::{Context, Result};
+ use gpui::{
+-    AtlasTextureId, DevicePixels, GpuSpecs, MonochromeSprite, PaintSurface, PaintedPath, PathCurve,
++    AtlasTextureId, DevicePixels, DynamicRange, GpuSpecs, MonochromeSprite, PaintSurface, PaintedPath, PathCurve,
+     PathPaint, PathTile, PlatformAtlas, PolychromeSprite, PrimitiveBatch, Quad, Scene, Shadow,
+     Size, SubpixelSprite, Underline, WindowBackgroundAppearance, quad_depth, quad_depth_scale,
+ };
+@@ -73,6 +73,9 @@ mod backdrop_plan;
  mod custom_material;
  mod directx_backdrop;
  mod gpu_timer;
 +mod hdr_display;
 +mod hdr_output;
 +mod hdr_plan;
- pub(crate) mod native_view_host;
  mod native_view_surface;
- pub(crate) mod native_view_tree;
-@@ -58,6 +61,12 @@ pub(crate) struct DirectXRenderer {
+ mod native_view_tree;
+ 
+@@ -95,6 +98,12 @@ pub struct D3D11Renderer {
      width: u32,
      height: u32,
  
 +    /// The swap chain the window's dynamic range gets (patch 0163).
 +    output: hdr_plan::Output,
 +    /// What the window's display reported when last read: at creation, on resize and on every
-+    /// [`DirectXRenderer::hdr_headroom`]. A `Cell`, so the headroom is read through a shared borrow.
++    /// [`D3D11Renderer::hdr_headroom`]. A `Cell`, so the headroom is read through a shared borrow.
 +    display: std::cell::Cell<Option<hdr_plan::DisplayLevels>>,
 +
      /// Whether we want to skip drwaing due to device lost events.
      ///
      /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
-@@ -80,8 +89,12 @@ pub(crate) struct DirectXRendererDevices {
+@@ -117,8 +126,12 @@ pub(crate) struct DirectXRendererDevices {
  struct DirectXResources {
      // Direct3D rendering objects
      swap_chain: IDXGISwapChain1,
@@ -79,7 +88,7 @@ index c745276..8ef16dc 100644
      depth_stencil_texture: ID3D11Texture2D,
      depth_stencil_view: Option<ID3D11DepthStencilView>,
  
-@@ -106,6 +119,8 @@ struct DirectXRenderPipelines {
+@@ -143,6 +156,8 @@ struct DirectXRenderPipelines {
      custom_materials: custom_material::CustomMaterialRenderer,
      /// Times each frame on the GPU for the window's frame-time governor (patch 0156).
      gpu_timer: Option<gpu_timer::GpuTimer>,
@@ -88,28 +97,24 @@ index c745276..8ef16dc 100644
  }
  
  struct DirectXGlobalElements {
-@@ -174,6 +189,7 @@ impl DirectXRenderer {
-         hwnd: HWND,
-         directx_devices: &DirectXDevices,
+@@ -213,6 +228,7 @@ impl D3D11Renderer {
          disable_direct_composition: bool,
+         font_rendering_params: FontRenderingParams,
+         invalidate_devices: Arc<AtomicBool>,
 +        dynamic_range: DynamicRange,
      ) -> Result<Self> {
          if disable_direct_composition {
              log::info!("Direct Composition is disabled.");
-@@ -184,17 +200,19 @@ impl DirectXRenderer {
+@@ -223,11 +239,13 @@ impl D3D11Renderer {
          let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
  
          let native_views = NativeViews::default();
+-        let resources = DirectXResources::new(&devices, 1, 1, hwnd, disable_direct_composition)
+-            .context("Creating DirectX resources")?;
 +        let output = hdr_plan::Output::for_range(dynamic_range);
-         let resources = DirectXResources::new(
-             &devices,
-             1,
-             1,
-             hwnd,
-             disable_direct_composition,
-+            output,
-         )
-         .context("Creating DirectX resources")?;
++        let resources =
++            DirectXResources::new(&devices, 1, 1, hwnd, disable_direct_composition, output)
++                .context("Creating DirectX resources")?;
          let globals = DirectXGlobalElements::new(&devices.device)
              .context("Creating DirectX global elements")?;
 -        let pipelines = DirectXRenderPipelines::new(&devices.device)
@@ -117,17 +122,17 @@ index c745276..8ef16dc 100644
              .context("Creating DirectX render pipelines")?;
  
          let direct_composition = if disable_direct_composition {
-@@ -208,7 +226,7 @@ impl DirectXRenderer {
+@@ -241,7 +259,7 @@ impl D3D11Renderer {
              Some(composition)
          };
  
--        Ok(DirectXRenderer {
-+        let renderer = DirectXRenderer {
+-        Ok(Self {
++        let renderer = Self {
              hwnd,
              atlas,
              devices: Some(devices),
-@@ -220,8 +238,31 @@ impl DirectXRenderer {
-             font_info: Self::get_font_info(),
+@@ -254,8 +272,31 @@ impl D3D11Renderer {
+             invalidate_devices,
              width: 1,
              height: 1,
 +            output,
@@ -141,14 +146,14 @@ index c745276..8ef16dc 100644
 +
 +    /// How many times SDR white the window shows ([`PlatformWindow::hdr_headroom`]): 1 for a standard swap chain
 +    /// or an SDR output, else the display's peak over its SDR white level, as last read ([`Self::refresh_display`]).
-+    pub(crate) fn hdr_headroom(&self) -> f32 {
++    pub fn hdr_headroom(&self) -> f32 {
 +        self.output.headroom(self.display.get())
 +    }
 +
 +    /// Reads the window's display levels again, for the headroom and the SDR white the frames decode with; only an
 +    /// scRGB window needs them. The window calls it when it moves to another monitor and when the displays or the
 +    /// system settings change (HDR on or off, the SDR brightness slider).
-+    pub(crate) fn refresh_display(&self) {
++    pub fn refresh_display(&self) {
 +        match (self.output, &self.devices) {
 +            (hdr_plan::Output::Scrgb, Some(devices)) => self.display.set(hdr_display::display_levels(
 +                &devices.dxgi_factory,
@@ -158,8 +163,8 @@ index c745276..8ef16dc 100644
 +        }
      }
  
-     pub(crate) fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
-@@ -346,11 +387,12 @@ impl DirectXRenderer {
+     /// Returns the atlas used to store sprites for this renderer.
+@@ -387,11 +428,12 @@ impl D3D11Renderer {
              self.height,
              self.hwnd,
              disable_direct_composition,
@@ -173,7 +178,7 @@ index c745276..8ef16dc 100644
              .context("Creating DirectXRenderPipelines")?;
  
          let direct_composition = if disable_direct_composition {
-@@ -421,7 +463,7 @@ impl DirectXRenderer {
+@@ -463,7 +505,7 @@ impl D3D11Renderer {
          if let Some(devices) = &self.devices {
              self.pipelines
                  .custom_materials
@@ -182,7 +187,7 @@ index c745276..8ef16dc 100644
          }
  
          let annotation = self
-@@ -449,6 +491,8 @@ impl DirectXRenderer {
+@@ -491,6 +533,8 @@ impl D3D11Renderer {
                  scene,
                  [self.width, self.height],
                  opaque,
@@ -191,7 +196,7 @@ index c745276..8ef16dc 100644
              )?;
          }
          let mut quad_cursor: u32 = 0;
-@@ -520,7 +564,15 @@ impl DirectXRenderer {
+@@ -562,7 +606,15 @@ impl D3D11Renderer {
                  )
              })?;
          }
@@ -208,7 +213,7 @@ index c745276..8ef16dc 100644
              timer.end(&devices.device_context);
          }
          self.discard_depth_buffer();
-@@ -559,6 +611,11 @@ impl DirectXRenderer {
+@@ -601,6 +653,11 @@ impl D3D11Renderer {
          // A CPU-readable copy of the render target.
          let mut desc = D3D11_TEXTURE2D_DESC::default();
          unsafe { render_target.GetDesc(&mut desc) };
@@ -220,7 +225,7 @@ index c745276..8ef16dc 100644
          let width = desc.Width;
          let height = desc.Height;
          let staging_desc = D3D11_TEXTURE2D_DESC {
-@@ -650,6 +707,8 @@ impl DirectXRenderer {
+@@ -701,6 +758,8 @@ impl D3D11Renderer {
          let resources = self.resources.as_mut().context("resources missing")?;
          resources.render_target.take();
          resources.render_target_view.take();
@@ -229,7 +234,7 @@ index c745276..8ef16dc 100644
  
          // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
          // The app might have moved to a monitor that's attached to a different graphics device.
-@@ -662,7 +721,7 @@ impl DirectXRenderer {
+@@ -713,7 +772,7 @@ impl D3D11Renderer {
                      BUFFER_COUNT as u32,
                      width,
                      height,
@@ -238,7 +243,7 @@ index c745276..8ef16dc 100644
                      DXGI_SWAP_CHAIN_FLAG(0),
                  )
                  .context("Failed to resize swap chain")?;
-@@ -677,6 +736,7 @@ impl DirectXRenderer {
+@@ -728,6 +787,7 @@ impl D3D11Renderer {
              );
          }
  
@@ -246,7 +251,7 @@ index c745276..8ef16dc 100644
          Ok(())
      }
  
-@@ -982,31 +1042,38 @@ impl DirectXResources {
+@@ -1020,31 +1080,38 @@ impl DirectXResources {
          height: u32,
          hwnd: HWND,
          disable_direct_composition: bool,
@@ -287,7 +292,7 @@ index c745276..8ef16dc 100644
              depth_stencil_texture,
              depth_stencil_view,
              viewport,
-@@ -1023,21 +1090,33 @@ impl DirectXResources {
+@@ -1061,21 +1128,33 @@ impl DirectXResources {
          let (
              render_target,
              render_target_view,
@@ -323,7 +328,7 @@ index c745276..8ef16dc 100644
          let shadow_pipeline = PipelineState::new(
              device,
              "shadow_pipeline",
-@@ -1091,7 +1170,7 @@ impl DirectXRenderPipelines {
+@@ -1129,7 +1208,7 @@ impl DirectXRenderPipelines {
          )?;
          let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
          let native_view_holes = native_view_tree::hole_pipeline(device)?;
@@ -332,7 +337,7 @@ index c745276..8ef16dc 100644
  
          Ok(Self {
              shadow_pipeline,
-@@ -1108,6 +1187,7 @@ impl DirectXRenderPipelines {
+@@ -1146,6 +1225,7 @@ impl DirectXRenderPipelines {
              backdrops,
              custom_materials: Default::default(),
              gpu_timer: gpu_timer::GpuTimer::new(device).log_err(),
@@ -340,7 +345,7 @@ index c745276..8ef16dc 100644
          })
      }
  }
-@@ -1438,11 +1518,12 @@ fn create_swap_chain_for_composition(
+@@ -1472,11 +1552,12 @@ fn create_swap_chain_for_composition(
      device: &ID3D11Device,
      width: u32,
      height: u32,
@@ -354,7 +359,7 @@ index c745276..8ef16dc 100644
          Stereo: false.into(),
          SampleDesc: DXGI_SAMPLE_DESC {
              Count: 1,
-@@ -1465,13 +1546,14 @@ fn create_swap_chain(
+@@ -1499,13 +1580,14 @@ fn create_swap_chain(
      hwnd: HWND,
      width: u32,
      height: u32,
@@ -370,7 +375,7 @@ index c745276..8ef16dc 100644
          Stereo: false.into(),
          SampleDesc: DXGI_SAMPLE_DESC {
              Count: 1,
-@@ -1494,23 +1576,26 @@ fn create_swap_chain(
+@@ -1528,23 +1610,26 @@ fn create_swap_chain(
  fn create_resources(
      devices: &DirectXRendererDevices,
      swap_chain: &IDXGISwapChain1,
@@ -399,7 +404,7 @@ index c745276..8ef16dc 100644
          depth_stencil_texture,
          depth_stencil_view,
          viewport,
-@@ -1838,6 +1923,7 @@ pub(crate) mod shader_resources {
+@@ -1863,6 +1948,7 @@ pub(crate) mod shader_resources {
          NativeView,
          BackdropMaterial,
          BackdropPyramid,
@@ -407,39 +412,37 @@ index c745276..8ef16dc 100644
      }
  
      #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-@@ -1923,6 +2009,10 @@ pub(crate) mod shader_resources {
-                     ShaderTarget::Vertex => BACKDROP_PYRAMID_VERTEX_BYTES,
-                     ShaderTarget::Fragment => BACKDROP_PYRAMID_FRAGMENT_BYTES,
-                 },
-+                ShaderModule::HdrOutput => match target {
-+                    ShaderTarget::Vertex => HDR_OUTPUT_VERTEX_BYTES,
-+                    ShaderTarget::Fragment => HDR_OUTPUT_FRAGMENT_BYTES,
-+                },
-             };
-             Self { inner: bytes }
-         }
-@@ -2006,6 +2096,7 @@ pub(crate) mod shader_resources {
-                 ShaderModule::NativeView => "native_view",
-                 ShaderModule::BackdropMaterial => "backdrop_material",
-                 ShaderModule::BackdropPyramid => "backdrop_pyramid",
-+                ShaderModule::HdrOutput => "hdr_output",
+@@ -1921,6 +2007,8 @@ pub(crate) mod shader_resources {
+             (ShaderModule::BackdropPyramid, ShaderStage::Fragment) => {
+                 compiled_shader!("backdrop_pyramid_ps")
              }
-         }
-     }
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-index ba1d18a..759ea5f 100644
---- a/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop.rs
-@@ -71,7 +71,7 @@ struct BackdropParams {
++            (ShaderModule::HdrOutput, ShaderStage::Vertex) => compiled_shader!("hdr_output_vs"),
++            (ShaderModule::HdrOutput, ShaderStage::Fragment) => compiled_shader!("hdr_output_ps"),
+         };
+         // The build script emits empty placeholders when it cannot run fxc.exe.
+         anyhow::ensure!(
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
+index c410870..13cd510 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop.rs
+@@ -12,6 +12,7 @@
+ use gpui::{GpuTier, PaintBackdrop, ShaderId, size};
+ use windows::Win32::Graphics::{
+     Direct3D::{D3D_FEATURE_LEVEL_11_0, D3D_SRV_DIMENSION_TEXTURE2D},
++    Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT,
+     Direct3D11::{
+         D3D11_BIND_RENDER_TARGET, D3D11_BOX, D3D11_RENDER_TARGET_VIEW_DESC,
+         D3D11_RENDER_TARGET_VIEW_DESC_0, D3D11_RTV_DIMENSION_TEXTURE2D,
+@@ -82,7 +83,7 @@ struct BackdropParams {
  }
  
  impl BackdropPipelines {
 -    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
 +    pub(super) fn new(device: &ID3D11Device, format: DXGI_FORMAT) -> Result<Self> {
          let pyramid_vertex = {
-             let raw_shader =
-                 RawShaderBytes::new(ShaderModule::BackdropPyramid, ShaderTarget::Vertex)?;
-@@ -95,8 +95,11 @@ impl BackdropPipelines {
+             let bytes = shader_bytes(ShaderModule::BackdropPyramid, ShaderStage::Vertex)?;
+             create_vertex_shader(device, bytes)?
+@@ -104,8 +105,11 @@ impl BackdropPipelines {
              pyramid_blend: create_opaque_blend_state(device)?,
              params: create_constant_buffer::<BackdropParams>(device)?,
              plan: BackdropPlan::default(),
@@ -453,7 +456,7 @@ index ba1d18a..759ea5f 100644
              regions: Vec::new(),
              next: 0,
          })
-@@ -123,6 +126,7 @@ impl BackdropPipelines {
+@@ -132,6 +136,7 @@ impl BackdropPipelines {
          scene: &Scene,
          target: [u32; 2],
          opaque: bool,
@@ -461,7 +464,7 @@ index ba1d18a..759ea5f 100644
      ) -> Result<()> {
          self.next = 0;
          self.regions.clear();
-@@ -141,7 +145,7 @@ impl BackdropPipelines {
+@@ -150,7 +155,7 @@ impl BackdropPipelines {
                  Acquired::Reuse(entry) => (entry, Action::Reuse),
                  Acquired::Capture(entry) => (entry, Action::Capture),
                  Acquired::Allocate(extent) => {
@@ -470,7 +473,7 @@ index ba1d18a..759ea5f 100644
                      (
                          self.pyramids.insert(pyramid, extent, region),
                          Action::Capture,
-@@ -155,13 +159,13 @@ impl BackdropPipelines {
+@@ -164,13 +169,13 @@ impl BackdropPipelines {
  }
  
  impl Pyramid {
@@ -486,7 +489,7 @@ index ba1d18a..759ea5f 100644
              SampleDesc: DXGI_SAMPLE_DESC {
                  Count: 1,
                  Quality: 0,
-@@ -179,7 +183,7 @@ impl Pyramid {
+@@ -188,7 +193,7 @@ impl Pyramid {
          let mut levels: [Option<ID3D11ShaderResourceView>; MIPS] = Default::default();
          for mip in 0..MIPS {
              let target_desc = D3D11_RENDER_TARGET_VIEW_DESC {
@@ -495,7 +498,7 @@ index ba1d18a..759ea5f 100644
                  ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2D,
                  Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 {
                      Texture2D: D3D11_TEX2D_RTV {
-@@ -197,7 +201,7 @@ impl Pyramid {
+@@ -206,7 +211,7 @@ impl Pyramid {
                  )?;
                  device.CreateShaderResourceView(
                      &texture,
@@ -504,7 +507,7 @@ index ba1d18a..759ea5f 100644
                      Some(&mut levels[mip]),
                  )?;
              }
-@@ -207,7 +211,7 @@ impl Pyramid {
+@@ -216,7 +221,7 @@ impl Pyramid {
          unsafe {
              device.CreateShaderResourceView(
                  &texture,
@@ -513,7 +516,7 @@ index ba1d18a..759ea5f 100644
                  Some(&mut all_levels),
              )?
          };
-@@ -221,9 +225,9 @@ impl Pyramid {
+@@ -230,9 +235,9 @@ impl Pyramid {
      }
  }
  
@@ -525,7 +528,7 @@ index ba1d18a..759ea5f 100644
          ViewDimension: D3D_SRV_DIMENSION_TEXTURE2D,
          Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
              Texture2D: D3D11_TEX2D_SRV {
-@@ -345,7 +349,7 @@ impl DirectXRenderer {
+@@ -354,7 +359,7 @@ impl D3D11Renderer {
                          scene,
                          *shader,
                          range.start + run.elements.start..range.start + run.elements.end,
@@ -534,7 +537,7 @@ index ba1d18a..759ea5f 100644
                          [resources.viewport.Width, resources.viewport.Height],
                          pyramid.all_levels.as_ref().map(|view| (view, params)),
                      )?
-@@ -371,7 +375,7 @@ impl DirectXRenderer {
+@@ -380,7 +385,7 @@ impl D3D11Renderer {
              scene,
              shader,
              range,
@@ -543,11 +546,11 @@ index ba1d18a..759ea5f 100644
              [resources.viewport.Width, resources.viewport.Height],
              None,
          )
-diff --git a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-index c5e54e7..0441ebe 100644
---- a/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-+++ b/gpui-pre-windows/src/directx_renderer/directx_backdrop/tests.rs
-@@ -22,9 +22,11 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<DirectXR
+diff --git a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+index f94fcfd..e97c059 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/directx_backdrop/tests.rs
+@@ -22,9 +22,11 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Ren
      let devices = DirectXRendererDevices::new(&directx_devices, false)?;
      let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
      // A composition swap chain needs no window, and this one is never presented.
@@ -558,11 +561,11 @@ index c5e54e7..0441ebe 100644
      let globals = DirectXGlobalElements::new(&devices.device)?;
 -    let pipelines = DirectXRenderPipelines::new(&devices.device)?;
 +    let pipelines = DirectXRenderPipelines::new(&devices.device, hdr_output::format(output))?;
-     Ok(DirectXRenderer {
+     Ok(D3D11Renderer {
          hwnd: HWND::default(),
          atlas,
-@@ -37,6 +39,8 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<DirectXR
-         font_info: DirectXRenderer::get_font_info(),
+@@ -44,6 +46,8 @@ pub(in crate::directx_renderer) fn renderer(target: [u32; 2]) -> Result<D3D11Ren
+         invalidate_devices: Arc::new(AtomicBool::new(false)),
          width: target[0],
          height: target[1],
 +        output,
@@ -570,11 +573,11 @@ index c5e54e7..0441ebe 100644
          skip_draws: false,
      })
  }
-diff --git a/gpui-pre-windows/src/directx_renderer/hdr_display.rs b/gpui-pre-windows/src/directx_renderer/hdr_display.rs
+diff --git a/gpui-pre-d3d11/src/directx_renderer/hdr_display.rs b/gpui-pre-d3d11/src/directx_renderer/hdr_display.rs
 new file mode 100644
 index 0000000..c8f7d68
 --- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/hdr_display.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/hdr_display.rs
 @@ -0,0 +1,201 @@
 +// Ported from gfx-rs/wgpu wgpu-hal/src/auxil/dxgi/hdr.rs @ wgpu-hal v30.0.2 (crates.io). Copyright The gfx-rs
 +// developers. MIT OR Apache-2.0, taken under Apache-2.0; see third_party/wgpu/PORTED.md.
@@ -777,11 +780,11 @@ index 0000000..c8f7d68
 +    }
 +    None
 +}
-diff --git a/gpui-pre-windows/src/directx_renderer/hdr_output.rs b/gpui-pre-windows/src/directx_renderer/hdr_output.rs
+diff --git a/gpui-pre-d3d11/src/directx_renderer/hdr_output.rs b/gpui-pre-d3d11/src/directx_renderer/hdr_output.rs
 new file mode 100644
-index 0000000..5e08ca7
+index 0000000..03ea075
 --- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/hdr_output.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/hdr_output.rs
 @@ -0,0 +1,199 @@
 +//! High dynamic range output on Direct3D 11 (patch 0163), the Direct3D side: the scRGB swap chain's format and colour
 +//! space, the encoded float texture GPUI draws into, and the pass that decodes it onto the swap chain. What to do is
@@ -804,7 +807,7 @@ index 0000000..5e08ca7
 +};
 +
 +use super::hdr_plan::Output;
-+use super::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
++use super::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
 +use super::{
 +    RENDER_TARGET_FORMAT, create_constant_buffer, create_fragment_shader,
 +    create_opaque_blend_state, create_render_target_and_its_view, create_vertex_shader,
@@ -924,11 +927,11 @@ index 0000000..5e08ca7
 +
 +impl DecodePass {
 +    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
-+        let vertex = RawShaderBytes::new(ShaderModule::HdrOutput, ShaderTarget::Vertex)?;
-+        let fragment = RawShaderBytes::new(ShaderModule::HdrOutput, ShaderTarget::Fragment)?;
++        let vertex = shader_bytes(ShaderModule::HdrOutput, ShaderStage::Vertex)?;
++        let fragment = shader_bytes(ShaderModule::HdrOutput, ShaderStage::Fragment)?;
 +        Ok(Self {
-+            vertex: create_vertex_shader(device, vertex.as_bytes())?,
-+            fragment: create_fragment_shader(device, fragment.as_bytes())?,
++            vertex: create_vertex_shader(device, vertex)?,
++            fragment: create_fragment_shader(device, fragment)?,
 +            blend: create_opaque_blend_state(device)?,
 +            params: create_constant_buffer::<HdrOutputParams>(device)?,
 +        })
@@ -982,11 +985,11 @@ index 0000000..5e08ca7
 +        Ok(())
 +    }
 +}
-diff --git a/gpui-pre-windows/src/directx_renderer/hdr_plan.rs b/gpui-pre-windows/src/directx_renderer/hdr_plan.rs
+diff --git a/gpui-pre-d3d11/src/directx_renderer/hdr_plan.rs b/gpui-pre-d3d11/src/directx_renderer/hdr_plan.rs
 new file mode 100644
 index 0000000..85f0257
 --- /dev/null
-+++ b/gpui-pre-windows/src/directx_renderer/hdr_plan.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/hdr_plan.rs
 @@ -0,0 +1,144 @@
 +//! High dynamic range on Direct3D 11 (patch 0163), the decisions: which swap chain a window's range gets, the
 +//! headroom it reports, and how bright SDR white is in its scRGB output. Plain values in and out, so it is tested on
@@ -1132,10 +1135,10 @@ index 0000000..85f0257
 +        }
 +    }
 +}
-diff --git a/gpui-pre-windows/src/directx_renderer/native_view_surface.rs b/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
+diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_surface.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_surface.rs
 index 42febcb..eb12abe 100644
---- a/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
-+++ b/gpui-pre-windows/src/directx_renderer/native_view_surface.rs
+--- a/gpui-pre-d3d11/src/directx_renderer/native_view_surface.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/native_view_surface.rs
 @@ -13,7 +13,7 @@ use windows::Win32::{
      },
  };
@@ -1169,20 +1172,20 @@ index 42febcb..eb12abe 100644
      unsafe {
          let texture: ID3D11Texture2D = surface.BeginDraw(None, &mut offset)?;
          context.CopySubresourceRegion(
-diff --git a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-index 017f5ed..997bc45 100644
---- a/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-+++ b/gpui-pre-windows/src/directx_renderer/native_view_tree.rs
-@@ -30,7 +30,7 @@ use windows::{
+diff --git a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+index 0af7569..48aa0f5 100644
+--- a/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
++++ b/gpui-pre-d3d11/src/directx_renderer/native_view_tree.rs
+@@ -25,7 +25,7 @@ use windows::{
  };
  
  use super::{
--    DirectComposition, DirectXRenderer, DirectXRendererDevices, PipelineState,
-+    DirectComposition, DirectXRenderer, DirectXRendererDevices, PipelineState, RENDER_TARGET_FORMAT,
+-    DirectComposition, D3D11Renderer, DirectXRendererDevices, PipelineState,
++    D3D11Renderer, DirectComposition, DirectXRendererDevices, PipelineState, RENDER_TARGET_FORMAT,
      create_opaque_blend_state, create_render_target_and_its_view,
      create_swap_chain_for_composition, shader_resources::ShaderModule,
  };
-@@ -231,7 +231,7 @@ impl NativeViewTree {
+@@ -225,7 +225,7 @@ impl NativeViewTree {
          };
          let swap_chain = match self.background.take() {
              Some(swap_chain) => swap_chain,
@@ -1191,36 +1194,31 @@ index 017f5ed..997bc45 100644
          };
          let (_, render_target_view) = create_render_target_and_its_view(&swap_chain, &devices.device)?;
          // SAFETY: the view is of this swap chain's current back buffer, on GPUI's device and context.
-diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
-index daed885..f81c67a 100644
---- a/gpui-pre-windows/src/events.rs
-+++ b/gpui-pre-windows/src/events.rs
-@@ -1195,6 +1195,8 @@ impl WindowsWindowInner {
-         let this = self.clone();
-         self.executor
-             .spawn(async move {
-+                // Another monitor, or HDR turned on or off: an HDR window reads its display levels again.
-+                this.state.renderer.borrow().refresh_display();
-                 if let Some(mut callback) = this.state.callbacks.display_changed.take() {
-                     callback();
-                     this.state.callbacks.display_changed.set(Some(callback));
-@@ -1456,6 +1458,11 @@ impl WindowsWindowInner {
-         wparam: WPARAM,
-         lparam: LPARAM,
-     ) -> Option<isize> {
-+        // The SDR brightness slider moves an HDR window's SDR white. A draw in progress (a message pumped mid-draw)
-+        // holds the renderer: the next settings change reads the levels then.
-+        if let Ok(renderer) = self.state.renderer.try_borrow() {
-+            renderer.refresh_display();
-+        }
-         if wparam.0 != 0 {
-             self.state.click_state.system_update(wparam.0);
-             self.state.border_offset.update(handle).log_err();
-diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
-index be0698a..ee1d089 100644
---- a/gpui-pre-windows/src/shaders.hlsl
-+++ b/gpui-pre-windows/src/shaders.hlsl
-@@ -1476,3 +1476,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {
+diff --git a/gpui-pre-d3d11/src/gpui_d3d11.rs b/gpui-pre-d3d11/src/gpui_d3d11.rs
+index 43270de..eb70ca1 100644
+--- a/gpui-pre-d3d11/src/gpui_d3d11.rs
++++ b/gpui-pre-d3d11/src/gpui_d3d11.rs
+@@ -54,6 +54,7 @@ impl D3D11Session {
+         &self,
+         hwnd: HWND,
+         font_params: FontRenderingParams,
++        dynamic_range: gpui::DynamicRange,
+     ) -> Result<D3D11Renderer> {
+         D3D11Renderer::new(
+             hwnd,
+@@ -61,6 +62,7 @@ impl D3D11Session {
+             self.disable_direct_composition,
+             font_params,
+             self.invalidate_devices.clone(),
++            dynamic_range,
+         )
+         .context("Creating DirectX renderer")
+     }
+diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
+index 679fa3f..cbbd413 100644
+--- a/gpui-pre-d3d11/src/shaders.hlsl
++++ b/gpui-pre-d3d11/src/shaders.hlsl
+@@ -1524,3 +1524,38 @@ float4 native_view_fragment(float4 position: SV_Position): SV_Target {
  }
  
  #include "material.hlsl"
@@ -1259,38 +1257,101 @@ index be0698a..ee1d089 100644
 +    float alpha = color.a > 0.0 ? color.a : 1.0;
 +    return float4(extended_srgb_to_linear(straight) * hdr_sdr_white_scale * alpha, color.a);
 +}
+diff --git a/gpui-pre-windows/Cargo.toml b/gpui-pre-windows/Cargo.toml
+index d77815e..779c903 100644
+--- a/gpui-pre-windows/Cargo.toml
++++ b/gpui-pre-windows/Cargo.toml
+@@ -176,6 +176,7 @@ features = [
+     "UI_Notifications",
+     "UI_ViewManagement",
+     "Wdk_System_SystemServices",
++    "Win32_Devices_Display",
+     "Win32_Graphics_DirectManipulation",
+     "Win32_Graphics_DirectWrite",
+     "Win32_Graphics_Dwm",
+diff --git a/gpui-pre-windows/src/events.rs b/gpui-pre-windows/src/events.rs
+index 0f6b88f..e2085d6 100644
+--- a/gpui-pre-windows/src/events.rs
++++ b/gpui-pre-windows/src/events.rs
+@@ -1197,6 +1197,8 @@ impl WindowsWindowInner {
+         let this = self.clone();
+         self.executor
+             .spawn(async move {
++                // Another monitor, or HDR turned on or off: an HDR window reads its display levels again.
++                this.state.renderer.borrow().refresh_display();
+                 if let Some(mut callback) = this.state.callbacks.display_changed.take() {
+                     callback();
+                     this.state.callbacks.display_changed.set(Some(callback));
+@@ -1458,6 +1460,11 @@ impl WindowsWindowInner {
+         wparam: WPARAM,
+         lparam: LPARAM,
+     ) -> Option<isize> {
++        // The SDR brightness slider moves an HDR window's SDR white. A draw in progress (a message pumped mid-draw)
++        // holds the renderer: the next settings change reads the levels then.
++        if let Ok(renderer) = self.state.renderer.try_borrow() {
++            renderer.refresh_display();
++        }
+         if wparam.0 != 0 {
+             self.state.click_state.system_update(wparam.0);
+             self.state.border_offset.update(handle).log_err();
+diff --git a/gpui-pre-windows/src/graphics.rs b/gpui-pre-windows/src/graphics.rs
+index fdc2eed..6b5a436 100644
+--- a/gpui-pre-windows/src/graphics.rs
++++ b/gpui-pre-windows/src/graphics.rs
+@@ -35,6 +35,7 @@ mod unavailable {
+             &self,
+             _hwnd: HWND,
+             _font_params: &crate::direct_write::FontRenderingParams,
++            _dynamic_range: gpui::DynamicRange,
+         ) -> Result<GraphicsRenderer> {
+             match *self {}
+         }
+@@ -80,6 +81,14 @@ mod unavailable {
+             match *self {}
+         }
+ 
++        pub(crate) fn hdr_headroom(&self) -> f32 {
++            match *self {}
++        }
++
++        pub(crate) fn refresh_display(&self) {
++            match *self {}
++        }
++
+         pub(crate) fn gpu_frame_time(&self) -> Option<std::time::Duration> {
+             match *self {}
+         }
 diff --git a/gpui-pre-windows/src/window.rs b/gpui-pre-windows/src/window.rs
-index 98aafd3..f35b937 100644
+index 483ec53..49f8e7d 100644
 --- a/gpui-pre-windows/src/window.rs
 +++ b/gpui-pre-windows/src/window.rs
 @@ -131,6 +131,7 @@ impl WindowsWindowState {
-         disable_direct_composition: bool,
-         invalidate_devices: Arc<AtomicBool>,
+         min_size: Option<Size<Pixels>>,
+         appearance: WindowAppearance,
          draw_coordinator: Rc<DrawCoordinator>,
 +        dynamic_range: gpui::DynamicRange,
      ) -> Result<Self> {
          let scale_factor = {
              let monitor_dpi = unsafe { GetDpiForWindow(hwnd) } as f32;
-@@ -150,7 +151,8 @@ impl WindowsWindowState {
-         };
-         let border_offset = WindowBorderOffset::default();
-         let restore_from_minimized = None;
--        let renderer = DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition)
-+        let renderer =
-+            DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition, dynamic_range)
-             .context("Creating DirectX renderer")?;
+@@ -153,7 +154,7 @@ impl WindowsWindowState {
+         let font_params = system_font_rendering_params();
+         #[cfg(feature = "d3d11")]
+         let font_params = font_params.into();
+-        let renderer = graphics.create_renderer(hwnd, font_params)?;
++        let renderer = graphics.create_renderer(hwnd, font_params, dynamic_range)?;
          let callbacks = Callbacks::default();
          let input_handler = None;
-@@ -290,6 +292,7 @@ impl WindowsWindowInner {
-             context.disable_direct_composition,
-             context.invalidate_devices.clone(),
+         let pending_surrogate = None;
+@@ -295,6 +296,7 @@ impl WindowsWindowInner {
+             context.min_size,
+             context.appearance,
              context.draw_coordinator.clone(),
 +            context.dynamic_range,
          )?;
  
          Ok(Rc::new(Self {
-@@ -444,6 +447,8 @@ struct WindowCreateContext {
-     invalidate_devices: Arc<AtomicBool>,
+@@ -450,6 +452,8 @@ struct WindowCreateContext {
+     graphics: GraphicsSession,
      draw_coordinator: Rc<DrawCoordinator>,
      parent_hwnd: Option<HWND>,
 +    /// Standard or high dynamic range ([`gpui::WindowOptions::dynamic_range`], patch 0163).
@@ -1298,15 +1359,15 @@ index 98aafd3..f35b937 100644
  }
  
  impl WindowsWindow {
-@@ -559,6 +564,7 @@ impl WindowsWindow {
-             invalidate_devices,
+@@ -563,6 +567,7 @@ impl WindowsWindow {
+             graphics,
              draw_coordinator,
              parent_hwnd,
 +            dynamic_range: params.dynamic_range,
          };
          let creation_result = unsafe {
              CreateWindowExW(
-@@ -1103,6 +1109,12 @@ impl PlatformWindow for WindowsWindow {
+@@ -1128,6 +1133,12 @@ impl PlatformWindow for WindowsWindow {
          self.state.renderer.borrow().gpu_specs().log_err()
      }
  

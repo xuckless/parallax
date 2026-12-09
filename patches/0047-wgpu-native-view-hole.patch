@@ -67,7 +67,7 @@ index 0000000..8367052
 +    return vec4<f32>(0.0);
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer.rs b/gpui-pre-wgpu/src/wgpu_renderer.rs
-index 7491386..b58c8bf 100644
+index feb8cde..2bb463a 100644
 --- a/gpui-pre-wgpu/src/wgpu_renderer.rs
 +++ b/gpui-pre-wgpu/src/wgpu_renderer.rs
 @@ -17,6 +17,9 @@ use std::ops::Range;
@@ -274,7 +274,7 @@ index 7491386..b58c8bf 100644
          let RendererState::Ready { surface, core } = &mut self.state else {
              return false;
          };
-@@ -1191,6 +1274,7 @@ impl WgpuRendererCore {
+@@ -1197,6 +1280,7 @@ impl WgpuRendererCore {
              alpha_mode,
              dual_source_blending,
              uses_texture_instance_data,
@@ -282,7 +282,7 @@ index 7491386..b58c8bf 100644
          );
          let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
              label: Some("atlas_sampler"),
-@@ -1295,6 +1379,7 @@ impl WgpuRendererCore {
+@@ -1301,6 +1385,7 @@ impl WgpuRendererCore {
              transient_attachments: context.supports_transient_attachments(),
              adapter_info: context.adapter.get_info(),
              depth_texture: None,
@@ -290,7 +290,7 @@ index 7491386..b58c8bf 100644
              #[cfg(all(
                  not(target_family = "wasm"),
                  any(test, feature = "bench-support", feature = "test-support")
-@@ -1308,11 +1393,20 @@ impl WgpuRendererCore {
+@@ -1314,11 +1399,20 @@ impl WgpuRendererCore {
          &self.resources
      }
  
@@ -312,7 +312,7 @@ index 7491386..b58c8bf 100644
          self.resources.pipelines = Self::create_pipelines(
              &self.resources.device,
              &self.resources.bind_group_layouts,
-@@ -1320,6 +1414,7 @@ impl WgpuRendererCore {
+@@ -1326,6 +1420,7 @@ impl WgpuRendererCore {
              alpha_mode,
              self.dual_source_blending,
              self.uses_texture_instance_data,
@@ -320,7 +320,7 @@ index 7491386..b58c8bf 100644
          );
      }
  
-@@ -1546,8 +1641,16 @@ impl WgpuRendererCore {
+@@ -1560,8 +1655,16 @@ impl WgpuRendererCore {
                      // Surfaces are macOS-only for video playback and are not
                      // implemented by the WGPU renderer.
                      PrimitiveBatch::Surfaces(_surfaces) => {}
@@ -338,8 +338,8 @@ index 7491386..b58c8bf 100644
 +                    }
                  }
              }
-         }
-@@ -1631,6 +1734,15 @@ impl WgpuRendererCore {
+             if let Some(queries) = queries {
+@@ -1648,6 +1751,15 @@ impl WgpuRendererCore {
                  instance_offset,
                  &scene.polychrome_sprites,
              )?,
@@ -355,7 +355,7 @@ index 7491386..b58c8bf 100644
          })
      }
  
-@@ -2111,12 +2223,8 @@ impl WgpuRenderer {
+@@ -2128,12 +2240,8 @@ impl WgpuRenderer {
          let width = (config.size.width.0 as u32).max(1);
          let height = (config.size.height.0 as u32).max(1);
  
@@ -370,7 +370,7 @@ index 7491386..b58c8bf 100644
  
          self.surface_config.width = width;
          self.surface_config.height = height;
-@@ -2138,9 +2246,11 @@ impl WgpuRenderer {
+@@ -2155,9 +2263,11 @@ impl WgpuRenderer {
                  anyhow::bail!("Cannot replace the surface: GPU resources have been released")
              }
          };
@@ -385,8 +385,8 @@ index 7491386..b58c8bf 100644
          surface.configure(&core.resources.device, &self.surface_config);
          self.state = RendererState::Ready { surface, core };
  
-@@ -2369,6 +2479,12 @@ impl WgpuHeadlessRenderer {
-     fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> anyhow::Result<()> {
+@@ -2608,6 +2718,12 @@ impl WgpuHeadlessRenderer {
+     ) -> anyhow::Result<()> {
          self.check_gpu_errors()?;
          self.ensure_render_target(size)?;
 +        let format = self.core.target_format;
@@ -398,7 +398,7 @@ index 7491386..b58c8bf 100644
          let view = self
              .render_target
              .as_ref()
-@@ -2575,6 +2691,8 @@ impl RenderingParameters {
+@@ -2860,6 +2976,8 @@ impl RenderingParameters {
  #[cfg(test)]
  mod tests {
      use super::*;
@@ -409,7 +409,7 @@ index 7491386..b58c8bf 100644
          PathPaint, PathTile, Point, PolychromeSprite, Quad, Shadow, Size, SubpixelSprite,
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/native_view_hole.rs b/gpui-pre-wgpu/src/wgpu_renderer/native_view_hole.rs
 new file mode 100644
-index 0000000..ad6219f
+index 0000000..715851c
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/native_view_hole.rs
 @@ -0,0 +1,103 @@
@@ -518,7 +518,7 @@ index 0000000..ad6219f
 +}
 diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/native_view_hole.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 new file mode 100644
-index 0000000..d8720ea
+index 0000000..2cdc4b6
 --- /dev/null
 +++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/native_view_hole.rs
 @@ -0,0 +1,190 @@
@@ -713,7 +713,7 @@ index 0000000..d8720ea
 +    }
 +}
 diff --git a/gpui-pre/src/scene.rs b/gpui-pre/src/scene.rs
-index cccc924..6f773a8 100644
+index b9f2d82..7f29057 100644
 --- a/gpui-pre/src/scene.rs
 +++ b/gpui-pre/src/scene.rs
 @@ -64,6 +64,10 @@ pub struct Scene {
@@ -728,10 +728,10 @@ index cccc924..6f773a8 100644
  }
  
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 3a0f18f..669a3dd 100644
+index f34be10..0abccbf 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -4184,6 +4184,10 @@ impl Window {
+@@ -4458,6 +4458,10 @@ impl Window {
  
          self.layout_engine.as_mut().unwrap().clear();
          self.text_system().finish_frame();

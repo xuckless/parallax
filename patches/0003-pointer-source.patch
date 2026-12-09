@@ -323,7 +323,7 @@ index 665da3d..82108f8 100644
      }
  }
 diff --git a/gpui-pre/src/interactive.rs b/gpui-pre/src/interactive.rs
-index cfb1410..7863032 100644
+index 054c0a6..8023a2c 100644
 --- a/gpui-pre/src/interactive.rs
 +++ b/gpui-pre/src/interactive.rs
 @@ -134,6 +134,34 @@ pub struct TouchEvent {
@@ -362,10 +362,10 @@ index cfb1410..7863032 100644
  
  impl Sealed for TouchEvent {}
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 5cb13a5..683a0d5 100644
+index 929e5bf..da38a5e 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
-@@ -29,7 +29,7 @@ use crate::{
+@@ -30,7 +30,7 @@ use crate::{
  };
  
  use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
@@ -421,7 +421,7 @@ index 5cb13a5..683a0d5 100644
  impl Window {
      pub(crate) fn new(
          handle: AnyWindowHandle,
-@@ -2724,6 +2757,7 @@ impl Window {
+@@ -2723,6 +2756,7 @@ impl Window {
                      .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
              ),
              touch_prediction_enabled: true,
@@ -429,7 +429,7 @@ index 5cb13a5..683a0d5 100644
              long_press_timer: None,
              long_press_capture: None,
              refreshing: false,
-@@ -4094,6 +4128,15 @@ impl Window {
+@@ -4108,6 +4142,15 @@ impl Window {
          self.last_input_modality == InputModality::Touch
      }
  
@@ -445,7 +445,7 @@ index 5cb13a5..683a0d5 100644
      /// The current state of the keyboard's capslock
      pub fn capslock(&self) -> Capslock {
          self.capslock
-@@ -6551,6 +6594,9 @@ impl Window {
+@@ -6565,6 +6608,9 @@ impl Window {
          // Handlers may set this to true by calling `prevent_default`.
          self.default_prevented = false;
  
@@ -455,7 +455,7 @@ index 5cb13a5..683a0d5 100644
          let event = match event {
              // Track the mouse position with our own state, since accessing the platform
              // API for the mouse position can only occur on the main thread.
-@@ -6688,6 +6734,7 @@ impl Window {
+@@ -6702,6 +6748,7 @@ impl Window {
          // Must run after the move is dispatched: the platform owns the gesture afterwards, so this
          // is the last chance for drag listeners to see the pointer leave and reset their state.
          self.promote_external_drag_to_platform(&event, cx);
@@ -463,7 +463,7 @@ index 5cb13a5..683a0d5 100644
  
          let caused_invalidation = self.invalidator.update_count() > update_count_before;
          if caused_invalidation {
-@@ -6758,7 +6805,7 @@ impl Window {
+@@ -6772,7 +6819,7 @@ impl Window {
          if event.phase == crate::TouchPhase::Started
              && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
          {
@@ -472,7 +472,7 @@ index 5cb13a5..683a0d5 100644
          }
          if event.phase == crate::TouchPhase::Started
              && self.touch_gestures.pending_long_press().is_some()
-@@ -6766,9 +6813,9 @@ impl Window {
+@@ -6780,9 +6827,9 @@ impl Window {
              self.long_press_capture = None;
          }
          let mut tapped = false;
@@ -484,7 +484,7 @@ index 5cb13a5..683a0d5 100644
          }
          if event.phase == crate::TouchPhase::Started {
              self.schedule_long_press_timer(cx);
-@@ -6781,14 +6828,29 @@ impl Window {
+@@ -6795,14 +6842,29 @@ impl Window {
          // are registered during draw, so draw now to make them reflect any
          // focus change the tap just caused.
          if tapped && self.invalidator.is_dirty() {
@@ -515,7 +515,7 @@ index 5cb13a5..683a0d5 100644
          match gesture {
              RecognizedTouchGesture::Scroll(scroll_wheel) => {
                  self.mouse_position = scroll_wheel.position;
-@@ -6839,11 +6901,12 @@ impl Window {
+@@ -6853,11 +6915,12 @@ impl Window {
                  }
              }
          }
@@ -529,7 +529,7 @@ index 5cb13a5..683a0d5 100644
              return;
          };
          self.long_press_timer = Some(self.spawn(cx, async move |cx| {
-@@ -6851,7 +6914,7 @@ impl Window {
+@@ -6865,7 +6928,7 @@ impl Window {
              cx.update(move |window, cx| {
                  window.long_press_timer.take();
                  if let Some(gesture) = window.touch_gestures.offer_long_press(touch_id) {
@@ -538,7 +538,7 @@ index 5cb13a5..683a0d5 100644
                  }
              })
              .with_context(|| {
-@@ -6866,8 +6929,8 @@ impl Window {
+@@ -6880,8 +6943,8 @@ impl Window {
  
      fn schedule_touch_momentum_tick(&mut self) {
          self.on_next_frame(|window, cx| {
@@ -549,7 +549,7 @@ index 5cb13a5..683a0d5 100644
              }
              if window.touch_gestures.has_momentum() {
                  window.schedule_touch_momentum_tick();
-@@ -8849,12 +8912,12 @@ mod tests {
+@@ -8864,12 +8927,13 @@ mod tests {
          Empty, Entity, ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent,
          FocusHandle, FontId, GlyphId, InputEvent as _, InteractiveElement as _, IntoElement,
          KeyDownEvent, Keystroke, LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -557,18 +557,19 @@ index 5cb13a5..683a0d5 100644
 -        RenderGlyphParams, RenderImage, RenderSvgParams, RequestFrameOptions, ScaledPixels,
 -        SharedString, StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState,
 -        TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window,
--        WindowAppearance, WindowOptions, canvas, div, hsla, point, prelude::FluentBuilder as _, px,
--        size,
+-        WindowAppearance, WindowBounds, WindowOptions, canvas, div, hsla, point,
+-        prelude::FluentBuilder as _, px, size,
 +        MouseUpEvent, ParentElement, Pixels, PlatformAtlas as _, PlatformInput, Point,
 +        PointerDevice, PointerSource, Render, RenderGlyphParams, RenderImage, RenderSvgParams,
 +        RequestFrameOptions, ScaledPixels, ScrollEvent, SharedString,
 +        StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState, TouchDragEvent,
 +        TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window, WindowAppearance,
-+        WindowOptions, canvas, div, hsla, point, prelude::FluentBuilder as _, px, size,
++        WindowBounds, WindowOptions, canvas, div, hsla, point, prelude::FluentBuilder as _, px,
++        size,
      };
  
      #[gpui::test]
-@@ -10590,6 +10653,206 @@ mod tests {
+@@ -10693,6 +10757,206 @@ mod tests {
          }
      }
  
@@ -775,7 +776,7 @@ index 5cb13a5..683a0d5 100644
      #[gpui::test]
      fn long_press_is_claimed_only_when_started_prevents_default(cx: &mut TestAppContext) {
          for response in [
-@@ -11316,6 +11579,7 @@ mod tests {
+@@ -11479,6 +11743,7 @@ mod tests {
                          position: point(px(x), px(0.)),
                          predicted_position: None,
                          force: None,

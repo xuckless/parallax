@@ -1211,10 +1211,10 @@ index 66f9595..ba940d4 100644
          ),
          Hsla(values7.x, values7.y, values7.z, values7.w),
          Corners(values8.x, values8.y, values8.z, values8.w),
-diff --git a/gpui-pre-windows/src/material.hlsl b/gpui-pre-windows/src/material.hlsl
+diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
 index 815bb64..6b278f5 100644
---- a/gpui-pre-windows/src/material.hlsl
-+++ b/gpui-pre-windows/src/material.hlsl
+--- a/gpui-pre-d3d11/src/material.hlsl
++++ b/gpui-pre-d3d11/src/material.hlsl
 @@ -375,5 +375,6 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
      c = lerp(c, tint, m.show.x) * (1.0 - dim);
      // Stained glass filters light.
@@ -1223,10 +1223,10 @@ index 815bb64..6b278f5 100644
 +    // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
 +    return float4(saturate(c), cov * m.surface.w);
  }
-diff --git a/gpui-pre-windows/src/shaders.hlsl b/gpui-pre-windows/src/shaders.hlsl
+diff --git a/gpui-pre-d3d11/src/shaders.hlsl b/gpui-pre-d3d11/src/shaders.hlsl
 index dde7e83..be0698a 100644
---- a/gpui-pre-windows/src/shaders.hlsl
-+++ b/gpui-pre-windows/src/shaders.hlsl
+--- a/gpui-pre-d3d11/src/shaders.hlsl
++++ b/gpui-pre-d3d11/src/shaders.hlsl
 @@ -67,7 +67,8 @@ struct Background {
      Hsla solid;
      float gradient_angle_or_pattern_height;
