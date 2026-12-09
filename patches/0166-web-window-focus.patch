@@ -7,8 +7,10 @@ What: `Platform::active_window` and each window's active state follow focus amon
   (`PlatformWindow::activate`); a window opened with `focus` takes it only when no window holds it; closing the
   focused window leaves none; a late event for a closed window changes nothing.
 - A window is active only while it also holds the focus (`focused_view`, on top of patch 0165's view).
-- The registry changes at once; the windows that lost or gained the focus refresh in a task of their own, since the
-  focus moves inside GPUI updates (the IME mirror is focused while GPUI dispatches).
+- The registry changes at once. On a pointerdown the windows that lost or gained the focus refresh at once too, so
+  the clicked window is active while GPUI dispatches that same pointerdown (a touch's first tap included). Every
+  other focus event refreshes them in a task of their own, since that focus moves inside GPUI updates (the IME mirror
+  is focused while GPUI dispatches, `activate`, a window opening or closing), where GPUI cannot be called back.
 - The window takes part after the last step of its creation that can fail.
 
 Why: with many windows on a page (patch 0164) exactly one has the keyboard, as on a desktop.
@@ -17,14 +19,13 @@ Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre-web/src/focus_registry.rs b/gpui-pre-web/src/focus_registry.rs
 new file mode 100644
-index 0000000..5fcac37
+index 0000000..398a0f2
 --- /dev/null
 +++ b/gpui-pre-web/src/focus_registry.rs
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,120 @@
 +//! The DOM side of window_focus.rs: the page's open windows and which holds the focus, shared by the platform
 +//! (`Platform::active_window`) and every window. The registry changes at once; the windows whose view changed hear it
-+//! in a task of their own, as focus moves inside GPUI updates (the IME mirror focused while GPUI dispatches,
-+//! `PlatformWindow::activate`), where GPUI cannot be called back.
++//! at once on a pointerdown, else in a task of their own ([`Refresh`]).
 +
 +use crate::events::EventListenerHandle;
 +use crate::window::WebWindowInner;
@@ -81,40 +82,64 @@ index 0000000..5fcac37
 +    }
 +}
 +
++/// When the windows a focus event changed hear it (hearing it calls GPUI back).
++#[derive(Clone, Copy)]
++pub(crate) enum Refresh {
++    /// At once: only from a browser event GPUI is not inside (a pointerdown), so the window is active for the
++    /// input listeners that dispatch the same event.
++    Now,
++    /// In a task of their own: focus also moves inside GPUI updates (the IME mirror focused while GPUI dispatches,
++    /// `PlatformWindow::activate`, a window opening or closing), where GPUI cannot be called back.
++    Later,
++}
++
 +impl WebWindowInner {
-+    /// Applies a focus event; the windows it changed refresh in a task of their own.
-+    pub(crate) fn focus_event(&self, event: FocusEvent<AnyWindowHandle>) {
++    /// Applies a focus event; the windows it changed refresh as `refresh` says.
++    pub(crate) fn focus_event(&self, event: FocusEvent<AnyWindowHandle>, refresh: Refresh) {
 +        let changed = self.islands.borrow_mut().apply(event);
 +        for inner in changed {
-+            let weak = Rc::downgrade(&inner);
-+            let refresh = Closure::once_into_js(move || {
-+                if let Some(inner) = weak.upgrade() {
-+                    inner.refresh_status();
++            match refresh {
++                Refresh::Now => inner.refresh_status(),
++                Refresh::Later => {
++                    let weak = Rc::downgrade(&inner);
++                    let refresh = Closure::once_into_js(move || {
++                        if let Some(inner) = weak.upgrade() {
++                            inner.refresh_status();
++                        }
++                    });
++                    if let Err(error) = self
++                        .browser_window
++                        .set_timeout_with_callback(refresh.unchecked_ref())
++                    {
++                        log::warn!("Failed to defer a window's focus change: {error:?}");
++                    }
 +                }
-+            });
-+            if let Err(error) = self
-+                .browser_window
-+                .set_timeout_with_callback(refresh.unchecked_ref())
-+            {
-+                log::warn!("Failed to defer a window's focus change: {error:?}");
 +            }
 +        }
 +    }
 +
 +    /// A click on the canvas or focus in the window's IME mirror gives it the focus. Call before the input
-+    /// listeners, so the window takes the focus before GPUI hears the click, as on a desktop.
++    /// listeners, so the window is active before GPUI hears the click (even a touch's first), as on a desktop.
 +    pub(crate) fn focus_listeners(self: &Rc<Self>) -> [EventListenerHandle; 2] {
-+        let take = |inner: &Rc<Self>| {
++        let take = |inner: &Rc<Self>, refresh: Refresh| {
 +            let weak = Rc::downgrade(inner);
 +            move |_: JsValue| {
 +                if let Some(inner) = weak.upgrade() {
-+                    inner.focus_event(FocusEvent::Focus(inner.handle));
++                    inner.focus_event(FocusEvent::Focus(inner.handle), refresh);
 +                }
 +            }
 +        };
 +        [
-+            EventListenerHandle::add(self.canvas.as_ref(), "pointerdown", take(self)),
-+            EventListenerHandle::add(self.ime_mirror.event_target(), "focusin", take(self)),
++            EventListenerHandle::add(
++                self.canvas.as_ref(),
++                "pointerdown",
++                take(self, Refresh::Now),
++            ),
++            EventListenerHandle::add(
++                self.ime_mirror.event_target(),
++                "focusin",
++                take(self, Refresh::Later),
++            ),
 +        ]
 +    }
 +}
@@ -213,7 +238,7 @@ index fa0bc1e..2dcbcc6 100644
 @@ -1,10 +1,12 @@
  use crate::display::WebDisplay;
  use crate::events::{ClickState, EventListenerHandle, TouchIds, WebEventListeners};
-+use crate::focus_registry::Islands;
++use crate::focus_registry::{Islands, Refresh};
  use crate::ime_mirror::ImeMirror;
  use crate::native_views::NativeViews;
  use crate::sight_watch::{SightWatch, page_state};
@@ -285,7 +310,7 @@ index fa0bc1e..2dcbcc6 100644
          let event_listeners = inner.register_event_listeners();
          inner.install_browser_history_on_reload();
          let safe_area_observer_closure = Closure::wrap(Box::new({
-@@ -321,16 +331,22 @@ impl WebWindow {
+@@ -321,16 +331,25 @@ impl WebWindow {
              })
          });
  
@@ -296,10 +321,13 @@ index fa0bc1e..2dcbcc6 100644
 +            .islands
 +            .borrow_mut()
 +            .add(handle, Rc::downgrade(&inner));
-+        inner.focus_event(FocusEvent::Open {
-+            window: handle,
-+            wants_focus: params.focus,
-+        });
++        inner.focus_event(
++            FocusEvent::Open {
++                window: handle,
++                wants_focus: params.focus,
++            },
++            Refresh::Later,
++        );
          Ok(Self {
              inner,
              display,
@@ -312,23 +340,25 @@ index fa0bc1e..2dcbcc6 100644
              _raf_closure: raf_closure,
              _resize_observer: resize_observer,
              _resize_observer_closure: resize_observer_closure,
-@@ -694,9 +710,7 @@ impl Drop for WebWindow {
+@@ -694,9 +713,8 @@ impl Drop for WebWindow {
          let canvas: &web_sys::Element = self.inner.canvas.as_ref();
          canvas.remove();
          self.inner.ime_mirror.remove();
 -        if *self.active_window.borrow() == Some(self.handle) {
 -            self.active_window.borrow_mut().take();
 -        }
-+        self.inner.focus_event(FocusEvent::Close(self.inner.handle));
++        self.inner
++            .focus_event(FocusEvent::Close(self.inner.handle), Refresh::Later);
          // A context of its own goes back to the browser, after the renderer drawing with it.
          if self.own_context.take().is_some() {
              self.inner.state.borrow_mut().renderer.destroy();
-@@ -1013,7 +1027,7 @@ impl PlatformWindow for WebWindow {
+@@ -1013,7 +1031,8 @@ impl PlatformWindow for WebWindow {
      }
  
      fn activate(&self) {
 -        self.inner.state.borrow_mut().is_active = true;
-+        self.inner.focus_event(FocusEvent::Focus(self.inner.handle));
++        self.inner
++            .focus_event(FocusEvent::Focus(self.inner.handle), Refresh::Later);
      }
  
      fn is_active(&self) -> bool {
