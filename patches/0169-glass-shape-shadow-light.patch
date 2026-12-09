@@ -20,9 +20,18 @@ custom material (0154) cannot bind its own texture. One drawn shape per draw run
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
-index 0e1fec7..3b63152 100644
+index 0e1fec7..a229abb 100644
 --- a/gpui-pre-apple/src/material.metal
 +++ b/gpui-pre-apple/src/material.metal
+@@ -20,7 +20,7 @@
+ // Dropped from the original: the shadow (GPUI draws box shadows), stain across overlapping panes, layers, the ink
+ // canvas, drawn shapes, water drops, damage and the lamp.
+ 
+-// What the shaders read of a `PaintBackdrop` (gpui's material.rs): 248 bytes, rows packed at 4-byte alignment as
++// What the shaders read of a `PaintBackdrop` (gpui's material.rs): 264 bytes, rows packed at 4-byte alignment as
+ // Rust lays them out. metal_backdrop.rs checks the size.
+ struct BackdropMaterialRows {
+   packed_float4 shape;   // bezel, curve, depth, soft
 @@ -33,6 +33,7 @@ struct BackdropMaterialRows {
    packed_float4 morph;      // the rect it morphs from: x, y (from the bounds' origin), width, height
    packed_float4 morph_mask; // morph radius, morph progress, mask alpha at start, at end
@@ -44,8 +53,21 @@ index 7821ebc..cae665d 100644
      // by the tests), the uniforms are copied by Metal, and the pyramid lives in the renderer past the frame.
      unsafe {
          encoder.setVertexBuffer_offset_atIndex(
+diff --git a/gpui-pre-apple/src/metal_backdrop_tests.rs b/gpui-pre-apple/src/metal_backdrop_tests.rs
+index 3bd88c8..0f071a0 100644
+--- a/gpui-pre-apple/src/metal_backdrop_tests.rs
++++ b/gpui-pre-apple/src/metal_backdrop_tests.rs
+@@ -79,7 +79,7 @@ fn opaque_prepass_segments_end_at_each_backdrop() {
+ #[test]
+ fn the_shader_reads_the_rust_layouts() {
+     // material.metal's BackdropInstance and scene.h's BackdropUniforms.
+-    assert_eq!(mem::size_of::<PaintBackdrop>(), 248);
++    assert_eq!(mem::size_of::<PaintBackdrop>(), 264);
+     assert_eq!(mem::size_of::<BackdropUniforms>(), 36);
+ }
+ 
 diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
-index 6b278f5..fd9e5c5 100644
+index 6b278f5..fb15e8c 100644
 --- a/gpui-pre-d3d11/src/material.hlsl
 +++ b/gpui-pre-d3d11/src/material.hlsl
 @@ -28,6 +28,7 @@ struct BackdropMaterial {
@@ -56,13 +78,25 @@ index 6b278f5..fd9e5c5 100644
  };
  
  struct BackdropGroup {
+@@ -38,7 +39,7 @@ struct BackdropGroup {
+     Bounds bounds;
+ };
+ 
+-// `PaintBackdrop`, 248 bytes.
++// `PaintBackdrop`, 264 bytes.
+ struct Backdrop {
+     uint order;
+     uint tier_and_corner_shape; // the tier in the low half, the corner shape in the high half
 diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
-index 595da21..8e822c5 100644
+index 595da21..ac772a2 100644
 --- a/gpui-pre-wgpu/src/shaders_material.wgsl
 +++ b/gpui-pre-wgpu/src/shaders_material.wgsl
-@@ -16,7 +16,7 @@
+@@ -14,9 +14,9 @@
+ // with integers (`pcg2d`) so every backend draws the same grain, `luminosity` is new, and the plain mode is the
+ // blit of an indirect frame. Layers, ink, drawn shapes, water and damage are not ported.
  //
- // Lengths are device pixels, y down. A `PaintBackdrop` record (248 bytes; `material.rs` pins the layout) is read
+-// Lengths are device pixels, y down. A `PaintBackdrop` record (248 bytes; `material.rs` pins the layout) is read
++// Lengths are device pixels, y down. A `PaintBackdrop` record (264 bytes; `material.rs` pins the layout) is read
  // in rows of four words at these word offsets:
 -const BACKDROP_WORDS: u32 = 62u;
 +const BACKDROP_WORDS: u32 = 66u;
@@ -365,8 +399,25 @@ index d4a4cfd..053ad76 100644
 +        }],
 +    })
 +}
+diff --git a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+index 1c991a2..a59e17a 100644
+--- a/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
++++ b/gpui-pre-wgpu/src/wgpu_renderer/tests/backdrop.rs
+@@ -281,9 +281,9 @@ fn backdrop_shaders_are_valid_wgsl() {
+ }
+ 
+ #[test]
+-fn backdrop_records_are_62_words() {
+-    // `shaders_material.wgsl` reads 62 words per backdrop (`BACKDROP_WORDS`).
+-    assert_eq!(std::mem::size_of::<gpui::PaintBackdrop>(), 62 * 4);
++fn backdrop_records_are_66_words() {
++    // `shaders_material.wgsl` reads 66 words per backdrop (`BACKDROP_WORDS`).
++    assert_eq!(std::mem::size_of::<gpui::PaintBackdrop>(), 66 * 4);
+ }
+ 
+ #[test]
 diff --git a/gpui-pre/src/material.rs b/gpui-pre/src/material.rs
-index 5c77b0c..030b16a 100644
+index 5c77b0c..5130419 100644
 --- a/gpui-pre/src/material.rs
 +++ b/gpui-pre/src/material.rs
 @@ -104,6 +104,16 @@ pub struct BackdropMaterial {
@@ -541,9 +592,47 @@ index 5c77b0c..030b16a 100644
  /// What an element draws behind its background, from what is behind it ([`crate::Styled::backdrop`]).
  #[non_exhaustive]
  #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-@@ -1186,7 +1322,7 @@ mod tests {
+@@ -878,14 +1014,14 @@ mod tests {
+                 "glass is the house finish",
+                 BackdropMaterial::glass(),
+                 [
+-                    2., 1.06, 10., 1., 1.5, 0., 0., 18., 0.24, 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
++                    0., 1.06, 10., 1., 1.5, 0., 0., 18., 0.24, 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
+                 ],
+             ),
+             (
+                 "clear drops frost and milk",
+                 BackdropMaterial::clear(),
+                 [
+-                    2., 1.06, 10., 1., 1.5, 0., 0., 0., 0., 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
++                    0., 1.06, 10., 1., 1.5, 0., 0., 0., 0., 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
+                 ],
+             ),
+             (
+@@ -897,7 +1033,7 @@ mod tests {
+             ),
+             (
+                 "scale converts lengths only",
+-                BackdropMaterial::glass().gap(1.).scale(2.),
++                BackdropMaterial::glass().bezel(2.).gap(1.).scale(2.),
+                 [
+                     4., 1.06, 20., 1., 1.5, 0., 2., 36., 0.24, 0., 1.4, 0., 0.3, 0.45, 0.9, 1.,
+                 ],
+@@ -1178,15 +1314,16 @@ mod tests {
+ 
+     #[test]
+     fn the_gpu_layout_is_rows_of_four() {
+-        // Shaders read the material as ten vec4 rows and the primitive at these offsets; a new field moves both.
+-        assert_eq!(std::mem::size_of::<BackdropMaterial>(), 10 * 16);
++        // Shaders read the material as eleven vec4 rows and the primitive at these offsets; a new field moves both.
++        assert_eq!(std::mem::size_of::<BackdropMaterial>(), 11 * 16);
+         assert_eq!(std::mem::offset_of!(PaintBackdrop, bounds), 8);
+         assert_eq!(std::mem::offset_of!(PaintBackdrop, material), 56);
+         assert_eq!(std::mem::offset_of!(BackdropMaterial, glow_x), 6 * 16);
          assert_eq!(std::mem::offset_of!(BackdropMaterial, mask_start_x), 9 * 16);
-         assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 216);
+-        assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 216);
++        assert_eq!(std::mem::offset_of!(BackdropMaterial, shadow), 10 * 16);
++        assert_eq!(std::mem::offset_of!(PaintBackdrop, group), 232);
          assert_eq!(std::mem::offset_of!(BackdropGroup, members), 12);
 -        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 248);
 +        assert_eq!(std::mem::size_of::<PaintBackdrop>(), 264);
@@ -572,7 +661,7 @@ index 8831dd4..be33bae 100644
          self.native_view_bounds.clear();
          self.backdrop_group_orders.clear();
 diff --git a/gpui-pre/src/window.rs b/gpui-pre/src/window.rs
-index 11a5710..27c5900 100644
+index 6bcef2e..e45cb3a 100644
 --- a/gpui-pre/src/window.rs
 +++ b/gpui-pre/src/window.rs
 @@ -5958,6 +5958,28 @@ impl Window {
