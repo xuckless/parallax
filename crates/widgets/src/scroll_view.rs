@@ -365,7 +365,7 @@ pub(crate) fn pull_layer(
     .left_0()
 }
 
-/// Hears a status-bar tap (iOS, fork patch 0170) for a scroll view that scrolls to the top. The tap has no position,
+/// Hears a status-bar tap (iOS, fork patch 0171) for a scroll view that scrolls to the top. The tap has no position,
 /// so every scroll view's listener hears it in the bubble phase, the frontmost first (of nested views, the outer one,
 /// whose layer paints after its content); the first `take`s it and stops it, as Flutter's foreground primary scroll
 /// view takes it alone.

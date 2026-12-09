@@ -52,7 +52,7 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0167](../patches/0167-web-native-view-window-ids.patch) | Web native views: DOM ids `gpui-native-view-<window>-<n>`, the layer kept before its canvas when the app moves it ([web-islands.md](web-islands.md)) |
 | [0168](../patches/0168-app-updating-window.patch) | `App::updating_window()`: the window being drawn or updated, so parallax-widgets reads a per-window theme ([site-islands.md](site-islands.md)) |
 | [0169](../patches/0169-glass-shape-shadow-light.patch) | Glass cut from a drawn shape, with shadow and light: `BackdropMaterial::{shadow, light_x, light_y, shape}`, `BackdropShape::from_coverage`, `Window::paint_backdrop_shape`; `glass()` drops its bezel to 0; wgpu only, Metal and HLSL carry the row ([material.md](material.md)) |
-| [0170](../patches/0170-ios-status-bar-tap.patch) | iOS status-bar tap: `PlatformInput::StatusBarTap(StatusBarTapEvent)`, sent by Flutter's hidden `scrollsToTop` scroll view (`window/status_bar.rs`); scroll views go to the top ([widgets-scroll-view.md](widgets-scroll-view.md)) |
+| [0171](../patches/0171-ios-status-bar-tap.patch) | iOS status-bar tap: `PlatformInput::StatusBarTap(StatusBarTapEvent)`, sent by Flutter's hidden `scrollsToTop` scroll view (`window/status_bar.rs`); scroll views go to the top ([widgets-scroll-view.md](widgets-scroll-view.md)) |
 
 ---
 *Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
