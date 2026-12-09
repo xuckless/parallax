@@ -9,7 +9,8 @@ the field stretched over the bounds. `BackdropMaterial::glass()` drops its bezel
 a bright edge, as the owner chose. wgpu: group 3 binds a run's drawn shape (Rgba32Float, read with textureLoad and
 blended in the shader), the shader takes the light from the row, draws the shadow outside the glass (`plain *= 1 -
 shadow`) and under it, and the vertex area grows 48 px when a shadow is set. PaintBackdrop grows to 264 bytes; the
-Metal and HLSL structs carry the new row but do not read it yet (Metal follows).
+Metal and HLSL structs carry the new row but do not read it yet (Metal follows). Every renderer draws the shadow's
+edge term, the tight contact line the `edge` drives (default glass has it), so the goldens hold on all three.
 
 Ported from the owner's glass shader (private) (`shader.ts`: `uShape` in `field`, the `shadow` term of `hit`,
 `uLightDir`; `engine.ts`: `edt`, `sdf`); the Parallax owner's own code, contributed under Apache-2.0.
@@ -20,7 +21,7 @@ custom material (0154) cannot bind its own texture. One drawn shape per draw run
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui-pre-apple/src/material.metal b/gpui-pre-apple/src/material.metal
-index 0e1fec7..a229abb 100644
+index 0e1fec7..3a95382 100644
 --- a/gpui-pre-apple/src/material.metal
 +++ b/gpui-pre-apple/src/material.metal
 @@ -20,7 +20,7 @@
@@ -40,6 +41,28 @@ index 0e1fec7..a229abb 100644
  };
  
  struct BackdropGroup {
+@@ -269,7 +270,11 @@ fragment float4 backdrop_material_fragment(
+   g /= max(length(g), 1e-4);
+   float d = dmin - k_merge * log(sum);
+   float cov = clamp(.5 - d, 0., 1.);
+-  if (cov <= 0.) discard_fragment();
++  // The source's tight contact line where the edge is dark (patch 0169's shadow term the edge drives; the soft
++  // `shadow` of the light row is not read here yet), as shaders_material.wgsl draws it.
++  float shadow = saturate(surface.y * .28 * exp(-max(d, 0.) / 1.4)) * surface.w * shown;
++  // Outside: only the shadow, darkening what is behind.
++  if (cov <= 0.) return float4(0., 0., 0., shadow);
+ 
+   float bezel = shape_row.x, curve = shape_row.y, depth = shape_row.z, soft = shape_row.w;
+   // The mask shrinks the frost with what shows, so its fade is a progressive blur.
+@@ -330,5 +335,7 @@ fragment float4 backdrop_material_fragment(
+   // Stained glass filters light.
+   c = c * mix(float3(1.), tint, stain * cov) + add;
+   // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
+-  return float4(saturate(c), cov * opacity);
++  // The source's `mix(plain * (1 - shadow), glass, cov)` as one over: alpha a = 1 - (1 - cov·o)(1 - shadow).
++  float a_glass = cov * opacity, alpha = 1. - (1. - a_glass) * (1. - shadow);
++  return float4(saturate(c) * a_glass / max(alpha, 1e-4), alpha);
+ }
 diff --git a/gpui-pre-apple/src/metal_backdrop.rs b/gpui-pre-apple/src/metal_backdrop.rs
 index 7821ebc..cae665d 100644
 --- a/gpui-pre-apple/src/metal_backdrop.rs
@@ -67,7 +90,7 @@ index 3bd88c8..0f071a0 100644
  }
  
 diff --git a/gpui-pre-d3d11/src/material.hlsl b/gpui-pre-d3d11/src/material.hlsl
-index 6b278f5..fb15e8c 100644
+index 6b278f5..803a138 100644
 --- a/gpui-pre-d3d11/src/material.hlsl
 +++ b/gpui-pre-d3d11/src/material.hlsl
 @@ -28,6 +28,7 @@ struct BackdropMaterial {
@@ -87,6 +110,30 @@ index 6b278f5..fb15e8c 100644
  struct Backdrop {
      uint order;
      uint tier_and_corner_shape; // the tier in the low half, the corner shape in the high half
+@@ -297,8 +298,12 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+     g /= max(length(g), 1e-4);
+     float d = dmin - k_merge * log(sum);
+     float cov = saturate(0.5 - d);
++    // The source's tight contact line where the edge is dark (patch 0169's shadow term the edge drives; the soft
++    // `shadow` of the light row is not read here yet), as shaders_material.wgsl draws it.
++    float shadow = saturate(m.surface.y * 0.28 * exp(-max(d, 0.0) / 1.4)) * m.surface.w * shown;
+     if (cov <= 0.0) {
+-        return float4(0.0, 0.0, 0.0, 0.0);
++        // Outside: only the shadow, darkening what is behind.
++        return float4(0.0, 0.0, 0.0, shadow);
+     }
+     // The mask shrinks the frost with what shows, so its fade is a progressive blur.
+     m.optics.w *= shown;
+@@ -376,5 +381,8 @@ float4 backdrop_material_fragment(BackdropFragmentInput input): SV_Target {
+     // Stained glass filters light.
+     c = c * lerp(float3(1.0, 1.0, 1.0), tint, m.show.y * cov) + add + glow;
+     // An SDR material: clamped here as an 8-bit target does, so a float (HDR) surface draws the same glass.
+-    return float4(saturate(c), cov * m.surface.w);
++    // The source's `mix(plain * (1 - shadow), glass, cov)` as one over: alpha a = 1 - (1 - cov·o)(1 - shadow).
++    float a_glass = cov * m.surface.w;
++    float alpha = 1.0 - (1.0 - a_glass) * (1.0 - shadow);
++    return float4(saturate(c) * a_glass / max(alpha, 1e-4), alpha);
+ }
 diff --git a/gpui-pre-wgpu/src/shaders_material.wgsl b/gpui-pre-wgpu/src/shaders_material.wgsl
 index 595da21..ac772a2 100644
 --- a/gpui-pre-wgpu/src/shaders_material.wgsl

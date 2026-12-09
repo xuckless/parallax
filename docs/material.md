@@ -20,7 +20,8 @@ div().rounded(px(16.)).backdrop(BackdropMaterial::glass()).bg(rgba(0xffffff10))
   draws. `glass()` has a 0 bezel: a flat sheet with a bright edge, not a lens.
 - Patch 0169 adds `shadow` (soft shadow around the edge, 0 = none), `light_x`/`light_y` (where the light comes from,
   per material) and `shape`: `Window::paint_backdrop_shape(bounds, material, shape)` cuts glass from a drawn
-  `BackdropShape::from_coverage(w, h, alpha)` signed distance field. Metal and HLSL carry the row but do not read it yet.
+  `BackdropShape::from_coverage(w, h, alpha)` signed distance field. Metal and HLSL carry the row but do not read it yet;
+  every renderer draws the shadow's edge term, a 1 px contact line `edge` drives, so default glass looks the same.
 - `Backdrop::Custom(CustomMaterial)` draws the app's own shader instead ([material-shaders.md](material-shaders.md)).
 - `Window::paint_backdrop(bounds, radii, corner_shape, backdrop)` paints one directly. The element's opacity
   multiplies `opacity` and the fallback colour.

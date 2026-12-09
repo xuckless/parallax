@@ -14,14 +14,14 @@ asynchronously, the layout and app-shell buildout in `parallax-widgets` and the 
 (`parallax-icons`). A breaking line (0.6.3 was prepared but never published: its changes ship here): see
 docs/migrations/0.7.md.
 
-Fork `parallax-gpui*` revision 7 of 0.3.16 (`0.3.16-parallax.7`).
+Fork `parallax-gpui*` revision 8 of 0.3.16 (`0.3.16-parallax.8`).
 
 ### Added
 
 - Fork patch 0169 (revision 8): glass cut from a drawn shape, with shadow and light. `BackdropMaterial` gains `shadow`,
   `light_x`, `light_y` and `shape`; `BackdropShape::from_coverage` builds a signed distance field from a coverage mask
   and `Window::paint_backdrop_shape` paints glass cut from it. The wgpu renderers draw all three; Metal and HLSL carry
-  the row and do not read it yet ([material.md](docs/material.md)).
+  the row and do not read it yet; every renderer draws the contact line `edge` drives ([material.md](docs/material.md)).
 - parallax-widgets: the generic slider and switch are `ElasticSlider` and `ElasticSwitch` (the OS looks keep `Slider`
   and `Switch`): the knob follows the finger, stretches with speed and springs home. Every size and feel is a field
   with a derived default (`ElasticBase`/`ElasticMetrics`/`ElasticTuning`, `SwitchBase`/`SwitchMetrics`/`SwitchTuning`);
@@ -115,7 +115,7 @@ Fork `parallax-gpui*` revision 7 of 0.3.16 (`0.3.16-parallax.7`).
 
 ### Changed
 
-- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.7`
+- GPUI synced to gpui-pre 0.3.16, Zed `344bcda` (2026-12-06), fork `0.3.16-parallax.8`
   ([compatibility.md](docs/compatibility.md)). Toolchain unchanged (1.100.0). Upstream changes apps see:
   `App::open_window` returns a task (Zed `2593960`), AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39.3),
   the Direct3D 11 renderer is its own crate (`parallax-gpui-d3d11`, Zed `9ad6cc9`), and `gpui-pre-zlog`, `-ztracing`
