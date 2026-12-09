@@ -7,8 +7,10 @@
 //! Semantic typography: [`Heading`], [`Text`] and [`Prose`] set themselves from the theme's type ramp, colours and the
 //! OS text scale, so app code names a role, never a size (docs/widgets-typography.md).
 
+use std::cell::Cell;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::panic::Location;
+use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ElementId, FontFeatures, Hsla, InteractiveElement as _, IntoElement,
@@ -262,11 +264,39 @@ impl RenderOnce for Text {
             .child(self.text);
         match heading_level {
             Some(level) => text
-                .id(self.id)
+                .id(instance_id(self.id, window))
                 .role(Role::Heading)
                 .aria_level(level)
                 .into_any_element(),
             None => text.into_any_element(),
+        }
+    }
+}
+
+/// `id` made unique among this frame's headings under the same parent: the first keeps it, the n-th after it becomes
+/// (id, n). Identical headings from one call site (a loop, a helper called twice) share their call-site id, and GPUI
+/// drops a second node with an id already in the tree; GPUI has no per-instance or sibling index to tell them apart,
+/// so each id counts its uses in the frame (element state under that id), reset once the frame is drawn
+/// (`on_next_frame`: one callback per id per drawn frame, no redraw). Order in the frame keeps each one's id stable.
+fn instance_id(id: ElementId, window: &mut Window) -> ElementId {
+    let n = window.with_global_id(id.clone(), |global, window| {
+        window.with_element_state(global, |uses: Option<Rc<Cell<u64>>>, window| {
+            let uses = uses.unwrap_or_default();
+            let n = uses.get();
+            uses.set(n + 1);
+            if n == 0 {
+                let reset = uses.clone();
+                window.on_next_frame(move |_, _| reset.set(0));
+            }
+            (n, uses)
+        })
+    });
+    match n {
+        0 => id,
+        n => {
+            let mut hash = DefaultHasher::new();
+            (id, n).hash(&mut hash);
+            ElementId::Integer(hash.finish())
         }
     }
 }
