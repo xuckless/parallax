@@ -11,18 +11,25 @@
 //! one model enum ([`OverlayModel`]) and one element ([`ElasticOverlay`]). Each widget's own file holds its metrics,
 //! tuning, geometry table and model; this file holds what they share.
 
-use std::fmt::Debug;
+use std::{cell::Cell, fmt::Debug, rc::Rc};
 
 use gpui::{
-    App, Bounds, Context, Entity, EventEmitter, FocusHandle, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, Pixels, Point, RenderOnce, Role, ScrollEvent, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas, div, point,
-    px, size,
+    App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, Role, ScrollEvent,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas,
+    div, point, px, size,
 };
 use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
 use crate::ActiveTheme as _;
+use crate::adaptive::{
+    NativeOverlay, NativeOverlayAnswer, NativeOverlayRow, OverlayPresentation, OverlaySurface,
+    open_sheet, present_native,
+};
+use crate::select::elastic::{ListTarget, Row, SheetList, Shown, list_canvas};
+use crate::select::elastic_list::list_height;
+use crate::select_list::ListInput;
 pub use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, elastic_font, spring_for,
 };
@@ -1156,6 +1163,16 @@ impl OverlayModel {
         each!(&self.body, m => m.open())
     }
 
+    /// The widget's box on its own numbers, logical px (width, height), with the hint's band when `hint`: the
+    /// kind's design frame ([`OverlayKind::frame`]) until an instance changes its metrics (a menu's or tabs' count).
+    pub fn frame(&self, hint: bool) -> (f32, f32) {
+        let (w, h) = each!(&self.body, m => m.metrics.frame());
+        match (hint, self.kind().hint()) {
+            (true, Some(_)) => (w, h + HINT_BAND),
+            (true, None) | (false, _) => (w, h),
+        }
+    }
+
     /// The chosen item.
     pub fn chosen(&self) -> usize {
         each!(&self.body, m => m.chosen())
@@ -1596,6 +1613,10 @@ pub struct OverlayState {
     focus: FocusHandle,
     held: bool,
     scroll_at: f32,
+    /// Where an opening menu shows (its element's `presentation`, from the last frame).
+    presentation: OverlayPresentation,
+    /// A menu's trigger in window coordinates, from the last paint: a native menu hangs from it.
+    trigger: Rc<Cell<Bounds<Pixels>>>,
 }
 
 /// What an [`OverlayState`] reports.
@@ -1631,7 +1652,137 @@ impl OverlayState {
             focus: cx.focus_handle(),
             held: false,
             scroll_at: 0.,
+            presentation: OverlayPresentation::Auto,
+            trigger: Rc::default(),
         }
+    }
+
+    /// Whether a pointer holds it (a drawer's drag).
+    pub(crate) fn held(&self) -> bool {
+        self.held
+    }
+
+    /// Feeds an input from the pointer or the keys in `window`. One that opens a menu goes where `OVERLAYS` (or
+    /// the element's `presentation`) says: in place, or to a sheet or the native menu while the menu stays closed in
+    /// place; a choice there picks it here.
+    fn input_in(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+        let opens =
+            !self.disabled && self.model.kind() == OverlayKind::Menu && !self.model.open() && {
+                let mut next = self.model.clone();
+                next.apply(Timed {
+                    t: self.clock.now(),
+                    input,
+                });
+                next.open()
+            };
+        let surface = match opens {
+            true => self.presentation.resolve(window, cx),
+            false => OverlaySurface::Popover,
+        };
+        match surface {
+            OverlaySurface::Popover => self.input(input, cx),
+            OverlaySurface::Sheet => self.open_sheet(window, cx),
+            OverlaySurface::Native => self.present_native(window, cx),
+        }
+    }
+
+    /// Opens the menu's rows in a bottom sheet (the shared [`open_sheet`]), as a generic list with its own motion; a
+    /// row picks and closes it. Without a `Root` there is no sheet, and the menu opens in place.
+    fn open_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rows: Vec<Row> = self
+            .content
+            .items
+            .iter()
+            .map(|label| Row {
+                label: label.clone(),
+                disabled: false,
+            })
+            .collect();
+        let n = rows.len();
+        let target = ListTarget {
+            open: true,
+            active: None,
+            selected: Some(self.model.chosen()),
+            shown: Shown::from_fn(n, |_| true),
+        };
+        let list = cx.new(|cx| SheetList::new(target, cx));
+        let state = cx.entity();
+        let opened = open_sheet(
+            Some(self.content.title.clone()),
+            move |_, cx| {
+                let chosen = state.read(cx).model.chosen();
+                list.update(cx, |list, _| {
+                    let target = ListTarget {
+                        selected: Some(chosen),
+                        ..list.target()
+                    };
+                    list.show(target)
+                });
+                let (pick, hover) = (state.clone(), list.clone());
+                let host = SheetList::host(&list, move |input, window, cx| match input {
+                    ListInput::Pick(i) => {
+                        pick.update(cx, |s, cx| s.input(Input::Pick(i), cx));
+                        // The sheet is the newest dialog: nothing opens over a menu's sheet while it is up.
+                        let _ = crate::Modals::close(window, cx);
+                    }
+                    ListInput::Hover(i) => hover.update(cx, |list, cx| {
+                        let target = ListTarget {
+                            active: Some(i),
+                            ..list.target()
+                        };
+                        list.show(target);
+                        cx.notify();
+                    }),
+                    ListInput::Open(_)
+                    | ListInput::Highlight(_)
+                    | ListInput::Commit
+                    | ListInput::Cancel => {}
+                });
+                let height = list_height(&cx.theme().parts.elastic_select.metrics, n);
+                vec![
+                    div()
+                        .w_full()
+                        .h(px(height))
+                        .child(list_canvas(host, rows.clone(), None, 0., None))
+                        .into_any_element(),
+                ]
+            },
+            |_, _| {},
+            window,
+            cx,
+        );
+        if !opened {
+            self.input(Input::Open(true), cx);
+        }
+    }
+
+    /// Hands the menu's rows to the installed native presenter (a checked row per item); its answer picks here.
+    fn present_native(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = self.model.chosen();
+        let rows = self
+            .content
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, label)| NativeOverlayRow::Choice {
+                label: label.clone(),
+                disabled: false,
+                checked: Some(i == chosen),
+                destructive: false,
+            })
+            .collect();
+        let overlay = NativeOverlay {
+            anchor: self.trigger.get(),
+            label: Some(self.content.title.clone()),
+            rows,
+        };
+        let state = cx.entity();
+        let answer: NativeOverlayAnswer = Box::new(move |path, _, cx| {
+            if let Some(&[row]) = path.as_deref() {
+                state.update(cx, |s, cx| s.input(Input::Pick(row), cx));
+            }
+        });
+        present_native(overlay, answer, window, cx);
     }
 
     /// Feeds an input at the clock's time.
@@ -1668,6 +1819,8 @@ pub struct ElasticOverlay {
     tuning: Option<OverlayTuning>,
     on_parts: Option<PartsHook>,
     label: SharedString,
+    presentation: OverlayPresentation,
+    hint: bool,
 }
 
 impl ElasticOverlay {
@@ -1679,7 +1832,24 @@ impl ElasticOverlay {
             tuning: None,
             on_parts: None,
             label: SharedString::default(),
+            presentation: OverlayPresentation::Auto,
+            hint: true,
         }
+    }
+
+    /// Where a menu's rows show as it opens: by the size class and the opening device
+    /// ([`OverlayPresentation::Auto`], the default: in place for a precise pointer or a wide window, a sheet holding
+    /// the same rows for touch on a compact one, the OS menu where `parallax-native-ui` installs one), or the one the
+    /// app forces. Other kinds ignore it.
+    pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
+        self.presentation = presentation;
+        self
+    }
+
+    /// Without the harness's hint line under the widget (an app's widget).
+    pub(crate) fn without_hint(mut self) -> Self {
+        self.hint = false;
+        self
     }
 
     /// This instance's sizes (they win over the theme's).
@@ -1711,8 +1881,9 @@ impl RenderOnce for ElasticOverlay {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = cx.theme().parts.clone();
         let state = self.state.clone();
-        let (metrics, tuning) = (self.metrics, self.tuning);
+        let (metrics, tuning, presentation) = (self.metrics, self.tuning, self.presentation);
         state.update(cx, |s, _| {
+            s.presentation = presentation;
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.adopt(&tokens);
@@ -1727,7 +1898,8 @@ impl RenderOnce for ElasticOverlay {
             let s = state.read(cx);
             (s.model.kind(), s.disabled, s.focus.clone())
         };
-        let (w, h) = kind.frame();
+        let hint = self.hint;
+        let (w, h) = state.read(cx).model.frame(hint);
         let palette = Palette::of(cx, disabled, &OverlayBase::DEFAULT);
         let label = if self.label.is_empty() {
             SharedString::from(kind.name())
@@ -1746,14 +1918,14 @@ impl RenderOnce for ElasticOverlay {
             .aria_disabled(disabled)
             .w(px(w))
             .h(px(h))
-            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let name = event.keystroke.key.as_str();
                 let key = key_of(kind, name, event.keystroke.modifiers.shift);
                 let handled = key.is_some_and(|key| {
                     key_state.update(cx, |s, cx| {
                         let handled = handles(kind, key, s.model.open());
                         if handled {
-                            s.input(Input::Key(key), cx);
+                            s.input_in(Input::Key(key), window, cx);
                         }
                         handled
                     })
@@ -1800,7 +1972,18 @@ impl RenderOnce for ElasticOverlay {
                             ring: ring_focus.is_focused(window) && window.last_input_was_keyboard(),
                             measure: &measure,
                         };
-                        let pieces = model.parts(&frame);
+                        let mut pieces = model.parts(&frame);
+                        if !hint {
+                            pieces.retain(|p| p.part.name != "hint");
+                        }
+                        // A native menu hangs from the trigger.
+                        if let Some(trigger) = pieces.iter().find(|p| p.hit == Some(Hit::Trigger)) {
+                            let b = trigger.part.bounds;
+                            paint_state.read(cx).trigger.set(Bounds::new(
+                                point(px(b.origin.x / s), px(b.origin.y / s)),
+                                size(px(b.size.width / s), px(b.size.height / s)),
+                            ));
+                        }
                         paint_pieces(&pieces, &palette, bounds, 2., window, cx);
                         if let Some(hook) = &on_parts {
                             let parts: Vec<Part> = pieces.iter().map(|p| p.part.clone()).collect();
@@ -1850,7 +2033,7 @@ impl RenderOnce for ElasticOverlay {
                                         pointer(kind, hit, open)
                                     };
                                     if let Some(input) = input {
-                                        s.input(input, cx);
+                                        s.input_in(input, window, cx);
                                     }
                                 });
                             } else if phase.bubble()

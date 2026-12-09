@@ -26,6 +26,7 @@ use gpui::{
 };
 
 use crate::measure::measure;
+use crate::{Detent, Modals, Placement};
 
 /// A width class: how much room a layout has (Material 3's window size classes, read from any width).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -331,4 +332,31 @@ pub(crate) fn present_native(
             None => answer(None, window, cx),
         }
     });
+}
+
+/// Opens the bottom sheet an overlay shows in (React Spectrum's tray), fitting its content, titled `title`: `body`
+/// builds what it holds on every frame; `dismissed` runs when the person closes it (a drag, the scrim, back), not
+/// when code closes it with `Modals::close`. False without a `Root`: there is no sheet, and the caller keeps its
+/// popover. Every adaptive overlay that draws its own list opens its sheet here.
+pub(crate) fn open_sheet(
+    title: Option<SharedString>,
+    body: impl Fn(&mut Window, &mut App) -> Vec<AnyElement> + 'static,
+    dismissed: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let dismissed = Rc::new(dismissed);
+    let opened = Modals::open(window, cx, move |dialog, window, cx| {
+        let dismissed = dismissed.clone();
+        let dialog = dialog
+            .sheet(Placement::Bottom)
+            .detents([Detent::FitContent])
+            .on_close(move |_, window, cx| dismissed(window, cx))
+            .children(body(window, cx));
+        match title.clone() {
+            Some(title) => dialog.title(title),
+            None => dialog,
+        }
+    });
+    opened.is_ok()
 }

@@ -33,8 +33,8 @@ use crate::part_draw::{
     AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
 };
 use crate::{
-    A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, Detent, GlobalState,
-    LayoutDirection, Modals, MotionTokens, Placement, Popup, State, StyleSheet, StyledExt as _,
+    A11yDisabledExt as _, ActiveTheme as _, ControlSize, DeferredPopover, GlobalState,
+    LayoutDirection, Modals, MotionTokens, Popup, State, StyleSheet, StyledExt as _,
     actions::{Confirm, SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp},
     ink::pressable,
     part_style::{Pointer, PointerStyle, apply_part, bare},
@@ -472,8 +472,38 @@ pub(crate) struct ListSurface {
     pub presentation: OverlayPresentation,
     /// Where the open (or last opened) list shows.
     shown: ListShown,
-    /// The widget's look and focus from its last frame: what a sheet, built on every render, draws the list with.
-    look: Option<Rc<(ListLook, FocusHandle)>>,
+    /// What a sheet draws the list with, from the widget's last frame.
+    look: Option<SheetLook>,
+}
+
+/// What a list's sheet holds: the themed listbox, or a generic (elastic) widget's own list.
+#[derive(Clone)]
+pub(crate) enum SheetLook {
+    /// The themed listbox, drawn with the widget's look and focus.
+    Themed(Rc<(ListLook, FocusHandle)>),
+    /// A generic widget's list (and its field, for a combobox): `body` is called once as the sheet opens and gives
+    /// what the sheet holds on each frame (its own motion lives as long as the sheet).
+    Generic {
+        /// The sheet's title and the native menu's name.
+        label: Option<SharedString>,
+        /// Makes the sheet's content.
+        body: MakeSheetBody,
+    },
+}
+
+/// Makes a generic sheet's content as the sheet opens.
+pub(crate) type MakeSheetBody = Rc<dyn Fn(&mut Window, &mut App) -> SheetBody>;
+
+/// A generic sheet's content, built on every frame.
+pub(crate) type SheetBody = Box<dyn Fn(&mut Window, &mut App) -> Vec<AnyElement>>;
+
+impl SheetLook {
+    fn label(&self) -> Option<SharedString> {
+        match self {
+            SheetLook::Themed(drawn) => drawn.0.label.clone(),
+            SheetLook::Generic { label, .. } => label.clone(),
+        }
+    }
 }
 
 /// Where the open (or last opened) list shows: chosen as it opens ([`present`]).
@@ -502,8 +532,7 @@ impl ListSurface {
             loading: false,
             trigger: Rc::default(),
             anchored: AnchoredCell::default(),
-            // A popover until a themed widget's frame says otherwise: the elastic select and combobox drive this
-            // state but draw their own list (they do not adapt yet).
+            // A popover until the widget's frame says otherwise (each frame sets it, the themed and the elastic).
             presentation: OverlayPresentation::Popover,
             shown: ListShown::Popover,
             look: None,
@@ -517,6 +546,17 @@ impl ListSurface {
     /// Whether the open list shows in a sheet the list opened.
     pub fn in_sheet(&self) -> bool {
         self.popup.is_open() && self.shown == ListShown::Sheet
+    }
+
+    /// Whether the open list hangs from its trigger (not in a sheet or a native menu).
+    pub fn anchored(&self) -> bool {
+        self.popup.is_open() && self.shown == ListShown::Popover
+    }
+
+    /// A generic widget's frame: where its list shows, and what a sheet holds.
+    pub(crate) fn set_generic(&mut self, presentation: OverlayPresentation, look: SheetLook) {
+        self.presentation = presentation;
+        self.look = Some(look);
     }
 
     /// Whether the list is drawn: while open, and while it fades out after closing.
@@ -784,7 +824,10 @@ pub(crate) fn anchored_list<S: ListOwner>(
         let surface = state.surface_mut();
         surface.motion = Some(look.motion.clone());
         surface.presentation = look.presentation;
-        surface.look = Some(Rc::new((look.clone(), focus_handle.clone())));
+        surface.look = Some(SheetLook::Themed(Rc::new((
+            look.clone(),
+            focus_handle.clone(),
+        ))));
         surface.sample(window, cx)
     });
     let size = cx.theme().size;
@@ -1190,7 +1233,10 @@ pub(crate) fn present<S: ListOwner>(
     let shown = match (change, owner.surface().shown) {
         ((false, true), _) => match owner.surface().presentation.resolve_for(native, window, cx) {
             OverlaySurface::Popover => ListShown::Popover,
-            OverlaySurface::Sheet => open_sheet(cx.entity(), header, window, cx),
+            OverlaySurface::Sheet => match owner.surface().look.clone() {
+                Some(look) => open_sheet(cx.entity(), look, header, window, cx),
+                None => ListShown::Popover,
+            },
             OverlaySurface::Native => {
                 let selected = owner.selected();
                 let rows = owner
@@ -1205,11 +1251,7 @@ pub(crate) fn present<S: ListOwner>(
                     .collect();
                 let overlay = NativeOverlay {
                     anchor: owner.surface().trigger.get(),
-                    label: owner
-                        .surface()
-                        .look
-                        .as_ref()
-                        .and_then(|drawn| drawn.0.label.clone()),
+                    label: owner.surface().look.as_ref().and_then(SheetLook::label),
                     rows,
                 };
                 let state = cx.entity();
@@ -1234,58 +1276,70 @@ pub(crate) fn present<S: ListOwner>(
     owner.surface_mut().shown = shown;
 }
 
-/// Opens the bottom sheet the list shows in (React Spectrum's tray): the list's label as its title, `header` above
-/// the list, fitting its content. Without a `Root` there is no sheet, and the list stays anchored.
+/// Opens the bottom sheet the list shows in (the shared [`crate::adaptive::open_sheet`]): the list's label as its
+/// title; the themed listbox with `header` above it, or the generic widget's own content. Without a `Root` there is
+/// no sheet, and the list stays anchored. `state` is mid-update (its list is opening), so it is read only later, frame
+/// by frame; `look` is its last frame's.
 fn open_sheet<S: ListOwner>(
     state: Entity<S>,
+    look: SheetLook,
     header: Option<Entity<TextField>>,
     window: &mut Window,
     cx: &mut App,
 ) -> ListShown {
     // The sheet takes focus as it opens; the field moved into it keeps it (leaving the field closes the list).
     let keep_focus = header.as_ref().map(|field| field.focus_handle(cx));
-    let opened = Modals::open(window, cx, move |dialog, _, cx| {
-        let read = state.read(cx);
-        let (drawn, highlight) = (
-            read.surface().look.clone(),
-            read.surface().highlight.value(),
-        );
-        let Some(drawn) = drawn else {
-            return dialog;
-        };
-        let (look, focus) = &*drawn;
-        let closed = state.clone();
-        let dialog = dialog
-            .sheet(Placement::Bottom)
-            .detents([Detent::FitContent])
-            .on_close(move |_, window, cx| {
-                closed.update(cx, |state, cx| {
-                    state.surface_mut().shown = ListShown::SheetClosed;
-                    state.apply(ListInput::Cancel, window, cx);
-                })
+    let body: SheetBody = match &look {
+        SheetLook::Themed(_) => {
+            let state = state.clone();
+            Box::new(move |_, cx| {
+                let read = state.read(cx);
+                let (drawn, highlight) = (
+                    read.surface().look.clone(),
+                    read.surface().highlight.value(),
+                );
+                let Some(SheetLook::Themed(drawn)) = drawn else {
+                    return Vec::new();
+                };
+                let (look, focus) = &*drawn;
+                let list = list_body(
+                    &state,
+                    look,
+                    focus,
+                    OverlaySurface::Sheet,
+                    (1., highlight),
+                    cx,
+                );
+                header
+                    .iter()
+                    .map(|field| field.clone().into_any_element())
+                    .chain([list])
+                    .collect()
             })
-            .children(header.clone())
-            .child(list_body(
-                &state,
-                look,
-                focus,
-                OverlaySurface::Sheet,
-                (1., highlight),
-                cx,
-            ));
-        match look.label.clone() {
-            Some(label) => dialog.title(label),
-            None => dialog,
         }
-    });
+        SheetLook::Generic { body, .. } => body(window, cx),
+    };
+    let closed = state.clone();
+    let opened = crate::adaptive::open_sheet(
+        look.label(),
+        body,
+        move |window, cx| {
+            closed.update(cx, |state, cx| {
+                state.surface_mut().shown = ListShown::SheetClosed;
+                state.apply(ListInput::Cancel, window, cx);
+            })
+        },
+        window,
+        cx,
+    );
     match opened {
-        Ok(()) => {
+        true => {
             if let Some(focus) = keep_focus {
                 focus.focus(window, cx);
             }
             ListShown::Sheet
         }
-        Err(_) => ListShown::Popover,
+        false => ListShown::Popover,
     }
 }
 
