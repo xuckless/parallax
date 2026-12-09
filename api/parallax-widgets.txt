@@ -1341,6 +1341,7 @@ pub parallax_widgets::button::elastic::ButtonMetrics::stroke: f32
 impl parallax_widgets::button::elastic::ButtonMetrics
 pub const parallax_widgets::button::elastic::ButtonMetrics::DESIGN: Self
 pub const fn parallax_widgets::button::elastic::ButtonMetrics::derive(parallax_widgets::button::elastic::ButtonBase) -> Self
+pub fn parallax_widgets::button::elastic::ButtonMetrics::sized(self, parallax_widgets::theme_tokens::ControlSize, &parallax_widgets::theme_tokens::SizeTokens, &parallax_widgets::TextTokens) -> Self
 impl core::clone::Clone for parallax_widgets::button::elastic::ButtonMetrics
 pub fn parallax_widgets::button::elastic::ButtonMetrics::clone(&self) -> Self
 impl core::cmp::PartialEq for parallax_widgets::button::elastic::ButtonMetrics
@@ -1423,6 +1424,7 @@ pub fn parallax_widgets::button::elastic::ElasticButton::metrics(self, parallax_
 pub fn parallax_widgets::button::elastic::ElasticButton::new(&gpui::app::entity_map::Entity<parallax_widgets::button::elastic::ElasticButtonState>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::phase_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::button::elastic::ElasticButton::size(self, parallax_widgets::theme_tokens::ControlSize) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::trailing_icon(self, parallax_widgets::button::elastic::Icon) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::tuning(self, parallax_widgets::button::elastic::ButtonTuning) -> Self
@@ -5678,6 +5680,7 @@ pub fn parallax_widgets::generic::Button::new(impl core::convert::Into<gpui::win
 pub fn parallax_widgets::generic::Button::on_click(self, impl core::ops::function::Fn(&parallax_widgets::button::elastic::ButtonClicked, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::generic::Button::phase(self, parallax_widgets::button::elastic::Phase) -> Self
 pub fn parallax_widgets::generic::Button::phase_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::generic::Button::size(self, parallax_widgets::theme_tokens::ControlSize) -> Self
 pub fn parallax_widgets::generic::Button::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
 pub fn parallax_widgets::generic::Button::trailing_icon(self, parallax_widgets::button::elastic::Icon) -> Self
 pub fn parallax_widgets::generic::Button::tuning(self, parallax_widgets::button::elastic::ButtonTuning) -> Self
@@ -10753,7 +10756,6 @@ pub parallax_widgets::select::elastic_list::ElasticListState::journal: core::opt
 pub parallax_widgets::select::elastic_list::ElasticListState::model: parallax_widgets::select::elastic::ListModel
 pub parallax_widgets::select::elastic_list::ElasticListState::selected: core::option::Option<usize>
 impl parallax_widgets::select::elastic_list::ElasticListState
-pub fn parallax_widgets::select::elastic_list::ElasticListState::input(&mut self, ListInput, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::select::elastic_list::ElasticListState::new(alloc::vec::Vec<parallax_widgets::select_list::SelectItem>, core::option::Option<usize>, &mut gpui::app::context::Context<'_, Self>) -> Self
 pub fn parallax_widgets::select::elastic_list::ElasticListState::show(&mut self, parallax_widgets::select::elastic::ListIn)
 impl gpui::EventEmitter<parallax_widgets::select::SelectEvent> for parallax_widgets::select::elastic_list::ElasticListState
@@ -14278,7 +14280,6 @@ pub fn parallax_widgets::time_field::elastic::FieldMetrics::fmt(&self, &mut core
 impl core::marker::Copy for parallax_widgets::time_field::elastic::FieldMetrics
 impl core::marker::StructuralPartialEq for parallax_widgets::time_field::elastic::FieldMetrics
 pub struct parallax_widgets::time_field::elastic::FieldModel
-pub parallax_widgets::time_field::elastic::FieldModel::editor: super::SegmentEditor
 pub parallax_widgets::time_field::elastic::FieldModel::fade: [parallax_motion::touch_physics::SpringState; 4]
 pub parallax_widgets::time_field::elastic::FieldModel::focused: bool
 pub parallax_widgets::time_field::elastic::FieldModel::fp: parallax_motion::touch_physics::SpringState
