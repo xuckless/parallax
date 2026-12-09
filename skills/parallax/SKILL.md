@@ -33,6 +33,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    `HStack`, `Cluster` (wraps), `Section::new("Title").description(…)`, `Spacer`, `Divider::horizontal()` and
    `Split::horizontal(id, a, b)`. A scroll view or list that should take the rest of a stack and scroll goes in with
    `.fill(…)`, not `.child(…)` ([widgets-layout.md](../../docs/widgets-layout.md)).
+   **Controls size themselves**: no `.width(px(..))` needed. Buttons, badges and a bare switch hug; sliders, fields,
+   selects, cards and a switch or checkbox with `.label(…)` fill the column (cap with `.max_w(320.)`). Long labels
+   cut with an ellipsis. A label beside controls in an `HStack`: `Text::body("Email").cap_trimmed()` shares their
+   baseline ([widgets-fluid.md](../../docs/widgets-fluid.md)).
    **Forms**: `Form::new(id).row(FormRow::new("Email", control).help(…).error(Option<…>).required(true))`: labels
    beside the controls on a wide form, above on a compact one, by the form's own width; never branch on width
    ([widgets-form.md](../../docs/widgets-form.md)).

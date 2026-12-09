@@ -773,10 +773,7 @@ impl Element for TextElement {
                 edge(caret.top(), caret.bottom()),
             );
             let w = w.max(px(1. / scale));
-            window.paint_quad(fill(
-                Bounds::new(point(x, y), size(w, h)),
-                caret_color,
-            ));
+            window.paint_quad(fill(Bounds::new(point(x, y), size(w, h)), caret_color));
         }
         prepaint.shaped.paint(bounds.origin, window, cx);
         if editing.selects() {

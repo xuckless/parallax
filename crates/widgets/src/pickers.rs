@@ -148,7 +148,13 @@ impl Colour {
             Colour::Role(r) => r.of(cx, disabled),
             Colour::Mix(a, b, t) => mix(a.of(cx, disabled), b.of(cx, disabled), t),
             Colour::Raw(c) => c,
-            Colour::Slot { rest: role, ground, near, shown, placeholder } => {
+            Colour::Slot {
+                rest: role,
+                ground,
+                near,
+                shown,
+                placeholder,
+            } => {
                 let (fill, quiet, fg) = (
                     ground.of(cx, disabled),
                     Role::Quiet.of(cx, disabled),
@@ -164,7 +170,11 @@ impl Colour {
                     None => fg,
                 };
                 let back = mix(fill, Role::Primary.of(cx, disabled), near);
-                mix(mix(rest, Role::OnPrimary.of(cx, disabled), near), back, 1. - shown)
+                mix(
+                    mix(rest, Role::OnPrimary.of(cx, disabled), near),
+                    back,
+                    1. - shown,
+                )
             }
         }
     }
@@ -628,7 +638,15 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         };
                         for draw in draws.iter().filter(|d| d.part.opacity > 0.) {
                             let paint = |window: &mut Window, cx: &mut App| {
-                                paint_draw(draw, &logical(&draw.part.bounds), s, disabled, &font, window, cx)
+                                paint_draw(
+                                    draw,
+                                    &logical(&draw.part.bounds),
+                                    s,
+                                    disabled,
+                                    &font,
+                                    window,
+                                    cx,
+                                )
                             };
                             match &draw.clip {
                                 Some(clip) => window.with_content_mask(
@@ -753,14 +771,24 @@ fn paint_draw(
     let none = px(0.);
     let corners = match draw.round {
         Round::All => gpui::Corners::all(radius),
-        Round::Left => gpui::Corners { top_left: radius, bottom_left: radius, top_right: none, bottom_right: none },
-        Round::Right => gpui::Corners { top_left: none, bottom_left: none, top_right: radius, bottom_right: radius },
+        Round::Left => gpui::Corners {
+            top_left: radius,
+            bottom_left: radius,
+            top_right: none,
+            bottom_right: none,
+        },
+        Round::Right => gpui::Corners {
+            top_left: none,
+            bottom_left: none,
+            top_right: radius,
+            bottom_right: radius,
+        },
     };
     match &draw.look {
         Look::Bare => {}
-        Look::Fill(c) => window.paint_quad(
-            gpui::fill(*b, c.of(cx, disabled)).corner_radii(corners),
-        ),
+        Look::Fill(c) => {
+            window.paint_quad(gpui::fill(*b, c.of(cx, disabled)).corner_radii(corners))
+        }
         Look::Ring(c, width) => window.paint_quad(gpui::quad(
             *b,
             gpui::Corners::all(radius),

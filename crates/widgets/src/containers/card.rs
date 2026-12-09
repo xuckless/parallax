@@ -43,6 +43,11 @@ impl CardMetrics {
     pub fn radius(&self) -> f32 {
         self.inner_r + self.pad
     }
+
+    /// Its least width while filling: the inset on both sides and one target (T) of content.
+    pub fn min_width(&self) -> f32 {
+        2. * self.pad + self.base.target
+    }
 }
 
 impl Default for CardMetrics {
@@ -317,7 +322,8 @@ fn shadow_of(cx: &App, press: f32, sink: f32) -> Vec<BoxShadow> {
 #[derive(IntoElement)]
 pub struct ElasticCard {
     state: Entity<ContainerState<CardModel>>,
-    width: f32,
+    width: crate::Width,
+    max_w: Option<f32>,
     label: SharedString,
     pressable: bool,
     metrics: Option<CardMetrics>,
@@ -328,11 +334,12 @@ pub struct ElasticCard {
 }
 
 impl ElasticCard {
-    /// A card over `state`, 320 px wide.
+    /// A card over `state`, filling its column (the owner's design at 320 px in a 320 px column).
     pub fn new(state: &Entity<ContainerState<CardModel>>) -> Self {
         Self {
             state: state.clone(),
-            width: 320.,
+            width: crate::Width::Fill,
+            max_w: None,
             label: "Card".into(),
             pressable: false,
             metrics: None,
@@ -366,9 +373,19 @@ impl ElasticCard {
         self.tuning = Some(t);
         self
     }
-    /// The width, logical px.
+    /// The width, logical px: fixed, over filling the column.
     pub fn width(mut self, w: f32) -> Self {
-        self.width = w;
+        self.width = crate::Width::Fixed(w);
+        self
+    }
+    /// How it takes its width, over filling the column.
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.width = width;
+        self
+    }
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
     /// The accessible label.
@@ -449,8 +466,11 @@ impl RenderOnce for ElasticCard {
             })
             .aria_disabled(dis)
             .aria_label(self.label)
-            .relative()
-            .w(px(self.width))
+            .relative();
+        // Hugging (by choice): its least width; content wider than that overflows as in any fixed box.
+        let d = self
+            .width
+            .apply(d, m.min_width(), m.min_width(), self.max_w)
             .p(px(m.pad))
             .rounded(px(m.radius()))
             .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {

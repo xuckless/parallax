@@ -56,9 +56,10 @@ twin of the GTK reference app's page of the same name, under its ids, so a look 
 widgets ([presets-donux.md](presets-donux.md)). Overlay pages (alert, sheet, toast) open theirs with the window.
 `--page type-space` is Parallax's own: every text role, prose and the spacing steps per density
 ([widgets-typography.md](widgets-typography.md), [widgets-space.md](widgets-space.md)); so is `--page layout`, the
-layout containers in a `Split` ([widgets-layout.md](widgets-layout.md)), and `--page scaffold`, a whole app shell: flexible
-title, scrolling Sections, tab bar, a drawer that a finger swipe from the left edge drags open, a reply field near
-the bottom for the keyboard ([widgets-scaffold.md](widgets-scaffold.md)).
+layout containers in a `Split` ([widgets-layout.md](widgets-layout.md)), `--page fluid`, the generic controls at
+three column widths with long labels and a baseline guide ([widgets-fluid.md](widgets-fluid.md)), and `--page scaffold`,
+a whole app shell: flexible title, scrolling Sections, tab bar, a drawer that a finger swipe from the left edge drags
+open, a reply field near the bottom for the keyboard ([widgets-scaffold.md](widgets-scaffold.md)).
 
 ## Running it
 

@@ -128,7 +128,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 
 **Tier 2**
 
-- [ ] **2. Fluid controls.** Each widget either hugs its content (button, badge, avatar, segmented control, a bare
+- [x] **2. Fluid controls.** Each widget either hugs its content (button, badge, avatar, segmented control, a bare
       switch) or fills its column (slider, text field, banner, card, a switch with `.label()`, which becomes a
       full-width row, owner decision 2026-12-08), with a minimum width and an opt-in
       `.max_w(…)`. No `.w(px(300.))` in widgets, no width arithmetic in app code. Shrink guards built in (`min_w_0` on
