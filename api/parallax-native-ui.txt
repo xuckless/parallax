@@ -282,7 +282,7 @@ pub parallax_native_ui::PickedFile::mime: core::option::Option<alloc::string::St
 pub parallax_native_ui::PickedFile::name: alloc::string::String
 pub parallax_native_ui::PickedFile::source: parallax_native_ui::FileSource
 impl parallax_native_ui::PickedFile
-pub fn parallax_native_ui::PickedFile::read(&self, &gpui::app::App) -> scheduler::executor::Task<core::result::Result<alloc::vec::Vec<u8>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::PickedFile::read(&self, &gpui::app::App) -> gpui_scheduler::executor::Task<core::result::Result<alloc::vec::Vec<u8>, parallax_native_ui::Error>>
 impl core::clone::Clone for parallax_native_ui::PickedFile
 pub fn parallax_native_ui::PickedFile::clone(&self) -> Self
 impl core::fmt::Debug for parallax_native_ui::PickedFile
@@ -336,15 +336,15 @@ pub trait parallax_native_ui::NativeContextMenuExt: gpui::element::IntoElement +
 pub fn parallax_native_ui::NativeContextMenuExt::native_context_menu(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> alloc::vec::Vec<parallax_native_ui::NativeMenuItem> + 'static, impl core::ops::function::Fn(&parallax_native_ui::MenuItemId, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> parallax_native_ui::NativeContextMenu
 impl<E: gpui::element::IntoElement> parallax_native_ui::NativeContextMenuExt for E
 pub fn E::native_context_menu(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> alloc::vec::Vec<parallax_native_ui::NativeMenuItem> + 'static, impl core::ops::function::Fn(&parallax_native_ui::MenuItemId, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> parallax_native_ui::NativeContextMenu
-pub fn parallax_native_ui::action_sheet(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::ActionSheet) -> scheduler::executor::Task<core::result::Result<core::option::Option<usize>, parallax_native_ui::Error>>
-pub fn parallax_native_ui::alert(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::Alert) -> scheduler::executor::Task<core::result::Result<core::option::Option<usize>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::action_sheet(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::ActionSheet) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<usize>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::alert(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::Alert) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<usize>, parallax_native_ui::Error>>
 pub fn parallax_native_ui::init(&mut gpui::app::App)
-pub fn parallax_native_ui::pick_colour(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::ColourPick) -> scheduler::executor::Task<core::result::Result<core::option::Option<gpui::color::Hsla>, parallax_native_ui::Error>>
-pub fn parallax_native_ui::pick_date(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::DatePick) -> scheduler::executor::Task<core::result::Result<core::option::Option<jiff::civil::datetime::DateTime>, parallax_native_ui::Error>>
-pub fn parallax_native_ui::pick_files(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::FilePick) -> scheduler::executor::Task<core::result::Result<alloc::vec::Vec<parallax_native_ui::PickedFile>, parallax_native_ui::Error>>
-pub fn parallax_native_ui::pick_images(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::ImagePick) -> scheduler::executor::Task<core::result::Result<alloc::vec::Vec<parallax_native_ui::PickedFile>, parallax_native_ui::Error>>
-pub fn parallax_native_ui::popup_menu(&mut gpui::window::Window, &mut gpui::app::App, gpui::geometry::Point<gpui::geometry::Pixels>, alloc::vec::Vec<parallax_native_ui::NativeMenuItem>) -> scheduler::executor::Task<core::result::Result<core::option::Option<parallax_native_ui::MenuItemId>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::pick_colour(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::ColourPick) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<gpui::color::Hsla>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::pick_date(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::DatePick) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<jiff::civil::datetime::DateTime>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::pick_files(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::FilePick) -> gpui_scheduler::executor::Task<core::result::Result<alloc::vec::Vec<parallax_native_ui::PickedFile>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::pick_images(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::ImagePick) -> gpui_scheduler::executor::Task<core::result::Result<alloc::vec::Vec<parallax_native_ui::PickedFile>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::popup_menu(&mut gpui::window::Window, &mut gpui::app::App, gpui::geometry::Point<gpui::geometry::Pixels>, alloc::vec::Vec<parallax_native_ui::NativeMenuItem>) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<parallax_native_ui::MenuItemId>, parallax_native_ui::Error>>
 pub fn parallax_native_ui::route(parallax_native_ui::Item) -> parallax_native_ui::Route
-pub fn parallax_native_ui::save_file(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::SaveFile) -> scheduler::executor::Task<core::result::Result<core::option::Option<parallax_native_ui::SavedFile>, parallax_native_ui::Error>>
+pub fn parallax_native_ui::save_file(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::SaveFile) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<parallax_native_ui::SavedFile>, parallax_native_ui::Error>>
 pub fn parallax_native_ui::set_app_menus(&mut gpui::app::App, alloc::vec::Vec<gpui::platform::app_menu::Menu>)
-pub fn parallax_native_ui::share(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::Share) -> scheduler::executor::Task<core::result::Result<parallax_native_ui::ShareOutcome, parallax_native_ui::Error>>
+pub fn parallax_native_ui::share(&mut gpui::window::Window, &mut gpui::app::App, parallax_native_ui::Share) -> gpui_scheduler::executor::Task<core::result::Result<parallax_native_ui::ShareOutcome, parallax_native_ui::Error>>

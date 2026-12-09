@@ -10094,7 +10094,7 @@ pub fn parallax_widgets::scroll_view::ScrollView::accessibility_label(self, impl
 pub fn parallax_widgets::scroll_view::ScrollView::indicator(self, impl core::ops::function::Fn(parallax_widgets::refresh::RefreshState, f32, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
-pub fn parallax_widgets::scroll_view::ScrollView::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> scheduler::executor::Task<()> + 'static) -> Self
+pub fn parallax_widgets::scroll_view::ScrollView::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> gpui_scheduler::executor::Task<()> + 'static) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::refresh_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::scrollbar(self, parallax_widgets::scrollbar::Scrollbars) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::scrolls_to_top(self, bool) -> Self
@@ -10127,7 +10127,7 @@ pub fn parallax_widgets::scroll_view::ScrollViewMotion::to_top(self, impl core::
 impl core::clone::Clone for parallax_widgets::scroll_view::ScrollViewMotion
 pub fn parallax_widgets::scroll_view::ScrollViewMotion::clone(&self) -> Self
 pub type parallax_widgets::scroll_view::IndicatorSlot = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(parallax_widgets::refresh::RefreshState, f32, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
-pub type parallax_widgets::scroll_view::RefreshHandler = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> scheduler::executor::Task<()>>
+pub type parallax_widgets::scroll_view::RefreshHandler = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> gpui_scheduler::executor::Task<()>>
 pub mod parallax_widgets::scrollbar
 pub enum parallax_widgets::scrollbar::ScrollbarAxis
 pub parallax_widgets::scrollbar::ScrollbarAxis::Both
@@ -15256,7 +15256,7 @@ pub fn parallax_widgets::virtual_list::VirtualList::label(self, impl core::conve
 pub fn parallax_widgets::virtual_list::VirtualList::list_style(self, parallax_widgets::list::ListStyle) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::move_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::new(impl core::convert::Into<gpui::window::ElementId>, &gpui::app::entity_map::Entity<parallax_widgets::virtual_list::VirtualListState>) -> Self
-pub fn parallax_widgets::virtual_list::VirtualList::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> scheduler::executor::Task<()> + 'static) -> Self
+pub fn parallax_widgets::virtual_list::VirtualList::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> gpui_scheduler::executor::Task<()> + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::on_reorder(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, parallax_widgets::virtual_list::RowIndex, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::refresh_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::row(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, &mut gpui::window::Window, &mut gpui::app::App) -> parallax_widgets::list::ListRow + 'static) -> Self
@@ -19537,7 +19537,7 @@ pub fn parallax_widgets::scroll_view::ScrollView::accessibility_label(self, impl
 pub fn parallax_widgets::scroll_view::ScrollView::indicator(self, impl core::ops::function::Fn(parallax_widgets::refresh::RefreshState, f32, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::new(impl core::convert::Into<gpui::window::ElementId>) -> Self
-pub fn parallax_widgets::scroll_view::ScrollView::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> scheduler::executor::Task<()> + 'static) -> Self
+pub fn parallax_widgets::scroll_view::ScrollView::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> gpui_scheduler::executor::Task<()> + 'static) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::refresh_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::scrollbar(self, parallax_widgets::scrollbar::Scrollbars) -> Self
 pub fn parallax_widgets::scroll_view::ScrollView::scrolls_to_top(self, bool) -> Self
@@ -20836,7 +20836,7 @@ pub fn parallax_widgets::virtual_list::VirtualList::label(self, impl core::conve
 pub fn parallax_widgets::virtual_list::VirtualList::list_style(self, parallax_widgets::list::ListStyle) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::move_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::new(impl core::convert::Into<gpui::window::ElementId>, &gpui::app::entity_map::Entity<parallax_widgets::virtual_list::VirtualListState>) -> Self
-pub fn parallax_widgets::virtual_list::VirtualList::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> scheduler::executor::Task<()> + 'static) -> Self
+pub fn parallax_widgets::virtual_list::VirtualList::on_refresh(self, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> gpui_scheduler::executor::Task<()> + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::on_reorder(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, parallax_widgets::virtual_list::RowIndex, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::refresh_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::row(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, &mut gpui::window::Window, &mut gpui::app::App) -> parallax_widgets::list::ListRow + 'static) -> Self
@@ -21072,7 +21072,7 @@ pub type parallax_widgets::Filter = alloc::rcs::rc::Rc<dyn core::ops::function::
 pub type parallax_widgets::IndicatorSlot = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(parallax_widgets::refresh::RefreshState, f32, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
 pub type parallax_widgets::LevelOffset = (f32, core::option::Option<parallax_widgets::theme_feedback::Status>)
 pub type parallax_widgets::NativeOverlayAnswer = alloc::boxed::Box<dyn core::ops::function::FnOnce(core::option::Option<alloc::vec::Vec<usize>>, &mut gpui::window::Window, &mut gpui::app::App)>
-pub type parallax_widgets::RefreshHandler = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> scheduler::executor::Task<()>>
+pub type parallax_widgets::RefreshHandler = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> gpui_scheduler::executor::Task<()>>
 pub type parallax_widgets::RenderItem = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_widgets::select_list::SelectItem, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
 pub type parallax_widgets::RenderValue = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(core::option::Option<&parallax_widgets::select_list::SelectItem>, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
 pub type parallax_widgets::ToastId = gpui_shared_string::SharedString
