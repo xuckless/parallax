@@ -1,20 +1,21 @@
 # Code ported from GPUI Kit
 
 GPUI Kit ([longbridge/gpui-kit](https://github.com/longbridge/gpui-kit)) is Apache-2.0 (see `LICENSE` here, its
-`LICENSE-APACHE`). `scripts/vendor-zed.py` is tooling (no crate ships it); `parallax-widgets` ships the licence as
-`LICENSE-GPUI-KIT`. Every file that ports or adapts GPUI Kit code gets one row, with what it left out (AGENTS.md
+`LICENSE-APACHE`). `parallax-widgets` ships the licence as `LICENSE-GPUI-KIT`; the fork crate `parallax-gpui-macros`
+credits GPUI Kit in its README (Apache-2.0, like GPUI, so no extra file). Every file that ports or adapts GPUI Kit code gets one row, with what it left out (AGENTS.md
 porting rules 3, 4 and 10 apply as for Flutter). Pinned commit: `85c05bf6d977d38383e5b2a919a0abb1429f39d0`, the one that cut gpui-pre 0.3.14.
 
 Widgets (`parallax-widgets`, ROADMAP Phase 8) port `crates/base` (`gpui-base` 0.12.0) at pinned commit
 `57db94a3eaa74709237dfb37c61e764759b1906e`, built on gpui-pre 0.3.15 like our fork. Their rows name that commit. When
 gpui-kit moves, diff each row's file between the pinned commit and the new one and port the fixes.
 
-Sync rule: when a new gpui-pre snapshot ships, diff `script/bump-gpui.ts` between the pinned commit and the one that
-cut it, and port the changes to staging, manifests and source adaptations.
+Sync rule: when gpui-kit moves, diff `script/bump-gpui.ts`'s facade module between the pinned commit and the new one
+and port the fixes into patch 0123. (Parallax vendored gpui-pre through a port of the script's staging step,
+`scripts/vendor-zed.py`, until the fork moved to zed-industries/gpui on 2026-12-09; that port is gone.)
 
 | GPUI Kit path | Commit | Parallax path | Kind (port / oracle) | Dropped parts |
 |---|---|---|---|---|
-| `script/bump-gpui.ts` | `85c05bf` | `scripts/vendor-zed.py` | port (TypeScript → Python) | everything but its staging step (crate renames, workspace dependencies inlined, dev-dependencies dropped, pruning, gpui-pre's source adaptations, `cargo package`): the version bump and changelog, git tagging, publishing to crates.io, the bun/node runtime. Added: unpacking the `.crate` files into `cargo vendor`'s layout for `sync-upstream.sh --zed` |
+| `script/bump-gpui.ts` (the facade module it injects into gpui-pre's `gpui_macros`) | `85c05bf` | `gpui-macros/src/facade_paths.rs` (patch 0123, fork crate `parallax-gpui-macros`) | port (TypeScript-embedded Rust → Rust) | the rest of the script (staging, version bump, publishing). Changed: facades are a table with Parallax's `parallax::gpui` beside `gpui-kit`; only path heads are rewritten (a keyword or arrow before `::gpui::` still starts a path); a leading `::` before `crate::gpui` is dropped |
 | `crates/base/src/theme_tokens.rs` | `57db94a` | `crates/widgets/src/theme_tokens.rs` | port | serde/JsonSchema, spacing and typography scales, font families (a per-OS default). Added: hover/active, danger, overlay roles, control metrics, touch target (from crates/platform), motion and material rows |
 | `crates/base/src/theme.rs` | `57db94a` | `crates/widgets/src/theme.rs` | port | scrollbar, resizable, plot and cursor-blink themes; `Default` and the silent fallback in `Theme::global`; serde. Added: `Theme::neutral`, `Theme::set`, `ActiveTheme`, `Theme::sync_system_appearance` after `crates/component/src/theme/mod.rs` (without its `ThemeMode` and registered light/dark themes: the app's `build` function makes the theme for each appearance) |
 | `crates/base/src/actions.rs` | `57db94a` | `crates/widgets/src/actions.rs` | port | `Deserialize` on `Confirm` |
