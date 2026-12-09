@@ -91,6 +91,15 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("animated", |w, cx| {
         crate::demo_animated(w, cx).into_any_element()
     }),
+    ("animated_layout", |w, cx| {
+        crate::demo_animated_layout(w, cx).into_any_element()
+    }),
+    ("list_layout", |w, cx| {
+        crate::demo_list_layout(w, cx).into_any_element()
+    }),
+    ("flexible_title", |w, cx| {
+        crate::demo_flexible_title(w, cx).into_any_element()
+    }),
     ("chain", |w, cx| crate::demo_chain(w, cx).into_any_element()),
     ("glass", |w, cx| crate::demo_glass(w, cx).into_any_element()),
     ("hdr", |w, cx| crate::demo_hdr(w, cx).into_any_element()),
