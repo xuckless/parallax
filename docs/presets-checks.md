@@ -9,7 +9,7 @@ from our own apps ([refapps.md](refapps.md)); no OS screenshot is ever committed
 | Level | Command | Where |
 |---|---|---|
 | 2 goldens | `scripts/presets-checks.sh host` ([goldens.rs](../examples/widgets/src/goldens.rs)): the Gallery rendered headless (wgpu, Noto Sans only) per look × appearance against [goldens/](../examples/widgets/goldens/), Playwright's comparator (pixelmatch 0.1, ≤ 0.1 % of pixels); `--bless` takes new renders | CI `essentials-linux` |
-| 3 parity | `scripts/presets-checks.sh [--device id] [--port base] <wayland\|android\|web\|ios\|windows\|macos> [--runs N] [--ref compose\|swiftui\|winui\|gtk] [--look name] [--appearance dark]` ([presets-checks.py](../scripts/presets-checks.py) on widgets-checks.sh's setup and backends): `--runs` gives the noise floor (run 1 against the others), `--ref` ours against the reference app, per crop | CI `presets` (nightly, main, tags) |
+| 3 parity | `scripts/presets-checks.sh [--device id] [--port base] <wayland\|android\|web\|ios\|windows\|macos> [--runs N] [--ref compose\|swiftui\|winui\|gtk] [--look name] [--appearance dark]` ([presets-checks.py](../scripts/presets-checks.py) on widgets-checks.sh's setup and backends): `--runs` gives the noise floor (run 1 against the others), `--ref` ours against the reference app, per crop | local (CI's Android job was removed, [known-flaky.md](known-flaky.md#removed-checks)) |
 
 **Catalogue pages.** A shot row with a `page` and `refs` (gallery.json) is one page of examples/widgets' Catalogue
 screen ([material.rs](../examples/widgets/src/material.rs)): ours opens `tab-catalogue` and taps `cat-<page>`, the

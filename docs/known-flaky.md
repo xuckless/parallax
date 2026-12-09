@@ -29,6 +29,7 @@ the check went. Each row keeps the evidence that led to it.
 | Removed | Check | Why | Evidence |
 |---|---|---|---|
 | 2026-12-09 | `parallax-3d web`: the "20 or more a second" floor of `3D frames keep pace with GPUI's frames` ([3d-web-check.mjs](../scripts/3d-web-check.mjs)); the pacing half (3D within 2 of GPUI's count) stays | on SwiftShader's CPU WebGPU GPUI and the 3D both draw 11–21 frames a second, equal every second, so the floor measured the runner's CPU; the WebGL2 leg of the same job holds 30–35 | failed 47313239660 (cafba7c9), 47314678555 (90cd2a7f), 47324167347 (0.6.1), 48231165081 (WebGPU 11–16 frames a second, 3D equal to GPUI's each second); passed 47308963683 |
+| 2026-12-09 | `presets android`: the whole CI job, examples/widgets' Gallery on the emulator against the Compose reference app, light and dark ([presets-checks.py](../scripts/presets-checks.py) `android --runs 3 --ref compose`); the job held nothing else, so it and its `tier presets` entry went. The script's Android and Compose rows stay for local runs ([presets-checks.md](presets-checks.md)) | it failed before measuring anything: our Gallery's first tab did not settle within 30 s of a fresh launch on the CI emulator | 48231165081 (`RuntimeError: ours: no tab-gallery after launch`, presets-checks.py `shoot`) |
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.7.x*

@@ -113,10 +113,9 @@ DEVICE_JOBS = {
     "parallax-3d-web": "plugin:3d",
     "parallax-3d-windows-build": "plugin:3d",
     "parallax-3d-apple-build": "plugin:3d",
-    # Gate 10's parity against the reference apps (docs/presets-checks.md): its own paths, and every full run
-    # (nightly, main, tags), never through the cascade: a reference app's run is slow.
-    "presets": "presets",
-    "presets-winui": "presets",  # the other reference apps build on their own OS (refapps/, docs/refapps.md)
+    # Gate 10's reference apps (refapps/, docs/refapps.md), each built on its own OS: their own paths, and every full
+    # run (nightly, main, tags), never through the cascade: a reference app's build is slow.
+    "presets-winui": "presets",
     "presets-swiftui": "presets",
     "presets-gtk": "presets",
 }

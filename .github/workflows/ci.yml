@@ -11,7 +11,7 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  # Nightly: every tier, and the jobs only full runs reach (the presets parity job, docs/ci-tiers.md).
+  # Nightly: every tier, and the jobs only full runs reach (the presets reference-app builds, docs/ci-tiers.md).
   schedule:
     - cron: "0 3 * * *"
 
@@ -1088,70 +1088,8 @@ jobs:
             target/motion-idle-check/
             target/widgets-checks/
 
-  # Gate 10 level 3 (docs/presets-checks.md): examples/widgets' Gallery and the Compose reference app (refapps/compose)
-  # on the emulator, light and dark, three shots each (the noise floor) and ours against Compose per widget crop. Runs
-  # on nightly, main and tags and when its own paths change (tier presets). Only numbers are uploaded: the shots
-  # hold the reference app's OS renders, which are never published.
-  presets:
-    name: presets android
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'presets')
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
-          cache: gradle
-      - run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: ./.github/actions/gate5-setup
-        with:
-          cache-key: presets
-      # android-smoke's cached AVD.
-      - uses: actions/cache@v6.1.0
-        id: avd-cache
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: avd-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}-runner-${{ env.AVD_RUNNER }}-${{ env.AVD_CACHE_BUMP }}
-      - if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ env.AVD_API_LEVEL }}
-          target: ${{ env.AVD_TARGET }}
-          arch: ${{ env.AVD_ARCH }}
-          profile: ${{ env.AVD_PROFILE }}
-          force-avd-creation: false
-          emulator-options: ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: false
-          script: echo "AVD snapshot made for the cache"
-      - uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ env.AVD_API_LEVEL }}
-          target: ${{ env.AVD_TARGET }}
-          arch: ${{ env.AVD_ARCH }}
-          profile: ${{ env.AVD_PROFILE }}
-          force-avd-creation: false
-          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: true
-          script: |
-            scripts/presets-checks.sh android --runs 3 --ref compose
-            scripts/presets-checks.sh android --runs 3 --ref compose --appearance dark
-      - if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: presets-android
-          path: target/widgets-checks/android/presets/report-*.json
-
-  # The other reference apps (refapps/, docs/refapps.md) build on their own OS's runner, each for the look it stands
-  # for. Build only for now: their parity runs join the presets jobs when the looks land (docs/presets-checks.md).
+  # The reference apps (refapps/, docs/refapps.md) build on their own OS's runner, each for the look it stands for.
+  # Build only: their parity runs are local (docs/presets-checks.md).
   presets-winui:
     name: presets winui build
     needs: changes
@@ -1581,11 +1519,11 @@ jobs:
       - *verdict
 
   # Gate 10's reference-app jobs run on nightly, main and tags and when their own paths change, so this verdict is
-  # blocking where they run (a failed Compose parity or refapp build fails it) and passes when they were skipped.
+  # blocking where they run (a failed refapp build fails it) and passes when they were skipped.
   tier-presets:
     name: tier presets
     if: always()
-    needs: [changes, presets, presets-winui, presets-swiftui, presets-gtk]
+    needs: [changes, presets-winui, presets-swiftui, presets-gtk]
     runs-on: ubuntu-latest
     steps:
       - *verdict

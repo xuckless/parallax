@@ -9,7 +9,7 @@ runs when its tier is on. Jobs per tier: [ci.md](ci.md).
 | core | `upstream/`, `third_party/accesskit/`, `crates/cli/templates/` (Markdown too: new.rs embeds it), and anything no other row names: `patches/`, the fork and sync scripts, `crates/{parallax, platform, android, ios, web, ext, cli, touch-inject, a11y-table}`, `examples/{hello, native-view}`, `.github/`, `Cargo.*`, the toolchain | the full matrix: builds with their core rows, java-tests, patch tests, release signing |
 | essentials | `crates/{motion, widgets, shot-diff}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
 | plugin:`<name>` | the plugin's directory (a `PLUGINS` row) | that plugin's `plugin` row |
-| presets | `refapps/`, `scripts/presets-checks*` | the `presets` device jobs (Gate 10 parity, [presets-checks.md](presets-checks.md)), judged by `tier presets`; every full run adds them, no cascade does |
+| presets | `refapps/`, `scripts/presets-checks*` | the `presets-*` device jobs (the reference apps' builds, [refapps.md](refapps.md)), judged by `tier presets`; every full run adds them, no cascade does |
 | docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py`, `guide/`, `skills/`, `site/docs-gen/`, `site/web/`, `scripts/docs-site.sh`, `scripts/gallery-preview.sh` | only `docs`: links, index, lean limit, and the docs site job (which every change runs) |
 
 **Cascade** (`CASCADE`): a core change runs core, essentials and every plugin; an essentials change runs essentials and
@@ -68,5 +68,5 @@ publish hook: on `main`, `scripts/ci-docs-publish.sh` runs once it exists (a sit
   checks ci.yml's device jobs against `DEVICE_JOBS`; the `changes` job runs it first. Add a row with every new path row.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
