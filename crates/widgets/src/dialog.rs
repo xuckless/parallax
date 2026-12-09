@@ -61,7 +61,7 @@ use crate::{
     glass::{Arrival, arrive_material, detent_material},
     measure::measure,
     pointer::press_by_touch,
-    surface::SurfaceTier,
+    surface::{Child, SurfaceTier},
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
 };
@@ -289,7 +289,7 @@ pub struct Dialog {
     largest_undimmed_detent: Option<usize>,
     keyboard: KeyboardBehavior,
     detached: bool,
-    children: Vec<AnyElement>,
+    children: Vec<Child>,
     footer: Vec<AnyElement>,
     header: Option<AnyElement>,
     close_icon: Option<AnyElement>,
@@ -342,6 +342,15 @@ impl Dialog {
     /// take `tier.up()` (docs/widgets-surface.md).
     pub fn tier(mut self, tier: SurfaceTier) -> Self {
         self.tier = tier;
+        self
+    }
+
+    /// Content built when the dialog renders, given the tier inside it (`tier.up()`): hand it to the controls.
+    pub fn content<E: IntoElement>(
+        mut self,
+        content: impl FnOnce(SurfaceTier, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.children.push(Child::on_tier(content));
         self
     }
 
@@ -531,7 +540,7 @@ impl gpui::Styled for Dialog {
 
 impl ParentElement for Dialog {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
+        self.children.extend(elements.into_iter().map(Child::Built));
     }
 }
 
@@ -1505,6 +1514,11 @@ impl Render for Modals {
                 Self::focus_first_control(layer.focus.clone(), window, cx);
             }
             let mut dialog = (layer.build)(Dialog::new(), window, cx);
+            let inner = dialog.tier.up();
+            let children: Vec<AnyElement> = std::mem::take(&mut dialog.children)
+                .into_iter()
+                .map(|child| child.build(inner, window, cx))
+                .collect();
             let theme_motion = DialogMotion::from_theme(&cx.theme().motion);
             let motion = match dialog.motion.take() {
                 Some(customize) => customize(theme_motion),
@@ -1565,6 +1579,7 @@ impl Render for Modals {
                 continue;
             }
             rendered.push(LayerView {
+                children,
                 index,
                 id: layer.id,
                 dialog,
@@ -1593,6 +1608,8 @@ impl Render for Modals {
 
 /// One layer's values for this frame.
 struct LayerView {
+    /// The dialog's children, built on its inner tier.
+    children: Vec<AnyElement>,
     index: usize,
     id: usize,
     dialog: Dialog,
@@ -1612,6 +1629,7 @@ struct LayerView {
 impl LayerView {
     fn render(self, modals: &Entity<Modals>, area: Area, cx: &mut App) -> AnyElement {
         let LayerView {
+            children,
             index,
             id,
             dialog,
@@ -1934,7 +1952,7 @@ impl LayerView {
                     .flex()
                     .flex_col()
                     .gap(body_metrics.gap)
-                    .children(dialog.children)
+                    .children(children)
                     .child(measure_height(&measured, |sizes, height| {
                         sizes.content = height
                     })),

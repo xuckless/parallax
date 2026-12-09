@@ -21,7 +21,7 @@ use crate::{
     part_draw::ring_style,
     part_style::{apply_part, ring_and_press},
     pointer::hover_by_touch,
-    surface::SurfaceTier,
+    surface::{Child, SurfaceTier},
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -98,7 +98,7 @@ pub struct Card {
     motion: Option<Customize<CardMotion>>,
     header: Option<AnyElement>,
     media: Option<AnyElement>,
-    children: Vec<AnyElement>,
+    children: Vec<Child>,
     footer: Option<AnyElement>,
     on_click: Option<ClickHandler>,
     disabled: bool,
@@ -131,6 +131,16 @@ impl Card {
     /// controls inside take `tier.up()` (docs/widgets-surface.md).
     pub fn tier(mut self, tier: SurfaceTier) -> Self {
         self.tier = tier;
+        self
+    }
+
+    /// Content built when the card renders, given the tier inside it (`tier.up()`): hand it to the controls.
+    /// `Card::new("c").content(|tier, _, _| Switch::new("s", on).tier(tier))`.
+    pub fn content<E: IntoElement>(
+        mut self,
+        content: impl FnOnce(SurfaceTier, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.children.push(Child::on_tier(content));
         self
     }
 
@@ -207,7 +217,7 @@ impl Styled for Card {
 
 impl ParentElement for Card {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
+        self.children.extend(elements.into_iter().map(Child::Built));
     }
 }
 
@@ -220,9 +230,14 @@ impl RenderOnce for Card {
             .card
             .then(&StyleSheet::instance(CardPart::Root, &self.style))
             .then(&self.parts);
+        let inner = self.tier.up();
+        let children: Vec<AnyElement> = std::mem::take(&mut self.children)
+            .into_iter()
+            .map(|child| child.build(inner, window, cx))
+            .collect();
         let theme = cx.theme();
-        // The card's own ground is the tier above the one it sits on; everything on it resolves against that.
-        let (colors, size, radius) = (theme.colors_on(self.tier.up()), theme.size, theme.radius);
+        // The card's own surface is the tier above the one it sits on; everything on it resolves against that.
+        let (colors, size, radius) = (theme.colors_on(inner), theme.size, theme.radius);
         let ring = ring_style(theme, false);
         let padding = theme.lists.card_padding;
         let shadow = theme.shadow.sm.clone();
@@ -237,7 +252,7 @@ impl RenderOnce for Card {
             (false, true) => Activity::Pressable,
             (false, false) => Activity::Static,
         };
-        let rest = colors.background;
+        let rest = colors.surface;
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| CardState {
             focus: cx.focus_handle().tab_stop(true),
             hovered: false,
@@ -279,10 +294,10 @@ impl RenderOnce for Card {
         let header = slot(self.header, CardPart::Header, true);
         let media = slot(self.media, CardPart::Media, false);
         let footer = slot(self.footer, CardPart::Footer, true).map(|footer| footer.pb(padding));
-        let content = (!self.children.is_empty()).then(|| {
+        let content = (!children.is_empty()).then(|| {
             div()
                 .p(padding)
-                .children(self.children)
+                .children(children)
                 .refine_style(&resolve(CardPart::Content))
         });
         let role = match activity {
