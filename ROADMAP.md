@@ -101,6 +101,9 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       `Button::new("wave", "Say hello").on_click(…)`: the widget keeps its spring model internally with
       `window.use_keyed_state(id)`. An explicit `&Entity<*State>` stays available for programmatic control and harness
       recording. Source: Flutter's controlled widgets (`value` + `onChanged`). The touch fix above is not part of #8.
+      Extended to every generic widget with a plain value: text field and search bar (`TextEditingController`
+      semantics: the app's text lands when no IME composes), select, combobox, tabs, tab bar, menu, button group,
+      carousel, date picker; the slider takes a range.
       The `parallax::app` entry point lands with the Scaffold in Tier 2 (owner decision, 2026-12-08).
 - [x] **6. Semantic typography.** `Heading::display`, `Heading::h1..h3`, `Text::body`, `muted`, `caption`, `mono`,
       and `Prose`, which caps line length at about 65ch. They take the look's type scale, line height, text scale,
@@ -118,7 +121,8 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 - [x] **10. Adaptive overlays.** One (size class × pointer device) → presentation table: a popover for a precise
       pointer on a wide window, a sheet on touch on a compact one, or `Native`: filled by `parallax-native-ui` when the
       app uses it (widgets can't depend on the plugin), a sheet otherwise (owner decision, 2026-12-08). Wired into
-      Select, Combobox and DropdownMenu. On
+      Select, Combobox and DropdownMenu, and the generic select, combobox and menu (their sheet keeps the generic
+      list). On
       `dialog.rs`'s `Presentation::Sheet` and the date picker's `PickerPresentation`. Source: React Spectrum
       overlays (Tray versus Popover).
 
