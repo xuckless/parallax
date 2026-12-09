@@ -56,7 +56,7 @@ use crate::adaptive::{
 };
 use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
-    A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover, Detent,
+    A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
     GlobalState, LayoutDirection, Modals, POPUP_PRIORITY, Placement, Popup, Positioner,
     Selectable as _,
     actions::{
@@ -2133,34 +2133,34 @@ impl RenderOnce for DropdownMenu {
     }
 }
 
-/// Opens the bottom sheet a dropdown menu shows in (React Spectrum's tray): the menu's label as its title, the menu
-/// (and its open submenus) as its body, fitting its content. Without a `Root` there is no sheet, and the menu hangs
+/// Opens the bottom sheet a dropdown menu shows in (the shared [`crate::adaptive::open_sheet`]): the menu's label as
+/// its title, the menu (and its open submenus) as its body. Without a `Root` there is no sheet, and the menu hangs
 /// from its trigger.
 fn open_sheet(state: Entity<MenuState>, window: &mut Window, cx: &mut App) -> Placing {
-    let opened = Modals::open(window, cx, move |dialog, window, cx| {
-        let reveal = state.read(cx).reveal.value();
-        let label = state.read(cx).options.label.clone();
-        let closed = state.clone();
-        let dialog = dialog
-            .sheet(Placement::Bottom)
-            .detents([Detent::FitContent])
-            .on_close(move |_, window, cx| {
-                closed.update(cx, |state, cx| {
-                    if let Stage::Open { placing, .. } = &mut state.stage {
-                        *placing = Placing::SheetClosed;
-                    }
-                    state.close(window, cx);
-                })
+    let label = state.read(cx).options.label.clone();
+    let closed = state.clone();
+    let opened = crate::adaptive::open_sheet(
+        label,
+        move |window, cx| {
+            let reveal = state.read(cx).reveal.value();
+            render_menu(&state, reveal, window, cx)
+                .into_iter()
+                .collect()
+        },
+        move |window, cx| {
+            closed.update(cx, |state, cx| {
+                if let Stage::Open { placing, .. } = &mut state.stage {
+                    *placing = Placing::SheetClosed;
+                }
+                state.close(window, cx);
             })
-            .children(render_menu(&state, reveal, window, cx));
-        match label {
-            Some(label) => dialog.title(label),
-            None => dialog,
-        }
-    });
+        },
+        window,
+        cx,
+    );
     match opened {
-        Ok(()) => Placing::Sheet,
-        Err(_) => Placing::Trigger,
+        true => Placing::Sheet,
+        false => Placing::Trigger,
     }
 }
 
