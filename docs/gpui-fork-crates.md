@@ -6,7 +6,7 @@ rule 11). They are built from [`upstream/`](../upstream/) + patches at each sync
 
 ## What they are
 
-One fork crate per vendored `gpui-pre*` crate (22 at gpui-pre 0.3.14), named by one rule in
+One fork crate per vendored `gpui-pre*` crate (20 at gpui-pre 0.3.16, `parallax-gpui-d3d11` among them), named by one rule in
 [`fork-crates.sh`](../scripts/fork-crates.sh): `gpui-pre` → `parallax-gpui`, `gpui-pre-<x>` → `parallax-gpui-<x>`.
 That is the one product-name exception to patch rule 9: the name says these are Parallax's build of GPUI.
 Each keeps upstream's code, `[lib] name` (code still says `gpui`, `gpui_platform`, …), Apache-2.0 licence, licence
@@ -69,5 +69,5 @@ scripts/publish-fork.sh --published                             # 0 all on crate
 So publish the fork crates first, then land the pin bump or Parallax release that needs them.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

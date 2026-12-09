@@ -54,6 +54,7 @@ For app developers, start here:
 | [migration-template.md](migration-template.md) | The template every breaking line's `docs/migrations/0.N.md` starts from |
 | [migrations/0.4.md](migrations/0.4.md) | Moving an app or plugin from 0.3 to 0.4: one `parallax` dependency, `#[non_exhaustive]` types, renames, the GPUI sync's breaks |
 | [migrations/0.6.md](migrations/0.6.md) | Moving an app or plugin from 0.4 to 0.6: font sizes into the type ramp `theme.text`, the theme sheet, the material renderer's GPUI changes |
+| [migrations/0.7.md](migrations/0.7.md) | Moving an app or plugin from 0.6 to 0.7: async `open_window`, AccessKit 0.25, elastic widgets filling their column, `ScrollModel`'s new fields |
 | [credits.md](credits.md) | What Parallax ports from Flutter, Flutter's website, Chromium, React Native, winit, page-lifecycle and GPUI Kit, what it reads as references, bundled files, the ledgers and NOTICE |
 
 How the code works:

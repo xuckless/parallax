@@ -45,8 +45,9 @@ pub fn launch(cx: &mut App) {
 }
 
 pub fn open_window(cx: &mut App) {
-    let opened = cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Counter { taps: 0 }));
-    if let Err(error) = opened { log::error!("cannot open the window: {error:#}"); }
+    // The window opens asynchronously: detach the task (dropping it cancels the request); failures are logged.
+    cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Counter { taps: 0 }))
+        .detach_and_log_err(cx);
 }
 
 parallax::android_main!(launch, open_window);

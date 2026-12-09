@@ -44,7 +44,7 @@ in device pixels, grain from the pcg2d integer hash, `luminosity` moving the col
 
 ## GPU tier
 
-`DirectXRenderer::gpu_tier`, read by the window's `PlatformWindow::gpu_tier` every frame: `High` on a hardware
+`D3D11Renderer::gpu_tier` (gpui_d3d11), read by the window's `PlatformWindow::gpu_tier` every frame: `High` on a hardware
 adapter at feature level 11_0 and up, `Low` on WARP and at feature level 10_1 (`backdrop_plan::gpu_tier`, one row
 per input pair). An adapter is software when DXGI flags it, or when its ids are a row of `SOFTWARE_ADAPTERS`
 (`backdrop_plan::software_adapter`): CI's runners render with WARP as "Microsoft Basic Render Driver" (vendor
@@ -60,7 +60,7 @@ jitters the blur instead. The in-app default (light: #FCFCFC, opacity 0, luminos
 
 ## Tests
 
-- Any host: `backdrop_plan.rs`'s rows through [patch-test.sh](../scripts/patch-test.sh)'s `windows-pure` crate.
+- Any host: `backdrop_plan.rs`'s rows through [patch-test.sh](../scripts/patch-test.sh)'s `d3d11-pure` crate.
 - Windows: `directx_backdrop/tests.rs`, drawn by the real renderer into an offscreen composition swap chain on the
   first adapter: every golden row, the acrylic row, pyramid reuse, an off-screen batch taking no pyramid slot, and `gpu_time_per_frame_and_per_element` (GPU
   time from timestamp queries at 0, 1 and 10 panels, every frame recaptured or reused). CI's windows row runs them
@@ -75,5 +75,5 @@ cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-windo
 ```
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
