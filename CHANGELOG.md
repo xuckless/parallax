@@ -42,6 +42,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   time dial and colour picker: each competes for the touch drag on its axis ([touch-drag.md](docs/touch-drag.md)).
 - Web: a clicked window is active for that same pointerdown, a touch's first tap included (fork patch 0166,
   revision 9).
+- A finger drag reaches a widget inside another that follows the finger: a horizontal slider, switch or text field in
+  an elastic scroll view or pull to refresh, a vertical slider in a carousel. Every element under the touch competes
+  for the drag on its own axis and the axis the finger moves along picks the winner, the innermost of each kind first,
+  as in Flutter's gesture arena (fork patch 0170, revision 10; [touch-drag.md](docs/touch-drag.md)). A listener of
+  `TouchDragEvent` that competes now hears drags of other kinds win: it checks the kind in
+  `TouchDragStart::PastSlop(kind)`.
 
 ## [0.6.2] - 2026-12-04
 
