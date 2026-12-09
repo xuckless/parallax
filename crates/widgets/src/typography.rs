@@ -96,8 +96,8 @@ enum TextBox {
 }
 
 /// A run of text in one ramp role: its size and weight (times the OS text scale), line height, colour and family come
-/// from the theme. It shrinks below its content's width in a flex row (`min_w_0`), so long text wraps instead of
-/// pushing past its parent. Style it like a `div` to override (the app's styles win).
+/// from the theme. In a flex row it shrinks to its widest word (CSS's `min-width: auto`), so long text wraps between
+/// words instead of pushing past its parent. Style it like a `div` to override (the app's styles win).
 #[derive(IntoElement)]
 pub struct Text {
     kind: TextKind,
@@ -251,7 +251,6 @@ impl RenderOnce for Text {
             }
         };
         let text = div()
-            .min_w_0()
             .mt(px(-trim.top))
             .mb(px(-trim.bottom))
             .typeset(style, scale)

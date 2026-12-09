@@ -26,8 +26,9 @@ div()
 
 The table is `TextKind::look` (kind → role, colour, family, heading level); a new kind is a row there.
 
-- **Wrapping.** Every `Text` sets `min_w_0`, so inside a flex row it shrinks and wraps instead of pushing its row
-  past the window. Style it like a `div` to change anything: the app's styles go on last and win.
+- **Wrapping.** Inside a flex row a `Text` shrinks to its widest word (CSS's `min-width: auto`, fork patch 0173) and
+  wraps between words instead of pushing its row past the window; a word wider than the row overflows, as in CSS.
+  `.truncate()` lets it shrink further, cut at the end with an ellipsis (SwiftUI's `Text` in a tight `HStack`). Style it like a `div` to change anything: the app's styles go on last and win.
 - **Tabular numerals.** `.tabular()` turns on OpenType `tnum` (equal-width digits) for numbers that change; a font
   without them keeps its own digits.
 - **Monospaced family.** `TextTokens::mono_families` (Radix Themes' code stack plus each OS's own) is resolved once by

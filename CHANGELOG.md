@@ -145,6 +145,8 @@ Fork `parallax-gpui*` revision 4 of 0.3.16 (`0.3.16-parallax.4`).
 
 - Text measured for min-content (a flex item's `min-width: auto`, a grid `min-content` track) is as wide as its widest
   word, as in CSS; GPUI measured it unwrapped, so text in a crowded row never shrank (fork patch 0173, revision 4).
+- parallax-widgets: `Text` in a narrow row wraps between words; it set `min_w_0` and broke inside words, one letter
+  per line. It no longer sets `min_w_0` (add it, or `.truncate()`, to let it shrink further).
 - Linux, Android and the web: a variable font (one file for every weight) draws bold, and any other weight, at the
   weight asked for; it drew and measured at its default weight (fork patch 0172, revision 2).
 - A scroll view keeps an offset set while its children lay out (`ScrollHandle::set_offset` during prepaint); fork

@@ -31,7 +31,7 @@ pixels: paint code reads the laid-out bounds, never a stored width.
 
 - **Hug means `flex_none`.** A control's layout box is what it paints. Before this, a button in a narrow `HStack`
   was shrunk by flexbox while it still painted its full label, so neighbours overlapped. Hug and Fixed boxes are
-  never squeezed; text beside them (`Text`, `min_w_0`) wraps instead.
+  never squeezed; text beside them (`Text`) wraps between words instead.
 - **Shrink guards.** Labels the controls paint themselves (switch, checkbox, radio, slider, select value) are cut
   at the end with an ellipsis to the room left beside the glyph (`fitted_line`, GPUI's `truncate_line`, kept whole
   when the shaped text fits).
