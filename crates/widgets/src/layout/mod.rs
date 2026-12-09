@@ -29,6 +29,8 @@ pub struct LayoutTokens {
     pub divider: DividerTokens,
     /// A [`Split`]'s handle.
     pub split: SplitTokens,
+    /// The [`crate::Scaffold`]'s margins, drawer and title bar.
+    pub scaffold: crate::ScaffoldTokens,
 }
 
 /// The gaps inside a [`Section`], as spacing steps: tighter inside the heading than between the heading and the
@@ -99,6 +101,7 @@ impl LayoutTokens {
                 // One Group step: the padding inside a pane, the smallest move that reads as a resize.
                 key_step: Space::Group,
             },
+            scaffold: crate::ScaffoldTokens::derive(&crate::slider::elastic::ElasticBase::DEFAULT),
         }
     }
 }
