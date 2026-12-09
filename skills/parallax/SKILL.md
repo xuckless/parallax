@@ -91,6 +91,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Slider, ProgressBar, Spinner | [widgets-sliders](../../guide/widgets-sliders.md) |
 | TextField | [widgets-text](../../guide/widgets-text.md) |
 | Select, Combobox, DropdownMenu | [widgets-select](../../guide/widgets-select.md) |
+| Size classes, adaptive overlays (`SizeClass`, `SizeClassLayout`, `.presentation(OverlayPresentation::…)`) | [widgets-adaptive](../../docs/widgets-adaptive.md) |
 | Popover, Tooltip, Dialog, sheet, Toast | [widgets-overlays](../../guide/widgets-overlays.md) |
 | List, VirtualList, Card, Avatar | [widgets-lists](../../guide/widgets-lists.md) |
 | Tabs, SegmentedControl, TabBar, AppBar | [widgets-navigation](../../guide/widgets-navigation.md) |
@@ -124,5 +125,5 @@ Each guide page that shows a widget has a runnable snippet: a block marked `rust
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.6.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.6.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
