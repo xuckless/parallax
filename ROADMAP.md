@@ -171,7 +171,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 - [x] **12. In-app layout inspector.** A debug-build overlay, toggled by Ctrl/Cmd+Shift+I, Alt+Shift+I on the web
       (the browser keeps its DevTools key; owner decision, 2026-12-08), from the widget harness's painters: padding, gaps,
       baselines, touch targets under 44 px, contrast under 4.5:1, flex overflow culprits, live on any window. Sources:
-      `examples/widget-harness`, GPUI's hitbox picking, Flutter `debugPaintSizeEnabled` and its accessibility
+      `crates/widget-harness`, GPUI's hitbox picking, Flutter `debugPaintSizeEnabled` and its accessibility
       guideline checks.
 
 Deferred until after Tier 3 (owner decision, 2026-12-08): **drag and drop between apps** (long press and drag into

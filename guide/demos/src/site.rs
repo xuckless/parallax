@@ -48,7 +48,7 @@ fn generic_slider(window: &mut Window, cx: &mut App) -> AnyElement {
 
 const ESSAY: &str = "Glass bends light because light slows down inside it. The amount of slowing is the refractive index: about 1.5 for window glass, which means light crosses it at two thirds of its speed in air. A ray that meets the surface head on carries straight through. A ray that meets it at an angle turns towards the perpendicular going in and away from it coming out. A lens is a surface whose angle changes steadily from the middle to the rim, so rays further from the centre turn more, and they all lean towards one point. Hold the lens closer to the page than that point and the page looks larger. Hold it further away and the page flips upside down. Blue light slows a little more than red, so each colour bends by a slightly different amount, and a bright edge seen through the rim of a lens splits into a faint fringe. ";
 
-/// The owner's glass, web-sized (the widget harness's Glass page, examples/widget-harness/src/glass_page.rs, has the
+/// The owner's glass, web-sized (the widget harness's Glass page, crates/widget-harness/src/glass_page.rs, has the
 /// derivations): a magnifying lens over a typeset page and a clean, bezel-free pane. Both drag.
 fn generic_glass(window: &mut Window, cx: &mut App) -> AnyElement {
     use parallax::gpui::{BackdropMaterial, MouseButton, hsla, point};

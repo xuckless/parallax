@@ -1,5 +1,5 @@
 //! The homepage's widget showcase (docs/site-islands.md): the generic widgets, each as the harness builds it
-//! (examples/widget-harness), composed for the page's device frames and drawn in the site theme
+//! (crates/widget-harness), composed for the page's device frames and drawn in the site theme
 //! (crate::site_theme). Stateful demos are a small view each, made once per island, so their subscriptions and
 //! timers are set up once.
 
@@ -221,7 +221,7 @@ struct Publish {
 impl Publish {
     fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         let button = cx.new(|cx| ElasticButtonState::new(Icon::ArrowRight, cx));
-        // The harness's cycle (examples/widget-harness/src/subjects/button.rs): ready → publishing → published →
+        // The harness's cycle (crates/widget-harness/src/subjects/button.rs): ready → publishing → published →
         // ready again on the next press.
         cx.subscribe(&button, |_, button, _: &ButtonClicked, cx| {
             let next = match button.read(cx).phase() {
@@ -379,7 +379,7 @@ impl Render for Profile {
 }
 
 /// "What's in the box", Glass: the owner's lens and clean pane over a typeset page (the harness's Glass page,
-/// examples/widget-harness/src/glass_page.rs, `lens_stage`), filling the island. The lens wanders until a pointer
+/// crates/widget-harness/src/glass_page.rs, `lens_stage`), filling the island. The lens wanders until a pointer
 /// takes it; both drag.
 pub fn site_glass(window: &mut Window, cx: &mut App) -> AnyElement {
     window

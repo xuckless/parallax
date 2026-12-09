@@ -58,7 +58,7 @@ calls the panel only while its inspector is open, so the panel opens an entry GP
 closed window's entry goes with it (`App::on_window_closed`).
 
 The painters (rulers, hairlines, labels, outlines, the pixel-grid check) live in
-[blueprint.rs](../crates/widgets/src/blueprint.rs), shared with the [widget harness](../examples/widget-harness).
+[blueprint.rs](../crates/widgets/src/blueprint.rs), shared with the [widget harness](../crates/widget-harness).
 
 ## Cost
 

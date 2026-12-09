@@ -117,6 +117,7 @@ crates/
   cli/         cargo-parallax: run and build on every target
   a11y-table/  dev-only: checks an accessibility tree against an example's expected rows
   touch-inject/ dev-only: synthetic touch, pen and mouse input on Windows
+  widget-harness/ dev-only: the generic widgets on a blueprint canvas (Linux desktop)
 examples/      built for every target: hello (the main app), motion, widgets, native-view
 docs/          how the code works: one lean file per topic, indexed in docs/README.md
 scripts/       upstream, patch, fork, Flutter, test and smoke tooling (see docs/)

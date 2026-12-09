@@ -10,11 +10,13 @@ publish = false
 [lints]
 workspace = true
 
-[dependencies]
+# Linux desktop only: elsewhere the binary is a stub (src/main.rs), so `--workspace` builds for Android and the web
+# never pull the test-support renderer in.
+[target.'cfg(target_os = "linux")'.dependencies]
 log = "0.4"
 env_logger = "0.11"
 # test-support: the wgpu headless renderer the loupe and shot.png read pixels from (src/twin.rs).
-parallax = { path = "../../crates/parallax", features = ["test-support"] }
+parallax = { path = "../parallax", features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
 gpui_wgpu = { workspace = true, features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }

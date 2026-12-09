@@ -1,18 +1,30 @@
 //! Dev-only widget harness (docs/widget-harness.md): `cargo run -p widget-harness`.
 
+#[cfg(target_os = "linux")]
 mod choice_subject;
+#[cfg(target_os = "linux")]
 mod glass_page;
+#[cfg(target_os = "linux")]
 mod harness;
+#[cfg(target_os = "linux")]
 mod notes;
+#[cfg(target_os = "linux")]
 mod review;
+#[cfg(target_os = "linux")]
 mod subject;
+#[cfg(target_os = "linux")]
 mod subjects;
+#[cfg(target_os = "linux")]
 mod timeline;
+#[cfg(target_os = "linux")]
 mod twin;
 
+#[cfg(target_os = "linux")]
 use parallax::gpui::{Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
+#[cfg(target_os = "linux")]
 use parallax::widgets::{Appearance, Theme};
 
+#[cfg(target_os = "linux")]
 fn main() -> Result<(), parallax::platform::Error> {
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn"),
@@ -97,4 +109,10 @@ fn main() -> Result<(), parallax::platform::Error> {
         .detach();
         cx.activate(true);
     })
+}
+
+/// The harness reads pixels through the Linux headless renderer (src/twin.rs); elsewhere it only says so.
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("widget-harness runs on the Linux desktop only (docs/widget-harness.md)");
 }

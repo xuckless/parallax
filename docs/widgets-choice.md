@@ -10,8 +10,8 @@ structs derived from one base, carried in `theme.parts.elastic_*`.
   skeleton, chevron, plus and minus as point lists).
 - Widgets: `checkbox/elastic.rs`, `radio/elastic.rs`, `segmented/elastic.rs`, `button_group/elastic.rs`,
   `split_button/elastic.rs`, `spin_button/elastic.rs`. The old widgets and the OS looks are untouched.
-- Harness: one generic subject ([choice_subject.rs](../examples/widget-harness/src/choice_subject.rs)) and one file per
-  widget in `examples/widget-harness/src/subjects/`; `--checkbox`, `--radio`, `--segmented`, `--button_group`,
+- Harness: one generic subject ([choice_subject.rs](../crates/widget-harness/src/choice_subject.rs)) and one file per
+  widget in `crates/widget-harness/src/subjects/`; `--checkbox`, `--radio`, `--segmented`, `--button_group`,
   `--split_button`, `--spin_button` open its page.
 - To add a choice widget: a model implementing `Motion`, a parts function, a geometry table, then a `Spec`.
 

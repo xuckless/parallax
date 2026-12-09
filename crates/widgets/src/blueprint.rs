@@ -1,5 +1,5 @@
 //! Blueprint painters: the widget harness's rulers, hairlines, labels, part outlines and pixel-grid check, shared
-//! with the layout inspector (docs/inspector.md). Moved here from examples/widget-harness/src/harness.rs and
+//! with the layout inspector (docs/inspector.md). Moved here from crates/widget-harness/src/harness.rs and
 //! timeline.rs, so both draw with one set. They paint straight into the scene from a `canvas` paint closure, in
 //! window coordinates, and cost nothing unless called.
 

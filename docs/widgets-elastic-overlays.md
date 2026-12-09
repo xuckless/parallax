@@ -14,7 +14,7 @@ toolbar. They sit next to the OS-look widgets of the same names (`<widget>/elast
   Each model's `rules()` is its geometry table (value, formula, reason); the harness checks it on every frame.
 - **Never resizes with state**: triggers, rows, tabs and bars are one box in every phase; only surfaces grow from their
   anchor and indicators stretch while they travel.
-- Harness: [overlay_kind.rs](../examples/widget-harness/src/subjects/overlay_kind.rs), one subject over all nine
+- Harness: [overlay_kind.rs](../crates/widget-harness/src/subjects/overlay_kind.rs), one subject over all nine
   (`widget-harness`, picker names Popover to Toolbar).
 
 ---
