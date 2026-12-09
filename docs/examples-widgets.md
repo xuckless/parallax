@@ -59,7 +59,9 @@ widgets ([presets-donux.md](presets-donux.md)). Overlay pages (alert, sheet, toa
 layout containers in a `Split` ([widgets-layout.md](widgets-layout.md)), `--page fluid`, the generic controls at
 three column widths with long labels and a baseline guide ([widgets-fluid.md](widgets-fluid.md)), and `--page scaffold`,
 a whole app shell: flexible title, scrolling Sections, tab bar, a drawer that a finger swipe from the left edge drags
-open, a reply field near the bottom for the keyboard ([widgets-scaffold.md](widgets-scaffold.md)).
+open, a reply field near the bottom for the keyboard ([widgets-scaffold.md](widgets-scaffold.md)). `--page grid`
+reflows cards in an `AutoGrid` ([widgets-grid.md](widgets-grid.md)); `--page shell` switches a `NavigationShell` from tab
+bar to rail to sidebar across 600 and 840 px ([widgets-navigation-shell.md](widgets-navigation-shell.md)).
 
 ## Running it
 

@@ -10,6 +10,7 @@ mod feedback;
 mod fluid;
 mod form;
 mod gallery;
+mod grid;
 mod layout;
 mod lists;
 mod material;
@@ -17,6 +18,7 @@ mod materials;
 mod options;
 mod scaffold;
 mod screens;
+mod shell;
 mod surface;
 mod type_space;
 
