@@ -43,7 +43,7 @@ pub mod windows {
 /// widgets, motion and ext, and [`run`]. `use parallax::prelude::*;`. To extend: add an item every example or
 /// template imports, or a trait whose methods apps call daily.
 pub mod prelude {
-    pub use crate::{app, run};
+    pub use crate::{app, app_fixed, run};
     pub use ::parallax_ext::text_field_a11y::TextFieldA11yExt;
     pub use ::parallax_motion::{
         Animatable, AnimateExt, AnimateListExt, AnimatedLayoutExt, Chain, Curve, Curves,
@@ -100,9 +100,9 @@ pub mod parallax_widgets {
 use platform::behaviour::{TuningSource, current_behaviour};
 
 mod app;
-pub use app::app;
+pub use app::{AppBody, app, app_fixed};
 #[doc(hidden)]
-pub use app::{app_launch, open_app_window};
+pub use app::{app_launch, open_app_window, open_app_window_as};
 
 /// Who set the app's gesture tuning last: a GPUI global, so it lives in the app's own state. Unset until the
 /// platform row or the app sets the tuning.

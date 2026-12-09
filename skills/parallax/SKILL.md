@@ -18,7 +18,9 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    Hello::new) }` (`parallax::android_app!("Hello", Hello::new);` on Android; on the web call it from
    `#[wasm_bindgen(start)]` after `parallax::platform::web_init()`): it inits widgets, picks the neutral look, loads a
    web fallback font and shows your view as the scrolling body of a `Scaffold` with an app bar
-   ([facade-app.md](../../docs/facade-app.md)). With `parallax::run` instead: `parallax::widgets::init(cx)`, then set
+   ([facade-app.md](../../docs/facade-app.md)). A view whose root is a `NavigationShell` or `Split` (anything
+   full-height that scrolls its own parts) starts with `parallax::app_fixed` / `android_app_fixed!` instead: a fixed
+   body, no outer scroll. With `parallax::run` instead: `parallax::widgets::init(cx)`, then set
    a theme (none is chosen for you), and wrap the screen in `Scaffold::new("home").app_bar(..).bottom_bar(..)
    .drawer(..).child(..)` for ground, insets, keyboard avoidance and a scrolling body (`.fixed()` for full-height
    layouts) ([widgets-scaffold.md](../../docs/widgets-scaffold.md)).

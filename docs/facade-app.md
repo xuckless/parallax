@@ -29,7 +29,7 @@ pub fn start() {
 4. Picks the look: `Theme::neutral` on every target, following the OS's light or dark setting
    (`Theme::sync_system_appearance`) while the window lives. A different look: use `run` and set it.
 5. Mounts `Root` around a [`Scaffold`](widgets-scaffold.md) with an `AppBar` titled `title` and the view as its
-   scrolling body.
+   scrolling body (`app_fixed`: its fixed body, below).
 
 ## Window chrome per target
 
@@ -48,6 +48,14 @@ pub fn start() {
 | macOS, Windows, Linux, iOS | `fn main` calls `parallax::app` | as `run` |
 | Web | `#[wasm_bindgen(start)]` calls `web_init`, then `parallax::app` | the app needs `wasm-bindgen` |
 | Android | `parallax::android_app!(title, build)` | `title` a literal or `const`, `build` a function path (they go into a plain function pointer) |
+
+## Fixed body
+
+`parallax::app_fixed(title, build)` (Android: `parallax::android_app_fixed!(title, build)`) mounts the view as a
+fixed body (`AppBody::Fixed`, `Scaffold::fixed`): it fills the window under the app bar and never scrolls as a whole.
+Use it when the view's root is a `NavigationShell`, a `Split` or any full-height layout that scrolls its own parts;
+under `app` such a root would sit in a scroll view. The choice is the app's, by name: `app` cannot see what a view
+renders (a `Render` impl returns an opaque element), so there is no detection.
 
 For slots (a drawer, a tab bar) return your own `Scaffold` from a view opened with `run` and `Root`: `app`'s view is
 the body, so a second Scaffold inside it would scroll inside the first.
