@@ -376,9 +376,11 @@ impl RenderOnce for Carousel {
                 .refine_style(&parts.resolve(CarouselPart::Page, &states))
         });
         let offset = stride.map_or(Pixels::ZERO, |stride| stride * position);
+        // In flow, moved by a relative offset: a parent of definite height fills it (`h_full`); one without sizes the
+        // viewport to its pages' height instead of 0 (a percentage of an indefinite height is auto). The viewport's
+        // `overflow_hidden` keeps the strip's overflowing pages out of its width.
         let strip = div()
-            .absolute()
-            .top_0()
+            .relative()
             .h_full()
             .flex()
             .gap(self.spacing)

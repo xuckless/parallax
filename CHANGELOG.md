@@ -177,6 +177,8 @@ Fork `parallax-gpui*` revision 4 of 0.3.16 (`0.3.16-parallax.4`).
 - `Section`, `Form` and `Prose` take `.tier(SurfaceTier)`: their muted, help and body text keep contrast in a card or
   sheet.
 - A disabled row in a select's native menu cannot be picked.
+- parallax-widgets: a `Carousel` under a parent with no definite height is as tall as its pages; it was 0 px, so only
+  its dots showed ([widgets-expander-carousel.md](docs/widgets-expander-carousel.md)).
 
 ### Migration
 

@@ -36,7 +36,8 @@ stores what `on_change` reports and renders it back. Screen readers: the header 
 
 [carousel.rs](../crates/widgets/src/carousel.rs): AdwCarousel and AdwCarouselIndicatorDots. The app keeps a
 `CarouselState` (page, position, drag), listens for `CarouselEvent::PageChanged`, and draws the pages as children of
-`Carousel::new(id, &state)`; `CarouselDots::new(&state)` reads the same state.
+`Carousel::new(id, &state)`; `CarouselDots::new(&state)` reads the same state. It fills a parent of definite height;
+under one without, it is as tall as its pages (at rest, the shown page; while moving, the tallest).
 
 ```rust
 let photos = cx.new(CarouselState::new);
@@ -60,5 +61,5 @@ is not built (Flutter's PageView, `cacheExtent` 0): no content nodes and no tab 
 | `Viewport`, `Page`, `Dots`, `Dot` (one sheet, `theme.styles.carousel`, for both widgets) | `Pressed` (dragged), `FocusVisible` (viewport); `Selected` (the page's dot) | `CarouselMotion { snap }` (`theme.motion.swipe`) |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
