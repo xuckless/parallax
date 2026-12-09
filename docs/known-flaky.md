@@ -10,7 +10,6 @@ it failed and passed in, follow-up); delete it once its follow-up lands.
 |---|---|---|---|---|
 | `gate5 ios` | cancelled by its own 18-minute job timeout while every check so far passed (`hello`'s build 9.6 min against 7.4 before, iPad boot 4 min) | 47054526547 (2587ab2) | 47048259285 (13.7 min), 47053521004 | timeout 30 min (essentials-ios 60), set from the slowest run plus margin: GitHub's macOS runners vary by about 50% |
 | `essentials ios` | idb's companion never answered after a 9-minute first simulator boot: `Could not connect to localhost:10883` | 47053521004 (018d461, without the iOS lane's boot-first fix) | 47048259285 | none while the boot-first single-iPad design holds; reopen if it recurs on `wave-20-ios` or later |
-| `parallax-3d web` (WebGPU leg) | `3D frames keep pace with GPUI's frames, 20 or more a second` fails on its floor only: GPUI and the 3D both draw 11–21 frames a second, equal every second, on SwiftShader's CPU WebGPU; the WebGL2 leg of the same job holds 31–34 and every other row passes. No change to the plugin, its example (no widgets), the facade or `parallax-web` between the passing and failing runs | 47313239660 (cafba7c9), 47314678555 (90cd2a7f), 47324167347 (59c7e5c2, 0.6.1) | 47308963683 (be794aea, 26–31 frames a second) | the floor measures the runner's CPU, not the plugin: check the 3D against GPUI's count only on SwiftShader, or run the WebGPU leg on a GPU runner |
 | `tier <name>` | fails when any job in its tier failed or was cancelled, so it repeats one of the rows above | 47054526547, 47053521004 | | none: it is the summary |
 
 ## Known issues (product)
@@ -22,6 +21,15 @@ Rows that fail every run because of a product bug found by the check, released o
 | Windows (`native-ui windows`) | `share/os/the share window closed without a target answers dismissed (ShareCanceled)` | the status stays `native-ui: ready`, expected `native-ui: share dismissed`: the runner sends no `ShareCanceled` and the window-activated fallback never fires ([native-ui-windows.md](native-ui-windows.md)); first seen in [gate-9.md](gate-9.md) | 47222251838, 47272891848 (a8549e33, v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1) | find why the app's window is not active again after the share window closes on the runner |
 | Windows (`essentials windows`) | `scripts/system-colors-windows-check.sh`: `FAIL: accent.raw #0067C0 expected 0` | after the accent changes live to #C42B1C, 2447 px show the new accent and 243 px still the old #0067C0 ([system-colors.md](system-colors.md)) | 47272891848 (a8549e33, v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1) | find which part keeps the old accent (a cached colour or a frame not redrawn) |
 
+## Removed checks
+
+Checks taken out because they measured the runner, not Parallax (owner decision, 2026-12-09). The feature stays; only
+the check went. Each row keeps the evidence that led to it.
+
+| Removed | Check | Why | Evidence |
+|---|---|---|---|
+| 2026-12-09 | `parallax-3d web`: the "20 or more a second" floor of `3D frames keep pace with GPUI's frames` ([3d-web-check.mjs](../scripts/3d-web-check.mjs)); the pacing half (3D within 2 of GPUI's count) stays | on SwiftShader's CPU WebGPU GPUI and the 3D both draw 11–21 frames a second, equal every second, so the floor measured the runner's CPU; the WebGL2 leg of the same job holds 30–35 | failed 47313239660 (cafba7c9), 47314678555 (90cd2a7f), 47324167347 (0.6.1), 48231165081 (WebGPU 11–16 frames a second, 3D equal to GPUI's each second); passed 47308963683 |
+
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

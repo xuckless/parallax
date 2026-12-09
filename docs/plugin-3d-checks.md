@@ -28,7 +28,7 @@ read with [pixels.py](../scripts/pixels.py); logs and shots land in `target/3d-c
 | The cube is drawn | at least 5 % of the viewport is neither clear colour nor div |
 | GPUI draws over the 3D | the div's colour over 1000 pixels |
 | The cube turns | over 500 pixels change between two shots 0.5 s apart |
-| Paced with GPUI | seconds 4–10: 3D frames/s at least 20 and within 2 of GPUI's |
+| Paced with GPUI | seconds 4–10: 3D frames/s within 2 of GPUI's; Wayland also at least 20 (the web's floor was removed, [known-flaky.md](known-flaky.md#removed-checks)) |
 | Resize in step | `--animate`: 20 or more surface sizes; six shots, each 400 high, 400–640 wide, no gap pixel |
 | Clean | no `ERROR`, panic or protocol error logged |
 
@@ -56,5 +56,5 @@ CI: `plugin 3d` (clippy, tests, Android clippy, wasm check), the device jobs `pa
 `parallax-3d-web`, and the build jobs `parallax-3d-windows-build` and `parallax-3d-apple-build` ([ci.md](ci.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

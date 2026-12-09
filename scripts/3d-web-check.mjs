@@ -92,8 +92,8 @@ await sleep(3000);
 const paced = logs.map((line) => line.match(FRAMES_LINE)).filter(Boolean).slice(2);
 console.log(paced.map((match) => match[0]).join("\n"));
 check(
-  paced.length > 0 && paced.every(([, gpui, frames]) => Number(frames) >= 20 && Number(frames) >= Number(gpui) - 2),
-  "3D frames keep pace with GPUI's frames, 20 or more a second",
+  paced.length > 0 && paced.every(([, gpui, frames]) => Number(frames) >= Number(gpui) - 2),
+  "3D frames keep pace with GPUI's frames",
 );
 
 // Resized every frame: the surface follows the element (NARROWEST..WIDTH wide) and stays in step with the hole.
