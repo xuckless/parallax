@@ -126,6 +126,7 @@ mod glow;
 mod indicator;
 mod ink;
 pub mod navigation_drawer;
+pub mod navigation_shell;
 #[cfg(test)]
 mod parts_contract;
 mod press_morph;
@@ -185,8 +186,8 @@ pub use glass::{GlassGroup, GlassTokens};
 pub(crate) use global_state::{DeferredPopover, GlobalState};
 pub use jiff;
 pub use layout::{
-    Cluster, Divider, DividerTokens, Form, FormRow, FormTokens, HStack, LabelAlign, LayoutTokens,
-    Section, SectionGaps, Spacer, Split, SplitTokens, Stack, VStack,
+    AutoGrid, Cluster, Divider, DividerTokens, Form, FormRow, FormTokens, HStack, LabelAlign,
+    LayoutTokens, Section, SectionGaps, Spacer, Split, SplitTokens, Stack, VStack,
 };
 pub use layout_direction::LayoutDirection;
 pub use level_bar::{
@@ -200,6 +201,7 @@ pub use menu::{
     preview::{MenuPreviewTokens, PreviewOn},
 };
 pub use navigation_drawer::{NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart};
+pub use navigation_shell::{NavigationDestination, NavigationShell, ShellNavigation};
 pub use part_tokens::{
     ArrowTokens, CheckDraw, FieldTokens, InkKind, InkRipple, InkTokens, LabelPlacement, MenuOpen,
     PartTokens, PillTokens, PressMorph, RingTokens, ScrollbarArrows, StateLayer, StepperTokens,
@@ -212,8 +214,8 @@ pub use progress::{ProgressBar, ProgressMotion, ProgressPart};
 pub use radio::{Radio, RadioGroup};
 pub use refresh::RefreshState;
 pub use root::{Root, RootPlugin};
-pub use scroll_link::ScrollBehavior;
 pub use scaffold::{Scaffold, ScaffoldTokens, WindowChrome};
+pub use scroll_link::ScrollBehavior;
 pub use scroll_view::{
     IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
 };
