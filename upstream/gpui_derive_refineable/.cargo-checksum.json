@@ -1,0 +1,11 @@
+{
+"files": {
+"Cargo.lock": "7c9b3903dc51ceff4d4ec8667bbda1f4ec05ee8a7d31e888da460f2e2df41ec1",
+"Cargo.toml": "ef61023c7fc8ec03cbe69e44ab3f03b638583a6a04233cabb6a2fa8aa55ed600",
+"Cargo.toml.orig": "4c3d44f79ef994b03c4352dea868c644753e1400f96f2bf1045a5f132b8ca407",
+"LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
+"README.md": "7965b6f4703c4052849233d8b1f4fde59553aacd420ec5d468abb90feac0c3c7",
+"src/derive_refineable.rs": "6cb36a5c1f83c3f6fb3e9019f8c1716ddb66ff4ba1c9285ebc3b2610bfd44aa3"
+},
+"package": "4dea9ac334e38f36dc7dfb65e01cc8e51b27bd8dd68fa88377407c97730807d8"
+}
