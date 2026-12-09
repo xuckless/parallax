@@ -1166,8 +1166,8 @@ pub fn elastic_parts(model: &ElasticModel, frame: &Frame) -> Vec<Part> {
 
 /// The elastic slider's state: value range and step, the motion model and its clock.
 pub struct ElasticSliderState {
-    min: f32,
-    max: f32,
+    pub(crate) min: f32,
+    pub(crate) max: f32,
     step: f32,
     /// The motion.
     pub model: ElasticModel,
