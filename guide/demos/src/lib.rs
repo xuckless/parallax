@@ -67,6 +67,25 @@ pub fn demo_button_variants(window: &mut Window, cx: &mut App) -> impl IntoEleme
 }
 
 #[rustfmt::skip]
+pub fn demo_controlled(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    use parallax::prelude::*;
+    use parallax::widgets::generic::{Button, RadioGroup, Slider, Switch};
+    struct Prefs { wifi: bool, volume: f32, size: Option<usize> }
+    let fresh = || Prefs { wifi: true, volume: 40., size: Some(1) };
+    let prefs = window.use_keyed_state("prefs", cx, move |_, _| fresh());
+    let Prefs { wifi, volume, size } = *prefs.read(cx);
+    div().flex().flex_col().gap_2()
+        .child(Switch::new("wifi", wifi).label("Wi-Fi").on_change(
+            window.listener_for(&prefs, |p, on: &bool, _, cx| { p.wifi = *on; cx.notify() })))
+        .child(Slider::new("volume", volume).label("Volume").on_change(
+            window.listener_for(&prefs, |p, v: &f32, _, cx| { p.volume = *v; cx.notify() })))
+        .child(RadioGroup::new("size", size, ["Small", "Medium", "Large"]).on_change(
+            window.listener_for(&prefs, |p, i: &usize, _, cx| { p.size = Some(*i); cx.notify() })))
+        .child(Button::new("reset", "Reset").on_click(
+            window.listener_for(&prefs, move |p, _, _, cx| { *p = fresh(); cx.notify() })))
+}
+
+#[rustfmt::skip]
 pub fn demo_switch(window: &mut Window, cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::*};
     let wifi = window.use_keyed_state("wifi", cx, |_, cx| ElasticSwitchState::new(true, cx));

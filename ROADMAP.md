@@ -97,7 +97,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
       2026-12-08).
 - [ ] **Tap the status bar to scroll to the top (iOS).** The nearest scroll view scrolls to its start. Port Flutter's
       status-bar tap handling (`FlutterViewController.mm`, hidden `scrollsToTop` scroll view).
-- [ ] **8. Value in, closure out.** `Switch::new("big", self.big).on_change(…)`, `Slider::new("vol", self.volume)`,
+- [x] **8. Value in, closure out.** `Switch::new("big", self.big).on_change(…)`, `Slider::new("vol", self.volume)`,
       `Button::new("wave", "Say hello").on_click(…)`: the widget keeps its spring model internally with
       `window.use_keyed_state(id)`. An explicit `&Entity<*State>` stays available for programmatic control and harness
       recording. Source: Flutter's controlled widgets (`value` + `onChanged`). The touch fix above is not part of #8.

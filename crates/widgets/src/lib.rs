@@ -38,6 +38,8 @@ mod type_ahead;
 // Foundation widgets.
 pub mod button;
 pub mod button_group;
+// The generic widgets as value-in, closure-out builders over the elastic ones (docs/widgets-generic.md).
+pub mod generic;
 pub mod popover;
 
 // Toggles: slider, switch, check box, radio (docs/widgets-toggles.md).
