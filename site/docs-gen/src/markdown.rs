@@ -13,7 +13,7 @@ const CLASS_STYLE: ClassStyle = ClassStyle::SpacedPrefixed { prefix: "hl-" };
 
 /// A demo's reserved height, so mounting it never shifts the page: (id, px) for demos taller than [`DEMO_HEIGHT`]
 /// (overlays open inside the demo's box). Add a row when a demo needs more room.
-const DEMO_HEIGHTS: [(&str, u32); 21] = [
+const DEMO_HEIGHTS: [(&str, u32); 23] = [
     ("animated_layout", 340),
     ("list_layout", 340),
     ("flexible_title", 340),
@@ -31,6 +31,8 @@ const DEMO_HEIGHTS: [(&str, u32); 21] = [
     ("list", 280),
     ("virtual_list", 280),
     ("card_avatar", 220),
+    ("zoom", 240),
+    ("zoom_in_scroll", 340),
     ("tab_bar", 200),
     ("calendar", 384),
     ("date_picker", 440),
@@ -42,7 +44,13 @@ const DEMO_HEIGHT: u32 = 160;
 
 /// Demos that scroll inside, so they keep every touch (`touch="demo"`); a vertical swipe over any other demo scrolls
 /// the page. Add a demo's id when it scrolls.
-const DEMOS_THAT_SCROLL: [&str; 3] = ["virtual_list", "app_bar", "flexible_title"];
+const DEMOS_THAT_SCROLL: [&str; 5] = [
+    "virtual_list",
+    "app_bar",
+    "flexible_title",
+    "zoom",
+    "zoom_in_scroll",
+];
 
 /// Demos that show the OS looks themselves, so they skip the docs theme (`data-theme="site"`); add a demo whose
 /// page is about the looks.

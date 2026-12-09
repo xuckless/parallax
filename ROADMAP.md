@@ -154,7 +154,7 @@ three tiers, in this order. It lands in `parallax-widgets` and the facade, not a
 
 - [ ] **Edge swipe opens the drawer**, with the Scaffold's drawer slot. Source: Flutter `DrawerController` (drag
       edge width, fling velocity).
-- [ ] **Pinch to zoom**: a `ZoomView` on the existing pinch recognizer (scale, pan, double tap to zoom). Source:
+- [x] **Pinch to zoom**: a `ZoomView` on the existing pinch recognizer (scale, pan, double tap to zoom). Source:
       Flutter `InteractiveViewer`.
 
 **Tier 3**

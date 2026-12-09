@@ -72,6 +72,10 @@ pub const DEMOS: &[(&str, Demo)] = &[
     ("card_avatar", |w, cx| {
         crate::demo_card_avatar(w, cx).into_any_element()
     }),
+    ("zoom", |w, cx| crate::demo_zoom(w, cx).into_any_element()),
+    ("zoom_in_scroll", |w, cx| {
+        crate::demo_zoom_in_scroll(w, cx).into_any_element()
+    }),
     ("tabs", |w, cx| crate::demo_tabs(w, cx).into_any_element()),
     ("segmented", |w, cx| {
         crate::demo_segmented(w, cx).into_any_element()

@@ -111,6 +111,7 @@ pub mod scrollbar;
 pub mod swipe;
 pub mod theme_lists;
 pub mod virtual_list;
+pub mod zoom_view;
 // Navigation chrome: app bar, tab bar and tab stacks, tabs, segmented control
 // (docs/widgets-navigation.md), navigation drawer and search bar (docs/widgets-navigation-drawer.md,
 // docs/widgets-search-bar.md).
@@ -272,6 +273,7 @@ pub use tooltip::{TOOLTIP_PRIORITY, Tooltip, TooltipLayer, TooltipMotion, Toolti
 pub use typography::{Heading, Numerals, Prose, Text, TextKind};
 pub use value_mapping::ValueMapping;
 pub use virtual_list::{RowIndex, SelectionMode, VirtualList, VirtualListEvent, VirtualListState};
+pub use zoom_view::{ZoomTuning, ZoomView};
 
 use gpui::App;
 
