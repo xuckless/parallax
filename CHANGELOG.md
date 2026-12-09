@@ -29,6 +29,9 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - The dev widget harness (`cargo run -p widget-harness`): a subject registry (one file and one line per widget), the
   slider, switch, button, icons, glass and review pages, scrubbable timelines and an alignment report
   ([widget-harness.md](docs/widget-harness.md)).
+- Fork patch 0109 extended (revision 12): `aria_labelled_by(id)` and `aria_described_by(id)`, resolved through the
+  same `accessibility_id` table as `aria_controls`, to AccessKit's `labelled_by` / `described_by`; the web semantics
+  DOM writes them as `aria-labelledby` / `aria-describedby` ([widgets-a11y-props.md](docs/widgets-a11y-props.md)).
 
 ### Changed
 
