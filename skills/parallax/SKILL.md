@@ -26,10 +26,10 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.6. G
    `HStack`, `Cluster` (wraps), `Section::new("Title").description(…)`, `Spacer`, `Divider::horizontal()` and
    `Split::horizontal(id, a, b)`. A scroll view or list that should take the rest of a stack and scroll goes in with
    `.fill(…)`, not `.child(…)` ([widgets-layout.md](../../docs/widgets-layout.md)).
-   **Surface depth**: a container takes the tier it sits on and paints the next; hand that inner tier to what it
-   holds: `let on = SurfaceTier::Ground.up(); Card::new("c").child(Switch::new("s", on_off).tier(on))`
-   (Card, Dialog, Popover `.tier(t)`; generic Button/Switch/Slider, ElasticField/Select, `Text` `.tier(t)`;
-   [widgets-surface.md](../../docs/widgets-surface.md)).
+   **Surface depth**: a container's `.content(|tier, window, cx| …)` hands you the tier inside it; pass it to the
+   controls: `Card::new("c").content(|tier, _, _| Switch::new("s", on).tier(tier))` (a nested container takes
+   `.tier(tier)`; Popover: `.content_on`). Controls with no tier are Ground
+   ([widgets-surface.md](../../docs/widgets-surface.md)).
 5. **Overlays** (popover, menu, dialog, sheet, toast) need the window's view wrapped in `Root`.
 6. **Keep state yourself**: widgets take the value and report changes. Use a view field or
    `window.use_keyed_state(key, cx, init)`. The generic widgets do it as builders in `parallax::widgets::generic`

@@ -1,6 +1,6 @@
 //! The surface depth page (`--page surface`, docs/widgets-surface.md): the same controls on the ground, in a card, in a
 //! card inside a card and on glass, plus a non-modal bottom sheet the page opens; `--appearance dark` for dark. Each
-//! panel hands its inner tier to the controls it holds: the value goes down by argument, nothing is looked up.
+//! container hands its inner tier to its `.content(|tier, window, cx| …)` closure: the value goes down by argument.
 
 use parallax::gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, IntoElement, ParentElement as _,
@@ -29,9 +29,8 @@ pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
         Space::Page.px(window, cx),
     );
     let ground = controls("ground", SurfaceTier::Ground, window, cx);
-    let in_card = controls("card", SurfaceTier::Raised1, window, cx);
-    let in_inner = controls("inner", SurfaceTier::Raised2, window, cx);
-    let on_glass = controls("glass", SurfaceTier::Raised1, window, cx);
+    // An app-drawn glass panel has no `.content`: it hands its inner tier on by hand.
+    let on_glass = controls("glass", SurfaceTier::Ground.up(), window, cx);
     let theme = cx.theme();
     // The glass panel sits on the ground; its material is re-grounded to the next tier like any container's.
     let glass = match theme.material_on(theme.material.surface, SurfaceTier::Ground) {
@@ -65,16 +64,18 @@ pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
                 .child(panel("Ground", ground))
                 .child(panel(
                     "Card (Raised1)",
-                    Card::new("surface-card").child(in_card).into_any_element(),
+                    Card::new("surface-card")
+                        .content(|tier, window, cx| controls("card", tier, window, cx))
+                        .into_any_element(),
                 ))
                 .child(panel(
                     "Card in a card (Raised2)",
                     Card::new("surface-outer")
-                        .child(
+                        .content(|tier, _, _| {
                             Card::new("surface-inner")
-                                .tier(SurfaceTier::Raised1)
-                                .child(in_inner),
-                        )
+                                .tier(tier)
+                                .content(|tier, window, cx| controls("inner", tier, window, cx))
+                        })
                         .into_any_element(),
                 ))
                 .child(panel(
@@ -94,13 +95,13 @@ pub fn draw(_: &Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement
 
 /// Opens the non-modal bottom sheet: the page behind stays live.
 pub fn open(window: &mut Window, cx: &mut App) {
-    let opened = Modals::open(window, cx, |dialog: Dialog, window, cx| {
+    let opened = Modals::open(window, cx, |dialog: Dialog, _, _| {
         dialog
             .sheet(Placement::Bottom)
             .largest_undimmed_detent(0)
             .title("Sheet (Raised1)")
             .accessibility_id("surface-sheet")
-            .child(controls("sheet", SurfaceTier::Raised1, window, cx))
+            .content(|tier, window, cx| controls("sheet", tier, window, cx))
     });
     if let Err(error) = opened {
         log::error!("widgets: cannot open the surface sheet: {error}");
