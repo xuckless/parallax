@@ -42,6 +42,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- A touch long press on a `ContextMenu` now lifts a preview by default (`PreviewOn::Touch`); a right click still
+  opens the plain menu.
 - `OverlayPresentation`, `OverlaySurface`, `PreviewOn`, `TextKind` (parallax-widgets) and `PrimaryInput`
   (parallax-platform) are `#[non_exhaustive]`, so new variants can come in a patch release. Migration: a `match` on
   one outside its crate needs a `_ =>` arm.
