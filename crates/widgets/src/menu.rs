@@ -1026,7 +1026,17 @@ impl MenuState {
         }
         // Reopening (a second right click, Shift+F10 inside the menu) keeps the focus the menu first took over.
         let (previous_focus, reopened) = match std::mem::replace(&mut self.stage, Stage::Closed) {
-            Stage::Open { previous_focus, .. } => (previous_focus, true),
+            Stage::Open {
+                previous_focus,
+                placing,
+                ..
+            } => {
+                // The sheet it was in goes, so a reopened menu never leaves one behind.
+                if matches!(placing, Placing::Sheet) {
+                    let _ = Modals::close(window, cx);
+                }
+                (previous_focus, true)
+            }
             Stage::Closed | Stage::Closing { .. } => (window.focused(cx), false),
         };
         let highlighted = nav.and_then(|nav| navigate(&self.items, None, nav));
