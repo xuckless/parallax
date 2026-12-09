@@ -16,8 +16,12 @@ it failed and passed in, follow-up); delete it once its follow-up lands.
 
 Rows that fail every run because of a product bug found by the check, released over by owner decision (2026-12-03).
 
-None open. The Windows accent row (2026-12-09) was the check counting ClearType's blue text fringe as the old
-accent; [system-colors-windows-check.sh](../scripts/system-colors-windows-check.sh) now ignores it.
+| Since | Check | Bug | Runs | Follow-up |
+|---|---|---|---|---|
+| 2026-12-05 | `essentials android`: `sheet/touch/detents: the close button closes`, `combobox/touch/tap the field, type, tap an option` | with the soft keyboard up inside a sheet, the app's main thread stalls 20–25 s on the CI emulator's software GPU, so the check sees no node ([widgets-checks-results.md](widgets-checks-results.md)); both pass on a GPU emulator | 48343002962 (0.7.0), 48424994225 (0.7.1) | after 0.7.1: find the stall (suspect: backdrops at full tier on the emulator's software adapter) |
+
+The Windows accent row (2026-12-09) was the check counting ClearType's blue text fringe as the old accent;
+[system-colors-windows-check.sh](../scripts/system-colors-windows-check.sh) now ignores it.
 
 ## Removed checks
 
