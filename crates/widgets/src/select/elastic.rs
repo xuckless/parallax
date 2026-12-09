@@ -1769,13 +1769,18 @@ impl SheetList {
         }
     }
 
-    /// The host for [`list_canvas`]: reads this list, scrolls it, and hands rows to `act`.
-    pub(crate) fn host(
+    /// The list in a sheet: `rows` at their full height (the sheet fits its content), drawn from this list's motion;
+    /// it scrolls itself and hands its rows' inputs to `act`. A div, so the owner can add focus and keys.
+    pub(crate) fn element(
         list: &Entity<SheetList>,
+        rows: Vec<Row>,
         act: impl Fn(ListInput, &mut Window, &mut App) + 'static,
-    ) -> ListHost {
+        cx: &App,
+    ) -> gpui::Div {
+        let height =
+            super::elastic_list::list_height(&cx.theme().parts.elastic_select.metrics, rows.len());
         let (read, wheel) = (list.clone(), list.clone());
-        ListHost {
+        let host = ListHost {
             read: Rc::new(move |cx| {
                 let list = read.read(cx);
                 let mut model = list.model.clone();
@@ -1794,7 +1799,11 @@ impl SheetList {
             }),
             act: Rc::new(act),
             parts: None,
-        }
+        };
+        div()
+            .w_full()
+            .h(px(height))
+            .child(list_canvas(host, rows, None, 0., None))
     }
 }
 
@@ -1838,25 +1847,18 @@ fn select_sheet(
                 let s = select.read(cx);
                 (ElasticSelectState::rows(s), s.list_focus.clone())
             };
-            let height = super::elastic_list::list_height(
-                &cx.theme().parts.elastic_select.metrics,
-                rows.len(),
-            );
             let (pick, keys) = (select.clone(), select.clone());
-            let host = SheetList::host(&list, move |input, window, cx| {
-                pick.update(cx, |s, cx| s.apply(input, window, cx))
-            });
+            let pick = move |input, window: &mut Window, cx: &mut App| {
+                pick.update(cx, |s: &mut SelectState, cx| s.apply(input, window, cx))
+            };
             vec![
-                div()
+                SheetList::element(&list, rows, pick, cx)
                     .track_focus(&focus)
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         if select_key(&keys, event, window, cx) {
                             cx.stop_propagation();
                         }
                     })
-                    .w_full()
-                    .h(px(height))
-                    .child(list_canvas(host, rows, None, 0., None))
                     .into_any_element(),
             ]
         })

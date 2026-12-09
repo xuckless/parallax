@@ -2172,6 +2172,7 @@ fn open_sheet(state: Entity<MenuState>, window: &mut Window, cx: &mut App) -> Pl
     let closed = state.clone();
     let opened = crate::adaptive::open_sheet(
         label,
+        None,
         move |window, cx| {
             let reveal = state.read(cx).reveal.value();
             render_menu(&state, reveal, window, cx)

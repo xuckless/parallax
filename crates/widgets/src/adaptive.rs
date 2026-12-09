@@ -340,12 +340,52 @@ pub(crate) fn present_native(
     });
 }
 
+/// Shows a single-choice list (a select's, an overlay menu's) in the native menu: `rows` as (label, disabled) choice
+/// rows hanging from `anchor`, the `chosen` one checked. `answer` gets the picked row's index, or `None` when the
+/// person dismissed the menu; a disabled row, or an answer that names no row, counts as no pick.
+pub(crate) fn present_native_choice(
+    anchor: Bounds<Pixels>,
+    label: Option<SharedString>,
+    rows: Vec<(SharedString, bool)>,
+    chosen: Option<usize>,
+    answer: impl FnOnce(Option<usize>, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let enabled: Vec<bool> = rows.iter().map(|(_, disabled)| !disabled).collect();
+    let rows = rows
+        .into_iter()
+        .enumerate()
+        .map(|(i, (label, disabled))| NativeOverlayRow::Choice {
+            label,
+            disabled,
+            checked: Some(chosen == Some(i)),
+            destructive: false,
+        })
+        .collect();
+    let overlay = NativeOverlay {
+        anchor,
+        label,
+        rows,
+    };
+    let answer: NativeOverlayAnswer = Box::new(move |path, window, cx| {
+        let picked = match path.as_deref() {
+            Some(&[row]) if enabled.get(row) == Some(&true) => Some(row),
+            Some(_) | None => None,
+        };
+        answer(picked, window, cx)
+    });
+    present_native(overlay, answer, window, cx);
+}
+
 /// Opens the bottom sheet an overlay shows in (React Spectrum's tray), fitting its content, titled `title`: `body`
 /// builds what it holds on every frame; `dismissed` runs when the person closes it (a drag, the scrim, back), not
-/// when code closes it with `Modals::close`. False without a `Root`: there is no sheet, and the caller keeps its
-/// popover. Every adaptive overlay that draws its own list opens its sheet here.
+/// when code closes it with `Modals::close`; `accessibility_id` names the sheet's node for assistive technology and
+/// test drivers. False without a `Root`: there is no sheet, and the caller keeps its popover. Every adaptive overlay
+/// opens its sheet here.
 pub(crate) fn open_sheet(
     title: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
     body: impl Fn(&mut Window, &mut App) -> Vec<AnyElement> + 'static,
     dismissed: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
@@ -359,8 +399,12 @@ pub(crate) fn open_sheet(
             .detents([Detent::FitContent])
             .on_close(move |_, window, cx| dismissed(window, cx))
             .children(body(window, cx));
-        match title.clone() {
+        let dialog = match title.clone() {
             Some(title) => dialog.title(title),
+            None => dialog,
+        };
+        match accessibility_id.clone() {
+            Some(id) => dialog.accessibility_id(id),
             None => dialog,
         }
     });
