@@ -39,6 +39,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   relations ([widgets-form.md](docs/widgets-form.md)).
 - parallax-widgets: `.invalid(bool)` (the error look with no message) and `.reserve_helper(bool)` on the generic
   `TextField` and `ElasticField`.
+- parallax-widgets: `Scaffold` (theme ground and base text, safe-area and keyboard insets, app bar, scrolling or
+  `.fixed()` body, bottom bar, drawer opened by the menu button or an edge swipe, tap outside to dismiss on touch),
+  `ScaffoldTokens` (`theme.layout.scaffold`) and `WindowChrome` for client-drawn title bars
+  ([widgets-scaffold.md](docs/widgets-scaffold.md)).
+- parallax: `parallax::app("Hello", Hello::new)` and `parallax::android_app!`, the ten-line app on every target; on the
+  web it loads Geist Regular (SIL OFL 1.1, so the facade's licence is `Apache-2.0 AND OFL-1.1`) as the fallback UI
+  font ([facade-app.md](docs/facade-app.md)).
+- parallax-widgets: `ZoomView` and `ZoomTuning`, pinch, double tap and Ctrl/Cmd + wheel zoom ported from Flutter's
+  `InteractiveViewer` ([widgets-zoom.md](docs/widgets-zoom.md)).
+- parallax-platform: `DeviceInput` and `behaviour::device_behaviour()`, the behaviour row with its `primary_input`
+  probed from the device once at start (a touch screen on Windows and Linux, the primary pointer on the web).
 
 ### Changed
 
