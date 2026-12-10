@@ -5,13 +5,14 @@ description: Build, theme, animate and ship cross-platform GPUI apps with Parall
 
 # Parallax
 
-One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7. Guide: https://xuckless.github.io/parallax/docs/README.html
+One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7 (latest 0.7.1). Guide: https://xuckless.github.io/parallax/docs/README.html
 
 ## Rules for building an app
 
 1. **Depend on `parallax` only** (`parallax = "0.7"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
    `parallax-motion` or `parallax-platform`. GPUI is `parallax::gpui`; most daily names are in `parallax::prelude`.
-   Plugins (`parallax-native-ui`, `parallax-presets`) are separate dependencies on the same line.
+   `parallax-presets` (the OS looks) and the plugins (`parallax-native-ui`, `parallax-3d`) are separate dependencies
+   on the same line. Icons are built in as `parallax::icons`.
 2. **Use the CLI**: `cargo parallax run [android|ios|web|macos|windows|linux]`, `cargo parallax build <target>`,
    `--release`. No target means this machine's desktop. Config is `parallax.toml` next to `Cargo.toml`.
 3. **Start-up, once**: the quickest app is `fn main() -> Result<(), parallax::Error> { parallax::app("Hello",
@@ -23,7 +24,9 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7. G
    body, no outer scroll. With `parallax::run` instead: `parallax::widgets::init(cx)`, then set
    a theme (none is chosen for you), and wrap the screen in `Scaffold::new("home").app_bar(..).bottom_bar(..)
    .drawer(..).child(..)` for ground, insets, keyboard avoidance and a scrolling body (`.fixed()` for full-height
-   layouts) ([widgets-scaffold.md](../../docs/widgets-scaffold.md)).
+   layouts) ([widgets-scaffold.md](../../docs/widgets-scaffold.md)). Opening a window yourself: `cx.open_window(..)`
+   returns a task (from 0.7); `.detach_and_log_err(cx)` it, or await it for the handle
+   ([migrations/0.7.md](../../docs/migrations/0.7.md)).
 4. **Theme through data**: `Theme::neutral(appearance, &row).set(cx)` or a look,
    `Look::X.theme(appearance, &row).set(cx)`. Never hard-code a colour or size in a widget; change a token, or
    restyle a part with `.part(...)`.
@@ -86,14 +89,14 @@ The neutral looks are a brand baseline, not a fixed style. The generic slider (`
 - Read [hackable-widgets.md](../../docs/hackable-widgets.md) for the field list; check the exact names in
   `api/parallax-widgets.txt` before using one.
 
-## Icons (landing in the next release)
+## Icons
 
 `parallax-icons` is built in as `parallax::icons`: the whole Lucide set (about 2,200 outline icons by Lucide's names
 and aliases, SVG path data on a 24 grid) drawn by GPUI. `icon("search").size(px(20.)).color(c)`; with no colour it takes the text colour. Look numbers
 (size, stroke, caps, colour) are fields of `IconStyle`: instance over `theme.parts.icons` over the default. Override or
-add icons by data on the theme's set: `set.with("name", &["M11 4a7 7 0 1 0 0 14"])` for path data, or
-`set.with_svg("logo", svg_text)` for a 24 x 24 SVG. `Icon::morph("plus", "x", t)` interpolates paired icons. An unknown
-name draws nothing and logs a warning. Not in the current release: check `api/*.txt` for `parallax::icons` first.
+add icons by data on the theme's set: `set.with("name", &["M11 4a7 7 0 1 0 0 14"])?` for path data, or
+`set.with_svg("logo", svg_text)?` for a 24 x 24 SVG. `Icon::morph("plus", "x", t)` interpolates paired icons. An unknown
+name draws nothing and logs a warning. Exact names: `api/parallax-icons.txt`.
 
 ## Web islands (websites)
 
@@ -115,11 +118,13 @@ Use it to judge a widget's pixels and motion, not a screenshot. [widget-harness.
 ## Find things
 
 - Exact public API: `api/parallax.txt`, `api/parallax-widgets.txt`, `api/parallax-motion.txt`,
-  `api/parallax-platform.txt`, `api/parallax-presets.txt`, `api/parallax-native-ui.txt` (one line per item).
+  `api/parallax-platform.txt`, `api/parallax-icons.txt`, `api/parallax-presets.txt`, `api/parallax-native-ui.txt`
+  (one line per item).
 - docs.rs: https://docs.rs/parallax, https://docs.rs/parallax-widgets, https://docs.rs/parallax-motion,
-  https://docs.rs/parallax-platform, https://docs.rs/parallax-presets, https://docs.rs/parallax-native-ui,
-  https://docs.rs/cargo-parallax
-- Working code: `examples/hello` (app), `examples/widgets` (every widget), `examples/motion`, `examples/native-view`.
+  https://docs.rs/parallax-platform, https://docs.rs/parallax-icons, https://docs.rs/parallax-presets,
+  https://docs.rs/parallax-native-ui, https://docs.rs/parallax-3d, https://docs.rs/cargo-parallax
+- Working code: `examples/hello-app` (the ten-line `parallax::app`), `examples/hello` (app with `parallax::run`),
+  `examples/widgets` (every widget), `examples/motion`, `examples/native-view`, `plugins/3d/example`.
 - Internals (contributors only): `docs/README.md`; rules: `AGENTS.md`.
 
 ## Index: what is offered
@@ -149,7 +154,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Calendar, DatePicker, TimeField | [widgets-dates](../../guide/widgets-dates.md) |
 | ColorPicker | [widgets-color](../../guide/widgets-color.md) |
 | Hackable generic slider and switch | [widgets-hackable](../../guide/widgets-hackable.md) |
-| Icons (next release) | [icons](../../guide/icons.md) |
+| Icons (`parallax::icons`, Lucide) | [icons](../../guide/icons.md) |
 | Web islands in your own HTML site | [islands](../../guide/islands.md) |
 | Theme, tokens, StyleSheet, parts, per-window theme | [theming](../../guide/theming.md) |
 | Looks: Neutral, Matter, Liquid27, LaptopLiquid27, Doors11, Donux | [looks](../../guide/looks.md) |
@@ -157,6 +162,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Glass and backdrop materials, shape, shadow and light, custom WGSL | [glass](../../guide/glass.md) |
 | HDR windows and images | [hdr](../../guide/hdr.md) |
 | Native OS UI plugin | [native-ui](../../guide/native-ui.md) |
+| 3D plugin (`Viewport3d`) | [3d](../../guide/3d.md) |
 | Accessibility | [accessibility](../../guide/accessibility.md) |
 | API stability, versions | [stability](../../guide/stability.md) |
 | Brand | [brand](../../guide/brand.md) |
@@ -165,16 +171,17 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 
 | Crate | Tier | Is |
 |---|---|---|
-| `parallax` | Core | the facade; entry points `app`, `android_app!`, `run`, `android_main!`; `parallax::{gpui, widgets, motion, platform, ext, prelude}` |
-| `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext` | Core | the GPUI fork and backends, behind the facade |
+| `parallax` | Core | the facade; entry points `app`, `app_fixed`, `android_app!`, `android_app_fixed!`, `run`, `android_main!`; `parallax::{gpui, widgets, motion, platform, ext, icons, prelude}` |
+| `parallax-gpui*` (our patched [GPUI](https://github.com/zed-industries/gpui)), `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext` | Core | the GPUI fork and backends, behind the facade |
 | `cargo-parallax` | Core | the CLI |
-| `parallax-widgets`, `parallax-motion` | Essentials | widgets and theme; motion and navigator (both via the facade) |
+| `parallax-widgets`, `parallax-motion`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; Lucide icons (all via the facade) |
 | `parallax-presets` | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
 | `parallax-native-ui` | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
+| `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |
 
 Each guide page that shows a widget has a runnable snippet: a block marked `rust demo=<id>` with the signature
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

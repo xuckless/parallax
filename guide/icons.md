@@ -2,8 +2,6 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-> Next release: `parallax-icons` is on its way and is not in 0.6.2. Check `api/parallax.txt` for `parallax::icons`.
-
 The whole Lucide set is built in as `parallax::icons`: about 2,200 icons, stored as SVG path data on a 24 grid and
 stroked by GPUI at any size. Use Lucide's names (`circle-check`, `house`) or any Lucide alias (`check-circle`,
 `home`), as on lucide.dev. Lucide is outline only, so there are no filled icons.
@@ -40,5 +38,5 @@ and x, menu and arrow left, chevron down and up, arrow right and check, play and
 Next: [Theming](theming.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -84,8 +84,8 @@ Rules for ported code:
 | Desktop touch | First-class and always compiled in. No `touch` cargo feature. Behaviour depends on pointer type at runtime, never on OS. |
 | Gesture parity | Checked by replaying recorded touch traces (Android emulator, iOS simulator, browser until the owner has devices) through the gesture and physics test tables; outcomes must match on every platform. |
 | iOS text input limit | Fixes go in as patches to `gpui_platform_ios` until they total about 800 lines (ported test tables don't count) (the "Zed rejects 3" trigger returns if upstreaming resumes). Past that, iOS text input moves into its own Parallax crate. |
-| Releases | The API rule (owner decision, 2026-12-02; from 0.4.0): apps and plugin crates depend on the facade `parallax` only; Parallax's own API (Tier A) is source-compatible within a line (`cargo-semver-checks` in CI, `#[deprecated]` shims living at least two lines); GPUI is re-exported as `parallax::gpui`, not wrapped; any breaking change opens the next 0.N line, patch releases only add or fix; a breaking line opens at most every 6–8 weeks; fixes for the current line ship from `release/0.N`. Details: ROADMAP, Releases and the API rule; what counts as breaking, tiers and deprecation: [api-stability.md](docs/api-stability.md); line → fork, Zed commit, toolchain, minimum OS: [compatibility.md](docs/compatibility.md); plugins: [plugins.md](docs/plugins.md). |
-| Accessibility | AccessKit adapters plus a web semantics DOM, native views in the tree (a placeholder node per view, or a graft of its own tree) on every target. AccessKit follows upstream's line (0.25 from the 0.7 line, owner decision 2026-12-08); fixes newer than upstream's line are ported as named commits (ledger `third_party/accesskit/PORTED.md`). iOS: `accesskit_ios` ported to objc2 0.6 in `parallax-ios`, with a small hook patch to `gpui_ios`. Web: Flutter's web engine semantics ported, turned on by Flutter's enabler, apps can force it. Desktop reading order: fork crates `parallax-accesskit-macos` / `-windows`. Text scale filled on Android, iOS and the web (owner decisions, 2026-11-28). |
+| Releases | The API rule (owner decision, 2026-12-02; from 0.4.0): apps and plugin crates depend on the facade `parallax` only; Parallax's own API (Tier A) is source-compatible within a line (`cargo-semver-checks` in CI, `#[deprecated]` shims living at least two lines); GPUI is re-exported as `parallax::gpui`, not wrapped; any breaking change opens the next 0.N line, patch releases only add or fix; a breaking line opens at most every 6–8 weeks; fixes for the current line ship from `release/0.N`. Details: ROADMAP, Releases and the API rule; what counts as breaking, tiers and deprecation: [api-stability.md](docs/api-stability.md); line → fork, upstream commit, toolchain, minimum OS: [compatibility.md](docs/compatibility.md); plugins: [plugins.md](docs/plugins.md). |
+| Accessibility | AccessKit adapters plus a web semantics DOM, native views in the tree (a placeholder node per view, or a graft of its own tree) on every target. AccessKit follows upstream's line (0.25 from the 0.7 line, owner decision 2026-12-08; official GPUI pins 0.24, so 0.7.1 keeps 0.25 through fork patch `0000-accesskit-0.25`); fixes newer than upstream's line are ported as named commits (ledger `third_party/accesskit/PORTED.md`). iOS: `accesskit_ios` ported to objc2 0.6 in `parallax-ios`, with a small hook patch to `gpui_platform_ios`. Web: Flutter's web engine semantics ported, turned on by Flutter's enabler, apps can force it. Desktop reading order: fork crates `parallax-accesskit-macos` / `-windows`. Text scale filled on Android, iOS and the web (owner decisions, 2026-11-28). |
 | Motion | `parallax-motion`, on GPUI's own animation element and springs, never beside them; GPUI patches only for small hooks. A small page stack (Flutter's `Navigator` core) gives per-platform page transitions and back; apps may drive pages themselves (owner decisions, 2026-12-01). |
 | Widgets | `parallax-widgets`: behaviour-only widgets ported from GPUI Kit's `gpui-base`, every look from a theme given as data. gpui-base's own motion, navigation and code editor are not ported (`parallax-motion` and the hello text field cover them) (owner decision, 2026-12-02). |
 | Gesture oracle tests | Drive GPUI through its test platform (events in, gestures and scroll offsets out). Pure maths (velocity, simulations) is tested in-crate inside its port patch; `scripts/patch-test.sh` runs them. |
@@ -93,7 +93,7 @@ Rules for ported code:
 | Android renderer startup | The wgpu renderer is created on the main thread (about 0.5 s on the emulator). Same rule as fonts: measure, move only if over budget. |
 | Android emoji | Emoji glyphs are rasterized by Android itself (Canvas/Typeface over JNI) inside our Android text system and handed to GPUI's atlas, so every Android version draws its own colour emoji (COLRv1 included). |
 | iOS text selection | Native `UITextInteraction` on iOS. Flutter's selection behaviour is ported for Android and touch desktops. |
-| New features | Ship as plugin crates on the facade (`parallax-native-ui` is the first). After Gate 10 the core takes only bug fixes, upstream syncs, OS-release support and hooks a plugin provably can't do without (owner direction, 2026-12-02). Exception: the layout and app-shell buildout (ROADMAP, Next) lands in `parallax-widgets` and the facade; the plugin-only rule resumes after it (owner decision, 2026-12-08). |
+| New features | Ship as plugin crates on the facade (`parallax-native-ui` is the first). After Gate 10 the core takes only bug fixes, upstream syncs, OS-release support and hooks a plugin provably can't do without (owner direction, 2026-12-02). Exception: the layout and app-shell buildout landed in `parallax-widgets` and the facade (owner decision, 2026-12-08; shipped in 0.7.0); the plugin-only rule has resumed. |
 | Errors | Typed errors, no panics in library code (see below). |
 | Tests | Pure-logic unit tests plus example smoke runs (see below). |
 
@@ -114,11 +114,19 @@ crates/
   ext/         parallax-ext: extension traits on GPUI elements, the text selection engine
   motion/      parallax-motion: motion library and page stack
   widgets/     parallax-widgets: stylable widgets, theme as data
+  icons/       parallax-icons: Lucide icons, generated by icons-gen/ (dev-only)
   cli/         cargo-parallax: run and build on every target
   a11y-table/  dev-only: checks an accessibility tree against an example's expected rows
   touch-inject/ dev-only: synthetic touch, pen and mouse input on Windows
   widget-harness/ dev-only: the generic widgets on a blueprint canvas (Linux desktop)
-examples/      built for every target: hello (the main app), motion, widgets, native-view
+  shot-diff/   dev-only: screenshot measures for the OS-look checks
+plugins/       plugin crates on the facade: native-ui, presets (OS looks), 3d
+examples/      built for every target: hello (the main app), hello-app (`parallax::app`), motion, widgets, native-view,
+               plugin-hello (a sample plugin crate and its example app)
+api/           public API snapshots, one per published crate (api-checks)
+refapps/       the OS's own widget catalogues the looks are measured against
+site/, guide/  the website (homepage, docs pages built from guide/) and its live demos
+skills/        the agent skill, served as skill.md on the site
 docs/          how the code works: one lean file per topic, indexed in docs/README.md
 scripts/       upstream, patch, fork, Flutter, test and smoke tooling (see docs/)
 drafts/        git-ignored, owner-only: upstream/ drafts (patch rule 13), plans/ for waves, owner-checks.md
@@ -155,9 +163,9 @@ third_party/
 13. **Drafts before anything public.** Upstream issues, PRs and discussions are drafted in `drafts/upstream/` (git-ignored, owner-only)
     and shown to the owner before they are opened.
 14. **Our GPUI fork carries the patches; upstreaming is paused.** [`xuckless/gpui`](https://github.com/xuckless/gpui),
-    a GitHub fork of `zed-industries/gpui` (owner decision, 2026-12-09), keeps a `parallax` branch: the commit from `upstream/UPSTREAM` plus every patch, rebuilt by `scripts/sync-fork.sh` at each sync (until
-    2026-12-09 this was `xuckless/zed`'s `parallax` branch on Zed's monorepo). The owner has
-    paused contacting Zed (2026-11-26): Zed's AI policy wants PRs and posts written and opened by a person, so agents
+    a GitHub fork of `zed-industries/gpui` (owner decision, 2026-12-09), keeps a `parallax` branch: the commit from `upstream/UPSTREAM` plus every patch, rebuilt by `scripts/sync-fork.sh` at each sync. The owner has
+    paused contacting Zed (2026-11-26): Zed's AI policy and GPUI's CONTRIBUTING want PRs and posts written and opened
+    by a person (GPUI bans PRs from autonomous agents), so agents
     only keep patches, the fork branch and notes in `drafts/upstream/` (git-ignored, owner-only) ready. Apps get every patch through our published
     `parallax-gpui*` crates (rule 11).
 

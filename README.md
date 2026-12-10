@@ -28,11 +28,19 @@ struct Counter { taps: u32 }
 
 impl Render for Counter {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        Button::new("tap").variant(ButtonVariant::Primary).child("Tap")
+        Button::new("tap").label(format!("Tapped {} times", self.taps))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.taps += 1; cx.notify(); }))
     }
 }
+
+// One window with the theme, safe-area insets and a scrolling body.
+fn main() -> Result<(), parallax::Error> {
+    parallax::app("Counter", |_, _| Counter { taps: 0 })
+}
 ```
+
+Android and the web start the same view with `parallax::android_app!` and from `#[wasm_bindgen(start)]`: see
+[examples/hello-app](examples/hello-app/) and [Install and first app](guide/install.md).
 
 ## Docs
 
@@ -44,8 +52,9 @@ impl Render for Counter {
 
 ## Status
 
-Pre-alpha: checked on emulators, simulators and CI, not yet on phones or touch PCs. Built on GPUI, shipped with our
-patched fork (`parallax-gpui*`); not affiliated with Zed Industries or Google. Ports code from Flutter and other
+Pre-alpha, current release 0.7.1: checked on emulators, simulators and CI, not yet on phones or touch PCs. Built on
+[GPUI](https://github.com/zed-industries/gpui), shipped with our patched fork (`parallax-gpui*`,
+[compatibility](docs/compatibility.md)); not affiliated with Zed Industries or Google. Ports code from Flutter and other
 projects: [credits](docs/credits.md).
 
 Copyright 2026 Syed Ali (xuckless). Code under Apache 2.0 with ported code under its own licences:
