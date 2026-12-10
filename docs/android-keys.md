@@ -44,7 +44,7 @@ Moved to [android-back-key.md](android-back-key.md).
 
 ## Not yet
 
-- **Keyboard layout.** `keyboard_layout` and `keyboard_mapper` are still stubs ([android.md](android-stubs.md)).
+- **Keyboard layout.** `keyboard_layout` and `keyboard_mapper` are still stubs ([android-stubs.md](android-stubs.md)).
 - The device type field. (API 33+ back goes to the Activity's back callback instead of the key path:
   [android-predictive-back.md](android-predictive-back.md).)
 
@@ -61,5 +61,5 @@ Moved to [android-back-key.md](android-back-key.md).
   `scripts/java-test.sh` (Flutter's `KeyboardManagerTest` on Robolectric, [android-tests.md](android-tests.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

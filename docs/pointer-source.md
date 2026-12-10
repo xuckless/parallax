@@ -22,7 +22,7 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
   it, so a pen and a finger down together each label their own. A fling keeps its device up to its closing scroll,
   even when another touch catches it. The value is saved and restored around each dispatch.
 - **How backends set it:** they set `TouchEvent::device` and `BackGestureEvent::source`. Mouse input needs nothing.
-  - iOS maps `UITouch.type` (`touch_device`, added to `gpui_ios`'s `events.rs`): Pencil is `Pen`, an iPad pointer
+  - iOS maps `UITouch.type` (`touch_device`, added to `gpui_platform_ios`'s `events.rs`): Pencil is `Pen`, an iPad pointer
     is `Mouse`. Its edge swipe is `EdgeSwipe`; Android's Back key is `Key` ([android-keys.md](android-back-key.md)).
   - macOS 27 direct touches (a touchscreen Mac, a Sidecar iPad) are `Touch` ([desktop-touch-macos.md](desktop-touch-macos.md)).
   - Web, Wayland and X11 touches are `Touch` ([desktop-touch-linux.md](desktop-touch-linux.md)); X11 pens send
@@ -30,7 +30,7 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
   - Android maps Flutter's device kind through the `DEVICE_KINDS` table in
     [pointer.rs](../crates/android/src/pointer.rs) ([android-touch.md](android-touch.md)): stylus and inverted stylus
     are `Pen`; a mouse and trackpad send real mouse events instead ([android-mouse.md](android-mouse.md)).
-  - Windows maps the `WM_POINTER` type (`DEVICES` in gpui_windows's `pointer.rs`, patch 0021): `PT_TOUCH` is
+  - Windows maps the `WM_POINTER` type (`DEVICES` in gpui_platform_windows's `pointer.rs`, patch 0021): `PT_TOUCH` is
     `Touch`, `PT_PEN` is `Pen`; mouse and touchpad stay on the mouse path ([desktop-touch-windows.md](desktop-touch-windows.md)).
     A hovering pen (in range, not touching) is sent as mouse moves, so it reads as `Mouse` until it touches.
   - Later patches that build a `TouchEvent` or `BackGestureEvent` literal set the new field (0008 does in 0006's test).
@@ -39,5 +39,5 @@ into scroll events, and the only clue it leaves is the window-wide `last_input_w
   which means ~95 struct literals across every backend. That is why 0003 is a per-dispatch query, not a field.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -63,9 +63,8 @@ drags did not resize the window. iOS 27.2 simulator (iPhone, 3x), without idb: i
 frames failing; input, moving, rotating and keyboard were not rerun there.
 
 macOS over `ssh` has no window server: the owner records the example (`screencapture -v`, moving and
-resizing the window) and runs the frame check on it, steps in `/Users/Shared/parallax/w15-fix-mobile-ios-macos/CHECK.md`
-on pixl-mac.
+resizing the window) and runs the frame check on it; the steps are prepared fresh on pixl-mac when a change needs them.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

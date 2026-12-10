@@ -27,7 +27,7 @@ copies nor draws for it.
 | Piece | Where |
 |---|---|
 | Visual tree, back to front under one root: background, the views (a clip visual over a content visual each, after Chromium's `VisualSubtree`), GPUI's own visual | `directx_renderer/native_view_tree.rs` (new in 0056–0058), `DirectComposition::new` |
-| What a frame shows (placement from core's `native_view_placement`, order, background) and the present step (`present_step`, one table), as plain values with host tests | `native_views.rs` (pure, gpui_d3d11, in [patch-test.sh](../scripts/patch-test.sh)'s d3d11-pure row) |
+| What a frame shows (placement from core's `native_view_placement`, order, background) and the present step (`present_step`, one table), as plain values with host tests | `native_views.rs` (pure, gpui_renderer_d3d11, in [patch-test.sh](../scripts/patch-test.sh)'s d3d11-pure row) |
 | The hole: `PrimitiveBatch::NativeViews` writes transparent black, blending off, at the batch's depth, so later opaque quads keep their pixels | `native_view_*` in `shaders.hlsl` |
 | GPUI's frame: rendered into the swap chain's back buffer; while a view shows, copied into a DComp surface instead of presented | `directx_renderer/native_view_surface.rs` (`Presenting::show`) |
 | Frame order: render, show (present or copy), restack/place only what changed, then one `Commit` (Chromium's `CommitAndClearPendingOverlays`) | `prepare_native_views`, `present_native_views` |

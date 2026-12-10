@@ -26,7 +26,7 @@ No filters is every file. `PathFilter` is `#[non_exhaustive]`: build it with `ne
 | Others | `Platform::prompt_for_paths_filtered`'s default: the unfiltered prompt | every file |
 
 The union is `PathFilter::with_all_supported`, so `pick_images(Both)` opens on images and videos everywhere. The
-UTTypes come from gpui_apple's `path_filter_types.rs` (in 0128, as 0130 applies before 0140): extensions, then MIME
+UTTypes come from gpui_platform_apple's `path_filter_types.rs` (in 0128, as 0130 applies before 0140): extensions, then MIME
 types, with expo-document-picker's wildcard table ("image/*" → `public.image`, "*/*" → `public.item`, …). A type
 UniformTypeIdentifiers doesn't know is dropped, as Expo drops it; when none is left the list is `public.item`, since
 an empty one greys out every file in iOS's picker.
@@ -72,12 +72,12 @@ nothing. `on_validate_app_menu_command` isn't wired.
 
 Table rows in the fork, run by [patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)):
 `path_filter_builds_and_globs`, `dropdowns_get_all_supported_first`, `test_path_prompt_filters_reach_the_platform`
-(through the test platform), `filters_become_type_queries` (gpui_apple, `apple-pure`), `filters_become_portal_filters`
-(gpui_linux); gpui_ios's `answers_become_alert_actions`, `options_become_open_requests`,
+(through the test platform), `filters_become_type_queries` (gpui_platform_apple, `apple-pure`), `filters_become_portal_filters`
+(gpui_platform_linux); gpui_platform_ios's `answers_become_alert_actions`, `options_become_open_requests`,
 `suggested_names_become_export_sources`, `menus_become_the_menu_bar`, `keys_become_key_inputs`,
 `bindings_become_shortcuts` and `menu_tags_find_their_actions` (`ios-pure`). The UIKit side is checked on the iOS
 simulator (alert answer, open and save, the iPad menu bar).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

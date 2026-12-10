@@ -1,6 +1,6 @@
 # iOS keyboard
 
-Three patches to gpui_ios. Two are ported from Flutter's iOS embedder (ledger:
+Three patches to gpui_platform_ios. Two are ported from Flutter's iOS embedder (ledger:
 [PORTED.md](../third_party/flutter/PORTED.md)): a hardware keyboard reaches GPUI as key events
 ([0031](../patches/0031-ios-hardware-keyboard.patch)), and the software keyboard's inset follows the keyboard
 ([0032](../patches/0032-ios-keyboard-inset.patch)). The third reports layout changes
@@ -18,7 +18,7 @@ Three patches to gpui_ios. Two are ported from Flutter's iOS embedder (ledger:
   `a` is a `KeyDown` nobody binds, then `insertText:`; a field's Backspace binding takes the `KeyDown` and UIKit
   never deletes. A key's up and cancel go to UIKit exactly when its down did (`KeyResponder` keeps the keys UIKit
   has down), so UIKit is never left holding a key. While the field composes (marked text) downs are UIKit's alone,
-  as gpui_macos sends them to the input method first, so Enter commits instead of reaching a binding; the presses
+  as gpui_platform_macos sends them to the input method first, so Enter commits instead of reaching a binding; the presses
   still run through `KeyResponder`, so a key whose down came before the composition and its up during it (Option-e,
   a dead key) is not left down for GPUI, and the next e is typed.
 - **Which event.** `KeyResponder` is Flutter's `FlutterEmbedderKeyResponder` with GPUI's events: a non-modifier key
@@ -28,7 +28,7 @@ Three patches to gpui_ios. Two are ported from Flutter's iOS embedder (ledger:
   empty event: handled, nothing sent. Changed and stationary presses are UIKit's.
 - **Key names.** Three tables, checked in order: `SPECIAL_KEYS` (UIKit's `UIKeyInput…` names, so Cmd-. is
   `cmd-escape`), `KEY_CODE_KEYS` (HID usage → GPUI key and `key_char`), else the key's label, lowercased. GPUI's
-  rules as gpui_macos: no `key_char` with Control or Command; Shift is folded into a key that is not a letter
+  rules as gpui_platform_macos: no `key_char` with Control or Command; Shift is folded into a key that is not a letter
   (`!`, `shift-a`). A key GPUI has no name for (Eject, Fn) is UIKit's. To extend, add a row to a table.
 - **Caps Lock** is the lock: a Caps Lock down toggles it, any other key takes iOS's flag.
   `PlatformWindow::capslock()` reports it.
@@ -68,7 +68,7 @@ Three patches to gpui_ios. Two are ported from Flutter's iOS embedder (ledger:
 
 `App::on_keyboard_layout_change` observers run when UIKit posts `UITextInputCurrentInputModeDidChangeNotification`
 (globe key, a hardware keyboard's layout shortcut, the emoji keyboard; also when a field first takes focus). The
-callback runs on the foreground executor once UIKit's call unwinds, as gpui_ios's display notifications do.
+callback runs on the foreground executor once UIKit's call unwinds, as gpui_platform_ios's display notifications do.
 `keyboard_layout()` still names one layout (`ios-default`).
 
 ## Checks
@@ -80,5 +80,5 @@ Enter submitted; keys reached GPUI with no field focused; the inset rose to the 
 frames and fell back on hide; the input-mode notification fired on focus and on switching to the emoji keyboard. idb sends no key chords, so modifier combinations are covered by the tables only.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

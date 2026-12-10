@@ -1,7 +1,7 @@
 # iOS text input: Flutter's oracle
 
 Flutter's [`FlutterTextInputPluginTest.mm`](https://github.com/flutter/flutter/blob/3.50.1/engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterTextInputPluginTest.mm)
-cases run against upstream gpui_ios's `UITextInput` view ([text_input.rs](../upstream/gpui_platform_ios/src/ios/text_input.rs)).
+cases run against upstream gpui_platform_ios's `UITextInput` view ([text_input.rs](../upstream/gpui_platform_ios/src/ios/text_input.rs)).
 Patch [0028](../patches/0028-ios-text-input-flutter-oracle.patch) adds the table; [0029](../patches/0029-ios-text-input-flutter-editing.patch),
 [0030](../patches/0030-ios-keyboard-type-secure-entry.patch), [0036](../patches/0036-ios-edit-actions.patch) and
 [0037](../patches/0037-ios-text-content-type.patch) port Flutter's fixes for the rows that failed. Selection UI:
@@ -10,7 +10,7 @@ Which cases are in scope: [oracle-inventory-text.md](audits/oracle-inventory-tex
 
 ## How the table runs
 
-gpui_ios's text-input decisions are not plain functions: they live in the Objective-C methods of `GPUITextInputView`
+gpui_platform_ios's text-input decisions are not plain functions: they live in the Objective-C methods of `GPUITextInputView`
 and need UIKit. So the table runs as a UIKit binary on the iOS simulator, inside upstream's own harness
 (`tests/text_input.rs`, `harness = false`, main thread):
 
@@ -73,5 +73,5 @@ removed, tables and the oracle file not counted): 0005's iOS part 1, 0027 126, 0
 0038 199 (641). 0028 is the test table (about 1,020 lines, 971 of them the oracle file).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

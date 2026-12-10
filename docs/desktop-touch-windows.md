@@ -4,7 +4,7 @@
 touchscreen laptop gets GPUI's taps, pans, flings, long presses and pinches like a phone. It is always compiled in;
 what a pointer does depends on its type at runtime ("Desktop touch" under Decisions in [AGENTS.md](../AGENTS.md)).
 It ports [winit v0.30.13](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform_impl/windows/event_loop.rs)'s
-`WM_POINTER*` handling into gpui_windows, with Flutter 3.50.1's Windows embedder
+`WM_POINTER*` handling into gpui_platform_windows, with Flutter 3.50.1's Windows embedder
 ([flutter_window.cc](https://github.com/flutter/flutter/blob/3.50.1/engine/src/flutter/shell/platform/windows/flutter_window.cc))
 as second reference ([PORTED.md](../third_party/flutter/PORTED.md)).
 
@@ -55,7 +55,7 @@ Decide in pure functions, act at the edges (AGENTS.md):
 
 ## Tests
 
-gpui_windows builds only on Windows, so [patch-test.sh](../scripts/patch-test.sh) builds `pointer.rs` on its own as
+gpui_platform_windows builds only on Windows, so [patch-test.sh](../scripts/patch-test.sh) builds `pointer.rs` on its own as
 the host crate `windows-pure` ([patch-tests.md](patch-tests.md)). Its tables:
 
 | Test | Checks |
@@ -80,5 +80,5 @@ message Windows promotes a row in `PROMOTED_MOUSE_MESSAGES`. When winit's next s
 `WM_POINTER` arms and port the fixes.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

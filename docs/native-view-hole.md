@@ -10,7 +10,7 @@ Metal's `native_view_fragment`).
 - **Metal** (macOS, iOS): upstream's; patch [0060](../patches/0060-apple-native-view-in-step-present.patch) presents in step.
 - **Direct3D 11** (Windows): patch [0056](../patches/0056-windows-native-view-hole.patch)'s `native_view` shader.
 - **wgpu** (Linux, Android, web): patch [0047](../patches/0047-wgpu-native-view-hole.patch), one hole for every wgpu
-  target, in gpui_wgpu's new `wgpu_renderer/native_view_hole.rs` and `shaders_native_view.wgsl`. Holes are `Quad`s,
+  target, in gpui_renderer_wgpu's new `wgpu_renderer/native_view_hole.rs` and `shaders_native_view.wgsl`. Holes are `Quad`s,
   so both instance transports (storage buffers, WebGL2) decode them; the pipeline doesn't blend, and its depth test
   keeps opaque quads painted after the view on top.
 - **Alpha:** while the window has a native view attached (`Scene::native_views_attached`, shown or hidden), the wgpu
@@ -30,5 +30,5 @@ Metal's `native_view_fragment`).
   It runs in [scripts/patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

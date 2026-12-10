@@ -1,16 +1,16 @@
 # iOS accessibility: parallax-ios
 
 [`crates/ios`](../crates/ios/) (`parallax-ios`) is AccessKit's iOS adapter, `accesskit_ios`, ported so VoiceOver can
-read GPUI's AccessKit tree. It is gpui_ios's accessibility host (patch 0082), installed for every `parallax::run` app:
+read GPUI's AccessKit tree. It is gpui_platform_ios's accessibility host (patch 0082), installed for every `parallax::run` app:
 [ios-a11y-wiring.md](ios-a11y-wiring.md), with Parallax's additions (text fields, native views, show on screen).
 Flutter's test rows: [ios-a11y-oracle.md](ios-a11y-oracle.md); live checks and Dynamic Type (patch 0083):
 [ios-a11y-checks.md](ios-a11y-checks.md). Gate: [gate-6.md](gate-6.md).
 
 ## What was ported, and why a port
 
-The fork pins AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39), gpui-pre 0.3.16's line, kept by patch 0000-accesskit-0.25 while official GPUI is on 0.24. AccessKit's
-iOS adapter uses objc2 0.5; `gpui_ios` uses objc2 0.6. So its code is copied into `parallax-ios` and moved to objc2
-0.6: first `accesskit_ios` 0.1.2 on the 0.24 line, now 0.3.0, with fixes from AccessKit's `main` @ `0977e030` ported
+The fork pins AccessKit 0.25 (`accesskit` 0.25.2, `accesskit_consumer` 0.39), the line 0.7.0 shipped, kept by patch
+0000-accesskit-0.25 while official GPUI is on 0.24. AccessKit's iOS adapter uses objc2 0.5; `gpui_platform_ios` uses
+objc2 0.6. So its code is copied into `parallax-ios` and moved to objc2 0.6: first `accesskit_ios` 0.1.2 on the 0.24 line, now 0.3.0, with fixes from AccessKit's `main` @ `0977e030` ported
 in, one commit each:
 
 | Fix | What changes for VoiceOver |
@@ -37,13 +37,13 @@ an app that also links AccessKit's own adapter does not hit a class-name clash.
 apart from `std::rc::Weak`), `mtm.alloc()` → `Self::alloc(mtm)`, `NSArray::from_vec` → `from_retained_slice`,
 CoreGraphics types from `objc2-core-foundation`, `ClassBuilder` from `objc2::runtime` with a `CStr` name, and
 `AnyClass::name()` is a `CStr`. Nothing in 0.6 blocked the port. objc2 and the frameworks are pulled without default
-features, as `gpui_ios` does.
+features, as `gpui_platform_ios` does.
 
 ## How it fits
 
 - **`Adapter`** (low level): one per `UIView`. The view's owner forwards `isAccessibilityElement`,
   `accessibilityElements` and `accessibilityHitTest:` to it, calls `view_did_appear`, and sends each `TreeUpdate`
-  through `update_if_active`, raising the returned `QueuedEvents` with no borrow held. gpui_ios's host uses it
+  through `update_if_active`, raising the returned `QueuedEvents` with no borrow held. gpui_platform_ios's host uses it
   (`host_factory`), giving it the text input view and native views (`set_text_input_view`, `set_native_views`).
 - **`SubclassingAdapter`**: the same without touching the view's class code: it subclasses the view at run time.
   It must exist before anything key-value observes the view (`Error::ObservedView` otherwise).

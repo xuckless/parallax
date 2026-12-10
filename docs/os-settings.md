@@ -32,13 +32,13 @@ fill it per backend; the React Native code they port is ledgered in
 | macOS | `NSWorkspace.accessibilityDisplayShouldReduceMotion` | `…ShouldReduceTransparency` | `NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification`, deferred | AppKit |
 | Android | `TRANSITION_ANIMATION_SCALE` or `ANIMATOR_DURATION_SCALE` is 0 ("Remove animations", developer options) | none (Android has no setting) | a `ContentObserver` on both, registered while resumed | React Native `AccessibilityInfoModule.kt` |
 | Windows | `SPI_GETCLIENTAREAANIMATION` off (Animation effects) | `EnableTransparency` = 0 (Transparency effects) | `WM_SETTINGCHANGE` on the platform window, posted to itself first | Win32 |
-| Linux | portal `org.freedesktop.appearance` `reduced-motion` = 1, or GNOME `enable-animations` false | none (no portal key) | the portal's `SettingChanged`, through gpui_linux's ashpd listener | xdg-desktop-portal |
+| Linux | portal `org.freedesktop.appearance` `reduced-motion` = 1, or GNOME `enable-animations` false | none (no portal key) | the portal's `SettingChanged`, through gpui_platform_linux's ashpd listener | xdg-desktop-portal |
 | Web | `(prefers-reduced-motion: reduce)` | `(prefers-reduced-transparency: reduce)` (Chromium only) | each query's `change` event | CSS |
 
 The pure decisions (raw values → booleans) are tables with a test each: Android's scale strings
 ([accessibility.rs](../crates/android/src/accessibility.rs), React Native's parsing: `"0"`, `"0.0"`, comma decimals,
-junk), Windows' two values (gpui_windows `accessibility_display.rs`, host-tested by
-[patch-test.sh](../scripts/patch-test.sh)'s `windows-pure` crate), the portal's two keys (gpui_linux `PortalMotion`),
+junk), Windows' two values (gpui_platform_windows `accessibility_display.rs`, host-tested by
+[patch-test.sh](../scripts/patch-test.sh)'s `windows-pure` crate), the portal's two keys (gpui_platform_linux `PortalMotion`),
 and the app's override rules (core `test_os_report_applies`, `test_os_accessibility_display_settings`). Apple and the web read booleans.
 
 ## Android glue
@@ -68,5 +68,5 @@ line height go through `text_px` ([lib.rs](../examples/hello/src/lib.rs)), and `
 `text scale <f>` and redraws every window. Android: `adb shell settings put system font_scale 1.3`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

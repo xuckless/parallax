@@ -45,9 +45,9 @@ xcrun simctl ui booted content_size large                       # logs 1
 ## VoiceOver
 
 The simulator has no VoiceOver; Xcode's Accessibility Inspector reads the same elements idb does. Speech, gestures,
-the rotor and Braille are the owner's checks on the iPad: `/Users/Shared/parallax/w17-ios-voiceover/CHECK.md` on the
-Mac, built from this branch and signed like Wave 16's device run.
+the rotor and Braille are the owner's checks on the iPad, with a device build signed as in [cli-ios.md](cli-ios.md); the
+steps are prepared fresh on the owner's Mac when a change needs them.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

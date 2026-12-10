@@ -66,8 +66,8 @@ recognizer's claim on its touch (`TouchClaim`: none, possible, pan, press):
 | Platform | Multi-touch path |
 |---|---|
 | Android | `AndroidTouchProcessor` packs every pointer of each `MotionEvent`; `Pointers` gives each a fresh `TouchId` ([android-touch.md](android-touch.md)) |
-| iOS | `gpui_ios` enables `multipleTouchEnabled` and sends one `TouchEvent` per `UITouch` |
-| Web | `gpui_web` maps each touch `pointerId` to its own `TouchId`; the canvas has `touch-action: none`, so the browser does not zoom the page |
+| iOS | `gpui_platform_ios` enables `multipleTouchEnabled` and sends one `TouchEvent` per `UITouch` |
+| Web | `gpui_platform_web` maps each touch `pointerId` to its own `TouchId`; the canvas has `touch-action: none`, so the browser does not zoom the page |
 
 ## Tests
 
@@ -80,5 +80,5 @@ finger left before the slop, an element without `on_pinch`. Run `scripts/patch-t
 rotation.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

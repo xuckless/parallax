@@ -8,14 +8,18 @@ Rules it follows: [AGENTS.md](../AGENTS.md) (Caveman Code, errors).
 `TABLE` in [lib.rs](../crates/platform/src/lib.rs) (crate-private since 0.4.0; apps see `Target`, `CURRENT_TARGET`
 and `current_platform`) has one row per target: the crate that provides its backend and that backend's `Status`.
 
-| Target | Backend crate | Status |
+| Target | Backend crate (`backend` string in `TABLE`) | Status |
 |---|---|---|
-| macOS | `gpui_macos` | `Upstream` |
-| Windows | `gpui_windows` | `Upstream` |
-| Linux | `gpui_linux` | `Upstream` |
-| Web (wasm) | `gpui_web` | `UpstreamWithHost { host: "parallax-web" }` |
-| iOS | `gpui_ios` | `UpstreamWithHost { host: "parallax-ios" }` |
+| macOS | `gpui_platform_macos` (`gpui_macos`) | `Upstream` |
+| Windows | `gpui_platform_windows` (`gpui_windows`) | `Upstream` |
+| Linux | `gpui_platform_linux` (`gpui_linux`) | `Upstream` |
+| Web (wasm) | `gpui_platform_web` (`gpui_web`) | `UpstreamWithHost { host: "parallax-web" }` |
+| iOS | `gpui_platform_ios` (`gpui_ios`) | `UpstreamWithHost { host: "parallax-ios" }` |
 | Android | `parallax-android` | `Parallax` |
+
+The short names are the backends' pre-0.7.1 crate names. The [workspace](../Cargo.toml) keeps them as dependency keys
+for the fork crates Parallax uses directly (`gpui_web`, `gpui_ios`, `gpui_linux`, `gpui_windows`, `gpui_wgpu`), so
+Parallax code writes `gpui_web::…` and `gpui_ios::…`.
 
 `Upstream`: upstream `gpui_platform` builds it. `UpstreamWithHost`: upstream's backend, built here with the
 arguments `gpui_platform::current_platform` gives it, plus a Parallax crate as its accessibility host. `Parallax`: a
@@ -60,7 +64,7 @@ Android. On wasm it runs
 single-threaded on stable Rust: the [workspace](../Cargo.toml) turns off `gpui_platform`'s default `multithreaded`
 feature, which needs nightly (AGENTS.md "Web threading"). It turns on `wayland` and `x11`, which upstream leaves
 off: without them Linux finds no display server, starts headless and draws nothing, with no error. It turns on
-`font-kit` for the same reason: without it `gpui_macos` uses GPUI's `NoopTextSystem` and macOS draws no text, only a
+`font-kit` for the same reason: without it `gpui_platform_macos` uses GPUI's `NoopTextSystem` and macOS draws no text, only a
 `log::warn!` (iOS and Linux turn it on themselves).
 
 Per-target behaviour (slops, scroll physics, haptics) is a second table in the same crate: [behaviour.md](behaviour.md).
@@ -75,5 +79,5 @@ A new Parallax backend: make its crate a target-only dependency, set its row to 
 `cfg_select!` arm to `current_platform`'s `Status::Parallax` branch.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

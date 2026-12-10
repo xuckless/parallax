@@ -24,7 +24,7 @@ shows, e.g. `let mut tuning = cx.gesture_tuning(); tuning.long_press_haptic = No
 
 `PlatformWindow::perform_haptic(Haptic)` defaults to nothing; each backend that has haptics implements it.
 
-| Kind | Android ([PlatformPlugin.java](../crates/android/java/io/github/xuckless/parallax/PlatformPlugin.java)) | iOS (gpui_ios, `FlutterPlatformPlugin.mm`) | Web (gpui_web, `navigator.vibrate`) |
+| Kind | Android ([PlatformPlugin.java](../crates/android/java/io/github/xuckless/parallax/PlatformPlugin.java)) | iOS (gpui_platform_ios, `FlutterPlatformPlugin.mm`) | Web (gpui_platform_web, `navigator.vibrate`) |
 |---|---|---|---|
 | `Vibrate` | `LONG_PRESS` | `AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)` | 50 ms |
 | `LightImpact` | `VIRTUAL_KEY` | `UIImpactFeedbackGenerator` light | 10 ms |
@@ -67,5 +67,5 @@ the app has no haptic code. On the Android emulator, `adb shell dumpsys vibrator
 vibrations played (`LONG_PRESS`, from the decor view).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

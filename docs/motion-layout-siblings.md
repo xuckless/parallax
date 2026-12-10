@@ -1,6 +1,6 @@
 # Motion: siblings that move, and the flexible app bar title
 
-ROADMAP Tier 1, #11. Three opt-ins on what [motion-layout-transitions.md](motion-layout-transitions.md) already has:
+Three opt-ins on what [motion-layout-transitions.md](motion-layout-transitions.md) already has:
 `.layout(id, transition)` on one element (patch 0096's bounds history, [motion-layout-hooks.md](motion-layout-hooks.md)).
 None adds a second animation system.
 
@@ -68,5 +68,5 @@ Guide demos `animated_layout` ([guide/motion.md](../guide/motion.md)), `list_lay
 [docs-site.sh](../scripts/docs-site.sh) ([docs-site.md](docs-site.md)).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

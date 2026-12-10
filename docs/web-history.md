@@ -1,13 +1,13 @@
 # Web: the browser's back button
 
 How the browser's back button goes back in a GPUI app's page stack: Flutter's single-entry browser history, ported
-into gpui_web by [patch 0101](../patches/0101-web-browser-history.patch). Ledger row:
+into gpui_platform_web by [patch 0101](../patches/0101-web-browser-history.patch). Ledger row:
 [PORTED.md](../third_party/flutter/PORTED.md). The navigator side: [motion-navigator.md](motion-navigator-back.md).
 
 ## How it works
 
 - **Installed on demand.** The navigator calls `Window::set_framework_handles_back` ([patch 0100](../patches/0100-framework-handles-back.patch));
-  gpui_web's `true` installs the history, as Flutter's Navigator selects the single-entry history. It stays while it
+  gpui_platform_web's `true` installs the history, as Flutter's Navigator selects the single-entry history. It stays while it
   listens: the app's answer to each back press decides whether the page leaves. After an exit that could not leave
   (the page was the tab's first entry) it is disposed, and the app's next `true` installs it again. A page loaded on
   its flutter entry (a reload) installs it at once, so its first back press is the app's. An app without a page stack
@@ -51,5 +51,5 @@ Behaviour as data: `setup` and `on_pop_state` return `HistoryCall` lists, one `r
   each a back press of its own; Flutter's single-entry history does the same.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

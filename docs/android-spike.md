@@ -1,9 +1,10 @@
 # Android spike
 
-Phase 1 spike: throwaway code, kept only as this write-up. Result, on the
-Android emulator (API 35, x86_64): **GPUI drew a box from the Android main thread through `gpui_wgpu`, and a tap
+Phase 1 spike (2026-11-26): throwaway code, kept only as this write-up of what was found. Result, on the
+Android emulator (API 35, x86_64): **GPUI drew a box from the Android main thread through `gpui_renderer_wgpu`, and a tap
 changed its colour**, on both Vulkan and GL. Rules it was checked against: [AGENTS.md](../AGENTS.md) (Android glue,
-Android threading, Renderer). Pinned upstream: `gpui-pre` 0.3.14, wgpu 30.0.2.
+Android threading, Renderer). Pinned upstream then: `gpui-pre` 0.3.14, wgpu 30.0.2 (GPUI now comes from
+[zed-industries/gpui](https://github.com/zed-industries/gpui), [upstream.md](upstream.md); line links below point at today's copy).
 
 ## What was tried
 
@@ -11,9 +12,9 @@ Android threading, Renderer). Pinned upstream: `gpui-pre` 0.3.14, wgpu 30.0.2.
   `nativeSurfaceChanged(Surface, w, h, density)`, `nativeFrame` (from a `Choreographer` frame callback, every vsync),
   `nativeTouch(action, pointerId, x, y)` (from `OnTouchListener`). No Gradle: `javac` + `d8` + `aapt2` + `apksigner`.
 - **Rust (~650 lines, one `cdylib`):** `PlatformDispatcher`, `Platform`, `PlatformWindow`, `PlatformDisplay`, all on
-  `gpui` + `gpui_wgpu` with `default-features = false`. `gpui` and `gpui_wgpu` build for `x86_64-linux-android`
+  `gpui` + `gpui_renderer_wgpu` with `default-features = false`. `gpui` and `gpui_renderer_wgpu` build for `x86_64-linux-android`
   unchanged; only the NDK linker is needed in `.cargo/config.toml`.
-- The app is `Application::run_embedded` ([app.rs](../upstream/gpui/src/app.rs#L340)) with one view: a 200 px
+- The app is `Application::run_embedded` ([app.rs](../upstream/gpui/src/app.rs#L345)) with one view: a 200 px
   `div` with `.on_click` cycling three colours. Logged with `android_logger`, checked with `adb logcat` and `screencap`.
 
 ## Answers
@@ -22,18 +23,18 @@ Android threading, Renderer). Pinned upstream: `gpui-pre` 0.3.14, wgpu 30.0.2.
    `eventfd` and registers it with [`ALooper_addFd`](https://developer.android.com/ndk/reference/group/looper)
    on `ALooper_forThread()` (returned 1). `dispatch_on_main_thread` pushes to a queue and writes the eventfd; the
    callback drains the queue. Log: foreground task, `background.spawn(..).await` and a 250 ms `timer` all resumed on
-   `ThreadId(1)`. [`PlatformDispatcher`](../upstream/gpui/src/platform.rs#L1584) needs only `is_main_thread`,
+   `ThreadId(1)`. [`PlatformDispatcher`](../upstream/gpui/src/platform.rs#L1624) needs only `is_main_thread`,
    `dispatch` (background pool), `dispatch_on_main_thread`, `dispatch_after`, `spawn_realtime`; the rest have defaults.
    `Platform::run` just calls the launch callback and returns: the Looper owns the loop (`run_embedded`).
    Snag: `PriorityQueueSender/Receiver` (used by [the Linux dispatcher](../upstream/gpui_platform_linux/src/linux/dispatcher.rs))
-   are exported only on windows/linux/wasm ([gpui.rs:112](../upstream/gpui/src/gpui.rs#L112)); the spike used `mpsc`.
+   are exported only on windows/linux/wasm ([gpui.rs:109](../upstream/gpui/src/gpui.rs#L109)); the spike used `mpsc`.
 2. **Surface needed.** [`Platform`](../upstream/gpui/src/platform.rs#L394): essential are the executors,
    `text_system` (`CosmicTextSystem::new_without_system_fonts`), `run`, `open_window`, `primary_display`/`displays`,
-   `keyboard_layout`/`keyboard_mapper`; ~45 other required methods were one-line stubs. [`PlatformWindow`](../upstream/gpui/src/platform.rs#L1283):
+   `keyboard_layout`/`keyboard_mapper`; ~45 other required methods were one-line stubs. [`PlatformWindow`](../upstream/gpui/src/platform.rs#L1290):
    essential are `bounds`/`content_size`/`scale_factor`, `on_request_frame`, `on_input`, `draw`, `sprite_atlas`,
    the input-handler pair, raw window/display handles; ~30 others were stubs. Estimate for the real backend, excluding
    the ported Java and text input: dispatcher ~250 lines, platform ~500, window ~700, display ~80.
-3. **Rendering: works, no glue patch.** `WgpuRenderer::new` ([wgpu_renderer.rs:297](../upstream/gpui_renderer_wgpu/src/wgpu_renderer.rs#L297))
+3. **Rendering: works, no glue patch.** `WgpuRenderer::new` ([wgpu_renderer.rs:299](../upstream/gpui_renderer_wgpu/src/wgpu_renderer.rs#L299))
    takes a `raw-window-handle` 0.6 `AndroidNdkWindowHandle` from `ANativeWindow_fromSurface`; display handle `android()`.
    [`WgpuContext::instance`](../upstream/gpui_renderer_wgpu/src/wgpu_context.rs#L492) asks for `VULKAN | GL` and found
    two adapters: **Vulkan picked** (host GPU through the emulator's Vulkan passthrough). With a GL-only instance seeding
@@ -47,22 +48,13 @@ Android threading, Renderer). Pinned upstream: `gpui-pre` 0.3.14, wgpu 30.0.2.
    only adds `libc`, used by test/profiler code. The one Android PR, zed#61057 (community, July 2026), was closed
    unreviewed in Aug 2026 as stale and too large; a maintainer pointed to `gpui-ce`. `gh search issues "gpui android"`
    finds nothing open. Zed merged a smaller "build gpui against ohos" PR (#64579), so small cfg patches are accepted.
-   `gpui_wgpu` already has `unconfigure_surface`/`replace_surface`, documented for Android's window teardown.
-6. **Plan changes:** see below.
+   `gpui_renderer_wgpu` already has `unconfigure_surface`/`replace_surface`, documented for Android's window teardown.
 
 Not done: surface loss. After Home → reopen, Android gave a new `ANativeWindow`; the spike kept the old one and
-EGL failed `swap_buffers` ("not a valid surface"). [`replace_surface`](../upstream/gpui_renderer_wgpu/src/wgpu_renderer.rs#L2097) is the fix.
+EGL failed `swap_buffers` ("not a valid surface"). [`replace_surface`](../upstream/gpui_renderer_wgpu/src/wgpu_renderer.rs#L2116) is the fix.
 
-## Recommended Phase 1 changes
-
-- Close the open question "ALooper fd vs Java `Handler`": **ALooper fd + eventfd**, no JNI per task.
-- Skeleton: start GPUI with `Application::run_embedded`; the Activity owns the loop and `Choreographer` drives frames.
-- Move "surface lifecycle as one enum" from Full Android into the Skeleton: Home → reopen breaks without it.
-- Add a small patch: export `PriorityQueueSender/Receiver` on Android (cfg only), so the dispatcher can reuse them.
-- Renderer creation (~0.5 s) blocks the main thread; decide where it runs before writing the window (lead's call).
-- `targetSdk 35` forces edge-to-edge: the surface was the full 1080×2400 under the action bar, so insets matter in 0.1.1.
-- Close "Is upstream adding Android?": no; keep the plan, file only small cfg patches.
-- CI/emulator: use `-gpu host` (or `-gpu auto` headless); SwiftShader crashed here.
+Phase 1 took every finding (ALooper fd + eventfd dispatcher, `run_embedded`, the surface enum, GL first on
+emulators): [android.md](android.md), [android-surface.md](android-surface.md).
 
 ## Reproduce the emulator setup
 
@@ -78,5 +70,5 @@ adb shell input tap 540 1200; adb exec-out screencap -p > shot.png; adb emu kill
 Toolchain: NDK 27.1, build-tools 35.0.1, `android-35` platform, a JDK with `javac` (the system one is a JRE only).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -1,7 +1,7 @@
 # Web islands: many GPUI windows on one page
 
 An HTML page with live GPUI views in it: each island is its own GPUI window on its own `<canvas>`, one wasm app
-serves them all, islands in view are live and islands out of view sleep. Upstream gpui_web allows one window per
+serves them all, islands in view are live and islands out of view sleep. Upstream gpui_platform_web allows one window per
 page; the fork's patches [0164](../patches/0164-web-multiple-windows.patch) (many windows),
 [0165](../patches/0165-web-window-sight.patch) (sleep out of view), [0166](../patches/0166-web-window-focus.patch)
 (focus) and [0167](../patches/0167-web-native-view-window-ids.patch) (native-view ids) lift it.
@@ -41,7 +41,7 @@ element closes its window. Its life is one table, `STEPS` (state × event → ne
   element)` does that (a promise; the window opens with `focus: false`), `unmount(element)` closes it.
 - Graphics are one state, `Graphics { Pending, Ready, Unavailable }`. Windows share the WebGPU device; on WebGL2
   each later window gets its own context ([upstream-notes-2.md](upstream-notes-2.md)), lost on purpose when it
-  closes. Without graphics, the app still launches: a window opened at launch fails and gpui_web shows its notice
+  closes. Without graphics, the app still launches: a window opened at launch fails and gpui_platform_web shows its notice
   in its place; later windows (islands) fail quietly, and islands.js marks them `failed`.
 - Each window has its own input listeners, IME mirror, resize observer and semantics tree; parallax-web's `DomIds`
   name the window in element ids (`px-<window>-semantic-node-<node>`, `px-<window>-text-editing-element`), native
@@ -80,5 +80,5 @@ Measured 2026-12-04, headless Chromium 158 (WebGL2), release build without wasm-
 busy (before: the one live spinner kept 60 rAF/s, 3.4 %). wasm +29.9 KB (+0.13 %), gzip +6.7 KB.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

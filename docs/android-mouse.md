@@ -25,12 +25,12 @@ The packet path (Java processor → JNI → decoder) is shared with touch: [andr
    up. A release lets go of everything held; a cancel drops it without ups. Wheel and pan records leave it alone. A
    press reporting no button (some injected events) holds `Left` until the release. A move reports the first held bit.
 5. **Clicks.** The mouse keeps the last press (forgotten on a cancel). The next press of the same button within 300 ms (Android's double-tap
-   timeout) and 5 logical pixels (gpui_web's radius; Android's double-tap slop is sized for fingers) counts one more
+   timeout) and 5 logical pixels (gpui_platform_web's radius; Android's double-tap slop is sized for fingers) counts one more
    click; packet time stamps (microseconds) are the clock, so it is testable. Down and up carry the count, so
    `on_click` gets `ClickEvent::Mouse` with `click_count` as on desktop (patch 0004: only taps are
    `ClickEvent::Touch`), and patch 0003's `pointer_source()` says `Mouse`, not synthesized.
 6. **Scrolling.** A wheel is `ScrollDelta::Pixels`, Flutter's delta negated (Flutter's is how far to scroll, GPUI's how
-   far the content moves, as gpui_web negates the DOM's), phase `Moved`. A trackpad pan sends the change in pan offset
+   far the content moves, as gpui_platform_web negates the DOM's), phase `Moved`. A trackpad pan sends the change in pan offset
    since the last record, at the pan's start position, phases `Started` / `Moved` / `Ended`. Every position is
    divided by the display density; the last one is the window's `mouse_position`.
 7. **Modifiers** come from the keyboard ([android-keys.md](android-keys.md)), read before GPUI runs.
@@ -51,5 +51,5 @@ The packet path (Java processor → JNI → decoder) is shared with touch: [andr
   at debug level, below `on_load`'s info level.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

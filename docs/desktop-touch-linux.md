@@ -6,7 +6,7 @@ Touchscreens on Linux reach GPUI as `TouchEvent`s, always compiled in ("Desktop 
 v0.30.13 (Apache-2.0, credited in [NOTICE](../NOTICE)) and time touches with one shared clock (below).
 
 **Time stamps.** Wayland compositors (libinput: Weston, Mutter, KWin, wlroots), Xorg and Xwayland stamp input with
-`CLOCK_MONOTONIC` in ms, wrapping at `u32`. gpui_linux's `linux/clock.rs` `Clock` reads that clock next to
+`CLOCK_MONOTONIC` in ms, wrapping at `u32`. gpui_platform_linux's `linux/clock.rs` `Clock` reads that clock next to
 `Instant::now()`; the wrapping difference is the age. A stamp after the read counts as now; an age over 10 s means
 another clock base (a remote display) and gives `None`, so GPUI times the touch at dispatch
 ([touch-time-stamps.md](touch-time-stamps.md)). Its table test, `event_time_stamps`, holds both backends' rows.
@@ -16,7 +16,7 @@ another clock base (a remote display) and gives `None`, so GPUI times the touch 
 
 ## Wayland
 
-[Patch 0022](../patches/0022-touch-wayland.patch) binds `wl_touch` in `gpui_linux`'s Wayland client
+[Patch 0022](../patches/0022-touch-wayland.patch) binds `wl_touch` in `gpui_platform_linux`'s Wayland client
 ([client.rs](../upstream/gpui_platform_linux/src/linux/wayland/client.rs), which upstream left with pointer and keyboard
 only). The logic is `wayland/touch.rs`, ported from winit's
 [seat/touch/mod.rs](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform_impl/linux/wayland/seat/touch/mod.rs),
@@ -39,7 +39,7 @@ as the second reference. `client.rs` only binds the object and dispatches.
 
 ## X11
 
-[Patch 0023](../patches/0023-touch-x11.patch) feeds XInput 2 touch into gpui_linux's X11 client, ported from winit's
+[Patch 0023](../patches/0023-touch-x11.patch) feeds XInput 2 touch into gpui_platform_linux's X11 client, ported from winit's
 [event_processor.rs](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform_impl/linux/x11/event_processor.rs)
 (`xinput2_touch`, the `XI_Touch*` arm, the `XIPointerEmulated` check). Flutter's Linux embedder leaves X11 touch to
 GTK ([fl_view.cc @ 3.50.1](https://github.com/flutter/flutter/blob/3.50.1/engine/src/flutter/shell/platform/linux/fl_view.cc)).
@@ -78,5 +78,5 @@ that a tap clicks once and that ids, phases and logical px hold at scales 1 and 
 Xwayland rounds touch positions to whole px.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

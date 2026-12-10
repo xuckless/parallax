@@ -48,7 +48,7 @@ mirror as Rust last knew it: the state Java was sent, or the state Java sent.
    next to it). Selection and composing move the same way. Java then gets the merged state at the next delivery. An
    edit for a client GPUI is replacing (a new field or none pending) is dropped: it belongs to the field GPUI left.
 
-Focus shows the keyboard, blur hides it (as `gpui_ios`). Only a field that takes text input counts (between GPUI's
+Focus shows the keyboard, blur hides it (as `gpui_platform_ios`). Only a field that takes text input counts (between GPUI's
 `FocusGained` and `FocusLost`). Each Activity's window has its own session, talking to its own view's
 `TextInputPlugin` ([android-multi-window.md](android-multi-window.md)). Editor actions (`performEditorAction`) reach GPUI as an
 Enter press, every action alike until GPUI has an action table; GPUI's `TextInputAction` only labels the key.
@@ -80,5 +80,5 @@ never text (a field may be a password); raise `on_load`'s info-level logger in [
 to see them. Tests: `cargo test -p parallax-android text_input`, `scripts/java-test.sh` ([android-tests.md](android-tests.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

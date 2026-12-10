@@ -1,7 +1,7 @@
 # Web lifecycle and keyboard inset
 
 How the web reports GPUI's app lifecycle and the on-screen keyboard: [patch 0035](../patches/0035-web-lifecycle-and-keyboard-inset.patch).
-Upstream gpui_web had neither: `on_app_lifecycle` was the trait's no-op and `WindowInsets::ime` was always zero
+Upstream gpui_platform_web had neither: `on_app_lifecycle` was the trait's no-op and `WindowInsets::ime` was always zero
 ([gap audit](audits/gap-audit.md)).
 
 ## Lifecycle
@@ -33,7 +33,7 @@ Browsers shrink the visual viewport, not the layout viewport, for the keyboard (
 ([full_page_dimensions_provider.dart](https://github.com/flutter/flutter/blob/3.50.1/engine/src/flutter/lib/web_ui/lib/src/engine/view_embedder/dimensions_provider/full_page_dimensions_provider.dart)):
 the inset is the canvas's bottom edge minus the visual viewport's (Flutter takes the page height; a GPUI canvas
 need not fill the page). None without a visual viewport, none on iOS while not editing (Flutter's `_iOSHeight`
-rule: a viewport iOS hasn't resized back is not a keyboard), none while pinch-zoomed (gpui_web's own rule). It
+rule: a viewport iOS hasn't resized back is not a keyboard), none while pinch-zoomed (gpui_platform_web's own rule). It
 fills `WindowInsets::ime.bottom`; `on_insets_changed` fires from the visual viewport's `resize`/`scroll` listeners
 when the insets change, never from `prepare_frame` (GPUI forbids callbacks there). The VirtualKeyboard API is not
 used: Flutter doesn't, it is Chromium-only, and it reports a size only when the page opts into `overlaysContent`.
@@ -57,5 +57,5 @@ next lifecycle step, which made the old check flaky. Synthetic `pagehide`/`pages
 and unloading in every browser; Playwright's Firefox and WebKit pages never hide, so those three rows `skip` there.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

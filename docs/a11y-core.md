@@ -1,7 +1,7 @@
 # Accessibility in core: live regions, scrolling, native views, text fields
 
 Upstream GPUI builds an AccessKit tree from every element with an id and a role
-([`window/a11y.rs`](../upstream/gpui/src/window/a11y.rs), its `_accessibility` guide). Patches 0074–0076 and
+([`window/a11y.rs`](../upstream/gpui/src/window/a11y.rs)). Patches 0074–0076 and
 `parallax-ext`'s [`text_field_a11y`](../crates/ext/src/text_field_a11y.rs) fill four gaps. Platform adapters (Android,
 iOS, web, desktop) read the same tree; their docs say how each platform shows it. Activation's answer (patch 0094)
 and the heading level rule (patch 0091): [a11y-activation.md](a11y-activation.md). Gate: [gate-6.md](gate-6.md).
@@ -78,5 +78,5 @@ Host tests drive a test window through 0073's test screen reader (`cx.simulate_a
 `Window::debug_a11y_tree_json` shows `live`, `modal`, the scroll keys and `tree_id`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

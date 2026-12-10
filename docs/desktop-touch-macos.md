@@ -3,7 +3,7 @@
 Patches [0025](../patches/0025-touch-macos-translation.patch) (the decisions, on plain values) and
 [0026](../patches/0026-touch-macos-recognizer.patch) (the AppKit glue) feed direct touches (a touchscreen Mac, or an
 iPad used as a Sidecar display) into GPUI as `TouchEvent`s, from macOS 27; [0024](../patches/0024-uptime-instant-apple.patch)
-moves the time stamp maths into gpui_apple for them and iOS. Gate 3's traces: [traces-desktop.md](traces-desktop.md).
+moves the time stamp maths into gpui_platform_apple for them and iOS. Gate 3's traces: [traces-desktop.md](traces-desktop.md).
 
 ## How AppKit delivers touches (MacOSX27.2.sdk headers)
 
@@ -35,7 +35,7 @@ start again, and every other finger move twice. It sends, through the tables in 
 | `id` | `TouchIds`: the next id (from 0 per window, wrapping) per live `NSTouch.identity` (`isEqual:`), given up when it ends; a move or end with no live begin is dropped, a begin of a live identity cancels the stale touch first |
 | `position` | `locationInView:` on GPUIView, y flipped like mouse events; a cancel is where the touch last was (AppKit puts one the system took at (0, -32)) |
 | `device` | `Touch` (allowed types are Direct only) |
-| `time_stamp` | `NSEvent.timestamp` by its age against `systemUptime` (gpui_apple `uptime_instant`, shared with iOS; [touch-time-stamps.md](touch-time-stamps.md)) |
+| `time_stamp` | `NSEvent.timestamp` by its age against `systemUptime` (gpui_platform_apple `uptime_instant`, shared with iOS; [touch-time-stamps.md](touch-time-stamps.md)) |
 
 The recognizer's state follows `next_state(state, left)`, one row per legal transition: `Began` on the first touch,
 `Changed`, then `Ended` or `Cancelled` once no finger is down; a sequence over within one event `Failed`s; nothing
@@ -49,9 +49,8 @@ Emulation and `NSIsTouchNative`: [desktop-touch-macos-emulation.md](desktop-touc
 
 ## Limits
 
-- Run on touch hardware once: the owner's Sidecar check (Wave 13; logs and report in
-  `/Users/Shared/parallax/w13-macos-touch/` on the owner's Mac). Its fixes (one id per finger, cancels where the
-  finger was) wait for the re-check in `/Users/Shared/parallax/w14-macos-touch/`.
+- Run on touch hardware once: the owner's Sidecar check (Wave 13). Its fixes (one id per finger, cancels where the
+  finger was) still owe a Sidecar re-check ([gate-4.md](gate-4.md)), prepared fresh on the owner's Mac when run.
 - `NSScreen.touchCapabilities` says `.multiTouch` for every display while a Sidecar touch iPad is connected, so it
   can't tell which screen takes touch; GPUI reads the device per event instead.
 - No force (direct `NSTouch` has none) or predicted position; coalesced touches (`coalescedTouchesForTouch:`) are
@@ -68,5 +67,5 @@ or is cancelled), `touch_queue` and `touch_copies` in `touch.rs`: `cargo test -p
 parallax-gpui-macos --features test-support --lib touch` inside `build/parallax-gpui/` on a Mac.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

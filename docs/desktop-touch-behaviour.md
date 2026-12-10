@@ -29,8 +29,8 @@ backend patches (0021 Windows, 0022 Wayland, 0023 X11, 0025–0026 macOS) only h
   slops it gets and the recognizer's slop. `behaviour_table`'s macOS row holds the 36 pt touch target.
 - [trace_replay.rs](../crates/platform/tests/trace_replay.rs) replays every phone and browser trace under the
   desktop rows too: a touch taps, long-presses, pans, flings and pinches there as on a phone
-  ([traces.md](traces.md)). Gate 3 adds traces recorded on each desktop.
+  ([traces.md](traces.md)), and the Windows, Wayland and X11 traces with them ([traces-desktop.md](traces-desktop.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

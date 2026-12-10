@@ -5,14 +5,14 @@ Flutter's web engine ([`text_editing/`](https://github.com/flutter/flutter/tree/
 
 ## The mirror
 
-Upstream gpui_web keeps one hidden `<textarea>`, the IME mirror ([ime_mirror.rs](../upstream/gpui_platform_web/src/ime_mirror.rs)),
+Upstream gpui_platform_web keeps one hidden `<textarea>`, the IME mirror ([ime_mirror.rs](../upstream/gpui_platform_web/src/ime_mirror.rs)),
 focused while the window is: it mirrors 512 UTF-16 units around the caret, and `input` events are diffed against it
 to recover each IME edit ([events.rs](../upstream/gpui_platform_web/src/events.rs) `register_input`). Flutter instead
 gives each field its own `<input>` or `<textarea>`, so Flutter's rules port and its elements don't.
 
 ## What 0034 changes
 
-| Flutter rule (3.50.1) | Upstream gpui_web | Now |
+| Flutter rule (3.50.1) | Upstream gpui_platform_web | Now |
 |---|---|---|
 | `autocomplete`: the autofill hint's token (`BrowserAutofillHints`), else `off` | `on` when `suggestions` | Flutter's |
 | `enterkeyhint` only on iOS and Android (`configureInputAction`) | set everywhere | Flutter's |
@@ -55,7 +55,7 @@ so CI's `patch-tests` job runs them:
 Not ported, by design: blur and refocus strategies per browser (GPUI's focus owns the connection, not the DOM),
 autofill forms, the delta model, inverted selections (the import diffs offsets, so direction never matters),
 Firefox's `keyup`/`select` selection polling (`FirefoxTextEditingStrategy`): Firefox 142 fires `selectionchange` for
-a text control at the element, and it bubbles to the document listener gpui_web has.
+a text control at the element, and it bubbles to the document listener gpui_platform_web has.
 
 ## Checking it in a browser
 
@@ -77,8 +77,8 @@ Linux build needs Ubuntu's libraries and fails to open an EGL display on Fedora,
 animation frames over ssh (pixl-mac has no GUI session for the agent; `safaridriver` is not enabled). The owner
 runs `… desktop webkit` in a GUI session on the Mac. Owed on a phone: the swap focuses the new element after the tap's
 events, and iOS Safari may not raise its keyboard for a focus outside a user gesture. Firefox rewrites
-`autocapitalize="off"` as its synonym `none`, so the check reads the IDL value. Firefox with touch, Backspace (the Wave 22 item behind patch 0157, Flutter's `FirefoxTextEditingStrategy.placeElement`): CI `essentials web` (run 47214321320, job 144640050152) passes `text-field/touch/tap, type, Backspace` and `color picker/touch/tap the hex field, Backspace` on Chromium and Firefox with touch, so there is no failure to fix and no patch 0157.
+`autocapitalize="off"` as its synonym `none`, so the check reads the IDL value. Firefox with touch, Backspace (Flutter's `FirefoxTextEditingStrategy.placeElement`): CI `essentials web` (run 47214321320, job 144640050152) passes `text-field/touch/tap, type, Backspace` and `color picker/touch/tap the hex field, Backspace` on Chromium and Firefox with touch, so Flutter's Firefox fix is not needed.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

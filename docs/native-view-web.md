@@ -1,7 +1,7 @@
 # Native views on the web
 
 Patch [0067](../patches/0067-web-native-view-slots.patch): a DOM element (an iframe, a video, a canvas) shown under GPUI's
-canvas through the wgpu renderer's hole ([native-view.md](native-view.md)). Code: gpui_web's new `native_views.rs`
+canvas through the wgpu renderer's hole ([native-view.md](native-view.md)). Code: gpui_platform_web's new `native_views.rs`
 (the DOM shell) and `native_view_layout.rs` (pure decisions); the slot lifecycle is ported from Flutter's
 `content_manager.dart` and `slots.dart` ([PORTED.md](../third_party/flutter/PORTED.md)). Checks and results:
 [native-view-web-checks.md](native-view-web-checks.md).
@@ -51,7 +51,7 @@ colour fills that frame (white for most pages). With no colour the page behind t
   slot leaving the document with focus inside it, gives DOM focus back to GPUI's IME mirror, so keys reach GPUI's
   field again.
 - **Scale emulation.** DevTools' device mode and Playwright's `deviceScaleFactor` scale `devicePixelRatio` but not
-  `devicePixelContentBoxSize`; gpui_web now trusts that box only where it agrees with the CSS box times the ratio
+  `devicePixelContentBoxSize`; gpui_platform_web now trusts that box only where it agrees with the CSS box times the ratio
   (patch [0070](../patches/0070-web-canvas-device-pixel-size.patch)).
 
 Costs: the capture listeners (and a non-passive document `wheel` listener) exist only while a view is attached; frames
@@ -65,5 +65,5 @@ that place nothing write no style; the shields are rebuilt only when GPUI's hitb
 [native-view-web-checks.md](native-view-web-checks.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

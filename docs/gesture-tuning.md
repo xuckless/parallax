@@ -9,7 +9,7 @@ of the core patches are in [core-patches.md](core-patches.md).
 [0014-app-gesture-tuning-override.patch](../patches/0014-app-gesture-tuning-override.patch). `App::set_gesture_tuning`
 overrides the platform's `GestureTuning` for windows opened afterwards; `App::gesture_tuning()` is the override,
 else the platform's, else GPUI's default. Each window reads it once and passes it to its backend in
-`WindowParams::gesture_tuning`, so gpui_web's tap shadow (which decides whether a release may open the keyboard)
+`WindowParams::gesture_tuning`, so gpui_platform_web's tap shadow (which decides whether a release may open the keyboard)
 uses the same slop as the recognizer. Parallax feeds it from the [behaviour table](behaviour.md).
 
 ## 0019: retune an open window
@@ -20,7 +20,7 @@ judged by the new values from the next event on. `Window::gesture_tuning()` read
 `let mut tuning = window.gesture_tuning(); tuning.touch_slop = slop; window.set_gesture_tuning(tuning);`
 (`GestureTuning` is `#[non_exhaustive]`, patch 0125: no struct literals outside GPUI). The facade does that when
 Android's device touch slop changes with the density ([behaviour.md](behaviour-tuning.md)).
-The backend gets it too (`PlatformWindow::set_gesture_tuning`, a no-op by default): gpui_web's tap shadow follows
+The backend gets it too (`PlatformWindow::set_gesture_tuning`, a no-op by default): gpui_platform_web's tap shadow follows
 the new slop.
 
 ## Tests
@@ -30,5 +30,5 @@ On GPUI's test platform, run by [`scripts/patch-test.sh`](../scripts/patch-test.
 travel taps or pans), 0019 `open_window_takes_a_new_gesture_tuning` (window.rs, one row per retune).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

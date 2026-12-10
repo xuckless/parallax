@@ -1,6 +1,6 @@
 # Native OS UI: `parallax-native-ui`
 
-The first plugin in this repository ([plugins/native-ui](../plugins/native-ui/src/lib.rs), ROADMAP Phase 9): one
+The first plugin in this repository ([plugins/native-ui](../plugins/native-ui/src/lib.rs)): one
 function per piece of OS UI, the same on every OS. It keeps the plugin contract ([plugins.md](plugins.md)): it
 depends on `parallax` only and the facade does not re-export it, so apps add both.
 
@@ -63,5 +63,5 @@ module `parallax_native_ui`), declared in `[package.metadata.parallax]`. Android
 [gate-9.md](gate-9.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

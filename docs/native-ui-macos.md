@@ -5,7 +5,7 @@ AppKit's own UI for the items upstream GPUI has none for, behind the routes of [
 The menu bar (`set_menus`), the alert (`window.prompt` → NSAlert sheet) and the file panels (NSOpenPanel /
 NSSavePanel, filters from patch 0128) are upstream GPUI's; they are verified on macOS 27. Patch
 [0136](../patches/0136-macos-alert-default-button.patch) orders the alert's buttons: the first non-cancel answer is
-the default (rightmost, Return), the first cancel next (Escape), as gpui_ios's alert prefers it, so `alert`'s iOS
+the default (rightmost, Return), the first cancel next (Escape), as gpui_platform_ios's alert prefers it, so `alert`'s iOS
 order ("Cancel", "Delete") gives Delete the default.
 
 | Item | AppKit UI | Port source |
@@ -46,5 +46,5 @@ needs a logged-in GUI session with Accessibility access for the terminal, so on 
 checks.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

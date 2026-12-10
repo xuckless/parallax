@@ -6,7 +6,7 @@ built from GPUI's AccessKit tree: Flutter's web engine semantics (`lib/web_ui/li
 
 ## How it fits
 
-- **Hook** ([patch 0077](../patches/0077-web-a11y-host.patch)): gpui_web hands each window's `a11y_init`,
+- **Hook** ([patch 0077](../patches/0077-web-a11y-host.patch)): gpui_platform_web hands each window's `a11y_init`,
   `a11y_tree_update` and `a11y_update_window_bounds` to an `A11yHost`; the core builds the tree on wasm too.
   [parallax-platform](../crates/platform/src/lib.rs)'s `web_platform` installs parallax-web's host;
   `parallax::run` keeps the switch as a GPUI global.
@@ -30,7 +30,7 @@ built from GPUI's AccessKit tree: Flutter's web engine semantics (`lib/web_ui/li
 
 ## Roles
 
-Each role's element and ARIA, text fields (which share focus with gpui_web's IME mirror), native views and the input
+Each role's element and ARIA, text fields (which share focus with gpui_platform_web's IME mirror), native views and the input
 going back to GPUI: [web-a11y-roles.md](web-a11y-roles.md).
 
 ## Turning it on
@@ -66,5 +66,5 @@ the action, whose click sends AccessKit `CustomAction` ([widgets-a11y-actions.md
 - Owed by the owner: VoiceOver with Safari (macOS, iPad), NVDA with Chrome, TalkBack with Chrome on the emulator.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

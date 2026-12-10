@@ -1,6 +1,6 @@
 # Android backend
 
-[`parallax-android`](../crates/android/src/lib.rs) runs GPUI on Android: the 0.1.1 skeleton of [ROADMAP.md](../ROADMAP.md) Phase 1. Rules: [AGENTS.md](../AGENTS.md) (Android glue, Android threading, Renderer). Background: [android-spike.md](android-spike.md).
+[`parallax-android`](../crates/android/src/lib.rs) runs GPUI on Android (started as Phase 1's skeleton in 0.1.1). Rules: [AGENTS.md](../AGENTS.md) (Android glue, Android threading, Renderer). Background: [android-spike.md](android-spike.md).
 
 ## How it fits together
 
@@ -58,5 +58,5 @@
 The app's entry point and running it on the emulator: [android-entry-point.md](android-entry-point.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

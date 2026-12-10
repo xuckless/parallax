@@ -2,7 +2,7 @@
 
 On iOS a focused GPUI field selects text the way a `UITextField` does: UIKit draws the handles and loupe and shows
 its edit menu; the app paints the caret and highlight, as on every other platform. Patch [0038](../patches/0038-ios-text-interaction.patch) adds a `UITextInteraction`
-to gpui_ios's text input view ([text_input.rs](../upstream/gpui_platform_ios/src/ios/text_input.rs) plus the patch);
+to gpui_platform_ios's text input view ([text_input.rs](../upstream/gpui_platform_ios/src/ios/text_input.rs) plus the patch);
 the edit menu calls patch [0036](../patches/0036-ios-edit-actions.patch)'s actions. The behaviour table marks iOS
 `TextSelectionControls::Native` ([behaviour.md](behaviour.md)), so Parallax's own engine
 ([text-selection.md](text-selection.md)) stays off there (AGENTS.md, "iOS text selection").
@@ -73,5 +73,5 @@ recoloured red, screenshots show one caret and one highlight (before the fix, UI
 - Scribble (`UIScribbleInteraction`) and the floating cursor.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

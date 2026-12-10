@@ -9,7 +9,7 @@ On Android, the web and the test platform, activation answers with the whole tre
 window's thread ([patch 0094](../patches/0094-a11y-activation-whole-tree.patch)), so a one-shot client
 (uiautomator without TalkBack) reads every node; the native views go with it and the grafted trees follow in a task
 before the next frame. Each platform window says whether it may (`PlatformWindow::a11y_draws_on_activation`, default
-false; true for the test window, gpui_web's window and [parallax-android's](../crates/android/src/window.rs)): macOS,
+false; true for the test window, gpui_platform_web's window and [parallax-android's](../crates/android/src/window.rs)): macOS,
 Windows and iOS ask from inside their adapter's borrow, which a frame takes again, and Linux from AccessKit's thread,
 so there, or mid-update, the root answers and the next frame brings the rest. It is a window property, not a `cfg`,
 so a desktop build that unifies GPUI's `test-support` (cargo test on macOS) keeps the real adapter's rule.
@@ -28,5 +28,5 @@ API, only "heading"; each platform's tests pin AccessKit's 0 as the first level.
 
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

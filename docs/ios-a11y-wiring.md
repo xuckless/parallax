@@ -1,11 +1,12 @@
-# iOS accessibility: how parallax-ios is wired into gpui_ios
+# iOS accessibility: how parallax-ios is wired into gpui_platform_ios
 
 GPUI's core builds the AccessKit tree and calls `PlatformWindow::a11y_init`, `a11y_tree_update` and
-`a11y_native_views` ([platform.rs](../upstream/gpui/src/platform.rs)). `gpui_ios` may not depend on
+`a11y_native_views` ([platform.rs](../upstream/gpui/src/platform.rs); the last added by
+[patch 0076](../patches/0076-a11y-native-views.patch)). `gpui_platform_ios` may not depend on
 `parallax-ios` (patch rule 2), so [patch 0082](../patches/0082-ios-a11y-host.patch) gives it a host to hand them to,
 as [0077](../patches/0077-web-a11y-host.patch) does on the web. The adapter itself: [ios-a11y.md](ios-a11y.md).
 
-## The hook (patch 0082, gpui_ios)
+## The hook (patch 0082, gpui_platform_ios)
 
 - `a11y_host.rs`: `A11yHost` (one per window: `tree_update`, `native_views`, and GPUI's view's
   `is_accessibility_element`, `accessibility_elements`, `hit_test`, `view_did_appear`), `A11yHostWindow` (GPUI's
@@ -21,13 +22,13 @@ as [0077](../patches/0077-web-a11y-host.patch) does on the web. The adapter itse
 
 The facade installs Parallax's host: [parallax-platform](../crates/platform/src/lib.rs) builds the iOS platform
 itself (`IosPlatform::new()` + `set_a11y_host(parallax_ios::host_factory())`), so `parallax::run` apps get VoiceOver
-with no code. The low-level `Adapter`, not `SubclassingAdapter`: gpui_ios defines GPUI's view, so four forwards are the
+with no code. The low-level `Adapter`, not `SubclassingAdapter`: gpui_platform_ios defines GPUI's view, so four forwards are the
 whole change and no key-value observing hazard (#839) arises.
 
 ## The host ([host.rs](../crates/ios/src/host.rs))
 
 `host_factory()` makes one `Adapter` per window on GPUI's view; GPUI's three callbacks become AccessKit's activation,
-action and deactivation handlers (as gpui_macos's). An `Adapter::new` error is logged and the window runs without
+action and deactivation handlers (as gpui_platform_macos's). An `Adapter::new` error is logged and the window runs without
 VoiceOver. Bounds: AccessKit's are GPUI's device pixels; the adapter divides by the view's `contentScaleFactor`, GPUI's
 scale factor, and converts to screen space when VoiceOver asks, so `a11y_update_window_bounds` stays a no-op.
 
@@ -47,5 +48,5 @@ and typing reach the same `EntityInputHandler` as the keyboard; `parallax-ext`'s
 role, value and selection.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

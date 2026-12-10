@@ -36,20 +36,20 @@ role's element, ARIA role and behaviours (`EngineSemanticsRole::spec` in
 
 ## Text fields and the IME mirror
 
-GPUI's text input on the web runs through gpui_web's IME mirror, a hidden `<textarea>` that holds DOM focus while a
+GPUI's text input on the web runs through gpui_platform_web's IME mirror, a hidden `<textarea>` that holds DOM focus while a
 field has GPUI's focus ([web-text-input.md](web-text-input.md)). The field's `<input>`
 ([text_field.rs](../crates/web/src/semantics/text_field.rs)) is what a screen reader finds and reads (label, value,
-hint, required, type; a password's `<input>` stays empty, as Flutter's). Focusing it sends `Focus`; GPUI focuses the field, gpui_web gives the mirror DOM focus, and
+hint, required, type; a password's `<input>` stays empty, as Flutter's). Focusing it sends `Focus`; GPUI focuses the field, gpui_platform_web gives the mirror DOM focus, and
 the next update hands the field over: the mirror gets `id="px-<window>-text-editing-element"` (`DomIds`), the field's `aria-label`,
 `aria-description`, `aria-required`, `aria-expanded` and `ARIA_STATES`, the field's element `aria-owns` it and its own `<input>` is `hidden`. Typing,
 IMEs and software keyboards then work as they do without a screen reader. When GPUI's focus leaves, the mirror loses
 the labels and the `<input>` comes back. [Patch 0085](../patches/0085-web-a11y-focus-sharing.patch): the mirror keeps
-those attributes when it swaps its element (a password field), and on touch browsers gpui_web's keyboard-hide path
+those attributes when it swaps its element (a password field), and on touch browsers gpui_platform_web's keyboard-hide path
 no longer takes DOM focus back from an element a screen reader focused.
 
 ## Native views
 
-[Patch 0086](../patches/0086-web-a11y-native-views.patch): before each tree update gpui_web says which nodes are
+[Patch 0086](../patches/0086-web-a11y-native-views.patch): before each tree update gpui_platform_web says which nodes are
 native views' placeholders ([a11y-core.md](a11y-core.md)) and gives each view's wrapper an id
 (`<gpui-native-view id="gpui-native-view-N">`). A placeholder's element `aria-owns` it (Flutter's platform_view.dart),
 so the view's own DOM reads in the tree's order; a hidden placeholder drops it and sets `aria-hidden` on the view.
@@ -66,5 +66,5 @@ are on the canvas; AT hit tests ignore `pointer-events`), so every event on them
 GPUI's key listeners (the IME mirror); a copy GPUI handled stops the original (Tab moves GPUI's focus, not the DOM's).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

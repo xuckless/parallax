@@ -17,7 +17,7 @@ off, so the OS asks for reduced motion and the curves snap) only the idle half i
 | `android [<serial>]` | `cargo parallax run android`, then logcat polled for 120 s | — |
 | `web <url> <chromium>` | [motion-idle-check.mjs](../scripts/motion-idle-check.mjs) loads a served demo in a fresh headless Chromium (CDP) | the page's `requestAnimationFrame` callbacks between the two lines, marked when the app logs them: 0 |
 
-gpui_web draws only in a rAF callback and asks for one only when it has work, so 0 callbacks means the page cost the
+gpui_platform_web draws only in a rAF callback and asks for one only when it has work, so 0 callbacks means the page cost the
 browser nothing while idle. Wayland's commits catch a frame presented without a draw, which the in-app counter
 misses ([examples-motion.md](examples-motion.md#the-idle-meter)).
 

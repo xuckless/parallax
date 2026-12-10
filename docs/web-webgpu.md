@@ -1,6 +1,6 @@
 # WebGPU on the web: the canvas probe
 
-gpui_web picks WebGPU first and WebGL2 when WebGPU fails (`WebBackendPreference::Auto`). A browser can give a working
+gpui_platform_web picks WebGPU first and WebGL2 when WebGPU fails (`WebBackendPreference::Auto`). A browser can give a working
 WebGPU device whose canvases show nothing, so patch [0072](../patches/0072-web-webgpu-canvas-probe.patch) adds one
 check before a window commits to WebGPU: `webgpu_canvas_probe::shows_drawing` (its own file, one hook in
 platform.rs) clears a detached 4x4 WebGPU canvas to red and reads it back through a 2D `OffscreenCanvas` in the same
@@ -49,5 +49,5 @@ to initialize vulkan surface"), so screenshots there are not usable.
   which should now log the fallback and draw with WebGL2.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
