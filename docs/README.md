@@ -67,7 +67,7 @@ How the code works:
 | [upstream-notes-2.md](upstream-notes-2.md) | Upstream notes continued (from Wave 22): the rows after upstream-notes.md |
 | [upstream-rehearsal.md](upstream-rehearsal.md) | Historical record: the rehearsed sync to Zed main (2026-11, gpui-pre era): per-patch results, drift found, script gaps, lessons |
 | [upstream-drift.md](upstream-drift.md) | The weekly report-only CI job: GPUI main vendored, every patch rebased onto it, the fork branch built, drift listed; how to read it |
-| [zed-fork.md](zed-fork.md) | Our GPUI fork's `parallax` branch (xuckless/gpui, not created yet; patches in GPUI's layout, for upstream PRs), rebuilding it with sync-fork.sh, and how it differs from the published fork crates |
+| [zed-fork.md](zed-fork.md) | Our GPUI fork's `parallax` branch (xuckless/gpui; patches in GPUI's layout, for upstream PRs), rebuilding it with sync-fork.sh, and how it differs from the published fork crates |
 | [gpui-fork-crates.md](gpui-fork-crates.md) | The published `parallax-gpui*` fork crates: the `forks` name table, fork-crates.sh, fork-version.sh, publish-fork.sh, CI checks |
 | [accesskit-fork-crates.md](accesskit-fork-crates.md) | The `parallax-accesskit-*` fork crates (macOS, Windows, Linux's unix and atspi-common): pristine copies and patches in third_party/accesskit/, versions, making a patch, sync |
 | [gpui-fork-versions.md](gpui-fork-versions.md) | Fork crate version scheme: GPUI release and main-snapshot forms, their SemVer order (and the caveat against 0.3.16-parallax.8), revision bumps, fork-version-order.py |

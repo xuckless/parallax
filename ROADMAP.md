@@ -240,8 +240,8 @@ camera capture, rich clipboard, secure storage, OAuth sessions, print, mail, in-
 - [ ] Fork versions of GPUI main snapshots (`0.3.1-parallax.0.gpui.…`) sort below the published `0.3.16-parallax.8`
       until GPUI's own version passes 0.3.16 ([gpui-fork-versions.md](docs/gpui-fork-versions.md)); exact pins keep
       resolution right. Keep the scheme, or pick one that sorts above?
-- [ ] Which repository holds the GPUI fork's `parallax` branch (`scripts/sync-fork.sh` names `xuckless/gpui`, which
-      does not exist yet; `xuckless/zed`'s branch is on Zed's monorepo)?
+- [x] Which repository holds the GPUI fork's `parallax` branch: [`xuckless/gpui`](https://github.com/xuckless/gpui), a
+      GitHub fork of zed-industries/gpui (owner, 2026-12-09).
 - [ ] `cargo parallax migrate` with a rename table per line (optional in Wave 20, not built): worth it before 0.5?
 - [ ] Will Zed accept patches whose code is BSD-3 (Flutter-derived) into an Apache-2.0 crate? Paused with
       upstreaming; notes in `drafts/upstream/` (git-ignored).

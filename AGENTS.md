@@ -154,8 +154,8 @@ third_party/
     go in as patches to the fork like any other; no side-channel API is needed.
 13. **Drafts before anything public.** Upstream issues, PRs and discussions are drafted in `drafts/upstream/` (git-ignored, owner-only)
     and shown to the owner before they are opened.
-14. **Our GPUI fork carries the patches; upstreaming is paused.** A fork of `zed-industries/gpui` keeps a `parallax`
-    branch: the commit from `upstream/UPSTREAM` plus every patch, rebuilt by `scripts/sync-fork.sh` at each sync (until
+14. **Our GPUI fork carries the patches; upstreaming is paused.** [`xuckless/gpui`](https://github.com/xuckless/gpui),
+    a GitHub fork of `zed-industries/gpui` (owner decision, 2026-12-09), keeps a `parallax` branch: the commit from `upstream/UPSTREAM` plus every patch, rebuilt by `scripts/sync-fork.sh` at each sync (until
     2026-12-09 this was `xuckless/zed`'s `parallax` branch on Zed's monorepo). The owner has
     paused contacting Zed (2026-11-26): Zed's AI policy wants PRs and posts written and opened by a person, so agents
     only keep patches, the fork branch and notes in `drafts/upstream/` (git-ignored, owner-only) ready. Apps get every patch through our published

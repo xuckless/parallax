@@ -1,9 +1,8 @@
 # Our GPUI fork's `parallax` branch
 
-`xuckless/gpui`, a fork of [zed-industries/gpui](https://github.com/zed-industries/gpui), is meant to carry
+`xuckless/gpui`, a fork of [zed-industries/gpui](https://github.com/zed-industries/gpui), carries
 Parallax's patches in GPUI's own layout while upstreaming is paused ([AGENTS.md](../AGENTS.md#upstream-and-patch-rules),
-patch rule 14). The fork repository does not exist yet: creating it is the owner's call; until then the branch is
-only built locally (`--no-push`). Its `parallax` branch is the GPUI commit in [`upstream/UPSTREAM`](../upstream/UPSTREAM)
+patch rule 14); the owner created it on 2026-12-09. Its `parallax` branch is the GPUI commit in [`upstream/UPSTREAM`](../upstream/UPSTREAM)
 plus one commit per patch in [`patches/`](../patches/), translated with [`patch-paths.sh`](../scripts/patch-paths.sh)
 `to-gpui --fork` ([patch-translation.md](patch-translation.md)); a patch with a manifest hunk gets its hand-written
 GPUI manifest change from `patches/gpui/<name>.manifest.patch` appended. Upstream PRs would be cut from it; drafts of
