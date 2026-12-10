@@ -20,7 +20,7 @@ older one.
 | Job | Tier | Runner | Runs |
 |---|---|---|---|
 | linux | essentials | ubuntu-latest | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; core rows: `parallax-accesskit-atspi-common`'s tests ([accesskit-fork-crates.md](accesskit-fork-crates.md)), `cargo package -p cargo-parallax`, `scripts/publish-fork.sh --dry-run`, package of the published libraries |
-| windows | essentials | windows-latest | clippy (`-D warnings`), `cargo test --workspace`; the live-accent check ([system-colors.md](system-colors.md)); core rows: patch 0153's backdrop golden rows and GPU timing table on the runner's WARP, then its glass screenshot (artifact `backdrop-windows`) ([material-directx.md](material-directx.md#tests)) |
+| windows | essentials | windows-latest | clippy (`-D warnings`), `cargo test --workspace`; the live-accent check ([system-colors.md](system-colors.md)); core rows: patch 0153's backdrop golden rows and GPU timing table and patch 0154's custom material rows on the runner's WARP, then its glass screenshot (artifact `backdrop-windows`) ([material-directx.md](material-directx.md#tests)) |
 | macos | essentials | macos-latest | clippy (`-D warnings`), `cargo test --workspace` |
 | ios | essentials | macos-latest | `cargo check --workspace` for `aarch64-apple-ios` and `aarch64-apple-ios-sim`; core rows: parallax-ios's clippy, and its tests in a booted simulator ([ios-a11y.md](ios-a11y.md#tests)) |
 | android | essentials | ubuntu-latest | `cargo clippy --workspace --all-targets --target aarch64-linux-android -- -D warnings`, package of the published libraries |
@@ -42,7 +42,7 @@ older one.
 | docs site | every change | ubuntu-latest | `cargo test -p guide-demos -p docs-gen` (demos match their pages), `cargo check -p guide-demos --target wasm32-unknown-unknown` (and with `--features gallery`, the local gallery), docs-gen over guide/, then the site built and its islands checked in headless Chrome (`islands-check.sh`, [web-islands.md](web-islands.md)) ([docs-site.md](docs-site.md)) |
 | tier core, tier essentials, tier plugins, tier docs | — | ubuntu-latest | the required checks: pass when their tier's jobs passed or were skipped ([ci-tiers.md](ci-tiers.md#required-checks)) |
 
-The Linux system libraries gpui_linux links are listed once, in `LINUX_PACKAGES` at the top of `ci.yml` (a subset of Zed's `script/linux`).
+The Linux system libraries gpui_platform_linux links are listed once, in `LINUX_PACKAGES` at the top of `ci.yml` (a subset of Zed's `script/linux`).
 
 ## Android and wasm
 

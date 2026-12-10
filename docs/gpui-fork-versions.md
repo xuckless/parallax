@@ -9,7 +9,7 @@ row per upstream version form; the revision is in [`patches/FORK_REVISION`](../p
 | Upstream (`GPUI version:` in `upstream/UPSTREAM`) | Fork crates | Example |
 |---|---|---|
 | GPUI release `X.Y.Z` (its `vX.Y.Z` tag is the commit) | `X.Y.Z-parallax.<revision>` | `0.3.1-parallax.1` |
-| GPUI main snapshot `X.Y.Z-gpui.<YYYYMMDD>.g<rev>` | `X.Y.Z-parallax.0.gpui.<YYYYMMDD>.<revision>.g<rev>` | `0.3.1-parallax.0.gpui.20261209.1.g322df1c` |
+| GPUI main snapshot `X.Y.Z-gpui.<YYYYMMDD>.g<rev>` | `X.Y.Z-parallax.0.gpui.<YYYYMMDD>.<revision>.g<rev>` | `0.3.1-parallax.0.gpui.20261209.2.g322df1c` |
 
 [`sync-upstream.sh`](../scripts/sync-upstream.sh) picks the form ([upstream.md](upstream.md)): a snapshot's `X.Y.Z`
 is the next patch after GPUI's own version, its date the commit's. Cargo and crates.io order versions by
@@ -37,6 +37,10 @@ Two snapshots of one day at the same revision fall back to comparing revs (ASCII
 snapshot crates, up to `0.3.16-parallax.8`. Official GPUI's own version restarted lower (0.3.0), so today's
 `0.3.1-parallax.0.gpui.20261209.N.g322df1c` sorts **below** `0.3.16-parallax.8` (0.3.1 < 0.3.16): crates.io's
 "newest" stays the old fork until GPUI's version passes 0.3.16. Resolution is unaffected, as Parallax pins exactly.
+
+**Never pin `0.3.1-parallax.0.gpui.20261209.1.g322df1c`.** It was published before the fork was built for Windows and
+does not compile there (upstream's D3D11 renderer had moved under patches 0057, 0058 and 0153); revision 2 fixed it
+and is what 0.7.1 ships ([compatibility.md](compatibility.md)).
 
 Parallax pins it exactly (`version = "=0.3.1-parallax.0.gpui.20261209.2.g322df1c"`): an `=` requirement matches a
 pre-release, which a `^` one would not. crates.io lists these as pre-releases; build metadata (`+gpui.322df1c`) can't

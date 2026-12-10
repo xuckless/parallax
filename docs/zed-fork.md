@@ -6,7 +6,9 @@ patch rule 14); the owner created it on 2026-12-09. Its `parallax` branch is the
 plus one commit per patch in [`patches/`](../patches/), translated with [`patch-paths.sh`](../scripts/patch-paths.sh)
 `to-gpui --fork` ([patch-translation.md](patch-translation.md)); a patch with a manifest hunk gets its hand-written
 GPUI manifest change from `patches/gpui/<name>.manifest.patch` appended. Upstream PRs would be cut from it; drafts of
-them live in `drafts/upstream/` (git-ignored, owner-only). This file keeps its old name (it described `xuckless/zed`
+them live in `drafts/upstream/` (git-ignored, owner-only). Filing is paused pending an owner discussion: GPUI's
+CONTRIBUTING wants PRs written and opened by a person (CLA signed, a Discussion first for features), never by an
+autonomous agent. This file keeps its old name (it described `xuckless/zed`
 until 2026-12-09) so links stay valid.
 
 ## Rebuilding the branch: sync-fork.sh
