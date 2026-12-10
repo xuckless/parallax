@@ -28,8 +28,8 @@ and the gate docs below. Tick a box only when its work is merged and verified, t
 | Layout and app shell: touch first-tap and drag fixes, `parallax::app` / `app_fixed`, Scaffold, SizeClass, spacing and typography tokens, fluid controls, stacks, Section, Form, surface depth, adaptive overlays, AutoGrid, NavigationShell, layout motion, context-menu preview, drawer edge swipe, ZoomView, layout inspector, Lucide icons | [facade-app.md](docs/facade-app.md), [widgets-layout.md](docs/widgets-layout.md), [inspector.md](docs/inspector.md); passed by the owner by eye, 2026-12-08 | 0.7.0 |
 | GPUI from the official [`zed-industries/gpui`](https://github.com/zed-industries/gpui) (`322df1c`); gpui-pre dropped | [upstream.md](docs/upstream.md), [compatibility.md](docs/compatibility.md) | 0.7.1 |
 
-Gates were checked on emulators, simulators, headless browsers and CI; the owner's device and screen-reader runs are
-recorded as owed in each gate doc. What these phases left open on purpose: [known-gaps.md](docs/known-gaps.md).
+Gates were checked on emulators, simulators, headless browsers and CI; the owner's device and screen-reader runs were
+not run (each gate doc says which). What these phases left open on purpose: [known-gaps.md](docs/known-gaps.md).
 Upstream facts they found: [upstream-notes.md](docs/upstream-notes.md).
 
 ## Releases and the API rule

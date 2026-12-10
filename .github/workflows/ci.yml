@@ -22,7 +22,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # System libraries gpui_linux links (wayland, x11/xcb, xkbcommon, fontconfig, freetype); subset of Zed's script/linux.
+  # System libraries gpui_platform_linux links (wayland, x11/xcb, xkbcommon, fontconfig, freetype); subset of Zed's script/linux.
   LINUX_PACKAGES: libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
   # Weston's build dependencies (scripts/build-weston.sh), Xwayland, Mesa's lavapipe for the apps' wgpu renderer,
   # meson and ninja: linux-touch's traces and essentials-linux's widget checks.
