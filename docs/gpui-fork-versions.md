@@ -33,7 +33,7 @@ patch-tests job runs it on the computed version):
 
 Two snapshots of one day at the same revision fall back to comparing revs (ASCII): sync at most one GPUI commit a day.
 
-**Sort-order caveat (flagged for the owner).** Parallax 0.7.0 shipped on fork versions built from the gpui-pre
+**Sort-order caveat (owner kept the scheme, 2026-12-09).** Parallax 0.7.0 shipped on fork versions built from the gpui-pre
 snapshot crates, up to `0.3.16-parallax.8`. Official GPUI's own version restarted lower (0.3.0), so today's
 `0.3.1-parallax.0.gpui.20261209.N.g322df1c` sorts **below** `0.3.16-parallax.8` (0.3.1 < 0.3.16): crates.io's
 "newest" stays the old fork until GPUI's version passes 0.3.16. Resolution is unaffected, as Parallax pins exactly.
