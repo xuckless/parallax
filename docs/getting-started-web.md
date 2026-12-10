@@ -1,7 +1,7 @@
 # Getting started: the web
 
 Shared setup first: [getting-started.md](getting-started.md). Builds on any host; runs in browsers with WebGPU or
-WebGL2 (gpui_web tries WebGPU, then falls back: [web-webgpu.md](web-webgpu.md)). Single-threaded, stable Rust
+WebGL2 (gpui_platform_web tries WebGPU, then falls back: [web-webgpu.md](web-webgpu.md)). Single-threaded, stable Rust
 ([platform.md](platform.md)). Reference: [cli-web.md](cli-web.md).
 
 ## Prerequisites
@@ -59,5 +59,5 @@ uses `index` and `assets`.
 | A blank window, console says `this window may show nothing` | WebGPU draws nothing there and WebGL2 failed too: [web-webgpu.md](web-webgpu.md) lists the browser setups |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -29,7 +29,7 @@ cd examples/hello && cargo parallax run web --port 8765
 
 Open <http://127.0.0.1:8765/>. A browser gives GPUI no system fonts, so `start` loads
 `WEB_FONTS` ([fonts/](../examples/hello/fonts/), OFL) first: Noto Sans and Noto Sans Arabic. Emoji come from the
-browser (gpui_web's Canvas fallback); CJK is not embedded (too large), so `SCRIPTS`' CJK shows missing glyphs. gpui_web tries WebGPU, then falls back to WebGL2; the console
+browser (gpui_platform_web's Canvas fallback); CJK is not embedded (too large), so `SCRIPTS`' CJK shows missing glyphs. gpui_platform_web tries WebGPU, then falls back to WebGL2; the console
 shows which (`Browser graphics initialized successfully with …`) and `hello: box colour …` on each click or tap.
 `--release` builds optimised (and runs `wasm-opt` when it is on PATH).
 
@@ -51,5 +51,5 @@ CI checks it: `cargo check --workspace --target aarch64-apple-ios` ([ci.md](ci.m
 [record-traces.sh](traces.md#recording) runs main.rs's bin on a simulator as a bare `.app` (`ios_setup`).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

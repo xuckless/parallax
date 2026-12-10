@@ -36,7 +36,7 @@ stays). Gestures are in logical px and ms, the same everywhere.
 | windows | hello's desktop bin, kept topmost (CI's `windows-touch` job) | [touch-inject](../crates/touch-inject/src/main.rs): a synthetic pointer device (`InjectSyntheticPointerInput`), the same frames as android's, a held contact re-sent every 16 ms | Git Bash; [windows-touch-harness.md](windows-touch-harness.md) |
 
 **iOS on the Mac** (`ssh pixl-mac`, everything under `/Users/Shared/parallax/`): the checkout is rsynced to
-`traces/parallax`, built with `traces/cargo` and `traces/target` and the gap audit's 1.98.1 toolchain (read-only),
+`traces/parallax`, built with `traces/cargo` and `traces/target` and the workspace's toolchain from the gap audit's rustup (`gap-audit/rustup`, read-only),
 packed as `traces/Hello.app` and run on the `iPhone 17` simulator (`IOS_SIMULATOR` overrides). idb lives in `tools/`:
 `idb-venv` (fb-idb 1.7.8 from its release wheel) and `idb-companion` (the 1.7.8 `macos-arm64` release, unpacked);
 the script starts the companion on port 10882 when nothing listens there. Nothing is installed system-wide.
@@ -75,5 +75,5 @@ per verb, or a `<driver>_frames` sink for the shared frame builders (a `drivers`
 wayland and x11 share weston's); then its folder name in `PLATFORMS`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

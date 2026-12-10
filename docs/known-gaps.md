@@ -6,7 +6,7 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 
 ## Pointer and touch
 
-- Web pens read as `Mouse`: `gpui_web` sends pens down the mouse path; a fix needs a device field on mouse events
+- Web pens read as `Mouse`: `gpui_platform_web` sends pens down the mouse path; a fix needs a device field on mouse events
   (~95 struct literals across backends, [core-patches.md](core-patches.md)).
 - `PointerDevice` still defaults to `Touch` (`#[default]`, patch 0003); dropping it needs `TouchEvent` without `Default`.
 - Chorded mouse: a div's `on_click` fires on the first mouse-up after a Left down, whichever button (upstream desktop
@@ -49,5 +49,5 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
   Play images (Gboard as users get it) for API 28, 33 and 35 are still to install.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

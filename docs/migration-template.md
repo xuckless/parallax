@@ -32,7 +32,7 @@ Deprecated in 0.(N-1) with a shim? Say so; removed here or in 0.(N+1)?
 
 ### `Item`: what changed upstream
 
-Zed commit range and why, as above with before/after code.
+GPUI commit range (zed-industries/gpui) and why, as above with before/after code.
 
 ## Tooling
 
@@ -44,5 +44,5 @@ What plugin authors change beyond the above (extension points, native metadata),
 ````
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

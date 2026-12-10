@@ -42,9 +42,9 @@ Upload that directory to any static host; it needs `application/wasm` for `.wasm
 [index.html](../crates/cli/templates/web/index.html) is ported from Flutter's
 `packages/flutter_tools/templates/app/web/index.html.tmpl` @ 3.50.1 and [manifest.json](../crates/cli/templates/web/manifest.json)
 from its `manifest.json.tmpl` (ledger: [PORTED.md](../third_party/flutter/PORTED.md)). Kept: the iOS meta tags,
-`theme-color`, the manifest. Changed: `viewport-fit=cover` is on (Flutter leaves it commented out), since gpui_web
+`theme-color`, the manifest. Changed: `viewport-fit=cover` is on (Flutter leaves it commented out), since gpui_platform_web
 reads `env(safe-area-inset-*)` into the window's safe area; `user-scalable=0` sends pinches to the app. The loader is a
-module script importing wasm-bindgen's `pkg/<lib>.js`; gpui_web appends its own full-page canvas to `<body>`.
+module script importing wasm-bindgen's `pkg/<lib>.js`; gpui_platform_web appends its own full-page canvas to `<body>`.
 
 ## What `run web` adds
 
@@ -68,5 +68,5 @@ config.rs (`[web]` rows). In a browser: [web-checks.mjs](../scripts/web-checks.m
 ([examples-run.md](examples-run.md#web), [native-view-web-checks.md](native-view-web-checks.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

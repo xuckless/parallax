@@ -36,7 +36,7 @@ windows` on Linux is a `WrongHost` error. Args, `parallax.toml` and errors: [cli
 | `CFBundleExecutable` | the bin target's name |
 | `CFBundleShortVersionString` / `CFBundleVersion` | `app.version`, else the package version, as Flutter turns `1.2.3+4` into build name / number ([version.rs](../crates/cli/src/version.rs)): `0.1.10` → `0.1.10` / `0.1.10` |
 | `CFBundleIconFile` | `AppIcon` with `app.icon`, else empty (the generic icon) |
-| `LSMinimumSystemVersion` | `12.0`: GPUI's minimum (gpui_apple compiles its Metal shaders for macOS 12) |
+| `LSMinimumSystemVersion` | `12.0`: GPUI's minimum (gpui_platform_apple compiles its Metal shaders for macOS 12) |
 | `NSHighResolutionCapable` | `true` |
 | `NSIsTouchNative` | `macos.touch_native` ([desktop-touch-macos-emulation.md](desktop-touch-macos-emulation.md)) |
 
@@ -55,7 +55,7 @@ Needs the Xcode command line tools (`xcrun metal` for GPUI's shaders, `lipo`, `c
 [desktop.rs](../crates/cli/src/desktop.rs) runs `cargo run` (or `cargo build`) `--manifest-path Cargo.toml
 [--release]` for the host target: no bundle, no extra features, no `--target`. The workspace's `gpui_platform`
 features decide the backends: Linux builds both `wayland` and `x11` and picks Wayland when `WAYLAND_DISPLAY` is set;
-Windows has one backend (DirectX 11, gpui_windows). The app crate needs exactly one bin (cargo's own error
+Windows has one renderer (Direct3D 11, gpui_renderer_d3d11). The app crate needs exactly one bin (cargo's own error
 otherwise). Linux system packages: [examples-run.md](examples-run.md). App arguments after `--` go to `cargo run -- …`;
 on macOS to the bundle's executable (`cargo parallax run windows -- --view webview2`).
 
@@ -68,12 +68,11 @@ on macOS to the bundle's executable (`cargo parallax run windows -- --view webvi
 - macOS (Wave 16, pixl-mac, macOS 27.3): `build macos` for `hello` and `native-view` passes `plutil -lint` and
   `codesign --verify --strict`; `iconutil -c iconset` unpacks all ten sizes; `archs = ["arm64", "x86_64"]` gives a
   universal binary. Over ssh there is no window server, so `run macos` was seen to start and stay up, not to open a
-  window; the owner's check (window, icon, `touch_native` on Sidecar) is in
-  `/Users/Shared/parallax/w16-desktop-macos/CHECK.md` on the owner's Mac.
+  window; CI's `gate5-macos` runs it on a runner with one ([ci-gate5.md](ci-gate5.md)).
 - Linux: `cargo parallax run linux` for `hello` in a private headless GNOME Shell logs `window open`.
 - Windows: `cargo clippy -p cargo-parallax --target x86_64-pc-windows-gnu` compiles; the Gate 5 CI job runs it on
   the Windows runner.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

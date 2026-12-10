@@ -2,8 +2,8 @@
 
 A new Parallax app crate from nothing, with crates.io's `parallax` (no clone of this repo). `cargo parallax new`
 makes plugins only ([plugins.md](plugins.md)); an app is the five files below. Set up Rust and cargo-parallax first:
-[getting-started.md](getting-started.md), steps 1 and 2. Checked with 0.4.0: host build, `cargo parallax build
-android` and `build web`.
+[getting-started.md](getting-started.md), steps 1 and 2. Checked with 0.7.1 on Linux (2026-12-09): host
+build, `cargo check --target wasm32-unknown-unknown` and cargo-parallax 0.7.1's `build web`.
 
 ```sh
 cargo new --lib myapp && cd myapp
@@ -35,7 +35,7 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]   # the Android .so and the web .wasm; rlib for main.rs
 
 [dependencies]
-parallax = "0.4"
+parallax = "0.7"
 log = "0.4"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -73,5 +73,5 @@ Next: a widget ([widgets.md](widgets.md), one page per widget), motion ([motion.
 text fields, gestures and a screen-reader screen: [examples/hello](../examples/hello/src/lib.rs).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

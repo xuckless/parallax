@@ -37,7 +37,7 @@ example or plugin needs is added to its target module by name, not as the whole 
 
 GPUI's macros (`actions!`, `#[derive(IntoElement)]`, `#[derive(Action)]`, `#[parallax::gpui::test]`) emit `gpui::`
 paths. Fork patch [0123](../patches/0123-macros-parallax-facade.patch) adds gpui-kit's facade rewrite
-(`facade_paths.rs`, which gpui-pre carried and official GPUI does not) with a row for `parallax`: when the calling
+(`facade_paths.rs`, which official GPUI does not carry) with a row for `parallax`: when the calling
 crate depends on `parallax`, those paths (`::gpui::` included, after a keyword or an arrow too) become `parallax::gpui::`. [tests/macros.rs](../crates/parallax/tests/macros.rs) checks
 it. Caveat: the lookup reads the calling crate's Cargo.toml, dev-dependencies included, so a crate with `parallax`
 only in `[dev-dependencies]` must not use GPUI's macros in its library code.
