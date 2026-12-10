@@ -4,8 +4,10 @@ Gate 4 ([ROADMAP.md](../ROADMAP.md), Phase 4): the ported Flutter text-input tab
 simulator (owner decision, 2026-11-27). Checked 2026-11-27 on merged `wave-14` (fork `0.3.14-parallax.11`, patches
 0001–0046), after the Select All fix below.
 
-**Gate 4: PASS.** Every ported table passes on every target it runs on; the owner's device checks below are owed,
-not part of the gate.
+**Gate 4: PASS.** Every ported table passes on every target it runs on. The owner's device checks (iPad keyboard and
+selection, Mac Safari, the macOS Sidecar touch re-check after Wave 14's patches, macOS Japanese IME) were never part of
+the gate; the owner dropped them with the other wave 13–21 pixl-mac checks on 2026-12-09. Any of them would be
+prepared fresh on request.
 
 ## Ported tables
 
@@ -18,7 +20,7 @@ not part of the gate.
 | Android embedding (Robolectric: `InputConnectionAdaptorTest` 26, `TextInputPluginTest` 98, `KeyboardManagerTest` 25, `ListenableEditingStateTest` 13, `TextEditingDeltaTest` 2, `AndroidTouchProcessorTest` 23, `PlatformPluginTest` 16, others 2) | JVM | [java-test.sh](../scripts/java-test.sh) | 205/205 |
 | Text selection engine (`text_selection_test.dart`, `text_field_test.dart`, `editable_text_test.dart`, magnifier) | host, every OS in CI | `cargo test -p parallax-ext` ([text-selection-tests.md](text-selection-tests.md)) | 57 gesture rows and the geometry, toolbar and magnifier tables pass |
 | Behaviour table's `text_selection` column (Android, iOS, macOS, Windows, Linux; the web follows its OS) | host | `cargo test -p parallax-platform` | 5/5 rows |
-| GPUI with every patch (gesture, touch-drag `tap_and_drag_test.dart` rows, recognizers) | host | patch-test.sh | 517 + 61 (gpui_linux) + 9 (`windows-pure`) |
+| GPUI with every patch (gesture, touch-drag `tap_and_drag_test.dart` rows, recognizers) | host | patch-test.sh | 517 + 61 (gpui_linux, now `gpui_platform_linux`) + 9 (`windows-pure`) |
 
 macOS, Windows and Linux run the engine and behaviour tables in CI's `macos`, `windows` and `linux` rows (`cargo
 test --workspace`); macOS also ran here on pixl-mac (clippy and tests clean).
@@ -36,14 +38,6 @@ test --workspace`); macOS also ran here on pixl-mac (clippy and tests clean).
 actions told the input delegate only afterwards (deferred), so Select All's new selection collapsed to a caret at the
 end. Patch 0036 now sends will before and did after each action; a Parallax oracle row checks the order.
 
-## Owed by the owner (not part of the gate)
-
-- iPad: `/Users/Shared/parallax/w14-ipad/CHECK.md` (rebuilt from this merge): hardware keyboard chords, Caps Lock, key
-  repeat, floating and split keyboards, selection, autofill, Safari.
-- Mac WebKit / Safari: `… desktop webkit` in a GUI session (`MAC-WEBKIT.md` there).
-- macOS Sidecar touch re-check after Wave 14's patches ([desktop-touch-macos.md](desktop-touch-macos.md)).
-- macOS Japanese IME in hello (candidate window at the caret, commit, focus change).
-
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

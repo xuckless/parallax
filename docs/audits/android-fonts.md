@@ -1,13 +1,16 @@
 # Android font audit
 
 Phase 0 audit ([ROADMAP.md](../../ROADMAP.md)): what cosmic-text needs on Android at `gpui-pre` 0.3.14
-(cosmic-text 0.19.0, fontdb 0.23.0, swash 0.2.10 per [Cargo.lock](../../Cargo.lock)). Registry sources link to docs.rs.
+(cosmic-text 0.19.0, fontdb 0.23.0, swash 0.2.10). Registry sources link to docs.rs. Historical (Phase 0, done):
+the findings are as audited then. Links now open the official GPUI layout in [upstream/](../../upstream/); `#L` line
+anchors are from 0.3.14 and may have moved.
+What shipped: [android-fonts.md](../android-fonts.md) and [android-emoji.md](../android-emoji.md).
 
 ## 1. Where the text system lives
 
-- `CosmicTextSystem` is in **gpui-pre-wgpu** ([cosmic_text_system.rs](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs)),
-  exported with no `cfg` gate ([gpui_wgpu.rs:1-6](../../upstream/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs)); its cosmic-text and swash
-  deps are not target-gated ([Cargo.toml](../../upstream/gpui_renderer_wgpu/Cargo.toml)). Android uses gpui_wgpu anyway: reuse as-is.
+- `CosmicTextSystem` is in **gpui-pre-wgpu** (now `gpui_renderer_wgpu`) ([cosmic_text_system.rs](../../upstream/gpui_renderer_wgpu/src/cosmic_text_system.rs)),
+  exported with no `cfg` gate ([gpui_renderer_wgpu.rs](../../upstream/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs)); its cosmic-text and swash
+  deps are not target-gated ([Cargo.toml](../../upstream/gpui_renderer_wgpu/Cargo.toml)). Android uses that renderer anyway: reuse as-is.
 - Linux and web only construct it: [platform.rs:130](../../upstream/gpui_platform_linux/src/linux/platform.rs) (`new("IBM Plex Sans")`,
   Linux-gated dep at [Cargo.toml:139](../../upstream/gpui_platform_linux/Cargo.toml)); web uses `new_without_system_fonts`
   ([text_system.rs:62](../../upstream/gpui_platform_web/src/text_system.rs)).
@@ -68,17 +71,11 @@ Phase 0 audit ([ROADMAP.md](../../ROADMAP.md)): what cosmic-text needs on Androi
 **Risks:** (1) blank emoji if the CBDT Legacy file goes, until swash paints COLRv1. (2) ~200 font headers parsed on the UI
 thread at startup: measure, then lead decides caching/deferral. (3) OEM XML quirks. (4) `/data/fonts` updates not in the XML.
 
-## Proposed Phase 1 tasks
+## Outcome
 
-- [ ] Patch: `CosmicTextSystem::new_with_font_system(FontSystem, &str)` in gpui-pre-wgpu; file upstream.
-- [ ] `fonts.xml` + `font_fallback.xml` parser in parallax-android (pure; table tests on AOSP fixtures, API 28–35).
-- [ ] Android `Fallback` table from parsed families (common order, `lang` → Han/locale); table tests.
-- [ ] Build `fontdb::Database` from listed files (by path), generic families from aliases, CBDT emoji preferred on API 33+.
-- [ ] Pass app locale from the Activity over JNI into `FontSystem`.
-- [ ] Verify emoji detection for `NotoColorEmojiLegacy`; patch `check_is_known_emoji_font` if needed.
-- [ ] Measure font-db startup time on a low-end device; record in [upstream-notes.md](../upstream-notes.md).
-- [ ] Example screen: Latin, CJK (ja/zh), RTL, Indic, emoji; smoke on API 28, 33, 35 emulators.
+Done in Phase 1: patch 0002 (`new_with_font_system`), the `fonts.xml` parser, fallback table and JNI locale in
+`parallax-android`. Emoji went another way: Android rasterizes them itself ([android-emoji.md](../android-emoji.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

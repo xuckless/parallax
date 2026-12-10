@@ -3,7 +3,8 @@
 Flutter's tests that can check upstream GPUI (or Parallax's Java port), at Flutter stable `3.50.1` against
 `gpui-pre` 0.3.14 in [upstream/](../../upstream/). Sets the order of ROADMAP Phases 2 and 4
 ([ROADMAP.md](../../ROADMAP.md)); why Flutter is the oracle: [docs/flutter.md](../flutter.md).
-Nothing here is ported yet, so nothing goes in the ledger.
+Historical (Phase 0): the counts and verdicts are as inventoried then; what was ported is in
+[PORTED.md](../../third_party/flutter/PORTED.md).
 
 Verdicts: **EASY** pure algorithm, inputs and outputs map directly. **MAPPED** needs a written mapping to GPUI's API
 (stated in the row). **HARD** tests Flutter internals; the row says how many cases survive.
@@ -73,5 +74,5 @@ Phase 4 (Android port tests run in Phase 1, in this order: `ListenableEditingSta
 4. Selection handles, magnifier, toolbar from the widget tests as behaviour reference only.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
