@@ -2,7 +2,7 @@
 
 What `parallax-platform`, `parallax-android`, `parallax-ios` and `parallax-web` expose, so later core changes are not
 breaking changes. Apps and plugins reach them through the facade ([`crates/parallax`](../crates/parallax/src/lib.rs));
-the versioning rules are in [ROADMAP.md](../ROADMAP.md) ("Releases") and the Wave 20 plan.
+the versioning rules are in [api-stability.md](api-stability.md).
 
 ## Public (Tier A)
 
@@ -63,5 +63,5 @@ a next-line change, noted in that line's migration guide:
 | `PathFilter` (new, `#[non_exhaustive]`: `new` + `extensions` / `mime`) | 0128 | build |
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

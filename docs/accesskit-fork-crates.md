@@ -5,7 +5,7 @@ GPUI's desktop backends use AccessKit's adapters, and native views in the access
 Parallax publishes `parallax-accesskit-macos` and `parallax-accesskit-windows`, built the way the
 [GPUI fork crates](gpui-fork-crates.md) are, pristine source plus patches, and `parallax-gpui-macos` / `-windows` depend
 on them ([patch 0090](../patches/0090-desktop-accesskit-fork-crates.patch)). Linux too (owner, 2026-11-29): its AT-SPI
-fixes live in `accesskit_atspi_common`, which gpui_linux reaches only through `accesskit_unix`, and a `[patch]` never
+fixes live in `accesskit_atspi_common`, which gpui_platform_linux reaches only through `accesskit_unix`, and a `[patch]` never
 reaches crates.io users, so both are forked: `parallax-accesskit-unix` depends on `parallax-accesskit-atspi-common`
 (AccessKit patch 0010) and `parallax-gpui-linux` on `parallax-accesskit-unix`
 ([patch 0095](../patches/0095-linux-accesskit-fork-crates.patch)).
@@ -49,8 +49,8 @@ ships `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium` (AccessKit's node c
 ## Versions
 
 `<AccessKit version>-parallax.gpui.<the parallax-gpui version, "-parallax." made ".">`, e.g.
-`0.27.3-parallax.gpui.0.3.1.0.gpui.20261209.1.g322df1c` for `parallax-gpui`
-`0.3.1-parallax.0.gpui.20261209.1.g322df1c`: one revision for the whole fork
+`0.27.3-parallax.gpui.0.3.1.0.gpui.20261209.2.g322df1c` for `parallax-gpui`
+`0.3.1-parallax.0.gpui.20261209.2.g322df1c`: one revision for the whole fork
 ([fork-version.sh](../scripts/fork-version.sh) `fork_accesskit_version`). The fork's content hash covers
 `third_party/accesskit/upstream/UPSTREAM` and these patches too, so changing one means `fork-version.sh bump`, as for
 a GPUI patch ([gpui-fork-versions.md](gpui-fork-versions.md)). The GPUI crates pin them exactly; GPUI's manifest change
@@ -69,10 +69,9 @@ test -p parallax-accesskit-atspi-common` with the same manifest), then
 When upstream GPUI moves to a new `accesskit_macos` / `accesskit_windows` / `accesskit_unix` version, patch 0090's or
 0095's manifest hunks stop applying: run `scripts/sync-accesskit.sh <crate> <version>` (crates.io, checked against the
 index's checksum; with accesskit_unix, also the `accesskit_atspi_common` its lock resolves, and patch 0010's pin),
-rebase the patches, drop any AccessKit itself now has, and update the ledger's tags. GPUI moved to the 0.25 line at
-gpui-pre 0.3.16 (Zed `344bcda`): the ports of #782 and #788 were dropped, #821 kept as a test. Official GPUI
-(`322df1c`) is still on 0.24; patch 0000-accesskit-0.25 keeps the 0.25 line until upstream moves (owner decision
-pending).
+rebase the patches, drop any AccessKit itself now has, and update the ledger's tags. Parallax 0.7.0 moved to the 0.25 line
+(the ports of #782 and #788 were dropped, #821 kept as a test). Official GPUI (`322df1c`) is still on 0.24; patch
+0000-accesskit-0.25 keeps 0.25 for the 0.7 line, and the next line drops it ([CHANGELOG](../CHANGELOG.md), 0.7.1).
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.7.x*

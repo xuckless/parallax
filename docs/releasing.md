@@ -31,6 +31,10 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    `scripts/docs-stamp.sh <version>` (it sets the audited version and stamps any doc without a footer).
 4. **Fork crates first**, when the fork version changed: `scripts/publish-fork.sh --dry-run`, then
    `scripts/publish-fork.sh` ([gpui-fork-crates.md](gpui-fork-crates.md)); `--published` exits 0 once all are up.
+   The dry run packages on Linux and compiles no Windows or Apple code, so publish only after CI's windows, macos
+   and ios rows passed on the new pin (on a branch, the package step only warns that the fork is unpublished): 0.7.1's
+   first fork revision went out without that and never compiled on Windows ([gpui-fork-versions.md](gpui-fork-versions.md)).
+   A published version never changes: a broken one is fixed by `fork-version.sh bump` and a new publish.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
    `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax`, the plugins (`parallax-native-ui`,
    `parallax-presets`, `parallax-3d`), then
@@ -45,5 +49,5 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 Never publish from a dirty tree, and never put session links in tags, release notes or commits.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

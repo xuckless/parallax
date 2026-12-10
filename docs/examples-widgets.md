@@ -45,8 +45,8 @@ platform dump find it by.
 
 ## Launch options
 
-`--look <name>` (the `LOOKS` table in [options.rs](../examples/widgets/src/options.rs): `neutral`; Wave 23 adds the
-presets) and `--appearance light|dark` pick the theme it opens in; the switch then keeps the look. Desktop and iOS
+`--look <name>` (parallax-presets' `LOOKS` table, re-exported by [options.rs](../examples/widgets/src/options.rs): `neutral`,
+`matter`, `liquid27`, `laptop-liquid27`, `doors11`, `donux`) and `--appearance light|dark` pick the theme it opens in; the switch then keeps the look. Desktop and iOS
 take them on the command line (`cargo run -p widgets -- --appearance dark`, `xcrun simctl launch <udid> <id> --look
 neutral`), the web as the page's query (`?look=neutral&appearance=dark`), Android as intent extras (`am start --es
 look neutral --es appearance dark`). A wrong option logs an error and opens no window.
@@ -70,5 +70,5 @@ run [linux|macos|windows|web|android|ios]`. Logs (`widgets: window open`, `widge
 desktop and iOS, logcat tag `parallax` on Android, the console on the web.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

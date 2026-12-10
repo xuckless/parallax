@@ -2,22 +2,16 @@
 
 Facts about upstream GPUI, Flutter and the crates under them that shaped Parallax, in the order they were found; later rows are in [upstream-notes-2.md](upstream-notes-2.md). Every sync reads them
 ([upstream.md](upstream.md)): a row may explain a patch, or say why one can now be dropped. Add a row, with the upstream
-commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Workflow).
+commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Workflow). Rows name GPUI's crates as they were then:
+since 2026-12-09 `gpui_ios` is `gpui_platform_ios`, `gpui_wgpu` is `gpui_renderer_wgpu`, and so on (upstream-notes-2.md's
+rows of that date); rows about gpui-pre's packaging went with gpui-pre.
 
 | Date | Source | Note |
 |---|---|---|
-| 2026-11-25 | zed `8aeb64f7` | `zed-industries/gpui` repo holds only a README ("See you in a few weeks"). |
-| 2026-11-25 | zed `8aeb64f7` | Zed's `crates/gpui*` use Zed's `workspace = true` deps and don't build standalone. Tracking `gpui-pre` instead. |
-| 2026-11-25 | gpui-pre 0.3.14 = zed `f126950` | `gpui-pre-*` on crates.io: weekly snapshots of Zed GPUI (incl. `gpui-pre-ios`, `gpui-pre-web`). Chosen as the interim base. |
-| 2026-11-25 | gpui-pre 0.3.14 = zed `f126950` | 20 `gpui-pre-*` crates vendored (15 MB); each Cargo.toml carries `[package.metadata.gpui-pre] zed-rev`. Builds standalone on Linux, no extra system packages. |
-| 2026-11-25 | zed `f126950` | Zed pins Rust 1.98.1 (no crate declares `rust-version`). Our toolchain follows it, down from 1.100.0. |
-| 2026-11-25 | gpui-pre 0.3.14 | Not byte-identical to Zed: 7 files carry `// Modified for gpui-pre` (`action.rs`, `gpui_macros.rs` + `gpui_pre_facade_paths.rs`, `gpui_apple/build.rs`, 3 wgpu files for wgpu 30). `gpui-pre-apple/vendor/` copies gpui sources; `gpui_web/examples/` is dropped. Everything else matches Zed byte for byte except `Cargo.toml`. |
 | 2026-11-25 | gpui-pre 0.3.14 | `gpui` compiles for Android; `gpui_platform` does not (no Android arm). On wasm32, `gpui_platform`'s default `multithreaded` feature pulls `wasm_thread`, which needs nightly. |
-| 2026-11-26 | gpui-pre 0.3.14, cargo 1.98.1 | `cargo check -p gpui-pre-wgpu --target aarch64-linux-android` panics inside cargo (`did not find features for gpui-pre-wgpu`) instead of reporting that the crate is not in the Android graph. |
 | 2026-11-26 | gpui-pre 0.3.14 | `gpui_web` turns on `parking_lot/nightly` unconditionally on wasm, yet it builds on stable; only `multithreaded` (`wasm_thread`) needs nightly. |
 | 2026-11-26 | gpui-pre 0.3.14 | Core has lifecycle, memory-warning, inset and back hooks; pointer events carry no device or synthesized tag; `ClickEvent::Touch` is declared but never built; no pinch or overscroll; `TextInputConfiguration` has no keyboard type. See the [gap audit](audits/gap-audit.md). |
 | 2026-11-26 | gpui-pre 0.3.14 | AccessKit adapters exist on macOS, Windows and Linux; none on iOS or web. AccessKit is pinned at 0.24. |
-| 2026-11-26 | gpui-pre 0.3.14 | The vendored `gpui-pre-ios` example doesn't build as shipped (uses `gpui_platform`, not a dev-dependency). Built from crates.io `=0.3.14` instead; it runs on the iOS 26.5 simulator. |
 | 2026-11-26 | gpui-pre 0.3.14 vs flutter 3.50.1 | GPUI's touch slop is 8 px, Flutter's 18 px. All gesture logic (`VelocityTracker`, fling, recognizers) is private to `gestures.rs`. |
 | 2026-11-26 | zed `f126950f` | `TouchEvent` carries no timestamp, so the recognizer's velocity tracker times samples by when they are dispatched (`background_executor().now()`): a main-thread stall that delivers queued moves together reads as a velocity spike. Flutter tracks by each event's own time. |
 | 2026-11-26 | gpui-pre 0.3.14 = zed `f126950` | `TouchGestureRecognizer` read `Instant::now()` while its long-press timer ran on the executor, so the test platform could not drive tap timing; its click count timed and measured taps up to up (400 ms, 16 px) with no minimum interval, so a split touch counted as a double tap. Patch 0013 ([gesture-recognizers.md](gesture-recognizers.md)). |

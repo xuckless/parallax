@@ -50,7 +50,7 @@ view; the cover's own: `native-view: div over <view>: down|scroll`. Also `native
 each frame for a view that sizes itself from it (Windows), `motion: start|end`, `back <phase>`, `dropped the native
 views`, and per target `field key …` (web), `UITextField: …` (iOS), `page: …` (WebView2's posts).
 
-The alpha mode is the renderer's own line (wgpu, gpui_windows, gpui_apple each word theirs in their patch); the scripts
+The alpha mode is the renderer's own line (wgpu, gpui_platform_windows, gpui_platform_apple each word theirs in their patch); the scripts
 read it with one regex: `alpha mode [A-Z][A-Za-z]+|alpha mode, only [A-Za-z]+|premultiplied alpha \(|metal layer
 alpha: [a-z]+`.
 
@@ -79,5 +79,5 @@ AT-SPI reads it on Wayland (a11y-checks.sh `native-view-graft`), uiautomator on 
 WebView2's loader and bindings are credited in the example's [README.md](../examples/native-view/README.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

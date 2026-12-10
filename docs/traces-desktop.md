@@ -49,7 +49,7 @@ real `wl_touch` events stamped with `CLOCK_MONOTONIC`; it plays the same frames 
 
 `recorded_touches_keep_their_identity` (in `trace_replay`) checks every platform's touches: a new id per touch,
 `Started`, `Moved`…, then `Ended`, going down at the script's points (scale 1 and 2 give the same logical px). It
-found iOS reusing ids (gpui_ios took them from the `UITouch` address, which UIKit hands on): patch 0027 numbers them
+found iOS reusing ids (gpui_platform_ios took them from the `UITouch` address, which UIKit hands on): patch 0027 numbers them
 per touch, and the iOS fixtures, recorded before it, carry ids renumbered by that rule from their recorded addresses
 (each file says so; times and positions untouched). A fresh iOS recording should replace them.
 
@@ -64,5 +64,5 @@ pens (Windows injects `PT_PEN`, checked by windows-touch-checks.sh, not yet trac
 line, and the replay gives it the touch slops ([desktop-touch-behaviour.md](desktop-touch-behaviour.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

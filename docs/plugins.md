@@ -60,9 +60,10 @@ Flutter's pubspec `flutter: plugin: platforms:`
 
 ## In this repository
 
-[parallax-native-ui](native-ui.md) (`plugins/native-ui`) is the first real plugin: generated with `cargo parallax
-new --plugin native-ui`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace
-member with path dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and its own device jobs.
+[parallax-native-ui](native-ui.md) (`plugins/native-ui`) was the first real plugin: made by `cargo parallax new --plugin
+native-ui`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace member with path
+dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and device jobs; so are [presets](presets.md) and [3d](plugin-3d.md).
+
 ## Activity results
 
 Android plugin Java that needs an Activity result or the Activity's end: [plugins-android.md](plugins-android.md).
@@ -79,5 +80,5 @@ Its greeting echoes a manifest `<meta-data>` and an Info.plist key, so one run p
 | iOS simulator (iOS 26.5, pixl-mac) | `link_ios`'s exact commands on the template's Swift, linked into a bare Rust binary with `cargo rustc`, run with `simctl spawn` | "Hello from Swift on iOS 26.5" (no bundle, so no Info.plist key). Owed: a full `run ios` of the example |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

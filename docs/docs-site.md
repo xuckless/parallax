@@ -58,9 +58,9 @@ blinks its tube bar, h2 and h3 carry a sheared-bar link to themselves, the pager
 and the copy button restrikes when it copies. With `prefers-reduced-motion`, strikes are 200 ms fades and nothing
 blinks or lifts.
 
-Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_wgpu's "device lost" for the
+Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_renderer_wgpu's "device lost" for the
 dropped probe device; with a working WebGPU or none at all, a page logs no errors.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
