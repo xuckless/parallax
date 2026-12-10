@@ -1,8 +1,9 @@
 # Hackable widgets
 
-The generic widgets are a brand baseline: a design you can restyle to the last pixel without forking. Today the
-[`ElasticSlider`](../crates/widgets/src/slider/elastic.rs) and [`ElasticSwitch`](../crates/widgets/src/switch/elastic.rs)
-are built this way; more follow ([widgets.md](widgets.md)). The OS looks keep the older `Slider` and `Switch`.
+The generic (elastic) widgets are a brand baseline: a design you can restyle to the last pixel without forking. Each
+lives in an `elastic.rs` beside its themed widget (the [`ElasticSlider`](../crates/widgets/src/slider/elastic.rs) and
+[`ElasticSwitch`](../crates/widgets/src/switch/elastic.rs) first, examples below use them); apps reach them through
+[`generic`](widgets-generic.md). The OS looks keep the themed widgets (`Slider`, `Switch`, …).
 
 ## The rule
 
@@ -60,5 +61,5 @@ Add a hackable widget: every number a field of a base, metrics or tuning struct 
 comment; tokens in `theme.parts`; instance setters that win; a harness page ([widget-harness.md](widget-harness.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

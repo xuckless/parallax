@@ -5,7 +5,8 @@ parallax`, and the docs cover each one. It closes the v0.1.x line (0.1.11). Chec
 `0.3.14-parallax.12`, no patch changed this wave).
 
 **Gate 5: PASS.** Every target's `gate5-*` CI job passes from a clean checkout, and every target has a getting-started
-page; the owner's checks below are owed, not part of the gate.
+page. The owner's checks (an iOS device run, macOS windows by eye) were never part of the gate; the owner dropped
+them on 2026-12-09.
 
 ## How it is proved
 
@@ -39,15 +40,8 @@ Shared docs: [getting-started.md](getting-started.md) (toolchain, installing the
 [46156622559](https://github.com/xuckless/parallax/actions/runs/46156622559)); the emulator, not the app. A rerun
 passes. One rerun is allowed for it; a second failure is a real failure.
 
-## Owed by the owner (not part of the gate)
-
-- iOS device: `cargo parallax run ios --device` with only the team id in `parallax.toml`, Xcode signing with the
-  signed-in account. Prepared on pixl-mac in `/Users/Shared/parallax/w16-ios-device`.
-- macOS windows on screen: the `.app`, its icon and both examples' windows, by eye. Steps in
-  `/Users/Shared/parallax/w16-desktop-macos/CHECK.md`.
-
-**Verdict:** Gate 5 passes; 0.1.11 ships and closes v0.1.x. v0.2.x (accessibility, Phase 6) is next.
+**Verdict:** Gate 5 passes; 0.1.11 shipped and closed v0.1.x.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

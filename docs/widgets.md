@@ -33,10 +33,12 @@ mouse, screen readers read GPUI's AccessKit tree ([a11y-core.md](a11y-core.md)),
 | [`level_bar`](../crates/widgets/src/level_bar.rs), [`banner`](../crates/widgets/src/banner.rs); internal [`reveal`](../crates/widgets/src/reveal.rs) | `LevelBar` (GtkLevelBar), `Banner` (AdwBanner) | [widgets-feedback.md](widgets-feedback.md) |
 | [`expander`](../crates/widgets/src/expander.rs), [`carousel`](../crates/widgets/src/carousel.rs) | `Expander` (AdwExpanderRow), `Carousel`, `CarouselDots` (AdwCarousel) | [widgets-expander-carousel.md](widgets-expander-carousel.md) |
 | [`spin_button`](../crates/widgets/src/spin_button.rs), [`split_button`](../crates/widgets/src/split_button.rs) | `SpinButton` (GtkSpinButton), `SplitButton` (AdwSplitButton) | [widgets-spin-split.md](widgets-spin-split.md) |
+| [`layout`](../crates/widgets/src/layout/mod.rs), [`space`](../crates/widgets/src/space.rs), [`surface`](../crates/widgets/src/surface.rs), [`typography`](../crates/widgets/src/typography.rs), [`fluid`](../crates/widgets/src/fluid.rs) | `VStack`/`HStack`/`Cluster`, `Section`, `Form`, `Split`, `AutoGrid`, `Divider`; `Space` steps, `SurfaceTier` (`.tier`), `Text` roles, hug or fill | [layout](widgets-layout.md), [form](widgets-form.md), [grid](widgets-grid.md), [space](widgets-space.md), [surface](widgets-surface.md), [type](widgets-typography.md), [fluid](widgets-fluid.md) |
+| [`scaffold`](../crates/widgets/src/scaffold.rs), [`navigation_shell`](../crates/widgets/src/navigation_shell.rs), [`adaptive`](../crates/widgets/src/adaptive.rs), [`scrollbar`](../crates/widgets/src/scrollbar.rs), [`inspector`](../crates/widgets/src/inspector.rs) | App shell: `Scaffold`, `NavigationShell`, `SizeClassLayout` and adaptive overlays, `Scrollbars`, the debug layout inspector | [scaffold](widgets-scaffold.md), [shell](widgets-navigation-shell.md), [adaptive](widgets-adaptive.md), [scrollbar](widgets-scrollbar.md), [inspector](inspector.md) |
+| [`generic`](../crates/widgets/src/generic.rs), [`zoom_view`](../crates/widgets/src/zoom_view.rs), [`glass`](../crates/widgets/src/glass.rs); Lucide icons in [`parallax-icons`](../crates/icons/src/lib.rs) | Value-in, closure-out widgets (`Button` `.size(ControlSize)`), `ZoomView`, glass groups, the icon set | [generic](widgets-generic.md), [zoom](widgets-zoom.md), [glass](widgets-glass.md), [icons](icons.md) |
 | [`state_style`](../crates/widgets/src/state_style.rs) | The styling contract: `State`, `StateStyle`, `StyleSheet` (part × state styles, also each widget's row in the theme sheet `theme.styles`); internal `Customize` (`<Widget>Motion` overrides) | [widgets-styling.md](widgets-styling.md) |
 | `actions`, `component_traits`, `styled`, `geometry`, `layout_direction`, `A11yDisabledExt` | Shared helpers: `Confirm`/`Cancel`/`Select*` actions, `Selectable`/`Disableable`, `RoleOverride`, `Placement`, `LayoutDirection` (and its one `mirror` for every RTL flip), disabled semantics | in the code |
 | `part_style`, `pointer`, `roving`, [`type_ahead`](../crates/widgets/src/type_ahead.rs), `swipe::Dismiss` | One rule each, shared by every widget: paint-time part styles (`apply_part`), what a touch or pen hover and press mean, moving a highlight (`roving::step`: wrap or stop, pages), type-ahead (a repeated letter cycles; window per widget), Flutter's `Dismissible` release | in the code |
-
 
 ## Start-up
 
@@ -55,11 +57,6 @@ variant or state maps to colour *roles* through one table (`ButtonVariant::color
 `size.controls` (`ControlSize`). App overrides layer on top in one fixed order: theme look, instance style, part
 style, state styles, disabled last ([widgets-styling.md](widgets-styling.md)), and every transition is a field of the
 widget's `<Widget>Motion`.
-
-## Button
-
-`Button::new(id).variant(ButtonVariant::Primary).child("Save").on_click(…)`: variants, sizes, toggled and loading
-modes, the touch-target minimum and its parts: [widgets-button.md](widgets-button.md).
 
 ## Adding a widget
 
@@ -80,5 +77,5 @@ modes, the touch-target minimum and its parts: [widgets-button.md](widgets-butto
    `button::tests::tap`), tree; set up with `test_support::init_with_theme`. Run: `cargo test -p parallax-widgets`.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

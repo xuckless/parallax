@@ -6,7 +6,7 @@ it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); ro
 [native-ui-routes.md](native-ui-routes.md). Released in 0.4.x (additive).
 
 **Status: passed** (2026-12-03), on the 0.4.1 release commit: CI run 47163413285 (manual, every tier) green on
-every target, after the per-lane local runs below. Owner checks stay owed, as for Gates 4–8.
+every target, after the per-lane local runs below. The owner checks were dropped on 2026-12-09, as for Gates 4–8.
 
 ## Host (GPUI test platform, CI `plugin native-ui`)
 
@@ -21,7 +21,7 @@ every target, after the per-lane local runs below. Owner checks stay owed, as fo
 
 ## Per target
 
-| Target | Evidence owed | Date | Result |
+| Target | Evidence | Date | Result |
 |---|---|---|---|
 | Linux Wayland (Weston, AT-SPI; local, `wave-21-a`) | every fallback row by 4 inputs; the portal mock saw `OpenFile` with the `Text` and `Images` filters and `SaveFile` with `Text` (patch 0128), returned the file; `ComposeEmail` from the share sheet | 2026-12-03 | 38/38 pass |
 | Linux X11 (Xwayland in Weston) | the same rows | 2026-12-03 | local container run: screen-reader rows pass, pointer and key rows reach nothing (the widgets demo's X11 row failed in the same container too) |
@@ -40,7 +40,7 @@ every target, after the per-lane local runs below. Owner checks stay owed, as fo
 | iOS simulator, iPad Pro 13-inch (CI `native-ui ios`, `wave-22-i` @ 2ef315ea) | the OS rows with lane I's: UIKit's menu at the point with check marks, the context menu by long press (patch 0135) with its Share submenu, UIDatePicker, the iPad menu bar (patch 0131) | 2026-12-03 (run 47222251838) | 10 pass, 1 fail, 2 skip (no click, no back on idb); the menu bar row failed on CI: `os-button: no menu bar item 'Native UI'` (it passed on lane I's own simulator: the bar is in the accessibility tree only while a menu is open) |
 | macOS 27 (pixl-mac, CI) | menu bar, alert, panels with filters, popover, sharing picker, colour panel | 2026-12-03 (`wave-21-f`) | pixl-mac (macOS 27.3): plugin and example clippy-clean, 14 plugin + 4 example tests pass, the example builds; the `ax` rows and the by-hand pass are an owner run (no GUI session over ssh) |
 | macOS (CI `native-ui macos`) | the example opens its window; the `ax` reader type-checks | 2026-12-03 (run 47163413285) | pass; the `ax` rows by hand stay an owner run |
-| Windows (CI runner, `native-ui windows`) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor ([native-ui-windows.md](native-ui-windows.md)) | 2026-12-03 (run 47103549077, `wave-21-g`) | 20/20 pass: TaskDialog accept and Escape, `window.prompt`, File > New from the HMENU bar, popup Copy and Escape, context menu Rename by right click, action sheet Delete and Escape, ChooseColor typed `#ff0000` and Escape, the share window got the data, Open with the `Text` and `Images` filters and Escape, Save As; owed by hand: the share window with a real target |
+| Windows (CI runner, `native-ui windows`) | menu bar, popups, TaskDialog, file dialogs with filters, share window, ChooseColor ([native-ui-windows.md](native-ui-windows.md)) | 2026-12-03 (run 47103549077, `wave-21-g`) | 20/20 pass: TaskDialog accept and Escape, `window.prompt`, File > New from the HMENU bar, popup Copy and Escape, context menu Rename by right click, action sheet Delete and Escape, ChooseColor typed `#ff0000` and Escape, the share window got the data, Open with the `Text` and `Images` filters and Escape, Save As |
 | Windows (CI `native-ui windows`, release commit) | the same rows | 2026-12-03 (run 47163413285) | 20/20 pass |
 | Windows menu bar by mouse (CI `native-ui windows`, `wave-22-i-linux`) | `File` clicked at its rectangle (`os-button click:File`, a real `WM_NCLBUTTONDOWN` on `HTMENU`), then New; no fork patch needed: the plugin's subclass gives `HTMENU` presses to Windows | 2026-12-03 (run 47200650842) | 21/21 pass |
 | Windows (CI `native-ui windows`, `wave-22-i` @ 2ef315ea) | the rows above plus the share outcome rows | 2026-12-03 (run 47222251838) | 20 pass, 1 fail: the share window closed without a target should answer `dismissed` (ShareCanceled), the status stayed `native-ui: ready` |
@@ -57,10 +57,10 @@ neither lock file has a path dependency.
 
 ## Owner checks
 
-Owner runs by hand: real shares, real photo and file picks on the iPad, iPad context-menu feel,
-Sidecar on macOS menus, Windows' share window by eye, Safari's user activation, a real GNOME/KDE portal, TalkBack and
-VoiceOver reading the OS dialogs.
+The by-hand runs (real shares and picks on the iPad, iPad context-menu feel, Sidecar on macOS menus, Windows' share
+window with a real target, Safari's user activation, a real GNOME/KDE portal, TalkBack and VoiceOver reading the OS
+dialogs) were dropped with the wave 13–21 owner checks on 2026-12-09.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

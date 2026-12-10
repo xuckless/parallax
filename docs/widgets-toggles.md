@@ -58,7 +58,7 @@ press are GPUI's group styles, so they land on top of the other states while the
 | Checkbox group widget | no | no | `useCheckboxGroup` | deferred: `div().role(Role::Group)` covers it |
 | Radios nested in wrappers | registry | `RadioGroup` ancestor | context | deferred: needs a registry the no-globals rule bans |
 | Toggleable radio, group tab index | no / registry | `toggleable` | no | deferred: niche; APG radios never uncheck |
-| Haptics on toggle | no | Cupertino | no | deferred: Phase 10 OS presets (behaviour table) |
+| Haptics on toggle | no | Cupertino | no | absent: no preset adds one yet ([haptics.md](haptics.md)) |
 | Form name/value | no | no | `name` | not applicable: GPUI has no forms |
 
 ## Tests
@@ -68,5 +68,5 @@ named rows, keys, disabled, RTL rows and label sides, sizes, drags (mouse and to
 contract rows (root, part, part × state, motion), and the accessibility tree through the test platform (patch 0073).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

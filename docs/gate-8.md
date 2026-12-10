@@ -6,8 +6,8 @@ the first line under the API rule. Checked 2026-12-03 on the release candidate `
 `wave-20` plus the Windows and iOS lanes; fork `0.3.16-parallax.0.zed.20261203.1.g0ad6d70`, Zed `0ad6d70`).
 
 **Gate 8: automated part PASS but for three rows, released over by the owner (2026-12-03): a Windows product issue
-(toast after a mouse click), one check-harness timeout on Android and iOS, and one iOS row on its first run; the
-owner's runs by ear and by hand are owed.** CI: dispatch
+(toast after a mouse click), one check-harness timeout on Android and iOS, and one iOS row on its first run.** The
+owner's runs by ear and by hand were dropped with the wave 13–21 owner checks (2026-12-09). CI: dispatch
 [47054526547](https://github.com/xuckless/parallax/actions/runs/47054526547).
 
 ## Widget checks per target (191 rows each)
@@ -48,10 +48,11 @@ from crates.io: [Release](#release).
 `gate5 ios` (its 18-minute timeout), `android-smoke` and `essentials ios` on the Windows lane's run (emulator offline,
 idb not answering), and the Android sheet row above: [known-flaky.md](known-flaky.md), with runs and follow-ups.
 
-## Owner's runs owed
+## Owner's runs
 
-Screen readers by ear (TalkBack, VoiceOver, Narrator, Orca), real devices, macOS notarization with the owner's
-Developer ID, the Windows toast after a mouse click once 0.4.1 fixes it.
+Screen readers by ear (TalkBack, VoiceOver, Narrator, Orca) and macOS notarization with the owner's Developer ID:
+dropped (2026-12-09). Real devices: added once the owner has them ([AGENTS.md](../AGENTS.md#tests)). The Windows
+toast after a mouse click was fixed in 0.4.1 ([widgets-checks-results.md](widgets-checks-results.md)).
 
 ## Release
 
@@ -63,5 +64,5 @@ fork from crates.io, no path dependency), `cargo build` and `cargo test` of the 
 `cargo check --target wasm32-unknown-unknown`: all pass.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

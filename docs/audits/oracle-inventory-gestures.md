@@ -1,6 +1,6 @@
 # Oracle inventory: gestures, velocity, scroll physics
 
-Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14.
+Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14 (historical, Phase 0).
 Cases = `test(`/`testWidgets(`/`testGesture(` calls. "Salvage" = cases whose input and expected output survive the mapping.
 
 Everything checked here lives in one file, [gestures.rs](../../upstream/gpui/src/gestures.rs) (its own 40 tests at the bottom).
@@ -50,5 +50,5 @@ Not listed (no GPUI equivalent, 0 salvage): `debug`, `events`, `hit_test`, `poin
 Area total: 22 files, 304 cases; EASY 2 files, MAPPED 10, HARD 10; ~75 cases salvageable.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

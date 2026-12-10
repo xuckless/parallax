@@ -1,6 +1,6 @@
 # Oracle inventory: text input and keys
 
-Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14.
+Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14 (historical, Phase 0).
 Cases = `@Test` (Java), `- (void)test…` (Obj-C), `test(`/`testWidgets(` (Dart).
 
 ## Android (Phase 1: tests of the Java port, not of upstream)
@@ -48,5 +48,5 @@ the 11 trait cases find a gap, not a bug.
 Area total: 11 rows / 16 files, 919 cases; EASY 2, MAPPED 5, HARD 4 (rows); ~208 cases salvageable (54 iOS, 50 web, 103 Android port, 1 iOS keys).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

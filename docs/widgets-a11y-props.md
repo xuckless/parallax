@@ -63,18 +63,18 @@ tooltip, grid and gridcell are Parallax's rows (Flutter's engine has none); a `S
 `<input type="range">` and reads as a slider. Android: combo boxes and menus are `Spinner`s, dialogs (alert too)
 `android.app.Dialog`, options and cells read their place from collection info; a tooltip node has no class. iOS:
 combo boxes, menu items and clickable options and grid cells carry the Button trait; a tab list has no tab-bar
-trait (an owner check by ear before adding one).
+trait (adding one would need a VoiceOver run by ear first).
 
 Custom actions (a row's Delete, Archive): [widgets-a11y-actions.md](widgets-a11y-actions.md).
 
-## Tests and owner checks
+## Tests
 
 Setters: `form_tests`, `relations::tests`, `modal::tests` ([patch-test.sh](patch-tests.md)). Adapters: AT-SPI
 `properties` (`cargo test -p parallax-accesskit-atspi-common --manifest-path build/parallax-gpui/Cargo.toml`),
 Windows `properties` (CI), Android `form_states_reach_the_node_info`, web `aria_states` and the text field rows
-([web-a11y.md](web-a11y.md)); custom actions: `custom_actions*` rows (macOS only built). Owed by ear: VoiceOver,
-Narrator/NVDA, Orca, TalkBack on a combobox, an invalid required field, a modal dialog and a row's custom actions.
+([web-a11y.md](web-a11y.md)); custom actions: `custom_actions*` rows (macOS only built). Runs by ear (a combobox,
+an invalid required field, a modal dialog, custom actions under each screen reader) were dropped with the wave 13–21 owner checks (2026-12-09).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

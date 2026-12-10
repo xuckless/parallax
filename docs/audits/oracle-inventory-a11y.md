@@ -1,6 +1,6 @@
 # Oracle inventory: accessibility (Phase 6)
 
-Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14.
+Part of the [oracle inventory](oracle-inventory.md). Flutter tag `3.50.1`; upstream `gpui-pre` 0.3.14 (historical, Phase 0).
 
 GPUI builds one AccessKit tree in core ([window/a11y.rs](../../upstream/gpui/src/window/a11y.rs); gpui-pre's
 `_accessibility.rs` too, gone from zed-industries/gpui). Upstream adapters: Windows, macOS

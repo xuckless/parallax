@@ -4,9 +4,11 @@ What upstream GPUI lacks for touch, text input, lifecycle, insets and accessibil
 [ROADMAP.md](../../ROADMAP.md). MISSING = nothing there; PARTIAL = what is and isn't there; PRESENT = usable as is.
 Audited from source in [`upstream/`](../../upstream/). The upstream iOS example was also built from crates.io
 `=0.3.14` and launched on an iPhone 17 Pro simulator (iOS 26.5): it draws inside the safe area. It was not tapped,
-since `simctl` has no input, and the web example was not run. Re-check every row at each sync.
+since `simctl` has no input, and the web example was not run. Historical (Phase 0, done): the findings are as audited
+then. Links now open the official GPUI layout in [upstream/](../../upstream/); `#L` line anchors are from 0.3.14 and
+may have moved.
 
-## Core (`gpui-pre`)
+## Core (`gpui-pre`, now `gpui`)
 
 | Area | Status | Evidence | Phase |
 |---|---|---|---|
@@ -21,7 +23,7 @@ since `simctl` has no input, and the web example was not run. Re-check every row
 | Keyboard type | MISSING: `TextInputConfiguration` has autocorrect, autocapitalize, suggestions, action; no keyboard type (number, email, URL, phone), no secure entry, no autofill hint | [platform.rs#L2634](../../upstream/gpui/src/platform.rs#L2634) | 4 |
 | A11y tree | PRESENT: AccessKit 0.24 tree built in prepaint, `A11yCallbacks`, per-window `a11y_init`; `div` gets Click and Focus actions. Text runs and text selection only if the app builds them | [window/a11y.rs](../../upstream/gpui/src/window/a11y.rs), [platform.rs#L1524](../../upstream/gpui/src/platform.rs#L1524), [Cargo.toml#L290](../../upstream/gpui/Cargo.toml#L290) | 6 |
 
-## iOS (`gpui-pre-ios`)
+## iOS (`gpui-pre-ios`, now `gpui_platform_ios`)
 
 | Area | Status | Evidence | Phase |
 |---|---|---|---|
@@ -35,7 +37,7 @@ since `simctl` has no input, and the web example was not run. Re-check every row
 | Keyboard inset | PARTIAL: raw `UIKeyboardFrameEnd` height, not intersected with the view (wrong for floating/undocked iPad keyboards and split view); jumps to the end frame, despite the trait contract to follow the animation | [window.rs#L478](../../upstream/gpui_platform_ios/src/ios/window.rs#L478), [platform.rs#L1500](../../upstream/gpui/src/platform.rs#L1500) | 4 |
 | VoiceOver | MISSING: no `a11y_init`/`a11y_tree_update` and no UIAccessibility code; the core tree never reaches iOS. `accesskit_ios` 0.1.0 matches AccessKit 0.24 but uses objc2 0.5 (gpui_ios: 0.6) | [window.rs#L1006](../../upstream/gpui_platform_ios/src/ios/window.rs#L1006) (trait impl, no a11y methods), [Cargo.toml#L81](../../upstream/gpui_platform_ios/Cargo.toml#L81) | 6 |
 
-## Web (`gpui-pre-web`)
+## Web (`gpui-pre-web`, now `gpui_platform_web`)
 
 | Area | Status | Evidence | Phase |
 |---|---|---|---|
@@ -46,7 +48,7 @@ since `simctl` has no input, and the web example was not run. Re-check every row
 | Safe area / keyboard | PARTIAL: `env(safe-area-inset-*)` probes feed `safe_area`; `ime` is always zero (keyboard only via `visual_viewport_bounds`); `on_insets_changed` not implemented | [viewport.rs#L78](../../upstream/gpui_platform_web/src/viewport.rs#L78), [window.rs#L835](../../upstream/gpui_platform_web/src/window.rs#L835) | 4: [0035](../web-lifecycle.md) fills `ime` and `on_insets_changed` |
 | Screen reader | MISSING: canvas only, no DOM semantics, no ARIA, no `a11y_init` | [window.rs](../../upstream/gpui_platform_web/src/window.rs) (no a11y methods) | 6 |
 
-## Desktop (`gpui-pre-macos`, `-windows`, `-linux`)
+## Desktop (`gpui-pre-macos`, `-windows`, `-linux`, now `gpui_platform_*`)
 
 | Area | Status | Evidence | Phase |
 |---|---|---|---|
@@ -58,18 +60,8 @@ since `simctl` has no input, and the web example was not run. Re-check every row
 
 ## Changes to the roadmap
 
-- Phase 2: replace "patch if upstream lacks it" with a firm patch. Upstream lacks pointer device and synthesized tags, and pen on iOS and web.
-- Phase 2, add: core patch that delivers raw touches and lets an element opt out of tap → mouse (build `ClickEvent::Touch`).
-- Phase 2, add: multi-touch and pinch recognition in `gestures.rs` (Flutter `scale.dart` as oracle).
-- Phase 2, add: overscroll (bounce, glow, clamp) to the behaviour table and a scroll-container patch.
-- Phase 1: lifecycle, memory warning, insets and back are already in the core traits with the Android mapping; implement them, drop "patch if upstream lacks them". Map `onDestroy` to an explicit choice (core has no terminate phase).
-- Phase 1 and 4, add: keyboard type, secure entry and autofill hint in `TextInputConfiguration` (core patch; Android, iOS and web need it).
-- Phase 4, add: iOS hardware keyboard (`pressesBegan` → `KeyDown`/`KeyUp`), iOS keyboard inset (intersect, animate), web `on_app_lifecycle` and `ime` inset.
-- Phase 4: selection handles on iOS need a decision for the owner: native `UITextInteraction` or Flutter's behaviour port.
-- Phase 6 iOS: a whole adapter (`accesskit_ios`), not "gaps as patches". It exceeds the 200-line patch limit and needs objc2 0.5 next to 0.6. Owner decision.
-- Phase 6 Android: `accesskit_android` 0.9.1 needs AccessKit 0.25; upstream pins 0.24, so use 0.7.x or bump upstream. Fix the Upstream note.
-- Upstream notes, add: the vendored `gpui-pre-ios` example does not build (uses `gpui_platform`, not a dev-dependency); macOS, Windows and Linux AccessKit adapters exist.
+All folded into ROADMAP Phases 1–6 and done; how each landed: [patches.md](../patches.md), [docs/README.md](../README.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

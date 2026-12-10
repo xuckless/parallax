@@ -15,7 +15,7 @@ VStack::new(Space::Section)
 | `HStack::new(space)` | reading direction, mirrored right to left | centred across (SwiftUI `HStack`) | Braid `Stack`, row |
 | `Cluster::new(space)` | a row that wraps, `space` both ways | every alignment `start` | Braid `Inline`, Flutter `Wrap` |
 | `Stack::wrap(run)` | wraps any stack into runs `run` apart | | Flutter `runSpacing` |
-| `Section::new(title)` | title, `.description(…)`, then its children | gaps from `theme.layout.section` | Braid's no-margin rule |
+| `Section::new(title)` | title, `.description(…)`, then its children; `.tier(…)` names the surface it sits on, so its text keeps contrast ([widgets-surface.md](widgets-surface.md)) | gaps from `theme.layout.section` | Braid's no-margin rule |
 | `Spacer::new()` | takes the free room (`flex_1`) | | |
 | `Divider::horizontal()` / `vertical()` | a one-device-pixel line, no room taken | insets from `theme.layout.divider` | Braid `Divider` |
 | `Split::horizontal(id, a, b)` / `vertical` | two panes, a draggable divider | half each, 100 px minimum | gpui-kit `Resizable` |
@@ -74,5 +74,5 @@ See it: `cargo run -p widgets -- --page layout` ([layout.rs](../examples/widgets
 [gpui-kit](../third_party/gpui-kit/PORTED.md) (`resizable`).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

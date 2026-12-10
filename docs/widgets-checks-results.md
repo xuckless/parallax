@@ -70,7 +70,7 @@ the app's main thread answers almost nothing for about 25 s (GPUI logs `Accessib
 Not a check-timing problem: both rows pass on a GPU emulator (`-gpu host`) with the node in every dump; CI's runner has no GPU
 (`-gpu auto` falls back to software rendering). Follow-up: why a sheet over the keyboard stalls the main thread on a software GPU.
 
-The Linux fixes and the causes of the failing rows: [widgets-checks-results-causes.md](widgets-checks-results-causes.md).
+What fixed the Linux rows: [widgets-checks-results-causes.md](widgets-checks-results-causes.md).
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
