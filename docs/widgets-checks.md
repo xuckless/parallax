@@ -44,15 +44,12 @@ else its rows fail with "add a ROLES row"; a value no run has shown yet is liste
 Commands, flags, what each target compares and skips, CI rows: [widgets-checks-targets.md](widgets-checks-targets.md).
 Results: [widgets-checks-results.md](widgets-checks-results.md).
 
-## Owner checks
+## Not automated
 
-By ear, per target, on the demo's Buttons and Text field screens (batch 2 adds its screens): Orca (Linux), Narrator
-and NVDA (Windows), VoiceOver (macOS, iOS, a real iPad), TalkBack (Android), NVDA or VoiceOver with Chromium and
-Firefox (web). For each widget: it is announced with its role, name and state; it activates by the screen reader's
-gesture or key; the popover's dialog is announced on open and focus returns to "Details" on Escape; "Saved N
-times" is read without moving focus. On macOS also run `scripts/widgets-checks.sh`'s rows by hand with the mouse,
-keyboard and a Sidecar touch. On the iPad: touch, a hardware keyboard and VoiceOver.
+Screen readers by ear (Orca, Narrator, NVDA, VoiceOver, TalkBack, readers in Chromium and Firefox), the macOS rows by
+hand and the iPad by touch, keyboard and VoiceOver were Gate 8's owner checks; the owner dropped them with the wave
+13–21 owner checks on 2026-12-09.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -44,7 +44,7 @@ in device pixels, grain from the pcg2d integer hash, `luminosity` moving the col
 
 ## GPU tier
 
-`D3D11Renderer::gpu_tier` (gpui_d3d11), read by the window's `PlatformWindow::gpu_tier` every frame: `High` on a hardware
+`D3D11Renderer::gpu_tier` (`gpui_renderer_d3d11`), read by the window's `PlatformWindow::gpu_tier` every frame: `High` on a hardware
 adapter at feature level 11_0 and up, `Low` on WARP and at feature level 10_1 (`backdrop_plan::gpu_tier`, one row
 per input pair). An adapter is software when DXGI flags it, or when its ids are a row of `SOFTWARE_ADAPTERS`
 (`backdrop_plan::software_adapter`): CI's runners render with WARP as "Microsoft Basic Render Driver" (vendor
@@ -70,10 +70,10 @@ jitters the blur instead. The in-app default (light: #FCFCFC, opacity 0, luminos
 
 ```sh
 cp -r goldens build/goldens
-cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-windows --features test-support \
+cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-gpui-d3d11 --features test-support \
   --lib directx_backdrop --target-dir target/parallax-gpui -- --nocapture --test-threads=1
 ```
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

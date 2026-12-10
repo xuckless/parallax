@@ -14,11 +14,12 @@ properties: [widgets-a11y-props.md](widgets-a11y-props.md); the lists that use t
 | Web | a `<button aria-label=label>` each, the node element's next siblings over its rect (a `role="button"` row's children are presentational), none while disabled ([behaviors.rs](../crates/web/src/semantics/behaviors.rs); Flutter's web engine shows none) | browse to the button, activate it |
 | Windows | — UIA has no custom actions | the app's context menu (Shift+F10) |
 
-## Tests and owner checks
+## Tests
 
 Custom actions: the `custom_actions*` rows (macOS only built); the widgets demo's `CustomAction` check rows
-([widgets-checks.md](widgets-checks.md)). Owed by ear: a row's custom actions under VoiceOver, Orca and TalkBack.
+([widgets-checks.md](widgets-checks.md)). Runs by ear under VoiceOver, Orca and TalkBack were
+dropped with the wave 13–21 owner checks (2026-12-09).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -66,9 +66,8 @@ they have no motion. Slot: `render_segment(|cell: SegmentCell, …| …)` draws 
 | Eras, time zones, other calendars | no | no | yes | deferred: Gregorian only |
 | Localised digits and segment order from the locale | `t!` | yes | `Intl` | the app passes order, cycle and labels |
 
-Owner checks: TalkBack / VoiceOver by ear, soft-keyboard Backspace on an empty segment (Android, iOS).
 Tests: `cargo test -p parallax-widgets -- time_field`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -58,7 +58,7 @@ leaves the Tab order; `track_focus(&handle)` lets the app focus the end thumb.
 | Part × state styles, motion, slot | colours | `activeColor`, `thumbColor` | render props | present |
 | Min distance between thumbs | no | no | `minStepsBetweenThumbs` | deferred: one framework, equal values are valid |
 | Value indicator, ticks, secondary track | no | `label`, `divisions`, `secondaryTrackValue` | no | deferred: needs the overlay tooltip / styling-heavy / media niche |
-| Page step, interaction mode, haptics | no | `allowedInteraction`, Cupertino haptics | Shift+Arrow ×10 | deferred: APG page = 10 steps; Phase 10 presets |
+| Page step, interaction mode, haptics | no | `allowedInteraction`, Cupertino haptics | Shift+Arrow ×10 | page step: APG's 10 steps; interaction mode and haptics absent |
 
 ## Tests
 
@@ -68,5 +68,5 @@ names through the test platform's screen reader (patch 0073), reverse, tab stop,
 and the styling contract rows.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

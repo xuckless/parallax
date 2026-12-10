@@ -45,7 +45,7 @@ under its own tints (none for a backdrop: an app bar's scrolled-under tint fades
 
 The neutral preset (`MaterialTokens::frosted`, owner decision) gives each raised surface and bar the house finish,
 `Material::frosted(colour)`: `BackdropMaterial::glass()` with its milk tinted toward the role's colour and that colour
-as the fallback, so it looks exactly like `MaterialTokens::solid` until the renderers draw backdrops. The scrim and
+as the fallback, so it looks exactly like `MaterialTokens::solid` where no backdrop is drawn (the Solid tier). The scrim and
 control thumbs stay solid. A part's material can change per state like any style (a thumb turning to glass while
 pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(BackdropMaterial::clear()))`).
 
@@ -65,5 +65,5 @@ pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(Backdrop
 To add a role: a field, its rows in `solid` and `frosted`, the widgets that paint it here.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

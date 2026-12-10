@@ -77,8 +77,8 @@ fails on a crop the reference app lacks. The floor is zero on every target, so t
 ## Limits
 
 macOS has no screenshot step yet (`screencapture` needs Screen Recording). iOS, Windows and macOS scaling are tested
-by table rows, not yet by a device run. GTK's and WinUI's reference apps were not built when this was written.
+by table rows, not by a device run. Reference app build status: [refapps.md](refapps.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
