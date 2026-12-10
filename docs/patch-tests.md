@@ -9,7 +9,7 @@ and web parts of a patch are only compile-checked, by those targets' builds in [
 
 ```sh
 scripts/apply-patches.sh
-scripts/patch-test.sh                  # all of parallax-gpui's lib tests, then parallax-gpui-linux's
+scripts/patch-test.sh                  # all of parallax-gpui's lib tests, then the host backends' and pure modules'
 scripts/patch-test.sh pointer_source   # libtest filters and flags pass through
 ```
 
@@ -27,7 +27,7 @@ plus the test-only changes the crates need because they can't run their own test
 | Shipped crate lacks | The scratch copy gets |
 |---|---|
 | `assets/fonts/…` that `svg_renderer.rs` and gpui_renderer_wgpu's `cosmic_text_system.rs` tests `include_bytes!` from GPUI's repo | the first three `.ttf` files under `/usr/share/fonts`, as stand-ins (Ubuntu: `fonts-dejavu-core`) |
-| gpui_renderer_wgpu's `naga` dev-dependency (its shader tests; the sync drops dev-dependencies) | `naga` 30 (wgpu 30's, [patch 0000-wgpu-30](../patches/0000-wgpu-30.patch)) with `wgsl-in`; the script fails if the crate ships dev-dependencies of its own |
+| the dev-dependencies the backends' tests use (the sync drops them) | the `dev_deps` table's rows: `naga` 30 with `wgsl-in` for parallax-gpui-wgpu's shader tests (wgpu 30's, [patch 0000-wgpu-30](../patches/0000-wgpu-30.patch)), `async-io` for parallax-gpui-linux's logind test; the script fails if a crate ships dev-dependencies of its own |
 | `gpui/test_fonts/` at the path gpui_renderer_wgpu's `cosmic_text_system.rs` tests include it from (`../../gpui/`) | a `crates/gpui` link to `parallax-gpui` |
 | the backdrop golden set gpui_renderer_wgpu's golden rows read from `../../goldens/` ([material-goldens.md](material-goldens.md)) | a `goldens` link to the repository's `goldens/`, so a new row's image lands there |
 
@@ -50,8 +50,8 @@ here: after GPUI's tests, the script adds one scratch crate per `pure_crates` ro
 its lib tests, in the backend's own edition (read from its fork manifest). Today: gpui_platform_windows's `pointer.rs`
 ([desktop-touch-windows.md](desktop-touch-windows.md)) and `accessibility_display.rs` ([os-settings.md](os-settings.md));
 gpui_renderer_d3d11's `native_views.rs` ([native-view-windows.md](native-view-windows.md)), `directx_renderer/backdrop_plan.rs`
-([material-directx.md](material-directx.md)) and `directx_renderer/hdr_plan.rs`; gpui_platform_web's `text_editing.rs` and `ime_edit_range.rs`
-([web-text-input.md](web-text-input.md)), `page_lifecycle.rs`, `keyboard_inset.rs` and `browser_history.rs` ([web-history.md](web-history.md))
+([material-directx.md](material-directx.md)) and `directx_renderer/hdr_plan.rs`; gpui_platform_web's `text_editing.rs`, `ime_edit_range.rs` and `key_char.rs`
+([web-text-input.md](web-text-input.md)), `page_lifecycle.rs`, `window_sight.rs`, `window_focus.rs`, `keyboard_inset.rs` and `browser_history.rs` ([web-history.md](web-history.md))
 ([web-lifecycle.md](web-lifecycle.md)), `native_view_layout.rs` ([native-view-web.md](native-view-web.md)); gpui_platform_ios's `ios/keyboard.rs`, `ios/keyboard_inset.rs` and `ios/spring_animation.rs`
 ([ios-keyboard.md](ios-keyboard.md)) and `ios/native_view_state.rs` ([native-view-apple.md](native-view-apple.md)), `ios/alert.rs`, `ios/document_picker.rs` and `ios/app_menu.rs` ([os-dialogs.md](os-dialogs.md)); gpui_platform_apple's `native_view_placement.rs` ([native-view-apple.md](native-view-apple.md)) and `path_filter_types.rs` ([os-dialogs.md](os-dialogs.md)). A listed module must use only `gpui` and `std`.
 
