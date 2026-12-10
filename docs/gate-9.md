@@ -6,7 +6,7 @@ it, the date, the result. Checks: [native-ui-checks.md](native-ui-checks.md); ro
 [native-ui-routes.md](native-ui-routes.md). Released in 0.4.x (additive).
 
 **Status: passed** (2026-12-03), on the 0.4.1 release commit: CI run 47163413285 (manual, every tier) green on
-every target, after the per-lane local runs below. The owner checks were dropped on 2026-12-09, as for Gates 4–8.
+every target, after the per-lane local runs below. The owner checks were not run (see below).
 
 ## Host (GPUI test platform, CI `plugin native-ui`)
 
@@ -59,7 +59,7 @@ neither lock file has a path dependency.
 
 The by-hand runs (real shares and picks on the iPad, iPad context-menu feel, Sidecar on macOS menus, Windows' share
 window with a real target, Safari's user activation, a real GNOME/KDE portal, TalkBack and VoiceOver reading the OS
-dialogs) were dropped with the wave 13–21 owner checks on 2026-12-09.
+dialogs) were not run; the builds prepared on pixl-mac were deleted on 2026-12-09 and would be prepared fresh.
 
 ---
 *Last updated: 2026-12-09 · Audited for Parallax 0.7.x*

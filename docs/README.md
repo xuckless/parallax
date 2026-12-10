@@ -157,7 +157,7 @@ How the code works:
 | [ci-gate5.md](ci-gate5.md) | Gate 5 CI: seven `gate5-*` jobs run hello and native-view on Linux, Windows, macOS, iOS, the web and Android through `cargo install --path crates/cli` + `cargo parallax` from a clean checkout, app arguments after `--`, and release signing with a throwaway key |
 | [motion-idle-check.md](motion-idle-check.md) | Gate 7's no-idle-frames check: `scripts/motion-idle-check.sh` per target (Wayland commits and the web's rAF callbacks counted outside the app too), its CI steps in the gate5 jobs, measured results |
 | [widgets-checks-results.md](widgets-checks-results.md) | Gate 8 evidence: the per-target results of `scripts/widgets-checks.sh` (pass, fail, skip per widget and target) and why each failure fails |
-| [widgets-checks-results-causes.md](widgets-checks-results-causes.md) | What fixed the x11 and Wayland widget-check failures and why the remaining rows fail |
+| [widgets-checks-results-causes.md](widgets-checks-results-causes.md) | What fixed the x11 and Wayland widget-check failures |
 | [widgets-checks.md](widgets-checks.md) | Gate 8's per-widget checks: the check table in examples/widgets/a11y/expected.json (steps per input kind, expected nodes), its host run and `scripts/widgets-checks.sh` per target, CI rows, owner checks |
 | [presets-checks.md](presets-checks.md) | Gate 10's screenshot checks: the Gallery, the `shot` step, goldens on the host (level 2), per-crop parity against reference apps on a target (level 3), the noise floor measured and the proposed thresholds |
 | [shot-diff.md](shot-diff.md) | crates/shot-diff: pixelmatch, CIEDE2000 and SSIM ports, Playwright's stable-capture rule and comparator, its command line |
@@ -227,12 +227,12 @@ How the code works:
 | [android-multi-window-check.md](android-multi-window-check.md) | Checking Android multi-window on an emulator: split screen, rotation, Back |
 | [known-gaps.md](known-gaps.md) | What the finished phases left open on purpose: deferred pointer, Android, desktop and web work, upstream behaviour kept, hardware-bound checks |
 | [gate-1.md](gate-1.md) | Gate 1 on the Android emulator (API 28, 33, 35, Gboard): the results matrix, the failures found, and how to rerun it |
-| [gate-4.md](gate-4.md) | Gate 4: the ported Flutter text-input tables per target with pass counts, the selection checks, and the owner's device checks still owed |
-| [gate-5.md](gate-5.md) | Gate 5 (0.1.11, tooling): per target the gate5-* CI job, the log line it asserts, the passing runs and the getting-started page; the known emulator flake; the owner checks still owed |
-| [gate-6.md](gate-6.md) | Gate 6 (0.2.0, accessibility): each Phase 6 criterion with its evidence (dump tables, test rows, CI run) and verdict; the iOS check flake; the owner's screen-reader runs owed |
-| [gate-7.md](gate-7.md) | Gate 7 (0.3.0, motion): each Phase 7 criterion with its evidence (oracle tables, idle check per target, back on each target, reduce motion, CI run) and verdict; the API 33 native-view limit; the owner's runs owed |
-| [gate-9.md](gate-9.md) | Gate 9 (0.4.x, native OS UI): each parity row per target with its check, date and result; host rows today, the per-target rows owed by Wave 21's lanes |
-| [gate-8.md](gate-8.md) | Gate 8 (0.4.0, widgets) and the API gate: widget checks per target with CI runs, the Windows and iOS fixes, the known Windows issue, the owner's runs owed |
+| [gate-4.md](gate-4.md) | Gate 4: the ported Flutter text-input tables per target with pass counts, the selection checks, and the owner's device checks (dropped 2026-12-09) |
+| [gate-5.md](gate-5.md) | Gate 5 (0.1.11, tooling): per target the gate5-* CI job, the log line it asserts, the passing runs and the getting-started page; the known emulator flake; the owner checks (dropped 2026-12-09) |
+| [gate-6.md](gate-6.md) | Gate 6 (0.2.0, accessibility): each Phase 6 criterion with its evidence (dump tables, test rows, CI run) and verdict; the iOS check flake; the owner's screen-reader runs (not run) |
+| [gate-7.md](gate-7.md) | Gate 7 (0.3.0, motion): each Phase 7 criterion with its evidence (oracle tables, idle check per target, back on each target, reduce motion, CI run) and verdict; the API 33 native-view limit; the owner's runs (not run) |
+| [gate-9.md](gate-9.md) | Gate 9 (0.4.x, native OS UI): each parity row per target with its check, date and result; every target's rows with their runs; the owner's by-hand runs (not run) |
+| [gate-8.md](gate-8.md) | Gate 8 (0.4.0, widgets) and the API gate: widget checks per target with CI runs, the Windows and iOS fixes, the Windows toast issue (fixed in 0.4.1), the owner's runs (not run) |
 | [known-flaky.md](known-flaky.md) | CI jobs that failed on runner, emulator or timing trouble, with runs and follow-ups; known product issues a check row found |
 | [traces-desktop.md](traces-desktop.md) | Gate 3's desktop trace fixtures: the folders the replay reads, what a Windows, Wayland, X11 or macOS harness must write, the device column, the Weston headless harness for Wayland and X11, checking a harness |
 | [traces.md](traces.md) | Touch traces for Gate 2: hello's trace pad recorder, record-traces.sh on the Android emulator, headless Chromium (CDP) and the iOS simulator (idb), the replay test and its tolerance |

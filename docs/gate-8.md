@@ -7,7 +7,7 @@ the first line under the API rule. Checked 2026-12-03 on the release candidate `
 
 **Gate 8: automated part PASS but for three rows, released over by the owner (2026-12-03): a Windows product issue
 (toast after a mouse click), one check-harness timeout on Android and iOS, and one iOS row on its first run.** The
-owner's runs by ear and by hand were dropped with the wave 13–21 owner checks (2026-12-09). CI: dispatch
+owner's runs by ear and by hand were not run; the builds prepared on pixl-mac were deleted on 2026-12-09 and would be prepared fresh. CI: dispatch
 [47054526547](https://github.com/xuckless/parallax/actions/runs/47054526547).
 
 ## Widget checks per target (191 rows each)
@@ -51,7 +51,7 @@ idb not answering), and the Android sheet row above: [known-flaky.md](known-flak
 ## Owner's runs
 
 Screen readers by ear (TalkBack, VoiceOver, Narrator, Orca) and macOS notarization with the owner's Developer ID:
-dropped (2026-12-09). Real devices: added once the owner has them ([AGENTS.md](../AGENTS.md#tests)). The Windows
+not run. Real devices: added once the owner has them ([AGENTS.md](../AGENTS.md#tests)). The Windows
 toast after a mouse click was fixed in 0.4.1 ([widgets-checks-results.md](widgets-checks-results.md)).
 
 ## Release
