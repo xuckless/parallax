@@ -3,7 +3,7 @@
 [upstream-drift.yml](../.github/workflows/upstream-drift.yml) applies every patch to
 [zed-industries/gpui](https://github.com/zed-industries/gpui) `main` once a week (Monday 06:17 UTC) and on any push
 that changes its scripts, so drift shows while it is small instead of at the two-weekly sync ([upstream.md](upstream.md)).
-It came out of the [rehearsal](upstream-rehearsal.md) on Zed's tree: five days of Zed cost nine regenerated patches.
+It came out of a rehearsed sync (2026-11-27), where five days of upstream cost nine regenerated patches.
 
 **Report only.** It pushes, publishes and commits nothing; the workspace it changes is the runner's checkout. Its
 concurrency group is its own, so it never cancels a `ci.yml` run or is cancelled by one.
@@ -28,8 +28,8 @@ rebased `patches/`.
 
 - **Red job, conflicts listed**: the intended signal. Nothing is broken on `main`; the next sync has that work to do.
   Fix it at the sync (or earlier on a branch) with `rebase-patches.sh` and `regen`, as in [upstream.md](upstream.md).
-- **Green but drift listed**: patches still apply; read GPUI's diff of the files under each before the sync (the
-  rehearsal's 0042 `WM_USER` clash and 0046 drift were of this kind).
+- **Green but drift listed**: patches still apply; read GPUI's diff of the files under each before the sync (an upstream
+  message id taking the one a patch used, as happened to 0042, is of this kind: patch rule 4).
 - **Vendoring failed**: the fetch failed, GPUI's `Cargo.toml` has no `[workspace.package]` version, or `cargo package`
   refused GPUI's workspace; the `sync-upstream` log says which.
 

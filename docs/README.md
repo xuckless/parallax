@@ -65,7 +65,6 @@ How the code works:
 | [upstream.md](upstream.md) | upstream/: zed-industries/gpui at a pinned commit, apply-patches.sh, sync-upstream.sh, fixing patches that stop applying |
 | [upstream-notes.md](upstream-notes.md) | Facts about upstream GPUI, Flutter and their crates found along the way, with the commit; read at every sync |
 | [upstream-notes-2.md](upstream-notes-2.md) | Upstream notes continued (from Wave 22): the rows after upstream-notes.md |
-| [upstream-rehearsal.md](upstream-rehearsal.md) | Historical record: the rehearsed sync to Zed main (2026-11, gpui-pre era): per-patch results, drift found, script gaps, lessons |
 | [upstream-drift.md](upstream-drift.md) | The weekly report-only CI job: GPUI main vendored, every patch rebased onto it, the fork branch built, drift listed; how to read it |
 | [zed-fork.md](zed-fork.md) | Our GPUI fork's `parallax` branch (xuckless/gpui; patches in GPUI's layout, for upstream PRs), rebuilding it with sync-fork.sh, and how it differs from the published fork crates |
 | [gpui-fork-crates.md](gpui-fork-crates.md) | The published `parallax-gpui*` fork crates: the `forks` name table, fork-crates.sh, fork-version.sh, publish-fork.sh, CI checks |

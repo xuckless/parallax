@@ -75,7 +75,7 @@ The sync leaves `upstream/` and `Cargo.toml` on the new version and lists the fa
 Patches that apply can still drift: [`scripts/patch-drift.sh`](../scripts/patch-drift.sh) `OLD NEW` (two GPUI
 commits) lists, per patch, the files GPUI changed under it; read those diffs. Rerun `scripts/sync-upstream.sh <rev>`
 until it ends with `synced to GPUI <version>`. A weekly CI job runs these against GPUI main
-([upstream-drift.md](upstream-drift.md)); lessons from a rehearsal on Zed's tree: [upstream-rehearsal.md](upstream-rehearsal.md).
+([upstream-drift.md](upstream-drift.md)).
 Upstream behaviour that surprised you goes in [upstream-notes-2.md](upstream-notes-2.md) with the GPUI commit.
 
 ---
