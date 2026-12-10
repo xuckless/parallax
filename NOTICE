@@ -7,8 +7,8 @@ Copyright 2022 - 2025 Zed Industries, Inc.
 
 Parallax is built on GPUI. It is not affiliated with or endorsed by Zed Industries.
 
-The parallax-gpui* crates on crates.io are GPUI itself: Zed Industries' code from the gpui-pre
-snapshot crates with Parallax's patches applied, under GPUI's Apache License 2.0
+The parallax-gpui* crates on crates.io are GPUI itself: Zed Industries' code from
+https://github.com/zed-industries/gpui (pinned in upstream/UPSTREAM) with Parallax's patches applied, under GPUI's Apache License 2.0
 (LICENSE-APACHE in each). Copyright 2022 - 2025 Zed Industries, Inc. parallax-gpui also includes
 code ported from Flutter, under Flutter's BSD 3-Clause License: patches 0011 (velocity trackers,
 least-squares solver), 0012 (scroll simulations), 0013 (gesture constants, double-tap rule,

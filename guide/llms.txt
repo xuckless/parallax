@@ -1,6 +1,6 @@
 # Parallax
 
-> Parallax runs one GPUI app on Android, iOS, the web, macOS, Windows and Linux. Add the `parallax` crate, build with `cargo parallax`, theme with data, and ship the same app everywhere.
+> Parallax runs one GPUI app on Android, iOS, the web, macOS, Windows and Linux. Add the `parallax` crate, build with `cargo parallax`, theme with data, and ship the same app everywhere. Current line: 0.7 (0.7.1), on GPUI from `zed-industries/gpui`.
 
 ## Agent skill (read first)
 
@@ -30,7 +30,7 @@
 - [Dates and time](https://xuckless.github.io/parallax/docs/widgets-dates.html)
 - [Colour picker](https://xuckless.github.io/parallax/docs/widgets-color.html)
 - [Hackable widgets](https://xuckless.github.io/parallax/docs/widgets-hackable.html): the generic slider and switch, every number a field
-- [Icons](https://xuckless.github.io/parallax/docs/icons.html): built-in icons by name, override by SVG path (next release)
+- [Icons](https://xuckless.github.io/parallax/docs/icons.html): the Lucide set built in as `parallax::icons`, override by SVG path
 
 ## Look and feel
 
@@ -54,14 +54,16 @@
 - [api/parallax-widgets.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-widgets.txt)
 - [api/parallax-motion.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-motion.txt)
 - [api/parallax-platform.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-platform.txt)
+- [api/parallax-icons.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-icons.txt)
 - [api/parallax-presets.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-presets.txt)
 - [api/parallax-native-ui.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-native-ui.txt)
-- [docs.rs: parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets), [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform), [parallax-presets](https://docs.rs/parallax-presets), [parallax-native-ui](https://docs.rs/parallax-native-ui), [cargo-parallax](https://docs.rs/cargo-parallax)
+- [docs.rs: parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets), [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform), [parallax-presets](https://docs.rs/parallax-presets), [parallax-native-ui](https://docs.rs/parallax-native-ui), [parallax-icons](https://docs.rs/parallax-icons), [parallax-3d](https://docs.rs/parallax-3d), [cargo-parallax](https://docs.rs/cargo-parallax)
 
 ## Optional
 
 - [Internals](https://xuckless.github.io/parallax/docs/internals.html): how the code works, for contributors
 - [CHANGELOG](https://github.com/xuckless/parallax/blob/main/CHANGELOG.md)
+- [Migrating to 0.7](https://github.com/xuckless/parallax/blob/main/docs/migrations/0.7.md): async `open_window`, AccessKit 0.25
 - [llms-full.txt](https://xuckless.github.io/parallax/llms-full.txt): every page above in one file
 
 <!-- For the site build: llms-full.txt is the guide pages concatenated in the order of the lists above (README, install,

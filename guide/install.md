@@ -12,7 +12,7 @@ cargo new --lib myapp && cd myapp
 
 ## Files
 
-`rust-toolchain.toml` is the line's Rust (1.100.0 on 0.6) plus the mobile and web targets:
+`rust-toolchain.toml` is the line's Rust (1.100.0 on 0.7) plus the mobile and web targets:
 
 ```toml
 [toolchain]
@@ -69,5 +69,5 @@ cargo parallax run            # this machine's desktop; add android, ios or web
 Next: [The facade and its tiers](facade.md), [Widgets](widgets.md), [Platforms](platforms.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

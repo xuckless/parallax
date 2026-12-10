@@ -15,8 +15,8 @@ parallax = "0.7"
 | Tier | What | Crates |
 |---|---|---|
 | **Core** | The GPUI fork, the platform backends and tables, extension traits, the facade and the CLI | `parallax`, `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext`, `cargo-parallax` |
-| **Essentials** | Everyday widgets, motion, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-presets` |
-| **Plugins** | Features added on the facade; the first is native OS UI, 3D is planned | `parallax-native-ui` |
+| **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-presets` |
+| **Plugins** | Features added on the facade; native OS UI and 3D | `parallax-native-ui`, `parallax-3d` |
 
 Each crate's exact public API: [docs.rs/parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets),
 [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform),
@@ -50,5 +50,5 @@ Errors are typed: `parallax::Error` from `run`, one enum per crate, no panics in
 Next: [Widgets](widgets.md), [Stability](stability.md), [Internals](internals.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
