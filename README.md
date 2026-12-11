@@ -1,4 +1,5 @@
 <p align="center"><img src="assets/brand/wordmark.svg" alt="Parallax" height="44"></p>
+<p align="center"><a href="https://crates.io/crates/parallax"><img src="https://img.shields.io/crates/v/parallax?label=crates.io&color=FF4A1C" alt="Latest release on crates.io"></a> <a href="https://docs.rs/parallax"><img src="https://img.shields.io/docsrs/parallax" alt="docs.rs"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a></p>
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
@@ -76,7 +77,7 @@ Android and the web start the same view with `parallax::android_app!` and from `
 
 ## Status
 
-Pre-alpha, current release 0.8.0: checked on emulators, simulators and CI, not yet on phones or touch PCs. Built on
+Pre-alpha (latest release: [![crates.io](https://img.shields.io/crates/v/parallax?label=)](https://crates.io/crates/parallax)): checked on emulators, simulators and CI, not yet on phones or touch PCs. Built on
 [GPUI](https://github.com/zed-industries/gpui), shipped with our patched fork (`parallax-gpui*`,
 [compatibility](docs/compatibility.md)); not affiliated with Zed Industries or Google. Ports code from Flutter and other
 projects: [credits](docs/credits.md).

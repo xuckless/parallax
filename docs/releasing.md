@@ -40,7 +40,10 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    `parallax-presets`, `parallax-3d`, `parallax-style`), then
    `cargo-parallax`
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
-6. **Tag and branch**: tag `v0.N.x` on the release commit and push it; a new line also pushes `release/0.N`.
+6. **Tag, release and branch**: tag `v0.N.x` on the commit crates.io published from (`.cargo_vcs_info.json` in the
+   `.crate` names it) and push it; then `gh release create v0.N.x --verify-tag --title "Parallax 0.N.x" --notes-file`
+   with the version's CHANGELOG section, so the GitHub page's Latest matches crates.io. A new line also pushes
+   `release/0.N`. The README's version badge reads crates.io and needs no edit.
 7. **Fresh install**, headless, outside the repo: `cargo install cargo-parallax --version 0.N.x`, then make
    [new-app.md](new-app.md)'s app and a `cargo parallax new --plugin` crate, build each for the host and
    `cargo check --target wasm32-unknown-unknown`, and check the lock file has no path dependency. Record it in the
@@ -49,5 +52,5 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 Never publish from a dirty tree, and never put session links in tags, release notes or commits.
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
