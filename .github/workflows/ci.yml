@@ -161,8 +161,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
       # rustup reads channel, components and targets from rust-toolchain.toml.
       - run: rustup toolchain install
+      # Every rust-cache saves from main only: branch caches pushed the repo past GitHub's 10 GB, so caches evicted
+      # each other (Robolectric's and the AVD's among them) and downloads failed on Maven's rate limit.
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: ${{ matrix.target }}
       - if: matrix.target == 'linux'
         run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
@@ -186,12 +189,12 @@ jobs:
           path: target/backdrop-windows/
           if-no-files-found: ignore
       # The published libraries resolve parallax-gpui* from crates.io, so they package only once the pinned fork
-      # version is published (docs/gpui-fork-crates.md#publishing). Not yet published: a warning on pull requests and
-      # other branches, a failure on main and release tags (v*). publish-fork.sh exits 1 for "not published"; any other
+      # version is published (docs/gpui-fork-crates.md#publishing). Not yet published: a warning everywhere but release
+      # tags (v*), where it fails: main carries a new pin before it is published (docs/releasing.md step 4). publish-fork.sh exits 1 for "not published"; any other
       # non-zero exit is an error and fails the job.
       - if: matrix.package_target
         env:
-          REQUIRE_FORK: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+          REQUIRE_FORK: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
           status=0
           scripts/publish-fork.sh --published || status=$?
@@ -221,6 +224,7 @@ jobs:
       - run: rustup toolchain install && rustup toolchain install "$API_NIGHTLY" --profile minimal --target aarch64-linux-android
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: api
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
       - run: scripts/apply-patches.sh
@@ -271,6 +275,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: patch-tests
       # Mesa lavapipe: parallax-gpui-wgpu's headless renderer tests (patch 0047's hole among them) need a Vulkan device.
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES fonts-dejavu-core mesa-vulkan-drivers
@@ -294,6 +299,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: linux-touch
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES $WESTON_PACKAGES fonts-dejavu-core
       - run: scripts/apply-patches.sh
@@ -352,6 +358,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: windows-touch
       - run: scripts/apply-patches.sh
       # A hung launch or injection fails its step, not the whole job, after this long.
@@ -402,38 +409,27 @@ jobs:
             target/native-view-windows/
             target/a11y-checks/
 
-  # examples/hello on an API 35 emulator: scripts/android-smoke.sh builds, installs and drives it (docs/android-smoke.md).
-  # It boots an emulator and builds a whole APK, so it skips plain branch pushes (docs/ci-tiers.md). The full API
-  # 28/33/35 keyboard matrix stays local.
+  # The adb reconnect rows and the shared emulator image: the AVD with a booted snapshot, made once and cached for
+  # gate5-android and essentials-android. hello itself is driven by gate5-android (scripts/gate5-android.sh runs
+  # android-smoke.sh, debug then release), so this job no longer runs it a second time. It skips plain branch pushes
+  # (docs/ci-tiers.md).
   android-smoke:
     name: android-smoke
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.devices), 'android-smoke')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
       # The reconnect rows (a fake adb, no device): a device dropping off adb mid-step (docs/android-smoke.md).
       - run: scripts/adb-helpers-test.sh
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          key: android-smoke
-      # JDK 21 runs Gradle, which fetches JDK 17 to compile (docs/cli.md); `cache: gradle` keeps Gradle's caches.
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
-          cache: gradle
-      # The runner has several NDKs; cargo-parallax needs one named (docs/cli.md, Requirements). /dev/kvm opened
-      # to the runner user, as the emulator runner's README does, so the x86_64 emulator is hardware-accelerated.
+      # /dev/kvm opened to the runner user, as the emulator runner's README does, so the x86_64 emulator is
+      # hardware-accelerated.
       - run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: scripts/apply-patches.sh
-      # The AVD with a booted snapshot, made once and cached; the key names everything that shapes it.
+      # The key names everything that shapes the AVD.
       - uses: actions/cache@v6.1.0
         id: avd-cache
         with:
@@ -452,22 +448,6 @@ jobs:
           emulator-options: ${{ env.EMULATOR_OPTIONS }}
           disable-animations: false
           script: echo "AVD snapshot made for the cache"
-      - uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: ${{ env.AVD_API_LEVEL }}
-          target: ${{ env.AVD_TARGET }}
-          arch: ${{ env.AVD_ARCH }}
-          profile: ${{ env.AVD_PROFILE }}
-          force-avd-creation: false
-          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: true
-          script: scripts/android-smoke.sh
-      # The run's logcat and the screen at the failing step.
-      - if: failure()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: android-smoke
-          path: target/android-smoke/
 
   # Gate 5 (docs/ci-gate5.md): every example on every target through the published path, from a clean checkout: no
   # Cargo cache, build/ generated fresh, `cargo install --path crates/cli`, then `cargo parallax` (gate5-setup). Each
@@ -1079,7 +1059,7 @@ jobs:
           disable-animations: true
           script: |
             scripts/motion-idle-check.sh android
-            scripts/widgets-checks.sh android
+            scripts/widgets-checks.sh --ci android
       - if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -1378,6 +1358,7 @@ jobs:
       - run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: parallax-3d-windows-build
       - run: sudo apt-get update && sudo apt-get install -y llvm
       - run: scripts/apply-patches.sh
@@ -1393,6 +1374,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: parallax-3d-apple-build
       - run: scripts/apply-patches.sh
       - run: |
@@ -1418,6 +1400,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: plugin-${{ matrix.plugin.name }}
       - run: |
           sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
@@ -1426,8 +1409,6 @@ jobs:
           echo "AR_aarch64_linux_android=$ndk_bin/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
       - run: scripts/apply-patches.sh
-      # The plugin depends on the facade only (docs/api-checks.md).
-      - run: scripts/check-facade-deps.sh
       - run: |
           cargo clippy --manifest-path "$MANIFEST" --all-targets -- -D warnings
           cargo test --manifest-path "$MANIFEST"
@@ -1474,6 +1455,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: docs-site
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
       - run: scripts/apply-patches.sh

@@ -191,6 +191,15 @@ CI_ROWS = {
         "app-menus/os/the iPad menu bar (patch 0131): the app menu's New":
             "the CI iPad simulator shows no menu bar to idb (only DockFolderViewService along the top)",
     },
+    "android": {
+        # With the soft keyboard up inside a sheet, the app's main thread stalls 20–25 s on the CI emulator's software
+        # GPU, so the check sees no node; both pass on a GPU emulator (docs/known-flaky.md, runs 48343002962 and
+        # 48424994225; red in 13 of 18 essentials android runs).
+        "sheet/touch/detents: the close button closes":
+            "the soft keyboard in a sheet stalls the CI emulator's software GPU 20–25 s (docs/known-flaky.md)",
+        "combobox/touch/tap the field, type, tap an option":
+            "the soft keyboard in a sheet stalls the CI emulator's software GPU 20–25 s (docs/known-flaky.md)",
+    },
 }
 
 

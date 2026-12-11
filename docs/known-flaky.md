@@ -10,6 +10,10 @@ it failed and passed in, follow-up); delete it once its follow-up lands.
 |---|---|---|---|---|
 | `gate5 ios` | cancelled by its own 18-minute job timeout while every check so far passed (`hello`'s build 9.6 min against 7.4 before, iPad boot 4 min) | 47054526547 (2587ab2) | 47048259285 (13.7 min), 47053521004 | timeout 30 min (essentials-ios 60), set from the slowest run plus margin: GitHub's macOS runners vary by about 50% |
 | `essentials ios` | idb's companion never answered after a 9-minute first simulator boot: `Could not connect to localhost:10883` | 47053521004 (018d461, without the iOS lane's boot-first fix) | 47048259285 | none while the boot-first single-iPad design holds; reopen if it recurs on `wave-20-ios` or later |
+| `java-tests`, `plugin native-ui`, `gate5 release-signing` | Gradle downloads fail: Maven Central `429` on Robolectric's jars, `nativeruntime-dist-compat`, the foojay plugin | 9 runs to 2026-12-11, 48717741606 | reruns | rust-cache saves from main only since 0.8.0, so caches stop evicting Robolectric's; if it recurs, prefetch with retries |
+| `native-ui linux` | every Wayland row `no native-ui-status after launch` (an empty tree), X11 all passed | 48701457057 | 48717741606 | none yet; a row if it recurs |
+| `windows-touch` | WebView2 `no click in the page`; once a fling momentum −962 against −1070 | see the 2026-12-11 audit | same commit 3 times | timing suspected; unconfirmed |
+| `patch tests` | Mesa lavapipe `SIGSEGV` in a headless renderer test | once | rerun | none: the runner's driver |
 | `tier <name>` | fails when any job in its tier failed or was cancelled, so it repeats one of the rows above | 47054526547, 47053521004 | | none: it is the summary |
 
 ## Known issues (product)
@@ -18,7 +22,7 @@ Rows that fail every run because of a product bug found by the check, released o
 
 | Since | Check | Bug | Runs | Follow-up |
 |---|---|---|---|---|
-| 2026-12-05 | `essentials android`: `sheet/touch/detents: the close button closes`, `combobox/touch/tap the field, type, tap an option` | with the soft keyboard up inside a sheet, the app's main thread stalls 20–25 s on the CI emulator's software GPU, so the check sees no node ([widgets-checks-results.md](widgets-checks-results.md)); both pass on a GPU emulator | 48343002962 (0.7.0), 48424994225 (0.7.1) | after 0.7.1: find the stall (suspect: backdrops at full tier on the emulator's software adapter) |
+| 2026-12-05 | `essentials android`: `sheet/touch/detents: the close button closes`, `combobox/touch/tap the field, type, tap an option` | with the soft keyboard up inside a sheet, the app's main thread stalls 20–25 s on the CI emulator's software GPU, so the check sees no node ([widgets-checks-results.md](widgets-checks-results.md)); both pass on a GPU emulator | 48343002962 (0.7.0), 48424994225 (0.7.1) | skipped under `--ci` since 0.8.0 ([widgets_checks.py](../scripts/widgets_checks.py) `CI_ROWS`, red in 13 of 18 runs); find the stall, then delete both |
 
 The Windows accent row (2026-12-09) was the check counting ClearType's blue text fringe as the old accent;
 [system-colors-windows-check.sh](../scripts/system-colors-windows-check.sh) now ignores it.
@@ -35,5 +39,5 @@ the check went. Each row keeps the evidence that led to it.
 | 2026-12-09 | `native-ui windows`: `share/os/the share window closed without a target answers dismissed (ShareCanceled)` ([expected.json](../plugins/native-ui/example/checks/expected.json)), and its `share` window locator in [widgets_checks.py](../scripts/widgets_checks.py). The other OSes' share rows stay | the status stays `native-ui: ready`, expected `native-ui: share dismissed`: the runner sends no `ShareCanceled` and the window-activated fallback never fires ([native-ui-windows.md](native-ui-windows.md)); first seen in [gate-9.md](gate-9.md). Closing the share window stays an owner check | 47222251838, 47272891848 (v0.6.0), 47298457287, 47314678555, 47324167347 (0.6.1), 48231165081 |
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
