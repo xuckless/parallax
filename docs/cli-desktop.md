@@ -11,8 +11,8 @@ windows` on Linux is a `WrongHost` error. Args, `parallax.toml` and errors: [cli
 
 1. Renders `app.icon` into `AppIcon.icns` first, so a bad SVG fails before the build: the ten sizes of Flutter's
    macOS `AppIcon.appiconset` (`ICONSET`, 16–1024 px), each the SVG at 824/1024 of the canvas (Apple's icon grid),
-   packed by the [icns](https://crates.io/crates/icns) crate with the PNG element types `iconutil` writes. Pure
-   Rust, so tests run on any host.
+   packed by the [icns](https://crates.io/crates/icns) crate with the PNG element types `iconutil` writes
+   (`[app.icon]` fills each size: [cli-icon-splash.md](cli-icon-splash.md)). Pure Rust, so tests run on any host.
 2. `cargo metadata`: the app package, its one bin target (none or several is an error: `NoBin`,
    `SeveralBins`), its version and the target directory.
 3. `cargo build --bin <bin> --target <t>…`, one `--target` per `macos.archs` row (`ARCHS`: `arm64` →
@@ -74,5 +74,5 @@ on macOS to the bundle's executable (`cargo parallax run windows -- --view webvi
   the Windows runner.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -4,8 +4,9 @@ description = "cargo parallax: build, run and sign GPUI apps for Android, iOS, t
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# templates/ and parts of src/ port Flutter (BSD-3-Clause: LICENSE-FLUTTER, LICENSE-FLUTTER-WEBSITE).
-license = "Apache-2.0 AND BSD-3-Clause"
+# templates/ and parts of src/ port Flutter (BSD-3-Clause: LICENSE-FLUTTER, LICENSE-FLUTTER-WEBSITE) and .NET MAUI
+# (MIT: LICENSE-MAUI; icon.rs, splash.rs, templates/ios/SplashScreen.storyboard).
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["gpui", "android", "ios", "wasm", "cargo"]
@@ -27,3 +28,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true
 toml = "1"
+
+# `shot` / `record`: PR_SET_PDEATHSIG, so Weston and the app die with cargo parallax (shot.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

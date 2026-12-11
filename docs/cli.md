@@ -19,6 +19,7 @@ them as the usage text; change both together.
 | `run\|build linux\|windows [--release]` | `cargo run` / `cargo build` of the app crate | [cli-desktop.md](cli-desktop.md) |
 | `run\|build [--release]` | No target: this machine's desktop | [cli-desktop.md](cli-desktop.md) |
 | `new --plugin <name>` | A plugin crate in `./<name>`: lib on the facade, Java and Swift, example app, CI; `new` without `--plugin` points at the app's five files instead of generating them | [plugins.md](plugins.md), [new-app.md](new-app.md) |
+| `shot\|record [--release] [--out …] [--crop x,y,w,h] [--weston <dir>] …` | Linux: the app in a private headless Weston, a PNG (`shot`) or frames, mp4, webm or gif (`record`) taken from outside; the app needs no code | [cli-shot.md](cli-shot.md) |
 | `--help`, `-h`, `help` | Prints the usage text and exits 0 | this page |
 | `run <target> … -- <app args>` | The app's own arguments: desktop `cargo run -- …`, macOS and iOS process arguments, web the URL's query, Android `--name value` pairs as the Intent's string extras | each target's doc |
 
@@ -30,10 +31,11 @@ them as the usage text; change both together.
 | [cargo.rs](../crates/cli/src/cargo.rs) | What every target shares: `Profile` and its `ProfileRow` (`--release`, Cargo's dir, Gradle's and Xcode's build type, wasm-bindgen's flags, wasm-opt), `App` (the app crate from `cargo metadata`: its package, `cdylib` and bin; `build` with the target's triples and env, `artifact`, the `generated` directory), running tools (`capture`, `step`) |
 | [template.rs](../crates/cli/src/template.rs) | `{{key}}` templates, XML escaping, reading and writing files, clearing a generated tree |
 | [config.rs](../crates/cli/src/config.rs) | `parallax.toml`: one `*_DEFAULTS` table per section with value defaults (`ANDROID_`, `IOS_`, `WEB_`, `MACOS_`; a default of none is a field comment and a doc row), every value checked, password keys refused |
-| [icon.rs](../crates/cli/src/icon.rs) | `app.icon` rendered for each target: Android launcher icon, iOS AppIcon set, macOS `AppIcon.icns` |
+| [icon.rs](../crates/cli/src/icon.rs), [splash.rs](../crates/cli/src/splash.rs) | `app.icon` rendered for each target: Android launcher icon, iOS AppIcon set, macOS `AppIcon.icns`, web PNGs for `[app.icon]`; `[app.splash]` as Android theme and drawables, iOS launch storyboard ([cli-icon-splash.md](cli-icon-splash.md)) |
 | [version.rs](../crates/cli/src/version.rs) | Flutter's build-name / build-number rules: `app.version` → Android `versionName` and `versionCode`, Apple `CFBundleShortVersionString` / `CFBundleVersion` |
 | [android.rs](../crates/cli/src/android.rs), [ios.rs](../crates/cli/src/ios.rs), [web.rs](../crates/cli/src/web.rs), [macos.rs](../crates/cli/src/macos.rs), [desktop.rs](../crates/cli/src/desktop.rs) | One module per target; templates in [templates/\<target\>/](../crates/cli/templates/) |
 | [plugin.rs](../crates/cli/src/plugin.rs), [new.rs](../crates/cli/src/new.rs) | Plugins' `[package.metadata.parallax]`, read from every dependency and merged into the Gradle and Xcode projects; `new --plugin` and its [templates/plugin/](../crates/cli/templates/plugin/) ([plugins.md](plugins.md)) |
+| [shot.rs](../crates/cli/src/shot.rs) | `shot` and `record`: parsed before the target commands, own flags, the headless Weston session ([cli-shot.md](cli-shot.md)) |
 | [error.rs](../crates/cli/src/error.rs) | Every failure, each naming what to set or install |
 
 A target with a host (iOS and macOS: macOS; Linux; Windows) is never cross-built: on another OS the command fails
@@ -43,13 +45,14 @@ with `WrongHost` before anything runs.
 
 Unknown keys and tables are errors. The `[app]` table is shared by every target; each target's own table is in its
 doc: `[android]` [cli-android.md](cli-android.md), `[android.release]` [cli-android-release.md](cli-android-release.md),
-`[ios]` [cli-ios.md](cli-ios.md), `[web]` [cli-web.md](cli-web.md), `[macos]` [cli-desktop.md](cli-desktop.md).
+`[ios]` [cli-ios.md](cli-ios.md), `[web]` [cli-web.md](cli-web.md), `[macos]` [cli-desktop.md](cli-desktop.md), `[shot]` [cli-shot.md](cli-shot.md).
 
 | Key | Required | Default | Meaning |
 |---|---|---|---|
 | `app.name` | yes | | Launcher label, `CFBundleName`, the web page's title unless `web.title` |
 | `app.id` | yes | | Android application id and Gradle namespace; Apple bundle id (no `_` on iOS), e.g. `io.github.xuckless.parallax.hello` |
-| `app.icon` | no | none: each platform's default icon | SVG path relative to `parallax.toml`, rendered fresh each run ([icon.rs](../crates/cli/src/icon.rs)) |
+| `app.icon` | no | none: each platform's default icon | SVG path relative to `parallax.toml`, rendered fresh each run ([icon.rs](../crates/cli/src/icon.rs)); or the `[app.icon]` table, .NET MAUI's MauiIcon (`file`, `foreground`, `foreground_scale`, `color`, `tint`): [cli-icon-splash.md](cli-icon-splash.md) |
+| `app.splash` | no | none: plain launch screens | The `[app.splash]` table, MAUI's MauiSplashScreen (`file`, `color`, `base_size`, `tint`) on Android, iOS and the web: [cli-icon-splash.md](cli-icon-splash.md) |
 | `app.version` | no | the Cargo package version | Flutter's `1.2.3+4` form: build name `1.2.3` (`versionName`, `CFBundleShortVersionString`), build number `4` (`versionCode` unless `android.version_code`, `CFBundleVersion`) ([version.rs](../crates/cli/src/version.rs)) |
 
 There is no `lib` or `bin` key: names come from the crate's targets in `cargo metadata`, so they cannot drift from
@@ -61,6 +64,10 @@ name = "Hello"
 id = "io.github.xuckless.parallax.hello"
 icon = "../../assets/brand/parallax-app-icon.svg"
 
+[app.splash]          # optional: cli-icon-splash.md
+file = "splash.svg"
+color = "#512BD4"
+
 [android]
 abis = ["x86_64"]
 ```
@@ -68,5 +75,5 @@ abis = ["x86_64"]
 CI runs every command from a clean checkout: [ci.md](ci.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

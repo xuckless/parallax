@@ -118,7 +118,7 @@ fn bundle(
     bundle_name(&config.name)?;
     // Rendered before the long build so a bad SVG fails fast.
     let icon = match &config.icon {
-        Some(svg) => Some(icon::Svg::read(&app_dir.join(svg))?.icns()?),
+        Some(icon) => Some(icon::AppIcon::read(app_dir, icon)?.icns()?),
         None => None,
     };
     let cargo_app = App::find(app_dir)?;

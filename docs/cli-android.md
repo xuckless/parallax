@@ -20,7 +20,8 @@ Value defaults: `ANDROID_DEFAULTS` in [config.rs](../crates/cli/src/config.rs); 
 
 `app.icon` becomes `mipmap-<density>/ic_launcher.png` at 48dp (`DENSITIES` in [icon.rs](../crates/cli/src/icon.rs))
 and an adaptive icon in `mipmap-anydpi-v26/` (background: the SVG's top-left pixel colour, white if not opaque;
-foreground: the whole SVG in the centre 72dp of the 108dp layer).
+foreground: the whole SVG in the centre 72dp of the 108dp layer). `[app.icon]` (MAUI's layers) and `[app.splash]`
+(a splash theme on `ParallaxActivity`) are in [cli-icon-splash.md](cli-icon-splash.md).
 
 ## What `run android` does
 
@@ -49,7 +50,7 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer).
 
 | File | Notes |
 |---|---|
-| [AndroidManifest.xml](../crates/cli/templates/android/AndroidManifest.xml) | Launcher activity `ParallaxActivity` with Flutter's `android:configChanges` (rotation reaches `onConfigurationChanged`), `parallax.lib_name` meta-data, `android:icon` only with `app.icon` |
+| [AndroidManifest.xml](../crates/cli/templates/android/AndroidManifest.xml) | Launcher activity `ParallaxActivity` with Flutter's `android:configChanges` (rotation reaches `onConfigurationChanged`), `parallax.lib_name` meta-data, `android:icon` only with `app.icon`, `android:theme` only with `[app.splash]` |
 | [build.gradle](../crates/cli/templates/android/build.gradle) | AGP 9.3.1, Java toolchain 17, `ndkPath`/`ndkVersion`, Java sources from `parallax-android/java`, release signing and R8 |
 | [proguard-rules.pro](../crates/cli/templates/android/proguard-rules.pro) | Flutter's R8 rules; the JNI keep rules are parallax-android's own |
 | [settings.gradle](../crates/cli/templates/android/settings.gradle) | `google()`/`mavenCentral()`; the foojay resolver downloads JDK 17 when none is installed |
@@ -70,5 +71,5 @@ The first run downloads Gradle, AGP and JDK 17 to `~/.gradle`. AGP installs a mi
 or build-tools once its licenses are accepted (`sdkmanager --licenses`).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

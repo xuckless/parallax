@@ -13,6 +13,7 @@ use std::process::Command;
 use crate::cargo::{App, Profile, capture, spawn_error, step};
 use crate::config::Config;
 use crate::error::CliError;
+use crate::splash::Splash;
 use crate::template::{self, render, write, xml_escape};
 use crate::{Verb, icon, plugin, version};
 
@@ -470,7 +471,12 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     let signing = signing(app_dir, config, args.profile, sdk.host)?;
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
     let icon_files = match &config.icon {
-        Some(svg) => icon::Svg::read(&app_dir.join(svg))?.launcher_icon()?,
+        Some(icon) => icon::AppIcon::read(app_dir, icon)?.launcher_icon()?,
+        None => Vec::new(),
+    };
+    // Likewise the splash: its theme, drawables and PNGs (the manifest names the theme, project_vars).
+    let splash_files = match &config.splash {
+        Some(splash) => Splash::read(app_dir, splash)?.android(config.android.target_sdk)?,
         None => Vec::new(),
     };
 
@@ -497,7 +503,7 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         };
         write(&project.join(path), &bytes)?;
     }
-    for (path, bytes) in &icon_files {
+    for (path, bytes) in icon_files.iter().chain(&splash_files) {
         write(&project.join(path), bytes)?;
     }
     let so_name = format!("lib{}.so", app.lib);
@@ -731,6 +737,13 @@ fn project_vars(
             "icon",
             match config.icon {
                 Some(_) => r#" android:icon="@mipmap/ic_launcher""#.into(),
+                None => String::new(),
+            },
+        ),
+        (
+            "theme",
+            match config.splash {
+                Some(_) => r#" android:theme="@style/Parallax.SplashTheme""#.into(),
                 None => String::new(),
             },
         ),

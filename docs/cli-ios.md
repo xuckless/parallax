@@ -16,7 +16,8 @@ Value defaults are one table, `IOS_DEFAULTS` in [config.rs](../crates/cli/src/co
 | `ios.min_ios` | `"17.0"` | `IPHONEOS_DEPLOYMENT_TARGET` for cargo and Xcode; below 17 is an error ([AGENTS.md](../AGENTS.md), Minimum OS) |
 
 `app.name` is the home-screen name, `app.id` the bundle id (iOS refuses `_`, which Android allows), `app.icon` is
-rendered with `resvg` to every file of the AppIcon set, opaque over the SVG's tile colour (white if none). The bundle
+rendered with `resvg` to every file of the AppIcon set, opaque over the SVG's tile colour (white if none);
+`[app.icon]` and `[app.splash]`: [cli-icon-splash.md](cli-icon-splash.md). The bundle
 versions are `app.version` (else the crate's) through Flutter's build-name / build-number rules ([version.rs](../crates/cli/src/version.rs)).
 
 ## What `run ios` does
@@ -58,7 +59,7 @@ Ported from Flutter's `packages/flutter_tools/templates/app/ios.tmpl` @ 3.50.1 (
 |---|---|
 | [project.pbxproj](../crates/cli/templates/ios/Runner.xcodeproj/project.pbxproj) | One `Runner` target: "Run Script" copies `$PARALLAX_BINARY` in as the executable, then Resources. `TARGETED_DEVICE_FAMILY = "1,2"`: iPads run natively, not scaled |
 | [Info.plist](../crates/cli/templates/ios/Runner/Info.plist) | GPUI's scene delegate `GPUIIosSceneDelegate` under "Default Configuration", Flutter's orientations, 120 Hz on ProMotion phones; plugins' `info_plist` keys last |
-| [LaunchScreen.storyboard](../crates/cli/templates/ios/Runner/Base.lproj/LaunchScreen.storyboard) | White until GPUI's first frame |
+| [LaunchScreen.storyboard](../crates/cli/templates/ios/Runner/Base.lproj/LaunchScreen.storyboard) | White until GPUI's first frame; with `[app.splash]` MAUI's storyboard replaces it ([cli-icon-splash.md](cli-icon-splash.md)) |
 | [AppIcon Contents.json](../crates/cli/templates/ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json) | Flutter's set, verbatim; its `images` are the table of PNGs `app.icon` is rendered to (no `app.icon`: no PNGs, iOS's blank icon) |
 | [Debug/Release.xcconfig](../crates/cli/templates/ios/Parallax/) | Include `Generated.xcconfig` |
 | [Runner.xcscheme](../crates/cli/templates/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme) | Shared scheme for `xcodebuild -scheme Runner` and Xcode |
@@ -73,5 +74,5 @@ Ported from Flutter's `packages/flutter_tools/templates/app/ios.tmpl` @ 3.50.1 (
 | For `--device`: `ios.team`, a paired, unlocked device, the team's account in Xcode | First run: trust the developer on the device (Settings → General → VPN & Device Management) |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
