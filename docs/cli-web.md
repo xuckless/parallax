@@ -28,11 +28,13 @@ any`); `[app.icon]` becomes PNGs and `[app.splash]` the page's first paint ([cli
 2. `wasm-bindgen --version` must print that version, else it stops before the build with the fix:
    `cargo install wasm-bindgen-cli --version <X>`. Nothing is installed for you.
 3. Reads `web.index`, `web.assets`, `app.icon` and `app.splash` (missing files fail here, before the build).
-4. `cargo build --lib --target wasm32-unknown-unknown [--release]` (`rustup target add wasm32-unknown-unknown`
-   if missing; the repo's toolchain lists it).
+4. `cargo build --lib --target wasm32-unknown-unknown --release` (`rustup target add wasm32-unknown-unknown`
+   if missing; the repo's toolchain lists it). Debug builds are `cargo rustc --lib --target wasm32-unknown-unknown
+   -- -Clink-arg=-zstack-size=8388608`: an 8 MiB stack instead of rustc's 1 MiB, since unoptimised rav1d (GPUI's AVIF
+   decoder) needs about 1.5 MiB (`ProfileRow::wasm_link_args` in [cargo.rs](../crates/cli/src/cargo.rs)).
 5. Deletes and rewrites `<target dir>/parallax/web/<package>/`, the deployable site: `wasm-bindgen --target web
    --no-typescript` into `pkg/` (`--debug` without `--release`, as wasm-pack's dev profile), then `index.html`,
-   `manifest.json`, the icons, `splash.svg` and the assets.
+   `manifest.json`, the icons, `splash.svg`, the `web.assets` and `app.assets`' `assets/` ([cli-assets.md](cli-assets.md)).
 6. `--release` only: `wasm-opt -O` with rustc's default wasm features (`WASM_OPT_FEATURES`) when binaryen's
    `wasm-opt` is on PATH; without it the build says so and stays unoptimised.
 
@@ -57,7 +59,8 @@ one argument, never shell text). Rules: `/` and `…/` are `index.html`, the que
 percent-decoded and each segment must be a plain file name, so `..`, `.`, empty segments, backslashes, `:` (Windows
 drives, `/C:/…`) and their encoded forms are refused (404); only `GET` and `HEAD`; a request head over 16 KiB or
 stalled 10 s is dropped; types come from `MIME_TYPES`; `Cache-Control: no-cache` with an `ETag` (size and modification time), so a rebuild shows on reload and an unchanged
-file is a `304` from the browser's cache, where Chromium also keeps the compiled `.wasm` (`not_modified_table`). It is
+file is a `304` from the browser's cache, where Chromium also keeps the compiled `.wasm` (`not_modified_table`); one
+`Range: bytes=…` is a `206` (`byte_range`: media need it, [cli-assets.md](cli-assets.md)). It is
 a development server: no TLS, no compression. Ctrl-C stops it. App arguments after `--` become the page URL's query,
 each `name=value` percent-encoded on both sides of its first `=` (`run web -- offset 'title=a b'` serves
 `/?offset&title=a%20b`); the app reads `location.search`.
@@ -69,5 +72,5 @@ config.rs (`[web]` rows). In a browser: [web-checks.mjs](../scripts/web-checks.m
 ([examples-run.md](examples-run.md#web), [native-view-web-checks.md](native-view-web-checks.md)).
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

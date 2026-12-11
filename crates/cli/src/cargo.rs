@@ -29,6 +29,9 @@ pub struct ProfileRow {
     pub wasm_bindgen: &'static [&'static str],
     /// Run wasm-opt `-O` when it is on PATH.
     pub wasm_opt: bool,
+    /// Linker flags of the web build. Debug: an 8 MiB stack (rustc's default is 1 MiB), as unoptimised rav1d, GPUI's
+    /// AVIF decoder, needs about 1.5 MiB; the stack is part of the module's memory, so release keeps the default.
+    pub wasm_link_args: &'static [&'static str],
 }
 
 /// The profiles' rows. To add a tool's view of a profile: add a field to `ProfileRow` and a value to each row.
@@ -38,6 +41,7 @@ const DEBUG: ProfileRow = ProfileRow {
     title: "Debug",
     wasm_bindgen: &["--debug"],
     wasm_opt: false,
+    wasm_link_args: &["-zstack-size=8388608"],
 };
 const RELEASE: ProfileRow = ProfileRow {
     cargo_args: &["--release"],
@@ -45,6 +49,7 @@ const RELEASE: ProfileRow = ProfileRow {
     title: "Release",
     wasm_bindgen: &[],
     wasm_opt: true,
+    wasm_link_args: &[],
 };
 
 impl Profile {

@@ -506,6 +506,7 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     for (path, bytes) in icon_files.iter().chain(&splash_files) {
         write(&project.join(path), bytes)?;
     }
+    template::copy_assets(app_dir, config, &src.join("main/assets"))?;
     let so_name = format!("lib{}.so", app.lib);
     for abi in abis {
         let from = cargo_app.artifact(abi.rust_target, args.profile, &so_name);

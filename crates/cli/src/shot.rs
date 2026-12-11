@@ -118,6 +118,11 @@ pub struct Request {
     crop: Option<Crop>,
     /// `--weston <dir>`: a Weston build directory, over `[shot] weston`.
     weston: Option<PathBuf>,
+    /// `--size <w>x<h>`: the output in logical px, over `[shot] size` (concurrent shots of one app at other sizes
+    /// never edit its parallax.toml).
+    size: Option<[u32; 2]>,
+    /// `--scale <n>`: the output scale, over `[shot] scale`.
+    scale: Option<u32>,
     app_args: Vec<String>,
 }
 
@@ -142,6 +147,7 @@ fn parse_flags(kind: Kind, args: &[String]) -> Result<Parsed, CliError> {
         None => (args, &args[args.len()..]),
     };
     let (mut profile, mut out, mut crop, mut weston) = (Profile::Debug, None, None, None);
+    let (mut size, mut scale) = (None, None);
     let (mut wait, mut frames, mut duration, mut fps) = (Wait::Settled, None, None, DEFAULT_FPS);
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
@@ -156,6 +162,8 @@ fn parse_flags(kind: Kind, args: &[String]) -> Result<Parsed, CliError> {
             (_, "--out") => out = Some(PathBuf::from(value()?)),
             (_, "--crop") => crop = Some(Crop::parse(value()?)?),
             (_, "--weston") => weston = Some(PathBuf::from(value()?)),
+            (_, "--size") => size = Some(output_size(value()?)?),
+            (_, "--scale") => scale = Some(number(flag, value()?)?),
             (Kind::Shot, "--wait") => {
                 wait = Wait::Fixed(Duration::from_millis(number(flag, value()?)?.into()))
             }
@@ -189,6 +197,8 @@ fn parse_flags(kind: Kind, args: &[String]) -> Result<Parsed, CliError> {
         out,
         crop,
         weston,
+        size,
+        scale,
         app_args: app_args.to_vec(),
     }))
 }
@@ -199,6 +209,14 @@ fn number(flag: &str, text: &str) -> Result<u32, CliError> {
         .ok()
         .filter(|n| *n > 0)
         .ok_or_else(|| CliError::Usage(format!("{flag} takes a number above 0, not {text:?}")))
+}
+
+/// `--size`'s value: `<w>x<h>`, both whole numbers above 0.
+fn output_size(text: &str) -> Result<[u32; 2], CliError> {
+    let usage = || CliError::Usage(format!("--size takes <w>x<h> in px, not {text:?}"));
+    let (w, h) = text.split_once('x').ok_or_else(usage)?;
+    let side = |n: &str| n.trim().parse().ok().filter(|n| *n > 0).ok_or_else(usage);
+    Ok([side(w)?, side(h)?])
 }
 
 impl Crop {
@@ -238,8 +256,14 @@ pub fn command(app_dir: &Path, config: &Config, request: Request) -> Result<(), 
         .or(config.shot.weston.as_ref())
         .map(|dir| app_dir.join(dir))
         .ok_or(CliError::ShotNoWeston)?;
-    let mut session = Session::start(weston, &config.shot, &app.package.name, &work)?;
-    let result = session.run(&exe, &request, &config.shot, &work);
+    // The flags win over parallax.toml's [shot] size and scale.
+    let shot = Shot {
+        weston: None,
+        size: request.size.unwrap_or(config.shot.size),
+        scale: request.scale.unwrap_or(config.shot.scale),
+    };
+    let mut session = Session::start(weston, &shot, &app.package.name, &work)?;
+    let result = session.run(&exe, &request, &shot, &work);
     session.stop();
     result
 }

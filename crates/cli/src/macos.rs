@@ -144,6 +144,7 @@ fn bundle(
     if let Some(icns) = &icon {
         write(&contents.join("Resources/AppIcon.icns"), icns)?;
     }
+    template::copy_assets(app_dir, config, &contents.join("Resources/assets"))?;
     let macos_dir = contents.join("MacOS");
     std::fs::create_dir_all(&macos_dir).map_err(|source| CliError::Io {
         path: macos_dir.clone(),

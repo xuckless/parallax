@@ -87,7 +87,7 @@ const OPENERS: [(&str, &str, &[&str]); 3] = [
 
 /// File extension → `Content-Type`. Browsers compile `.wasm` streaming only as `application/wasm`. To serve a new
 /// kind: add a row.
-const MIME_TYPES: [(&str, &str); 18] = [
+const MIME_TYPES: [(&str, &str); 21] = [
     ("html", "text/html; charset=utf-8"),
     ("js", "text/javascript; charset=utf-8"),
     ("mjs", "text/javascript; charset=utf-8"),
@@ -101,11 +101,14 @@ const MIME_TYPES: [(&str, &str); 18] = [
     ("jpg", "image/jpeg"),
     ("jpeg", "image/jpeg"),
     ("webp", "image/webp"),
+    ("avif", "image/avif"),
     ("ico", "image/x-icon"),
     ("ttf", "font/ttf"),
     ("otf", "font/otf"),
     ("woff2", "font/woff2"),
     ("mp4", "video/mp4"),
+    ("m4s", "video/iso.segment"),
+    ("m3u8", "application/vnd.apple.mpegurl"),
 ];
 const DEFAULT_MIME: &str = "application/octet-stream";
 
@@ -244,7 +247,13 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
         .collect::<Result<Vec<_>, CliError>>()?;
     let files = site_files(&config.web, &lib, index, icons, splash, assets)?;
 
-    app.build(&["--lib"], profile, &[WASM_TARGET], &[], &[])?;
+    let link_args: Vec<String> = profile
+        .row()
+        .wasm_link_args
+        .iter()
+        .map(|arg| arg.to_string())
+        .collect();
+    app.build(&["--lib"], profile, &[WASM_TARGET], &[], &link_args)?;
 
     let dist = app.generated("web");
     template::clear(&dist)?;
@@ -267,6 +276,7 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
     for (path, bytes) in &files {
         write(&dist.join(path), bytes)?;
     }
+    template::copy_assets(app_dir, config, &dist.join("assets"))?;
     println!("cargo parallax: web app in {}", dist.display());
     Ok(dist)
 }
@@ -501,6 +511,7 @@ enum Reply {
 #[derive(Debug, PartialEq, Clone, Copy)]
 enum Status {
     Ok,
+    PartialContent,
     NotModified,
     BadRequest,
     NotFound,
@@ -511,6 +522,7 @@ impl Status {
     fn line(self) -> &'static str {
         match self {
             Status::Ok => "200 OK",
+            Status::PartialContent => "206 Partial Content",
             Status::NotModified => "304 Not Modified",
             Status::BadRequest => "400 Bad Request",
             Status::NotFound => "404 Not Found",
@@ -551,6 +563,22 @@ fn route(request_line: &str) -> Reply {
         true => Reply::File { path, body },
         false => Reply::Error(Status::NotFound),
     }
+}
+
+/// A `Range` header's one byte range over `len` bytes (RFC 9110 section 14.1.2: `bytes=a-b`, `a-`, `-n`); `None` for
+/// any other value, which gets the whole file. Media elements and AVPlayer ask for ranges, and Safari plays no video
+/// from a server that ignores them.
+fn byte_range(value: &str, len: usize) -> Option<std::ops::Range<usize>> {
+    let (start, end) = value.strip_prefix("bytes=")?.split_once('-')?;
+    let (start, end) = match (start.parse::<usize>(), end.parse::<usize>()) {
+        (Ok(start), Ok(end)) => (start, end.min(len.checked_sub(1)?)),
+        (Ok(start), Err(_)) if end.is_empty() => (start, len.checked_sub(1)?),
+        (Err(_), Ok(suffix)) if start.is_empty() => {
+            (len.checked_sub(suffix.min(len))?, len.checked_sub(1)?)
+        }
+        _ => return None,
+    };
+    (start <= end).then_some(start..end + 1)
 }
 
 /// `%XX` escapes → bytes, read as UTF-8; `None` for a bad escape or bytes that are not UTF-8.
@@ -610,50 +638,74 @@ fn respond(stream: TcpStream, dist: &Path) {
     if !matches!(reader.read_line(&mut request_line), Ok(n) if n > 0) {
         return;
     }
-    // The headers: read to the blank line so the client sees its request taken; only `If-None-Match` is kept.
+    // The headers: read to the blank line so the client sees its request taken; only `If-None-Match` and `Range`
+    // are kept.
     let mut header = String::new();
     let mut if_none_match = None;
+    let mut range = None;
     while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
-        if let Some((name, value)) = header.split_once(':')
-            && name.trim().eq_ignore_ascii_case("if-none-match")
-        {
-            if_none_match = Some(value.trim().to_string());
+        if let Some((name, value)) = header.split_once(':') {
+            let value = Some(value.trim().to_string());
+            match name.trim().to_ascii_lowercase().as_str() {
+                "if-none-match" => if_none_match = value,
+                "range" => range = value,
+                _ => {}
+            }
         }
         header.clear();
     }
-    let (status, mime, tag, bytes, body) = match route(&request_line) {
+    // `headers`: the response's own header lines (ETag, Content-Range), each ending in CRLF.
+    let (status, mime, headers, bytes, body) = match route(&request_line) {
         Reply::File { path, body } => {
             let file = dist.join(&path);
-            let tag = std::fs::metadata(&file).map(|meta| etag(&meta));
-            match tag {
+            let mime = mime_type(&path);
+            match std::fs::metadata(&file).map(|meta| etag(&meta)) {
                 Ok(tag)
                     if if_none_match
                         .as_deref()
                         .is_some_and(|v| not_modified(v, &tag)) =>
                 {
-                    (
-                        Status::NotModified,
-                        mime_type(&path),
-                        Some(tag),
-                        Vec::new(),
-                        false,
-                    )
+                    let headers = format!("ETag: {tag}\r\n");
+                    (Status::NotModified, mime, headers, Vec::new(), false)
                 }
                 Ok(tag) => match std::fs::read(&file) {
-                    Ok(bytes) => (Status::Ok, mime_type(&path), Some(tag), bytes, body),
-                    Err(_) => (Status::NotFound, DEFAULT_MIME, None, Vec::new(), body),
+                    Ok(bytes) => {
+                        let len = bytes.len();
+                        match range.as_deref().and_then(|v| byte_range(v, len)) {
+                            Some(part) => {
+                                let headers = format!(
+                                    "ETag: {tag}\r\nContent-Range: bytes {}-{}/{len}\r\n",
+                                    part.start,
+                                    part.end - 1
+                                );
+                                let part = bytes[part].to_vec();
+                                (Status::PartialContent, mime, headers, part, body)
+                            }
+                            None => (Status::Ok, mime, format!("ETag: {tag}\r\n"), bytes, body),
+                        }
+                    }
+                    Err(_) => (
+                        Status::NotFound,
+                        DEFAULT_MIME,
+                        String::new(),
+                        Vec::new(),
+                        body,
+                    ),
                 },
-                Err(_) => (Status::NotFound, DEFAULT_MIME, None, Vec::new(), body),
+                Err(_) => (
+                    Status::NotFound,
+                    DEFAULT_MIME,
+                    String::new(),
+                    Vec::new(),
+                    body,
+                ),
             }
         }
-        Reply::Error(status) => (status, DEFAULT_MIME, None, Vec::new(), true),
+        Reply::Error(status) => (status, DEFAULT_MIME, String::new(), Vec::new(), true),
     };
     println!("{} → {}", request_line.trim_end(), status.line());
-    let tag = tag
-        .map(|tag| format!("ETag: {tag}\r\n"))
-        .unwrap_or_default();
     let head = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n{tag}Cache-Control: no-cache\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n{headers}Accept-Ranges: bytes\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
         status.line(),
         bytes.len()
     );

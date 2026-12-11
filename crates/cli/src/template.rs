@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::config::Config;
 use crate::error::CliError;
 
 /// `template` with every `{{key}}` replaced by its value in one pass, so a value containing `{{other}}` is never
@@ -65,6 +66,37 @@ pub fn clear(dir: &Path) -> Result<(), CliError> {
         }),
         false => Ok(()),
     }
+}
+
+/// `app.assets` copied as-is to `to`, every file at its path inside the directory, after clearing `to` (no file from an
+/// earlier run stays); without `app.assets` `to` is left alone (Linux's and Windows' `to` is shared by the target
+/// directory's apps). Where `to` is, per target (docs/cli.md#assets): iOS the project's `assets/`, which the Xcode
+/// build phase copies into the `.app`; Android `src/main/assets/` (the APK's `assets/`); the web `assets/` in the
+/// site; macOS `Contents/Resources/assets/`; Linux and Windows `assets/` next to the binary.
+pub fn copy_assets(app_dir: &Path, config: &Config, to: &Path) -> Result<(), CliError> {
+    let Some(dir) = &config.assets else {
+        return Ok(());
+    };
+    clear(to)?;
+    let from = app_dir.join(dir);
+    let mut pending = vec![from.clone()];
+    while let Some(next) = pending.pop() {
+        let io = |source| CliError::Io {
+            path: next.clone(),
+            source,
+        };
+        for entry in std::fs::read_dir(&next).map_err(io)? {
+            let path = entry.map_err(io)?.path();
+            match path.is_dir() {
+                true => pending.push(path),
+                false => {
+                    let inside = path.strip_prefix(&from).unwrap_or(&path);
+                    write(&to.join(inside), &read(&path)?)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The check every target's template test makes: each rendered file has no `{{key}}` left and does not hold `raw` (a

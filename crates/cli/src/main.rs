@@ -134,8 +134,8 @@ const USAGE_NOTES: [&str; 5] = [
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
     "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
-    "  cargo parallax shot [--release] [--out <file.png>] [--wait <ms>] [--crop x,y,w,h] [--weston <dir>] [-- <app args>]   (Linux, docs/cli-shot.md)",
-    "  cargo parallax record [--release] [--frames <n> | --duration <ms>] [--fps <n>] [--out <dir|file.mp4|.webm|.gif>] [--crop x,y,w,h] [--weston <dir>]",
+    "  cargo parallax shot [--release] [--out <file.png>] [--wait <ms>] [--crop x,y,w,h] [--size <w>x<h>] [--scale <n>] [--weston <dir>] [-- <app args>]   (Linux, docs/cli-shot.md)",
+    "  cargo parallax record [--release] [--frames <n> | --duration <ms>] [--fps <n>] [--out <dir|file.mp4|.webm|.gif>] [--crop x,y,w,h] [--size <w>x<h>] [--scale <n>] [--weston <dir>]",
 ];
 
 /// The spellings of a request for the usage text, which prints it and exits 0. To add one: a row.

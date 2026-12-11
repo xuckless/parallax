@@ -20,8 +20,8 @@ const LOWEST_MIN_SDK: u32 = 28;
 const LOWEST_MIN_IOS: u32 = 17;
 
 // The `*_DEFAULTS` tables hold every default that is a value. A key whose default is "none" (app.icon, app.splash,
-// app.version, android.version_code, ios.team, web.title, web.index, web.assets) has no row: its field comment in
-// `Config` and its target's doc say what none means.
+// app.version, app.assets, android.version_code, ios.team, web.title, web.index, web.assets) has no row: its field
+// comment in `Config` and its target's doc say what none means.
 
 /// `[app.icon]` and `[app.splash]` defaults: .NET MAUI's (MauiIcon, MauiSplashScreen; docs/cli-icon-splash.md). To add
 /// a key: add it here, to `IconLayersToml` or `SplashToml`, `IconLayers` or `Splash` and docs/cli-icon-splash.md.
@@ -126,6 +126,7 @@ struct AppToml {
     icon: Option<toml::Value>,
     splash: Option<SplashToml>,
     version: Option<String>,
+    assets: Option<String>,
 }
 
 /// `[app.icon]`: MAUI's MauiIcon metadata, `file` its `Include`.
@@ -224,6 +225,9 @@ pub struct Config {
     pub splash: Option<Splash>,
     /// `app.version`; `None` → the Cargo package version (`Config::version`).
     pub version: Option<String>,
+    /// `app.assets`: a directory, relative to `parallax.toml`, copied as-is into every build (`template::copy_assets`
+    /// names where per target); `None` → none.
+    pub assets: Option<PathBuf>,
     pub android: Android,
     pub ios: Ios,
     pub web: Web,
@@ -582,6 +586,7 @@ impl Config {
             icon,
             splash,
             version,
+            assets: raw.app.assets.map(PathBuf::from),
             android: Android {
                 min_sdk,
                 target_sdk,
@@ -713,6 +718,7 @@ mod tests {
             icon: None,
             splash: None,
             version: None,
+            assets: None,
             android: Android {
                 min_sdk,
                 target_sdk,

@@ -18,6 +18,8 @@ cargo parallax record --duration 1500 --fps 20 --out open.mp4
 | `--fps <n>` | record | Frames per second asked for (default 10); the achieved rate is printed |
 | `--crop x,y,w,h` | both | Cut to this rectangle, in logical px (times the scale); it must lie inside the output (`ShotCrop`) |
 | `--weston <dir>` | both | The Weston build, over `[shot] weston` |
+| `--size <w>x<h>` | both | The output in logical px, over `[shot] size` (shots of one app at several sizes, `--size 390x844`) |
+| `--scale <n>` | both | The output scale, over `[shot] scale` |
 | `--release` | both | Release build |
 | `--help`, `-h` | both | Prints the usage text and exits 0 |
 
@@ -47,6 +49,9 @@ The app needs no code and no debug hook. The trade-offs of capturing from outsid
   clock (Rune's offscreen runner does this in-process); that is a facade hook, not built.
 - **No element lookup yet.** `--crop` takes a rectangle. Cropping to an element by id needs its bounds: the AccessKit
   tree over AT-SPI ([a11y-checks.md](a11y-checks.md) reads it) or GPUI's inspector bounds; not built.
+- **Software rendering.** The pixman Weston offers a hardware Vulkan adapter no surface format, so wgpu picks
+  llvmpipe (Vulkan, a CPU adapter): GPU tier none, and glass and blur draw their solid fallback colour (`app.log`
+  names the adapter under `RUST_LOG=gpui_renderer_wgpu=info`; [glass.md](../guide/glass.md), "It degrades").
 
 ## parallax.toml
 
@@ -68,5 +73,5 @@ The app needs no code and no debug hook. The trade-offs of capturing from outsid
 | Linux X11 | Weston's Xwayland (record-traces.sh's x11 harness) | A `--x11` flag |
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.7.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

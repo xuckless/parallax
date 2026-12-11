@@ -285,6 +285,7 @@ pub fn command(
     for (path, bytes) in &splash_files {
         write(&project.join(path), bytes)?;
     }
+    template::copy_assets(app_dir, config, &project.join("assets"))?;
     let binaries: Vec<(&str, PathBuf)> = DESTINATIONS
         .iter()
         .filter_map(|d| {

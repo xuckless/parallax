@@ -54,6 +54,7 @@ doc: `[android]` [cli-android.md](cli-android.md), `[android.release]` [cli-andr
 | `app.icon` | no | none: each platform's default icon | SVG path relative to `parallax.toml`, rendered fresh each run ([icon.rs](../crates/cli/src/icon.rs)); or the `[app.icon]` table, .NET MAUI's MauiIcon (`file`, `foreground`, `foreground_scale`, `color`, `tint`): [cli-icon-splash.md](cli-icon-splash.md) |
 | `app.splash` | no | none: plain launch screens | The `[app.splash]` table, MAUI's MauiSplashScreen (`file`, `color`, `base_size`, `tint`) on Android, iOS and the web: [cli-icon-splash.md](cli-icon-splash.md) |
 | `app.version` | no | the Cargo package version | Flutter's `1.2.3+4` form: build name `1.2.3` (`versionName`, `CFBundleShortVersionString`), build number `4` (`versionCode` unless `android.version_code`, `CFBundleVersion`) ([version.rs](../crates/cli/src/version.rs)) |
+| `app.assets` | no | none: no files | A directory, relative to `parallax.toml`, copied as-is into each build: the iOS `.app`, the APK's `assets/`, the web site, macOS `Contents/Resources`, next to the Linux and Windows binary ([cli-assets.md](cli-assets.md)) |
 
 There is no `lib` or `bin` key: names come from the crate's targets in `cargo metadata`, so they cannot drift from
 `Cargo.toml`.
@@ -75,5 +76,5 @@ abis = ["x86_64"]
 CI runs every command from a clean checkout: [ci.md](ci.md).
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
