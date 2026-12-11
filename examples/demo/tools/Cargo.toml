@@ -1,0 +1,19 @@
+# paraphrase-images: renders Paraphrase's pictures and encodes them as a social app's CDN serves them (AVIF ladder,
+# WebP fallback, 10-bit PQ AVIF and Ultra HDR JPEG for HDR), with each one's BlurHash, into ../assets/images/ and
+# the table ../src/art/catalog.rs. Dev-only, never shipped, rerunnable:
+#   cargo run --release --manifest-path examples/demo/tools/Cargo.toml
+# Needs ffmpeg (libaom-av1, libwebp) and ImageMagick (`magick`) on PATH. Its own workspace (std only, no
+# dependencies), so the app's workspace never builds it.
+[package]
+name = "paraphrase-images"
+version = "0.0.0"
+edition = "2024"
+publish = false
+# BlurHash's encoder is ported from Wolt's (MIT, third_party/blurhash); the gain map and container writing from
+# libultrahdr (Apache-2.0 OR MIT, used under Apache-2.0, third_party/libultrahdr).
+license = "Apache-2.0 AND MIT"
+
+[workspace]
+
+[profile.release]
+debug = false

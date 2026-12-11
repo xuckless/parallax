@@ -7,6 +7,89 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+### Added
+
+- `parallax-widgets`: `VirtualList::item` builds each row as the app's own element instead of a `ListRow` (a feed of
+  posts or cards; the list is then ARIA's `feed`), and `VirtualListState::push_rows(n)` adds a page at the end while
+  the list keeps its scroll position and measured row heights (`set_rows` starts over).
+- `parallax-widgets`: `SizeClassLayout` is `Styled`, so a full-height child (an app shell) gets a height
+  (`.h_full()`); `VirtualList::track_scroll(&ScrollHandle)` mirrors the list's offset into a scroll handle for
+  scroll-linked effects (`TabBar::hide_on_scroll`, `AppBar::scroll`, parallax-style's `scroll_value`); the `Typeset`
+  trait (a ramp role on any `Styled`, times the OS text scale) is public; `text_field::Command` (with `Unit`) is a
+  public action, so an app's Edit menu dispatches a field's `Cut`, `Copy`, `Paste`, `Undo`, `Redo` and `SelectAll`.
+- GPUI fork (patch 0179): `ObjectFit` is `Clone`, `Copy`, `Debug`, `PartialEq` and `Eq`, so an app keeps one value
+  for several images.
+- `parallax-widgets`: the generic `Button` and `Combobox` take `.sizing(Width)` and `.max_w(px)` as the other generic
+  fields do: `.sizing(Width::Fill)` makes a full-width button (its content centred) or a combobox that fills its
+  column, its list and sheet following (`ElasticButton` and `ElasticCombobox` have the same setters).
+- `parallax-motion`: `AppReduceMotion`, the app's reduce-motion setting between the OS's and each motion's. `Theme::set`
+  sets it from `theme.motion.reduce_motion`, so `window.animated`, chains, presence, layout transitions, navigators
+  and parallax-style's transitions follow the theme's setting as the widgets do (they followed only the OS).
+- `parallax-widgets`: a client-decorated Linux window (GNOME) is framed as GNOME's own: the `Scaffold` rounds it by
+  libadwaita's 15 px window radius, outlines it and casts libadwaita's window shadow in a transparent inset, resizes it
+  from its edges with the resize cursors, and squares it up while tiled or maximized (gpui-kit's `window_border.rs`).
+  Its title bar is a libadwaita header bar there: 46 high, round window controls (on Linux `ScaffoldTokens`'
+  `title_bar_height` and `title_bar_padding` default to libadwaita's 46 and 7, were 34 and 12). New: `ScaffoldTokens::window_radius`
+  and `window_inset`, `window_corner_radii(window, cx)` for content painting into a window corner, and
+  `WindowChrome::draws_bar(window)`, so an app puts its menus in the title bar when the Scaffold draws one. Dialogs,
+  sheets and their scrim stay inside a client-decorated window's frame and follow its corners. Migration:
+  an app that painted the whole window behind its `Scaffold` drops that fill, or it covers the shadow's room.
+- `cargo-parallax`: `[app] assets = "<dir>"` in parallax.toml copies a directory into every build as it is (videos,
+  pictures, data files the app opens at run time): the APK's `assets/` on Android, the bundle's `assets/` on iOS
+  (copied before Xcode signs) and macOS (`Contents/Resources/assets/`), the site's `assets/` on the web, `assets/`
+  next to the binary on Linux and Windows; the copy is redone every run ([docs/cli-assets.md](docs/cli-assets.md)).
+- `cargo-parallax`: `shot` and `record` take `--size <w>x<h>` and `--scale <n>` over `[shot] size` and `scale`, for
+  shots of one app at several sizes.
+- `cargo-parallax`: `run web`'s server answers `Range` requests (`206 Partial Content`, `Accept-Ranges: bytes`), which
+  Safari needs to play any video, and serves `.avif`, `.m4s` and `.m3u8` with their media types.
+- `parallax`: on the web `run` makes the browser's fetch (GPUI's `FetchHttpClient`) the app's HTTP client, so images
+  by URL load (`img("https://…")`, `Resource::Uri`); GPUI's default client refused every request. An app's own
+  `set_http_client` in `launch` replaces it.
+- `parallax-widgets`: `ScaffoldTokens::title_bar_fill` (`TitleBarFill::Ground` or `Bar`): what a title bar the
+  Scaffold draws paints. `parallax-presets`' Donux look sets `Bar`, so a client-decorated GNOME window's title bar is
+  libadwaita's header bar colour (`theme.material.bar`), not the window's ground.
+
+### Fixed
+
+- `parallax-android`: `parallax::android::launch_args()` also passes the `page`, `place`, `route`, `open` and
+  `autoscroll` intent extras (`am start --es place explore`), so the widgets example opens a page and the demo a
+  place or route on Android, as on the other targets; only `look` and `appearance` reached the app before.
+- `parallax-widgets`: a toast's `ToastPart::Action` and `ToastPart::Close` styles reach the buttons' surfaces
+  (`ButtonPart::Surface`, in the buttons' own states), so an app colours the action's label and gives the close
+  button a hover fill that suits its toast; they styled only the buttons' outer box before.
+- `parallax-widgets`: a multi-line `TextField` no longer draws its first line on its top border: it sits where a
+  one-line field's text does. The generic `Select` and `ElasticSelect` take `.reserve_helper(bool)` as `TextField`
+  does, so a select in a row drops its empty helper room and its value lines up with the fields beside it.
+- `parallax-widgets`: `TabStacks` builds and lays out only the shown tab's stack; hidden tabs keep their navigators and
+  pages but cost nothing per frame. `Scaffold`'s drawer is edge to edge as Material's `Drawer`: no close button, no
+  side or bottom padding. A floating `TabBar` (Liquid 27) with more items than fit narrows them toward the touch
+  minimum and keeps its margin at the sides, instead of running off the screen. An unfocused text field whose text
+  was set (a `ColorPicker`'s hex, a `SpinButton`) no longer scrolls the page around it to its caret on its first
+  frame; only a focused field reveals its caret, as Flutter's. A switch's off track and a progress bar's groove skip a
+  colour role equal to the primary, so a look whose focus ring is its accent no longer draws "off" as "on".
+- `parallax-widgets`: a generic `ButtonGroup` in `Mode::Action` reports every press as the pressed button's bit
+  (`1 << i`), so an app can tell its buttons apart (it reported nothing). Pass it mask 0. A `Calendar`'s seven columns
+  share a container narrower than seven touch targets (Flutter's day grid), so a month fits a 320 px card and a
+  smaller `Day` part (`.part(CalendarPart::Day, |s| s.size(px(38.)))`) is no longer held 48 px apart.
+- `parallax-widgets`: a `TabBar` item's badge sits on its icon's top end corner (Flutter's `Badge` on a
+  `NavigationBar` icon) instead of the indicator box's, which a look with a thin indicator (Doors 11's 3 px pipe)
+  made narrower than the icon, drawing the count over the glyph. Looks with a pill indicator draw it where they did.
+- `parallax-3d`: a `Viewport3d` draws its scene at its own top left corner; under a clipping parent it was placed
+  below its native view and hidden.
+- `parallax-motion`: a page under an opaque route whose push finished is built (its state kept) but no longer laid
+  out, prepainted or painted (Flutter's `_Theatre`), so nothing on a covered page believes it shows; a pop or a back
+  gesture shows it again from its start. A hero flight back to it starts on the frame that shows it.
+- `parallax-widgets`: the elastic (generic) `SpinButton` hugs its control instead of a fixed 300 px box, so spin
+  buttons side by side no longer overlap; `.width` widens the box but never shrinks it below the control.
+- `parallax-widgets`: a `Combobox` given a width (`.w_full()`) stretches its field to it, as a `Select` does,
+  instead of hugging the field's text.
+- GPUI fork (patch 0162, fork revision 5): a debug build no longer crashes (stack overflow, SIGBUS on iOS) when it
+  decodes an AVIF: rav1d runs on a thread of its own with an 8 MiB stack instead of a background worker's (512 KiB
+  on Apple's GCD). The workspace and `cargo parallax new --plugin`'s template build `sqzer-rav1d` optimized in
+  debug too (`[profile.dev.package.sqzer-rav1d] opt-level = 3`), so AVIFs decode fast there.
+- `cargo-parallax`: a debug web build links an 8 MiB wasm stack (rustc's default is 1 MiB), so an AVIF no longer
+  overflows it ("memory access out of bounds") in an app that builds rav1d unoptimised.
+
 ## [0.8.0] - 2026-12-10
 
 A new line, opened early by owner decision (2026-12-10) for one break: GPUI gains CSS transforms, which add a field to

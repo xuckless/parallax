@@ -60,6 +60,11 @@ The `native-view` example shows an OS-native view through GPUI's hole, one crate
 The `motion` example is the motion library's demo and Gate 7's no-idle-frames app:
 [examples-motion.md](examples-motion.md).
 
+## Demo
+
+[examples/demo](../examples/demo/), Paraphrase: a fake X-style social app that uses nearly every Parallax feature in
+one product-like app ([examples-demo.md](examples-demo.md)).
+
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

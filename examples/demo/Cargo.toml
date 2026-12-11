@@ -1,0 +1,60 @@
+[package]
+name = "paraphrase"
+description = "Parallax demo app: Paraphrase, a fake X-style social app on every target, exercising the widgets, motion, looks, native UI, 3D, HDR and native views (examples/demo/README.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# The BlurHash decoder (src/art/blurhash.rs) is ported from woltapp/blurhash, MIT (third_party/blurhash).
+license = "Apache-2.0 AND MIT"
+# Examples are never published.
+publish = false
+
+[lints]
+workspace = true
+
+# cdylib: the Android .so (android_main!) and the web .wasm. rlib: for the desktop and iOS bin in main.rs.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log = "0.4"
+parallax = { path = "../../crates/parallax" }
+# Native UI (alerts, sheets, pickers, share), the 3D stage, the OS looks and the CSS-style motion helpers.
+parallax-3d = { path = "../../plugins/3d" }
+parallax-native-ui = { path = "../../plugins/native-ui" }
+parallax-presets = { path = "../../plugins/presets" }
+parallax-style = { path = "../../plugins/style" }
+# Clocks that work in the browser (std's Instant panics there).
+web-time = "1.1"
+
+# The #[wasm_bindgen(start)] attribute that starts the app in the browser.
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2.120"
+# The page's query: the launch options (`?appearance=dark&place=explore`, src/options.rs); the video posts'
+# `<video>` elements (src/video/web.rs).
+web-sys = { version = "0.3.107", features = [
+    "Location",
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlMediaElement",
+    "HtmlVideoElement",
+    "Node",
+] }
+
+# Desktop and iOS log to stderr (main.rs); Android logs to logcat and the web to the console.
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
+env_logger = "0.11"
+
+# iOS and macOS (src/video/apple.rs): AVFoundation's player and its layer, through the Objective-C runtime.
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2 = "0.6"
+
+# Linux (src/screens/labs/native/wayland.rs): Labs's native view, a wl_surface on GPUI's Wayland connection filled
+# from an shm pool by its own thread (examples/native-view's page, docs/native-view-wayland.md).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+raw-window-handle = "0.6"
+wayland-backend = { version = "0.3.15", features = ["client_system"] }
+wayland-client = "0.31.11"

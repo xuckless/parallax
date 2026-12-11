@@ -1,0 +1,78 @@
+# The demo: Paraphrase
+
+[examples/demo](../examples/demo/) (package `paraphrase`) is a fake X-style social app: the showcase that uses nearly
+every Parallax feature in one product-like app, on every target. Running it and its launch options:
+[its README](../examples/demo/README.md). All data is generated in code and the pictures by a tool in the repo; nothing
+goes over the network.
+
+## Modules
+
+| File | Holds |
+|---|---|
+| [lib.rs](../examples/demo/src/lib.rs) | Entry points per target, the Geist fonts, the window (HDR surface where the renderer has one) in `Root` |
+| [options.rs](../examples/demo/src/options.rs) | Launch options: `--appearance`, `--look`, `--size`, `--place`, `--route`, `--open`, `--autoscroll` (arguments, web query, Android extras) |
+| [commands.rs](../examples/demo/src/commands.rs) | The actions, the `SHORTCUTS` table (also the `?` sheet; Escape is back), the desktop menus (`set_app_menus`) and their handlers |
+| [theme.rs](../examples/demo/src/theme.rs) | The brand as data: `BRANDS` per appearance, the type `RAMP`, `Palette` (the only place colours live), `ThemeChoice` (look, mode, accent, text scale, reduce motion), `ACCENTS` |
+| [data.rs](../examples/demo/src/data.rs) | The world: people, posts, threads, trends, chats, money, spaces; tables read by `Store::new` with a seeded generator |
+| [art.rs](../examples/demo/src/art.rs) | `Picture`: a photo's renditions (asset files loaded at run time; [apk.rs](../examples/demo/src/art/apk.rs) reads Android's), alt text and BlurHash placeholder, picked for its drawn size and faded in; the SVG marks; looping motion (canvas) |
+| [state.rs](../examples/demo/src/state.rs) | `Paraphrase`, the one app-state entity: the place, the page stacks, reactions, follows, the theme, the person's posts, messages, profile and settings (`post_new`, `reply`, `send_message`, `update_profile`, `set_text_scale`, …) |
+| [nav.rs](../examples/demo/src/nav.rs) | `Place` and `PLACES`, the one `Route` enum, `push`/`back`/`open`, and the shell per window width |
+| [post.rs](../examples/demo/src/post.rs) | The post row and its detail form: rich text, media grid, quote, poll, link card, action row |
+| [aside.rs](../examples/demo/src/aside.rs) | The right column on wide windows: search, trends, who to follow |
+| [screens/](../examples/demo/src/screens/) | One view per screen, each file's header says what it shows and how; [COVERAGE.md](../examples/demo/COVERAGE.md) lists the Parallax pieces each uses |
+| [video/](../examples/demo/src/video/) | The video player: the OS's own in a `NativeView` per target, the ladder it picks a file from ([ladder.rs](../examples/demo/src/video/ladder.rs)), GPUI's overlays |
+
+## Pictures and video
+
+The photos, HDR photos, avatars and banners are generative art encoded as a social app serves them, by
+[tools/](../examples/demo/tools/) (`cargo run --release --manifest-path examples/demo/tools/Cargo.toml`; needs `ffmpeg`
+with libaom and libwebp, and ImageMagick): AVIF at 360, 680 and 1440 px wide with a WebP fallback, HDR as 10-bit PQ
+AVIF and as Ultra HDR JPEG (an SDR base, a gain map and its XMP, assembled by a libultrahdr port), avatars at 96 and
+200 px. It writes [assets/images/](../examples/demo/assets/images/) and `src/art/catalog.rs` (sizes, alt text, BlurHash
+and each file's path); rerun it after changing a scene. The files ship as the app's assets ([cli-assets.md](cli-assets.md))
+and load when first drawn, off the main thread: GPUI reads a file path (desktop, iOS and macOS bundles) or fetches a
+URL (the web; `parallax::run` gives GPUI the browser's fetch), and on Android `art/apk.rs` reads the APK through its
+`AssetManager`. `Picture::at` picks the smallest rendition at least the drawn width × the window's scale; the BlurHash
+(a port of Wolt's decoder, `src/art/blurhash.rs`) shows until the file decodes, then the photo fades in. HDR files
+draw HDR where the window's surface is ([hdr-images.md](hdr-images.md)).
+
+The video is one clip as an HLS ladder of progressive MP4s (AV1, HEVC and H.264 rungs, `tools/encode-video.sh`), in
+`assets/video/`. Each target plays it with its own player in a `NativeView` cutout: AVPlayer on iOS and macOS,
+MediaPlayer on a `SurfaceControl` on Android (API 29+), a `<video>` on the web; Linux and Windows show the poster. The
+feed plays it muted while half of it shows, one at a time, as X does; the media viewer plays it with sound.
+
+## The shell
+
+The window's width picks the frame (`FRAMES` in nav.rs): under 600 px a phone (top bar, bottom tab bar of icons that
+hides on scroll, compose button, account drawer); from 600 px X's 88 px side bar of icons beside a 600 px column;
+from 1020 px the right column (290, 350 from 1100) 30 px off the centre; from 1265 px the side bar's labels (275 px).
+The columns keep X's widths and sit as one group in the middle of the window. Each place keeps its own page stack (`TabStacks`), so
+pushed pages slide with the platform's transition and back works per place (iOS edge swipe, Android predictive
+back, Escape). Media opens over the whole window instead, side bar and tab bar included, as X's viewer does: the
+window has its own page stack (`Paraphrase::window_stack`, the shell at its root) that `Route::presentation` sends
+media to, with the Zoom transition; close, Escape and the platform's back pop it, and focus comes back to the shell.
+No hero flies from the feed tile: heroes fly between one navigator's routes, and the tile sits in a place's navigator
+nested in the shell route. Notifications and Messages carry `Badge`s with their unread counts. The account drawer (the avatar on a
+phone, a swipe from the leading edge) is X's: the person and their counts, a `NavigationDrawer` of the places the tab
+bar has no room for, Paraphrase Pro, and an appearance toggle. Desktop: the menus (macOS and Windows natively; on
+Linux in the window's header bar where the app draws one, GNOME's client-side decorations, else a row), and keys (`n` new post, `j`/`k` the feed cursor, `g h`/`g n`/`g m`, `/` or Cmd/Ctrl+K search, `?` the
+shortcuts, Cmd/Ctrl +/−/0 text size); letters never fire while typing in a field.
+
+## Frame rate
+
+Home's feed never ends, so it is a [`VirtualList`](widgets-lists.md): a frame costs the same at post 20 as at post
+2000. Measuring it with `--autoscroll`: [examples-demo-frame-rate.md](examples-demo-frame-rate.md).
+
+## Extending it
+
+- **A screen** reads the world from `self.app.read(cx).store` and changes it through `Paraphrase`'s methods; `new`
+  observes the app entity so the screen redraws with it.
+- **Moving**: `nav::push(&app, Route::Profile(3), window, cx)`; a new page is a `Route` variant with its arms in
+  `view`, `parse` and `presentation` (where it shows: the place's stack or over the window, and its own transition).
+- **A toast**: `state::toast("Link copied", window, cx)`: X's white toast (the theme's toast rows: an accent action label,
+  a close button with a faint hover wash), above the tab bar on a phone; the same text again refreshes the one showing.
+- **Data**: a lane adds its block of tables to data.rs under a `// <lane>:` comment, and one line in `Store::new`.
+
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

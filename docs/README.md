@@ -183,6 +183,7 @@ How the code works:
 | [cli-ios.md](cli-ios.md) | `cargo parallax run ios` / `build ios`: `[ios]` keys (team, min_ios), simulator and device picking, the Xcode project ported from Flutter's Runner template, signing, log streaming, requirements |
 | [docs-site.md](docs-site.md) | The docs site: docs-gen turning guide/ into static pages (nav from llms.txt, highlighting, SKILL.md hints), the live demos as islands, running it locally |
 | [cli-icon-splash.md](cli-icon-splash.md) | `[app.icon]` and `[app.splash]`: .NET MAUI's MauiIcon and MauiSplashScreen ported (layers, colour, tint, base size), the files each target gets |
+| [cli-assets.md](cli-assets.md) | `app.assets`: the app's asset directory copied into each build (iOS bundle, APK `assets/`, web site, macOS Resources, next to the desktop binary), where the app finds it per target, the web server's byte ranges |
 | [cli-web.md](cli-web.md) | cargo parallax run/build web: the `[web]` keys, the wasm-bindgen version check, the site it writes, the host page ported from Flutter's template, the built-in server |
 | [cli-shot.md](cli-shot.md) | `cargo parallax shot` / `record`: screenshots and frame strips or videos of the running app on Linux, taken from outside through a private headless Weston; the `[shot]` keys, what is left per target |
 | [android.md](android.md) | The Android backend: Activity → JNI → Platform, Looper dispatcher, surface state machine, renderer table, the parts each subsystem doc details |
@@ -202,6 +203,8 @@ How the code works:
 | [examples-native-view.md](examples-native-view.md) | The `native-view` example, one crate for every target: the shared GPUI side, the `make_view` rows per target (Wayland, Windows and WebView2, Apple, Android, web), its options, its log lines and the regexes the checks read them with |
 | [examples-motion.md](examples-motion.md) | The `motion` example: a screen per motion feature on GPUI's own animation element and spring, the `// lane:` spots parallax-motion takes over, the idle meter (a root canvas frame counter) and its log lines |
 | [examples-widgets.md](examples-widgets.md) | The `widgets` example: a screen per widget group on parallax-widgets, the theme switch, stable node ids, the `// batch 2:` spots and stand-ins, adding a screen |
+| [examples-demo.md](examples-demo.md) | The `demo` example, Paraphrase: a fake X-style app using nearly every Parallax feature; its modules, the shell per window width, how screens, routes and data extend |
+| [examples-demo-frame-rate.md](examples-demo-frame-rate.md) | Paraphrase's frame rate: why Home's feed is a `VirtualList`, and `--autoscroll` to measure frames |
 | [examples-run.md](examples-run.md) | Running hello on desktop, web, Android and iOS (CI build only) |
 | [android-tests.md](android-tests.md) | JVM tests of the ported Android Java: Robolectric project, native shadow, Parallax's own tests |
 | [android-tests-porting.md](android-tests-porting.md) | The JVM test stack's versions, porting the next Flutter test, the tests ported so far |
@@ -310,5 +313,5 @@ How the code works:
 | [motion-reduce.md](motion-reduce.md) | Reduce motion: `ReduceMotion` against the OS setting, the `MotionKind` → `Reduced` table (jump or faster) per kind of animation |
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

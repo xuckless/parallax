@@ -113,6 +113,13 @@ parallax-gpui includes code ported from libultrahdr (https://github.com/google/l
 gain map, transfer function and gamut maths (patch 0162, hdr_image/gainmap_math.rs, decode.rs), licensed under
 the Apache License 2.0 or the MIT License, used under the Apache License 2.0 (third_party/libultrahdr/LICENSE,
 third_party/libultrahdr/PORTED.md). Copyright 2022 The Android Open Source Project.
+The Paraphrase demo's image tool (examples/demo/tools/src/hdr.rs) ports libultrahdr's encoder side @ 979c537 (gain
+computation, the XMP and MPF writers, the Ultra HDR file layout), under the same Apache License 2.0 choice.
+
+The Paraphrase demo (examples/demo/src/art/blurhash.rs) and its image tool (examples/demo/tools/src/blurhash.rs)
+include code ported from BlurHash (https://github.com/woltapp/blurhash) @ 712a47f, its C decoder and encoder,
+licensed under the MIT License (third_party/blurhash/LICENSE, third_party/blurhash/PORTED.md).
+Copyright (c) 2018 Wolt Enterprises.
 
 parallax-gpui-windows includes code ported from winit (https://github.com/rust-windowing/winit)
 v0.30.13, its Windows touch and pen (WM_POINTER) handling (patch 0021), licensed under the Apache

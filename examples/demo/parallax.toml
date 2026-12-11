@@ -1,0 +1,19 @@
+# cargo parallax reads this on every target (docs/getting-started.md; keys: docs/cli.md). Per developer, not committed
+# here: [ios] team = "<Apple team id>" for `cargo parallax run ios --device`; [shot] weston for screenshots.
+[app]
+name = "Paraphrase"
+id = "io.github.xuckless.parallax.paraphrase"
+icon = "../../assets/brand/parallax-app-icon.svg"
+# The video ladder and its poster (src/video/), copied into every build (docs/cli-assets.md).
+assets = "assets"
+
+[android]
+# Real phones (arm64) and the emulator (x86_64).
+abis = ["arm64-v8a", "x86_64"]
+
+[web]
+title = "Paraphrase"
+
+[shot]
+# A phone's logical size; `cargo parallax shot --size 1440x900` for others (README.md).
+size = [390, 844]
