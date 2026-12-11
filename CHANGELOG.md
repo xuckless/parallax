@@ -16,6 +16,13 @@ a few public GPUI structs (`scripts/semver-check.sh --fork`: `line`). Every Para
 
 Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.4.g322df1c`.
 
+Fresh install (2026-12-11, Linux, outside the repo): `cargo install cargo-parallax --version 0.8.0`, then new-app.md's
+app and a `cargo parallax new --plugin` crate each build for the host and pass `cargo check --target
+wasm32-unknown-unknown`; neither lock file has a path dependency.
+
+Known issue: on CI's Android emulator, hello's Accessibility list no longer reports itself scrollable to uiautomator
+(`android-smoke`'s `hello-a11y.tsv` row); the cause is open, for 0.8.1.
+
 ### Added
 
 - New plugin crate `parallax-style` ([plugin-style.md](docs/plugin-style.md), [plugin-style-motion.md](docs/plugin-style-motion.md)):
