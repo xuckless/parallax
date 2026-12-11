@@ -1,0 +1,253 @@
+Hit testing through CSS transforms: hitboxes inserted inside an element's transform (patch 0177) follow it.
+
+What: `Window::with_element_transformation(matrix, f)` paints like `with_paint_transformation` (patch 0176) and
+records on each hitbox inserted inside it where the hit test must take the mouse: `HitSpace` (`Window`, `Local` with
+the inverse of the composed element transforms, or `Hidden` when a transform shows nothing), a new `space` field on
+`Hitbox`. `Window::hit_test` maps the mouse into the hitbox's space before testing its bounds. In prepaint the
+subtree's clips are taken back through the matrix, so hitboxes clip in their own space (an enclosing clip as its
+bounding box there). The element transform `Styled` applies (0177) now goes through it; `with_paint_transform` and
+`with_paint_transformation` keep 0098's rule, hitboxes on the layout box.
+
+Why: CSS hit-tests through `transform` (a rotated button is pressed where it is drawn), as Flutter's `Transform` does
+with `transformHitTests: true`.
+
+Not covered: a transform set only by a hover style doesn't move the hitbox (prepaint has no hover state, which also
+avoids CSS's hover flicker); direct `bounds.contains(mouse)` checks, recorded bounds and the accessibility tree keep
+layout bounds.
+
+Size: about 95 lines: `HitSpace` and `with_element_transformation` in our own `window/paint_transform.rs`; hooks into
+window.rs (the hitbox field, the hit test line, the composed transform field, `insert_hitbox`), about 12 lines.
+
+Upstream could take it as is (no platform-specific behaviour). Upstream PR: not filed (filing paused, patch rule 14).
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
+index 0a208f9..9e74455 100644
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
+@@ -312,7 +312,7 @@ pub struct Style {
+     /// The opacity of this element
+     pub opacity: Option<f32>,
+ 
+-    /// The CSS transform this element paints through ([`StyleTransform`])
++    /// The CSS transform this element paints and is hit-tested through ([`StyleTransform`])
+     #[refineable]
+     pub transform: StyleTransform,
+ 
+diff --git a/gpui/src/style_transform.rs b/gpui/src/style_transform.rs
+index a8203a9..a7781a9 100644
+--- a/gpui/src/style_transform.rs
++++ b/gpui/src/style_transform.rs
+@@ -6,10 +6,10 @@
+ //! The parts compose in Tailwind's fixed order, `translate rotate skewX skewY scaleX scaleY`
+ //! around the origin, so a hover style can change one part and keep the others (Tailwind's
+ //! `--tw-*` variables do the same). Another order is a nested element per step. The element
+-//! paints through the matrix (`Window::with_paint_transformation`); layout and hitboxes don't
+-//! move.
++//! paints through the matrix (`Window::with_element_transformation`), and its hitboxes follow
++//! it; layout doesn't move.
+ //!
+-//! Parallax patch 0177. Upstream could take it as is: nothing here is platform specific.
++//! Parallax patches 0177 and 0178 (hitboxes). Upstream could take it as is: nothing here is platform specific.
+ 
+ use crate::{
+     AbsoluteLength, Bounds, ContentMask, DefiniteLength, Pixels, Point, PointRefinement, Radians,
+@@ -183,14 +183,14 @@ impl<T: Styled> StyledTransform for T {}
+ 
+ impl Window {
+     /// An element's prepaint: its clip (`with_content_mask`) inside its CSS transform, so its
+-    /// children's paint transform is the same in prepaint and paint.
++    /// hitbox, its clip and its children move with it.
+     pub(crate) fn with_transformed_content_mask<R>(
+         &mut self,
+         matrix: TransformationMatrix,
+         mask: Option<ContentMask<Pixels>>,
+         f: impl FnOnce(&mut Self) -> R,
+     ) -> R {
+-        self.with_paint_transformation(matrix, |window| window.with_content_mask(mask, f))
++        self.with_element_transformation(matrix, |window| window.with_content_mask(mask, f))
+     }
+ 
+     /// An element's paint: its opacity (`with_element_opacity`) inside its CSS transform.
+@@ -200,6 +200,6 @@ impl Window {
+         opacity: Option<f32>,
+         f: impl FnOnce(&mut Self) -> R,
+     ) -> R {
+-        self.with_paint_transformation(matrix, |window| window.with_element_opacity(opacity, f))
++        self.with_element_transformation(matrix, |window| window.with_element_opacity(opacity, f))
+     }
+ }
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 9b164bc..6e49414 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -91,7 +91,7 @@ pub use a11y::announce::{Assertiveness, LIVE_MESSAGE_DURATION};
+ use native_view::NativeViewState;
+ pub use native_view::{InvalidGraft, NativeView, NativeViewA11yNode, NativeViewId};
+ pub(crate) use paint_animation::PaintAnimation;
+-pub(crate) use paint_transform::DevicePaintTransform;
++pub(crate) use paint_transform::{DevicePaintTransform, HitSpace};
+ pub use paint_transform::PaintTransform;
+ mod native_view_input;
+ pub mod native_view_placement;
+@@ -878,6 +878,8 @@ pub struct Hitbox {
+     /// The dispatch node of the element that inserted the hitbox, which tells
+     /// a [`HitboxBehavior::BlockMouseExceptAncestors`] hitbox its ancestors.
+     pub(crate) dispatch_node: Option<DispatchNodeId>,
++    /// Where the hit test takes the mouse before testing `bounds` and `content_mask`.
++    pub(crate) space: HitSpace,
+ }
+ 
+ impl Hitbox {
+@@ -1223,7 +1225,8 @@ impl Frame {
+         let mut occlusion = Occlusion::None;
+         for hitbox in self.hitboxes.iter().rev() {
+             let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
+-            if bounds.contains(&position) && !occlusion.hides(hitbox) {
++            let hit = (hitbox.space.local(position)).is_some_and(|local| bounds.contains(&local));
++            if hit && !occlusion.hides(hitbox) {
+                 occlusion = occlusion.behind(hitbox, &self.dispatch_tree);
+                 hit_test.ids.push(hitbox.id);
+                 if !set_hover_hitbox_count
+@@ -1627,6 +1630,9 @@ pub struct Window {
+     /// The backdrop group that backdrops painted now join (`with_backdrop_group`).
+     backdrop_group: BackdropGroup,
+     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
++    /// The enclosing element transforms composed (`with_element_transformation`), which
++    /// hitboxes inserted now move with.
++    element_transformation: TransformationMatrix,
+     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
+     /// The [`TextInputConfiguration`] most recently forwarded to the platform
+     /// window, so that only actual changes are forwarded (reconfiguring a live
+@@ -2947,6 +2953,7 @@ impl Window {
+             rendered_entity_stack: Vec::new(),
+             element_offset_stack: Vec::new(),
+             content_mask_stack: Vec::new(),
++            element_transformation: TransformationMatrix::unit(),
+             element_opacity: 1.0,
+             backdrop_group: BackdropGroup::NONE,
+             requested_autoscroll: None,
+@@ -6971,6 +6978,7 @@ impl Window {
+             content_mask,
+             behavior,
+             dispatch_node: self.next_frame.dispatch_tree.active_node_id(),
++            space: self.hit_space(),
+         };
+         self.next_frame.hitboxes.push(hitbox.clone());
+         hitbox
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
+index 5235f19..ccef866 100644
+--- a/gpui/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
+@@ -13,11 +13,12 @@
+ //!
+ //! Under [`Window::with_paint_transform`] and [`Window::with_paint_transformation`] layout,
+ //! hitboxes and [`Window::record_bounds`] are not transformed: input lands where layout put the
+-//! element, as during a Flutter `Transform` with `transformHitTests: false`. Glyphs and images
++//! element, as during a Flutter `Transform` with `transformHitTests: false`. Under
++//! [`Window::with_element_transformation`] (CSS transforms) hitboxes follow. Glyphs and images
+ //! keep the raster of their untransformed size, so scaling up past 1 softens them.
+ //!
+-//! Parallax patches 0098 and 0176. Upstream could take them as is: nothing here is platform
+-//! specific.
++//! Parallax patches 0098, 0176 and 0178 (hitboxes). Upstream could take them as is: nothing
++//! here is platform specific.
+ 
+ use super::DrawPhase;
+ use crate::{
+@@ -429,6 +430,41 @@ fn pulled_back(matrix: TransformationMatrix, bounds: Bounds<Pixels>) -> Bounds<P
+     }
+ }
+ 
++/// Where a hitbox is tested: window coordinates, or taken back through the CSS transforms
++/// ([`Window::with_element_transformation`]) that enclosed it when it was inserted.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) enum HitSpace {
++    /// No element transform encloses the hitbox.
++    Window,
++    /// Window coordinates map to the hitbox's own through this matrix (the inverse of the
++    /// composed element transforms).
++    Local(TransformationMatrix),
++    /// An enclosing transform shows nothing, so nothing hits the hitbox.
++    Hidden,
++}
++
++impl HitSpace {
++    fn new(transformation: TransformationMatrix) -> Self {
++        match (
++            transformation == TransformationMatrix::unit(),
++            transformation.paints(),
++        ) {
++            (true, _) => Self::Window,
++            (false, true) => Self::Local(transformation.inverse()),
++            (false, false) => Self::Hidden,
++        }
++    }
++
++    /// Where the window point `position` is in the hitbox's coordinates, if it can hit it.
++    pub(crate) fn local(&self, position: Point<Pixels>) -> Option<Point<Pixels>> {
++        match self {
++            Self::Window => Some(position),
++            Self::Local(to_local) => Some(to_local.apply(position)),
++            Self::Hidden => None,
++        }
++    }
++}
++
+ impl Window {
+     /// Paints everything inside `f` through `transform`, composed with the transforms of
+     /// enclosing calls. Layout and hitboxes stay where they are; see [`PaintTransform`].
+@@ -449,8 +485,9 @@ impl Window {
+ 
+     /// Paints everything inside `f` through `matrix`, an affine transform of window
+     /// coordinates in logical pixels (rotation, skew, any scale, translation), composed with
+-    /// the transforms of enclosing calls. Layout and hitboxes stay where they are. A matrix
+-    /// that isn't invertible or finite paints nothing.
++    /// the transforms of enclosing calls. Layout and hitboxes stay where they are; use
++    /// [`Window::with_element_transformation`] for hitboxes that follow. A matrix that isn't
++    /// invertible or finite paints nothing.
+     ///
+     /// Under rotation, skew or a non-uniform scale, a clip inside the subtree clips to its
+     /// bounding box once transformed; the clips around the subtree stay exact.
+@@ -494,6 +531,43 @@ impl Window {
+         result
+     }
+ 
++    /// Paints everything inside `f` through `matrix`, as [`Window::with_paint_transformation`],
++    /// and moves the hitboxes inserted inside it with it, so input lands where the subtree is
++    /// drawn: CSS's `transform`. In prepaint the subtree's clips are taken back through
++    /// `matrix`, so its hitboxes clip in their own coordinates (an enclosing clip as its
++    /// bounding box there). Layout, [`Window::record_bounds`] and the accessibility tree keep
++    /// the layout bounds.
++    ///
++    /// Call it with the same matrix in prepaint and paint.
++    ///
++    /// This method should only be called during the prepaint or paint phase of element drawing.
++    pub fn with_element_transformation<R>(
++        &mut self,
++        matrix: TransformationMatrix,
++        f: impl FnOnce(&mut Self) -> R,
++    ) -> R {
++        let prepainting = self.invalidator.inner.borrow().draw_phase == DrawPhase::Prepaint;
++        if matrix == TransformationMatrix::unit() || !prepainting {
++            return self.with_paint_transformation(matrix, f);
++        }
++        let previous = self.element_transformation;
++        self.element_transformation = previous.compose(matrix);
++        let bounds = pulled_back(matrix, self.content_mask().bounds);
++        let result = self.with_paint_transformation(matrix, |window| {
++            window.content_mask_stack.push(ContentMask { bounds });
++            let result = f(window);
++            window.content_mask_stack.pop();
++            result
++        });
++        self.element_transformation = previous;
++        result
++    }
++
++    /// Where a hitbox inserted now is tested.
++    pub(crate) fn hit_space(&self) -> HitSpace {
++        HitSpace::new(self.element_transformation)
++    }
++
+     /// The paint transform composed from every enclosing [`Window::with_paint_transformation`],
+     /// in logical pixels; [`TransformationMatrix::ZERO`] when nothing shows.
+     ///

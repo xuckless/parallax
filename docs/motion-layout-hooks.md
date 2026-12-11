@@ -56,8 +56,8 @@ paint, like opacity, so cached views below key on it.
   as hidden, so it repaints when shown again).
 - Native views ([native-view.md](native-view.md)) move and resize with the transform, but their hitbox and occlusion stay on the layout
   box: while a native view is scaled or moved this way, input lands where layout put it, not where it is drawn.
-- Limits: uniform scale only, no rotation (quad corners are circles; anything more needs a transform in every
-  shader). Glyphs and images keep their unscaled raster, so they soften when scaled past 1.
+- Limits: glyphs and images keep their unscaled raster, so they soften when scaled past 1. Rotation, skew and
+  non-uniform scale came later with a matrix in every shader: [paint-transform-affine.md](paint-transform-affine.md) (0176–0178).
 - Tests (`window/paint_transform/tests.rs` in [the patch](../patches/0098-paint-transform.patch)): every row paints exactly
   what the same subtree paints laid out at the target rect; nested transforms; paths; sprite matrices; cached views.
 
@@ -70,5 +70,5 @@ size (what heroes do; changes text wrapping, so not a zoom) and this CPU mapping
 `scripts/apply-patches.sh && scripts/patch-test.sh bounds_history paint_transform` ([patch-tests.md](patch-tests.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

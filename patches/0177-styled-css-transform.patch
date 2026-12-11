@@ -1,0 +1,329 @@
+CSS transforms on elements: Tailwind-named `transform` methods on every `Styled` element, painted through patch 0176.
+
+What: new module `style_transform.rs`: `StyleTransform` in `Style::transform` (refineable per part: translate,
+rotate, skew, scale, origin), composed in Tailwind's order `translate rotate skewX skewY scaleX scaleY` around the
+origin (default the centre; fractions are of the element's own size), and `StyledTransform` (in the prelude):
+`rotate`, `scale`, `scale_xy`, `scale_x`, `scale_y`, `skew_x`, `skew_y`, `translate_x`, `translate_y`, `transform_origin`,
+plus `degrees()`. `Interactivity` applies it in prepaint (around its clip) and paint (around its opacity, background
+and children) through `Window::with_paint_transformation`, the same matrix in both phases so cached views key on it.
+Layout and hitboxes don't move here; patch 0178 moves hitboxes.
+
+Why: apps and Parallax's widgets need CSS's `transform: rotate(12deg) scale(1.1, .9) skewX(4deg)` and
+`transform-origin` (Tailwind's `rotate-12 scale-x-110 origin-top-left`) as style, so a `.hover(..)` style can change
+one part and keep the rest, as Tailwind's `--tw-*` variables do.
+
+Size: about 210 lines, nearly all the new file (the builder methods and their docs); hooks: style.rs field (3
+lines), gpui.rs module (2), prelude (1), div.rs two calls.
+
+Upstream could take it as is (no platform-specific behaviour). Upstream PR: not filed (filing paused, patch rule 14).
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+index 33ecdf8..38a21ea 100644
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
+@@ -2756,7 +2756,8 @@ impl Interactivity {
+                 }
+ 
+                 window.with_text_style(style.text_style().cloned(), |window| {
+-                    window.with_content_mask(
++                    window.with_transformed_content_mask(
++                        style.transform.matrix(bounds, window.rem_size()),
+                         style.overflow_mask(bounds, window.rem_size()),
+                         |window| {
+                             let hitbox = if self.should_insert_hitbox(&style, window, cx) {
+@@ -3001,7 +3002,8 @@ impl Interactivity {
+                     tab_group = self.tab_index;
+                 }
+ 
+-                window.with_element_opacity(style.opacity, |window| {
++                let transformation = style.transform.matrix(bounds, window.rem_size());
++                window.with_transformed_opacity(transformation, style.opacity, |window| {
+                     style.paint(bounds, window, cx, |window: &mut Window, cx: &mut App| {
+                         window.with_text_style(style.text_style().cloned(), |window| {
+                             window.with_content_mask(
+diff --git a/gpui/src/gpui.rs b/gpui/src/gpui.rs
+index 2c643ce..d39ab3b 100644
+--- a/gpui/src/gpui.rs
++++ b/gpui/src/gpui.rs
+@@ -62,6 +62,7 @@ mod shared_uri;
+ mod spring;
+ mod status_bar;
+ mod style;
++mod style_transform;
+ mod styled;
+ mod subscription;
+ mod svg_renderer;
+@@ -169,6 +170,7 @@ pub use scene::*;
+ pub use shared_uri::*;
+ pub use spring::*;
+ pub use style::*;
++pub use style_transform::*;
+ pub use styled::*;
+ pub use subscription::*;
+ pub use svg_renderer::*;
+diff --git a/gpui/src/prelude.rs b/gpui/src/prelude.rs
+index b5185a2..c32250e 100644
+--- a/gpui/src/prelude.rs
++++ b/gpui/src/prelude.rs
+@@ -5,5 +5,5 @@
+ pub use crate::{
+     AppContext as _, BorrowAppContext, Context, Element, InteractiveElement, IntoElement,
+     ParentElement, Refineable, Render, RenderOnce, StatefulInteractiveElement, Styled, StyledImage,
+-    TaskExt as _, VisualContext, util::FluentBuilder,
++    StyledTransform, TaskExt as _, VisualContext, util::FluentBuilder,
+ };
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
+index a41b696..0a208f9 100644
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
+@@ -11,7 +11,7 @@ use crate::{
+     PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun, Window, black, phi,
+     point, px, quad, rems, size,
+ };
+-use crate::{Backdrop, CornerShape};
++use crate::{Backdrop, CornerShape, StyleTransform, StyleTransformRefinement};
+ use gpui_util::collections::FxHashSet;
+ use refineable::Refineable;
+ use schemars::JsonSchema;
+@@ -312,6 +312,10 @@ pub struct Style {
+     /// The opacity of this element
+     pub opacity: Option<f32>,
+ 
++    /// The CSS transform this element paints through ([`StyleTransform`])
++    #[refineable]
++    pub transform: StyleTransform,
++
+     /// The grid columns of this element
+     /// Roughly equivalent to the Tailwind `grid-cols-<number>`
+     pub grid_cols: Option<GridTemplate>,
+@@ -835,6 +839,7 @@ impl Default for Style {
+             text: TextStyleRefinement::default(),
+             mouse_cursor: None,
+             opacity: None,
++            transform: StyleTransform::default(),
+             grid_rows: None,
+             grid_cols: None,
+             grid_location: None,
+diff --git a/gpui/src/style_transform.rs b/gpui/src/style_transform.rs
+new file mode 100644
+index 0000000..a8203a9
+--- /dev/null
++++ b/gpui/src/style_transform.rs
+@@ -0,0 +1,205 @@
++//! CSS transforms on elements: translate, rotate, skew and scale around a transform origin, as
++//! `Styled` methods named after Tailwind's classes (`rotate-12` is `.rotate(degrees(12.))`,
++//! `scale-x-110` is `.scale_x(1.1)`, `origin-top-left` is
++//! `.transform_origin(relative(0.), relative(0.))`).
++//!
++//! The parts compose in Tailwind's fixed order, `translate rotate skewX skewY scaleX scaleY`
++//! around the origin, so a hover style can change one part and keep the others (Tailwind's
++//! `--tw-*` variables do the same). Another order is a nested element per step. The element
++//! paints through the matrix (`Window::with_paint_transformation`); layout and hitboxes don't
++//! move.
++//!
++//! Parallax patch 0177. Upstream could take it as is: nothing here is platform specific.
++
++use crate::{
++    AbsoluteLength, Bounds, ContentMask, DefiniteLength, Pixels, Point, PointRefinement, Radians,
++    Styled, TransformationMatrix, Window, point, radians, relative,
++};
++use refineable::Refineable;
++use schemars::JsonSchema;
++use serde::{Deserialize, Serialize};
++
++/// An angle given in degrees, as CSS's `deg`: `degrees(12.)` is Tailwind's `rotate-12`.
++pub fn degrees(value: f32) -> Radians {
++    radians(value.to_radians())
++}
++
++/// An element's CSS transform: its parts, composed in Tailwind's order around `origin`.
++#[derive(Clone, Debug, PartialEq, Refineable)]
++#[refineable(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
++pub struct StyleTransform {
++    /// How far the element moves; a fraction is of its own size (CSS `translate`).
++    #[refineable]
++    pub translate: Point<DefiniteLength>,
++    /// Clockwise rotation in radians (CSS `rotate`).
++    pub rotate: f32,
++    /// Skew angles in radians along x and y (CSS `skewX`, `skewY`).
++    #[refineable]
++    pub skew: Point<f32>,
++    /// Scale factors along x and y (CSS `scaleX`, `scaleY`); a negative one mirrors, 0 hides.
++    #[refineable]
++    pub scale: Point<f32>,
++    /// The point rotation, skew and scale keep in place, from the element's top left; a fraction
++    /// is of its own size (CSS `transform-origin`, the centre by default).
++    #[refineable]
++    pub origin: Point<DefiniteLength>,
++}
++
++impl Default for StyleTransform {
++    fn default() -> Self {
++        Self {
++            translate: point(relative(0.), relative(0.)),
++            rotate: 0.,
++            skew: point(0., 0.),
++            scale: point(1., 1.),
++            origin: point(relative(0.5), relative(0.5)),
++        }
++    }
++}
++
++impl StyleTransform {
++    /// The transform as a matrix of window coordinates, for an element laid out at `bounds`:
++    /// `p` paints at `origin + translate + R·Kx·Ky·S·(p − origin)`.
++    pub fn matrix(&self, bounds: Bounds<Pixels>, rem_size: Pixels) -> TransformationMatrix {
++        let Self {
++            translate,
++            rotate,
++            skew,
++            scale,
++            origin,
++        } = self;
++        if (*rotate, *skew, *scale) == (0., point(0., 0.), point(1., 1.))
++            && *translate == point(relative(0.), relative(0.))
++        {
++            return TransformationMatrix::unit();
++        }
++        let resolve = |length: DefiniteLength, base: Pixels| {
++            length.to_pixels(AbsoluteLength::Pixels(base), rem_size).0
++        };
++        let size = bounds.size;
++        let origin = point(
++            bounds.origin.x.0 + resolve(origin.x, size.width),
++            bounds.origin.y.0 + resolve(origin.y, size.height),
++        );
++        let translate = point(
++            resolve(translate.x, size.width),
++            resolve(translate.y, size.height),
++        );
++        let linear = |rotation_scale| TransformationMatrix {
++            rotation_scale,
++            translation: [0., 0.],
++        };
++        // Tailwind's order (outermost first); to extend, add a step in CSS's place for it.
++        let steps = [
++            TransformationMatrix::unit().rotate(radians(*rotate)),
++            linear([[1., skew.x.tan()], [0., 1.]]),
++            linear([[1., 0.], [skew.y.tan(), 1.]]),
++            linear([[scale.x, 0.], [0., scale.y]]),
++        ];
++        let matrix = (steps.into_iter()).fold(TransformationMatrix::unit(), |outer, step| {
++            outer.compose(step)
++        });
++        let [[xx, xy], [yx, yy]] = matrix.rotation_scale;
++        TransformationMatrix {
++            translation: [
++                origin.x + translate.x - (xx * origin.x + xy * origin.y),
++                origin.y + translate.y - (yx * origin.x + yy * origin.y),
++            ],
++            ..matrix
++        }
++    }
++}
++
++/// CSS and Tailwind transform methods for every [`Styled`] element.
++pub trait StyledTransform: Styled {
++    /// Moves the element right by `x`; a fraction is of its own width (`translate-x-*`).
++    fn translate_x(mut self, x: impl Into<DefiniteLength>) -> Self {
++        self.style().transform.translate.x = Some(x.into());
++        self
++    }
++
++    /// Moves the element down by `y`; a fraction is of its own height (`translate-y-*`).
++    fn translate_y(mut self, y: impl Into<DefiniteLength>) -> Self {
++        self.style().transform.translate.y = Some(y.into());
++        self
++    }
++
++    /// Rotates the element clockwise (`rotate-*`; [`degrees`] or [`radians`]).
++    fn rotate(mut self, angle: impl Into<Radians>) -> Self {
++        self.style().transform.rotate = Some(angle.into().0);
++        self
++    }
++
++    /// Scales the element by `factor` along both axes (`scale-95` is `.scale(0.95)`, CSS
++    /// `scale: 0.95`).
++    fn scale(self, factor: f32) -> Self {
++        self.scale_xy(factor, factor)
++    }
++
++    /// Scales the element along x and y (`scale-*`, CSS `scale(sx, sy)`).
++    fn scale_xy(self, x: f32, y: f32) -> Self {
++        self.scale_x(x).scale_y(y)
++    }
++
++    /// Scales the element along x (`scale-x-*`); -1 mirrors it.
++    fn scale_x(mut self, x: f32) -> Self {
++        self.style().transform.scale.x = Some(x);
++        self
++    }
++
++    /// Scales the element along y (`scale-y-*`); -1 mirrors it.
++    fn scale_y(mut self, y: f32) -> Self {
++        self.style().transform.scale.y = Some(y);
++        self
++    }
++
++    /// Skews the element along x (`skew-x-*`, CSS `skewX`).
++    fn skew_x(mut self, angle: impl Into<Radians>) -> Self {
++        self.style().transform.skew.x = Some(angle.into().0);
++        self
++    }
++
++    /// Skews the element along y (`skew-y-*`, CSS `skewY`).
++    fn skew_y(mut self, angle: impl Into<Radians>) -> Self {
++        self.style().transform.skew.y = Some(angle.into().0);
++        self
++    }
++
++    /// The point rotation, skew and scale keep in place, from the element's top left; a
++    /// fraction is of its own size (`origin-*`, CSS `transform-origin`; the centre by default).
++    fn transform_origin(
++        mut self,
++        x: impl Into<DefiniteLength>,
++        y: impl Into<DefiniteLength>,
++    ) -> Self {
++        let origin = &mut self.style().transform.origin;
++        origin.x = Some(x.into());
++        origin.y = Some(y.into());
++        self
++    }
++}
++
++impl<T: Styled> StyledTransform for T {}
++
++impl Window {
++    /// An element's prepaint: its clip (`with_content_mask`) inside its CSS transform, so its
++    /// children's paint transform is the same in prepaint and paint.
++    pub(crate) fn with_transformed_content_mask<R>(
++        &mut self,
++        matrix: TransformationMatrix,
++        mask: Option<ContentMask<Pixels>>,
++        f: impl FnOnce(&mut Self) -> R,
++    ) -> R {
++        self.with_paint_transformation(matrix, |window| window.with_content_mask(mask, f))
++    }
++
++    /// An element's paint: its opacity (`with_element_opacity`) inside its CSS transform.
++    pub(crate) fn with_transformed_opacity<R>(
++        &mut self,
++        matrix: TransformationMatrix,
++        opacity: Option<f32>,
++        f: impl FnOnce(&mut Self) -> R,
++    ) -> R {
++        self.with_paint_transformation(matrix, |window| window.with_element_opacity(opacity, f))
++    }
++}
+diff --git a/gpui/src/window/paint_transform.rs b/gpui/src/window/paint_transform.rs
+index e9211f2..5235f19 100644
+--- a/gpui/src/window/paint_transform.rs
++++ b/gpui/src/window/paint_transform.rs
+@@ -2,7 +2,7 @@
+ //! scale and a translation serve motion (Flutter's `ScaleTransition` and `Transform.scale`,
+ //! flutter_animate's `ScaleEffect`, Reanimated's `ZoomIn`, the zoom of Android's page
+ //! transitions and predictive back); rotation, skew and non-uniform scale serve CSS's
+-//! `transform`.
++//! `transform` (the `Styled` methods of patch 0177).
+ //!
+ //! How a primitive moves depends on the composed transform ([`Mapping`]): a uniform positive
+ //! scale plus a translation moves it on the CPU as it enters the scene, so renderers draw it
