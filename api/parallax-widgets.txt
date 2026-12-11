@@ -1758,6 +1758,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::button_group::el
 pub type parallax_widgets::button_group::elastic::GroupModel::Input = parallax_widgets::button_group::elastic::GroupInput
 pub type parallax_widgets::button_group::elastic::GroupModel::Tuning = parallax_widgets::button_group::elastic::GroupTuning
 pub type parallax_widgets::button_group::elastic::GroupModel::Value = parallax_widgets::button_group::elastic::Chosen
+pub const parallax_widgets::button_group::elastic::GroupModel::LET_GO: core::option::Option<parallax_widgets::button_group::elastic::GroupInput>
 pub fn parallax_widgets::button_group::elastic::GroupModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::button_group::elastic::GroupModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::button_group::elastic::GroupModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -1953,6 +1954,7 @@ pub fn parallax_widgets::calendar::elastic::CalendarModel::advance_to(&mut self,
 pub fn parallax_widgets::calendar::elastic::CalendarModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::calendar::elastic::CalendarInput>)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::moving(&self) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::new(parallax_widgets::calendar::elastic::CalendarTuning, f64) -> Self
+pub fn parallax_widgets::calendar::elastic::CalendarModel::on(parallax_widgets::calendar::elastic::CalendarTuning, f64, jiff::civil::date::Date) -> Self
 pub fn parallax_widgets::calendar::elastic::CalendarModel::selectable(&self, jiff::civil::date::Date) -> bool
 impl core::clone::Clone for parallax_widgets::calendar::elastic::CalendarModel
 pub fn parallax_widgets::calendar::elastic::CalendarModel::clone(&self) -> Self
@@ -1972,6 +1974,8 @@ pub fn parallax_widgets::calendar::elastic::CalendarModel::advance_to(&mut self,
 pub fn parallax_widgets::calendar::elastic::CalendarModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::calendar::elastic::CalendarInput>)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::draws(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::calendar::elastic::CalendarModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::calendar::elastic::CalendarModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::held(&self) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::calendar::elastic::CalendarInput>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::moving(&self) -> bool
@@ -2456,6 +2460,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::checkbox::elasti
 pub type parallax_widgets::checkbox::elastic::CheckModel::Input = parallax_widgets::checkbox::elastic::CheckInput
 pub type parallax_widgets::checkbox::elastic::CheckModel::Tuning = parallax_widgets::checkbox::elastic::CheckboxTuning
 pub type parallax_widgets::checkbox::elastic::CheckModel::Value = parallax_widgets::checkbox::elastic::Check
+pub const parallax_widgets::checkbox::elastic::CheckModel::LET_GO: core::option::Option<parallax_widgets::checkbox::elastic::CheckInput>
 pub fn parallax_widgets::checkbox::elastic::CheckModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::checkbox::elastic::CheckModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::checkbox::elastic::CheckModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2686,6 +2691,7 @@ pub trait parallax_widgets::choice_kit::Motion: core::clone::Clone + core::cmp::
 pub type parallax_widgets::choice_kit::Motion::Input: core::marker::Copy + core::cmp::PartialEq + core::fmt::Debug + 'static
 pub type parallax_widgets::choice_kit::Motion::Tuning: core::marker::Copy + core::fmt::Debug
 pub type parallax_widgets::choice_kit::Motion::Value: core::marker::Copy + core::cmp::PartialEq + core::fmt::Debug + 'static
+pub const parallax_widgets::choice_kit::Motion::LET_GO: core::option::Option<Self::Input>
 pub fn parallax_widgets::choice_kit::Motion::advance_to(&mut self, f64)
 pub fn parallax_widgets::choice_kit::Motion::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::choice_kit::Motion::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2705,6 +2711,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::button_group::el
 pub type parallax_widgets::button_group::elastic::GroupModel::Input = parallax_widgets::button_group::elastic::GroupInput
 pub type parallax_widgets::button_group::elastic::GroupModel::Tuning = parallax_widgets::button_group::elastic::GroupTuning
 pub type parallax_widgets::button_group::elastic::GroupModel::Value = parallax_widgets::button_group::elastic::Chosen
+pub const parallax_widgets::button_group::elastic::GroupModel::LET_GO: core::option::Option<parallax_widgets::button_group::elastic::GroupInput>
 pub fn parallax_widgets::button_group::elastic::GroupModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::button_group::elastic::GroupModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::button_group::elastic::GroupModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2724,6 +2731,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::checkbox::elasti
 pub type parallax_widgets::checkbox::elastic::CheckModel::Input = parallax_widgets::checkbox::elastic::CheckInput
 pub type parallax_widgets::checkbox::elastic::CheckModel::Tuning = parallax_widgets::checkbox::elastic::CheckboxTuning
 pub type parallax_widgets::checkbox::elastic::CheckModel::Value = parallax_widgets::checkbox::elastic::Check
+pub const parallax_widgets::checkbox::elastic::CheckModel::LET_GO: core::option::Option<parallax_widgets::checkbox::elastic::CheckInput>
 pub fn parallax_widgets::checkbox::elastic::CheckModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::checkbox::elastic::CheckModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::checkbox::elastic::CheckModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2743,6 +2751,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::radio::elastic::
 pub type parallax_widgets::radio::elastic::RadioModel::Input = parallax_widgets::radio::elastic::RadioInput
 pub type parallax_widgets::radio::elastic::RadioModel::Tuning = parallax_widgets::radio::elastic::RadioTuning
 pub type parallax_widgets::radio::elastic::RadioModel::Value = core::option::Option<usize>
+pub const parallax_widgets::radio::elastic::RadioModel::LET_GO: core::option::Option<parallax_widgets::radio::elastic::RadioInput>
 pub fn parallax_widgets::radio::elastic::RadioModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::radio::elastic::RadioModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::radio::elastic::RadioModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2762,6 +2771,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::segmented::elast
 pub type parallax_widgets::segmented::elastic::SegmentedModel::Input = parallax_widgets::segmented::elastic::SegmentedInput
 pub type parallax_widgets::segmented::elastic::SegmentedModel::Tuning = parallax_widgets::segmented::elastic::SegmentedTuning
 pub type parallax_widgets::segmented::elastic::SegmentedModel::Value = usize
+pub const parallax_widgets::segmented::elastic::SegmentedModel::LET_GO: core::option::Option<parallax_widgets::segmented::elastic::SegmentedInput>
 pub fn parallax_widgets::segmented::elastic::SegmentedModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::segmented::elastic::SegmentedModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::segmented::elastic::SegmentedModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2781,6 +2791,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::spin_button::ela
 pub type parallax_widgets::spin_button::elastic::SpinModel::Input = parallax_widgets::spin_button::elastic::SpinInput
 pub type parallax_widgets::spin_button::elastic::SpinModel::Tuning = parallax_widgets::spin_button::elastic::SpinTuning
 pub type parallax_widgets::spin_button::elastic::SpinModel::Value = i32
+pub const parallax_widgets::spin_button::elastic::SpinModel::LET_GO: core::option::Option<parallax_widgets::spin_button::elastic::SpinInput>
 pub fn parallax_widgets::spin_button::elastic::SpinModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::spin_button::elastic::SpinModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::spin_button::elastic::SpinModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2800,6 +2811,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::split_button::el
 pub type parallax_widgets::split_button::elastic::SplitModel::Input = parallax_widgets::split_button::elastic::SplitInput
 pub type parallax_widgets::split_button::elastic::SplitModel::Tuning = parallax_widgets::split_button::elastic::SplitTuning
 pub type parallax_widgets::split_button::elastic::SplitModel::Value = parallax_widgets::split_button::elastic::Split
+pub const parallax_widgets::split_button::elastic::SplitModel::LET_GO: core::option::Option<Self::Input>
 pub fn parallax_widgets::split_button::elastic::SplitModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::split_button::elastic::SplitModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::split_button::elastic::SplitModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -2929,6 +2941,8 @@ pub fn parallax_widgets::color_picker::elastic::ColourModel::advance_to(&mut sel
 pub fn parallax_widgets::color_picker::elastic::ColourModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::color_picker::elastic::ColourInput>)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::draws(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::color_picker::elastic::ColourModel::fit(&mut self, &parallax_widgets::color_picker::elastic::ColourMetrics)
+pub fn parallax_widgets::color_picker::elastic::ColourModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::held(&self) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::color_picker::elastic::ColourInput>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::moving(&self) -> bool
@@ -4648,6 +4662,7 @@ pub fn parallax_widgets::date_picker::elastic::DatePickerModel::advance_to(&mut 
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::date_picker::elastic::DatePickerInput>)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::moving(&self) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::new(parallax_widgets::date_picker::elastic::DatePickerTuning, f64) -> Self
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::on(parallax_widgets::date_picker::elastic::DatePickerTuning, f64, jiff::civil::date::Date) -> Self
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::set_date(&mut self, core::option::Option<jiff::civil::date::Date>, f64)
 impl core::clone::Clone for parallax_widgets::date_picker::elastic::DatePickerModel
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::clone(&self) -> Self
@@ -4667,6 +4682,8 @@ pub fn parallax_widgets::date_picker::elastic::DatePickerModel::advance_to(&mut 
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::date_picker::elastic::DatePickerInput>)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::draws(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::focus(&self, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::held(&self) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::moving(&self) -> bool
@@ -5759,6 +5776,7 @@ pub fn parallax_widgets::generic::DatePicker::label(self, impl core::convert::In
 pub fn parallax_widgets::generic::DatePicker::metrics(self, parallax_widgets::date_picker::elastic::DatePickerMetrics) -> Self
 pub fn parallax_widgets::generic::DatePicker::new(impl core::convert::Into<gpui::window::ElementId>, core::option::Option<jiff::civil::date::Date>) -> Self
 pub fn parallax_widgets::generic::DatePicker::on_change(self, impl core::ops::function::Fn(&core::option::Option<jiff::civil::date::Date>, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
+pub fn parallax_widgets::generic::DatePicker::today(self, jiff::civil::date::Date) -> Self
 pub fn parallax_widgets::generic::DatePicker::tuning(self, parallax_widgets::date_picker::elastic::DatePickerTuning) -> Self
 pub fn parallax_widgets::generic::DatePicker::width(self, f32) -> Self
 impl gpui::element::IntoElement for parallax_widgets::generic::DatePicker
@@ -9109,6 +9127,8 @@ pub fn parallax_widgets::pickers::Subject::advance_to(&mut self, f64)
 pub fn parallax_widgets::pickers::Subject::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::pickers::Subject::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
 pub fn parallax_widgets::pickers::Subject::draws(&self, &Self::Metrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::pickers::Subject::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::pickers::Subject::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::pickers::Subject::held(&self) -> bool
 pub fn parallax_widgets::pickers::Subject::key(&self, &str, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::pickers::Subject::moving(&self) -> bool
@@ -9133,6 +9153,8 @@ pub fn parallax_widgets::calendar::elastic::CalendarModel::advance_to(&mut self,
 pub fn parallax_widgets::calendar::elastic::CalendarModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::calendar::elastic::CalendarInput>)
 pub fn parallax_widgets::calendar::elastic::CalendarModel::draws(&self, &parallax_widgets::calendar::elastic::CalendarMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::calendar::elastic::CalendarModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::calendar::elastic::CalendarModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::held(&self) -> bool
 pub fn parallax_widgets::calendar::elastic::CalendarModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::calendar::elastic::CalendarInput>
 pub fn parallax_widgets::calendar::elastic::CalendarModel::moving(&self) -> bool
@@ -9157,6 +9179,8 @@ pub fn parallax_widgets::color_picker::elastic::ColourModel::advance_to(&mut sel
 pub fn parallax_widgets::color_picker::elastic::ColourModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::color_picker::elastic::ColourInput>)
 pub fn parallax_widgets::color_picker::elastic::ColourModel::draws(&self, &parallax_widgets::color_picker::elastic::ColourMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::color_picker::elastic::ColourModel::fit(&mut self, &parallax_widgets::color_picker::elastic::ColourMetrics)
+pub fn parallax_widgets::color_picker::elastic::ColourModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::held(&self) -> bool
 pub fn parallax_widgets::color_picker::elastic::ColourModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::color_picker::elastic::ColourInput>
 pub fn parallax_widgets::color_picker::elastic::ColourModel::moving(&self) -> bool
@@ -9181,6 +9205,8 @@ pub fn parallax_widgets::date_picker::elastic::DatePickerModel::advance_to(&mut 
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::date_picker::elastic::DatePickerInput>)
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::draws(&self, &parallax_widgets::date_picker::elastic::DatePickerMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::date_picker::elastic::DatePickerModel::focus(&self, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::held(&self) -> bool
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::date_picker::elastic::DatePickerInput>
 pub fn parallax_widgets::date_picker::elastic::DatePickerModel::moving(&self) -> bool
@@ -9205,6 +9231,8 @@ pub fn parallax_widgets::time_dial::elastic::DialModel::advance_to(&mut self, f6
 pub fn parallax_widgets::time_dial::elastic::DialModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_dial::elastic::DialInput>)
 pub fn parallax_widgets::time_dial::elastic::DialModel::draws(&self, &parallax_widgets::time_dial::elastic::DialMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::time_dial::elastic::DialModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::time_dial::elastic::DialModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_dial::elastic::DialModel::held(&self) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_dial::elastic::DialInput>
 pub fn parallax_widgets::time_dial::elastic::DialModel::moving(&self) -> bool
@@ -9229,6 +9257,8 @@ pub fn parallax_widgets::time_field::elastic::FieldModel::advance_to(&mut self, 
 pub fn parallax_widgets::time_field::elastic::FieldModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_field::elastic::FieldInput>)
 pub fn parallax_widgets::time_field::elastic::FieldModel::draws(&self, &parallax_widgets::time_field::elastic::FieldMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::time_field::elastic::FieldModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::time_field::elastic::FieldModel::focus(&self, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::held(&self) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::moving(&self) -> bool
@@ -9795,6 +9825,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::radio::elastic::
 pub type parallax_widgets::radio::elastic::RadioModel::Input = parallax_widgets::radio::elastic::RadioInput
 pub type parallax_widgets::radio::elastic::RadioModel::Tuning = parallax_widgets::radio::elastic::RadioTuning
 pub type parallax_widgets::radio::elastic::RadioModel::Value = core::option::Option<usize>
+pub const parallax_widgets::radio::elastic::RadioModel::LET_GO: core::option::Option<parallax_widgets::radio::elastic::RadioInput>
 pub fn parallax_widgets::radio::elastic::RadioModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::radio::elastic::RadioModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::radio::elastic::RadioModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -10403,6 +10434,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::segmented::elast
 pub type parallax_widgets::segmented::elastic::SegmentedModel::Input = parallax_widgets::segmented::elastic::SegmentedInput
 pub type parallax_widgets::segmented::elastic::SegmentedModel::Tuning = parallax_widgets::segmented::elastic::SegmentedTuning
 pub type parallax_widgets::segmented::elastic::SegmentedModel::Value = usize
+pub const parallax_widgets::segmented::elastic::SegmentedModel::LET_GO: core::option::Option<parallax_widgets::segmented::elastic::SegmentedInput>
 pub fn parallax_widgets::segmented::elastic::SegmentedModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::segmented::elastic::SegmentedModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::segmented::elastic::SegmentedModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -11738,6 +11770,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::spin_button::ela
 pub type parallax_widgets::spin_button::elastic::SpinModel::Input = parallax_widgets::spin_button::elastic::SpinInput
 pub type parallax_widgets::spin_button::elastic::SpinModel::Tuning = parallax_widgets::spin_button::elastic::SpinTuning
 pub type parallax_widgets::spin_button::elastic::SpinModel::Value = i32
+pub const parallax_widgets::spin_button::elastic::SpinModel::LET_GO: core::option::Option<parallax_widgets::spin_button::elastic::SpinInput>
 pub fn parallax_widgets::spin_button::elastic::SpinModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::spin_button::elastic::SpinModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::spin_button::elastic::SpinModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -12136,6 +12169,7 @@ impl parallax_widgets::choice_kit::Motion for parallax_widgets::split_button::el
 pub type parallax_widgets::split_button::elastic::SplitModel::Input = parallax_widgets::split_button::elastic::SplitInput
 pub type parallax_widgets::split_button::elastic::SplitModel::Tuning = parallax_widgets::split_button::elastic::SplitTuning
 pub type parallax_widgets::split_button::elastic::SplitModel::Value = parallax_widgets::split_button::elastic::Split
+pub const parallax_widgets::split_button::elastic::SplitModel::LET_GO: core::option::Option<Self::Input>
 pub fn parallax_widgets::split_button::elastic::SplitModel::advance_to(&mut self, f64)
 pub fn parallax_widgets::split_button::elastic::SplitModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::split_button::elastic::SplitModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<Self::Input>)
@@ -12843,6 +12877,7 @@ impl parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::indicator(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::rail(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarMotion::trailing(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::clone(&self) -> Self
 pub struct parallax_widgets::tab_bar::TabStacks
@@ -14094,6 +14129,8 @@ pub fn parallax_widgets::time_dial::elastic::DialModel::advance_to(&mut self, f6
 pub fn parallax_widgets::time_dial::elastic::DialModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_dial::elastic::DialInput>)
 pub fn parallax_widgets::time_dial::elastic::DialModel::draws(&self, &parallax_widgets::time_dial::elastic::DialMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::time_dial::elastic::DialModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::time_dial::elastic::DialModel::focus(&self, bool) -> core::option::Option<Self::Input>
 pub fn parallax_widgets::time_dial::elastic::DialModel::held(&self) -> bool
 pub fn parallax_widgets::time_dial::elastic::DialModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_dial::elastic::DialInput>
 pub fn parallax_widgets::time_dial::elastic::DialModel::moving(&self) -> bool
@@ -14315,6 +14352,8 @@ pub fn parallax_widgets::time_field::elastic::FieldModel::advance_to(&mut self, 
 pub fn parallax_widgets::time_field::elastic::FieldModel::applies(&self, &parallax_widgets::slider::elastic::Rule) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::apply(&mut self, parallax_widgets::slider::elastic::Timed<parallax_widgets::time_field::elastic::FieldInput>)
 pub fn parallax_widgets::time_field::elastic::FieldModel::draws(&self, &parallax_widgets::time_field::elastic::FieldMetrics, &parallax_widgets::pickers::Frame<'_>) -> alloc::vec::Vec<parallax_widgets::pickers::Draw>
+pub fn parallax_widgets::time_field::elastic::FieldModel::fit(&mut self, &Self::Metrics)
+pub fn parallax_widgets::time_field::elastic::FieldModel::focus(&self, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::held(&self) -> bool
 pub fn parallax_widgets::time_field::elastic::FieldModel::key(&self, &str, bool) -> core::option::Option<parallax_widgets::time_field::elastic::FieldInput>
 pub fn parallax_widgets::time_field::elastic::FieldModel::moving(&self) -> bool
@@ -20368,6 +20407,7 @@ impl parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::from_theme(&parallax_widgets::theme_tokens::MotionTokens) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::indicator(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 pub fn parallax_widgets::tab_bar::TabBarMotion::rail(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_widgets::tab_bar::TabBarMotion::trailing(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
 impl core::clone::Clone for parallax_widgets::tab_bar::TabBarMotion
 pub fn parallax_widgets::tab_bar::TabBarMotion::clone(&self) -> Self
 pub struct parallax_widgets::TabItem
