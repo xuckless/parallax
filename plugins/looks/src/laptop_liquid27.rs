@@ -1,6 +1,6 @@
 // Sizes, colours, corners and motion are measured from macOS 27.3's own controls (a reference app: its window
 // sampled per pixel in sRGB, pressed states under a held click, the switch tracked at 60 fps;
-// docs/presets-laptop-liquid27.md); only numbers are taken, no asset. What was not measured is ported from
+// docs/looks-laptop-liquid27.md); only numbers are taken, no asset. What was not measured is ported from
 // macosui/macos_ui (Flutter, macOS) @ dec19cf6960721f80165ead6c9c19594030b292f: lib/src/theme/macos_colors.dart
 // (focus ring), dialogs/macos_alert_dialog.dart (width 260), theme/tooltip_theme.dart (1 s wait). Copyright (c) 2021
 // Reuben Turner. MIT, see third_party/macos-ui/LICENSE. Fixed colours also read parallax-platform's system colour
@@ -8,7 +8,7 @@
 //
 // Dropped: the Flutter widget code, wallpaper tinting, window utils, the icon set, rating and relevance indicators.
 
-//! The laptop-liquid27 look (macOS 27), a [`Theme`] as data (docs/presets-laptop-liquid27.md). Parity section 9.3.
+//! The laptop-liquid27 look (macOS 27), a [`Theme`] as data (docs/looks-laptop-liquid27.md). Parity section 9.3.
 
 use std::time::Duration;
 

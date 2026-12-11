@@ -22,7 +22,7 @@ use parallax::platform::{Target, behaviour::behaviour};
 use parallax::widgets::{Appearance, Root, Theme};
 
 const EXPECTED: &str = include_str!("../a11y/expected.json");
-/// Gate 10's screenshot rows (docs/presets-checks.md): which screens are shot after which steps, and which widget
+/// Gate 10's screenshot rows (docs/looks-checks.md): which screens are shot after which steps, and which widget
 /// crops are compared.
 const GALLERY: &str = include_str!("../a11y/gallery.json");
 
@@ -48,7 +48,7 @@ const STEPS: [(&str, Step); 7] = [
         }
     }),
     // A screenshot named by its argument (scripts/presets-checks.py takes it on a target, the goldens test renders
-    // it, docs/presets-checks.md). The test platform has no pixels: it checks what a still screenshot needs, a
+    // it, docs/looks-checks.md). The test platform has no pixels: it checks what a still screenshot needs, a
     // window that stops asking for frames within `SETTLE` (Playwright's stable rule, by frame requests).
     ("shot", |cx, args| {
         let still = (0..SETTLE.as_millis() / 16).any(|_| {
@@ -303,11 +303,11 @@ fn every_gallery_shot_row_rests(cx: &mut TestAppContext) {
     }
 }
 
-/// Donux against GNOME 51 (docs/presets-donux.md): (page, id, width, height) of the GTK reference app's node under the
+/// Donux against GNOME 51 (docs/looks-donux.md): (page, id, width, height) of the GTK reference app's node under the
 /// same id, measured by scripts/gtk-ref.sh (GTK 4.24.2, libadwaita 1.10.0); `None` where the size follows the text,
 /// which differs between fonts. Each must match within 1 px. Only nodes whose bounds are what is drawn: a control's
 /// node also holds the platform's touch target (48 on Linux, the behaviour table), so control heights (and a banner's or toast's, which
-/// hold buttons) are held by parallax-presets' `sizes_are_the_measured_values` instead. To add a row: measure the id with scripts/gtk-ref.sh.
+/// hold buttons) are held by parallax-looks' `sizes_are_the_measured_values` instead. To add a row: measure the id with scripts/gtk-ref.sh.
 const GNOME_SIZES: [(&str, &str, Option<f32>, Option<f32>); 7] = [
     ("ranges", "ranges-progress", None, Some(8.)),
     ("ranges", "ranges-level-high", None, Some(8.)),

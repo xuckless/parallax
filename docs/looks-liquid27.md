@@ -1,14 +1,14 @@
 # The liquid27 look
 
-`Look::Liquid27` ([liquid27.rs](../plugins/presets/src/liquid27.rs)) is iOS 27 as theme data over
+`Look::Liquid27` ([liquid27.rs](../plugins/looks/src/liquid27.rs)) is iOS 27 as theme data over
 [parallax-widgets](widgets.md): one `theme(appearance, behaviour)` that starts from the neutral theme and replaces
 colours, type, sizes, materials, parts, motion and the theme sheet. Parity table: section 9.2 of the Phase 10 audit.
-See [presets.md](presets.md) for the enum.
+See [looks.md](looks.md) for the enum.
 
 **Measured, not guessed.** Every size, colour, corner and curve below was read from the OS's own controls: a small
 SwiftUI reference app on the iOS 27.2 simulator, its screenshots sampled per pixel (in sRGB) and its animations
 recorded at 60 fps. Only numbers are taken; no OS screenshot or asset is committed
-([presets-checks.md](presets-checks.md)). Flutter's cupertino library fills what was not measured.
+([looks-checks.md](looks-checks.md)). Flutter's cupertino library fills what was not measured.
 
 | Group | What it holds | Source |
 |---|---|---|

@@ -1,7 +1,7 @@
 # Matter: Expressive and navigation pieces
 
-The rest of [presets-matter.md](presets-matter.md)'s table: the Material 3 Expressive components and the navigation
-pieces Compose has beyond the basics, as `Look::Matter` styles them ([sheets.rs](../plugins/presets/src/matter/sheets.rs)).
+The rest of [looks-matter.md](looks-matter.md)'s table: the Material 3 Expressive components and the navigation
+pieces Compose has beyond the basics, as `Look::Matter` styles them ([sheets.rs](../plugins/looks/src/matter/sheets.rs)).
 Same rule: measured on the API 35 emulator from the Compose reference app's Material catalogue
 ([refapps.md](refapps.md#compose), BOM 2026.12.00, pages `expressive`, `loading`, `rail`, `carousel`, `search`,
 `drawer`, `bars`, `snackbar`, `time`), light / dark hex, with androidx `5086ec67` naming the role.
@@ -21,7 +21,7 @@ Same rule: measured on the API 35 emulator from the Compose reference app's Mate
 | [`TimeDial`](widgets-time-dial.md) | face SurfaceContainerHighest E6E0E9 / 36343B; selector, hand and centre Primary; toggles corner 8, text 57, chosen PrimaryContainer | measured |
 
 The loading page has no image crop: the endless shape never sits still in either app, so it is checked by the
-numbers above. Parity results and what is not matched are in [presets-matter.md](presets-matter.md#parity).
+numbers above. Parity results and what is not matched are in [looks-matter.md](looks-matter.md#parity).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.8.x*

@@ -1,5 +1,5 @@
 // Sizes, colours, corners and curves are measured from iOS 27.2's own controls (a reference app in the simulator:
-// pixels sampled in sRGB, animations tracked at 60 fps; docs/presets-liquid27.md); only numbers are taken, no asset.
+// pixels sampled in sRGB, animations tracked at 60 fps; docs/looks-liquid27.md); only numbers are taken, no asset.
 // What was not measured is ported from Flutter's cupertino library (`packages/flutter/lib/src/cupertino/`:
 // `text_theme.dart`, `nav_bar.dart`, `switch.dart`) @ Flutter 3.50.1. Copyright 2014 The Flutter Authors.
 // BSD-3-Clause, see third_party/flutter/LICENSE. Ledger: third_party/flutter/PORTED.md.
@@ -7,7 +7,7 @@
 // Dropped: Flutter's widget code (only sizes are taken). A constant marked `measure:` is still unmeasured.
 
 //! The liquid27 look (iOS 27: system colours, Dynamic Type, glass bars and menus), as theme data over parallax-widgets
-//! (docs/presets-liquid27.md). Parity table: section 9.2. Glass behaviours (merge, glow, morph, stretch, edge fade,
+//! (docs/looks-liquid27.md). Parity table: section 9.2. Glass behaviours (merge, glow, morph, stretch, edge fade,
 //! the sheet per detent) are `MaterialTokens::glass` rows.
 
 use std::time::Duration;

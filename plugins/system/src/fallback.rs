@@ -601,8 +601,8 @@ pub(crate) fn colour(
     token: Token,
     pick: ColourPick,
 ) -> Result<(), Error> {
-    let state = cx
-        .new(|cx| ColorPickerState::new("system-colour-picker", cx).default_value(pick.initial));
+    let state =
+        cx.new(|cx| ColorPickerState::new("system-colour-picker", cx).default_value(pick.initial));
     let guard = Guard::new(token);
     Modals::open(window, cx, move |dialog: Dialog, _, _| {
         // The dialog owns the presentation: closed by the app, it is cancelled.

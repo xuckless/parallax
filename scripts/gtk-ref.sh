@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The GTK reference app measured in GNOME 51 (docs/presets-donux.md, docs/refapps.md): builds refapps/gtk in its
+# The GTK reference app measured in GNOME 51 (docs/looks-donux.md, docs/refapps.md): builds refapps/gtk in its
 # Fedora 45 container (refapps/gtk/Containerfile: GTK 4.24.2, libadwaita 1.10.0, GNOME Shell 51.1) and runs it
 # under a private headless mutter (GNOME 51's compositor; the Shell itself needs logind, which a container lacks) inside it, once per page and appearance.
 #

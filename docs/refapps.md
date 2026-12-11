@@ -1,6 +1,6 @@
 # Reference apps
 
-Gate 10 compares each look with its OS's own widgets ([presets-checks.md](presets-checks.md)). The references are
+Gate 10 compares each look with its OS's own widgets ([looks-checks.md](looks-checks.md)). The references are
 apps of ours (Apache-2.0) built on each OS's toolkit, showing examples/widgets' Gallery rows under the same ids,
 rendered at test time on the runner: **no OS screenshot is ever committed or published**, only numbers (lead
 decision Q7 A). [refapps/](../refapps/) is dev-only and never published.
@@ -67,7 +67,7 @@ state, checked off against Adwaita Demo and GTK Widget Factory, both LGPL and re
 each page as GTK's renderer draws it plus every node's bounds, colour and font (popovers to their own files);
 `--record` writes a motion's frames at the frame clock after 400 ms of still frames. Output stays in
 `target/gtk-ref/`; [gtk-ref-measure.py](../scripts/gtk-ref-measure.py) prints fills, radii, fonts and motion timings
-from it ([presets-donux.md](presets-donux.md)). To add a page: a row in `PAGES` and its twin in the widgets example's
+from it ([looks-donux.md](looks-donux.md)). To add a page: a row in `PAGES` and its twin in the widgets example's
 [catalogue.rs](../examples/widgets/src/catalogue.rs).
 
 ---

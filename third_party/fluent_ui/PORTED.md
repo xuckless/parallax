@@ -6,4 +6,4 @@ Windows 11 type ramp and animation durations from it; a crate carrying them decl
 
 | Source path | Commit | Parallax path | Kind (port / oracle / pattern) | Dropped parts |
 |---|---|---|---|---|
-| `lib/src/styles/typography.dart` (size / line height per style: 40/52, 20/28, 14/20, 12/16), `lib/src/styles/theme.dart` (`fasterAnimationDuration` 83 ms, `fastAnimationDuration` 167 ms, `mediumAnimationDuration` 250 ms) | `56d6245` | `plugins/presets/src/doors11.rs` | values | the Flutter `TextStyle` plumbing, colours, the Caption weight (WinUI's resource says Normal) |
+| `lib/src/styles/typography.dart` (size / line height per style: 40/52, 20/28, 14/20, 12/16), `lib/src/styles/theme.dart` (`fasterAnimationDuration` 83 ms, `fastAnimationDuration` 167 ms, `mediumAnimationDuration` 250 ms) | `56d6245` | `plugins/looks/src/doors11.rs` | values | the Flutter `TextStyle` plumbing, colours, the Caption weight (WinUI's resource says Normal) |

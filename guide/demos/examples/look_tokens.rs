@@ -1,5 +1,5 @@
 //! Prints every look's key theme tokens as CSS-ready JSON, for the site's pages to style themselves like the looks:
-//! `cargo run -p guide-demos --example look_tokens > tokens.json`. Keyed by each `parallax_presets::LOOKS` name, then
+//! `cargo run -p guide-demos --example look_tokens > tokens.json`. Keyed by each `parallax_looks::LOOKS` name, then
 //! the islands' appearance names (`guide_demos::host::APPEARANCES`); colours are `#rrggbb` (or `rgba()` when
 //! translucent), sizes `px` strings. The behaviour row is the web's on Linux, as the docs site runs.
 
@@ -7,7 +7,7 @@ use guide_demos::host::APPEARANCES;
 use parallax::gpui::{Pixels, Rgba};
 use parallax::platform::{Target, behaviour::web_behaviour};
 use parallax::widgets::ControlSize;
-use parallax_presets::LOOKS;
+use parallax_looks::LOOKS;
 use serde_json::{Map, Value, json};
 
 fn css_px(size: Pixels) -> String {

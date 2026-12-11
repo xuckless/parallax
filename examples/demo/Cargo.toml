@@ -22,7 +22,7 @@ parallax = { path = "../../crates/parallax" }
 # Native UI (alerts, sheets, pickers, share), the 3D stage, the OS looks and the CSS-style motion helpers.
 parallax-3d = { path = "../../plugins/3d" }
 parallax-system = { path = "../../plugins/system" }
-parallax-presets = { path = "../../plugins/presets" }
+parallax-looks = { path = "../../plugins/looks" }
 parallax-style = { path = "../../plugins/style" }
 # Clocks that work in the browser (std's Instant panics there).
 web-time = "1.1"

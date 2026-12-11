@@ -19,7 +19,7 @@ crate-type = ["cdylib", "rlib"]
 log = "0.4"
 parallax = { path = "../../crates/parallax" }
 # The `--look` names and their themes (src/options.rs).
-parallax-presets = { path = "../../plugins/presets" }
+parallax-looks = { path = "../../plugins/looks" }
 # The Materials screen's ripple clock (std's Instant panics in the browser).
 web-time = "1.1"
 

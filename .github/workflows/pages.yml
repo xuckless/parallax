@@ -11,7 +11,7 @@ on:
     paths:
       - "site/**"
       - "assets/brand/**"
-      - "plugins/presets/**"
+      - "plugins/looks/**"
       - "crates/**"
       - "patches/**"
       - "guide/**"

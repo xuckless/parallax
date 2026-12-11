@@ -1,5 +1,5 @@
 //! The demo's launch options (docs/examples-widgets.md): `--look <name>` and `--appearance <light|dark>`, so Gate 10's
-//! checks (docs/presets-checks.md) open it in a given theme, and `--page <name>` for one catalogue page
+//! checks (docs/looks-checks.md) open it in a given theme, and `--page <name>` for one catalogue page
 //! (catalogue.rs) in place of the tabs. Desktop and iOS read the command line
 //! (`xcrun simctl launch … --look neutral`); the web reads the page's query (`?look=neutral&appearance=dark&page=toggles`,
 //! the same names); Android reads the Activity's `look` and `appearance` intent extras (`am start --es look neutral`),
@@ -8,8 +8,8 @@
 use parallax::platform::behaviour::Behaviour;
 use parallax::widgets::{Appearance, Theme};
 
-/// The looks and their `--look` names: parallax-presets' table (to add a look, add a row there).
-pub use parallax_presets::LOOKS;
+/// The looks and their `--look` names: parallax-looks' table (to add a look, add a row there).
+pub use parallax_looks::LOOKS;
 
 /// `--appearance` names. To add one: a row.
 pub const APPEARANCES: [(&str, Appearance); 2] =

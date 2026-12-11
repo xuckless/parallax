@@ -7,7 +7,7 @@
 // third_party/libadwaita/PORTED.md.
 
 //! The Donux look: GNOME's design language (libadwaita) as theme data. Everything is solid: libadwaita draws no glass,
-//! so the scrim is the only translucent surface. See docs/presets-donux.md.
+//! so the scrim is the only translucent surface. See docs/looks-donux.md.
 
 mod sheets;
 #[cfg(test)]
@@ -382,7 +382,7 @@ fn parts(t: &mut Theme) {
     p.arrow.size = px(12.);
 }
 
-/// Motion from the sources (the recordings in docs/presets-donux.md agree within a frame or two): CSS transitions
+/// Motion from the sources (the recordings in docs/looks-donux.md agree within a frame or two): CSS transitions
 /// are 200 ms ease-out-quad (_common.scss), the switch 100 ms ease-out-cubic (gtkswitch.c), a revealer 250 ms
 /// ease-out-cubic (gtkrevealer.c), dialogs a spring of damping ratio 0.62 and stiffness 500 (adw-floating-sheet.c), bottom
 /// sheets 0.8 and 400 (adw-bottom-sheet.c), swipes (carousel) 1 at mass 0.5 and stiffness 500, so 1000 at mass 1

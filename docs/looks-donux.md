@@ -1,7 +1,7 @@
 # Donux look
 
-`Look::Donux` ([donux.rs](../plugins/presets/src/donux.rs)) is GNOME's design language (GTK 4 + libadwaita) as theme
-data over [parallax-widgets](widgets.md); [presets.md](presets.md) says how looks plug in. Everything is solid:
+`Look::Donux` ([donux.rs](../plugins/looks/src/donux.rs)) is GNOME's design language (GTK 4 + libadwaita) as theme
+data over [parallax-widgets](widgets.md); [looks.md](looks.md) says how looks plug in. Everything is solid:
 libadwaita draws no glass, so the scrim is the only translucent surface. Corners are `CornerShape::Circular`
 ([corner-shapes.md](corner-shapes.md)). Try it: `--look donux` in the widgets example.
 
@@ -10,7 +10,7 @@ reference app's catalogue ([refapps.md](refapps.md)) on GTK 4.24.2 and libadwait
 releases) in a Fedora 45 container under a headless mutter, drawn by GTK's renderer and sampled per pixel in sRGB, its
 bounds and fonts read from the widget tree. Only numbers are taken. libadwaita's 1.10.0 stylesheet and GTK's 4.24.2
 sources are read for values only, as facts (LGPL: nothing copied; [ledger](../third_party/libadwaita/PORTED.md));
-where a pixel and a source disagree, the pixel wins. Sheet rows: [sheets.rs](../plugins/presets/src/donux/sheets.rs).
+where a pixel and a source disagree, the pixel wins. Sheet rows: [sheets.rs](../plugins/looks/src/donux/sheets.rs).
 
 | Group | Light / dark, what was measured | Source |
 |---|---|---|
@@ -45,7 +45,7 @@ two, so the source's numbers are used. To retune: `motion()`.
 `scripts/gtk-ref.sh measure` and `record` produce the numbers and `scripts/gtk-ref-measure.py` reads them
 ([refapps.md](refapps.md)). In Rust, `donux::tests::sizes_are_the_measured_values` holds every size token, and the
 widgets example's `donux_matches_gnomes_sizes` opens its catalogue pages (`--page`, the reference app's ids) in Donux
-and holds the drawn boxes to GNOME's within 1 px. The goldens ([presets-checks.md](presets-checks.md)) catch drift.
+and holds the drawn boxes to GNOME's within 1 px. The goldens ([looks-checks.md](looks-checks.md)) catch drift.
 `donux::tests` also checks WCAG ratios in both appearances and contrast levels, the accent table and a sheet row for
 every widget.
 

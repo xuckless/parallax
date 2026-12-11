@@ -557,7 +557,7 @@ fun DrawerPage() = Page("page-drawer") {
     }
 }
 
-/** Live controls for recording the OS's motions (docs/presets-matter.md, Motion): a switch to tap, a menu and a sheet
+/** Live controls for recording the OS's motions (docs/looks-matter.md, Motion): a switch to tap, a menu and a sheet
  * to open, a button to hold. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

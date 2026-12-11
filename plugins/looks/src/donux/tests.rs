@@ -258,7 +258,7 @@ fn the_look_sets_its_parts_and_sizes() {
     assert_eq!(t.text.font_family.as_deref(), Some("Adwaita Sans"));
 }
 
-/// The sizes measured from GNOME 51's widgets (docs/presets-donux.md). To extend: a row.
+/// The sizes measured from GNOME 51's widgets (docs/looks-donux.md). To extend: a row.
 #[test]
 fn sizes_are_the_measured_values() {
     let [(_, t), _] = themes(Contrast::Standard);

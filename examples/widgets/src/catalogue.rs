@@ -1,6 +1,6 @@
 //! The catalogue (`--page <name>`, docs/examples-widgets.md): one page of parallax-widgets per page of the GTK
 //! reference app's catalogue (refapps/gtk/src/pages.rs), under the same ids wherever Parallax has the widget, so the
-//! Donux look is measured against GNOME's own widgets (docs/presets-donux.md). A page replaces the tabbed demo; the
+//! Donux look is measured against GNOME's own widgets (docs/looks-donux.md). A page replaces the tabbed demo; the
 //! overlay pages (alert, sheet, toast) open theirs as the window opens. To add a page: a row in `PAGES`, its function,
 //! and its ids in the refapp's page of the same name.
 
@@ -440,7 +440,7 @@ fn rows(_: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
 /// A header bar over the type ramp, one label per role in the reference app's style classes.
 fn header(_: &Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let t = &cx.theme().text;
-    // (id, role): the style class each role stands for (docs/presets-donux.md). To add one: a row.
+    // (id, role): the style class each role stands for (docs/looks-donux.md). To add one: a row.
     let ramp: [(&str, &str, TypeStyle); 6] = [
         ("type-title-1", "Title 1", t.display),
         ("type-title-4", "Title 4", t.title),

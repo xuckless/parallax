@@ -1,0 +1,38 @@
+pub mod parallax_looks
+pub mod parallax_looks::doors11
+#[non_exhaustive] pub enum parallax_looks::doors11::Mica
+pub parallax_looks::doors11::Mica::Alt
+pub parallax_looks::doors11::Mica::Base
+impl core::clone::Clone for parallax_looks::doors11::Mica
+pub fn parallax_looks::doors11::Mica::clone(&self) -> Self
+impl core::cmp::Eq for parallax_looks::doors11::Mica
+impl core::cmp::PartialEq for parallax_looks::doors11::Mica
+pub fn parallax_looks::doors11::Mica::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_looks::doors11::Mica
+pub fn parallax_looks::doors11::Mica::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_looks::doors11::Mica
+impl core::marker::StructuralPartialEq for parallax_looks::doors11::Mica
+pub fn parallax_looks::doors11::elevation_border(parallax_widgets::theme::Appearance, bool) -> gpui::color::Background
+pub fn parallax_looks::doors11::on_mica(parallax_widgets::theme::Theme, parallax_looks::doors11::Mica) -> parallax_widgets::theme::Theme
+pub fn parallax_looks::doors11::text_field_sides(parallax_widgets::theme::Appearance, gpui::color::Hsla, bool) -> parallax_widgets::stroke::Sides
+#[non_exhaustive] pub enum parallax_looks::Look
+pub parallax_looks::Look::Donux
+pub parallax_looks::Look::Doors11
+pub parallax_looks::Look::LaptopLiquid27
+pub parallax_looks::Look::Liquid27
+pub parallax_looks::Look::Matter
+pub parallax_looks::Look::Neutral
+impl parallax_looks::Look
+pub fn parallax_looks::Look::from_name(&str) -> core::option::Option<parallax_looks::Look>
+pub fn parallax_looks::Look::theme(self, parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour) -> parallax_widgets::theme::Theme
+pub fn parallax_looks::Look::theme_dynamic(self, parallax_widgets::theme::Appearance, &parallax_platform::behaviour::Behaviour, &parallax_platform::system_colors::SystemColors) -> parallax_widgets::theme::Theme
+impl core::clone::Clone for parallax_looks::Look
+pub fn parallax_looks::Look::clone(&self) -> Self
+impl core::cmp::Eq for parallax_looks::Look
+impl core::cmp::PartialEq for parallax_looks::Look
+pub fn parallax_looks::Look::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_looks::Look
+pub fn parallax_looks::Look::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_looks::Look
+impl core::marker::StructuralPartialEq for parallax_looks::Look
+pub const parallax_looks::LOOKS: [(&str, parallax_looks::Look); 6]

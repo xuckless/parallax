@@ -48,7 +48,7 @@ The same options on every target: desktop and iOS take them as arguments, the we
 | Option | Values |
 |---|---|
 | `--appearance` | `dark` (default), `light`, `system` |
-| `--look` | `neutral` (Paraphrase's own brand), or an OS look from parallax-presets: `matter`, `liquid27`, `laptop-liquid27`, `doors11`, `donux` |
+| `--look` | `neutral` (Paraphrase's own brand), or an OS look from parallax-looks: `matter`, `liquid27`, `laptop-liquid27`, `doors11`, `donux` |
 | `--size` | the desktop window, `<w>x<h>` logical pixels (default `1180x820`) |
 | `--place` | where it opens: `home`, `explore`, `prism`, `spaces`, `notifications`, `messages`, `bookmarks`, `money`, `profile`, `settings`, `labs` |
 | `--route` | a page pushed over it (the table below) |

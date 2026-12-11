@@ -28,9 +28,9 @@ use parallax::widgets::{
     FloatingToolbar, LevelBar, LevelMode, ScrollView, Space, Switch, Text,
 };
 use parallax_3d::{FrameTime, Next, Renderer, Status, SurfaceSize, Viewport3d, wgpu};
-use parallax_system::NativeMenuItem;
 use parallax_style::aliases::{LoopExt as _, PING};
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
+use parallax_system::NativeMenuItem;
 use web_time::Instant;
 
 use crate::art::{Art, Style};

@@ -24,7 +24,7 @@ WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
 PLUGINS = {
     "3d": "plugins/3d",
     "system": "plugins/system",
-    "presets": "plugins/presets",
+    "presets": "plugins/looks",
 }
 
 # Path → tier, first match wins (fnmatch globs, `*` crosses `/`). Pristine third-party copies come before the docs
@@ -57,7 +57,7 @@ PATHS = [
     ("scripts/widgets_checks*", "essentials"),
     # Gate 10's metrics: the goldens test (examples/widgets) uses them.
     ("crates/shot-diff/*", "essentials"),
-    # Gate 10's device parity: the reference apps and their driver (docs/presets-checks.md).
+    # Gate 10's device parity: the reference apps and their driver (docs/looks-checks.md).
     ("refapps/*", "presets"),
     ("scripts/presets-checks*", "presets"),
     ("scripts/gtk-ref*", "presets"),

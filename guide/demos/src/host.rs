@@ -3,7 +3,7 @@
 //! element as that element nears the viewport, which opens a window whose canvas fills the element. Islands out of
 //! view sleep (gpui_web draws no frames for them) and keep their state.
 //! An element may name a look and appearance (`data-look="matter" data-appearance="light"`,
-//! [`LOOKS`](parallax_presets::LOOKS) names; neutral and dark when absent): every mount sets that theme for the
+//! [`LOOKS`](parallax_looks::LOOKS) names; neutral and dark when absent): every mount sets that theme for the
 //! island's window (`Theme::set_for_window`), so each island shows its own look.
 
 use parallax::gpui::{AnyElement, Task, WindowHandle};
@@ -140,13 +140,13 @@ pub const APPEARANCES: [(&str, Appearance); 2] =
 /// Geist (the browser gives GPUI no other font). The neutral dark look keeps the brand's black ground. None for an
 /// unknown look.
 pub fn island_theme(name: &str, appearance: Option<&str>, behaviour: &Behaviour) -> Option<Theme> {
-    let look = parallax_presets::Look::from_name(name)?;
+    let look = parallax_looks::Look::from_name(name)?;
     let appearance = APPEARANCES
         .iter()
         .find(|(known, _)| Some(*known) == appearance)
         .map_or(Appearance::Dark, |(_, appearance)| *appearance);
     let mut theme = look.theme(appearance, behaviour);
-    if look == parallax_presets::Look::Neutral && appearance == Appearance::Dark {
+    if look == parallax_looks::Look::Neutral && appearance == Appearance::Dark {
         theme.colors.background = rgb(GROUND).into();
     }
     theme.text.font_family = Some("Geist".into());
@@ -597,7 +597,7 @@ mod tests {
     fn island_themes() {
         let row = parallax::platform::behaviour::web_behaviour(parallax::platform::Target::Linux)
             .expect("Linux has a behaviour row");
-        for (name, _) in parallax_presets::LOOKS {
+        for (name, _) in parallax_looks::LOOKS {
             for appearance in [Some("light"), Some("dark"), None] {
                 let theme = island_theme(name, appearance, &row).expect(name);
                 assert_eq!(theme.text.font_family.as_deref(), Some("Geist"), "{name}");

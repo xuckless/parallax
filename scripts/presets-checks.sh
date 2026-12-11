@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate 10's screenshot checks (docs/presets-checks.md).
+# Gate 10's screenshot checks (docs/looks-checks.md).
 #
 # Usage: scripts/presets-checks.sh host [--bless]
 #          examples/widgets' Gallery rendered headless in every look and appearance against its committed goldens

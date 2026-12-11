@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate 10's screenshot checks on one target (docs/presets-checks.md): examples/widgets' Gallery shot by the rows of
+"""Gate 10's screenshot checks on one target (docs/looks-checks.md): examples/widgets' Gallery shot by the rows of
 examples/widgets/a11y/gallery.json, each widget cropped by its accessibility bounds and measured with shot-diff
 (pixelmatch, CIEDE2000, SSIM). presets-checks.sh sets the target up through widgets-checks.sh and runs this with the
 same backends (widgets_checks.py's `BACKENDS`, its `shot` step).
@@ -283,7 +283,7 @@ def noise(runs, crops):
     return out
 
 
-# docs/presets-checks.md, "Proposed thresholds": look -> (size delta in pt, mean CIEDE2000 over non-text pixels, least
+# docs/looks-checks.md, "Proposed thresholds": look -> (size delta in pt, mean CIEDE2000 over non-text pixels, least
 # SSIM with the text masked). Glass looks are looser. To loosen or add a look: a row. A run whose own noise floor
 # exceeds NOISE (mean CIEDE2000, diff ratio) on any crop is void.
 LIMITS = {"liquid27": (1.0, 4.0, 0.85), "laptop-liquid27": (1.0, 4.0, 0.85)}

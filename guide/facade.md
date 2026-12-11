@@ -15,16 +15,16 @@ parallax = "0.8"
 | Tier | What | Crates |
 |---|---|---|
 | **Core** | The GPUI fork, the platform backends and tables, extension traits, the facade and the CLI | `parallax`, `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext`, `cargo-parallax` |
-| **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-presets` |
+| **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-looks` |
 | **Plugins** | Features added on the facade; native OS UI and 3D | `parallax-system`, `parallax-3d` |
 
 Each crate's exact public API: [docs.rs/parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets),
 [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform),
-[parallax-presets](https://docs.rs/parallax-presets), [parallax-system](https://docs.rs/parallax-system),
+[parallax-looks](https://docs.rs/parallax-looks), [parallax-system](https://docs.rs/parallax-system),
 [cargo-parallax](https://docs.rs/cargo-parallax); the checked-in snapshots are [api/](../api/).
 
 Core and Essentials move with `parallax` in lockstep. Plugins keep their own release train
-([stability.md](stability.md)). A plugin or `parallax-presets` is a separate dependency: the facade does not
+([stability.md](stability.md)). A plugin or `parallax-looks` is a separate dependency: the facade does not
 re-export it.
 
 ## What the facade holds

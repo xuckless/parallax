@@ -499,7 +499,7 @@ pub fn demo_hdr(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
 #[rustfmt::skip]
 pub fn demo_looks(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::*};
-    use parallax_presets::LOOKS;
+    use parallax_looks::LOOKS;
     div().flex().flex_wrap().gap_2().children(LOOKS.map(|(name, look)| {
         Button::new(name).variant(ButtonVariant::Secondary).child(name).on_click(move |_, _, cx| {
             match parallax::platform::behaviour::current_behaviour() {

@@ -50,6 +50,13 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Scaffold draws paints. `parallax-presets`' Donux look sets `Bar`, so a client-decorated GNOME window's title bar is
   libadwaita's header bar colour (`theme.material.bar`), not the window's ground.
 
+### Changed
+
+- `parallax-native-ui` is now `parallax-system` (plugins/system; paths `parallax_system`, example `system-example`),
+  and `parallax-presets` is now `parallax-looks` (plugins/looks; paths `parallax_looks`). The old crates stay for one
+  line as shims that only re-export the new ones. On Android the plugin's Java package is
+  `io.github.xuckless.parallax.system` (class `SystemUi`); its iOS header is `ParallaxSystem.h`.
+
 ### Fixed
 
 - `parallax-android`: `parallax::android::launch_args()` also passes the `page`, `place`, `route`, `open` and
@@ -90,6 +97,15 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   debug too (`[profile.dev.package.sqzer-rav1d] opt-level = 3`), so AVIFs decode fast there.
 - `cargo-parallax`: a debug web build links an 8 MiB wasm stack (rustc's default is 1 MiB), so an AVIF no longer
   overflows it ("memory access out of bounds") in an app that builds rav1d unoptimised.
+
+### Migration
+
+- `parallax-native-ui` to `parallax-system`: change the dependency to `parallax-system` and every `parallax_native_ui`
+  path to `parallax_system`. Code that names the Java class `io.github.xuckless.parallax.nativeui.NativeUi` uses
+  `io.github.xuckless.parallax.system.SystemUi`. The shim `parallax-native-ui` keeps old code compiling for one line.
+- `parallax-presets` to `parallax-looks`: change the dependency and every `parallax_presets` path to `parallax_looks`.
+  The shim `parallax-presets` keeps old code compiling for one line.
+  Details: [migrations/0.9.md](docs/migrations/0.9.md).
 
 ## [0.8.0] - 2026-12-10
 

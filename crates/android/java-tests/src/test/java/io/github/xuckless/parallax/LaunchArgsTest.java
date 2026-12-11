@@ -1,5 +1,5 @@
 // Parallax's own: the launch extras (`am start --es look liquid27 --es appearance dark`) become the app's
-// `--look` / `--appearance` arguments (docs/presets-checks.md). One row per intent.
+// `--look` / `--appearance` arguments (docs/looks-checks.md). One row per intent.
 package io.github.xuckless.parallax;
 
 import static org.junit.Assert.assertArrayEquals;

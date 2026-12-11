@@ -23,7 +23,7 @@ and the gate docs below. Tick a box only when its work is merged and verified, t
 | 8. Stylable widgets `parallax-widgets` (from GPUI Kit, WAI-ARIA, Flutter, React Aria), checked by keyboard, touch, mouse and screen reader on every target | [gate-8.md](docs/gate-8.md) | 0.4.0 = Gate 8 |
 | API stability: one facade crate `parallax`, Tier A semver checks and API snapshots, policy docs, plugin template, tiered CI; GPUI synced to Zed `0ad6d70` | [api-stability.md](docs/api-stability.md), [gate-8.md](docs/gate-8.md#api-gate) | 0.4.0 (API gate) |
 | 9. Real OS UI as the plugin crate `parallax-system`: menus, alerts, action sheets, date, share, file, image and colour pickers, the OS's own UI or a widget fallback on every target; `ColorPicker`; fork patches for path filters, the iOS alert, document picker and menu builder | [gate-9.md](docs/gate-9.md) | 0.4.1 = Gate 9 |
-| 10. OS looks as the plugin `parallax-presets` (Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop materials and glass, user material shaders, continuous corners, HDR output and images, live system colours | [presets.md](docs/presets.md), [material.md](docs/material.md), [hdr.md](docs/hdr.md); Gate 10 still open (below) | 0.6.0 |
+| 10. OS looks as the plugin `parallax-looks` (Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop materials and glass, user material shaders, continuous corners, HDR output and images, live system colours | [looks.md](docs/looks.md), [material.md](docs/material.md), [hdr.md](docs/hdr.md); Gate 10 still open (below) | 0.6.0 |
 | 3D plugin `parallax-3d`: wgpu in a native-view hole on every target but X11 | [plugin-3d.md](docs/plugin-3d.md) | 0.6.1 |
 | Layout and app shell: touch first-tap and drag fixes, `parallax::app` / `app_fixed`, Scaffold, SizeClass, spacing and typography tokens, fluid controls, stacks, Section, Form, surface depth, adaptive overlays, AutoGrid, NavigationShell, layout motion, context-menu preview, drawer edge swipe, ZoomView, layout inspector, Lucide icons | [facade-app.md](docs/facade-app.md), [widgets-layout.md](docs/widgets-layout.md), [inspector.md](docs/inspector.md); passed by the owner by eye, 2026-12-08 | 0.7.0 |
 | GPUI from the official [`zed-industries/gpui`](https://github.com/zed-industries/gpui) (`322df1c`); gpui-pre dropped | [upstream.md](docs/upstream.md), [compatibility.md](docs/compatibility.md) | 0.7.1 |
@@ -60,9 +60,9 @@ freezes its scope (AGENTS.md, Workflow).
 ### Gate 10: each OS look matches its OS
 
 The looks shipped in 0.6.0; the gate is not passed. Measured gaps per look are listed in each look's doc
-([presets-matter.md](docs/presets-matter.md), [presets-donux.md](docs/presets-donux.md),
-[presets-liquid27.md](docs/presets-liquid27.md), [presets-laptop-liquid27.md](docs/presets-laptop-liquid27.md),
-[presets-doors11.md](docs/presets-doors11.md)); how they are checked: [presets-checks.md](docs/presets-checks.md).
+([looks-matter.md](docs/looks-matter.md), [looks-donux.md](docs/looks-donux.md),
+[looks-liquid27.md](docs/looks-liquid27.md), [looks-laptop-liquid27.md](docs/looks-laptop-liquid27.md),
+[looks-doors11.md](docs/looks-doors11.md)); how they are checked: [looks-checks.md](docs/looks-checks.md).
 
 - [ ] Each preset matches its OS's reference screenshots for the widgets in light and dark mode ([refapps.md](docs/refapps.md)).
 - [ ] Windows 11 parity against WinUI 3 (waits for the owner's go on a Windows evaluation VM).

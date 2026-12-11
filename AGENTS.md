@@ -120,7 +120,7 @@ crates/
   touch-inject/ dev-only: synthetic touch, pen and mouse input on Windows
   widget-harness/ dev-only: the generic widgets on a blueprint canvas (Linux desktop)
   shot-diff/   dev-only: screenshot measures for the OS-look checks
-plugins/       plugin crates on the facade: system, presets (OS looks), 3d
+plugins/       plugin crates on the facade: system, looks (OS looks), 3d
 examples/      built for every target: hello (the main app), hello-app (`parallax::app`), motion, widgets, native-view,
                plugin-hello (a sample plugin crate and its example app)
 api/           public API snapshots, one per published crate (api-checks)

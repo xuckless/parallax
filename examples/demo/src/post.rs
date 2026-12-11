@@ -24,8 +24,8 @@ use parallax::widgets::{
     ActiveTheme as _, Avatar, AvatarSize, Button, ButtonVariant, ContextMenu, DropdownMenu,
     MenuBuilder as _, MenuItem, PreviewOn, Text, TypeStyle,
 };
-use parallax_system::{Share, ShareOutcome};
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
+use parallax_system::{Share, ShareOutcome};
 
 use crate::art::{self, Encoding, Fit};
 use crate::data::{Badge, Media, Post, PostId, count};

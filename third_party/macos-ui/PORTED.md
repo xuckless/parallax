@@ -1,12 +1,12 @@
 # Values taken from macos_ui
 
 [macosui/macos_ui](https://github.com/macosui/macos_ui) (Flutter, macOS) is MIT (see `LICENSE` here). Parallax takes
-laptop-liquid27's widget values from it; `parallax-presets` declares `MIT` and ships `LICENSE-MACOS-UI`. Rows follow
+laptop-liquid27's widget values from it; `parallax-looks` declares `MIT` and ships `LICENSE-MACOS-UI`. Rows follow
 AGENTS.md porting rules 4 and 10. Pinned commit: `dec19cf6960721f80165ead6c9c19594030b292f` (`main`, read 2026-12-04).
 
 | Source path | Commit | Parallax path | Kind | Dropped parts |
 |---|---|---|---|---|
-| `lib/src/theme/typography.dart` (`MacosTypography`: sizes, weights) | `dec19cf` | `plugins/presets/src/laptop_liquid27.rs` (`text()`) | values | letter spacing, colours, the `.AppleSystemUIFont` name (GPUI's `.SystemUIFont` instead) |
+| `lib/src/theme/typography.dart` (`MacosTypography`: sizes, weights) | `dec19cf` | `plugins/looks/src/laptop_liquid27.rs` (`text()`) | values | letter spacing, colours, the `.AppleSystemUIFont` name (GPUI's `.SystemUIFont` instead) |
 | `lib/src/theme/macos_colors.dart` (`controlColor`, `keyboardFocusIndicatorColor`, `sliderThumbColor`, `sliderBackgroundColor`) | `dec19cf` | same (`PALETTES`) | values | the accent ramp, the Apple colour names |
 | `lib/src/buttons/push_button.dart` (paddings, radii, label sizes) | `dec19cf` | same (`CONTROLS`, radii in `styles()`) | values | Flutter constraints, pressed opacity |
 | `lib/src/buttons/switch.dart` (track and knob sizes, `_kToggleDuration` 300 ms) | `dec19cf` | same (`TOGGLES`, `theme()`) | values | the painter, reaction animation |

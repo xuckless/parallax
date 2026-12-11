@@ -1,6 +1,6 @@
 //! Paraphrase's theme as data: the Parallax brand (guide/brand.md) over X's UI. Black or white ground, X's hairline
 //! dividers, brand Steel for secondary text, Tube as the accent where X uses its blue, X's like pink and repost green.
-//! The look (Paraphrase's own, or one of parallax-presets' OS looks) and the appearance (light, dark, follow the OS)
+//! The look (Paraphrase's own, or one of parallax-looks' OS looks) and the appearance (light, dark, follow the OS)
 //! switch live through [`ThemeChoice`] and [`apply`]; the settings screen owns the controls.
 //!
 //! Every colour the app paints comes from here: widgets read the `Theme`, the app's own elements read [`Palette`].
@@ -14,7 +14,7 @@ use parallax::widgets::{
     ActiveTheme as _, Appearance, Material, State, StatusColor, TextTokens, Theme, ToastPart,
     TypeStyle, Typeset as _,
 };
-use parallax_presets::Look;
+use parallax_looks::Look;
 
 /// The brand colours for one appearance, as hex. To add a token: a field and a value in both rows.
 struct Brand {

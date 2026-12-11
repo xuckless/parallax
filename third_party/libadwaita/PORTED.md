@@ -17,7 +17,7 @@ were not read for values.
 
 | Source (fetched 2026-12-04, Adw 1.11.alpha pages, `doc/main/`) | Parallax path | What was taken |
 |---|---|---|
-| `css-variables.html` | `plugins/presets/src/donux.rs` (`LIGHT`, `DARK`, `ACCENTS`, `BORDER_OPACITY`, `DIM_OPACITY`, `WINDOW_RADIUS`), `sheets.rs` | UI colours per appearance (window, view, header bar, sidebar, card, dialog, popover, destructive, active toggle), the nine accent colours with their standalone colours, the opacity helpers (regular and high contrast), `--window-radius` 15, the `@insensitive_bg_color` rule |
+| `css-variables.html` | `plugins/looks/src/donux.rs` (`LIGHT`, `DARK`, `ACCENTS`, `BORDER_OPACITY`, `DIM_OPACITY`, `WINDOW_RADIUS`), `sheets.rs` | UI colours per appearance (window, view, header bar, sidebar, card, dialog, popover, destructive, active toggle), the nine accent colours with their standalone colours, the opacity helpers (regular and high contrast), `--window-radius` 15, the `@insensitive_bg_color` rule |
 | `style-classes.html` | `donux.rs`, `sheets.rs` | class names (`suggested-action`, `destructive-action`, `flat`, `pill`, `boxed-list`, `card`, `osd`, `linked`), toolbar 6 px margins, `.frame` 1 px border |
 | `class.Spinner.html` | `donux.rs` | spinner 16 to 64 px |
 | `enum.Easing.html` | `donux.rs` | the `EASE_OUT_CUBIC` easing exists |
@@ -38,4 +38,4 @@ were not read for values.
 | libadwaita @ `1.10.0` `src/adw-floating-sheet.c`, `adw-bottom-sheet.c`, `adw-navigation-view.c`, `adw-carousel.c`, `adw-toast-overlay.c`, `adw-banner.c`, `adw-spring-params.c` | `donux.rs` (`motion`) | spring damping ratios and stiffnesses (0.62 / 500, 0.8 / 400, 1 / 1000), the toast's 300 ms hide |
 | GTK @ `4.24.2` `gtk/gtkswitch.c`, `gtkrevealer.c`, `gtkprogresstracker.c`, `gtkpopover.c` | `donux.rs` (`motion`, `parts`) | switch 100 ms ease-out-cubic, revealer 250 ms ease-out-cubic, the popover tail size |
 
-Every other size and colour in `donux.rs` is measured from GNOME 51's widgets ([presets-donux.md](../../docs/presets-donux.md)).
+Every other size and colour in `donux.rs` is measured from GNOME 51's widgets ([looks-donux.md](../../docs/looks-donux.md)).

@@ -29,7 +29,7 @@ pub const CRATES: [&str; 8] = [
     "parallax-icons",
     "parallax-motion",
     "parallax-platform",
-    "parallax-presets",
+    "parallax-looks",
     "parallax-system",
     "cargo-parallax",
 ];

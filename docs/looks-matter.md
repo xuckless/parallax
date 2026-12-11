@@ -1,7 +1,7 @@
 # Matter look
 
-`Look::Matter` ([matter.rs](../plugins/presets/src/matter.rs)) is Android's Material 3 (Compose material3 1.5.0,
-Expressive) as theme data over [parallax-widgets](widgets.md); [presets.md](presets.md) says how looks plug in.
+`Look::Matter` ([matter.rs](../plugins/looks/src/matter.rs)) is Android's Material 3 (Compose material3 1.5.0,
+Expressive) as theme data over [parallax-widgets](widgets.md); [looks.md](looks.md) says how looks plug in.
 Everything is solid (M3 has no glass); the code, enum and `--look matter` keep the short name.
 
 **Measured, not guessed.** Every size, colour, corner and curve below was read from Android's own controls: the
@@ -10,12 +10,12 @@ the API 35 emulator, its uiautomator tree for bounds (dp), its screenshots sampl
 animations recorded at 60 fps and fitted as springs. Compose's token files at androidx
 `5086ec67fb0ed9263046241f1efff502af9cf5ba` (the material3 1.5.0 release range) name what a pixel cannot (a role, a
 stroke); where a token and the emulator disagree, the emulator wins and the row says so. Only numbers are taken; no
-OS screenshot is committed ([presets-checks.md](presets-checks.md)).
+OS screenshot is committed ([looks-checks.md](looks-checks.md)).
 
 | Group | What it holds | Source |
 |---|---|---|
-| Colours | No OS accent at standard contrast: Compose's baseline scheme, `ColorLightTokens` / `ColorDarkTokens` through `PaletteTokens` ([baseline.rs](../plugins/presets/src/matter/baseline.rs)): primary 6750A4 / D0BCFF, secondary container E8DEF8 / 4A4458, surface FEF7FF / 141218, error B3261E / F2B8B5, outline 79747E, outline variant CAC4D0, surface containers F7F2FA, F3EDF7, ECE6F0, E6E0E9 | tokens, measured equal |
-| | An OS accent (`Look::theme_dynamic`) or high contrast: a scheme generated from the seed (`material-colors` 0.5, TonalSpot), as Android 12+ derives it | [colors.rs](../plugins/presets/src/matter/colors.rs) |
+| Colours | No OS accent at standard contrast: Compose's baseline scheme, `ColorLightTokens` / `ColorDarkTokens` through `PaletteTokens` ([baseline.rs](../plugins/looks/src/matter/baseline.rs)): primary 6750A4 / D0BCFF, secondary container E8DEF8 / 4A4458, surface FEF7FF / 141218, error B3261E / F2B8B5, outline 79747E, outline variant CAC4D0, surface containers F7F2FA, F3EDF7, ECE6F0, E6E0E9 | tokens, measured equal |
+| | An OS accent (`Look::theme_dynamic`) or high contrast: a scheme generated from the seed (`material-colors` 0.5, TonalSpot), as Android 12+ derives it | [colors.rs](../plugins/looks/src/matter/colors.rs) |
 | Role map | scheme role → `ColorTokens` (surface, containers, outline, inverse); hover .08 and press .10 as state layers | `colors::tokens` |
 | Type | Compose `TypeScaleTokens`; Roboto, then Roboto Flex, then `sans-serif` (Roboto Flex is ~1.7 MB, named, not bundled) | tokens |
 | Buttons | 40 high, Full; 24 a side (a 97 dp "Primary"); text buttons 12 a side in the primary colour; outlined: OutlineVariant; elevated: SurfaceContainerLow with a primary label; disabled: on-surface 12 % fill, 38 % label | measured |
@@ -36,13 +36,13 @@ labels and no check column; bottom sheet corner 28 on top, SurfaceContainerLow; 
 | Focus | a 3 ring 2 outside the control, drawn as a shadow: the button's box is the visible button, at least 48 | `parts.ring` |
 | Motion | Springs fitted to the recordings (table below) | measured, `Menu.kt` |
 
-More: [presets-matter-expressive.md](presets-matter-expressive.md); ledger [PORTED.md](../third_party/androidx/PORTED.md).
+More: [looks-matter-expressive.md](looks-matter-expressive.md); ledger [PORTED.md](../third_party/androidx/PORTED.md).
 
 ## Motion
 
 Each row is the stock control on the Compose catalogue's motion page (`--es page motion`) recorded with
 `screenrecord` at 60 fps, its moving edge tracked per frame and a spring (Compose's `SpringSimulation`: damping ratio,
-stiffness) fitted by least squares. To retune: `motion()` in [matter.rs](../plugins/presets/src/matter.rs).
+stiffness) fitted by least squares. To retune: `motion()` in [matter.rs](../plugins/looks/src/matter.rs).
 
 | Token | OS behaviour | Spring |
 |---|---|---|
@@ -55,7 +55,7 @@ stiffness) fitted by least squares. To retune: `motion()` in [matter.rs](../plug
 ## Parity
 
 `scripts/presets-checks.sh android --ref compose --look matter` (API 35 emulator, 65 crops, Compose shown at the
-emulator's 565 depth, [presets-checks.md](presets-checks.md)): 12 pass in light and dark (FAB, range slider, circular
+emulator's 565 depth, [looks-checks.md](looks-checks.md)): 12 pass in light and dark (FAB, range slider, circular
 progress, card, one- and two-line list rows, top and bottom app bars, navigation bar, search bar, menu items).
 
 ## Not matched yet
@@ -74,7 +74,7 @@ progress, card, one- and two-line list rows, top and bottom app bars, navigation
 
 ## Tests
 
-`matter::tests` ([tests.rs](../plugins/presets/src/matter/tests.rs)): WCAG AA ratios of text on its surface in both
+`matter::tests` ([tests.rs](../plugins/looks/src/matter/tests.rs)): WCAG AA ratios of text on its surface in both
 appearances, high contrast raising the pairs, light and dark differing, the baseline colours as measured and an
 accent reseeding, every widget having a sheet row, the part and size rows. The parity run:
 `scripts/presets-checks.sh android --ref compose --look matter [--appearance dark]`.

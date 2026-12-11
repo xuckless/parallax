@@ -1,12 +1,12 @@
 //! Launch options, so a screenshot or a check opens the app where it wants: `--appearance <light|dark|system>`,
-//! `--look <name>` (parallax-presets' LOOKS: neutral is Paraphrase's own), `--size <w>x<h>` (the desktop window),
+//! `--look <name>` (parallax-looks' LOOKS: neutral is Paraphrase's own), `--size <w>x<h>` (the desktop window),
 //! `--place <name>` (nav::PLACES), `--route <route>` (`post:12`, `profile:3`, `compose`; nav::Route::parse) and
 //! `--open <overlay>` (`OVERLAYS`: the account drawer, the shortcuts sheet, a toast), so a screenshot shows a modal state.
 //! `--autoscroll <seconds>` scrolls the shown place down for that long and logs its frame times (lib.rs `autoscroll`).
 //! Desktop and iOS read the command line, the web the page's query (`?appearance=light&place=explore`), Android the
 //! Activity's extras (`am start --es place explore`).
 
-use parallax_presets::LOOKS;
+use parallax_looks::LOOKS;
 
 use parallax::gpui::{App, Entity, Window};
 use parallax::widgets::{Toast, ToastTimeout};

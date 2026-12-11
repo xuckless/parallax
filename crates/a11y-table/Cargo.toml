@@ -1,6 +1,6 @@
 [package]
 name = "a11y-table"
-description = "Dev-only: checks a GPUI window's accessibility tree against an example's expected.json rows on GPUI's test platform, and renders headless for the examples' goldens (docs/examples-a11y.md, docs/widgets-checks.md, docs/presets-checks.md)."
+description = "Dev-only: checks a GPUI window's accessibility tree against an example's expected.json rows on GPUI's test platform, and renders headless for the examples' goldens (docs/examples-a11y.md, docs/widgets-checks.md, docs/looks-checks.md)."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

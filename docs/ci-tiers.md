@@ -42,7 +42,7 @@ Branch protection names these five; adding a job means adding it to its tier's `
 ## Plugins
 
 A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member): today
-`system` ([system.md](system.md)), `presets` ([presets.md](presets.md), no device jobs) and `3d`
+`system` ([system.md](system.md)), `presets` ([looks.md](looks.md), no device jobs) and `3d`
 ([plugin-3d.md](plugin-3d.md)). Its device jobs are `DEVICE_JOBS` rows of tier `plugin:<name>`
 (`system-{linux,windows,macos,ios,android,web}`, `parallax-3d-{linux,web,windows-build,apple-build}`, in `tier plugins`' needs); they run with the plugin's row, so a
 core or essentials change starts them through the cascade too. Its matrix row

@@ -1,6 +1,6 @@
 //! Settings and privacy, as X lays it out: a list of pages, each pushed as its own route (`Route::Setting(page)`).
 //!
-//! - Display: appearance (Light / Dark / System), the look (Paraphrase's own or an OS look from parallax-presets),
+//! - Display: appearance (Light / Dark / System), the look (Paraphrase's own or an OS look from parallax-looks),
 //!   the accent (X's swatches, a ColorPicker, the OS colour panel), text size with a live sample post, reduce motion.
 //!   Every change re-themes the whole app at once through `Paraphrase::set_theme`.
 //! - Notifications: a Checkbox per kind. Data usage: data saver. Your data: an archive's date range (DatePicker with
@@ -24,10 +24,10 @@ use parallax::widgets::{
     List, ListRow, ListSection, ScrollView, SegmentItem, SegmentedControl, Select, SelectEvent,
     SelectItem, SelectState, Slider, SliderEvent, SliderState, Switch, Text,
 };
+use parallax_looks::Look;
 use parallax_system::{
     ColourPick, DateMode, DatePick, FilePick, Item, Route as NativeRoute, SaveFile,
 };
-use parallax_presets::Look;
 
 use crate::nav::{self, Route};
 use crate::state::{self, Paraphrase, TEXT_SCALES};
@@ -446,7 +446,7 @@ impl Settings {
                 div().px(px(16.)).child(
                     Select::new("look", &look)
                         .label("Look")
-                        .description("Paraphrase's own brand, or an OS look from parallax-presets"),
+                        .description("Paraphrase's own brand, or an OS look from parallax-looks"),
                 ),
             )
             .child(section("Motion"))
@@ -575,8 +575,7 @@ impl Settings {
             .icon(icon("upload").size(px(16.)))
             .variant(ButtonVariant::Outline)
             .on_click(cx.listener(|_, _, window, cx| {
-                let task =
-                    parallax_system::pick_files(window, cx, FilePick::new().multiple(true));
+                let task = parallax_system::pick_files(window, cx, FilePick::new().multiple(true));
                 cx.spawn_in(window, async move |this, cx| {
                     let Ok(files) = task.await else {
                         return;

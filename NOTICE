@@ -401,10 +401,10 @@ ShareModule with Expo's file share (MIT) and share_plus's share cache rules (BSD
 (MIT, third_party/react-native-community) and AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
 third_party/androidx); its credits are in plugins/system/NOTICE.
 
-parallax-presets (plugins/presets) ports token values from AndroidX Compose material3 (Apache License 2.0), Flutter's
+parallax-looks (plugins/looks) ports token values from AndroidX Compose material3 (Apache License 2.0), Flutter's
 cupertino library (BSD 3-Clause), Framework7 (MIT), macosui/macos_ui (MIT), microsoft-ui-xaml (MIT) and bdlukaa/fluent_ui
 (BSD 3-Clause), and uses the material-colors crate (MIT OR Apache-2.0) as a dependency; its credits are in
-plugins/presets/NOTICE.
+plugins/looks/NOTICE.
 
 parallax-style (plugins/style) ports Flutter's BoxShadow.lerpList (BSD 3-Clause, third_party/flutter/PORTED.md) and
 Motion's stagger and repeat-type rule (https://github.com/motiondivision/motion v15.0.2, MIT, third_party/motion/PORTED.md).

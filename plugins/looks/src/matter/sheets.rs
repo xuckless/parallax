@@ -5,7 +5,7 @@
 //! (`ShapeTokens`, `MenuTokens`, `DialogTokens`, `SliderTokens`, `SwitchTokens`, `FabBaselineTokens`,
 //! `AssistChipTokens`, `FilterChipTokens`, `FilledCardTokens`, `SheetBottomTokens`, `NavigationBarTokens`;
 //! third_party/androidx/PORTED.md), each checked against the Compose reference app on the emulator; "measured" marks
-//! a value read from it (docs/presets-matter.md). To add a row: a `.part` or `.part_state` line in the widget's sheet.
+//! a value read from it (docs/looks-matter.md). To add a row: a `.part` or `.part_state` line in the widget's sheet.
 
 use super::colors::hsla as color;
 use material_colors::scheme::Scheme;

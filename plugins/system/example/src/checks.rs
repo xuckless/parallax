@@ -302,11 +302,7 @@ fn every_presentation_ends(cx: &mut TestAppContext) {
     };
     let pick_date: Present = |window, cx, answered| {
         let pick = DatePick::new(DateMode::DateTime, date(2026, 12, 3).at(9, 30, 0, 0));
-        text(
-            answered,
-            parallax_system::pick_date(window, cx, pick),
-            cx,
-        )
+        text(answered, parallax_system::pick_date(window, cx, pick), cx)
     };
     let share: Present = |window, cx, answered| {
         text(

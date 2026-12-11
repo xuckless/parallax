@@ -7,7 +7,7 @@
 // perf2026 dictionaries, every control the widgets do not have (NavigationView, TeachingTip, InfoBar's action area).
 
 //! The Doors11 look (Windows 11): colours, type ramp, metrics, acrylic materials and one theme sheet per widget, as
-//! data over parallax-widgets. See docs/presets-doors11.md and the look's parity table (section 9.4).
+//! data over parallax-widgets. See docs/looks-doors11.md and the look's parity table (section 9.4).
 
 mod palette;
 mod sheets;

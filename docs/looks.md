@@ -1,8 +1,8 @@
-# Presets
+# Looks
 
-`parallax-presets` ([plugins/presets](../plugins/presets/src/lib.rs)) holds the OS looks, each a
+`parallax-looks` ([plugins/looks](../plugins/looks/src/lib.rs)) holds the OS looks, each a
 [`Theme`](widgets.md) built as data over parallax-widgets. It is a plugin: it depends on the `parallax` facade only
-and the facade does not re-export it ([plugins.md](plugins.md)), so an app lists `parallax-presets` itself.
+and the facade does not re-export it ([plugins.md](plugins.md)), so an app lists `parallax-looks` itself.
 
 ## The `Look` enum
 
@@ -14,17 +14,17 @@ and the facade does not re-export it ([plugins.md](plugins.md)), so an app lists
 
 ## Looks
 
-Each look builds its own theme: [Matter](presets-matter.md) ([Expressive](presets-matter-expressive.md)),
-[Liquid27](presets-liquid27.md), [LaptopLiquid27](presets-laptop-liquid27.md), [Doors11](presets-doors11.md),
-[Donux](presets-donux.md). `Look::theme_dynamic(appearance, behaviour, &system)` takes the OS's live colours
+Each look builds its own theme: [Matter](looks-matter.md) ([Expressive](looks-matter-expressive.md)),
+[Liquid27](looks-liquid27.md), [LaptopLiquid27](looks-laptop-liquid27.md), [Doors11](looks-doors11.md),
+[Donux](looks-donux.md). `Look::theme_dynamic(appearance, behaviour, &system)` takes the OS's live colours
 ([system-colors.md](system-colors.md)): Matter, Donux and Doors11 read them; the others return `theme`. The widgets
 demo ([examples-widgets.md](examples-widgets.md)) maps `--look` to `LOOKS` ([options.rs](../examples/widgets/src/options.rs));
-how a look is checked against its OS: [presets-checks.md](presets-checks.md).
+how a look is checked against its OS: [looks-checks.md](looks-checks.md).
 
 The widgets added for GNOME parity (level bar, banner, expander, spin button, split button, carousel) keep their own shapes;
-[derived.rs](../plugins/presets/src/derived.rs), called after a look's sheet, adds only the rows that change a look
+[derived.rs](../plugins/looks/src/derived.rs), called after a look's sheet, adds only the rows that change a look
 (the split button's separator, the carousel's corners) from its colours and radius until each look measures its own.
-Donux sets what it measured from GNOME (presets-donux.md); the neutral sheet stays empty.
+Donux sets what it measured from GNOME (looks-donux.md); the neutral sheet stays empty.
 
 Licence: `Apache-2.0 AND BSD-3-Clause AND MIT`, for the code the looks port
 ([AGENTS.md](../AGENTS.md) porting rules 5 and 11).

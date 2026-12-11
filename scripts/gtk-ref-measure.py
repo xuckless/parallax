@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reads scripts/gtk-ref.sh's output (target/gtk-ref/) and prints the measured rows behind docs/presets-donux.md.
+"""Reads scripts/gtk-ref.sh's output (target/gtk-ref/) and prints the measured rows behind docs/looks-donux.md.
 
   measure: per id'd widget, light and dark: its bounds, the sRGB fill sampled inside its box, its corner radius (from
            the box's top row, where the fill reaches half coverage r - sqrt(r^2 - (r - 0.5)^2) in) and, for its

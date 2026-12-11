@@ -2,7 +2,7 @@
 // src/stylesheet/*.scss @ 1.10.0 (LGPL, read for facts; no code copied). Ledger: third_party/libadwaita/PORTED.md.
 
 //! Donux's theme sheets: shapes and surface colours per widget part, measured from GNOME 51's widgets
-//! (docs/presets-donux.md). To add a row: a `.part` or `.part_state` line in the widget's sheet.
+//! (docs/looks-donux.md). To add a row: a `.part` or `.part_state` line in the widget's sheet.
 
 use parallax::gpui::{BoxShadow, FontWeight, Styled, point, px, rgba, transparent_black};
 use parallax::widgets::{

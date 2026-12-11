@@ -63,7 +63,7 @@ Flutter's pubspec `flutter: plugin: platforms:`
 
 [parallax-system](system.md) (`plugins/system`) was the first real plugin: made by `cargo parallax new --plugin
 system`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace member with path
-dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and device jobs; so are [presets](presets.md) and [3d](plugin-3d.md).
+dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and device jobs; so are [looks](looks.md) and [3d](plugin-3d.md).
 
 ## Activity results
 

@@ -17,7 +17,7 @@
 #                              firefox or firefox-touch
 #   check: run only rows whose "widget/input/name" contains one ("popover", "touch").
 #   --ci: a CI runner: the rows widgets-checks.py's CI_ROWS says it cannot reach print skip, with why.
-#   --driver presets: runs scripts/presets-checks.py (Gate 10's screenshots, docs/presets-checks.md) on the target
+#   --driver presets: runs scripts/presets-checks.py (Gate 10's screenshots, docs/looks-checks.md) on the target
 #   set up here instead of widgets-checks.py, the check arguments being its options; presets-checks.sh passes it.
 #   --port <base> moves the local ports so parallel runs don't collide: web serves on <base> and Chromium's debugging
 #   port is <base>+1 (default 8790 and 9240); ios's idb companion listens on <base> (default 10883).

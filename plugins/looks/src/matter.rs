@@ -2,7 +2,7 @@
 // Android Open Source Project. Apache-2.0, see third_party/androidx/LICENSE.
 
 //! The Matter look: Android's newest design language (Material 3 Expressive), as theme data. Parity table
-//! (drafts, section 9.1); values ported from Compose `material3` tokens (docs/presets-matter.md).
+//! (drafts, section 9.1); values ported from Compose `material3` tokens (docs/looks-matter.md).
 
 mod baseline;
 mod colors;

@@ -284,9 +284,7 @@ impl Outcome {
     fn answer<T>(self, pick: fn(Answer) -> Option<T>, cancelled: T) -> Result<T, Error> {
         match self {
             Outcome::Done(answer) => pick(answer).ok_or_else(|| {
-                Error::Os(
-                    "a bug in parallax-system: an item answered another kind of value".into(),
-                )
+                Error::Os("a bug in parallax-system: an item answered another kind of value".into())
             }),
             Outcome::Cancelled => Ok(cancelled),
             Outcome::Failed(error) => Err(error),

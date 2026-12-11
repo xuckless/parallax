@@ -33,10 +33,10 @@ use parallax::widgets::{
     ButtonGroupSelection, ButtonVariant, ControlSize, Dialog, LevelBar, MenuBuilder as _, MenuItem,
     Modals, Placement, ScrollView, SegmentItem, SegmentedControl, SplitButton, Switch, Text,
 };
-use parallax_system::{Alert, AlertButton, alert};
 use parallax_style::aliases::EASE_OUT;
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 use parallax_style::scroll::scroll_value;
+use parallax_system::{Alert, AlertButton, alert};
 
 use crate::art::{Art, Style};
 use crate::data::{

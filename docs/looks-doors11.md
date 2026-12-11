@@ -1,7 +1,7 @@
 # Doors11 (Windows 11 look)
 
-`doors11` in [parallax-presets](../plugins/presets/src/doors11.rs): the Windows 11 look as a [`Theme`](widgets.md), data
-only ([presets.md](presets.md)). `Look::Doors11.theme(..)` uses the default accent and standard contrast;
+`doors11` in [parallax-looks](../plugins/looks/src/doors11.rs): the Windows 11 look as a [`Theme`](widgets.md), data
+only ([looks.md](looks.md)). `Look::Doors11.theme(..)` uses the default accent and standard contrast;
 `Look::Doors11.theme_dynamic(appearance, behaviour, &SystemColors)` takes the OS's: the accent, and under more contrast the
 five system colours the `HighContrast` dictionary is made of (the palette is those poured into the same fields).
 
@@ -16,11 +16,11 @@ NOASSERTION) were reference only. A value with no fetched source is a `// measur
 
 | Part | Where |
 |---|---|
-| colours, light / dark / more contrast | [palette.rs](../plugins/presets/src/doors11/palette.rs): one `Palette` per row of `palette()`; `ColorTokens` map roles to XAML resources in `colors()` |
+| colours, light / dark / more contrast | [palette.rs](../plugins/looks/src/doors11/palette.rs): one `Palette` per row of `palette()`; `ColorTokens` map roles to XAML resources in `colors()` |
 | type ramp | `set_text`: Segoe UI Variable by name (not redistributable) with fallbacks Segoe UI, Selawik, Noto Sans |
 | metrics, radii 2 / 4 / 8, toggles | `CONTROLS`, `TOGGLES`, `set_sizes`, `set_radii` |
 | part tokens | `set_parts`: knob 12 to 14, nested slider thumb 12, selection pill, scrollbar arrows 12, focus ring 2 px offset 2, menu from anchor |
-| sheets | [sheets.rs](../plugins/presets/src/doors11/sheets.rs): one row per widget part and state, from each control's state brushes |
+| sheets | [sheets.rs](../plugins/looks/src/doors11/sheets.rs): one row per widget part and state, from each control's state brushes |
 | motion | 83 / 167 / 250 ms, `ControlFastOutSlowInKeySpline` (0, 0, 0, 1) |
 
 ## Materials: acrylic and Mica
@@ -40,7 +40,7 @@ makes the bar and sidebar the translucent layer colour over it.
 
 The accent ramp (no file holds `SystemAccentColor*`: lightness steps of the default blue, no hue shifts; `SystemColors` has no
 ramp), a critical button's text in high contrast, the 17 px pressed knob width, small and large metrics,
-the flyout shadow, navigation sizes. Tests: [tests.rs](../plugins/presets/src/doors11/tests.rs) (AA contrast per
+the flyout shadow, navigation sizes. Tests: [tests.rs](../plugins/looks/src/doors11/tests.rs) (AA contrast per
 appearance and contrast, sheets resolve, acrylic rows, Mica).
 
 ---

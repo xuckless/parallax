@@ -1,8 +1,8 @@
-//! The Catalogue tab (docs/presets-checks.md): Material 3's stock components drawn with parallax-widgets, a page
+//! The Catalogue tab (docs/looks-checks.md): Material 3's stock components drawn with parallax-widgets, a page
 //! each, under the ids of the Compose reference app's catalogue (refapps/compose, Catalogue.kt), so Gate 10 measures
 //! each against Android's own. A page button (`cat-<page>`) shows a page; overlay pages open their overlay as they
 //! show, so a capture of the page is still once it has come in. Components with no widget yet are left out (the
-//! reference app still draws them: docs/presets-matter.md lists them).
+//! reference app still draws them: docs/looks-matter.md lists them).
 
 use parallax::gpui::{
     AnyElement, App, Context, Entity, Role, SharedString, Window, div, prelude::*, px,

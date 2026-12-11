@@ -1,4 +1,4 @@
-//! Gate 10 level 2 (docs/presets-checks.md): the Gallery screen rendered headless in every look and appearance
+//! Gate 10 level 2 (docs/looks-checks.md): the Gallery screen rendered headless in every look and appearance
 //! (wgpu's headless renderer, Noto Sans only) and compared with the committed goldens of our own output in
 //! examples/widgets/goldens/, by Playwright's comparator rule (pixelmatch 0.1, at most 0.1 % of the pixels differ).
 //! Each render and its diff land in target/presets-checks/goldens/; `scripts/presets-checks.sh host --bless` copies

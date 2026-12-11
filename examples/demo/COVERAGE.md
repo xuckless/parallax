@@ -1,7 +1,7 @@
 # Paraphrase: feature coverage
 
 Every public Parallax widget and feature, and where the demo uses it. The rows come from the API snapshots
-([api/](../../api/)): `parallax`, `parallax-widgets`, `parallax-motion`, `parallax-system`, `parallax-presets`,
+([api/](../../api/)): `parallax`, `parallax-widgets`, `parallax-motion`, `parallax-system`, `parallax-looks`,
 `parallax-style`, `parallax-ext`, `parallax-icons`, `parallax-3d`, plus HDR, native views, glass, accessibility and the
 layout inspector. The "where" column comes from a search of `src/` for each feature's names, so a file there uses the
 feature at least once. **gap** marks a feature no screen uses yet. Add a row when a crate gains a public feature;
@@ -139,7 +139,7 @@ re-run the search when a screen changes. Most features without an everyday scree
 | Feature | Where the demo uses it |
 |---|---|
 | `Theme` / `ThemeChoice` live switch | [screens/settings.rs](src/screens/settings.rs), [state.rs](src/state.rs), [theme.rs](src/theme.rs) |
-| looks (`parallax_presets::LOOKS`, `Look::theme`) | [aside.rs](src/aside.rs), [options.rs](src/options.rs), [screens/labs.rs](src/screens/labs.rs), [screens/settings.rs](src/screens/settings.rs), [theme.rs](src/theme.rs) |
+| looks (`parallax_looks::LOOKS`, `Look::theme`) | [aside.rs](src/aside.rs), [options.rs](src/options.rs), [screens/labs.rs](src/screens/labs.rs), [screens/settings.rs](src/screens/settings.rs), [theme.rs](src/theme.rs) |
 | follow the OS appearance (`sync_system_appearance`) | [theme.rs](src/theme.rs) |
 | `TextTokens::with_ramp` | [theme.rs](src/theme.rs) |
 | glass / `GlassGroup` / materials | [art/catalog.rs](src/art/catalog.rs), [data.rs](src/data.rs), [nav.rs](src/nav.rs), [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs), [screens/settings.rs](src/screens/settings.rs), [theme.rs](src/theme.rs) |

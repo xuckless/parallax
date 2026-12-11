@@ -60,7 +60,7 @@ of ours, 6.7 s of Compose (1080 × 4200 display), web 4 s; a crop compares in we
 | Disabled ↔ disabled `Button` | 12.1 / 12.2 | 7.4 / 9.1 | 16.9 | 0.81 / 0.71 | 8.8 |
 
 Heights match (48 dp touch targets). Neutral is not Material and every row fails, as it should: the harness tells
-a different look apart (Matter's own run: [presets-matter.md](presets-matter.md#parity)).
+a different look apart (Matter's own run: [looks-matter.md](looks-matter.md#parity)).
 
 ## Thresholds
 

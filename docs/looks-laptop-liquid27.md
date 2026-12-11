@@ -1,6 +1,6 @@
 # The laptop-liquid27 look (macOS 27)
 
-[laptop_liquid27.rs](../plugins/presets/src/laptop_liquid27.rs): `Look::LaptopLiquid27`, a [`Theme`](widgets.md) as data
+[laptop_liquid27.rs](../plugins/looks/src/laptop_liquid27.rs): `Look::LaptopLiquid27`, a [`Theme`](widgets.md) as data
 (parity section 9.3).
 
 **Measured, not guessed.** Sizes, colours, corners and motion were read from AppKit's own controls on macOS 27.3: a
@@ -38,7 +38,7 @@ secondary text) sit between 3:1 and 4.5:1; the tests hold them to 3.
 
 ## Tests
 
-`cargo test -p parallax-presets laptop_liquid27`: text contrast per appearance, light against dark, the glass roles,
+`cargo test -p parallax-looks laptop_liquid27`: text contrast per appearance, light against dark, the glass roles,
 the sheet's rows.
 
 ---

@@ -2366,7 +2366,7 @@ dependencies = [
  "log",
  "parallax",
  "parallax-3d",
- "parallax-presets",
+ "parallax-looks",
  "serde_json",
  "wasm-bindgen",
  "web-sys",
@@ -4702,6 +4702,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-looks"
+version = "0.8.0"
+dependencies = [
+ "material-colors",
+ "parallax",
+]
+
+[[package]]
 name = "parallax-motion"
 version = "0.8.0"
 dependencies = [
@@ -4749,8 +4757,7 @@ dependencies = [
 name = "parallax-presets"
 version = "0.8.0"
 dependencies = [
- "material-colors",
- "parallax",
+ "parallax-looks",
 ]
 
 [[package]]
@@ -4824,7 +4831,7 @@ dependencies = [
  "objc2 0.6.5",
  "parallax",
  "parallax-3d",
- "parallax-presets",
+ "parallax-looks",
  "parallax-style",
  "parallax-system",
  "raw-window-handle",
@@ -7530,7 +7537,7 @@ dependencies = [
  "env_logger",
  "log",
  "parallax",
- "parallax-presets",
+ "parallax-looks",
  "serde_json",
  "shot-diff",
  "wasm-bindgen",

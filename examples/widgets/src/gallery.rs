@@ -1,4 +1,4 @@
-//! The Gallery screen (docs/examples-widgets.md, docs/presets-checks.md): every widget in its static states, side by
+//! The Gallery screen (docs/examples-widgets.md, docs/looks-checks.md): every widget in its static states, side by
 //! side, each under a stable id, for Gate 10's screenshots. Nothing on it moves or takes focus when it opens, so a
 //! capture of it is still. A reference app shows the same rows under the same ids (refapps/), and
 //! examples/widgets/a11y/gallery.json names which crop compares with which.

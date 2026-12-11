@@ -2,15 +2,15 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-A look is a whole [theme](theming.md) as data: colours, type, sizes, glass, parts, motion. `parallax-presets` holds
+A look is a whole [theme](theming.md) as data: colours, type, sizes, glass, parts, motion. `parallax-looks` holds
 the looks; it is a separate dependency, not part of the facade.
 
 ```toml
-parallax-presets = "0.8"
+parallax-looks = "0.8"
 ```
 
 ```rust
-use parallax_presets::Look;
+use parallax_looks::Look;
 let row = parallax::platform::behaviour::current_behaviour()?;
 Look::Liquid27.theme(Appearance::Dark, &row).set(cx);
 ```
@@ -30,7 +30,7 @@ Look::Liquid27.theme(Appearance::Dark, &row).set(cx);
 ```rust demo=looks
 fn demo_looks(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
     use parallax::{prelude::*, widgets::*};
-    use parallax_presets::LOOKS;
+    use parallax_looks::LOOKS;
     div().flex().flex_wrap().gap_2().children(LOOKS.map(|(name, look)| {
         Button::new(name).variant(ButtonVariant::Secondary).child(name).on_click(move |_, _, cx| {
             match parallax::platform::behaviour::current_behaviour() {
@@ -54,8 +54,8 @@ observe_system_colors(window, cx, |colors, window, _| { /* colors.accent, colors
 `SystemColors` has `accent`, `accent_text`, `label`, `secondary_label`, `background`, `secondary_background`,
 `separator`, `selection`, `link` and `contrast`. It is in `parallax::platform`.
 
-API: [docs.rs/parallax-presets](https://docs.rs/parallax-presets), [api/parallax-presets.txt](../api/parallax-presets.txt).
-Reference: [presets](../docs/presets.md), [system colours](../docs/system-colors.md).
+API: [docs.rs/parallax-looks](https://docs.rs/parallax-looks), [api/parallax-looks.txt](../api/parallax-looks.txt).
+Reference: [looks](../docs/looks.md), [system colours](../docs/system-colors.md).
 
 Next: [Glass](glass.md). Up: [Theming](theming.md).
 

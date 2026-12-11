@@ -54,7 +54,7 @@ state; a frame only interpolates the matched curves, places them and fills one p
 | Container shape | `containerShape` | round only; the part style can change its radius |
 
 The catalogue's `loading` page (`m3-loading`, `m3-loading-contained`) draws both against the Compose reference app's
-`LoadingPage` ([presets-checks.md](presets-checks.md)).
+`LoadingPage` ([looks-checks.md](looks-checks.md)).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.8.x*

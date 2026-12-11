@@ -1,4 +1,4 @@
-//! Real renders on the host for examples' goldens (docs/presets-checks.md, Gate 10 level 2): GPUI's
+//! Real renders on the host for examples' goldens (docs/looks-checks.md, Gate 10 level 2): GPUI's
 //! `HeadlessAppContext` with the wgpu headless renderer (lavapipe in CI) and a cosmic-text system holding only the
 //! fonts given, so a render does not depend on the machine's fonts. Linux only: macOS's Metal goldens come with the
 //! Apple looks (Wave 24).
