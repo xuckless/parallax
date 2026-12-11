@@ -282,6 +282,8 @@ impl Session {
             }
         }
         let runtime = temp.join(format!("{prefix}{}", std::process::id()));
+        // Only Unix sets a mode on the builder.
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut dir = fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
