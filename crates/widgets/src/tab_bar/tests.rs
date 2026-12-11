@@ -359,9 +359,10 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
         assert_eq!(Tree::last(cx).bounds(id).size.width, px(width), "{name}");
     }
 
-    // The pill grows from the centre on the theme's transition, or the app's.
+    // The pill slides to the new tab on the theme's transition, or the app's: done in 300 ms on the theme's, still
+    // on its way on a 10 s one.
     let motions: [(&str, Build, bool); 2] = [
-        ("theme", |b| b, false),
+        ("theme", |b| b, true),
         (
             "10 s pill",
             |b| {
@@ -372,10 +373,10 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
                     ))
                 })
             },
-            true,
+            false,
         ),
     ];
-    for (name, build, growing) in motions {
+    for (name, build, arrived) in motions {
         let (cx, _, _) = open(cx, 0, build);
         let at = Tree::last(cx).bounds("bar-item-3").center();
         cx.simulate_click(at, Modifiers::none());
@@ -383,7 +384,11 @@ fn root_part_state_and_motion_take_effect(cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(300));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let pill = cx.debug_bounds("tab-bar-indicator").expect("a pill");
-        assert_eq!(pill.size.width < px(64.), growing, "{name}: {pill:?}");
+        assert_eq!(
+            (pill.center().x - at.x).abs() < px(1.),
+            arrived,
+            "{name}: {pill:?}"
+        );
     }
 }
 
