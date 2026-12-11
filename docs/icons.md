@@ -31,7 +31,9 @@ The theme holds the set: `theme.parts.icons.set`, an [`IconSet`](../crates/icons
 - `set.with("search", &["M11 4a7 7 0 1 0 0 14 …"])` replaces a built-in or adds a name (absolute and relative
   M L H V C S Q T A Z; strokes on the 24 grid).
 - `set.with_svg("logo", svg_text)` reads a 24 x 24 SVG: `<path d>`, `<circle>`, `<ellipse>`, `<rect>`, `<line>`,
-  `<polyline>`, `<polygon>`. A different `viewBox` is refused.
+  `<polyline>`, `<polygon>`. A different `viewBox` is refused. Comments, `<?…?>`, CDATA and `<!DOCTYPE>` are skipped
+  whole (a commented-out shape is not drawn); a `<rect>` radius follows SVG's rule (one given serves both, each
+  capped at half its side, negative refused); an odd `points` count is an error.
 
 ## The generated table: updating Lucide
 
@@ -61,5 +63,5 @@ Harness page: `cargo run -p widget-harness -- --icons` (every icon with its name
 colour, keylines, morph scrubber). Credits: [NOTICE](../NOTICE).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
