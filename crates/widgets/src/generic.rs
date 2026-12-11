@@ -2106,6 +2106,7 @@ pub struct DatePicker {
     metrics: Option<DatePickerMetrics>,
     tuning: Option<DatePickerTuning>,
     disabled: bool,
+    today: Option<Date>,
     on_change: Option<OnChange<Option<Date>>>,
 }
 
@@ -2121,8 +2122,15 @@ impl DatePicker {
             metrics: None,
             tuning: None,
             disabled: false,
+            today: None,
             on_change: None,
         }
+    }
+
+    /// Pins the day the calendar calls today (and opens on when empty); by default the system's current day.
+    pub fn today(mut self, today: Date) -> Self {
+        self.today = Some(today);
+        self
     }
 
     /// Called with the new date when the person picks or types one. Without it, a pick springs back.
@@ -2164,13 +2172,14 @@ impl DatePicker {
 
 impl RenderOnce for DatePicker {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let today = self.today.unwrap_or_else(crate::calendar::today);
         let state = bind(
             self.id,
             self.date,
             self.on_change,
             |date, _, cx| {
                 let tuning = cx.theme().parts.pickers.date_picker.tuning;
-                let mut state = PickerState::new(DatePickerModel::new(tuning, 0.), cx);
+                let mut state = PickerState::new(DatePickerModel::on(tuning, 0., today), cx);
                 let now = state.clock.now();
                 state.model.set_date(*date, now);
                 state

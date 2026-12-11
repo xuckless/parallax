@@ -56,5 +56,5 @@ CI: `plugin 3d` (clippy, tests, Android clippy, wasm check), the device jobs `pa
 `parallax-3d-web`, and the build jobs `parallax-3d-windows-build` and `parallax-3d-apple-build` ([ci.md](ci.md)).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

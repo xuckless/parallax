@@ -37,7 +37,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    A published version never changes: a broken one is fixed by `fork-version.sh bump` and a new publish.
 5. **Parallax crates**, in dependency order: `parallax-web`, `parallax-ios`, `parallax-android`, `parallax-motion`,
    `parallax-platform`, `parallax-ext`, `parallax-icons`, `parallax-widgets`, `parallax`, the plugins (`parallax-native-ui`,
-   `parallax-presets`, `parallax-3d`), then
+   `parallax-presets`, `parallax-3d`, `parallax-style`), then
    `cargo-parallax`
    (`cargo publish -p <crate>`; a `cargo package` of each first, as [ci-local.md](ci-local.md) does).
 6. **Tag and branch**: tag `v0.N.x` on the release commit and push it; a new line also pushes `release/0.N`.
@@ -49,5 +49,5 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 Never publish from a dirty tree, and never put session links in tags, release notes or commits.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

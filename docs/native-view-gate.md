@@ -44,5 +44,5 @@ Chromium + Firefox + WebGPU): every acceptance row above holds. The gate is tick
 macOS's on-screen recording first: until then macOS rests on upstream's views and the shared Metal code iOS proves.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

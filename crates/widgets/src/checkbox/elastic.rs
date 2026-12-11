@@ -302,6 +302,7 @@ impl Motion for CheckModel {
     type Input = CheckInput;
     type Value = Check;
     type Tuning = CheckboxTuning;
+    const LET_GO: Option<CheckInput> = Some(CheckInput::Cancel);
 
     fn value(&self) -> Check {
         self.value
@@ -348,11 +349,10 @@ impl Motion for CheckModel {
     fn moving(&self) -> bool {
         let [fill, draw, dash, press] = self.targets();
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        self.hold == Hold::Held
-            || !(rest(&self.fill, fill)
-                && rest(&self.draw, draw)
-                && rest(&self.dash, dash)
-                && rest(&self.press, press))
+        !(rest(&self.fill, fill)
+            && rest(&self.draw, draw)
+            && rest(&self.dash, dash)
+            && rest(&self.press, press))
     }
 
     fn held(&self) -> bool {

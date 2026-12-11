@@ -1,0 +1,21 @@
+[package]
+name = "parallax-style"
+description = "CSS- and Tailwind-like styling and motion for Parallax apps: style transitions, shared-element morphs (layout ids), inline variants, stagger, keyframes, scroll-driven timelines and tailwindcss-animate presets."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Apache-2.0 (LICENSE), plus the licences of ported code: Flutter's BoxShadow.lerpList in transition.rs (BSD-3-Clause,
+# LICENSE-FLUTTER), Motion's stagger and repeat rule in choreo.rs (MIT, LICENSE-MOTION) and Tailwind CSS and
+# tailwindcss-animate values in aliases.rs (MIT, LICENSE-TAILWIND). Credits in NOTICE.
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "animation", "style"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.8.0" }

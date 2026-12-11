@@ -215,12 +215,14 @@ impl SpinModel {
     /// A value in `min..=max` by `step`, at rest, at time `t`.
     pub fn new(min: i32, max: i32, step: i32, value: i32, t: f64) -> Self {
         let at = |x| SpringState { x, v: 0. };
-        let (step, value) = (step.max(1), value.clamp(min, max));
+        // Repair the range first: `clamp` panics when min > max.
+        let (step, max) = (step.max(1), max.max(min));
+        let value = value.clamp(min, max);
         let mut model = Self {
             tuning: SpinTuning::calm(),
             time: t,
             min,
-            max: max.max(min),
+            max,
             step,
             value,
             hold: Hold::Free,
@@ -267,6 +269,7 @@ impl Motion for SpinModel {
     type Input = SpinInput;
     type Value = i32;
     type Tuning = SpinTuning;
+    const LET_GO: Option<SpinInput> = Some(SpinInput::Release);
 
     fn value(&self) -> i32 {
         self.value

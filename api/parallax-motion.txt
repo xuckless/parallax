@@ -1375,6 +1375,8 @@ impl parallax_motion::Lerp for gpui::material::BackdropMaterial
 pub fn gpui::material::BackdropMaterial::lerp(gpui::material::BackdropMaterial, gpui::material::BackdropMaterial, f32) -> gpui::material::BackdropMaterial
 impl parallax_motion::Lerp for i32
 pub fn i32::lerp(i32, i32, f32) -> i32
+impl parallax_motion::Lerp for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::lerp(parallax_motion::Oklab, parallax_motion::Oklab, f32) -> parallax_motion::Oklab
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Bounds<T>
 pub fn gpui::geometry::Bounds<T>::lerp(Self, Self, f32) -> Self
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Corners<T>
@@ -1946,6 +1948,35 @@ pub fn parallax_motion::motion::MotionElement<E, T>::request_layout(&mut self, c
 pub fn parallax_motion::motion::MotionElement<E, T>::source_location(&self) -> core::option::Option<&'static core::panic::location::Location<'static>>
 impl<E: gpui::element::ParentElement, T: parallax_motion::motion::MotionValue> gpui::element::ParentElement for parallax_motion::motion::MotionElement<E, T>
 pub fn parallax_motion::motion::MotionElement<E, T>::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+pub struct parallax_motion::motion::Oklab
+pub parallax_motion::motion::Oklab::a: f32
+pub parallax_motion::motion::Oklab::alpha: f32
+pub parallax_motion::motion::Oklab::b: f32
+pub parallax_motion::motion::Oklab::l: f32
+impl parallax_motion::Oklab
+pub const parallax_motion::Oklab::TRANSPARENT: parallax_motion::Oklab
+impl core::clone::Clone for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::eq(&self, &Self) -> bool
+impl core::convert::From<gpui::color::Hsla> for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::from(gpui::color::Hsla) -> parallax_motion::Oklab
+impl core::convert::From<gpui::color::Rgba> for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::from(gpui::color::Rgba) -> parallax_motion::Oklab
+impl core::convert::From<parallax_motion::Oklab> for gpui::color::Hsla
+pub fn gpui::color::Hsla::from(parallax_motion::Oklab) -> gpui::color::Hsla
+impl core::convert::From<parallax_motion::Oklab> for gpui::color::Rgba
+pub fn gpui::color::Rgba::from(parallax_motion::Oklab) -> gpui::color::Rgba
+impl core::fmt::Debug for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::Oklab
+impl core::marker::StructuralPartialEq for parallax_motion::Oklab
+impl parallax_motion::Lerp for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::lerp(parallax_motion::Oklab, parallax_motion::Oklab, f32) -> parallax_motion::Oklab
+impl parallax_motion::motion::MotionValue for parallax_motion::Oklab
+pub const parallax_motion::Oklab::COMPONENTS: usize
+pub fn parallax_motion::Oklab::from_components(parallax_motion::motion::Components) -> Self
+pub fn parallax_motion::Oklab::to_components(&self) -> parallax_motion::motion::Components
 pub struct parallax_motion::motion::Repeat
 pub parallax_motion::motion::Repeat::count: core::option::Option<u32>
 pub parallax_motion::motion::Repeat::max: core::option::Option<f64>
@@ -1980,6 +2011,7 @@ pub const parallax_motion::Spring::SNAPPY: parallax_motion::Spring
 pub const parallax_motion::Spring::SNAPPY_WITH_DURATION: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY_WITH_DURATION: parallax_motion::Spring
+pub fn parallax_motion::Spring::from_duration_bounce(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::from_ratio_stiffness(f32, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::from_response(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_duration(core::time::Duration, f32) -> parallax_motion::Spring
@@ -2065,6 +2097,11 @@ impl parallax_motion::motion::MotionValue for gpui::geometry::Size<gpui::geometr
 pub const gpui::geometry::Size<gpui::geometry::Pixels>::COMPONENTS: usize
 pub fn gpui::geometry::Size<gpui::geometry::Pixels>::from_components(parallax_motion::motion::Components) -> Self
 pub fn gpui::geometry::Size<gpui::geometry::Pixels>::to_components(&self) -> parallax_motion::motion::Components
+impl parallax_motion::motion::MotionValue for parallax_motion::Oklab
+pub const parallax_motion::Oklab::COMPONENTS: usize
+pub fn parallax_motion::Oklab::from_components(parallax_motion::motion::Components) -> Self
+pub fn parallax_motion::Oklab::to_components(&self) -> parallax_motion::motion::Components
+pub fn parallax_motion::motion::central_difference<T: parallax_motion::motion::MotionValue>(impl core::ops::function::Fn(f64) -> T, f64) -> T
 pub type parallax_motion::motion::Components = [f32; 4]
 pub mod parallax_motion::navigator
 pub enum parallax_motion::navigator::BackGestureStyle
@@ -2309,6 +2346,15 @@ pub fn parallax_motion::navigator::may_move_focus(&gpui::window::FocusHandle, &g
 pub type parallax_motion::navigator::PageBuilder = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_motion::navigator::RouteContext, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
 pub type parallax_motion::navigator::PopInvokedCallback = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_motion::navigator::PopInvoked<'_>, &mut gpui::window::Window, &mut gpui::app::App)>
 pub type parallax_motion::navigator::TransitionBuilder = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_motion::navigator::RouteContext, gpui::element::AnyElement, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement>
+pub mod parallax_motion::span
+pub struct parallax_motion::span::Span
+impl parallax_motion::span::Span
+pub fn parallax_motion::span::Span::new([parallax_motion::Motion<f32>; 2]) -> Self
+pub fn parallax_motion::span::Span::sample(&mut self, &mut gpui::window::Window, &gpui::app::App) -> (f32, f32)
+pub fn parallax_motion::span::Span::set(&mut self, (f32, f32))
+pub fn parallax_motion::span::Span::target(&self) -> (f32, f32)
+pub fn parallax_motion::span::Span::to(&mut self, (f32, f32), &parallax_motion::Transition, &parallax_motion::Transition)
+pub fn parallax_motion::span::trailing(&parallax_motion::Transition) -> parallax_motion::Transition
 pub mod parallax_motion::touch_physics
 pub struct parallax_motion::touch_physics::SpringState
 pub parallax_motion::touch_physics::SpringState::v: f32
@@ -3084,6 +3130,35 @@ pub fn parallax_motion::Motion<T>::with_kind(self, parallax_motion::MotionKind) 
 pub fn parallax_motion::Motion<T>::with_reduce_motion(self, parallax_motion::ReduceMotion) -> Self
 impl<T: parallax_motion::motion::MotionValue> parallax_motion::Motion<T>
 pub fn parallax_motion::Motion<T>::sample(&mut self, &mut gpui::window::Window, &gpui::app::App) -> T
+pub struct parallax_motion::Oklab
+pub parallax_motion::Oklab::a: f32
+pub parallax_motion::Oklab::alpha: f32
+pub parallax_motion::Oklab::b: f32
+pub parallax_motion::Oklab::l: f32
+impl parallax_motion::Oklab
+pub const parallax_motion::Oklab::TRANSPARENT: parallax_motion::Oklab
+impl core::clone::Clone for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::eq(&self, &Self) -> bool
+impl core::convert::From<gpui::color::Hsla> for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::from(gpui::color::Hsla) -> parallax_motion::Oklab
+impl core::convert::From<gpui::color::Rgba> for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::from(gpui::color::Rgba) -> parallax_motion::Oklab
+impl core::convert::From<parallax_motion::Oklab> for gpui::color::Hsla
+pub fn gpui::color::Hsla::from(parallax_motion::Oklab) -> gpui::color::Hsla
+impl core::convert::From<parallax_motion::Oklab> for gpui::color::Rgba
+pub fn gpui::color::Rgba::from(parallax_motion::Oklab) -> gpui::color::Rgba
+impl core::fmt::Debug for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::Oklab
+impl core::marker::StructuralPartialEq for parallax_motion::Oklab
+impl parallax_motion::Lerp for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::lerp(parallax_motion::Oklab, parallax_motion::Oklab, f32) -> parallax_motion::Oklab
+impl parallax_motion::motion::MotionValue for parallax_motion::Oklab
+pub const parallax_motion::Oklab::COMPONENTS: usize
+pub fn parallax_motion::Oklab::from_components(parallax_motion::motion::Components) -> Self
+pub fn parallax_motion::Oklab::to_components(&self) -> parallax_motion::motion::Components
 pub struct parallax_motion::PageTransitions
 pub parallax_motion::PageTransitions::back_gesture: parallax_motion::navigator::BackGestureStyle
 pub parallax_motion::PageTransitions::edge_swipe: parallax_motion::navigator::EdgeSwipe
@@ -3159,6 +3234,7 @@ pub const parallax_motion::Spring::SNAPPY: parallax_motion::Spring
 pub const parallax_motion::Spring::SNAPPY_WITH_DURATION: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY: parallax_motion::Spring
 pub const parallax_motion::Spring::WIGGLY_WITH_DURATION: parallax_motion::Spring
+pub fn parallax_motion::Spring::from_duration_bounce(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::from_ratio_stiffness(f32, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::from_response(core::time::Duration, f32) -> parallax_motion::Spring
 pub fn parallax_motion::Spring::with_duration(core::time::Duration, f32) -> parallax_motion::Spring
@@ -3597,6 +3673,8 @@ impl parallax_motion::Lerp for gpui::material::BackdropMaterial
 pub fn gpui::material::BackdropMaterial::lerp(gpui::material::BackdropMaterial, gpui::material::BackdropMaterial, f32) -> gpui::material::BackdropMaterial
 impl parallax_motion::Lerp for i32
 pub fn i32::lerp(i32, i32, f32) -> i32
+impl parallax_motion::Lerp for parallax_motion::Oklab
+pub fn parallax_motion::Oklab::lerp(parallax_motion::Oklab, parallax_motion::Oklab, f32) -> parallax_motion::Oklab
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Bounds<T>
 pub fn gpui::geometry::Bounds<T>::lerp(Self, Self, f32) -> Self
 impl<T: parallax_motion::Lerp + core::clone::Clone + core::fmt::Debug + core::default::Default + core::cmp::PartialEq> parallax_motion::Lerp for gpui::geometry::Corners<T>

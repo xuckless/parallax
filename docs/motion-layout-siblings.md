@@ -56,7 +56,7 @@ has no transition and reduce motion leaves it alone. Dropped: `background`, `Col
 
 ## Reduce motion
 
-Layout moves follow the `LayoutTransition` row of [the reduce-motion table](motion-values.md#reduce-motion): reduced,
+Layout moves follow the `LayoutTransition` row of [the reduce-motion table](motion-reduce.md): reduced,
 they jump. `AnimatedLayout::with_reduce_motion` and `LayoutAnimated::with_reduce_motion` override it; the list passes
 `theme.motion.reduce_motion`.
 
@@ -68,5 +68,5 @@ Guide demos `animated_layout` ([guide/motion.md](../guide/motion.md)), `list_lay
 [docs-site.sh](../scripts/docs-site.sh) ([docs-site.md](docs-site.md)).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

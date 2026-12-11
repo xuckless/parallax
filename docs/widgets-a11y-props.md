@@ -76,5 +76,5 @@ Windows `properties` (CI), Android `form_states_reach_the_node_info`, web `aria_
 an invalid required field, a modal dialog, custom actions under each screen reader) were dropped with the wave 13–21 owner checks (2026-12-09).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

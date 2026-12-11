@@ -347,6 +347,11 @@ pub struct DatePickerModel {
 impl DatePickerModel {
     /// Closed, on 4 December 2026, at time `t`.
     pub fn new(tuning: DatePickerTuning, t: f64) -> Self {
+        Self::on(tuning, t, civil::date(2026, 12, 4))
+    }
+
+    /// As [`DatePickerModel::new`], with `today` the day the calendar highlights and opens on.
+    pub fn on(tuning: DatePickerTuning, t: f64, today: civil::Date) -> Self {
         Self {
             tuning,
             time: t,
@@ -355,7 +360,7 @@ impl DatePickerModel {
             detail: SpringState { x: 0., v: 0. },
             field: FieldModel::date(tuning.field, t),
             calendar: {
-                let mut c = CalendarModel::new(tuning.calendar, t);
+                let mut c = CalendarModel::on(tuning.calendar, t, today);
                 // The calendar sits on the card.
                 c.ground = Role::Field;
                 c
@@ -433,6 +438,11 @@ impl DatePickerModel {
                         t,
                         input: CalendarInput::Select(d),
                     });
+                    // The calendar ignores a day outside its bounds: the field shows what it kept.
+                    if self.calendar.selected != Some(d) {
+                        self.field.editor.set_date(self.calendar.selected);
+                        self.field.refresh();
+                    }
                 }
             }
         }
@@ -605,6 +615,10 @@ impl Subject for DatePickerModel {
             .into_iter()
             .map(DatePickerInput::Calendar)
             .collect()
+    }
+
+    fn focus(&self, on: bool) -> Option<DatePickerInput> {
+        Some(DatePickerInput::Field(FieldInput::Focus(on)))
     }
 
     fn key(&self, key: &str, shift: bool) -> Option<DatePickerInput> {

@@ -12,6 +12,8 @@ mod macos;
 mod macos_sign;
 mod new;
 mod plugin;
+mod shot;
+mod splash;
 mod template;
 mod version;
 mod web;
@@ -128,10 +130,12 @@ const COMMANDS: [Command; 6] = [
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 3] = [
+const USAGE_NOTES: [&str; 5] = [
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
     "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
+    "  cargo parallax shot [--release] [--out <file.png>] [--wait <ms>] [--crop x,y,w,h] [--weston <dir>] [-- <app args>]   (Linux, docs/cli-shot.md)",
+    "  cargo parallax record [--release] [--frames <n> | --duration <ms>] [--fps <n>] [--out <dir|file.mp4|.webm|.gif>] [--crop x,y,w,h] [--weston <dir>]",
 ];
 
 /// The spellings of a request for the usage text, which prints it and exits 0. To add one: a row.
@@ -162,14 +166,28 @@ fn main() -> anyhow::Result<()> {
         new::plugin(&std::env::current_dir()?, name?)?;
         return Ok(());
     }
-    let (command, verb, flags, app_args) = parse(&args, std::env::consts::OS)?;
     let app_dir = std::env::current_dir()?;
+    if let Some(parsed) = shot::parse(&args) {
+        match parsed? {
+            shot::Parsed::Help => println!("usage:\n{}", usage()),
+            shot::Parsed::Capture(request) => {
+                shot::command(&app_dir, &read_config(&app_dir)?, request)?
+            }
+        }
+        return Ok(());
+    }
+    let (command, verb, flags, app_args) = parse(&args, std::env::consts::OS)?;
+    let config = read_config(&app_dir)?;
+    (command.handler)(verb, &app_dir, &config, flags, app_args)?;
+    Ok(())
+}
+
+/// The app directory's `parallax.toml`, parsed and checked.
+fn read_config(app_dir: &Path) -> Result<Config, CliError> {
     let path = app_dir.join("parallax.toml");
     let text = std::fs::read_to_string(&path)
         .map_err(|source| CliError::ConfigMissing { path, source })?;
-    let config = Config::parse(&text)?;
-    (command.handler)(verb, &app_dir, &config, flags, app_args)?;
-    Ok(())
+    Config::parse(&text)
 }
 
 /// Whether `args` (after an optional leading `parallax`) ask for the usage text.

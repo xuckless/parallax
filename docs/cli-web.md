@@ -14,11 +14,12 @@ Value defaults are one table, `WEB_DEFAULTS` in [config.rs](../crates/cli/src/co
 |---|---|---|
 | `web.title` | `app.name` | `<title>`, `apple-mobile-web-app-title` and the manifest's `name` |
 | `web.background` | `#ffffff` | `#rgb` or `#rrggbb`: the page behind GPUI's canvas until its first frame, `theme-color`, the manifest's colours |
-| `web.index` | the template | The app's own host page, relative to `parallax.toml`, in place of [index.html](../crates/cli/templates/web/index.html). Its `{{title}}`, `{{background}}`, `{{lib}}`, `{{icon_links}}` are filled too; it must import `./pkg/<lib>.js` |
+| `web.index` | the template | The app's own host page, relative to `parallax.toml`, in place of [index.html](../crates/cli/templates/web/index.html). Its `{{title}}`, `{{background}}`, `{{lib}}`, `{{icon_links}}`, `{{splash_css}}` are filled too; it must import `./pkg/<lib>.js` |
 | `web.assets` | `[]` | Files copied next to `index.html` under their file name (a name cargo parallax writes is an error) |
 
 `app.icon` (an SVG) is copied as `favicon.svg`, linked as the favicon and listed as the manifest's icon (`sizes:
-any`). [examples/native-view](../examples/native-view/parallax.toml) uses `index` and `assets`; hello the template.
+any`); `[app.icon]` becomes PNGs and `[app.splash]` the page's first paint ([cli-icon-splash.md](cli-icon-splash.md)).
+[examples/native-view](../examples/native-view/parallax.toml) uses `index` and `assets`; hello the template.
 
 ## What `build web` does
 
@@ -26,12 +27,12 @@ any`). [examples/native-view](../examples/native-view/parallax.toml) uses `index
    version in `Cargo.lock`. Several versions there is an error.
 2. `wasm-bindgen --version` must print that version, else it stops before the build with the fix:
    `cargo install wasm-bindgen-cli --version <X>`. Nothing is installed for you.
-3. Reads `web.index`, `web.assets` and `app.icon` (missing files fail here, before the build).
+3. Reads `web.index`, `web.assets`, `app.icon` and `app.splash` (missing files fail here, before the build).
 4. `cargo build --lib --target wasm32-unknown-unknown [--release]` (`rustup target add wasm32-unknown-unknown`
    if missing; the repo's toolchain lists it).
 5. Deletes and rewrites `<target dir>/parallax/web/<package>/`, the deployable site: `wasm-bindgen --target web
    --no-typescript` into `pkg/` (`--debug` without `--release`, as wasm-pack's dev profile), then `index.html`,
-   `manifest.json`, `favicon.svg` and the assets.
+   `manifest.json`, the icons, `splash.svg` and the assets.
 6. `--release` only: `wasm-opt -O` with rustc's default wasm features (`WASM_OPT_FEATURES`) when binaryen's
    `wasm-opt` is on PATH; without it the build says so and stays unoptimised.
 
@@ -68,5 +69,5 @@ config.rs (`[web]` rows). In a browser: [web-checks.mjs](../scripts/web-checks.m
 ([examples-run.md](examples-run.md#web), [native-view-web-checks.md](native-view-web-checks.md)).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

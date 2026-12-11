@@ -45,3 +45,6 @@ gpui = { workspace = true, features = ["test-support"] }
 test-support = ["gpui/test-support"]
 # The layout inspector (docs/inspector.md) in a release build too; debug builds always have it.
 inspector = ["parallax-widgets/inspector"]
+# Upstream GPUI's hot reload (docs/hot-reload.md): run the app under `dx serve --hot-patch` and each saved edit to a
+# function body is patched into the running app; debug desktop and iOS builds only, upstream gates the rest.
+hot-reload = ["gpui/hot-reload"]

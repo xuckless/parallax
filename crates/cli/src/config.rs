@@ -19,9 +19,23 @@ const LOWEST_MIN_SDK: u32 = 28;
 /// Lowest `ios.min_ios` major version Parallax supports (AGENTS.md, Minimum OS: iOS 17).
 const LOWEST_MIN_IOS: u32 = 17;
 
-// The `*_DEFAULTS` tables hold every default that is a value. A key whose default is "none" (app.icon, app.version,
-// android.version_code, ios.team, web.title, web.index, web.assets) has no row: its field comment in `Config` and its
-// target's doc say what none means. `[app]` has no value defaults.
+// The `*_DEFAULTS` tables hold every default that is a value. A key whose default is "none" (app.icon, app.splash,
+// app.version, android.version_code, ios.team, web.title, web.index, web.assets) has no row: its field comment in
+// `Config` and its target's doc say what none means.
+
+/// `[app.icon]` and `[app.splash]` defaults: .NET MAUI's (MauiIcon, MauiSplashScreen; docs/cli-icon-splash.md). To add
+/// a key: add it here, to `IconLayersToml` or `SplashToml`, `IconLayers` or `Splash` and docs/cli-icon-splash.md.
+const APP_DEFAULTS: AppDefaults = AppDefaults {
+    // MAUI's ResizeImageInfo.ForegroundScale.
+    icon_foreground_scale: 1.0,
+    // MAUI's GenerateSplashStoryboard: `Info.Color ?? SKColors.White`.
+    splash_color: "#ffffff",
+};
+
+struct AppDefaults {
+    icon_foreground_scale: f32,
+    splash_color: &'static str,
+}
 
 /// `[android]` defaults. To add a key: add it here, to `AndroidToml`, `Android` and docs/cli-android.md.
 const ANDROID_DEFAULTS: AndroidDefaults = AndroidDefaults {
@@ -71,6 +85,19 @@ struct MacosDefaults {
     dmg: bool,
 }
 
+/// `[shot]` defaults (`cargo parallax shot|record`). To add a key: add it here, to `ShotToml`, `Shot` and
+/// docs/cli-shot.md.
+const SHOT_DEFAULTS: ShotDefaults = ShotDefaults {
+    // Weston's output, which its kiosk shell fills with the app's window, in logical px, and its scale.
+    size: [800, 600],
+    scale: 1,
+};
+
+struct ShotDefaults {
+    size: [u32; 2],
+    scale: u32,
+}
+
 /// `parallax.toml` as written; `None` means "take the default".
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,6 +111,8 @@ struct ConfigToml {
     web: WebToml,
     #[serde(default)]
     macos: MacosToml,
+    #[serde(default)]
+    shot: ShotToml,
 }
 
 #[derive(Deserialize)]
@@ -91,8 +120,33 @@ struct ConfigToml {
 struct AppToml {
     name: String,
     id: String,
-    icon: Option<String>,
+    /// `app.icon = "icon.svg"`, or the `[app.icon]` table (`IconLayersToml`). Read as a value and parsed by its
+    /// type in `Config::parse`, so a typo in the table names the key (serde's untagged enum says only "did not match
+    /// any variant").
+    icon: Option<toml::Value>,
+    splash: Option<SplashToml>,
     version: Option<String>,
+}
+
+/// `[app.icon]`: MAUI's MauiIcon metadata, `file` its `Include`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IconLayersToml {
+    file: String,
+    foreground: Option<String>,
+    foreground_scale: Option<f32>,
+    color: Option<String>,
+    tint: Option<String>,
+}
+
+/// `[app.splash]`: MAUI's MauiSplashScreen metadata, `file` its `Include`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SplashToml {
+    file: String,
+    color: Option<String>,
+    base_size: Option<[u32; 2]>,
+    tint: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -141,6 +195,14 @@ struct MacosToml {
     dmg: Option<bool>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct ShotToml {
+    weston: Option<String>,
+    size: Option<[u32; 2]>,
+    scale: Option<u32>,
+}
+
 /// `[macos] notarize = { keychain_profile = "…" }`: the name of a notarytool keychain profile, never credentials
 /// (docs/cli-desktop.md).
 #[derive(Deserialize)]
@@ -156,14 +218,53 @@ pub struct Config {
     pub name: String,
     /// Android application id (also the Gradle namespace) and Apple bundle id.
     pub id: String,
-    /// App icon SVG, relative to `parallax.toml`; `None` → each platform's default icon.
-    pub icon: Option<PathBuf>,
+    /// `app.icon`; `None` → each platform's default icon.
+    pub icon: Option<Icon>,
+    /// `[app.splash]`; `None` → no splash: Android's and iOS's plain launch screens, the web page's background.
+    pub splash: Option<Splash>,
     /// `app.version`; `None` → the Cargo package version (`Config::version`).
     pub version: Option<String>,
     pub android: Android,
     pub ios: Ios,
     pub web: Web,
     pub macos: Macos,
+    pub shot: Shot,
+}
+
+/// An sRGB colour, from `#rgb` or `#rrggbb`.
+pub type Rgb = [u8; 3];
+
+/// `app.icon`'s two forms. Paths are relative to `parallax.toml`.
+#[derive(Debug, PartialEq)]
+pub enum Icon {
+    /// `app.icon = "icon.svg"`: one SVG, its tile colour the top-left pixel (icon.rs).
+    Svg(PathBuf),
+    /// `[app.icon]`: MAUI's MauiIcon layers.
+    Layers(IconLayers),
+}
+
+/// MAUI's MauiIcon after its ResizeImageInfo.Parse: without `ForegroundFile`, `Include` is the foreground.
+#[derive(Debug, PartialEq)]
+pub struct IconLayers {
+    /// `file` when `foreground` is set; drawn to fill the icon over `color`.
+    pub background: Option<PathBuf>,
+    /// `foreground`, else `file`; drawn to fit the icon, times `foreground_scale`, tinted.
+    pub foreground: PathBuf,
+    pub foreground_scale: f32,
+    /// Fill under everything; `None` → transparent.
+    pub color: Option<Rgb>,
+    /// Every opaque foreground pixel becomes this colour (Skia's SrcIn); `None` → as drawn.
+    pub tint: Option<Rgb>,
+}
+
+/// `[app.splash]`: MAUI's MauiSplashScreen. The SVG at `base_size` points, centred on `color`.
+#[derive(Debug, PartialEq)]
+pub struct Splash {
+    pub file: PathBuf,
+    pub color: Rgb,
+    /// Points (dp, CSS px) the SVG fits in; `None` → the SVG's own size.
+    pub base_size: Option<[u32; 2]>,
+    pub tint: Option<Rgb>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -193,6 +294,18 @@ pub struct Ios {
     /// Xcode; `parallax.toml` holds only the id, never credentials. `None` → simulator runs and unsigned device
     /// builds only.
     pub team: Option<String>,
+}
+
+/// `[shot]`: the headless Weston `cargo parallax shot|record` runs the app in (docs/cli-shot.md).
+#[derive(Debug, PartialEq)]
+pub struct Shot {
+    /// A Weston build directory (scripts/build-weston.sh's), relative to `parallax.toml`; `None` → shot and record
+    /// ask for one (`--weston <dir>` also gives it).
+    pub weston: Option<PathBuf>,
+    /// The output in logical px, which the app's window fills.
+    pub size: [u32; 2],
+    /// The output scale (1, 2, …).
+    pub scale: u32,
 }
 
 #[derive(Debug, PartialEq)]
@@ -272,6 +385,66 @@ impl Config {
             return Err(CliError::EmptyVersion);
         }
 
+        let colour = |key: &'static str, value: String| {
+            hex_rgb(&value).ok_or(CliError::BadColour { key, value })
+        };
+        let icon = match raw.app.icon {
+            None => None,
+            Some(toml::Value::String(path)) => Some(Icon::Svg(path.into())),
+            Some(toml::Value::Table(table)) => {
+                let icon: IconLayersToml = table.try_into().map_err(|e: toml::de::Error| {
+                    CliError::ConfigSyntax(format!("[app.icon]: {}", e.message()))
+                })?;
+                let foreground_scale = icon
+                    .foreground_scale
+                    .unwrap_or(APP_DEFAULTS.icon_foreground_scale);
+                if !(foreground_scale.is_finite() && foreground_scale > 0.0) {
+                    return Err(CliError::BadForegroundScale(foreground_scale));
+                }
+                // MAUI's ResizeImageInfo.Parse: an icon without ForegroundFile draws Include as the foreground.
+                let (background, foreground) = match icon.foreground {
+                    Some(foreground) => (Some(icon.file.into()), foreground.into()),
+                    None => (None, icon.file.into()),
+                };
+                Some(Icon::Layers(IconLayers {
+                    background,
+                    foreground,
+                    foreground_scale,
+                    color: icon
+                        .color
+                        .map(|c| colour("app.icon.color", c))
+                        .transpose()?,
+                    tint: icon.tint.map(|c| colour("app.icon.tint", c)).transpose()?,
+                }))
+            }
+            Some(other) => {
+                return Err(CliError::ConfigSyntax(format!(
+                    "app.icon is a {}; give an SVG path (app.icon = \"icon.svg\") or an [app.icon] table",
+                    other.type_str()
+                )));
+            }
+        };
+        let splash = match raw.app.splash {
+            None => None,
+            Some(splash) if splash.base_size.is_some_and(|size| size.contains(&0)) => {
+                return Err(CliError::BadBaseSize);
+            }
+            Some(splash) => Some(Splash {
+                file: splash.file.into(),
+                color: colour(
+                    "app.splash.color",
+                    splash
+                        .color
+                        .unwrap_or_else(|| APP_DEFAULTS.splash_color.into()),
+                )?,
+                base_size: splash.base_size,
+                tint: splash
+                    .tint
+                    .map(|c| colour("app.splash.tint", c))
+                    .transpose()?,
+            }),
+        };
+
         let min_sdk = raw.android.min_sdk.unwrap_or(ANDROID_DEFAULTS.min_sdk);
         let target_sdk = raw
             .android
@@ -339,8 +512,11 @@ impl Config {
             .web
             .background
             .unwrap_or_else(|| WEB_DEFAULTS.background.into());
-        if !is_hex_colour(&background) {
-            return Err(CliError::BadColour(background));
+        if hex_rgb(&background).is_none() {
+            return Err(CliError::BadColour {
+                key: "web.background",
+                value: background,
+            });
         }
         let web = Web {
             title: raw.web.title.unwrap_or_else(|| raw.app.name.clone()),
@@ -391,10 +567,20 @@ impl Config {
             return Err(CliError::NotarizeNeedsIdentity);
         }
 
+        let shot = Shot {
+            weston: raw.shot.weston.map(PathBuf::from),
+            size: raw.shot.size.unwrap_or(SHOT_DEFAULTS.size),
+            scale: raw.shot.scale.unwrap_or(SHOT_DEFAULTS.scale),
+        };
+        if shot.scale == 0 || shot.size.contains(&0) {
+            return Err(CliError::ShotSize);
+        }
+
         Ok(Config {
             name: raw.app.name,
             id: raw.app.id,
-            icon: raw.app.icon.map(PathBuf::from),
+            icon,
+            splash,
             version,
             android: Android {
                 min_sdk,
@@ -415,6 +601,7 @@ impl Config {
                 notarize,
                 dmg: raw.macos.dmg.unwrap_or(MACOS_DEFAULTS.dmg),
             },
+            shot,
         })
     }
 
@@ -480,11 +667,22 @@ fn is_team_id(team: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 
-/// CSS hex colour: `#` then 3 or 6 hex digits (it lands in CSS and the manifest unescaped).
-fn is_hex_colour(colour: &str) -> bool {
-    colour.strip_prefix('#').is_some_and(|hex| {
-        [3, 6].contains(&hex.len()) && hex.chars().all(|c| c.is_ascii_hexdigit())
-    })
+/// CSS hex colour: `#` then 3 or 6 hex digits (it lands in CSS and the manifest unescaped); `#abc` is `#aabbcc`.
+fn hex_rgb(colour: &str) -> Option<Rgb> {
+    let hex = colour.strip_prefix('#')?;
+    if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let digit = |i: usize| u8::from_str_radix(hex.get(i..i + 1)?, 16).ok();
+    let mut rgb = [0; 3];
+    for (channel, value) in rgb.iter_mut().enumerate() {
+        *value = match hex.len() {
+            3 => digit(channel)? * 17,
+            6 => digit(channel * 2)? * 16 + digit(channel * 2 + 1)?,
+            _ => return None,
+        };
+    }
+    Some(rgb)
 }
 
 /// Android's rule: two or more dot-separated segments, each a letter followed by letters, digits or `_`.
@@ -513,6 +711,7 @@ mod tests {
             name: "Hello".into(),
             id: "io.github.xuckless.parallax.hello".into(),
             icon: None,
+            splash: None,
             version: None,
             android: Android {
                 min_sdk,
@@ -527,6 +726,11 @@ mod tests {
             },
             web: web("Hello", "#ffffff"),
             macos: macos(false, &[ARM64_MAC], true),
+            shot: Shot {
+                weston: None,
+                size: SHOT_DEFAULTS.size,
+                scale: SHOT_DEFAULTS.scale,
+            },
         }
     }
 
@@ -607,7 +811,7 @@ mod tests {
                 "icon set",
                 format!("{APP}icon = \"../../assets/icon.svg\"\n"),
                 Ok(Config {
-                    icon: Some("../../assets/icon.svg".into()),
+                    icon: Some(Icon::Svg("../../assets/icon.svg".into())),
                     ..config(28, 35, &[ARM64, X86_64])
                 }),
             ),

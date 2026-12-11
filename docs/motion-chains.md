@@ -59,7 +59,7 @@ Moved to [motion-presence.md](motion-presence.md).
 A chain is one parallax-motion `AnimationController` over the chain's length, in the element's state (no second
 ticker): it asks for frames only while it runs, so once every chain ends the window gets none (tested on GPUI's test
 platform, and the demo's idle check). Reduce motion is the controller's `Chain` (or `Presence`) row of
-[the reduce-motion table](motion-values.md#reduce-motion): on its first frame a run jumps to where it heads (`target`,
+[the reduce-motion table](motion-reduce.md): on its first frame a run jumps to where it heads (`target`,
 the end, a repeat's upper end) and `on_complete` fires, as Reanimated does.
 
 ## Tests
@@ -69,5 +69,5 @@ rows (keyframes at their times), the presence `Life` tables, and test-platform r
 motion, `AnimateList` stagger, `Presence` exit). Run: `cargo test -p parallax-motion chain`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

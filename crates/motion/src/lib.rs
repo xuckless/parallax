@@ -19,13 +19,14 @@ pub mod implicit; // implicit_animations.dart + AnimatedSize + Reanimated layout
 pub mod motion; // animation_controller.dart + Reanimated: Motion<T>, drivers (time, spring, decay, gesture), ticking
 pub mod navigator; // navigator.dart core: page stack, routes, back gestures
 pub use arrive::{Arrive, ArriveFrame, Settle, settle};
+pub mod span; // the owner's sliding-pill rule: a span moving by two edges, the trailing one 15% slower
 pub mod touch_physics; // the owner's design: rubber band and spring step, stepped from any clock
 pub mod transitions; // page_transitions_theme.dart + cupertino/route.dart: per-platform page transitions
 pub use transitions::{PageTransition, PageTransitions};
 
 pub use motion::{
     AnimationController, AnimationStatus, ControllerEvent, Decay, Driver, Motion, MotionExt,
-    MotionKind, ReduceMotion, Reduced, Release, Spring, Timing, Transition,
+    MotionKind, Oklab, ReduceMotion, Reduced, Release, Spring, Timing, Transition,
 };
 
 pub use implicit::{

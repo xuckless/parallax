@@ -21,7 +21,7 @@ TabBar::new("nav").accessibility_label("Mail")
 
 A change of expansion animates the width (`TabBarMotion::rail`, `theme.motion.indicator`); each item switches its
 layout at once, as Compose's item follows `railExpanded`, and the rail clips it while it narrows. The selected item's
-pill sits behind its icon (collapsed) or behind its icon and label (expanded), growing from its centre either way.
+pill sits behind its icon (collapsed) or behind its icon and label (expanded); changing the selection slides it (see widgets-navigation.md).
 `header` puts content above a rail's items, 40 above the first (`HeaderSpaceMinimum`); a bottom bar ignores it.
 
 Keyboard, tree and selection are the tab bar's: a vertical tab list, Up and Down. Parts add `Header`.
@@ -38,5 +38,5 @@ Keyboard, tree and selection are the tab bar's: a vertical tab list, Up and Down
 | Arrangement (centre, bottom) | `arrangement` | `groupAlignment` | — | — | not ported: top |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

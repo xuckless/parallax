@@ -110,39 +110,46 @@ impl IconSet {
     }
 }
 
-/// The attribute `key` of an element's attribute text (double or single quoted).
+/// The attribute `key` of an element's attribute text: walks the `name=value` pairs in order, so a key's text inside
+/// another attribute's quoted value never matches. Values are double or single quoted; an unquoted value (not XML,
+/// but editors write it) ends at whitespace.
 fn attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
     let mut rest = attrs;
-    while let Some(at) = rest.find(key) {
-        let before_ok = rest[..at]
-            .chars()
-            .last()
-            .is_none_or(|c| c.is_ascii_whitespace());
-        let after = rest[at + key.len()..].trim_start();
-        if before_ok && let Some(value) = after.strip_prefix('=') {
-            let value = value.trim_start();
-            let quote = value.chars().next().filter(|q| matches!(q, '"' | '\''))?;
-            let body = &value[1..];
-            return body.find(quote).map(|end| &body[..end]);
+    loop {
+        let (names, after) = rest.split_once('=')?;
+        let after = after.trim_start();
+        let (value, tail) = match after.chars().next() {
+            Some(quote @ ('"' | '\'')) => after[1..].split_once(quote)?,
+            Some(_) | None => after
+                .split_once(|c: char| c.is_ascii_whitespace())
+                .unwrap_or((after, "")),
+        };
+        // `names` may hold attributes without a value before this one's name: the name is its last word.
+        if names.split_whitespace().last() == Some(key) {
+            return Some(value);
         }
-        rest = &rest[at + key.len()..];
+        rest = tail;
     }
-    None
 }
 
 /// The path data of one shape element, written as the equal path string (`rect` with `rx`/`ry` uses arcs).
 fn shape_to_d(element: &'static str, attrs: &str) -> Result<String, Error> {
+    // A number attribute: missing is `None`, written but not a number is an error.
+    let given = |name: &'static str| -> Result<Option<f32>, Error> {
+        attr(attrs, name)
+            .map(|v| {
+                v.trim().parse().map_err(|_| Error::Attr {
+                    element,
+                    attr: name,
+                })
+            })
+            .transpose()
+    };
     let num = |name: &'static str, default: Option<f32>| -> Result<f32, Error> {
-        match attr(attrs, name) {
-            Some(v) => v.trim().parse().map_err(|_| Error::Attr {
-                element,
-                attr: name,
-            }),
-            None => default.ok_or(Error::Attr {
-                element,
-                attr: name,
-            }),
-        }
+        given(name)?.or(default).ok_or(Error::Attr {
+            element,
+            attr: name,
+        })
     };
     Ok(match element {
         "path" => attr(attrs, "d")
@@ -164,14 +171,16 @@ fn shape_to_d(element: &'static str, attrs: &str) -> Result<String, Error> {
                 .split(|c: char| c.is_ascii_whitespace() || c == ',')
                 .filter(|s| !s.is_empty())
                 .collect();
+            // Points come in x, y pairs: an odd count is a broken file, not a zero to pad.
+            if numbers.len() % 2 == 1 {
+                return Err(Error::Attr {
+                    element,
+                    attr: "points",
+                });
+            }
             let mut d = String::new();
-            for (i, pair) in numbers.chunks(2).enumerate() {
-                d += &format!(
-                    "{}{} {}",
-                    if i == 0 { "M" } else { "L" },
-                    pair[0],
-                    pair.get(1).unwrap_or(&"0")
-                );
+            for (i, [x, y]) in numbers.as_chunks::<2>().0.iter().enumerate() {
+                d += &format!("{}{x} {y}", if i == 0 { "M" } else { "L" });
             }
             if element == "polygon" {
                 d.push('Z');
@@ -201,8 +210,22 @@ fn shape_to_d(element: &'static str, attrs: &str) -> Result<String, Error> {
         "rect" => {
             let (x, y) = (num("x", Some(0.))?, num("y", Some(0.))?);
             let (w, h) = (num("width", None)?, num("height", None)?);
-            let rx = num("rx", None).or_else(|_| num("ry", Some(0.)))?;
-            let ry = num("ry", None).unwrap_or(rx);
+            // SVG's rule: a missing radius takes the other one's value (both missing: square corners), a negative one is
+            // an error, and each is capped at half its side so the corners never overlap.
+            let (rx, ry) = match (given("rx")?, given("ry")?) {
+                (Some(rx), Some(ry)) => (rx, ry),
+                (Some(r), None) | (None, Some(r)) => (r, r),
+                (None, None) => (0., 0.),
+            };
+            for (r, name) in [(rx, "rx"), (ry, "ry")] {
+                if r < 0. {
+                    return Err(Error::Attr {
+                        element,
+                        attr: name,
+                    });
+                }
+            }
+            let (rx, ry) = (rx.min(w / 2.), ry.min(h / 2.));
             if rx == 0. || ry == 0. {
                 format!("M{x} {y}h{w}v{h}h{}Z", -w)
             } else {
@@ -229,6 +252,10 @@ const SHAPES: &[&str] = &[
     "path", "circle", "ellipse", "rect", "line", "polyline", "polygon",
 ];
 
+/// Markup that holds no shapes, as (what follows its `<`, what ends it); `svg_paths` skips it whole, so a commented-out
+/// shape is not drawn. First match wins: to skip another kind, add its row above the catch-all `!` one.
+const SKIPPED: &[(&str, &str)] = &[("!--", "-->"), ("![CDATA[", "]]>"), ("?", "?>"), ("!", ">")];
+
 /// Parses a 24 x 24 SVG file's text: every `<path d>`, `<circle>`, `<ellipse>`, `<rect>`, `<line>`, `<polyline>` and
 /// `<polygon>`, in file order, as one stroked path each. Fills, transforms and styles are ignored: icons are
 /// stroke drawings, coloured by [`crate::IconStyle`]. A `viewBox` other than `0 0 24 24` is refused (scale the file first).
@@ -243,7 +270,29 @@ pub fn svg_paths(svg: &str) -> Result<Vec<String>, Error> {
     let mut rest = svg;
     while let Some(open) = rest.find('<') {
         rest = &rest[open + 1..];
-        let end = rest.find('>').unwrap_or(rest.len());
+        if let Some((_, close)) = SKIPPED.iter().find(|(start, _)| rest.starts_with(start)) {
+            rest = rest.find(close).map_or("", |at| &rest[at + close.len()..]);
+            continue;
+        }
+        // The tag ends at the first `>` outside a quoted value.
+        let mut quote = None;
+        let end = rest
+            .char_indices()
+            .find(|&(_, c)| match (quote, c) {
+                (None, '>') => true,
+                (None, '"' | '\'') => {
+                    quote = Some(c);
+                    false
+                }
+                (Some(open), c) => {
+                    if c == open {
+                        quote = None;
+                    }
+                    false
+                }
+                (None, _) => false,
+            })
+            .map_or(rest.len(), |(at, _)| at);
         let tag = &rest[..end];
         let name = tag
             .split(|c: char| c.is_ascii_whitespace() || c == '/')

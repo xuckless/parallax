@@ -71,8 +71,8 @@ When upstream GPUI moves to a new `accesskit_macos` / `accesskit_windows` / `acc
 index's checksum; with accesskit_unix, also the `accesskit_atspi_common` its lock resolves, and patch 0010's pin),
 rebase the patches, drop any AccessKit itself now has, and update the ledger's tags. Parallax 0.7.0 moved to the 0.25 line
 (the ports of #782 and #788 were dropped, #821 kept as a test). Official GPUI (`322df1c`) is still on 0.24; patch
-0000-accesskit-0.25 keeps 0.25 for the 0.7 line, and the next line drops it ([CHANGELOG](../CHANGELOG.md), 0.7.1).
+0000-accesskit-0.25 keeps 0.25 for the 0.7 and 0.8 lines, and a later line drops it (owner, 2026-12-10) ([CHANGELOG](../CHANGELOG.md), 0.7.1).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

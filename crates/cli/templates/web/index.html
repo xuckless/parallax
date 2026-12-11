@@ -27,8 +27,9 @@
   <title>{{title}}</title>
   <link rel="manifest" href="manifest.json">
 
-  <!-- gpui_web appends its own full-page canvas to <body>; the background shows until its first frame. -->
-  <style>html, body { margin: 0; height: 100%; overflow: hidden; background: {{background}}; }</style>
+  <!-- gpui_web appends its own full-page canvas to <body>; the background (and [app.splash]) shows until its first
+       frame. -->
+  <style>html, body { margin: 0; height: 100%; overflow: hidden; background: {{background}}; }{{splash_css}}</style>
 </head>
 <body>
   <script type="module">

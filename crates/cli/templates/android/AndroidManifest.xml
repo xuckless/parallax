@@ -5,7 +5,8 @@
      Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Plugins' permissions and <application> fragments ([package.metadata.parallax.android], docs/plugins.md). -->
-{{permissions}}    <!-- enableOnBackInvokedCallback: Android 13+ sends back to ParallaxActivity's OnBackInvokedCallback, registered
+{{permissions}}    <!-- android:theme on the activity: Parallax.SplashTheme with [app.splash] (docs/cli-icon-splash.md). -->
+    <!-- enableOnBackInvokedCallback: Android 13+ sends back to ParallaxActivity's OnBackInvokedCallback, registered
          while the app handles back, with predictive back progress on 14+; otherwise the system plays its
          back-to-home animation (docs/android-predictive-back.md). Flutter apps opt in the same way. -->
     <application android:label="{{name}}"{{icon}}
@@ -20,7 +21,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"{{theme}}>
             <!-- Like Flutter's FlutterActivity: config changes (rotation, keyboard, locale, theme) reach
                  onConfigurationChanged instead of recreating the Activity, so GPUI's state lives on. -->
             <intent-filter>

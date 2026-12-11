@@ -9,8 +9,10 @@ use std::process::Command;
 
 use crate::Verb;
 use crate::cargo::{App, Metadata, Profile, step};
-use crate::config::{Config, Web};
+use crate::config::{Config, Icon, Rgb, Web};
 use crate::error::CliError;
+use crate::icon::{ICON_KEY, Layers};
+use crate::splash::Splash;
 use crate::template::{self, render, write, xml_escape};
 
 const WASM_TARGET: &str = "wasm32-unknown-unknown";
@@ -28,8 +30,38 @@ const TEMPLATES: [(&str, &str); 2] = [
     ),
 ];
 
-/// `app.icon`, copied as is: browsers draw SVG favicons and manifest icons.
+/// `app.icon = "icon.svg"`, copied as is: browsers draw SVG favicons and manifest icons.
 const ICON: &str = "favicon.svg";
+
+/// `[app.splash]`'s SVG, copied as is and drawn by the page's CSS until GPUI's first frame.
+const SPLASH: &str = "splash.svg";
+
+/// One icon file of the site, linked by the page and listed by the manifest.
+struct IconFile {
+    name: String,
+    /// The `sizes` attribute: `any` for SVG, `<px>x<px>` for PNG.
+    sizes: String,
+    mime: &'static str,
+    bytes: Vec<u8>,
+}
+
+/// `app.icon = "icon.svg"` as the site's icon.
+fn svg_icon(bytes: Vec<u8>) -> IconFile {
+    IconFile {
+        name: ICON.into(),
+        sizes: "any".into(),
+        mime: "image/svg+xml",
+        bytes,
+    }
+}
+
+/// `[app.splash]` on the page: the SVG as is, its size in CSS px, the colours.
+struct WebSplash {
+    svg: Vec<u8>,
+    size: (f32, f32),
+    color: Rgb,
+    tint: Option<Rgb>,
+}
 
 /// wasm-bindgen's output directory, next to index.html.
 const PKG: &str = "pkg";
@@ -167,16 +199,37 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
         Some(path) => Some(String::from_utf8_lossy(&read(path)?).into_owned()),
         None => None,
     };
-    let icon = match &config.icon {
-        Some(path) => {
-            Some(
-                std::fs::read(app_dir.join(path)).map_err(|source| CliError::IconRead {
-                    path: app_dir.join(path),
-                    source,
-                })?,
-            )
+    let icons = match &config.icon {
+        None => Vec::new(),
+        Some(Icon::Svg(path)) => {
+            let bytes = std::fs::read(app_dir.join(path)).map_err(|source| CliError::IconRead {
+                key: ICON_KEY,
+                path: app_dir.join(path),
+                source,
+            })?;
+            vec![svg_icon(bytes)]
         }
+        // MAUI's generic icon sizes, each the whole icon as a PNG (icon.rs).
+        Some(Icon::Layers(layers)) => Layers::read(app_dir, layers)?
+            .web_icons()?
+            .into_iter()
+            .map(|(px, bytes)| IconFile {
+                name: format!("favicon-{px}x{px}.png"),
+                sizes: format!("{px}x{px}"),
+                mime: "image/png",
+                bytes,
+            })
+            .collect(),
+    };
+    let splash = match &config.splash {
         None => None,
+        Some(splash) => Some(WebSplash {
+            // Parsed first, so a missing or bad SVG names app.splash.file.
+            size: Splash::read(app_dir, splash)?.size(),
+            svg: read(&splash.file)?,
+            color: splash.color,
+            tint: splash.tint,
+        }),
     };
     let assets = config
         .web
@@ -189,7 +242,7 @@ fn build_dist(app_dir: &Path, config: &Config, profile: Profile) -> Result<PathB
             Ok((name.to_string_lossy().into_owned(), read(path)?))
         })
         .collect::<Result<Vec<_>, CliError>>()?;
-    let files = site_files(&config.web, &lib, index, icon, assets)?;
+    let files = site_files(&config.web, &lib, index, icons, splash, assets)?;
 
     app.build(&["--lib"], profile, &[WASM_TARGET], &[], &[])?;
 
@@ -282,10 +335,11 @@ fn site_files(
     web: &Web,
     lib: &str,
     index: Option<String>,
-    icon: Option<Vec<u8>>,
+    icons: Vec<IconFile>,
+    splash: Option<WebSplash>,
     assets: Vec<(String, Vec<u8>)>,
 ) -> Result<Vec<(String, Vec<u8>)>, CliError> {
-    let vars = site_vars(web, lib, icon.is_some());
+    let vars = site_vars(web, lib, &icons, splash.as_ref());
     let mut files: Vec<(String, Vec<u8>)> = TEMPLATES
         .iter()
         .map(|(path, template)| {
@@ -296,9 +350,8 @@ fn site_files(
             (path.to_string(), render(text, &vars).into_bytes())
         })
         .collect();
-    if let Some(svg) = icon {
-        files.push((ICON.into(), svg));
-    }
+    files.extend(icons.into_iter().map(|icon| (icon.name, icon.bytes)));
+    files.extend(splash.map(|splash| (SPLASH.into(), splash.svg)));
     for (name, bytes) in assets {
         if name == PKG || files.iter().any(|(path, _)| *path == name) {
             return Err(CliError::AssetClash(name));
@@ -309,13 +362,49 @@ fn site_files(
 }
 
 /// `{{key}}` values for the templates (and the app's own `web.index`), escaped for where each lands.
-fn site_vars(web: &Web, lib: &str, icon: bool) -> Vec<(&'static str, String)> {
-    let (icon_links, icons_json) = match icon {
-        true => (
-            format!(r#"  <link rel="icon" type="image/svg+xml" href="{ICON}">"#),
-            format!(r#"[{{ "src": "{ICON}", "sizes": "any", "type": "image/svg+xml" }}]"#),
-        ),
-        false => (String::new(), "[]".into()),
+fn site_vars(
+    web: &Web,
+    lib: &str,
+    icons: &[IconFile],
+    splash: Option<&WebSplash>,
+) -> Vec<(&'static str, String)> {
+    let icon_links = icons
+        .iter()
+        .map(|icon| {
+            format!(
+                r#"  <link rel="icon" type="{}" sizes="{}" href="{}">"#,
+                icon.mime, icon.sizes, icon.name
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let icons_json = serde_json::Value::Array(
+        icons
+            .iter()
+            .map(|icon| serde_json::json!({ "src": icon.name, "sizes": icon.sizes, "type": icon.mime }))
+            .collect(),
+    )
+    .to_string();
+    let hex = |[r, g, b]: Rgb| format!("#{r:02x}{g:02x}{b:02x}");
+    // The splash paints under the body's children (z-index -1), so gpui_web's canvas covers it from its first frame;
+    // a tint draws the colour through the SVG as a mask (MAUI's SrcIn tint).
+    let splash_css = match splash {
+        None => String::new(),
+        Some(splash) => {
+            let (w, h) = splash.size;
+            let image = format!("url({SPLASH}) center / {w}px {h}px no-repeat");
+            let paint = match splash.tint {
+                None => format!("background: {image};"),
+                Some(tint) => format!(
+                    "background: {}; -webkit-mask: {image}; mask: {image};",
+                    hex(tint)
+                ),
+            };
+            format!(
+                " html {{ background: {}; }} body {{ background: transparent; }} body::before {{ content: \"\"; position: fixed; inset: 0; z-index: -1; {paint} }}",
+                hex(splash.color)
+            )
+        }
     };
     vec![
         ("title", xml_escape(&web.title)),
@@ -328,6 +417,7 @@ fn site_vars(web: &Web, lib: &str, icon: bool) -> Vec<(&'static str, String)> {
         ("lib", lib.to_string()),
         ("icon_links", icon_links),
         ("icons_json", icons_json),
+        ("splash_css", splash_css),
     ]
 }
 
@@ -955,8 +1045,18 @@ mod tests {
                 .iter()
                 .map(|a| (a.to_string(), b"x".to_vec()))
                 .collect();
-            let icon = icon.then(|| b"<svg/>".to_vec());
-            let got = site_files(&web(), "hello", index.map(String::from), icon, assets);
+            let icons = icon
+                .then(|| svg_icon(b"<svg/>".to_vec()))
+                .into_iter()
+                .collect();
+            let got = site_files(
+                &web(),
+                "hello",
+                index.map(String::from),
+                icons,
+                None,
+                assets,
+            );
             let paths = got
                 .as_ref()
                 .map(|files| files.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>())
@@ -974,7 +1074,8 @@ mod tests {
     #[test]
     fn template_contents() -> Result<(), CliError> {
         let page = |icon: bool| -> Result<(String, String), CliError> {
-            let files = site_files(&web(), "hello", None, icon.then(Vec::new), Vec::new())?;
+            let icons = icon.then(|| svg_icon(Vec::new())).into_iter().collect();
+            let files = site_files(&web(), "hello", None, icons, None, Vec::new())?;
             let text = |i: usize| String::from_utf8_lossy(&files[i].1).into_owned();
             Ok((text(0), text(1)))
         };

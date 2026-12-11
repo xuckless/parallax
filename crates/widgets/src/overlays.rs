@@ -24,6 +24,7 @@ use parallax_motion::touch_physics::{SpringState, band, spring_step};
 
 use crate::ActiveTheme as _;
 use crate::adaptive::{OverlayPresentation, OverlaySurface, open_sheet, present_native_choice};
+use crate::dialog::DialogId;
 use crate::select::elastic::{ListTarget, Row, SheetList, Shown};
 use crate::select_list::ListInput;
 pub use crate::slider::elastic::{
@@ -1617,6 +1618,8 @@ pub struct OverlayState {
     presentation: OverlayPresentation,
     /// A menu's trigger in window coordinates, from the last paint: a native menu hangs from it.
     trigger: Rc<Cell<Bounds<Pixels>>>,
+    /// The bottom sheet a menu shows in, while it is up: a pick closes this one, never a dialog opened over it.
+    sheet: Option<DialogId>,
 }
 
 /// What an [`OverlayState`] reports.
@@ -1654,6 +1657,7 @@ impl OverlayState {
             scroll_at: 0.,
             presentation: OverlayPresentation::Auto,
             trigger: Rc::default(),
+            sheet: None,
         }
     }
 
@@ -1707,6 +1711,7 @@ impl OverlayState {
         };
         let list = cx.new(|cx| SheetList::new(target, cx));
         let state = cx.entity();
+        let closed = state.clone();
         let opened = open_sheet(
             Some(self.content.title.clone()),
             None,
@@ -1722,9 +1727,13 @@ impl OverlayState {
                 let (pick, hover) = (state.clone(), list.clone());
                 let act = move |input, window: &mut Window, cx: &mut App| match input {
                     ListInput::Pick(i) => {
-                        pick.update(cx, |s, cx| s.input(Input::Pick(i), cx));
-                        // The sheet is the newest dialog: nothing opens over a menu's sheet while it is up.
-                        let _ = crate::Modals::close(window, cx);
+                        let sheet = pick.update(cx, |s, cx| {
+                            s.input(Input::Pick(i), cx);
+                            s.sheet.take()
+                        });
+                        if let Some(id) = sheet {
+                            let _ = crate::Modals::close_id(id, window, cx);
+                        }
                     }
                     ListInput::Hover(i) => hover.update(cx, |list, cx| {
                         let target = ListTarget {
@@ -1741,12 +1750,13 @@ impl OverlayState {
                 };
                 vec![SheetList::element(&list, rows.clone(), act, cx).into_any_element()]
             },
-            |_, _| {},
+            move |_, cx| closed.update(cx, |s, _| s.sheet = None),
             window,
             cx,
         );
-        if !opened {
-            self.input(Input::Open(true), cx);
+        match opened {
+            Some(id) => self.sheet = Some(id),
+            None => self.input(Input::Open(true), cx),
         }
     }
 

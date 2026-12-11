@@ -16,6 +16,7 @@ upstream's `AnimationElement` uses them.
 | [`chain`](../crates/motion/src/chain.rs) | flutter_animate's chains as data (`.animate(id).fade_in().then().scale(..)`, `AnimateList`), Reanimated's entering and exiting presets, `Presence` (keeps a removed child while it exits) | [motion-chains.md](motion-chains.md) |
 | [`transitions`](../crates/motion/src/transitions.rs) | Per-platform page transitions (Cupertino, Zoom, fade forwards and upwards, predictive back) from the behaviour table | [motion-page-transitions.md](motion-page-transitions.md) |
 | [`arrive`](../crates/motion/src/arrive.rs) | Glass that materialises by its optics, not a fade: the owner's `arrive` and `settle` as pure functions of `k` | [motion-arrive.md](motion-arrive.md) |
+| [`span`](../crates/motion/src/span.rs) | A span moving by its two edges: the edge leading the travel on one transition, the trailing one on another (`span::trailing`: 15% slower, a spring's bounce kept), the owner's sliding-pill rule; used by the tab bar's pill and parallax-style's layout morphs | [plugin-style-motion.md](plugin-style-motion.md) |
 
 Rules every module keeps:
 
@@ -29,5 +30,5 @@ Rules every module keeps:
 - **One error enum**, `parallax::motion::Error`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

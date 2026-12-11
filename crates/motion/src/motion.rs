@@ -16,14 +16,14 @@ mod spring;
 mod ticker;
 mod value;
 
-pub use components::{Components, MAX_COMPONENTS, MotionValue};
+pub use components::{Components, MAX_COMPONENTS, MotionValue, Oklab};
 pub use controller::{
     AnimationController, AnimationStatus, ControllerEvent, Fling, InterpolationSimulation, Repeat,
 };
 pub use curved::CurvedAnimation;
 pub(crate) use curved::{curve_value, latch_direction};
 pub use decay::{Decay, DecayBounds};
-pub use driver::{Driver, Frame, Release, Simulated, Timing, Transition};
+pub use driver::{Driver, Frame, Release, Simulated, Timing, Transition, central_difference};
 pub use element::{MotionElement, MotionExt};
 pub use reduce::{MotionKind, ReduceMotion, Reduced};
 pub use spring::{Spring, SpringForm};

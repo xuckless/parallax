@@ -40,7 +40,7 @@ theme.styles.button = theme.styles.button.variant(ButtonVariant::Primary, |s| {
 | Everything at once | the theme's tokens ([widgets-theme.md](widgets-theme.md)), including `theme.motion` for every widget's default transitions | `theme.motion.open = Spring::SNAPPY.into()` |
 
 Reduce motion still applies to an override: widgets build their `Motion`s with `theme.motion.reduce_motion`, and
-parallax-motion's reduce-motion table ([motion-values.md](motion-values.md#reduce-motion)) decides; an app's
+parallax-motion's reduce-motion table ([motion-values.md](motion-reduce.md)) decides; an app's
 transition never bypasses it. Surfaces paint their `theme.material` role
 ([widgets-type-and-material.md](widgets-type-and-material.md)).
 
@@ -74,5 +74,5 @@ transition never bypasses it. Surfaces paint their `theme.material` role
    and links here.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -1,11 +1,71 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, and from 0.7.0 `parallax-icons`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, from 0.8.0 the plugin `parallax-style`, and from 0.7.0 `parallax-icons`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
 ## [Unreleased]
+
+## [0.8.0] - 2026-12-10
+
+A new line, opened early by owner decision (2026-12-10) for one break: GPUI gains CSS transforms, which add a field to
+a few public GPUI structs (`scripts/semver-check.sh --fork`: `line`). Every Parallax crate passes
+`scripts/semver-check.sh` against 0.7.1. GPUI stays at zed-industries/gpui `322df1c`; the 0.7 compatibility patches
+(AccessKit 0.25, wgpu 30, patch 0175) stay too. Migration guide: [docs/migrations/0.8.md](docs/migrations/0.8.md).
+
+Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.4.g322df1c`.
+
+### Added
+
+- New plugin crate `parallax-style` ([plugin-style.md](docs/plugin-style.md), [plugin-style-motion.md](docs/plugin-style-motion.md)):
+  CSS `transition` for any element (`.transition(Props::COLORS | Props::OPACITY, Spring::SNAPPY)`, colours blend in
+  OKLab, `@starting-style`), Tailwind variants (`.data`, `.at`, `.dark`, `.motion_reduce`), shared-element and layout
+  morphs (`.layout_id`, `.morph_layout`, each edge on its own motion), stagger, keyframes with loop / reverse / mirror
+  repeats, scroll and view timelines, and Tailwind's named animations, easings and durations as presets. Ports
+  Motion's stagger (MIT), Flutter's `BoxShadow.lerpList` and Tailwind's values (MIT).
+- Fork patches 0176–0178: rotation, skew, non-uniform scale and mirroring in `Window::with_paint_transformation`, drawn
+  by the wgpu, Metal and D3D11 renderers (0176); CSS transforms on every element, `.rotate(degrees(15.))`, `.skew_x(..)`,
+  `.scale(..)`, `.scale_xy(..)`, `.transform_origin(..)` (0177); hit testing that follows them (0178)
+  ([paint-transform-affine.md](docs/paint-transform-affine.md)). A clip inside a rotated element clips to its bounding
+  box, and a strong up-scale softens edges.
+- `parallax-motion`: `Oklab` colour values (springs between colours without a hue sweep), `Spring::from_duration_bounce`
+  (SwiftUI's and Flutter's duration and bounce), the `span` module (two edges, the leading one in the direction of
+  travel faster; the tab bar's pill and layout morphs share it) and `central_difference`.
+- The facade's `hot-reload` feature: upstream GPUI's hot patching under `dx serve --hot-patch` on desktop
+  ([hot-reload.md](docs/hot-reload.md)).
+- The layout inspector edits a pinned element's style live and copies it as code ([inspector-style-edit.md](docs/inspector-style-edit.md)).
+- `cargo parallax shot` and `cargo parallax record`: a PNG, a frame strip or a video of the app on a headless Weston
+  (Linux first, [cli-shot.md](docs/cli-shot.md)).
+- `cargo parallax` icons and splash screens, ported from .NET MAUI's Resizetizer: `[app.icon]` with a foreground
+  layer, scale and tint (Android adaptive icons, web favicons) and `[app.splash]` for Android, iOS and the web
+  ([cli-icon-splash.md](docs/cli-icon-splash.md)).
+
+### Changed
+
+- `TabBar` and the navigation shell's bottom bar slide one pill between items instead of fading the old one out and
+  growing the new one; `TabBarMotion::trailing` sets the trailing edge (default: 15% slower than the leading one).
+
+### Fixed
+
+- `Motion`: a target that moves every frame (a dragged slider, a resize) advances each frame again instead of
+  freezing; a non-finite target is ignored. `Presence` no longer re-adds an exiting child when exits are off.
+- Widgets: a sheet closes its own dialog, never one opened over it (select list, date picker, menu, overlays); a
+  `VirtualList` select-all no longer builds a set of every row; the spin button repairs its range before clamping;
+  segmented controls and button groups survive shorter label lists; a control disabled while held lets go; the
+  slider reports its value, minimum and maximum to accessibility and steps by keyboard; held-but-still controls stop
+  asking for frames; the calendar and date picker take today's date; the date picker's field reverts a date the
+  calendar refuses; pickers forward focus.
+- Icons: SVG attribute parsing handles unquoted values, comments, CDATA and odd point lists; rounded `rect` radii are
+  completed and clamped as SVG says.
+
+### Migration
+
+- GPUI: `Style` and `StyleRefinement` have a `transform` field; struct literals listing every field add it (or end
+  with `..Default::default()`).
+- GPUI: `Quad`, `Shadow`, `Underline` and `PolychromeSprite` have a `transformation: TransformationMatrix` field, and
+  `Quad` a `pad` field; code building them directly sets `TransformationMatrix::unit()` and `Default::default()`.
+- GPUI: `Window::paint_transform()` is deprecated; read `Window::paint_transformation()`.
 
 ## [0.7.1] - 2026-12-09
 

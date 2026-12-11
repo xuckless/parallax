@@ -54,6 +54,7 @@ use crate::adaptive::{
     NativeOverlay, NativeOverlayAnswer, NativeOverlayRow, OverlayPresentation, OverlaySurface,
     present_native,
 };
+use crate::dialog::DialogId;
 use crate::part_draw::{Anchored, AnchoredCell, grow_from_anchor, record_anchor, selection_pill};
 use crate::{
     A11yDisabledExt as _, ActiveTheme as _, Align, Button, ControlSize, DeferredPopover,
@@ -712,9 +713,11 @@ enum Placing {
     Trigger,
     /// At a point (a context menu: the pointer, or a corner of the focused element).
     At(Point<Pixels>),
-    /// In a bottom sheet the menu opened (a dropdown menu's adaptive presentation).
+    /// In a bottom sheet, asked for (a dropdown menu's adaptive presentation): opening turns it into `InSheet`.
     Sheet,
-    /// In a sheet the person closed (a drag, the scrim, back): closing the menu has no sheet left to close.
+    /// In the bottom sheet the menu opened, closed by its id (a dialog may open over it, or the app close it).
+    InSheet(DialogId),
+    /// In a sheet the person (a drag, the scrim, back) or the app closed: closing the menu has no sheet left to close.
     SheetClosed,
     /// In the native presenter's menu, which answers once.
     Native,
@@ -1032,8 +1035,8 @@ impl MenuState {
                 ..
             } => {
                 // The sheet it was in goes, so a reopened menu never leaves one behind.
-                if matches!(placing, Placing::Sheet) {
-                    let _ = Modals::close(window, cx);
+                if let Placing::InSheet(id) = placing {
+                    let _ = Modals::close_id(id, window, cx);
                 }
                 (previous_focus, true)
             }
@@ -1083,9 +1086,11 @@ impl MenuState {
                 present_native(overlay, answer, window, cx);
                 Placing::Native
             }
-            Placing::Trigger | Placing::At(_) | Placing::SheetClosed | Placing::Preview(_) => {
-                placing
-            }
+            Placing::Trigger
+            | Placing::At(_)
+            | Placing::InSheet(_)
+            | Placing::SheetClosed
+            | Placing::Preview(_) => placing,
         };
         level.focus.focus(window, cx);
         self.stage = Stage::Open {
@@ -1107,6 +1112,7 @@ impl MenuState {
             Placing::Trigger
             | Placing::At(_)
             | Placing::Sheet
+            | Placing::InSheet(_)
             | Placing::SheetClosed
             | Placing::Native => self.lift.set(0.),
         }
@@ -1128,13 +1134,13 @@ impl MenuState {
         else {
             return;
         };
-        // The sheet is the newest dialog: nothing opens over a menu's sheet while it is up.
         let placing = match placing {
-            Placing::Sheet => {
-                let _ = Modals::close(window, cx);
+            Placing::InSheet(id) => {
+                let _ = Modals::close_id(id, window, cx);
                 Placing::SheetClosed
             }
             Placing::Trigger
+            | Placing::Sheet
             | Placing::At(_)
             | Placing::SheetClosed
             | Placing::Native
@@ -1419,7 +1425,7 @@ impl MenuState {
         let in_sheet = matches!(
             self.stage,
             Stage::Open {
-                placing: Placing::Sheet,
+                placing: Placing::InSheet(_),
                 ..
             }
         );
@@ -2110,7 +2116,11 @@ impl RenderOnce for DropdownMenu {
         };
         let content = match content {
             Placing::Trigger | Placing::At(_) => render_menu(&state, reveal, window, cx),
-            Placing::Sheet | Placing::SheetClosed | Placing::Native | Placing::Preview(_) => None,
+            Placing::Sheet
+            | Placing::InSheet(_)
+            | Placing::SheetClosed
+            | Placing::Native
+            | Placing::Preview(_) => None,
         };
         let presentation = self.presentation;
         let trigger = self.trigger.map(|trigger| {
@@ -2198,8 +2208,8 @@ fn open_sheet(
         cx,
     );
     match opened {
-        true => Placing::Sheet,
-        false => Placing::Trigger,
+        Some(id) => Placing::InSheet(id),
+        None => Placing::Trigger,
     }
 }
 
@@ -2437,6 +2447,7 @@ impl RenderOnce for ContextMenu {
             (
                 Placing::Trigger
                 | Placing::Sheet
+                | Placing::InSheet(_)
                 | Placing::SheetClosed
                 | Placing::Native
                 | Placing::Preview(_),
@@ -2531,6 +2542,7 @@ fn lifted(stage: &Stage) -> Option<Bounds<Pixels>> {
             Placing::Trigger
             | Placing::At(_)
             | Placing::Sheet
+            | Placing::InSheet(_)
             | Placing::SheetClosed
             | Placing::Native => None,
         },

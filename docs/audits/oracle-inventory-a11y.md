@@ -24,5 +24,5 @@ which are MAPPED in the same way as `semantics_test.dart`; read them when `paral
 Area total: 6 rows, 523 cases; EASY 0, MAPPED 3, HARD 3 (rows); ~183 cases salvageable, none until an adapter exists.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -344,12 +344,19 @@ pub trait Subject: Clone + std::fmt::Debug + PartialEq + 'static {
     fn key(&self, key: &str, shift: bool) -> Option<Self::Input>;
     /// The input that tells the model its size (laid out px), when it needs one.
     fn resize(&self, m: &Self::Metrics, width: f32) -> Option<Self::Input>;
+    /// Takes the metrics each frame, for a model whose motion depends on them (the colour picker's thumb travel).
+    /// Most models need nothing.
+    fn fit(&mut self, _m: &Self::Metrics) {}
     /// The geometry table.
     fn rules(m: &Self::Metrics, t: &Self::Tuning) -> Vec<Rule>;
     /// Whether `rule` holds now.
     fn applies(&self, rule: &Rule) -> bool;
     /// The value as text (the accessible value).
     fn value_text(&self) -> String;
+    /// What gaining or losing keyboard focus does (the field's segment highlight); most widgets ignore it.
+    fn focus(&self, _on: bool) -> Option<Self::Input> {
+        None
+    }
     /// The accessible nodes laid over the canvas, in logical px from the widget's top-left (cells, headings).
     fn a11y(&self, _m: &Self::Metrics, _width: f32) -> Vec<Node> {
         Vec::new()
@@ -411,6 +418,8 @@ pub struct PickerState<S: Subject> {
     pub focus: FocusHandle,
     /// A finger's drag, which the model takes as the pointer's down, moves and up.
     touch: TouchHold,
+    /// Whether the model was last told it has focus (see [`Subject::focus`]).
+    focused: bool,
 }
 
 /// The value changed.
@@ -431,6 +440,7 @@ impl<S: Subject> PickerState<S> {
             disabled: false,
             focus: cx.focus_handle(),
             touch: TouchHold::IDLE,
+            focused: false,
         }
     }
 
@@ -540,6 +550,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
             let now = s.clock.now();
             s.model.advance_to(now);
             s.model.set_tuning(tuning);
+            s.model.fit(&metrics);
         });
         let (disabled, focus) = {
             let s = state.read(cx);
@@ -549,6 +560,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
         let width = self.width;
         let (w, h) = S::size(&metrics, width);
         let nodes = state.read(cx).model.a11y(&metrics, width);
+        let value = SharedString::from(state.read(cx).model.value_text());
         let on_parts = self.on_parts;
         let paint_state = state.clone();
         let key_state = state.clone();
@@ -559,6 +571,7 @@ impl<S: Subject> RenderOnce for Picker<S> {
             .track_focus(&focus)
             .role(S::ROLE)
             .aria_label(label)
+            .aria_value(value)
             .aria_disabled(disabled)
             .relative()
             .w(px(w))
@@ -619,6 +632,16 @@ impl<S: Subject> RenderOnce for Picker<S> {
                         let resize = paint_state.read(cx).model.resize(&metrics, width);
                         if let Some(input) = resize {
                             paint_state.update(cx, |st, cx| st.input(input, cx));
+                        }
+                        // Focus reaches the model from the handle, so keyboard focus, a pick and a focus move away all count.
+                        let on = ring_focus.is_focused(window);
+                        if paint_state.read(cx).focused != on {
+                            paint_state.update(cx, |st, cx| {
+                                st.focused = on;
+                                if let Some(input) = st.model.focus(on) {
+                                    st.input(input, cx);
+                                }
+                            });
                         }
                         let model = paint_state.read(cx).model.clone();
                         let disabled = paint_state.read(cx).disabled;

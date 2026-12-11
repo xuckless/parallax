@@ -17,6 +17,7 @@ use serde::Deserialize;
 use crate::cargo::{App, Profile, capture, step};
 use crate::config::Config;
 use crate::error::CliError;
+use crate::splash::Splash;
 use crate::template::{self, render, write, xml_escape};
 use crate::{Verb, icon, plugin, version};
 
@@ -223,9 +224,14 @@ pub fn command(
     let signing = signing(verb, row, config.ios.team.as_deref())?;
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
     let icon_files = match &config.icon {
-        Some(svg) => {
-            icon::Svg::read(&app_dir.join(svg))?.app_icon_set(&icon_sizes(APP_ICON_JSON)?)?
+        Some(icon) => {
+            icon::AppIcon::read(app_dir, icon)?.app_icon_set(&icon_sizes(APP_ICON_JSON)?)?
         }
+        None => Vec::new(),
+    };
+    // Likewise the splash; its storyboard is written over the template's plain LaunchScreen.storyboard.
+    let splash_files = match &config.splash {
+        Some(splash) => Splash::read(app_dir, splash)?.ios()?,
         None => Vec::new(),
     };
 
@@ -275,6 +281,9 @@ pub fn command(
         .unwrap_or(Path::new(""));
     for (name, bytes) in &icon_files {
         write(&project.join(icon_dir).join(name), bytes)?;
+    }
+    for (path, bytes) in &splash_files {
+        write(&project.join(path), bytes)?;
     }
     let binaries: Vec<(&str, PathBuf)> = DESTINATIONS
         .iter()

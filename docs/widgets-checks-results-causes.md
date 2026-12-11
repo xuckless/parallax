@@ -13,5 +13,5 @@ What fixed the Linux failures, split out of [widgets-checks-results.md](widgets-
 | virtual list keyboard focus | every AccessKit adapter puts focus on the active descendant | the table's `focus` is that row |
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

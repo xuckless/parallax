@@ -563,11 +563,15 @@ impl DialModel {
 
     /// Whether anything still moves.
     pub fn moving(&self) -> bool {
-        self.held.is_some()
-            || !(rests(&self.angle, self.goal)
-                && rests(&self.blend, self.blend_target())
-                && rests(&self.labels, self.blend.x)
-                && rests(&self.ap, self.ap_target()))
+        // Held, the angle sits on the pointer (a move is its own notify): only the other springs can still move.
+        let angle = match self.held {
+            Some(raw) => near_turn(self.angle.x, raw),
+            None => self.goal,
+        };
+        !(rests(&self.angle, angle)
+            && rests(&self.blend, self.blend_target())
+            && rests(&self.labels, self.blend.x)
+            && rests(&self.ap, self.ap_target()))
     }
 
     /// Advances to `timed.t`, then applies its input. Every input retargets the springs from where they are.

@@ -1,0 +1,328 @@
+pub mod parallax_style
+pub mod parallax_style::aliases
+pub enum parallax_style::aliases::Shift
+pub parallax_style::aliases::Shift::Fraction(f32)
+pub parallax_style::aliases::Shift::Spacing(f32)
+impl core::clone::Clone for parallax_style::aliases::Shift
+pub fn parallax_style::aliases::Shift::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_style::aliases::Shift
+pub fn parallax_style::aliases::Shift::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::aliases::Shift
+pub fn parallax_style::aliases::Shift::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::aliases::Shift
+impl core::marker::StructuralPartialEq for parallax_style::aliases::Shift
+pub struct parallax_style::aliases::Keyframe
+pub parallax_style::aliases::Keyframe::fraction: gpui::geometry::Point<f32>
+pub parallax_style::aliases::Keyframe::opacity: f32
+pub parallax_style::aliases::Keyframe::scale: f32
+pub parallax_style::aliases::Keyframe::spacing: gpui::geometry::Point<f32>
+impl parallax_style::aliases::Keyframe
+pub const fn parallax_style::aliases::Keyframe::bottom(self, parallax_style::aliases::Shift) -> Self
+pub const fn parallax_style::aliases::Keyframe::fade(self, u16) -> Self
+pub const fn parallax_style::aliases::Keyframe::left(self, parallax_style::aliases::Shift) -> Self
+pub const fn parallax_style::aliases::Keyframe::right(self, parallax_style::aliases::Shift) -> Self
+pub const fn parallax_style::aliases::Keyframe::top(self, parallax_style::aliases::Shift) -> Self
+pub const fn parallax_style::aliases::Keyframe::zoom(self, u16) -> Self
+impl core::clone::Clone for parallax_style::aliases::Keyframe
+pub fn parallax_style::aliases::Keyframe::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_style::aliases::Keyframe
+pub fn parallax_style::aliases::Keyframe::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::aliases::Keyframe
+pub fn parallax_style::aliases::Keyframe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::aliases::Keyframe
+impl core::marker::StructuralPartialEq for parallax_style::aliases::Keyframe
+pub struct parallax_style::aliases::Loop
+pub parallax_style::aliases::Loop::duration: core::time::Duration
+pub parallax_style::aliases::Loop::ease: &'static [parallax_motion::curves::Cubic]
+pub parallax_style::aliases::Loop::opacity: &'static [(f32, f32)]
+pub parallax_style::aliases::Loop::scale: &'static [(f32, f32)]
+pub parallax_style::aliases::Loop::slide_y: &'static [(f32, f32)]
+impl core::clone::Clone for parallax_style::aliases::Loop
+pub fn parallax_style::aliases::Loop::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_style::aliases::Loop
+pub fn parallax_style::aliases::Loop::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::aliases::Loop
+pub fn parallax_style::aliases::Loop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::aliases::Loop
+impl core::marker::StructuralPartialEq for parallax_style::aliases::Loop
+pub const parallax_style::aliases::BOUNCE: parallax_style::aliases::Loop
+pub const parallax_style::aliases::DURATION_0: core::time::Duration
+pub const parallax_style::aliases::DURATION_100: core::time::Duration
+pub const parallax_style::aliases::DURATION_1000: core::time::Duration
+pub const parallax_style::aliases::DURATION_150: core::time::Duration
+pub const parallax_style::aliases::DURATION_200: core::time::Duration
+pub const parallax_style::aliases::DURATION_300: core::time::Duration
+pub const parallax_style::aliases::DURATION_500: core::time::Duration
+pub const parallax_style::aliases::DURATION_700: core::time::Duration
+pub const parallax_style::aliases::DURATION_75: core::time::Duration
+pub const parallax_style::aliases::EASE_IN: parallax_motion::curves::Cubic
+pub const parallax_style::aliases::EASE_IN_OUT: parallax_motion::curves::Cubic
+pub const parallax_style::aliases::EASE_OUT: parallax_motion::curves::Cubic
+pub const parallax_style::aliases::PING: parallax_style::aliases::Loop
+pub const parallax_style::aliases::PULSE: parallax_style::aliases::Loop
+pub const parallax_style::aliases::REST: parallax_style::aliases::Keyframe
+pub const parallax_style::aliases::SPACING_REMS: f32
+pub const parallax_style::aliases::SPIN: core::time::Duration
+pub trait parallax_style::aliases::LoopExt: parallax_style::aliases::TailwindAnimateExt + parallax_motion::chain::animate::Controlled
+pub fn parallax_style::aliases::LoopExt::animate_loop(self, &parallax_style::aliases::Loop) -> Self
+impl<C: parallax_motion::chain::Chain + parallax_motion::chain::animate::Controlled> parallax_style::aliases::LoopExt for C
+pub fn C::animate_loop(self, &parallax_style::aliases::Loop) -> Self
+pub trait parallax_style::aliases::SpinExt: core::marker::Sized
+pub fn parallax_style::aliases::SpinExt::animate_spin(self, impl core::convert::Into<gpui::window::ElementId>) -> impl gpui::element::IntoElement
+impl parallax_style::aliases::SpinExt for gpui::elements::svg::Svg
+pub fn gpui::elements::svg::Svg::animate_spin(self, impl core::convert::Into<gpui::window::ElementId>) -> impl gpui::element::IntoElement
+pub trait parallax_style::aliases::TailwindAnimateExt: parallax_motion::chain::Chain
+pub fn parallax_style::aliases::TailwindAnimateExt::animate_in(self, parallax_style::aliases::Keyframe) -> Self
+pub fn parallax_style::aliases::TailwindAnimateExt::animate_out(self, parallax_style::aliases::Keyframe) -> Self
+pub fn parallax_style::aliases::TailwindAnimateExt::loop_rows(self, &parallax_style::aliases::Loop) -> Self
+impl<C: parallax_motion::chain::Chain> parallax_style::aliases::TailwindAnimateExt for C
+pub fn C::animate_in(self, parallax_style::aliases::Keyframe) -> Self
+pub fn C::animate_out(self, parallax_style::aliases::Keyframe) -> Self
+pub fn C::loop_rows(self, &parallax_style::aliases::Loop) -> Self
+pub mod parallax_style::choreo
+pub enum parallax_style::choreo::Iterations
+pub parallax_style::choreo::Iterations::Count(u32)
+pub parallax_style::choreo::Iterations::Infinite
+impl core::clone::Clone for parallax_style::choreo::Iterations
+pub fn parallax_style::choreo::Iterations::clone(&self) -> Self
+impl core::cmp::Eq for parallax_style::choreo::Iterations
+impl core::cmp::PartialEq for parallax_style::choreo::Iterations
+pub fn parallax_style::choreo::Iterations::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::choreo::Iterations
+pub fn parallax_style::choreo::Iterations::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::choreo::Iterations
+impl core::marker::StructuralPartialEq for parallax_style::choreo::Iterations
+pub enum parallax_style::choreo::RepeatType
+pub parallax_style::choreo::RepeatType::Loop
+pub parallax_style::choreo::RepeatType::Mirror
+pub parallax_style::choreo::RepeatType::Reverse
+impl core::clone::Clone for parallax_style::choreo::RepeatType
+pub fn parallax_style::choreo::RepeatType::clone(&self) -> Self
+impl core::cmp::Eq for parallax_style::choreo::RepeatType
+impl core::cmp::PartialEq for parallax_style::choreo::RepeatType
+pub fn parallax_style::choreo::RepeatType::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_style::choreo::RepeatType
+pub fn parallax_style::choreo::RepeatType::default() -> Self
+impl core::fmt::Debug for parallax_style::choreo::RepeatType
+pub fn parallax_style::choreo::RepeatType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::choreo::RepeatType
+impl core::marker::StructuralPartialEq for parallax_style::choreo::RepeatType
+pub enum parallax_style::choreo::StaggerFrom
+pub parallax_style::choreo::StaggerFrom::Center
+pub parallax_style::choreo::StaggerFrom::Edges
+pub parallax_style::choreo::StaggerFrom::First
+pub parallax_style::choreo::StaggerFrom::Index(usize)
+pub parallax_style::choreo::StaggerFrom::Last
+impl core::clone::Clone for parallax_style::choreo::StaggerFrom
+pub fn parallax_style::choreo::StaggerFrom::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_style::choreo::StaggerFrom
+pub fn parallax_style::choreo::StaggerFrom::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::choreo::StaggerFrom
+pub fn parallax_style::choreo::StaggerFrom::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::choreo::StaggerFrom
+impl core::marker::StructuralPartialEq for parallax_style::choreo::StaggerFrom
+pub struct parallax_style::choreo::KeyframeEffect<T>
+pub parallax_style::choreo::KeyframeEffect::look: fn(T) -> parallax_motion::chain::effects::Look
+pub parallax_style::choreo::KeyframeEffect::sequence: parallax_motion::curves::tween::TweenSequence<T>
+impl<T> parallax_motion::chain::effects::Effect for parallax_style::choreo::KeyframeEffect<T>
+pub fn parallax_style::choreo::KeyframeEffect<T>::look(&self, f32, &parallax_motion::chain::EffectEntry, gpui::geometry::Size<gpui::geometry::Pixels>) -> core::option::Option<parallax_motion::chain::effects::Look>
+pub struct parallax_style::choreo::Keyframes<T>
+impl<T: parallax_motion::curves::lerp::Lerp + core::clone::Clone + 'static> parallax_style::choreo::Keyframes<T>
+pub fn parallax_style::choreo::Keyframes<T>::ease<C: parallax_motion::curves::Curve + 'static>(self, impl core::iter::traits::collect::IntoIterator<Item = C>) -> Self
+pub fn parallax_style::choreo::Keyframes<T>::sequence(&self) -> core::result::Result<parallax_motion::curves::tween::TweenSequence<T>, parallax_motion::Error>
+impl<T: core::clone::Clone> core::clone::Clone for parallax_style::choreo::Keyframes<T>
+pub fn parallax_style::choreo::Keyframes<T>::clone(&self) -> Self
+pub struct parallax_style::choreo::KeyframesDriver<T>
+impl<T: parallax_motion::motion::components::MotionValue> parallax_style::choreo::KeyframesDriver<T>
+pub fn parallax_style::choreo::KeyframesDriver<T>::new(parallax_style::choreo::Keyframes<T>, core::time::Duration) -> core::result::Result<Self, parallax_motion::Error>
+pub fn parallax_style::choreo::KeyframesDriver<T>::repeat(self, parallax_style::choreo::RepeatType, parallax_style::choreo::Iterations) -> Self
+impl<T: parallax_motion::motion::components::MotionValue> parallax_motion::motion::driver::Driver<T> for parallax_style::choreo::KeyframesDriver<T>
+pub fn parallax_style::choreo::KeyframesDriver<T>::frame(&mut self, core::time::Duration) -> parallax_motion::motion::driver::Frame<T>
+pub fn parallax_style::choreo::KeyframesDriver<T>::reduced(&self, &T) -> T
+pub struct parallax_style::choreo::Stagger
+pub parallax_style::choreo::Stagger::each: core::time::Duration
+pub parallax_style::choreo::Stagger::ease: core::option::Option<alloc::rcs::rc::Rc<dyn parallax_motion::curves::Curve>>
+pub parallax_style::choreo::Stagger::from: parallax_style::choreo::StaggerFrom
+pub parallax_style::choreo::Stagger::grid: core::option::Option<(usize, usize)>
+impl parallax_style::choreo::Stagger
+pub fn parallax_style::choreo::Stagger::ease(self, impl parallax_motion::curves::Curve + 'static) -> Self
+pub fn parallax_style::choreo::Stagger::from(self, parallax_style::choreo::StaggerFrom) -> Self
+pub fn parallax_style::choreo::Stagger::grid(self, usize, usize) -> Self
+impl core::clone::Clone for parallax_style::choreo::Stagger
+pub fn parallax_style::choreo::Stagger::clone(&self) -> Self
+pub trait parallax_style::choreo::KeyframesExt: parallax_motion::chain::Chain
+pub fn parallax_style::choreo::KeyframesExt::fade_keyframes(self, parallax_style::choreo::Keyframes<f32>) -> Self
+pub fn parallax_style::choreo::KeyframesExt::keyframes<T: parallax_motion::curves::lerp::Lerp + core::clone::Clone + 'static>(self, parallax_style::choreo::Keyframes<T>, fn(T) -> parallax_motion::chain::effects::Look) -> Self
+pub fn parallax_style::choreo::KeyframesExt::move_keyframes(self, parallax_style::choreo::Keyframes<gpui::geometry::Point<gpui::geometry::Pixels>>) -> Self
+pub fn parallax_style::choreo::KeyframesExt::scale_keyframes(self, parallax_style::choreo::Keyframes<f32>) -> Self
+pub fn parallax_style::choreo::KeyframesExt::tint_keyframes(self, parallax_style::choreo::Keyframes<gpui::color::Hsla>) -> Self
+impl<C: parallax_motion::chain::Chain> parallax_style::choreo::KeyframesExt for C
+pub fn C::fade_keyframes(self, parallax_style::choreo::Keyframes<f32>) -> Self
+pub fn C::keyframes<T: parallax_motion::curves::lerp::Lerp + core::clone::Clone + 'static>(self, parallax_style::choreo::Keyframes<T>, fn(T) -> parallax_motion::chain::effects::Look) -> Self
+pub fn C::move_keyframes(self, parallax_style::choreo::Keyframes<gpui::geometry::Point<gpui::geometry::Pixels>>) -> Self
+pub fn C::scale_keyframes(self, parallax_style::choreo::Keyframes<f32>) -> Self
+pub fn C::tint_keyframes(self, parallax_style::choreo::Keyframes<gpui::color::Hsla>) -> Self
+pub trait parallax_style::choreo::StaggerChildrenExt
+pub fn parallax_style::choreo::StaggerChildrenExt::stagger_children(self, parallax_style::choreo::Stagger) -> alloc::vec::Vec<parallax_motion::chain::animate::Animate<gpui::element::AnyElement>>
+impl parallax_style::choreo::StaggerChildrenExt for parallax_motion::chain::animate::AnimateList
+pub fn parallax_motion::chain::animate::AnimateList::stagger_children(self, parallax_style::choreo::Stagger) -> alloc::vec::Vec<parallax_motion::chain::animate::Animate<gpui::element::AnyElement>>
+pub trait parallax_style::choreo::StaggerExt: parallax_motion::chain::animate::Controlled
+pub fn parallax_style::choreo::StaggerExt::stagger(self, usize, core::time::Duration) -> Self
+impl<E> parallax_style::choreo::StaggerExt for parallax_motion::chain::animate::Animate<E>
+pub fn parallax_motion::chain::animate::Animate<E>::stagger(self, usize, core::time::Duration) -> Self
+pub fn parallax_style::choreo::keyframes<T>(impl core::iter::traits::collect::IntoIterator<Item = (f32, T)>) -> parallax_style::choreo::Keyframes<T>
+pub fn parallax_style::choreo::stagger(core::time::Duration) -> parallax_style::choreo::Stagger
+pub mod parallax_style::layout_id
+pub enum parallax_style::layout_id::Draw
+pub parallax_style::layout_id::Draw::InPlace
+pub parallax_style::layout_id::Draw::Resized
+pub parallax_style::layout_id::Draw::Resized::painted: gpui::geometry::Size<gpui::geometry::Pixels>
+pub parallax_style::layout_id::Draw::Resized::slot: gpui::geometry::Size<gpui::geometry::Pixels>
+impl core::clone::Clone for parallax_style::layout_id::Draw
+pub fn parallax_style::layout_id::Draw::clone(&self) -> Self
+impl core::marker::Copy for parallax_style::layout_id::Draw
+pub struct parallax_style::layout_id::LayoutMorph<E>
+impl<E> parallax_style::layout_id::LayoutMorph<E>
+pub fn parallax_style::layout_id::LayoutMorph<E>::with_reduce_motion(self, parallax_motion::motion::reduce::ReduceMotion) -> Self
+pub fn parallax_style::layout_id::LayoutMorph<E>::with_trailing_transition(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+pub fn parallax_style::layout_id::LayoutMorph<E>::with_transition(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> Self
+impl<E: gpui::element::IntoElement<Elementgpui::styled::Styled>> gpui::element::IntoElement for parallax_style::layout_id::LayoutMorph<E>
+pub type parallax_style::layout_id::LayoutMorph<E>::Element = parallax_style::layout_id::MorphElement
+pub fn parallax_style::layout_id::LayoutMorph<E>::into_element(self) -> parallax_style::layout_id::MorphElement
+impl<E: gpui::element::ParentElement> gpui::element::ParentElement for parallax_style::layout_id::LayoutMorph<E>
+pub fn parallax_style::layout_id::LayoutMorph<E>::extend(&mut self, impl core::iter::traits::collect::IntoIterator<Item = gpui::element::AnyElement>)
+impl<E: gpui::elements::div::InteractiveElement> gpui::elements::div::InteractiveElement for parallax_style::layout_id::LayoutMorph<E>
+pub fn parallax_style::layout_id::LayoutMorph<E>::interactivity(&mut self) -> &mut gpui::elements::div::Interactivity
+impl<E: gpui::elements::div::StatefulInteractiveElement> gpui::elements::div::StatefulInteractiveElement for parallax_style::layout_id::LayoutMorph<E>
+impl<E: gpui::styled::Styled> gpui::styled::Styled for parallax_style::layout_id::LayoutMorph<E>
+pub fn parallax_style::layout_id::LayoutMorph<E>::style(&mut self) -> &mut gpui::style::StyleRefinement
+pub struct parallax_style::layout_id::MorphElement
+impl gpui::element::Element for parallax_style::layout_id::MorphElement
+pub type parallax_style::layout_id::MorphElement::PrepaintState = ()
+pub type parallax_style::layout_id::MorphElement::RequestLayoutState = parallax_style::layout_id::Draw
+pub fn parallax_style::layout_id::MorphElement::id(&self) -> core::option::Option<gpui::window::ElementId>
+pub fn parallax_style::layout_id::MorphElement::paint(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, gpui::geometry::Bounds<gpui::geometry::Pixels>, &mut parallax_style::layout_id::Draw, &mut (), &mut gpui::window::Window, &mut gpui::app::App)
+pub fn parallax_style::layout_id::MorphElement::prepaint(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, gpui::geometry::Bounds<gpui::geometry::Pixels>, &mut parallax_style::layout_id::Draw, &mut gpui::window::Window, &mut gpui::app::App)
+pub fn parallax_style::layout_id::MorphElement::request_layout(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, &mut gpui::window::Window, &mut gpui::app::App) -> (gpui::taffy::LayoutId, parallax_style::layout_id::Draw)
+pub fn parallax_style::layout_id::MorphElement::source_location(&self) -> core::option::Option<&'static core::panic::location::Location<'static>>
+pub trait parallax_style::layout_id::LayoutIdExt: gpui::element::IntoElement<Elementgpui::styled::Styled> + core::marker::Sized
+pub fn parallax_style::layout_id::LayoutIdExt::layout_id(self, impl core::convert::Into<gpui::window::ElementId>) -> parallax_style::layout_id::LayoutMorph<Self>
+pub fn parallax_style::layout_id::LayoutIdExt::morph_layout(self, impl core::convert::Into<gpui::window::ElementId>) -> parallax_style::layout_id::LayoutMorph<Self>
+impl<E: gpui::element::IntoElement<Elementgpui::styled::Styled>> parallax_style::layout_id::LayoutIdExt for E
+pub fn E::layout_id(self, impl core::convert::Into<gpui::window::ElementId>) -> parallax_style::layout_id::LayoutMorph<Self>
+pub fn E::morph_layout(self, impl core::convert::Into<gpui::window::ElementId>) -> parallax_style::layout_id::LayoutMorph<Self>
+pub mod parallax_style::scroll
+pub enum parallax_style::scroll::Timeline
+pub parallax_style::scroll::Timeline::Scroll
+pub parallax_style::scroll::Timeline::Scroll::axis: gpui::geometry::Axis
+pub parallax_style::scroll::Timeline::Scroll::range: core::option::Option<(gpui::geometry::Pixels, gpui::geometry::Pixels)>
+pub parallax_style::scroll::Timeline::View
+pub parallax_style::scroll::Timeline::View::axis: gpui::geometry::Axis
+pub parallax_style::scroll::Timeline::View::item: usize
+pub parallax_style::scroll::Timeline::View::range: parallax_style::scroll::ViewRange
+impl parallax_style::scroll::Timeline
+pub fn parallax_style::scroll::Timeline::progress(&self, &gpui::elements::div::ScrollHandle) -> f32
+impl core::clone::Clone for parallax_style::scroll::Timeline
+pub fn parallax_style::scroll::Timeline::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_style::scroll::Timeline
+pub fn parallax_style::scroll::Timeline::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::scroll::Timeline
+pub fn parallax_style::scroll::Timeline::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::scroll::Timeline
+impl core::marker::StructuralPartialEq for parallax_style::scroll::Timeline
+pub enum parallax_style::scroll::ViewRange
+pub parallax_style::scroll::ViewRange::Contain
+pub parallax_style::scroll::ViewRange::Cover
+pub parallax_style::scroll::ViewRange::Entry
+pub parallax_style::scroll::ViewRange::Exit
+impl core::clone::Clone for parallax_style::scroll::ViewRange
+pub fn parallax_style::scroll::ViewRange::clone(&self) -> Self
+impl core::cmp::Eq for parallax_style::scroll::ViewRange
+impl core::cmp::PartialEq for parallax_style::scroll::ViewRange
+pub fn parallax_style::scroll::ViewRange::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::scroll::ViewRange
+pub fn parallax_style::scroll::ViewRange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::scroll::ViewRange
+impl core::marker::StructuralPartialEq for parallax_style::scroll::ViewRange
+pub trait parallax_style::scroll::ScrollTimelineExt: parallax_motion::chain::animate::Controlled
+pub fn parallax_style::scroll::ScrollTimelineExt::scroll_timeline(self, &gpui::elements::div::ScrollHandle, parallax_style::scroll::Timeline) -> Self
+impl<C: parallax_motion::chain::animate::Controlled> parallax_style::scroll::ScrollTimelineExt for C
+pub fn C::scroll_timeline(self, &gpui::elements::div::ScrollHandle, parallax_style::scroll::Timeline) -> Self
+pub fn parallax_style::scroll::scroll() -> parallax_style::scroll::Timeline
+pub fn parallax_style::scroll::scroll_value<T: parallax_motion::curves::lerp::Lerp>(&gpui::elements::div::ScrollHandle, [f32; 2], [T; 2]) -> T
+pub fn parallax_style::scroll::view(usize, parallax_style::scroll::ViewRange) -> parallax_style::scroll::Timeline
+pub mod parallax_style::transition
+pub struct parallax_style::transition::Props(_)
+impl parallax_style::transition::Props
+pub const parallax_style::transition::Props::ALL: parallax_style::transition::Props
+pub const parallax_style::transition::Props::BACKGROUND: parallax_style::transition::Props
+pub const parallax_style::transition::Props::BORDER_COLOR: parallax_style::transition::Props
+pub const parallax_style::transition::Props::BORDER_WIDTH: parallax_style::transition::Props
+pub const parallax_style::transition::Props::COLORS: parallax_style::transition::Props
+pub const parallax_style::transition::Props::DEFAULT: parallax_style::transition::Props
+pub const parallax_style::transition::Props::INSET: parallax_style::transition::Props
+pub const parallax_style::transition::Props::NONE: parallax_style::transition::Props
+pub const parallax_style::transition::Props::OPACITY: parallax_style::transition::Props
+pub const parallax_style::transition::Props::RADIUS: parallax_style::transition::Props
+pub const parallax_style::transition::Props::ROTATE: parallax_style::transition::Props
+pub const parallax_style::transition::Props::SCALE: parallax_style::transition::Props
+pub const parallax_style::transition::Props::SHADOW: parallax_style::transition::Props
+pub const parallax_style::transition::Props::SIZE: parallax_style::transition::Props
+pub const parallax_style::transition::Props::SKEW: parallax_style::transition::Props
+pub const parallax_style::transition::Props::SPACING: parallax_style::transition::Props
+pub const parallax_style::transition::Props::TEXT_COLOR: parallax_style::transition::Props
+pub const parallax_style::transition::Props::TRANSFORM: parallax_style::transition::Props
+pub const parallax_style::transition::Props::TRANSLATE: parallax_style::transition::Props
+pub fn parallax_style::transition::Props::intersects(self, parallax_style::transition::Props) -> bool
+impl core::clone::Clone for parallax_style::transition::Props
+pub fn parallax_style::transition::Props::clone(&self) -> Self
+impl core::cmp::Eq for parallax_style::transition::Props
+impl core::cmp::PartialEq for parallax_style::transition::Props
+pub fn parallax_style::transition::Props::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_style::transition::Props
+pub fn parallax_style::transition::Props::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_style::transition::Props
+impl core::marker::StructuralPartialEq for parallax_style::transition::Props
+impl core::ops::bit::BitOr for parallax_style::transition::Props
+pub type parallax_style::transition::Props::Output = parallax_style::transition::Props
+pub fn parallax_style::transition::Props::bitor(self, parallax_style::transition::Props) -> parallax_style::transition::Props
+pub struct parallax_style::transition::StartingStyle
+impl core::clone::Clone for parallax_style::transition::StartingStyle
+pub fn parallax_style::transition::StartingStyle::clone(&self) -> Self
+impl core::fmt::Debug for parallax_style::transition::StartingStyle
+pub fn parallax_style::transition::StartingStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl gpui::styled::Styled for parallax_style::transition::StartingStyle
+pub fn parallax_style::transition::StartingStyle::style(&mut self) -> &mut gpui::style::StyleRefinement
+pub struct parallax_style::transition::Transitioned<E>
+impl<E> parallax_style::transition::Transitioned<E>
+pub fn parallax_style::transition::Transitioned<E>::starting_style(self, impl core::ops::function::FnOnce(parallax_style::transition::StartingStyle) -> parallax_style::transition::StartingStyle) -> Self
+pub fn parallax_style::transition::Transitioned<E>::transition_delay(self, core::time::Duration) -> Self
+impl<E: gpui::element::Element + gpui::styled::Styled> gpui::element::Element for parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>
+pub type parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>::PrepaintState = ()
+pub type parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>::RequestLayoutState = gpui::element::AnyElement
+pub fn parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>::id(&self) -> core::option::Option<gpui::window::ElementId>
+pub fn parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>::paint(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, gpui::geometry::Bounds<gpui::geometry::Pixels>, &mut gpui::element::AnyElement, &mut (), &mut gpui::window::Window, &mut gpui::app::App)
+pub fn parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>::prepaint(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, gpui::geometry::Bounds<gpui::geometry::Pixels>, &mut gpui::element::AnyElement, &mut gpui::window::Window, &mut gpui::app::App)
+pub fn parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>::request_layout(&mut self, core::option::Option<&gpui::element::GlobalElementId>, core::option::Option<&gpui::inspector::InspectorElementId>, &mut gpui::window::Window, &mut gpui::app::App) -> (gpui::taffy::LayoutId, gpui::element::AnyElement)
+pub fn parallax_style::transition::Transitioned<gpui::elements::div::Stateful<E>>::source_location(&self) -> core::option::Option<&'static core::panic::location::Location<'static>>
+pub trait parallax_style::transition::TransitionExt: core::marker::Sized
+pub fn parallax_style::transition::TransitionExt::transition(self, parallax_style::transition::Props, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> parallax_style::transition::Transitioned<Self>
+pub fn parallax_style::transition::TransitionExt::transition_all(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> parallax_style::transition::Transitioned<Self>
+impl<E: gpui::element::Element + gpui::styled::Styled> parallax_style::transition::TransitionExt for gpui::elements::div::Stateful<E>
+pub fn gpui::elements::div::Stateful<E>::transition(self, parallax_style::transition::Props, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> parallax_style::transition::Transitioned<Self>
+pub fn gpui::elements::div::Stateful<E>::transition_all(self, impl core::convert::Into<parallax_motion::motion::driver::Transition>) -> parallax_style::transition::Transitioned<Self>
+pub mod parallax_style::variants
+pub trait parallax_style::variants::VariantsExt: gpui::util::FluentBuilder + core::marker::Sized
+pub fn parallax_style::variants::VariantsExt::at(self, parallax_widgets::adaptive::SizeClass, &gpui::window::Window, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn parallax_style::variants::VariantsExt::dark(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn parallax_style::variants::VariantsExt::data(self, parallax_widgets::state_style::State, &[parallax_widgets::state_style::State], impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn parallax_style::variants::VariantsExt::light(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn parallax_style::variants::VariantsExt::motion_reduce(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn parallax_style::variants::VariantsExt::motion_safe(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+impl<T: gpui::util::FluentBuilder> parallax_style::variants::VariantsExt for T
+pub fn T::at(self, parallax_widgets::adaptive::SizeClass, &gpui::window::Window, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn T::dark(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn T::data(self, parallax_widgets::state_style::State, &[parallax_widgets::state_style::State], impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn T::light(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn T::motion_reduce(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self
+pub fn T::motion_safe(self, &gpui::app::App, impl core::ops::function::FnOnce(Self) -> Self) -> Self

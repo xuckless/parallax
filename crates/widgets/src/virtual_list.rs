@@ -11,7 +11,7 @@
 //! A long list: rows in sections drawn only while visible, sticky section headers, single or multiple selection,
 //! the keyboard of a listbox, pull to refresh and swipe actions on its rows. See docs/widgets-lists.md.
 
-use std::{collections::BTreeSet, rc::Rc};
+use std::{borrow::Cow, collections::BTreeSet, rc::Rc};
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
@@ -222,8 +222,23 @@ impl Layout {
     /// `getKeyRange`).
     fn range(&self, a: RowIndex, b: RowIndex) -> Vec<RowIndex> {
         let (low, high) = (a.min(b), a.max(b));
-        self.rows()
-            .filter(|row| (low..=high).contains(row))
+        // Only the sections between the ends: a Shift range never walks the whole list.
+        self.rows
+            .iter()
+            .enumerate()
+            .take(high.section.saturating_add(1))
+            .skip(low.section)
+            .flat_map(|(section, &rows)| {
+                let first = match section == low.section {
+                    true => low.row,
+                    false => 0,
+                };
+                let end = match section == high.section {
+                    true => high.row.saturating_add(1).min(rows),
+                    false => rows,
+                };
+                (first..end).map(move |row| RowIndex::new(section, row))
+            })
             .collect()
     }
 
@@ -334,6 +349,32 @@ fn choose(mode: SelectionMode, selected: &BTreeSet<RowIndex>, row: RowIndex) -> 
     }
 }
 
+/// The chosen rows. `All` (Select All) names no row, so choosing everything costs nothing on a list of any length
+/// and stays everything when rows are added.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Selection {
+    Rows(BTreeSet<RowIndex>),
+    All,
+}
+
+impl Selection {
+    fn contains(&self, layout: &Layout, row: RowIndex) -> bool {
+        match self {
+            Selection::Rows(rows) => rows.contains(&row),
+            Selection::All => layout.index(Item::Row(row)).is_some(),
+        }
+    }
+
+    /// The chosen rows one by one, for an edit that takes rows out (React Stately also lists every key when a
+    /// toggle or a Shift range edits an "all" selection; rare, so `All` is only spelt out then).
+    fn listed(&self, layout: &Layout) -> Cow<'_, BTreeSet<RowIndex>> {
+        match self {
+            Selection::Rows(rows) => Cow::Borrowed(rows),
+            Selection::All => Cow::Owned(layout.rows().collect()),
+        }
+    }
+}
+
 /// A virtual list's state, owned by the app: rows per section, selection, the keyboard highlight, the scroll
 /// position and the pull to refresh.
 pub struct VirtualListState {
@@ -343,7 +384,7 @@ pub struct VirtualListState {
     list: gpui::ListState,
     layout: Layout,
     mode: SelectionMode,
-    selected: BTreeSet<RowIndex>,
+    selected: Selection,
     active: Option<RowIndex>,
     /// Where a Shift range starts (the last row chosen without Shift) and where it last reached.
     anchor: Option<RowIndex>,
@@ -376,7 +417,7 @@ impl VirtualListState {
             list: gpui::ListState::new(layout.len(), ListAlignment::Top, px(200.)),
             layout,
             mode: SelectionMode::None,
-            selected: BTreeSet::new(),
+            selected: Selection::Rows(BTreeSet::new()),
             active: None,
             anchor: None,
             current: None,
@@ -410,19 +451,27 @@ impl VirtualListState {
         self.list.reset(self.layout.len());
         let layout = self.layout.clone();
         let exists = |row: &RowIndex| layout.index(Item::Row(*row)).is_some();
-        self.selected.retain(exists);
+        match &mut self.selected {
+            Selection::Rows(rows) => rows.retain(exists),
+            // Everything is still everything, whatever rows came or went.
+            Selection::All => {}
+        }
         self.active = self.active.filter(exists);
         cx.notify();
     }
 
     /// The chosen rows, in order.
     pub fn selected(&self) -> impl Iterator<Item = RowIndex> + '_ {
-        self.selected.iter().copied()
+        let rows: Box<dyn Iterator<Item = RowIndex> + '_> = match &self.selected {
+            Selection::Rows(rows) => Box::new(rows.iter().copied()),
+            Selection::All => Box::new(self.layout.rows()),
+        };
+        rows
     }
 
     /// Whether `row` is chosen.
     pub fn is_selected(&self, row: RowIndex) -> bool {
-        self.selected.contains(&row)
+        self.selected.contains(&self.layout, row)
     }
 
     /// Sets the chosen rows (no event).
@@ -431,7 +480,7 @@ impl VirtualListState {
         rows: impl IntoIterator<Item = RowIndex>,
         cx: &mut Context<Self>,
     ) {
-        self.selected = rows.into_iter().collect();
+        self.selected = Selection::Rows(rows.into_iter().collect());
         cx.notify();
     }
 
@@ -464,9 +513,12 @@ impl VirtualListState {
     fn pick(&mut self, row: RowIndex, activate: bool, cx: &mut Context<Self>) {
         self.active = Some(row);
         (self.anchor, self.current) = (Some(row), Some(row));
-        let next = choose(self.mode, &self.selected, row);
-        if next != self.selected {
-            self.selected = next;
+        // Compared as rows: an edit that leaves `All`'s rows as they are changes nothing (and `All` stays `All`).
+        let selected = self.selected.listed(&self.layout);
+        let next = choose(self.mode, &selected, row);
+        if next != *selected {
+            drop(selected);
+            self.selected = Selection::Rows(next);
             cx.emit(VirtualListEvent::SelectionChange);
         }
         if activate {
@@ -478,20 +530,22 @@ impl VirtualListState {
     /// Shift with a key or a click: highlight `to` and, in a multiple-selection list, choose the rows from the
     /// anchor to it (in a single-selection list, choose `to`).
     fn extend_to(&mut self, to: RowIndex, cx: &mut Context<Self>) {
+        let selected = self.selected.listed(&self.layout);
         let next = match (self.mode, self.anchor, self.current) {
             (SelectionMode::Multiple, Some(anchor), Some(current)) => {
-                extend(&self.layout, &self.selected, anchor, current, to)
+                extend(&self.layout, &selected, anchor, current, to)
             }
-            (SelectionMode::Multiple, _, _) => extend(&self.layout, &self.selected, to, to, to),
-            (SelectionMode::Single | SelectionMode::None, _, _) => {
-                choose(self.mode, &self.selected, to)
-            }
+            (SelectionMode::Multiple, _, _) => extend(&self.layout, &selected, to, to, to),
+            (SelectionMode::Single | SelectionMode::None, _, _) => choose(self.mode, &selected, to),
         };
+        // Compared as rows, as in `pick`.
+        let changed = next != *selected;
+        drop(selected);
         self.anchor = self.anchor.or(Some(to));
         self.current = Some(to);
         self.highlight(Some(to), cx);
-        if next != self.selected {
-            self.selected = next;
+        if changed {
+            self.selected = Selection::Rows(next);
             cx.emit(VirtualListEvent::SelectionChange);
         }
     }
@@ -534,7 +588,11 @@ impl VirtualListState {
         };
         self.active = self.active.map(follow);
         (self.anchor, self.current) = (self.anchor.map(follow), self.current.map(follow));
-        self.selected = self.selected.iter().copied().map(follow).collect();
+        match &mut self.selected {
+            Selection::Rows(rows) => *rows = rows.iter().copied().map(follow).collect(),
+            // A reorder keeps every row, so everything stays everything.
+            Selection::All => {}
+        }
         if let (Some(a), Some(b)) = (
             self.layout.index(Item::Row(from)),
             self.layout.index(Item::Row(to)),
@@ -545,9 +603,19 @@ impl VirtualListState {
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) {
-        let all: BTreeSet<RowIndex> = self.layout.rows().collect();
-        if self.mode == SelectionMode::Multiple && all != self.selected {
-            self.selected = all;
+        if self.mode != SelectionMode::Multiple {
+            return;
+        }
+        // Already everything (a full set of rows counts): no event. The length check keeps this off the rows.
+        let everything = match &self.selected {
+            Selection::All => true,
+            Selection::Rows(rows) => {
+                rows.len() >= self.layout.rows.iter().sum()
+                    && self.layout.rows().all(|row| rows.contains(&row))
+            }
+        };
+        self.selected = Selection::All;
+        if !everything {
             cx.emit(VirtualListEvent::SelectionChange);
             cx.notify();
         }

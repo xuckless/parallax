@@ -147,6 +147,8 @@ pub(super) fn merge(
         let life = match item.life {
             Life::Present { generation } if exits => Life::Exiting { generation },
             Life::Present { .. } | Life::Exited { .. } => continue,
+            // The exiting chain was taken away mid-exit: nothing would ever finish this exit, so the child goes now.
+            Life::Exiting { .. } if !exits => continue,
             Life::Exiting { generation } => Life::Exiting { generation },
         };
         let at = after

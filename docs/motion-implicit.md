@@ -45,7 +45,7 @@ text styles; an `f32` drives whatever the app maps them to.
 
 `animate` asks for the next frame only while the value moves, so a rested screen draws nothing (Gate 7); reduced
 motion (`ReduceMotion`, default: the OS setting; the `Implicit` row of
-[the reduce-motion table](motion-values.md#reduce-motion)) jumps to each new target and still reports `Ended`. Test:
+[the reduce-motion table](motion-reduce.md)) jumps to each new target and still reports `Ended`. Test:
 `every_change_animates_then_the_window_idles` in [tests.rs](../crates/motion/src/implicit/tests.rs).
 
 ## Tests
@@ -57,5 +57,5 @@ control tests (no `BoxConstraints`, `Decoration`, `Matrix4` types), dispose chec
 checks, the zero-area checks (except `AnimatedSize`'s). Ledger: [Flutter PORTED.md](../third_party/flutter/PORTED.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

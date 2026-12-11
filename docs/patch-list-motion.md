@@ -61,8 +61,11 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0172](../patches/0172-cosmic-text-variable-weight.patch) | gpui_renderer_wgpu's cosmic-text system (Linux, Android, web): a variable font draws, shapes and measures at the requested weight on its `wght` axis, one `FontId` per weight ([upstream-notes-2.md](upstream-notes-2.md)) |
 | [0173](../patches/0173-text-min-content-width.patch) | Text's min-content width is its widest word (`WindowTextSystem::min_content_width`, `text_system/min_content.rs`): a MinContent measure wraps there, so a flex item's `min-width: auto` keeps words whole ([upstream-notes-2.md](upstream-notes-2.md)) |
 | [0174](../patches/0174-apple-build-finds-renamed-gpui.patch) | Apple build script finds GPUI's sources by its `gpui` library, not the package name, so the renamed `parallax-gpui` is found ([upstream-notes-2.md](upstream-notes-2.md)) |
-| [0175](../patches/0175-keep-0-7-gpui-api.patch) | Keeps `parallax-gpui`'s 0.7.0 API across the move to zed-industries/gpui: `PlatformAtlas::take_glyphs_invalidated` defaulted, `HeadlessAtlas` a tuple struct, the rustdoc-only `_accessibility` / `_ownership_and_data_flow` modules; the next line drops it |
+| [0175](../patches/0175-keep-0-7-gpui-api.patch) | Keeps `parallax-gpui`'s 0.7.0 API across the move to zed-industries/gpui: `PlatformAtlas::take_glyphs_invalidated` defaulted, `HeadlessAtlas` a tuple struct, the rustdoc-only `_accessibility` / `_ownership_and_data_flow` modules; a later line drops it (kept in 0.8, owner 2026-12-10) |
+| [0176](../patches/0176-affine-paint-transform.patch) | Affine paint transforms: rotation, skew, non-uniform scale and mirroring (`with_paint_transformation`, a `TransformationMatrix` on quads, shadows, underlines and polychrome sprites in every renderer's shaders) ([paint-transform-affine.md](paint-transform-affine.md)) |
+| [0177](../patches/0177-styled-css-transform.patch) | CSS transforms on `Styled` (`StyledTransform`: `rotate`, `scale`, `scale_xy`, `skew_x`, `translate_x`, `transform_origin`, `degrees`), painted through 0176 ([paint-transform-affine.md](paint-transform-affine.md)) |
+| [0178](../patches/0178-transform-hit-testing.patch) | Hitboxes follow CSS transforms: `with_element_transformation`, `HitSpace` on each hitbox, the hit test maps the mouse into it ([paint-transform-affine.md](paint-transform-affine.md#clipping-and-hit-testing)) |
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

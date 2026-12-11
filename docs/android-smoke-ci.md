@@ -38,5 +38,5 @@ never returned and `am start -W` gave up (2026-11-26).
   ([android-text-input.md](android-text-input.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

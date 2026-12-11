@@ -77,5 +77,5 @@ Done in Phase 1: patch 0002 (`new_with_font_system`), the `fonts.xml` parser, fa
 `parallax-android`. Emoji went another way: Android rasterizes them itself ([android-emoji.md](../android-emoji.md)).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

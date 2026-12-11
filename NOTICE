@@ -181,6 +181,11 @@ withSpring, withDecay and ReduceMotion rules (src/animation/spring/, src/animati
 the MIT License (LICENSE-REANIMATED in parallax-motion, third_party/reanimated/LICENSE, third_party/reanimated/PORTED.md).
 Copyright (c) 2016 Software Mansion.
 
+parallax-motion's OKLab colour value (motion/components.rs) ports the sRGB to OKLab conversion of Björn Ottosson's
+"A perceptual color space for image processing" (https://bottosson.github.io/posts/oklab/, 2020), public domain or,
+where that can't apply, the MIT License (LICENSE-OKLAB in parallax-motion, third_party/oklab/LICENSE,
+third_party/oklab/PORTED.md). Copyright (c) 2020 Björn Ottosson.
+
 parallax-motion's chains port flutter_animate (https://github.com/gskinner/flutter_animate) v4.5.2: Animate,
 AnimateList, the effect list and timing rules, and its fade, slide, move, scale, tint, shake and custom effects
 (lib/src/), with its tests, under the BSD 3-Clause License (LICENSE-FLUTTER-ANIMATE in parallax-motion,
@@ -227,6 +232,14 @@ cargo-parallax's macOS signing and notarization (crates/cli/src/macos_sign.rs) p
 crates/tauri-macos-sign/src/keychain.rs and lib.rs, licensed under the Apache License 2.0 or the MIT License, used
 under the Apache License 2.0 (third_party/tauri/LICENSE-APACHE, LICENSE-MIT, third_party/tauri/PORTED.md). Copyright
 2016-2019 Cargo-Bundle developers; Copyright 2019-2024 Tauri Programme within The Commons Conservancy.
+
+cargo-parallax's [app.icon] and [app.splash] (crates/cli/src/icon.rs, splash.rs,
+templates/ios/SplashScreen.storyboard) port .NET MAUI's single-project resources (https://github.com/dotnet/maui @
+59f6330): src/SingleProject/Resizetizer/src/ SkiaSharpAppIconTools.cs, AndroidAdaptiveIconGenerator.cs,
+SkiaSharpTools.cs, DpiPath.cs, GenerateSplashAndroidResources.cs, GenerateSplashStoryboard.cs,
+GenerateSplashAssetCatalog.cs and Resources/MauiSplash.storyboard, and src/Core/src/Platform/Android/Resources/
+values/styles.xml and drawable/maui_splash.xml, licensed under the MIT License (LICENSE-MAUI in the cargo-parallax
+package, third_party/maui/LICENSE, third_party/maui/PORTED.md). Copyright (c) .NET Foundation and Contributors.
 
 cargo-parallax includes the Gradle Wrapper 9.8.2 (https://github.com/gradle/gradle),
 crates/cli/templates/android/gradle/wrapper/gradle-wrapper.jar, licensed under the
@@ -385,6 +398,13 @@ parallax-presets (plugins/presets) ports token values from AndroidX Compose mate
 cupertino library (BSD 3-Clause), Framework7 (MIT), macosui/macos_ui (MIT), microsoft-ui-xaml (MIT) and bdlukaa/fluent_ui
 (BSD 3-Clause), and uses the material-colors crate (MIT OR Apache-2.0) as a dependency; its credits are in
 plugins/presets/NOTICE.
+
+parallax-style (plugins/style) ports Flutter's BoxShadow.lerpList (BSD 3-Clause, third_party/flutter/PORTED.md) and
+Motion's stagger and repeat-type rule (https://github.com/motiondivision/motion v15.0.2, MIT, third_party/motion/PORTED.md).
+Copyright (c) 2024 Motion B.V. Its credits are in plugins/style/NOTICE.
+parallax-style also ports Tailwind CSS values (https://github.com/tailwindlabs/tailwindcss v3.4.17, Copyright (c)
+Tailwind Labs, Inc.) and tailwindcss-animate (https://github.com/jamiebuilds/tailwindcss-animate v1.0.7, Copyright (c)
+2020 Jamie Kyle), both MIT (LICENSE-TAILWIND, third_party/tailwindcss/PORTED.md).
 
 parallax-3d (plugins/3d) includes code ported from wgpu (https://github.com/gfx-rs/wgpu) v30.0.0, its shadow and
 cube examples (the built-in lit cube, src/cube.rs and src/cube.wgsl), licensed under the Apache License 2.0 or the MIT

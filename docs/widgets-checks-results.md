@@ -73,5 +73,5 @@ Not a check-timing problem: both rows pass on a GPU emulator (`-gpu host`) with 
 What fixed the Linux rows: [widgets-checks-results-causes.md](widgets-checks-results-causes.md).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -37,5 +37,5 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-09 | gpui #282 (`322df1c`) | The Direct3D 11 renderer gained `RenderTargetKind` (window or offscreen) and `with_target`, for a headless renderer; patches 0057 and 0163 were rebased onto it. |
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

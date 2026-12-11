@@ -86,13 +86,25 @@ pub enum CliError {
     AliasNotInKeystore { alias: String, keystore: PathBuf },
     #[error("keytool cannot read keystore {keystore}: {message}")]
     KeystoreUnreadable { keystore: PathBuf, message: String },
-    #[error("cannot read app.icon {path}: {source}. app.icon is relative to parallax.toml")]
+    /// An `app.icon` or `app.splash` SVG; `key` names which.
+    #[error("cannot read {key} {path}: {source}. {key} is relative to parallax.toml")]
     IconRead {
+        key: &'static str,
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("app.icon {path} is not a usable SVG: {reason}")]
-    IconInvalid { path: PathBuf, reason: String },
+    #[error("{key} {path} is not a usable SVG: {reason}")]
+    IconInvalid {
+        key: &'static str,
+        path: PathBuf,
+        reason: String,
+    },
+    #[error(
+        "parallax.toml: app.icon.foreground_scale {0} must be a number above 0 (MAUI's ForegroundScale, e.g. 0.65)"
+    )]
+    BadForegroundScale(f32),
+    #[error("parallax.toml: app.splash.base_size needs two sizes above 0, e.g. [128, 128]")]
+    BadBaseSize,
     #[error("{var} is not set. Set it to {what}")]
     EnvMissing {
         var: &'static str,
@@ -269,8 +281,8 @@ pub enum CliError {
     },
     #[error("{tool} output did not parse: {reason}")]
     ToolOutput { tool: &'static str, reason: String },
-    #[error("parallax.toml: web.background {0:?} is not a CSS hex colour (#rgb or #rrggbb)")]
-    BadColour(String),
+    #[error("parallax.toml: {key} {value:?} is not a CSS hex colour (#rgb or #rrggbb)")]
+    BadColour { key: &'static str, value: String },
     #[error(
         "{} wasm-bindgen {want} (the wasm-bindgen crate in Cargo.lock). Install that version: cargo install wasm-bindgen-cli --version {want}",
         match have { Some(have) => format!("wasm-bindgen on PATH is {have}, not"), None => "wasm-bindgen is not on PATH; the app needs".into() }
@@ -294,6 +306,30 @@ pub enum CliError {
     Bind {
         addr: std::net::SocketAddr,
         source: std::io::Error,
+    },
+    #[error("parallax.toml: shot.size and shot.scale must be above 0")]
+    ShotSize,
+    #[error(
+        "cargo parallax shot and record run on Linux only so far (host is {0}); docs/cli-shot.md lists the other targets"
+    )]
+    ShotHost(String),
+    #[error(
+        "shot and record need a Weston build: run Parallax's scripts/build-weston.sh, then set [shot] weston in parallax.toml to the directory it prints, or pass --weston <dir>"
+    )]
+    ShotNoWeston,
+    #[error("headless Weston did not start; its log: {0}")]
+    ShotNoCompositor(PathBuf),
+    #[error("the app exited before it drew a window; its log: {log}")]
+    ShotNoWindow { log: PathBuf },
+    #[error("weston-screenshooter wrote no PNG into {0}")]
+    ShotNoPng(PathBuf),
+    #[error("PNG {0}")]
+    ShotPng(String),
+    #[error("--crop {crop} reaches outside the {width}×{height} px screenshot")]
+    ShotCrop {
+        crop: String,
+        width: u32,
+        height: u32,
     },
     #[error("{path}: {source}")]
     Io {
