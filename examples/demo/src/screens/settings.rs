@@ -5,7 +5,7 @@
 //!   Every change re-themes the whole app at once through `Paraphrase::set_theme`.
 //! - Notifications: a Checkbox per kind. Data usage: data saver. Your data: an archive's date range (DatePicker with
 //!   presets) saved through the OS's save panel, an import through its file picker, the birthday through its date
-//!   picker (parallax-native-ui). Accessibility: what the OS asks for, and the touch feel (a platform's row of the
+//!   picker (parallax-system). Accessibility: what the OS asks for, and the touch feel (a platform's row of the
 //!   behaviour table, applied with `parallax::set_gesture_tuning`). About Parallax: version, licences, links.
 
 use parallax::gpui::{
@@ -24,7 +24,7 @@ use parallax::widgets::{
     List, ListRow, ListSection, ScrollView, SegmentItem, SegmentedControl, Select, SelectEvent,
     SelectItem, SelectState, Slider, SliderEvent, SliderState, Switch, Text,
 };
-use parallax_native_ui::{
+use parallax_system::{
     ColourPick, DateMode, DatePick, FilePick, Item, Route as NativeRoute, SaveFile,
 };
 use parallax_presets::Look;
@@ -343,7 +343,7 @@ impl Settings {
                     app.update(cx, |app, cx| app.set_accent(pick, window, cx));
                 })
         });
-        let os_colour = (parallax_native_ui::route(Item::PickColour) != NativeRoute::Unsupported)
+        let os_colour = (parallax_system::route(Item::PickColour) != NativeRoute::Unsupported)
             .then(|| {
                 let app = self.app.clone();
                 Button::new("os-colour")
@@ -353,7 +353,7 @@ impl Settings {
                     .on_click(move |_, window, cx| {
                         let current = Palette::of(cx).accent;
                         let task =
-                            parallax_native_ui::pick_colour(window, cx, ColourPick::new(current));
+                            parallax_system::pick_colour(window, cx, ColourPick::new(current));
                         let app = app.clone();
                         window
                             .spawn(cx, async move |cx| {
@@ -553,7 +553,7 @@ impl Settings {
                         "{{\n \"range\": {range_line:?},\n \"posts\": [\n{}\n ]\n}}\n",
                         mine.join(",\n")
                     );
-                    let task = parallax_native_ui::save_file(
+                    let task = parallax_system::save_file(
                         window,
                         cx,
                         SaveFile::new("paraphrase-archive.json", json.into_bytes()),
@@ -576,7 +576,7 @@ impl Settings {
             .variant(ButtonVariant::Outline)
             .on_click(cx.listener(|_, _, window, cx| {
                 let task =
-                    parallax_native_ui::pick_files(window, cx, FilePick::new().multiple(true));
+                    parallax_system::pick_files(window, cx, FilePick::new().multiple(true));
                 cx.spawn_in(window, async move |this, cx| {
                     let Ok(files) = task.await else {
                         return;
@@ -604,7 +604,7 @@ impl Settings {
                     .read(cx)
                     .birthday
                     .unwrap_or(civil::date(1995, 6, 15));
-                let task = parallax_native_ui::pick_date(
+                let task = parallax_system::pick_date(
                     window,
                     cx,
                     DatePick::new(DateMode::Date, start.to_datetime(civil::Time::midnight())),

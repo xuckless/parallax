@@ -22,7 +22,7 @@ and the gate docs below. Tick a box only when its work is merged and verified, t
 | 7. Motion library `parallax-motion`: curves, retargetable values, drivers, chains, navigator, page transitions | [gate-7.md](docs/gate-7.md) | 0.3.0 = Gate 7 |
 | 8. Stylable widgets `parallax-widgets` (from GPUI Kit, WAI-ARIA, Flutter, React Aria), checked by keyboard, touch, mouse and screen reader on every target | [gate-8.md](docs/gate-8.md) | 0.4.0 = Gate 8 |
 | API stability: one facade crate `parallax`, Tier A semver checks and API snapshots, policy docs, plugin template, tiered CI; GPUI synced to Zed `0ad6d70` | [api-stability.md](docs/api-stability.md), [gate-8.md](docs/gate-8.md#api-gate) | 0.4.0 (API gate) |
-| 9. Real OS UI as the plugin crate `parallax-native-ui`: menus, alerts, action sheets, date, share, file, image and colour pickers, the OS's own UI or a widget fallback on every target; `ColorPicker`; fork patches for path filters, the iOS alert, document picker and menu builder | [gate-9.md](docs/gate-9.md) | 0.4.1 = Gate 9 |
+| 9. Real OS UI as the plugin crate `parallax-system`: menus, alerts, action sheets, date, share, file, image and colour pickers, the OS's own UI or a widget fallback on every target; `ColorPicker`; fork patches for path filters, the iOS alert, document picker and menu builder | [gate-9.md](docs/gate-9.md) | 0.4.1 = Gate 9 |
 | 10. OS looks as the plugin `parallax-presets` (Matter, liquid27, laptop-liquid27, Doors11, Donux), backdrop materials and glass, user material shaders, continuous corners, HDR output and images, live system colours | [presets.md](docs/presets.md), [material.md](docs/material.md), [hdr.md](docs/hdr.md); Gate 10 still open (below) | 0.6.0 |
 | 3D plugin `parallax-3d`: wgpu in a native-view hole on every target but X11 | [plugin-3d.md](docs/plugin-3d.md) | 0.6.1 |
 | Layout and app shell: touch first-tap and drag fixes, `parallax::app` / `app_fixed`, Scaffold, SizeClass, spacing and typography tokens, fluid controls, stacks, Section, Form, surface depth, adaptive overlays, AutoGrid, NavigationShell, layout motion, context-menu preview, drawer edge swipe, ZoomView, layout inspector, Lucide icons | [facade-app.md](docs/facade-app.md), [widgets-layout.md](docs/widgets-layout.md), [inspector.md](docs/inspector.md); passed by the owner by eye, 2026-12-08 | 0.7.0 |
@@ -73,7 +73,7 @@ The looks shipped in 0.6.0; the gate is not passed. Measured gaps per look are l
       so glass and UI draw over the 3D (after the native-view hole that shipped in 0.6.1; [plugin-3d.md](docs/plugin-3d.md)).
 - [ ] Drag and drop between apps (long press and drag into another app on iPad and Android split screen); needs each
       OS's drag API and fork patches (deferred by the owner, 2026-12-08).
-- [ ] Later plugins on the facade, like `parallax-native-ui`: notifications, permissions, biometrics, camera capture,
+- [ ] Later plugins on the facade, like `parallax-system`: notifications, permissions, biometrics, camera capture,
       rich clipboard, secure storage, OAuth sessions, print, mail, in-app review, tray icon.
 
 ### Phase 11: add-on UI crates

@@ -2,7 +2,7 @@
 
 GPUI's own dialog hooks (`App::prompt_for_paths`, `prompt_for_new_path`, `Window::prompt`, `App::set_menus`), with
 the fork patches that add file-type filters and fill iOS's stubs. Everything here is additive: the old methods keep
-their signatures and behaviour. Apps reach it as `parallax::gpui`; the native-ui plugin builds on it.
+their signatures and behaviour. Apps reach it as `parallax::gpui`; the system plugin builds on it.
 
 ## File-type filters (patch [0128](../patches/0128-path-prompt-filters.patch), backends 0130, 0140–0142)
 

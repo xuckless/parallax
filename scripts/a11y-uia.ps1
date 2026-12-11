@@ -10,7 +10,7 @@
 #                                        bounds (physical px on screen: the caller moves them to the client area, which
 #                                        the window's frame does not start at)
 #   a11y-uia.ps1 listen <pid> <seconds>  print the app's live-region changes for <seconds>, one a line
-#   a11y-uia.ps1 os <pid>                print the desktop's top-level windows as one JSON list (docs/native-ui-checks.md):
+#   a11y-uia.ps1 os <pid>                print the desktop's top-level windows as one JSON list (docs/system-checks.md):
 #                                        per window its handle, process, class and name; the app's own windows (its
 #                                        dialogs, popup menus `#32768`, the main window with its menu bar) also list
 #                                        their elements (id, role, name, value)

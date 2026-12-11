@@ -52,7 +52,7 @@ fn demo_time_field(window: &mut Window, cx: &mut App) -> impl IntoElement {
 | `state.read(cx).model.selected` | the calendar's day (`model.calendar.selected` in the date picker) |
 | `Picker::metrics(..)`, `.tuning(..)` | one instance's sizes and feel, over `theme.parts.pickers` |
 
-The operating system's own date picker: `pick_date` in [Native UI](native-ui.md).
+The operating system's own date picker: `pick_date` in [Native UI](system.md).
 
 Reference: [calendar](../docs/widgets-calendar.md), [date picker](../docs/widgets-date-picker.md),
 [time field](../docs/widgets-time-field.md).

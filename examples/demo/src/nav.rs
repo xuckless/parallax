@@ -604,7 +604,7 @@ fn wide(
     #[cfg(not(target_family = "wasm"))]
     let (scaffold, row) = match parallax::widgets::WindowChrome::Native.draws_bar(window) {
         true => (
-            scaffold.title_bar_child(parallax_native_ui::AppMenuBar::new()),
+            scaffold.title_bar_child(parallax_system::AppMenuBar::new()),
             row,
         ),
         false => (
@@ -614,7 +614,7 @@ fn wide(
                 .min_h_0()
                 .flex()
                 .flex_col()
-                .child(parallax_native_ui::AppMenuBar::new())
+                .child(parallax_system::AppMenuBar::new())
                 .child(row),
         ),
     };

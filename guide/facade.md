@@ -16,11 +16,11 @@ parallax = "0.8"
 |---|---|---|
 | **Core** | The GPUI fork, the platform backends and tables, extension traits, the facade and the CLI | `parallax`, `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext`, `cargo-parallax` |
 | **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-presets` |
-| **Plugins** | Features added on the facade; native OS UI and 3D | `parallax-native-ui`, `parallax-3d` |
+| **Plugins** | Features added on the facade; native OS UI and 3D | `parallax-system`, `parallax-3d` |
 
 Each crate's exact public API: [docs.rs/parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets),
 [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform),
-[parallax-presets](https://docs.rs/parallax-presets), [parallax-native-ui](https://docs.rs/parallax-native-ui),
+[parallax-presets](https://docs.rs/parallax-presets), [parallax-system](https://docs.rs/parallax-system),
 [cargo-parallax](https://docs.rs/cargo-parallax); the checked-in snapshots are [api/](../api/).
 
 Core and Essentials move with `parallax` in lockstep. Plugins keep their own release train

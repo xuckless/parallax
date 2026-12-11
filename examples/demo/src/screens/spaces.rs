@@ -28,7 +28,7 @@ use parallax::widgets::{
     FloatingToolbar, LevelBar, LevelMode, ScrollView, Space, Switch, Text,
 };
 use parallax_3d::{FrameTime, Next, Renderer, Status, SurfaceSize, Viewport3d, wgpu};
-use parallax_native_ui::NativeMenuItem;
+use parallax_system::NativeMenuItem;
 use parallax_style::aliases::{LoopExt as _, PING};
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 use web_time::Instant;
@@ -347,7 +347,7 @@ const TOOLBAR_GAP: f32 = 16.;
 /// its height in the tallest look (Matter's 64 + its shadow) and a gap above it.
 const TOOLBAR_CLEARANCE: f32 = TOOLBAR_GAP + 72. + TOOLBAR_GAP;
 
-/// The room's "More" menu, the OS's own popup menu (parallax-native-ui): (id, label, destructive, what the toast
+/// The room's "More" menu, the OS's own popup menu (parallax-system): (id, label, destructive, what the toast
 /// says). To add one: a row.
 const MORE: [(&str, &str, bool, &str); 4] = [
     (
@@ -587,7 +587,7 @@ impl Room {
                                 })
                                 .collect();
                             let picked =
-                                parallax_native_ui::popup_menu(window, cx, event.position(), items);
+                                parallax_system::popup_menu(window, cx, event.position(), items);
                             window
                                 .spawn(cx, async move |cx| {
                                     let Ok(Some(id)) = picked.await else {

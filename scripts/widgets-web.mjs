@@ -17,7 +17,7 @@
 //   ["a11y", id, "Click"]      a screen reader's activation of the element: a click on it
 //   ["a11y", id, "SetValue", {"value": "Ada"}]   a screen reader user's entry: focus the field's input, select all, type
 //   ["os-up", locator], ["os-button", which]   browser UI outside the page: a file chooser, a download, a spied
-//                              showPicker, share or showSaveFilePicker call (docs/native-ui-web.md)
+//                              showPicker, share or showSaveFilePicker call (docs/system-web.md)
 //   ["a11y", id, "CustomAction", {"label": "Move down"}]   a screen reader's custom action: its button's click (the
 //                              buttons follow the node's element, web-a11y.md)
 import { createRequire } from "node:module";
@@ -60,7 +60,7 @@ if (browser.startsWith("chromium:")) {
 } else {
   throw new Error(`widgets-web: unknown browser ${browser}`);
 }
-// The browser UI no driver reaches (docs/native-ui-web.md): `showPicker()`, `navigator.share` and
+// The browser UI no driver reaches (docs/system-web.md): `showPicker()`, `navigator.share` and
 // `showSaveFilePicker` open nothing Playwright can see, so an init script (Playwright's `addInitScript`) puts spies in
 // their place before the page runs. Each records its call and whether the page had user activation then; `settle`
 // answers it as the person would. Chromium gets all three (headless Chromium on Linux has no share); Firefox only

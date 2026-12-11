@@ -1165,7 +1165,7 @@ impl ElasticSelect {
 
     /// Where the open list shows: by the size class and the opening device ([`OverlayPresentation::Auto`], the
     /// default: the field grows into its list for a precise pointer or a wide window, a sheet holding the same list
-    /// for touch on a compact one, the OS menu where `parallax-native-ui` installs one), or the one the app forces.
+    /// for touch on a compact one, the OS menu where `parallax-system` installs one), or the one the app forces.
     pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
         self.presentation = presentation;
         self

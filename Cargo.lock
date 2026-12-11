@@ -3468,19 +3468,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "native-ui-example"
-version = "0.8.0"
-dependencies = [
- "a11y-table",
- "env_logger",
- "log",
- "parallax",
- "parallax-native-ui",
- "serde_json",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "native-view"
 version = "0.8.0"
 dependencies = [
@@ -4728,22 +4715,7 @@ dependencies = [
 name = "parallax-native-ui"
 version = "0.8.0"
 dependencies = [
- "ashpd 0.13.13",
- "futures-channel",
- "js-sys",
- "log",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "parallax",
- "raw-window-handle",
- "serde_json",
- "thiserror 2.0.21",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "windows 0.62.2",
- "windows-collections 0.3.2",
+ "parallax-system",
 ]
 
 [[package]]
@@ -4789,6 +4761,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-system"
+version = "0.8.0"
+dependencies = [
+ "ashpd 0.13.13",
+ "futures-channel",
+ "js-sys",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "parallax",
+ "raw-window-handle",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows 0.62.2",
+ "windows-collections 0.3.2",
+]
+
+[[package]]
 name = "parallax-web"
 version = "0.8.0"
 dependencies = [
@@ -4830,9 +4824,9 @@ dependencies = [
  "objc2 0.6.5",
  "parallax",
  "parallax-3d",
- "parallax-native-ui",
  "parallax-presets",
  "parallax-style",
+ "parallax-system",
  "raw-window-handle",
  "wasm-bindgen",
  "wayland-backend",
@@ -6386,6 +6380,19 @@ dependencies = [
  "ntapi",
  "rayon",
  "windows 0.57.0",
+]
+
+[[package]]
+name = "system-example"
+version = "0.8.0"
+dependencies = [
+ "a11y-table",
+ "env_logger",
+ "log",
+ "parallax",
+ "parallax-system",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

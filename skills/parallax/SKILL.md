@@ -1,6 +1,6 @@
 ---
 name: parallax
-description: Build, theme, animate and ship cross-platform GPUI apps with Parallax, which runs one GPUI app on Android, iOS, the web, macOS, Windows and Linux. Use when a task mentions Parallax, `parallax` or `cargo parallax`, GPUI apps on mobile or the web, `parallax-widgets`, `parallax-motion`, `parallax-presets`, `parallax-native-ui`, OS looks, glass or backdrop materials, HDR, or native OS dialogs and pickers from a GPUI app. Covers the facade crate, the widget library and theme, looks, motion, native UI, the CLI commands and where to look things up.
+description: Build, theme, animate and ship cross-platform GPUI apps with Parallax, which runs one GPUI app on Android, iOS, the web, macOS, Windows and Linux. Use when a task mentions Parallax, `parallax` or `cargo parallax`, GPUI apps on mobile or the web, `parallax-widgets`, `parallax-motion`, `parallax-presets`, `parallax-system`, OS looks, glass or backdrop materials, HDR, or native OS dialogs and pickers from a GPUI app. Covers the facade crate, the widget library and theme, looks, motion, native UI, the CLI commands and where to look things up.
 ---
 
 # Parallax
@@ -11,7 +11,7 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7 (l
 
 1. **Depend on `parallax` only** (`parallax = "0.8"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
    `parallax-motion` or `parallax-platform`. GPUI is `parallax::gpui`; most daily names are in `parallax::prelude`.
-   `parallax-presets` (the OS looks) and the plugins (`parallax-native-ui`, `parallax-3d`) are separate dependencies
+   `parallax-presets` (the OS looks) and the plugins (`parallax-system`, `parallax-3d`) are separate dependencies
    on the same line. Icons are built in as `parallax::icons`.
 2. **Use the CLI**: `cargo parallax run [android|ios|web|macos|windows|linux]`, `cargo parallax build <target>`,
    `--release`. No target means this machine's desktop. Config is `parallax.toml` next to `Cargo.toml`.
@@ -305,11 +305,11 @@ Use it to judge a widget's pixels and motion, not a screenshot. [widget-harness.
 ## Find things
 
 - Exact public API: `api/parallax.txt`, `api/parallax-widgets.txt`, `api/parallax-motion.txt`,
-  `api/parallax-platform.txt`, `api/parallax-icons.txt`, `api/parallax-presets.txt`, `api/parallax-native-ui.txt`
+  `api/parallax-platform.txt`, `api/parallax-icons.txt`, `api/parallax-presets.txt`, `api/parallax-system.txt`
   (one line per item).
 - docs.rs: https://docs.rs/parallax, https://docs.rs/parallax-widgets, https://docs.rs/parallax-motion,
   https://docs.rs/parallax-platform, https://docs.rs/parallax-icons, https://docs.rs/parallax-presets,
-  https://docs.rs/parallax-native-ui, https://docs.rs/parallax-3d, https://docs.rs/cargo-parallax
+  https://docs.rs/parallax-system, https://docs.rs/parallax-3d, https://docs.rs/cargo-parallax
 - Working code: `examples/hello-app` (the ten-line `parallax::app`), `examples/hello` (app with `parallax::run`),
   `examples/widgets` (every widget), `examples/motion`, `examples/native-view`, `plugins/3d/example`.
 - Internals (contributors only): `docs/README.md`; rules: `AGENTS.md`.
@@ -348,7 +348,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | Motion: springs, curves, chains, siblings that move (`animated_layout`), navigator, arrive | [motion](../../guide/motion.md) |
 | Glass and backdrop materials, shape, shadow and light, custom WGSL | [glass](../../guide/glass.md) |
 | HDR windows and images | [hdr](../../guide/hdr.md) |
-| Native OS UI plugin | [native-ui](../../guide/native-ui.md) |
+| Native OS UI plugin | [system](../../guide/system.md) |
 | 3D plugin (`Viewport3d`) | [3d](../../guide/3d.md) |
 | CSS, Tailwind and Framer Motion ideas (`parallax-style`: transitions, variants, morphs, stagger, keyframes, scroll timelines, Tailwind animations) | [plugin-style](../../docs/plugin-style.md) |
 | Accessibility | [accessibility](../../guide/accessibility.md) |
@@ -364,7 +364,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | `cargo-parallax` | Core | the CLI |
 | `parallax-widgets`, `parallax-motion`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; Lucide icons (all via the facade) |
 | `parallax-presets` | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
-| `parallax-native-ui` | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
+| `parallax-system` | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
 | `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |
 | `parallax-style` | Plugin | CSS `transition`, Tailwind variants and animations, Framer `layoutId`, stagger, keyframes, scroll timelines (own dependency) |
 

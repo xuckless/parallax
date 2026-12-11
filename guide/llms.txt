@@ -43,7 +43,7 @@
 
 ## Platform features
 
-- [Native OS UI](https://xuckless.github.io/parallax/docs/native-ui.html): alerts, menus, pickers, share
+- [Native OS UI](https://xuckless.github.io/parallax/docs/system.html): alerts, menus, pickers, share
 - [3D](https://xuckless.github.io/parallax/docs/3d.html): a wgpu renderer in a `Viewport3d`
 - [Accessibility](https://xuckless.github.io/parallax/docs/accessibility.html)
 - [API stability and versions](https://xuckless.github.io/parallax/docs/stability.html)
@@ -56,8 +56,8 @@
 - [api/parallax-platform.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-platform.txt)
 - [api/parallax-icons.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-icons.txt)
 - [api/parallax-presets.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-presets.txt)
-- [api/parallax-native-ui.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-native-ui.txt)
-- [docs.rs: parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets), [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform), [parallax-presets](https://docs.rs/parallax-presets), [parallax-native-ui](https://docs.rs/parallax-native-ui), [parallax-icons](https://docs.rs/parallax-icons), [parallax-3d](https://docs.rs/parallax-3d), [cargo-parallax](https://docs.rs/cargo-parallax)
+- [api/parallax-system.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-system.txt)
+- [docs.rs: parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets), [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform), [parallax-presets](https://docs.rs/parallax-presets), [parallax-system](https://docs.rs/parallax-system), [parallax-icons](https://docs.rs/parallax-icons), [parallax-3d](https://docs.rs/parallax-3d), [cargo-parallax](https://docs.rs/cargo-parallax)
 
 ## Optional
 
@@ -67,5 +67,5 @@
 - [llms-full.txt](https://xuckless.github.io/parallax/llms-full.txt): every page above in one file
 
 <!-- For the site build: llms-full.txt is the guide pages concatenated in the order of the lists above (README, install,
-     facade, platforms, widgets, widgets-*, theming, looks, motion, glass, hdr, brand, native-ui, 3d, accessibility,
+     facade, platforms, widgets, widgets-*, theming, looks, motion, glass, hdr, brand, system, 3d, accessibility,
      stability, internals), each separated by a line "---". skill.md is skills/parallax/SKILL.md copied as is. -->

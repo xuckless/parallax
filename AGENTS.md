@@ -93,7 +93,7 @@ Rules for ported code:
 | Android renderer startup | The wgpu renderer is created on the main thread (about 0.5 s on the emulator). Same rule as fonts: measure, move only if over budget. |
 | Android emoji | Emoji glyphs are rasterized by Android itself (Canvas/Typeface over JNI) inside our Android text system and handed to GPUI's atlas, so every Android version draws its own colour emoji (COLRv1 included). |
 | iOS text selection | Native `UITextInteraction` on iOS. Flutter's selection behaviour is ported for Android and touch desktops. |
-| New features | Ship as plugin crates on the facade (`parallax-native-ui` is the first). After Gate 10 the core takes only bug fixes, upstream syncs, OS-release support and hooks a plugin provably can't do without (owner direction, 2026-12-02). Exception: the layout and app-shell buildout landed in `parallax-widgets` and the facade (owner decision, 2026-12-08; shipped in 0.7.0); the plugin-only rule has resumed. |
+| New features | Ship as plugin crates on the facade (`parallax-system` is the first). After Gate 10 the core takes only bug fixes, upstream syncs, OS-release support and hooks a plugin provably can't do without (owner direction, 2026-12-02). Exception: the layout and app-shell buildout landed in `parallax-widgets` and the facade (owner decision, 2026-12-08; shipped in 0.7.0); the plugin-only rule has resumed. |
 | Errors | Typed errors, no panics in library code (see below). |
 | Tests | Pure-logic unit tests plus example smoke runs (see below). |
 
@@ -120,7 +120,7 @@ crates/
   touch-inject/ dev-only: synthetic touch, pen and mouse input on Windows
   widget-harness/ dev-only: the generic widgets on a blueprint canvas (Linux desktop)
   shot-diff/   dev-only: screenshot measures for the OS-look checks
-plugins/       plugin crates on the facade: native-ui, presets (OS looks), 3d
+plugins/       plugin crates on the facade: system, presets (OS looks), 3d
 examples/      built for every target: hello (the main app), hello-app (`parallax::app`), motion, widgets, native-view,
                plugin-hello (a sample plugin crate and its example app)
 api/           public API snapshots, one per published crate (api-checks)
@@ -188,7 +188,7 @@ Hard rules:
   (e.g. JNI callbacks). When forced, wrap it in one named type and document why at the definition.
   One allowed exception (owner decision, 2026-12-08): the native overlay presenter is an app-scoped GPUI `Global`
   installed explicitly by `set_native_overlay_presenter` (`crates/widgets/src/adaptive.rs`), because
-  `parallax-widgets` cannot depend on the native-ui plugin.
+  `parallax-widgets` cannot depend on the system plugin.
   A second (owner decision, 2026-12-08): the debug-only layout inspector keeps per-window state in a GPUI `Global`
   (`crates/widgets/src/inspector.rs`), compiled out of release builds and cleared when a window closes.
 - **No hidden behaviour.** No action at a distance: no `Drop` side effects beyond freeing resources (closing the OS

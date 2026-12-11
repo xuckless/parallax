@@ -14,7 +14,7 @@
 //!   [`SizeClassLayout`] measures the width its parent gives it and builds its child for that class.
 //! - [`OverlayPresentation`]: what a select's, combobox's or dropdown menu's open list is shown as. `Auto` reads
 //!   `OVERLAYS` (window size class × the device that opened it); an app forces one per widget.
-//! - The native hook: parallax-widgets cannot depend on the `parallax-native-ui` plugin, so a [`OverlaySurface::Native`]
+//! - The native hook: parallax-widgets cannot depend on the `parallax-system` plugin, so a [`OverlaySurface::Native`]
 //!   overlay goes to the presenter the plugin (or the app) installs with [`set_native_overlay_presenter`], and to a
 //!   sheet when none is installed.
 
@@ -333,7 +333,7 @@ struct NativeOverlays {
 
 impl Global for NativeOverlays {}
 
-/// Installs the presenter that shows [`OverlaySurface::Native`] overlays (`parallax-native-ui`'s `init` installs
+/// Installs the presenter that shows [`OverlaySurface::Native`] overlays (`parallax-system`'s `init` installs
 /// the OS menus where it has them). It must call the answer once, later or at once. One per app: a later call
 /// replaces the presenter.
 pub fn set_native_overlay_presenter(

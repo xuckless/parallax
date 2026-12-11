@@ -23,7 +23,7 @@ WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
 # (a workspace member) and may hold `ci.sh` for its native checks (docs/ci-tiers.md#plugins).
 PLUGINS = {
     "3d": "plugins/3d",
-    "native-ui": "plugins/native-ui",
+    "system": "plugins/system",
     "presets": "plugins/presets",
 }
 
@@ -100,13 +100,13 @@ DEVICE_JOBS = {
     "essentials-web-chromium": "essentials",  # the web in two parallel jobs: Chromium, then Firefox (mouse, then touch)
     "essentials-web-firefox": "essentials",
     "essentials-android": "essentials",
-    # parallax-native-ui's checks per target (plugins/native-ui/example/checks/expected.json, docs/native-ui-checks.md).
-    "native-ui-linux": "plugin:native-ui",
-    "native-ui-windows": "plugin:native-ui",
-    "native-ui-macos": "plugin:native-ui",
-    "native-ui-ios": "plugin:native-ui",
-    "native-ui-android": "plugin:native-ui",
-    "native-ui-web": "plugin:native-ui",
+    # parallax-system's checks per target (plugins/system/example/checks/expected.json, docs/system-checks.md).
+    "system-linux": "plugin:system",
+    "system-windows": "plugin:system",
+    "system-macos": "plugin:system",
+    "system-ios": "plugin:system",
+    "system-android": "plugin:system",
+    "system-web": "plugin:system",
     # parallax-3d's runtime checks (scripts/3d-checks.sh, docs/plugin-3d.md): Wayland in a headless GNOME Shell, the
     # web in Chromium on WebGL2 and WebGPU; its Windows and Apple hosts compiled (clippy) where nothing runs them.
     "parallax-3d-linux": "plugin:3d",
@@ -188,12 +188,12 @@ PUSH = ("push", "refs/heads/wave-20-ci")
 DEMO = {"demo": "plugins/demo", **PLUGINS}
 EVERY_PLUGIN = sorted(DEMO)
 # Expected device jobs: every one, the ones an essentials change runs (with every plugin's, by the cascade),
-# native-ui's own, none.
+# system's own, none.
 ALL = sorted(DEVICE_JOBS)
 # What a core change runs on a pull request: every device job but the full-run-only presets job.
 CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "presets")
 PRESETS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "presets")
-NATIVE_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:native-ui")
+NATIVE_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:system")
 THREE_D = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:3d")
 ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials" or tier.startswith("plugin:"))
 NONE = []
@@ -222,9 +222,9 @@ TESTS = [
     ("docs and essentials", ["docs/ci.md", "crates/widgets/src/a.rs"], PUSH, dict(core=False, essentials=True, docs=True, devices=NONE)),
     ("a moved file is classed by both paths", ["scripts/foo.sh", "docs/foo.sh"], PR, dict(core=True, docs=True, devices=CORE)),
     ("plugin's own change", ["plugins/demo/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=["demo"])),
-    ("native-ui's change runs its devices", ["plugins/native-ui/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NATIVE_UI, plugins=["native-ui"])),
+    ("system's change runs its devices", ["plugins/system/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NATIVE_UI, plugins=["system"])),
     ("3d's change runs its devices", ["plugins/3d/src/gpu.rs"], PR, dict(core=False, essentials=False, docs=True, devices=THREE_D, plugins=["3d"])),
-    ("native-ui's push skips devices", ["plugins/native-ui/example/checks/expected.json"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["native-ui"])),
+    ("system's push skips devices", ["plugins/system/example/checks/expected.json"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["system"])),
     ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=EVERY_PLUGIN)),
     ("release branch runs all", ["docs/ci.md"], ("push", "refs/heads/release/0.4"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("tag runs all", [], ("push", "refs/tags/v0.4.0"), dict(core=True, essentials=True, docs=True, devices=ALL)),

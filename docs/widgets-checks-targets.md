@@ -18,8 +18,8 @@ scripts/widgets-checks.sh --port 8800 web        # web on 8800, Chromium's debug
 Flags come before the target, check filters after it. `--browser` is `chromium` (default), `firefox` or
 `firefox-touch`; `--device` defaults to ANDROID_SERIAL or the only device, or the first iPhone simulator; `--port
 <base>` moves the local ports so parallel runs don't collide: the web server on `<base>` and Chromium's debugging port
-on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883). `--app native-ui` runs
-parallax-native-ui's example and table instead of the widgets demo ([native-ui-checks.md](native-ui-checks.md)).
+on `<base>+1` (default 8790 and 9240), iOS's idb companion on `<base>` (default 10883). `--app system` runs
+parallax-system's example and table instead of the widgets demo ([system-checks.md](system-checks.md)).
 `--ci` (CI's steps that need it) skips the rows `CI_ROWS` in widgets_checks.py names, each with the failing run's
 evidence: a check the CI device cannot reach (the iPad menu bar), still run on an owner's simulator.
 

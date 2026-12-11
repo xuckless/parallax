@@ -1,0 +1,350 @@
+pub mod parallax_system
+#[non_exhaustive] pub enum parallax_system::ButtonRole
+pub parallax_system::ButtonRole::Cancel
+pub parallax_system::ButtonRole::Default
+pub parallax_system::ButtonRole::Destructive
+impl core::clone::Clone for parallax_system::ButtonRole
+pub fn parallax_system::ButtonRole::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::ButtonRole
+impl core::cmp::PartialEq for parallax_system::ButtonRole
+pub fn parallax_system::ButtonRole::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::ButtonRole
+pub fn parallax_system::ButtonRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_system::ButtonRole
+impl core::marker::StructuralPartialEq for parallax_system::ButtonRole
+#[non_exhaustive] pub enum parallax_system::DateMode
+pub parallax_system::DateMode::Date
+pub parallax_system::DateMode::DateTime
+pub parallax_system::DateMode::Time
+impl core::clone::Clone for parallax_system::DateMode
+pub fn parallax_system::DateMode::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::DateMode
+impl core::cmp::PartialEq for parallax_system::DateMode
+pub fn parallax_system::DateMode::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::DateMode
+pub fn parallax_system::DateMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_system::DateMode
+impl core::marker::StructuralPartialEq for parallax_system::DateMode
+#[non_exhaustive] pub enum parallax_system::Error
+pub parallax_system::Error::Busy
+pub parallax_system::Error::Invalid
+pub parallax_system::Error::Invalid::reason: alloc::string::String
+pub parallax_system::Error::NeedsUserActivation
+pub parallax_system::Error::NoWindow
+pub parallax_system::Error::Os(alloc::string::String)
+pub parallax_system::Error::Unavailable
+pub parallax_system::Error::Unavailable::reason: alloc::string::String
+impl core::clone::Clone for parallax_system::Error
+pub fn parallax_system::Error::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::Error
+impl core::cmp::PartialEq for parallax_system::Error
+pub fn parallax_system::Error::eq(&self, &Self) -> bool
+impl core::error::Error for parallax_system::Error
+impl core::fmt::Debug for parallax_system::Error
+pub fn parallax_system::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for parallax_system::Error
+pub fn parallax_system::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::Error
+#[non_exhaustive] pub enum parallax_system::FileSource
+pub parallax_system::FileSource::Path(std::path::PathBuf)
+impl core::clone::Clone for parallax_system::FileSource
+pub fn parallax_system::FileSource::clone(&self) -> Self
+impl core::fmt::Debug for parallax_system::FileSource
+pub fn parallax_system::FileSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum parallax_system::ImageKinds
+pub parallax_system::ImageKinds::Both
+pub parallax_system::ImageKinds::Images
+pub parallax_system::ImageKinds::Videos
+impl core::clone::Clone for parallax_system::ImageKinds
+pub fn parallax_system::ImageKinds::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::ImageKinds
+impl core::cmp::PartialEq for parallax_system::ImageKinds
+pub fn parallax_system::ImageKinds::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::ImageKinds
+pub fn parallax_system::ImageKinds::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_system::ImageKinds
+impl core::marker::StructuralPartialEq for parallax_system::ImageKinds
+#[non_exhaustive] pub enum parallax_system::Item
+pub parallax_system::Item::ActionSheet
+pub parallax_system::Item::Alert
+pub parallax_system::Item::AppMenus
+pub parallax_system::Item::ContextMenu
+pub parallax_system::Item::FileFilters
+pub parallax_system::Item::PickColour
+pub parallax_system::Item::PickDate
+pub parallax_system::Item::PickFiles
+pub parallax_system::Item::PickImages
+pub parallax_system::Item::PopupMenu
+pub parallax_system::Item::SaveFile
+pub parallax_system::Item::Share
+impl parallax_system::Item
+pub fn parallax_system::Item::name(self) -> &'static str
+impl core::clone::Clone for parallax_system::Item
+pub fn parallax_system::Item::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::Item
+impl core::cmp::PartialEq for parallax_system::Item
+pub fn parallax_system::Item::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::Item
+pub fn parallax_system::Item::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for parallax_system::Item
+pub fn parallax_system::Item::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for parallax_system::Item
+impl core::marker::StructuralPartialEq for parallax_system::Item
+#[non_exhaustive] pub enum parallax_system::Route
+pub parallax_system::Route::Fallback
+pub parallax_system::Route::Native
+pub parallax_system::Route::Unsupported
+impl core::clone::Clone for parallax_system::Route
+pub fn parallax_system::Route::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::Route
+impl core::cmp::PartialEq for parallax_system::Route
+pub fn parallax_system::Route::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::Route
+pub fn parallax_system::Route::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_system::Route
+impl core::marker::StructuralPartialEq for parallax_system::Route
+#[non_exhaustive] pub enum parallax_system::ShareOutcome
+pub parallax_system::ShareOutcome::Copied
+pub parallax_system::ShareOutcome::Dismissed
+pub parallax_system::ShareOutcome::Shared
+pub parallax_system::ShareOutcome::Shared::target: core::option::Option<gpui_shared_string::SharedString>
+impl core::clone::Clone for parallax_system::ShareOutcome
+pub fn parallax_system::ShareOutcome::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::ShareOutcome
+impl core::cmp::PartialEq for parallax_system::ShareOutcome
+pub fn parallax_system::ShareOutcome::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::ShareOutcome
+pub fn parallax_system::ShareOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::ShareOutcome
+#[non_exhaustive] pub struct parallax_system::ActionSheet
+pub parallax_system::ActionSheet::actions: alloc::vec::Vec<parallax_system::AlertButton>
+pub parallax_system::ActionSheet::anchor: gpui::geometry::Bounds<gpui::geometry::Pixels>
+pub parallax_system::ActionSheet::message: core::option::Option<gpui_shared_string::SharedString>
+pub parallax_system::ActionSheet::title: core::option::Option<gpui_shared_string::SharedString>
+impl parallax_system::ActionSheet
+pub fn parallax_system::ActionSheet::action(self, parallax_system::AlertButton) -> Self
+pub fn parallax_system::ActionSheet::message(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_system::ActionSheet::new(gpui::geometry::Bounds<gpui::geometry::Pixels>) -> Self
+pub fn parallax_system::ActionSheet::title(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+impl core::clone::Clone for parallax_system::ActionSheet
+pub fn parallax_system::ActionSheet::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_system::ActionSheet
+pub fn parallax_system::ActionSheet::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::ActionSheet
+pub fn parallax_system::ActionSheet::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::ActionSheet
+#[non_exhaustive] pub struct parallax_system::Alert
+pub parallax_system::Alert::buttons: alloc::vec::Vec<parallax_system::AlertButton>
+pub parallax_system::Alert::message: core::option::Option<gpui_shared_string::SharedString>
+pub parallax_system::Alert::title: gpui_shared_string::SharedString
+impl parallax_system::Alert
+pub fn parallax_system::Alert::button(self, parallax_system::AlertButton) -> Self
+pub fn parallax_system::Alert::message(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_system::Alert::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+impl core::clone::Clone for parallax_system::Alert
+pub fn parallax_system::Alert::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::Alert
+impl core::cmp::PartialEq for parallax_system::Alert
+pub fn parallax_system::Alert::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::Alert
+pub fn parallax_system::Alert::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::Alert
+#[non_exhaustive] pub struct parallax_system::AlertButton
+pub parallax_system::AlertButton::label: gpui_shared_string::SharedString
+pub parallax_system::AlertButton::role: parallax_system::ButtonRole
+impl parallax_system::AlertButton
+pub fn parallax_system::AlertButton::cancel(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_system::AlertButton::destructive(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_system::AlertButton::new(impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+impl core::clone::Clone for parallax_system::AlertButton
+pub fn parallax_system::AlertButton::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::AlertButton
+impl core::cmp::PartialEq for parallax_system::AlertButton
+pub fn parallax_system::AlertButton::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::AlertButton
+pub fn parallax_system::AlertButton::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::AlertButton
+pub struct parallax_system::AppMenuBar
+impl parallax_system::AppMenuBar
+pub fn parallax_system::AppMenuBar::new() -> Self
+impl core::default::Default for parallax_system::AppMenuBar
+pub fn parallax_system::AppMenuBar::default() -> Self
+impl gpui::element::IntoElement for parallax_system::AppMenuBar
+pub type parallax_system::AppMenuBar::Element = gpui::view::ViewElement<parallax_system::AppMenuBar>
+pub fn parallax_system::AppMenuBar::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_system::AppMenuBar::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_system::AppMenuBar
+pub fn parallax_system::AppMenuBar::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+#[non_exhaustive] pub struct parallax_system::ColourPick
+pub parallax_system::ColourPick::alpha: bool
+pub parallax_system::ColourPick::initial: gpui::color::Hsla
+impl parallax_system::ColourPick
+pub fn parallax_system::ColourPick::alpha(self, bool) -> Self
+pub fn parallax_system::ColourPick::new(gpui::color::Hsla) -> Self
+impl core::clone::Clone for parallax_system::ColourPick
+pub fn parallax_system::ColourPick::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_system::ColourPick
+pub fn parallax_system::ColourPick::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::ColourPick
+pub fn parallax_system::ColourPick::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_system::ColourPick
+impl core::marker::StructuralPartialEq for parallax_system::ColourPick
+#[non_exhaustive] pub struct parallax_system::DatePick
+pub parallax_system::DatePick::anchor: core::option::Option<gpui::geometry::Bounds<gpui::geometry::Pixels>>
+pub parallax_system::DatePick::initial: jiff::civil::datetime::DateTime
+pub parallax_system::DatePick::max: core::option::Option<jiff::civil::datetime::DateTime>
+pub parallax_system::DatePick::min: core::option::Option<jiff::civil::datetime::DateTime>
+pub parallax_system::DatePick::minute_interval: u8
+pub parallax_system::DatePick::mode: parallax_system::DateMode
+impl parallax_system::DatePick
+pub fn parallax_system::DatePick::anchor(self, gpui::geometry::Bounds<gpui::geometry::Pixels>) -> Self
+pub fn parallax_system::DatePick::max(self, jiff::civil::datetime::DateTime) -> Self
+pub fn parallax_system::DatePick::min(self, jiff::civil::datetime::DateTime) -> Self
+pub fn parallax_system::DatePick::minute_interval(self, u8) -> Self
+pub fn parallax_system::DatePick::new(parallax_system::DateMode, jiff::civil::datetime::DateTime) -> Self
+impl core::clone::Clone for parallax_system::DatePick
+pub fn parallax_system::DatePick::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_system::DatePick
+pub fn parallax_system::DatePick::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::DatePick
+pub fn parallax_system::DatePick::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::DatePick
+#[non_exhaustive] pub struct parallax_system::FilePick
+pub parallax_system::FilePick::filters: alloc::vec::Vec<gpui::platform::path_filter::PathFilter>
+pub parallax_system::FilePick::multiple: bool
+impl parallax_system::FilePick
+pub fn parallax_system::FilePick::filter(self, gpui::platform::path_filter::PathFilter) -> Self
+pub fn parallax_system::FilePick::multiple(self, bool) -> Self
+pub fn parallax_system::FilePick::new() -> Self
+impl core::clone::Clone for parallax_system::FilePick
+pub fn parallax_system::FilePick::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_system::FilePick
+pub fn parallax_system::FilePick::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_system::FilePick
+pub fn parallax_system::FilePick::default() -> Self
+impl core::fmt::Debug for parallax_system::FilePick
+pub fn parallax_system::FilePick::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::FilePick
+#[non_exhaustive] pub struct parallax_system::ImagePick
+pub parallax_system::ImagePick::kinds: parallax_system::ImageKinds
+pub parallax_system::ImagePick::limit: core::option::Option<usize>
+impl parallax_system::ImagePick
+pub fn parallax_system::ImagePick::limit(self, core::option::Option<usize>) -> Self
+pub fn parallax_system::ImagePick::new(parallax_system::ImageKinds) -> Self
+impl core::clone::Clone for parallax_system::ImagePick
+pub fn parallax_system::ImagePick::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::ImagePick
+impl core::cmp::PartialEq for parallax_system::ImagePick
+pub fn parallax_system::ImagePick::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::ImagePick
+pub fn parallax_system::ImagePick::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_system::ImagePick
+impl core::marker::StructuralPartialEq for parallax_system::ImagePick
+pub struct parallax_system::MenuItemId(_)
+impl parallax_system::MenuItemId
+pub fn parallax_system::MenuItemId::as_str(&self) -> &str
+impl core::clone::Clone for parallax_system::MenuItemId
+pub fn parallax_system::MenuItemId::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::MenuItemId
+impl core::cmp::PartialEq for parallax_system::MenuItemId
+pub fn parallax_system::MenuItemId::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::MenuItemId
+pub fn parallax_system::MenuItemId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for parallax_system::MenuItemId
+pub fn parallax_system::MenuItemId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for parallax_system::MenuItemId
+impl<T: core::convert::Into<gpui_shared_string::SharedString>> core::convert::From<T> for parallax_system::MenuItemId
+pub fn parallax_system::MenuItemId::from(T) -> Self
+pub struct parallax_system::NativeContextMenu
+impl gpui::element::IntoElement for parallax_system::NativeContextMenu
+pub type parallax_system::NativeContextMenu::Element = gpui::view::ViewElement<parallax_system::NativeContextMenu>
+pub fn parallax_system::NativeContextMenu::into_any_element(self) -> gpui::element::AnyElement
+pub fn parallax_system::NativeContextMenu::into_element(self) -> Self::Element
+impl gpui::element::RenderOnce for parallax_system::NativeContextMenu
+pub fn parallax_system::NativeContextMenu::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+pub struct parallax_system::NativeMenuItem
+impl parallax_system::NativeMenuItem
+pub fn parallax_system::NativeMenuItem::checked(self, bool) -> Self
+pub fn parallax_system::NativeMenuItem::destructive(self) -> Self
+pub fn parallax_system::NativeMenuItem::disabled(self, bool) -> Self
+pub fn parallax_system::NativeMenuItem::new(impl core::convert::Into<parallax_system::MenuItemId>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_system::NativeMenuItem::separator() -> Self
+pub fn parallax_system::NativeMenuItem::submenu(impl core::convert::Into<gpui_shared_string::SharedString>, alloc::vec::Vec<parallax_system::NativeMenuItem>) -> Self
+impl core::clone::Clone for parallax_system::NativeMenuItem
+pub fn parallax_system::NativeMenuItem::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_system::NativeMenuItem
+pub fn parallax_system::NativeMenuItem::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::NativeMenuItem
+pub fn parallax_system::NativeMenuItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::NativeMenuItem
+#[non_exhaustive] pub struct parallax_system::PickedFile
+pub parallax_system::PickedFile::mime: core::option::Option<alloc::string::String>
+pub parallax_system::PickedFile::name: alloc::string::String
+pub parallax_system::PickedFile::source: parallax_system::FileSource
+impl parallax_system::PickedFile
+pub fn parallax_system::PickedFile::read(&self, &gpui::app::App) -> gpui_scheduler::executor::Task<core::result::Result<alloc::vec::Vec<u8>, parallax_system::Error>>
+impl core::clone::Clone for parallax_system::PickedFile
+pub fn parallax_system::PickedFile::clone(&self) -> Self
+impl core::fmt::Debug for parallax_system::PickedFile
+pub fn parallax_system::PickedFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct parallax_system::SaveFile
+pub parallax_system::SaveFile::contents: alloc::vec::Vec<u8>
+pub parallax_system::SaveFile::filters: alloc::vec::Vec<gpui::platform::path_filter::PathFilter>
+pub parallax_system::SaveFile::suggested_name: alloc::string::String
+impl parallax_system::SaveFile
+pub fn parallax_system::SaveFile::filter(self, gpui::platform::path_filter::PathFilter) -> Self
+pub fn parallax_system::SaveFile::new(impl core::convert::Into<alloc::string::String>, alloc::vec::Vec<u8>) -> Self
+impl core::clone::Clone for parallax_system::SaveFile
+pub fn parallax_system::SaveFile::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_system::SaveFile
+pub fn parallax_system::SaveFile::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::SaveFile
+pub fn parallax_system::SaveFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::SaveFile
+#[non_exhaustive] pub struct parallax_system::SavedFile
+pub parallax_system::SavedFile::name: alloc::string::String
+pub parallax_system::SavedFile::path: core::option::Option<std::path::PathBuf>
+impl core::clone::Clone for parallax_system::SavedFile
+pub fn parallax_system::SavedFile::clone(&self) -> Self
+impl core::cmp::Eq for parallax_system::SavedFile
+impl core::cmp::PartialEq for parallax_system::SavedFile
+pub fn parallax_system::SavedFile::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_system::SavedFile
+pub fn parallax_system::SavedFile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::SavedFile
+#[non_exhaustive] pub struct parallax_system::Share
+pub parallax_system::Share::anchor: core::option::Option<gpui::geometry::Bounds<gpui::geometry::Pixels>>
+pub parallax_system::Share::files: alloc::vec::Vec<std::path::PathBuf>
+pub parallax_system::Share::text: core::option::Option<gpui_shared_string::SharedString>
+pub parallax_system::Share::url: core::option::Option<gpui_shared_string::SharedString>
+impl parallax_system::Share
+pub fn parallax_system::Share::anchor(self, gpui::geometry::Bounds<gpui::geometry::Pixels>) -> Self
+pub fn parallax_system::Share::file(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn parallax_system::Share::new() -> Self
+pub fn parallax_system::Share::text(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_system::Share::url(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+impl core::clone::Clone for parallax_system::Share
+pub fn parallax_system::Share::clone(&self) -> Self
+impl core::cmp::PartialEq for parallax_system::Share
+pub fn parallax_system::Share::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_system::Share
+pub fn parallax_system::Share::default() -> Self
+impl core::fmt::Debug for parallax_system::Share
+pub fn parallax_system::Share::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax_system::Share
+pub trait parallax_system::NativeContextMenuExt: gpui::element::IntoElement + core::marker::Sized
+pub fn parallax_system::NativeContextMenuExt::native_context_menu(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> alloc::vec::Vec<parallax_system::NativeMenuItem> + 'static, impl core::ops::function::Fn(&parallax_system::MenuItemId, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> parallax_system::NativeContextMenu
+impl<E: gpui::element::IntoElement> parallax_system::NativeContextMenuExt for E
+pub fn E::native_context_menu(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::ops::function::Fn(&mut gpui::window::Window, &mut gpui::app::App) -> alloc::vec::Vec<parallax_system::NativeMenuItem> + 'static, impl core::ops::function::Fn(&parallax_system::MenuItemId, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> parallax_system::NativeContextMenu
+pub fn parallax_system::action_sheet(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::ActionSheet) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<usize>, parallax_system::Error>>
+pub fn parallax_system::alert(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::Alert) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<usize>, parallax_system::Error>>
+pub fn parallax_system::init(&mut gpui::app::App)
+pub fn parallax_system::pick_colour(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::ColourPick) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<gpui::color::Hsla>, parallax_system::Error>>
+pub fn parallax_system::pick_date(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::DatePick) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<jiff::civil::datetime::DateTime>, parallax_system::Error>>
+pub fn parallax_system::pick_files(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::FilePick) -> gpui_scheduler::executor::Task<core::result::Result<alloc::vec::Vec<parallax_system::PickedFile>, parallax_system::Error>>
+pub fn parallax_system::pick_images(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::ImagePick) -> gpui_scheduler::executor::Task<core::result::Result<alloc::vec::Vec<parallax_system::PickedFile>, parallax_system::Error>>
+pub fn parallax_system::popup_menu(&mut gpui::window::Window, &mut gpui::app::App, gpui::geometry::Point<gpui::geometry::Pixels>, alloc::vec::Vec<parallax_system::NativeMenuItem>) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<parallax_system::MenuItemId>, parallax_system::Error>>
+pub fn parallax_system::route(parallax_system::Item) -> parallax_system::Route
+pub fn parallax_system::save_file(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::SaveFile) -> gpui_scheduler::executor::Task<core::result::Result<core::option::Option<parallax_system::SavedFile>, parallax_system::Error>>
+pub fn parallax_system::set_app_menus(&mut gpui::app::App, alloc::vec::Vec<gpui::platform::app_menu::Menu>)
+pub fn parallax_system::share(&mut gpui::window::Window, &mut gpui::app::App, parallax_system::Share) -> gpui_scheduler::executor::Task<core::result::Result<parallax_system::ShareOutcome, parallax_system::Error>>

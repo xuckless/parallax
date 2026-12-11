@@ -1,0 +1,33 @@
+[package]
+name = "system-example"
+description = "parallax-system's example: one button per item and mode, each result shown and logged as `system: <item> <result>` (docs/system-checks.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+# Examples are never published.
+publish = false
+
+[lints]
+workspace = true
+
+# cdylib: the Android .so (android_main!) and the web .wasm. rlib: for the desktop and iOS bin in main.rs.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log = "0.4"
+parallax = { path = "../../../crates/parallax" }
+parallax-system = { path = ".." }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2.120"
+
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
+env_logger = "0.11"
+
+# The check table's host run (src/checks.rs) drives GPUI's test platform; the table is checks/expected.json.
+[dev-dependencies]
+a11y-table = { path = "../../../crates/a11y-table" }
+parallax = { path = "../../../crates/parallax", features = ["test-support"] }
+serde_json = "1"

@@ -30,7 +30,7 @@ pub const CRATES: [&str; 8] = [
     "parallax-motion",
     "parallax-platform",
     "parallax-presets",
-    "parallax-native-ui",
+    "parallax-system",
     "cargo-parallax",
 ];
 

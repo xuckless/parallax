@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in desktop portal for parallax-native-ui's Linux checks (docs/native-ui-checks.md): owns
+"""A stand-in desktop portal for parallax-system's Linux checks (docs/system-checks.md): owns
 org.freedesktop.portal.Desktop on the session bus and answers FileChooser.OpenFile / SaveFile and Email.ComposeEmail
 as xdg-desktop-portal would, so a check sees the request GPUI sent (title, options, filters) and decides its answer.
 It also serves Settings (Read, ReadOne, ReadAll, SettingChanged) with org.freedesktop.appearance's color-scheme,

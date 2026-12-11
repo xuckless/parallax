@@ -3,7 +3,7 @@
 //! a spending budget (ButtonGroup range, LevelBar) and the Activity / Requests / Cards lists under a Segmented.
 //!
 //! Sending: a bottom sheet (recipient Combobox, an amount keypad of ButtonGroups, a note), then the OS's own alert to
-//! confirm (parallax-native-ui; a widget dialog where the OS has none), then a success burst (the arrow morphs into a
+//! confirm (parallax-system; a widget dialog where the OS has none), then a success burst (the arrow morphs into a
 //! check, confetti flies) while the balance counts down. The store's world is fixed; this session's payments live
 //! here.
 
@@ -33,7 +33,7 @@ use parallax::widgets::{
     ButtonGroupSelection, ButtonVariant, ControlSize, Dialog, LevelBar, MenuBuilder as _, MenuItem,
     Modals, Placement, ScrollView, SegmentItem, SegmentedControl, SplitButton, Switch, Text,
 };
-use parallax_native_ui::{Alert, AlertButton, alert};
+use parallax_system::{Alert, AlertButton, alert};
 use parallax_style::aliases::EASE_OUT;
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 use parallax_style::scroll::scroll_value;

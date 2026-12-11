@@ -1894,7 +1894,7 @@ pub const PRISM_ANSWERS: [Answer; 7] = [
         keys: &["alert", "native", "dialog", "share", "picker"],
         blocks: &[
             Block::Para(
-                "parallax-native-ui asks the OS: a real UIAlertController on iOS, an AlertDialog on Android, and a GPUI dialog where the OS has none.",
+                "parallax-system asks the OS: a real UIAlertController on iOS, an AlertDialog on Android, and a GPUI dialog where the OS has none.",
             ),
             Block::Code(
                 "let answer = alert(window, cx, Alert::new(\"Send $42?\")\n    .button(AlertButton::cancel(\"Cancel\"))\n    .button(AlertButton::new(\"Send\")));\ncx.spawn(async move |_| {\n    if let Ok(Some(1)) = answer.await { /* send */ }\n}).detach();",

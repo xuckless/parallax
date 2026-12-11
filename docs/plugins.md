@@ -1,7 +1,7 @@
 # Plugins
 
 A plugin is a crate that adds to Parallax apps: Rust API, and Java or Swift where the OS has the feature. This is
-the contract every plugin keeps, ours (`parallax-native-ui`) and third parties' alike. Versioning rules:
+the contract every plugin keeps, ours (`parallax-system`) and third parties' alike. Versioning rules:
 [api-stability.md](api-stability.md).
 
 ## The contract
@@ -61,8 +61,8 @@ Flutter's pubspec `flutter: plugin: platforms:`
 
 ## In this repository
 
-[parallax-native-ui](native-ui.md) (`plugins/native-ui`) was the first real plugin: made by `cargo parallax new --plugin
-native-ui`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace member with path
+[parallax-system](system.md) (`plugins/system`) was the first real plugin: made by `cargo parallax new --plugin
+system`, renamed (the CLI refuses `parallax*` names; ours is the project's own), a workspace member with path
 dependencies, a `PLUGINS` row in [ci-tiers.py](../scripts/ci-tiers.py) and device jobs; so are [presets](presets.md) and [3d](plugin-3d.md).
 
 ## Activity results

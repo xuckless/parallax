@@ -51,7 +51,7 @@ The hex field takes the theme's text field look (no part of its own yet).
 ## 8-bit channels
 
 `parallax::widgets::color8` (`to_rgba8`, `from_rgba8`, `to_hex`, `from_hex`) is the picker's one rule from 0–1 to 8
-bits (clamped, the nearest step) and its hex text; parallax-native-ui's OS pickers answer through it too.
+bits (clamped, the nearest step) and its hex text; parallax-system's OS pickers answer through it too.
 
 ## Tests
 

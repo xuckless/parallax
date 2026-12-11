@@ -93,9 +93,9 @@ pub fn launch(cx: &mut App) {
         log::error!("paraphrase: cannot load Geist: {error:#}");
     }
     widgets::init(cx);
-    parallax_native_ui::init(cx);
+    parallax_system::init(cx);
     commands::bind(cx);
-    parallax_native_ui::set_app_menus(cx, commands::menus());
+    parallax_system::set_app_menus(cx, commands::menus());
 }
 
 /// Opens the one window: an HDR surface where the renderer has one (others draw it as SDR), the app in `Root` so

@@ -28,7 +28,7 @@ use parallax::widgets::{
     Popover, ScrollView, Space, Text, TimeDial, TimeDialEvent, TimeDialState, TimeField,
     TimeFieldEvent, TimeFieldState, Toast, Toasts,
 };
-use parallax_native_ui::{ActionSheet, AlertButton, ImageKinds, ImagePick, Item};
+use parallax_system::{ActionSheet, AlertButton, ImageKinds, ImagePick, Item};
 
 use crate::art::Picture;
 use crate::data::{Media, Poll};
@@ -1068,7 +1068,7 @@ fn ask_draft(window: &mut Window, cx: &mut App) {
             toast("Draft saved", window, cx);
         }
     };
-    if parallax_native_ui::route(Item::ActionSheet) == parallax_native_ui::Route::Native {
+    if parallax_system::route(Item::ActionSheet) == parallax_system::Route::Native {
         let anchor = Bounds::new(point(px(0.), px(0.)), window.viewport_size());
         let sheet = ActionSheet::new(anchor)
             .title(TITLE)
@@ -1076,7 +1076,7 @@ fn ask_draft(window: &mut Window, cx: &mut App) {
             .action(AlertButton::new("Save"))
             .action(AlertButton::destructive("Discard"))
             .action(AlertButton::cancel("Cancel"));
-        let task = parallax_native_ui::action_sheet(window, cx, sheet);
+        let task = parallax_system::action_sheet(window, cx, sheet);
         let handle = window.window_handle();
         cx.spawn(async move |cx| {
             let chosen = task.await;
@@ -1153,7 +1153,7 @@ fn ask_draft(window: &mut Window, cx: &mut App) {
 
 /// Media: the OS photo picker; where it has none (or fails), a generated photo stands in, and a toast says so.
 fn pick_media(me: Entity<Compose>, window: &mut Window, cx: &mut App) {
-    let task = parallax_native_ui::pick_images(
+    let task = parallax_system::pick_images(
         window,
         cx,
         ImagePick::new(ImageKinds::Images).limit(Some(MEDIA)),

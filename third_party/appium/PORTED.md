@@ -7,7 +7,7 @@ checks' input and UI Automation drivers port it instead of hand-written code. Pi
 porting rules 3, 4, 10 and 11). Nothing here ships in a published crate (touch-inject and the scripts are dev-only).
 
 Wave 21 (Phase 9, native OS UI) adds the iOS and Android drivers' alert rules for the checks of
-`plugins/native-ui` (owner rule 2026-12-03): appium/WebDriverAgent (BSD-3-Clause, `LICENSE-WEBDRIVERAGENT`) at
+`plugins/system` (owner rule 2026-12-03): appium/WebDriverAgent (BSD-3-Clause, `LICENSE-WEBDRIVERAGENT`) at
 `v16.15.3` (`02cb92f0e93c8b021443bcbb8eeb80932c113220`) and appium/appium-uiautomator2-server (Apache-2.0) at
 `v10.6.6` (`4a8139161cbb3aad078e36539995eb734297d56e`); appium/appium-mac2-driver (Apache-2.0) is pinned at `v5.2.2`
 (`cd3b05be232bb16e8dc121133c66248e6e9f9c3c`) for lane F (Q5).

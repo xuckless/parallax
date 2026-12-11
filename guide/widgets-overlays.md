@@ -99,7 +99,7 @@ fn demo_toast(window: &mut Window, cx: &mut App) -> impl IntoElement {
 ```
 
 The OS looks' `Toasts::show` queues toasts with timeouts, actions and promises. For the operating system's own
-alert, sheet and menu, see [Native UI](native-ui.md).
+alert, sheet and menu, see [Native UI](system.md).
 
 Reference: [overlays](../docs/widgets-overlays.md), [elastic overlays](../docs/widgets-elastic-overlays.md),
 [dialog](../docs/widgets-dialog.md), [toast](../docs/widgets-toast.md).

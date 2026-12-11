@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the JVM tests of the ported Android Java (crates/android/java-tests, Robolectric, no device).
 # Usage: scripts/java-test.sh [--project <dir>] [gradle args...]   (default: test). See docs/android-tests.md.
-# --project runs another such project (a plugin's, e.g. plugins/native-ui/android/java-tests).
+# --project runs another such project (a plugin's, e.g. plugins/system/android/java-tests).
 # Needs Java 17+ to start Gradle and an Android SDK (ANDROID_HOME); Gradle fetches JDK 21 and android-37.
 set -euo pipefail
 

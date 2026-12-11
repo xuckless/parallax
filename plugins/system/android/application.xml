@@ -1,0 +1,12 @@
+        <!-- parallax-system: shared files' content URIs (android/java/.../system/FileProvider.java),
+             placed inside the app's <application> by cargo-parallax; Gradle fills ${applicationId}. -->
+        <provider
+            android:name="io.github.xuckless.parallax.system.FileProvider"
+            android:authorities="${applicationId}.parallax.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- parallax-system: the share chooser's chosen target (android/java/.../system/SharePlusPendingIntent.java,
+             share_plus's receiver), sent by the system through the chooser's IntentSender. -->
+        <receiver
+            android:name="io.github.xuckless.parallax.system.SharePlusPendingIntent"
+            android:exported="false" />

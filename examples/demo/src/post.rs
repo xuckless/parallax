@@ -4,7 +4,7 @@
 //!
 //! Tap the row: the post's page. Tap the avatar or a mention: the profile. Tap a tag: a search. Tap media: the
 //! viewer. The "…" button and a long press (or right click) on the row open the post's menu; a long press lifts
-//! the row as its preview. Share goes through the OS share sheet (parallax-native-ui).
+//! the row as its preview. Share goes through the OS share sheet (parallax-system).
 //!
 //! Pictures are real AVIF / HDR files picked for the size they draw at (src/art.rs): avatars for the densest
 //! screens, media for the feed column's width.
@@ -24,7 +24,7 @@ use parallax::widgets::{
     ActiveTheme as _, Avatar, AvatarSize, Button, ButtonVariant, ContextMenu, DropdownMenu,
     MenuBuilder as _, MenuItem, PreviewOn, Text, TypeStyle,
 };
-use parallax_native_ui::{Share, ShareOutcome};
+use parallax_system::{Share, ShareOutcome};
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 
 use crate::art::{self, Encoding, Fit};
@@ -464,7 +464,7 @@ fn menu(app: &Entity<Paraphrase>, id: PostId, cx: &App) -> Vec<MenuItem> {
 pub fn share(app: &Entity<Paraphrase>, id: PostId, window: &mut Window, cx: &mut App) {
     let url = link(app, id, cx);
     let text = app.read(cx).store.post(id).text;
-    let task = parallax_native_ui::share(window, cx, Share::new().url(url.clone()).text(text));
+    let task = parallax_system::share(window, cx, Share::new().url(url.clone()).text(text));
     window
         .spawn(cx, async move |cx| {
             let said = match task.await {

@@ -11,8 +11,8 @@ data)`, return `true` when it was yours; every listener sees every result) and `
 Main thread only. Example: [FilePicker.java](../crates/android/java/io/github/xuckless/parallax/FilePicker.java).
 
 A plugin's dialog shows through `ParallaxActivity.dialogModule()` (React Native's `DialogModule`, its `KEY_` and
-`ACTION_` constants public), so the Activity has one dialog up at a time: parallax-native-ui's action sheet does
-([native-ui-android.md](native-ui-android.md)).
+`ACTION_` constants public), so the Activity has one dialog up at a time: parallax-system's action sheet does
+([system-android.md](system-android.md)).
 
 
 ---

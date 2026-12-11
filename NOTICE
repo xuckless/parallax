@@ -392,14 +392,14 @@ FBElementCommands.m (https://github.com/appium/WebDriverAgent @ 02cb92f), BSD 3-
 (third_party/appium/LICENSE-WEBDRIVERAGENT), Copyright (c) 2015-present, Facebook, Inc., and appium-mac2-driver's
 element types and right click (https://github.com/appium/appium-mac2-driver @ cd3b05b), Apache License 2.0.
 
-parallax-native-ui (plugins/native-ui) follows GPUI Kit's native_menu fallback (third_party/gpui-kit/PORTED.md); its web
+parallax-system (plugins/system) follows GPUI Kit's native_menu fallback (third_party/gpui-kit/PORTED.md); its web
 backend ports flutter/packages file_selector_web (BSD 3-Clause), fluttercommunity/plus_plugins share_plus_web (BSD
 3-Clause, third_party/plus-plugins) and rfd's web download (MIT, third_party/rfd); its iOS side ports React Native's
 RCTActionSheetManager.mm (MIT, third_party/react-native) and react-native-menu, react-native-datetimepicker and
 react-native-image-picker iOS files (MIT, third_party/react-native-community); its Android Java ports React Native's
 ShareModule with Expo's file share (MIT) and share_plus's share cache rules (BSD 3-Clause), react-native-menu, react-native-datetimepicker and react-native-image-picker
 (MIT, third_party/react-native-community) and AndroidX's FileProvider and photo picker contracts (Apache License 2.0,
-third_party/androidx); its credits are in plugins/native-ui/NOTICE.
+third_party/androidx); its credits are in plugins/system/NOTICE.
 
 parallax-presets (plugins/presets) ports token values from AndroidX Compose material3 (Apache License 2.0), Flutter's
 cupertino library (BSD 3-Clause), Framework7 (MIT), macosui/macos_ui (MIT), microsoft-ui-xaml (MIT) and bdlukaa/fluent_ui

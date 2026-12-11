@@ -24,7 +24,7 @@ From 0.4.0 the API rule holds: depend on `parallax` only.
 Upgrading from 0.4: [migration guides](../docs/migrations/). Every release: [CHANGELOG](../CHANGELOG.md).
 The pinned GPUI fork per line: [docs/compatibility.md](../docs/compatibility.md).
 
-Plugins (`parallax-native-ui` and your own) depend on `parallax = "0.N"` only and keep a table of which plugin
+Plugins (`parallax-system` and your own) depend on `parallax = "0.N"` only and keep a table of which plugin
 release fits which line: [docs/plugins.md](../docs/plugins.md).
 
 Next: [Internals](internals.md). Up: [The facade](facade.md).

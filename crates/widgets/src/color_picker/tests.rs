@@ -68,7 +68,7 @@ fn formats_alpha_only_when_translucent() {
     assert_eq!(hex_string([170, 187, 204], 1.), "#AABBCC");
 }
 
-/// The one 0–1 → 8-bit rule (nearest step, clamped) that the picker and parallax-native-ui's OS pickers share:
+/// The one 0–1 → 8-bit rule (nearest step, clamped) that the picker and parallax-system's OS pickers share:
 /// (name, colour, channels, hex).
 #[test]
 fn rgba8_rows() {

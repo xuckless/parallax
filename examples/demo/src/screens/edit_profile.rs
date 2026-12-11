@@ -25,7 +25,7 @@ use parallax::widgets::{
     ActiveTheme as _, ColorPicker, ColorPickerEvent, ColorPickerState, DateEntry, DatePicker,
     DatePickerState, Dialog, Form, FormRow, Modals, ScrollView,
 };
-use parallax_native_ui::{ImageKinds, ImagePick};
+use parallax_system::{ImageKinds, ImagePick};
 
 use crate::art::{Art, PHOTO_STYLES, Style};
 use crate::nav;
@@ -298,7 +298,7 @@ impl EditProfile {
 
     /// A camera button: the OS photo picker; where there is none, a new generated picture and a toast.
     fn pick(&mut self, which: Picture, window: &mut Window, cx: &mut Context<Self>) {
-        let task = parallax_native_ui::pick_images(
+        let task = parallax_system::pick_images(
             window,
             cx,
             ImagePick::new(ImageKinds::Images).limit(Some(1)),

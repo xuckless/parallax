@@ -6,7 +6,7 @@ browser) and runs this; the same table runs on GPUI's test platform in `cargo te
 (examples/widgets/src/checks.rs).
 
 Usage: widgets-checks.py [--table <json>] [--ci] <backend> [check…]   backend: atspi, uia, android, idb, web, ax (a BACKENDS row)
-       --table: another app's table, e.g. plugins/native-ui/example/checks/expected.json (docs/native-ui-checks.md):
+       --table: another app's table, e.g. plugins/system/example/checks/expected.json (docs/system-checks.md):
        its rows name an `item` and a `route`, and run only where `routes[item][target]` is that route
        --ci: a CI runner: the checks CI_ROWS names print skip
        widgets-checks.py --test                 run the engine's own rows (STABLE_ROWS) on a fake backend
@@ -55,7 +55,7 @@ WHY_NOT = {
 OPENED_SECONDS = {"atspi": 1, "uia": 1, "web": 0, "android": 1, "idb": 1, "ax": 1}
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED = os.path.join(REPO, "examples", "widgets", "a11y", "expected.json")
-# Backend → the target name a table's `routes` use (plugins/native-ui/example/checks/expected.json).
+# Backend → the target name a table's `routes` use (plugins/system/example/checks/expected.json).
 TARGETS = {"atspi": "linux", "uia": "windows", "android": "android", "idb": "ios", "web": "web", "ax": "macos"}
 # How long an `os` step waits for the OS UI to come up, seconds.
 OS_SECONDS = 15
@@ -592,7 +592,7 @@ def uia_os_window(windows, locator):
         return any(text in (item.get("name"), item.get("value")) for item in window["items"])
 
     def main(window):
-        return any(item.get("id") == "native-ui-status" for item in window["items"])
+        return any(item.get("id") == "system-status" for item in window["items"])
 
     mine = [w for w in windows if w["mine"]]
     if kind == "alert":
@@ -788,7 +788,7 @@ class Idb:
 
     def __init__(self):
         # The route variant a table's `routes` may name, read where the web reads its engine: `ios-ipad` on an iPad
-        # (native-ui's `MenuBar` probe), from the simulator's device type.
+        # (system's `MenuBar` probe), from the simulator's device type.
         devices = json.loads(run(["xcrun", "simctl", "list", "devices", "--json"]))["devices"].values()
         kind = next((d.get("deviceTypeIdentifier", "") for ds in devices for d in ds
                      if d["udid"] == os.environ["IOS_UDID"]), "")
@@ -1423,8 +1423,8 @@ def shot(checks, name):
 
 
 def result(checks, line):
-    """The app's status node shows `line` (plugins/native-ui/example: `native-ui: <item> <result>`)."""
-    problems = checks.settle([{"id": "native-ui-status", "name": line}])
+    """The app's status node shows `line` (plugins/system/example: `system: <item> <result>`)."""
+    problems = checks.settle([{"id": "system-status", "name": line}])
     if problems:
         raise RuntimeError("result: " + "; ".join(problems))
 
@@ -1433,7 +1433,7 @@ def result_prefix(checks, prefix):
     """The status node's line starts with `prefix`: the rest is the OS's (a photo picker names its own copies)."""
     end = time.time() + OS_SECONDS
     while True:
-        node = checks.find(checks.backend.nodes({"native-ui-status"}), {"id": "native-ui-status"})
+        node = checks.find(checks.backend.nodes({"system-status"}), {"id": "system-status"})
         name = (node or {}).get("name") or ""
         if name.startswith(prefix):
             return
@@ -1442,7 +1442,7 @@ def result_prefix(checks, prefix):
         time.sleep(FIND_INTERVAL)
 
 
-# Verbs for UI outside the app's tree (docs/native-ui-checks.md): verb → (the backend method it needs, how it runs).
+# Verbs for UI outside the app's tree (docs/system-checks.md): verb → (the backend method it needs, how it runs).
 # examples' checks.rs files have the same verbs where the test platform can play them. To add one: a row here, and
 # the method on each backend that can drive it (a backend without it skips the row).
 STEPS = {
@@ -1484,7 +1484,7 @@ STABLE_ROWS = [
 # press, or the error). To extend: a row.
 AX_OS_ROWS = [
     ("an NSAlert sheet: accept is its last button",
-     [{"role": "AXWindow", "title": "native-ui"},
+     [{"role": "AXWindow", "title": "system"},
       {"role": "AXSheet", "texts": ["Delete the file?", "Cancel", "Delete"],
        "buttons": [{"title": "Cancel"}, {"title": "Delete"}]}],
      "alert:Delete the file?", "accept", ("AXSheet", ("press", "Delete")), None),
@@ -1495,13 +1495,13 @@ AX_OS_ROWS = [
      [{"role": "AXPopover", "texts": [], "buttons": []}], "Popover", "dismiss", ("AXPopover", ("key", "escape")),
      None),
     ("the colour panel by its window title",
-     [{"role": "AXWindow", "title": "native-ui"}, {"role": "AXWindow", "subrole": "AXFloatingWindow",
+     [{"role": "AXWindow", "title": "system"}, {"role": "AXWindow", "subrole": "AXFloatingWindow",
                                                    "title": "Colors", "texts": [], "buttons": []}],
      "Window:Colors", "dismiss", ("AXWindow", ("key", "escape")), None),
     ("an open panel is a dialog window",
      [{"role": "AXWindow", "subrole": "AXDialog", "title": "Open", "texts": [], "buttons": [{"title": "Cancel"}]}],
      "Dialog", "dismiss", ("AXWindow", ("key", "escape")), None),
-    ("nothing up yet", [{"role": "AXWindow", "title": "native-ui"}], "Menu:Copy", "dismiss", None, None),
+    ("nothing up yet", [{"role": "AXWindow", "title": "system"}], "Menu:Copy", "dismiss", None, None),
     ("a label the menu does not have",
      [{"role": "AXMenu", "texts": ["Copy"], "buttons": [{"title": "Copy"}]}], "Menu:Copy", "Paste", None,
      "os-button: no 'Paste'"),
@@ -1510,8 +1510,8 @@ AX_OS_ROWS = [
 
 # uia_os_window's rows: (name, locator, the handle of the window it finds, or None). To extend: a row.
 UIA_DESKTOP = [
-    {"hwnd": 1, "class": "GPUI", "name": "native-ui", "mine": True,
-     "items": [{"id": "native-ui-status", "role": "Text", "name": "native-ui: ready"},
+    {"hwnd": 1, "class": "GPUI", "name": "system", "mine": True,
+     "items": [{"id": "system-status", "role": "Text", "name": "system: ready"},
                {"id": None, "role": "MenuItem", "name": "File"}]},
     {"hwnd": 2, "class": "#32770", "name": "Warning", "mine": True,
      "items": [{"id": None, "role": "Text", "name": "Delete the file?"}, {"id": None, "role": "Button", "name": "Delete"}]},
@@ -1522,7 +1522,7 @@ UIA_DESKTOP = [
 ]
 UIA_OS_ROWS = [
     ("an alert by its text", "alert:Delete the file?", 2),
-    ("the main window is no alert", "alert:native-ui: ready", None),
+    ("the main window is no alert", "alert:system: ready", None),
     ("a dialog by title and filter", "window:Open:Text", 4),
     ("a filter it does not show", "window:Open:Images", None),
     ("a popup menu by its row", "menu:Copy", 3),

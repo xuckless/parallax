@@ -42,9 +42,9 @@ desktop window keeps its popover. The device is `Window::pointer_source` inside 
   widget's label, holding the same listbox (or menu) the popover would. A combobox moves its field into the sheet and
   the sheet stays up while nothing matches (React Spectrum's `MobileComboBox`). Picking closes it; a drag, the scrim
   or back cancels. Without a `Root` there is no sheet and the list stays anchored.
-- **Native:** parallax-widgets cannot depend on [parallax-native-ui](native-ui.md), so the OS menu comes through a
+- **Native:** parallax-widgets cannot depend on [parallax-system](system.md), so the OS menu comes through a
   hook: `set_native_overlay_presenter(cx, |overlay, answer, window, cx| …)` gets a `NativeOverlay` (anchor bounds,
-  label, `NativeOverlayRow`s) and calls `answer` once with the chosen row's path, or `None`. `parallax_native_ui::init`
+  label, `NativeOverlayRow`s) and calls `answer` once with the chosen row's path, or `None`. `parallax_system::init`
   installs one (its `popup_menu` under the trigger) where the popup-menu route is `Native` (macOS, Windows, iOS,
   Android); elsewhere, or without the plugin, `Native` is a sheet. A combobox and the date picker have no native form.
   The hook is app-wide, kept in a GPUI global as the theme is (the dependency direction, not the OS, forces it); the

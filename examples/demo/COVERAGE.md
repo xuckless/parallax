@@ -1,7 +1,7 @@
 # Paraphrase: feature coverage
 
 Every public Parallax widget and feature, and where the demo uses it. The rows come from the API snapshots
-([api/](../../api/)): `parallax`, `parallax-widgets`, `parallax-motion`, `parallax-native-ui`, `parallax-presets`,
+([api/](../../api/)): `parallax`, `parallax-widgets`, `parallax-motion`, `parallax-system`, `parallax-presets`,
 `parallax-style`, `parallax-ext`, `parallax-icons`, `parallax-3d`, plus HDR, native views, glass, accessibility and the
 layout inspector. The "where" column comes from a search of `src/` for each feature's names, so a file there uses the
 feature at least once. **gap** marks a feature no screen uses yet. Add a row when a crate gains a public feature;

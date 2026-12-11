@@ -1,5 +1,5 @@
 //! What the keyboard and the menu bar do: the app's actions, one table of shortcuts (also the `?` sheet's rows), the
-//! desktop menus (parallax-native-ui's `set_app_menus`: the OS menu bar on macOS and Windows, an in-window row on
+//! desktop menus (parallax-system's `set_app_menus`: the OS menu bar on macOS and Windows, an in-window row on
 //! Linux and the web) and the handlers, installed on the window's frame (lib.rs).
 //!
 //! Letters fire only while no text field has focus; chords with Cmd (Apple) or Ctrl (elsewhere) fire anywhere in the

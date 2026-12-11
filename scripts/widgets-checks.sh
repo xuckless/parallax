@@ -5,8 +5,8 @@
 # Automation, uiautomator, idb, parallax-web's semantics DOM).
 #
 # Usage: scripts/widgets-checks.sh [--app <name>] [--port <base>] [--device <id>] [--browser <name>] <target> [check…]
-#   --app: whose table runs (an app row): widgets (default, examples/widgets) or native-ui (parallax-native-ui's
-#   example and its plugins/native-ui/example/checks/expected.json, docs/native-ui-checks.md; on Linux with the
+#   --app: whose table runs (an app row): widgets (default, examples/widgets) or system (parallax-system's
+#   example and its plugins/system/example/checks/expected.json, docs/system-checks.md; on Linux with the
 #   desktop portal mock, scripts/portal-mock.py).
 #   target: wayland | x11      Weston headless, AT-SPI (as a11y-checks.sh)
 #           windows            Git Bash on a desktop session (as windows-touch-checks.sh)
@@ -35,7 +35,7 @@ args=("$@") session=false port_base='' device='' browser=chromium checks_app=wid
 while [[ ${1:-} == --* ]]; do
   case $1 in
     --session) session=true; shift ;;
-    --app) checks_app=${2:?--app takes widgets or native-ui}; shift 2 ;;
+    --app) checks_app=${2:?--app takes widgets or system}; shift 2 ;;
     --port) port_base=${2:?--port takes a base port}; shift 2 ;;
     --device) device=${2:?--device takes a serial, simulator name or udid}; shift 2 ;;
     --browser) browser=${2:?--browser takes chromium, firefox or firefox-touch}; shift 2 ;;
@@ -48,8 +48,8 @@ done
 # an associative array: macOS's bash is 3.2.
 case $checks_app in
   widgets) app_row="widgets|examples/widgets|examples/widgets/a11y/expected.json|io.github.xuckless.parallax.widgets" ;;
-  native-ui) app_row="native-ui-example|plugins/native-ui/example|plugins/native-ui/example/checks/expected.json|io.github.xuckless.parallax.nativeui.example" ;;
-  *) echo "widgets-checks: no app $checks_app (widgets, native-ui)" >&2; exit 2 ;;
+  system) app_row="system-example|plugins/system/example|plugins/system/example/checks/expected.json|io.github.xuckless.parallax.system.example" ;;
+  *) echo "widgets-checks: no app $checks_app (widgets, system)" >&2; exit 2 ;;
 esac
 IFS='|' read -r app_package app_dir app_table app_id <<< "$app_row"
 target=${1:?usage: scripts/widgets-checks.sh [--app <name>] [--port <base>] [--device <id>] [--browser <name>] <wayland|x11|windows|android|ios|macos|web> [check…]}
@@ -85,8 +85,8 @@ case $target in
     cargo build --quiet -p "$app_package"
     atspi_start_bus "$WIDGETS_OUT"
     trap weston_stop EXIT
-    # native-ui's file pickers and Email answer through a stand-in portal on this private bus.
-    if [[ $checks_app == native-ui ]]; then
+    # system's file pickers and Email answer through a stand-in portal on this private bus.
+    if [[ $checks_app == system ]]; then
       export PORTAL_MOCK_DIR=$WIDGETS_OUT/portal
       rm -rf "$PORTAL_MOCK_DIR" && mkdir -p "$PORTAL_MOCK_DIR"
       "$python" -I "$repo/scripts/portal-mock.py" "$PORTAL_MOCK_DIR" >"$WIDGETS_OUT/portal-mock.log" 2>&1 &
@@ -125,10 +125,10 @@ case $target in
     # parallax run android` does.
     "$adb" -s "$serial" install -r "$apk" >/dev/null 2>&1 ||
       { "$adb" -s "$serial" uninstall "$app_id" >/dev/null; "$adb" -s "$serial" install "$apk" >/dev/null; }
-    # The native-ui example's real picks (docs/native-ui-android.md): a text file and a photo in Download, where
+    # The system example's real picks (docs/system-android.md): a text file and a photo in Download, where
     # DocumentsUI opens (it remembers the save row's folder), scanned into MediaStore for the photo picker.
-    if [[ $checks_app == native-ui ]]; then
-      printf 'Picked by the native-ui checks\n' > "$WIDGETS_OUT/picked.txt"
+    if [[ $checks_app == system ]]; then
+      printf 'Picked by the system checks\n' > "$WIDGETS_OUT/picked.txt"
       "$python" -I -c '
 import struct, sys, zlib
 w = h = 64

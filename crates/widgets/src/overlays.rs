@@ -1839,7 +1839,7 @@ impl ElasticOverlay {
 
     /// Where a menu's rows show as it opens: by the size class and the opening device
     /// ([`OverlayPresentation::Auto`], the default: in place for a precise pointer or a wide window, a sheet holding
-    /// the same rows for touch on a compact one, the OS menu where `parallax-native-ui` installs one), or the one the
+    /// the same rows for touch on a compact one, the OS menu where `parallax-system` installs one), or the one the
     /// app forces. Other kinds ignore it.
     pub fn presentation(mut self, presentation: OverlayPresentation) -> Self {
         self.presentation = presentation;

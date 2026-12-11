@@ -86,7 +86,7 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
 
   /**
    * This Activity's alert dialogs (React Native's DialogModule): plugins show theirs here too
-   * (parallax-native-ui's action sheet), so one dialog is up at a time. Made in onCreate.
+   * (parallax-system's action sheet), so one dialog is up at a time. Made in onCreate.
    */
   public DialogModule dialogModule() {
     return dialogModule;

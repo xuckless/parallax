@@ -8,7 +8,7 @@ ported tests are the spec). The Rust side has its own `cargo test` rows; this co
 
 ```sh
 scripts/java-test.sh            # gradle test; extra args go to Gradle, e.g. --tests '*normalTouch'
-scripts/java-test.sh --project plugins/native-ui/android/java-tests   # a plugin's tests (its ci.sh does this)
+scripts/java-test.sh --project plugins/system/android/java-tests   # a plugin's tests (its ci.sh does this)
 ```
 
 Needs `ANDROID_HOME` and a Java 17+ to start Gradle. First run downloads Gradle 9.8.2, AGP, `platforms;android-37`
