@@ -1,0 +1,14 @@
+parallax-style
+Copyright 2026 The Parallax Authors. Apache-2.0, see LICENSE.
+
+Built on Parallax (parallax-motion, parallax-widgets) and GPUI by Zed Industries (Apache-2.0).
+
+Ports code from:
+- Flutter (https://github.com/flutter/flutter) @ 3.50.1: BoxShadow.lerpList (transition.rs).
+  Copyright 2014 The Flutter Authors. BSD-3-Clause, see LICENSE-FLUTTER.
+- Motion (https://github.com/motiondivision/motion) @ v15.0.2: stagger and the repeat-type rule (choreo.rs).
+  Copyright (c) 2024 Motion B.V. MIT, see LICENSE-MOTION.
+- Tailwind CSS (https://github.com/tailwindlabs/tailwindcss) @ v3.4.17: duration, easing, spacing and animation values
+  (aliases.rs). Copyright (c) Tailwind Labs, Inc. MIT, see LICENSE-TAILWIND.
+- tailwindcss-animate (https://github.com/jamiebuilds/tailwindcss-animate) @ v1.0.7: animate-in/out, fade, zoom and
+  slide values (aliases.rs). Copyright (c) 2020 Jamie Kyle. MIT, see LICENSE-TAILWIND.

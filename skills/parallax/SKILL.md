@@ -9,7 +9,7 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7 (l
 
 ## Rules for building an app
 
-1. **Depend on `parallax` only** (`parallax = "0.7"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
+1. **Depend on `parallax` only** (`parallax = "0.8"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
    `parallax-motion` or `parallax-platform`. GPUI is `parallax::gpui`; most daily names are in `parallax::prelude`.
    `parallax-presets` (the OS looks) and the plugins (`parallax-native-ui`, `parallax-3d`) are separate dependencies
    on the same line. Icons are built in as `parallax::icons`.
@@ -98,6 +98,191 @@ add icons by data on the theme's set: `set.with("name", &["M11 4a7 7 0 1 0 0 14"
 `set.with_svg("logo", svg_text)?` for a 24 x 24 SVG. `Icon::morph("plus", "x", t)` interpolates paired icons. An unknown
 name draws nothing and logs a warning. Exact names: `api/parallax-icons.txt`.
 
+## From the web: CSS, Tailwind and Framer Motion
+
+GPUI's `Styled` builder is Tailwind's vocabulary (`.flex().gap_4().p_4().rounded_lg().shadow_md()`), and the
+`parallax-style` plugin (own dependency, `parallax-style = "0.8"`) adds the motion half: write end states and they
+animate. Imports: `use parallax_style::{aliases::*, choreo::*, layout_id::LayoutIdExt, scroll::*,
+transition::{Props, TransitionExt}, variants::VariantsExt};`, plus `parallax::motion::{Spring,
+Timing}` and `parallax::motion::chain::{Effects, Presence}`. Docs: [plugin-style.md](../../docs/plugin-style.md),
+[plugin-style-motion.md](../../docs/plugin-style-motion.md).
+
+| Web | Parallax |
+|---|---|
+| `flex flex-col items-center justify-between gap-4 flex-1 min-w-0 flex-wrap` | `.flex().flex_col().items_center().justify_between().gap_4()`, `.flex_1().min_w_0()`, `.flex_wrap()` |
+| `grid grid-cols-3 col-span-2` | `.grid().grid_cols(3)`, child `.col_span(2)`; responsive cards: `AutoGrid::min_col(..)` |
+| `p-4 px-4 mt-2 mx-auto w-full h-8 size-6 max-w-[640px] w-[2rem]` | `.p_4().px_4().mt_2().mx_auto().w_full().h_8().size_6().max_w(px(640.)).w(rems(2.))` |
+| `relative absolute inset-0 top-0 overflow-hidden overflow-y-scroll` | `.relative().absolute().inset_0().top_0().overflow_hidden()`; scroll: `.id(..).overflow_y_scroll().track_scroll(&handle)` |
+| `bg-* text-* border border-* opacity-60 rounded-xl shadow-lg` | `.bg(c).text_color(c).border_1().border_color(c).opacity(0.6).rounded_xl().shadow_lg()` (colours from the theme) |
+| `text-sm font-semibold truncate text-center whitespace-nowrap cursor-pointer` | `.text_sm().font_weight(FontWeight::SEMIBOLD).truncate().text_center().whitespace_nowrap().cursor_pointer()` |
+| `transition-colors duration-150 ease-in-out` / `transition-all` | `.id(..)` … `.transition(Props::COLORS, Timing::new(DURATION_150, EASE_IN_OUT))` / `.transition_all(Spring::SNAPPY)` (last in the chain) |
+| `scale-95`, `-translate-y-1` (animated) | after `.transition(..)`: `.scale(0.95)`, `.translate_y(px(-4.))` |
+| `@starting-style` / Framer `initial` | `.starting_style(\|s\| s.opacity(0.).scale(0.95))` |
+| `ease-in` `ease-out` `ease-in-out`, `duration-75…1000`, `delay-*` | `EASE_IN`, `EASE_OUT`, `EASE_IN_OUT`, `DURATION_75` … `DURATION_1000` (the same values as delays) |
+| tailwindcss-animate `animate-in fade-in zoom-in-95 slide-in-from-top-2` | `.animate(id).animate_in(REST.fade(0).zoom(95).top(Shift::Spacing(2.)))`; `animate-out …-to-*`: `.animate_out(..)` |
+| `animate-spin` `animate-ping` `animate-pulse` `animate-bounce` | `svg().animate_spin(id)`; `.animate(id).animate_loop(&PING)` / `&PULSE` / `&BOUNCE` |
+| `@keyframes` / Framer `x: [0, 100, 50]` | `.animate(id).scale_keyframes(keyframes([(0., 1.), (0.4, 1.3), (1., 1.)]))` (`fade_`, `move_`, `tint_keyframes`) |
+| Framer `variants` + `staggerChildren` | `rows.animate_list(id, Duration::ZERO).fade_in().stagger_children(stagger(ms(40)))` |
+| Framer `AnimatePresence` + `exit` | `Presence::new(id, div()).entering(..).exiting(..)` with `Effects` or presets (`FadeInRight`) |
+| Framer `layoutId` / `layout`, `view-transition-name` | `.layout_id("pill")` on both elements / `.morph_layout("panel")`; siblings: `.animated_layout(scope, Spring::GENTLE)` |
+| `useScroll` + `useTransform`, `animation-timeline: scroll()` / `view()` | `scroll_value(&handle, [0., 300.], [px(0.), px(-100.)])`; chain `.scroll_timeline(&handle, view(i, ViewRange::Entry))` |
+| `useSpring` / `animate(value)` on a number | `window.animated(key, target, Spring::GENTLE, cx)` (any `f32`, `Pixels`, `Hsla`, …) |
+| `hover:` `active:` `focus-visible:` `group-hover:` | `.hover(\|s\| ..)` `.active(..)` `.focus_visible(..)` `.group("g")` + `.group_hover("g", ..)` (instant; animate from state: `.on_hover`) |
+| `dark:` `md:` `data-[state=open]:` | `.dark(cx, \|s\| ..)`, `.at(SizeClass::Medium, window, \|s\| ..)`, `.data(State::Open, &states, \|s\| ..)` |
+| `motion-safe:` / `motion-reduce:` / `prefers-reduced-motion` | `.motion_safe(cx, ..)` / `.motion_reduce(cx, ..)`; chains, transitions and morphs already jump under reduce motion |
+
+Limits: no rotation or skew outside `svg` (`with_transformation`), no blur or filter animation, no gradient
+transitions; `translate`/`scale` are paint-only (hit tests stay at the layout box).
+
+### Recipes
+
+Each is a fragment of `render(&mut self, window, cx)`; `accent`, `surface`, `muted` are your theme colours,
+`ms(n)` is `Duration::from_millis(n)`.
+
+```rust
+// Button press: active:scale-95 with a spring
+div().id("buy").px_4().py_2().rounded_lg().bg(accent)
+    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.pressed = true; cx.notify() }))
+    .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| { this.pressed = false; cx.notify() }))
+    .transition(Props::TRANSFORM, Spring::SNAPPY)
+    .scale(if self.pressed { 0.95 } else { 1. })
+
+// Card hover lift: hover:-translate-y-1 hover:shadow-lg transition duration-200 ease-out
+div().id("card").p_6().rounded_xl().bg(surface)
+    .when(self.hovered, |s| s.shadow_lg()).when(!self.hovered, |s| s.shadow_sm())
+    .on_hover(cx.listener(|this, h: &bool, _, cx| { this.hovered = *h; cx.notify() }))
+    .transition(Props::SHADOW | Props::TRANSFORM, Timing::new(DURATION_200, EASE_OUT))
+    .translate_y(px(if self.hovered { -4. } else { 0. }))
+
+// Toggle colours: transition-colors
+div().id("chip").bg(if on { accent } else { muted }).text_color(if on { surface } else { accent })
+    .transition(Props::COLORS, Timing::new(DURATION_150, EASE_IN_OUT))
+
+// Tab pill that slides between tabs (Framer layoutId)
+div().flex().gap_1().children(tabs.iter().enumerate().map(|(i, label)| {
+    div().id(("tab", i)).relative().px_3().py_1()
+        .when(i == self.tab, |t| t.child(div().layout_id("tabs-pill").absolute().inset_0().rounded_full().bg(accent)))
+        .child(div().relative().child(*label))   // relative: the label paints over the pill
+        .on_click(cx.listener(move |this, _, _, cx| { this.tab = i; cx.notify() }))
+}))
+
+// List stagger in: staggerChildren 40 ms, from 20 % below
+div().flex_col().children(rows.animate_list("rows", Duration::ZERO)
+    .fade_in().slide_y(0.2, 0.0).duration(DURATION_300).curve(EASE_OUT)
+    .stagger_children(stagger(ms(40))))
+// a grid from the centre: .stagger_children(stagger(ms(30)).from(StaggerFrom::Center).grid(4, 3))
+
+// Modal enter with @starting-style (render it only while open)
+div().id("dialog").p_6().rounded_xl().bg(surface).shadow_xl().opacity(1.)
+    .transition(Props::OPACITY | Props::TRANSFORM, Timing::new(DURATION_200, EASE_OUT))
+    .scale(1.)
+    .starting_style(|s| s.opacity(0.).scale(0.95))
+
+// Modal enter and exit (AnimatePresence; shadcn's fade-in-0 zoom-in-95 duration-200)
+Presence::new("dialogs", div().absolute().inset_0().flex().items_center().justify_center())
+    .entering(Effects::new().animate_in(REST.fade(0).zoom(95)).duration(DURATION_200))
+    .exiting(Effects::new().animate_out(REST.fade(0).zoom(95)))
+    .children(self.open.then(|| (ElementId::from("dialog"),
+        Rc::new(|_: &mut Window, _: &mut App| dialog_body().into_any_element()) as Builder)))
+
+// Dropdown: animate-in fade-in zoom-in-95 slide-in-from-top-2 (render while open)
+div().id("menu").rounded_md().shadow_md().bg(surface).children(menu_items)
+    .animate("menu").animate_in(REST.fade(0).zoom(95).top(Shift::Spacing(2.)))
+    .duration(DURATION_200).curve(EASE_OUT)
+
+// Toasts sliding in from the right, out to the right
+Presence::new("toasts", div().absolute().bottom_4().right_4().flex().flex_col().gap_2())
+    .entering(Effects::new().animate_in(REST.right(Shift::Fraction(1.))).duration(DURATION_300).curve(EASE_OUT))
+    .exiting(Effects::new().animate_out(REST.fade(0).right(Shift::Fraction(1.))))
+    .children(self.toasts.iter().map(|&id| (ElementId::from(("toast", id)),
+        Rc::new(move |_: &mut Window, _: &mut App| toast(id).into_any_element()) as Builder)))
+
+// Accordion: the body's height animates (Flutter's AnimatedSize; content centred while it grows)
+div().flex_col()
+    .child(div().id("q1").child("Shipping?").on_click(cx.listener(|this, _, _, cx| { this.expanded ^= true; cx.notify() })))
+    .child(div().when(self.expanded, |d| d.child("We ship worldwide.")).animate_size("q1-body", Spring::GENTLE))
+// known height instead: div().overflow_hidden().morph_layout("q1").h(px(if open { 120. } else { 0. }))
+
+// Skeleton: animate-pulse
+div().h_4().w_48().rounded_md().bg(muted).animate("skeleton").animate_loop(&PULSE)
+
+// Spinner: animate-spin
+svg().path("icons/loader.svg").size_5().text_color(accent).animate_spin("spinner")
+
+// Live dot: animate-ping behind a solid dot
+div().relative().size_3()
+    .child(div().absolute().inset_0().rounded_full().bg(accent).animate("ping").animate_loop(&PING))
+    .child(div().relative().size_3().rounded_full().bg(accent))
+
+// Scroll hint: animate-bounce
+div().size_6().child(icon("chevron-down")).animate("hint").animate_loop(&BOUNCE)
+
+// Number counter: animate(count, target, { duration: 0.8, ease: "easeOut" })
+let shown = window.animated("revenue", self.revenue, Timing::new(ms(800), EASE_OUT), cx);
+div().text_3xl().font_weight(FontWeight::BOLD).child(format!("${shown:.0}"))
+
+// Progress bar that springs to each new value (0..1)
+let p = window.animated("upload", self.progress, Spring::GENTLE, cx);
+div().h_2().w_full().rounded_full().bg(muted).child(div().h_full().rounded_full().bg(accent).w(relative(p)))
+
+// Reading progress: animation-timeline: scroll()
+div().absolute().top_0().left_0().h_1().bg(accent).w(relative(scroll().progress(&self.scroll)))
+
+// Parallax header: useTransform(scrollY, [0, 300], [0, -100]) and a fade
+let y = scroll_value(&self.scroll, [0., 300.], [px(0.), px(-100.)]);
+let fade = scroll_value(&self.scroll, [0., 200.], [1.0_f32, 0.0]);
+div().id("page").overflow_y_scroll().track_scroll(&self.scroll)
+    .child(div().h(px(320.)).bg(accent).opacity(fade).child(div().mt(y).child("Hero")))
+    .children(sections)
+
+// Reveal on scroll: animation-timeline: view(); animation-range: entry
+div().id("feed").overflow_y_scroll().track_scroll(&self.scroll).children((0..20).map(|i| {
+    card(i).animate(("reveal", i)).fade_in().slide_y(0.3, 0.0)
+        .scroll_timeline(&self.scroll, view(i, ViewRange::Entry))
+}))
+
+// Drawer sliding in from the left
+div().id("drawer").absolute().top_0().bottom_0().left_0().w(px(280.)).bg(surface).shadow_xl()
+    .transition(Props::TRANSFORM, Spring::GENTLE)
+    .translate_x(px(if self.drawer_open { 0. } else { -280. }))
+
+// Shared element: thumbnail → detail (the same layout id in consecutive frames)
+match self.selected {
+    None => div().grid().grid_cols(3).gap_2().children((0..9).map(|i| div().id(("thumb", i))
+        .child(div().layout_id(("photo", i)).size_24().rounded_lg().bg(accent))
+        .on_click(cx.listener(move |this, _, _, cx| { this.selected = Some(i); cx.notify() })))).into_any_element(),
+    Some(i) => div().id("detail").child(div().layout_id(("photo", i)).w_full().h(px(360.)).bg(accent))
+        .on_click(cx.listener(|this, _, _, cx| { this.selected = None; cx.notify() })).into_any_element(),
+}
+
+// Search box that grows on focus (Framer layout)
+div().morph_layout("search").w(px(if self.searching { 320. } else { 120. })).with_transition(Spring::GENTLE)
+
+// Reorder, insert, remove: siblings spring to their new places
+div().flex_col().gap_2().animated_layout("todo", Spring::GENTLE).children(rows)
+
+// Shake on error: a new id replays it
+div().id("field").child(input).animate(("shake", self.errors)).shake_x(None, px(6.)).duration(ms(400))
+
+// Like pop: @keyframes { 0% { scale: 1 } 40% { scale: 1.3 } 100% { scale: 1 } }
+heart.animate(("like", self.likes)).scale_keyframes(keyframes([(0.0, 1.0), (0.4, 1.3), (1.0, 1.0)]).ease([EASE_OUT]))
+    .duration(DURATION_300)
+
+// Hover-revealed action: group-hover:opacity-100
+div().id("row").group("row").flex().justify_between().child("Item")
+    .child(div().opacity(0.).group_hover("row", |s| s.opacity(1.)).child("Edit"))
+
+// Responsive, dark and motion-safe variants: md:flex-row md:p-8 dark:bg-* motion-safe:hover:shadow-lg
+div().flex_col().p_4().bg(surface)
+    .at(SizeClass::Medium, window, |s| s.flex_row().p_8())
+    .dark(cx, |s| s.bg(dark_surface))
+    .motion_safe(cx, |s| s.hover(|h| h.shadow_lg()))
+```
+
+Tips: an element needs `.id(..)` before `.transition(..)`, and `.transition(..)` goes after its other builder calls.
+A chain replays when its id changes (`("shake", count)`). `Presence` needs keys and builders, not elements. Exact
+names: the `pub` items in `plugins/style/src/` (repo).
+
 ## Web islands (websites)
 
 For a website, write HTML and CSS, and use Parallax only where interaction or rendering matters: embed
@@ -163,6 +348,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | HDR windows and images | [hdr](../../guide/hdr.md) |
 | Native OS UI plugin | [native-ui](../../guide/native-ui.md) |
 | 3D plugin (`Viewport3d`) | [3d](../../guide/3d.md) |
+| CSS, Tailwind and Framer Motion ideas (`parallax-style`: transitions, variants, morphs, stagger, keyframes, scroll timelines, Tailwind animations) | [plugin-style](../../docs/plugin-style.md) |
 | Accessibility | [accessibility](../../guide/accessibility.md) |
 | API stability, versions | [stability](../../guide/stability.md) |
 | Brand | [brand](../../guide/brand.md) |
@@ -178,10 +364,11 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | `parallax-presets` | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
 | `parallax-native-ui` | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
 | `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |
+| `parallax-style` | Plugin | CSS `transition`, Tailwind variants and animations, Framer `layoutId`, stagger, keyframes, scroll timelines (own dependency) |
 
 Each guide page that shows a widget has a runnable snippet: a block marked `rust demo=<id>` with the signature
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
