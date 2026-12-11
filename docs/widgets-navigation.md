@@ -30,8 +30,7 @@ the large title folds away; `flexible_title` swaps that cross-fade for one title
 | `EnterAlways` | slides away, the large title first; any scroll back brings it back |
 
 It pads itself by the window's top and side safe area (`safe_area(false)` inside a frame) and tints while content
-scrolls under it (`colors.secondary`, a `colors.border` line). A view showing it outside the navigator observes the
-navigator to redraw.
+scrolls under it (`colors.secondary`, a `colors.border` line). A view showing it outside the navigator observes it.
 
 ## Tab bar and tab stacks
 
@@ -42,16 +41,15 @@ tap, Enter or Space calls `on_select`, on the selected item too: `TabStacks::sel
 the bottom bar away (`EnterAlways`). Pads itself by the bottom (rail: start) safe area. `theme.size.nav.tab_bar_shape`
 picks the bottom bar's shape: `Docked` (edge to edge) or `Floating { margin, item_width, inset }`, a capsule as wide as
 its items, `margin` above the screen's bottom edge (iOS 26's bar); there the bar's material and `Root` row style the
-capsule. `TabStacks` keeps every
-stack drawn but hidden, so pages keep their element state; only the shown navigator hears back. Each tab is a focus
-scope ([motion-navigator.md](motion-navigator.md#how-it-works)): switching tabs from inside the shown one moves focus to
-the new tab's last focused element or first control; focus on the tab bar stays there.
+capsule. `TabStacks` keeps every stack drawn but hidden, so pages keep their element state; only the shown navigator
+hears back. Each tab is a focus scope ([motion-navigator.md](motion-navigator.md#how-it-works)): switching tabs from
+inside the shown one moves focus to the new tab's last focused element or first control; focus on the tab bar stays.
 
 | Widget | Parts | States | Motion |
 |---|---|---|---|
 | `AppBar` | `Root`, `Bar`, `Leading`, `BackButton`, `Title`, `Actions`, `LargeTitle` | `ScrolledUnder` | `tint`, `title` (`theme.motion.bar`) |
 | `BottomAppBar` ([bottom_app_bar.rs](../crates/widgets/src/bottom_app_bar.rs)): icon actions from the start, `fab` at the end, a toolbar node, the bottom safe area below the bar (as Compose: `Root` is the bar, so a `Root h(80)` row gives 80 plus the inset; its background fills the inset too; the element's own style rows land on the outer box) | `Root`, `Actions`, `Fab` | — | — |
-| `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `indicator` (`theme.motion.indicator`): the pill grows from its centre; `rail`: a wide rail's width |
+| `TabBar` | `Root`, `Item`, `Icon`, `Label`, `Badge`, `Indicator`, `Header` | `Selected`, `Pressed`, `FocusVisible`, `Disabled` | `indicator` (`theme.motion.indicator`): one pill slides between items on two edges, the leading one on `indicator`, the trailing one 15% slower unless `trailing` sets it (parallax-motion's [`span`](../crates/motion/src/span.rs)), measured from each item's icon box (beside: the item), first show and reduced motion without animation (the owner's choice over Material's grow, 2026-12-10); `Indicator` rows take the selected item's states; `rail`: a wide rail's width |
 
 Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and rail, 64 × 32 pill, 16 px badge);
 `center_title` picks iOS's centred title. The collapse and hiding follow the scroll, not a transition.
@@ -75,9 +73,8 @@ Sizes: `size.nav` (`NavMetrics`: 56 px toolbar, 52 px large title, 80 px bar and
 
 `cargo test -p parallax-widgets app_bar tab_bar scroll_link`: the collapse table, large title and heading through
 the window, `EnterAlways`, the back button and pop, safe areas, the rail, hiding, re-selection popping, kept stacks,
-root, part, state and motion rows. Demo and per-input checks: the Navigation screen
-([examples-widgets.md](examples-widgets.md)).
+root, part, state and motion rows. Demo and checks: the Navigation screen ([examples-widgets.md](examples-widgets.md)).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

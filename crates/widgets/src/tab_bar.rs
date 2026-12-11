@@ -4,7 +4,9 @@
 // with the width animating between them, the header spacing and the expanded item's height and padding, from
 // tokens/NavigationRail{Collapsed,Expanded,HorizontalItem,BaselineItem}Tokens.kt. Copyright 2024 The Android Open
 // Source Project. Apache-2.0, see third_party/androidx/LICENSE. Dropped: the modal rail, the expanded width growing to
-// the widest item, arrangements other than top (third_party/androidx/PORTED.md).
+// the widest item, arrangements other than top (third_party/androidx/PORTED.md). Changed from Material 3: the
+// selected pill slides between items on two edges (leading faster) instead of growing from its centre (owner choice,
+// 2026-12-10).
 
 //! A bottom tab bar (navigation bar) or navigation rail, and [`TabStacks`]: one navigator per tab, each keeping its
 //! pages while another tab shows, re-selecting the shown tab popping it to its root. Behaviour after Flutter's
@@ -16,14 +18,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight,
-    InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement, Pixels, Render,
-    RenderOnce, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, accesskit, div, prelude::FluentBuilder as _, px, relative,
+    Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, Entity, FocusHandle,
+    FontWeight, InteractiveElement, Interactivity, IntoElement, KeyDownEvent, ParentElement,
+    Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div,
+    prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Transition,
     navigator::{FocusScope, Navigator, Route, may_move_focus},
+    span::{self, Span},
 };
 
 use crate::{
@@ -32,6 +36,7 @@ use crate::{
     a11y_disabled::A11yDisabledExt as _,
     glass::scroll_edge_material,
     ink::pressable,
+    measure::measure,
     part_draw::{ring_overlay, ring_style},
     part_style::{Pointer, apply_part, ring_and_press},
     roving::{self, Arrows, Slot},
@@ -143,13 +148,7 @@ impl<P: Copy + Eq> Destination<'_, P> {
             press,
             hover,
         } = self;
-        let states: Vec<State> = [
-            selected.then_some(State::Selected),
-            disabled.then_some(State::Disabled),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let states = destination_states(selected, disabled);
         let colors = cx.theme().colors;
         let ink = match (disabled, selected) {
             (true, _) => colors.muted_foreground.opacity(0.5),
@@ -224,8 +223,11 @@ const HEADER_GAP: Pixels = px(40.);
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct TabBarMotion {
-    /// The selected item's pill growing from its centre (`theme.motion.indicator`; Material 3's active indicator).
+    /// The pill's slide between items, for the edge it travels toward (`theme.motion.indicator`). Material 3's
+    /// active indicator grows in place; one pill sliding is the owner's choice (2026-12-10), after the generic tab
+    /// bar's two-edge stretch.
     pub indicator: Transition,
+    trailing: Trailing,
     /// A wide rail's width between collapsed and expanded (`theme.motion.indicator`; Compose's default spatial
     /// spring).
     pub rail: Transition,
@@ -236,6 +238,7 @@ impl TabBarMotion {
     pub fn from_theme(motion: &MotionTokens) -> Self {
         Self {
             indicator: motion.indicator.clone(),
+            trailing: Trailing::Derived,
             rail: motion.indicator.clone(),
         }
     }
@@ -246,11 +249,37 @@ impl TabBarMotion {
         self
     }
 
-    /// The pill's growth.
+    /// The pill's slide between items (its trailing edge follows 15% slower unless [`TabBarMotion::trailing`] sets
+    /// it).
     pub fn indicator(mut self, transition: impl Into<Transition>) -> Self {
         self.indicator = transition.into();
         self
     }
+
+    /// The pill's trailing edge, which catches up; by default the indicator's transition made 15% slower (the
+    /// owner's 260 ms and 300 ms).
+    pub fn trailing(mut self, transition: impl Into<Transition>) -> Self {
+        self.trailing = Trailing::Set(transition.into());
+        self
+    }
+}
+
+/// The pill's trailing edge: derived from the indicator's transition when it is applied, or the app's own.
+#[derive(Clone)]
+enum Trailing {
+    Derived,
+    Set(Transition),
+}
+
+/// A destination's states for its own parts' rows (and, for the selected one, the tab bar's pill).
+fn destination_states(selected: bool, disabled: bool) -> Vec<State> {
+    [
+        selected.then_some(State::Selected),
+        disabled.then_some(State::Disabled),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// One tab bar item: label (its accessible name), icon and badge slots.
@@ -299,11 +328,22 @@ impl TabBarItem {
     }
 }
 
-/// Per-bar state kept across frames: the pill's growth, the selection it grew for, the hide-on-scroll link, and how
-/// far content is under a bottom bar (0 to 1, what G17's blur fade follows).
+/// Where the pill is: nowhere until the items have been measured once, then its span along the bar's main axis (px
+/// from the bar's start), heading to the selected item's.
+enum Pill {
+    Unplaced,
+    Placed(Span),
+}
+
+/// Per-bar state kept across frames: the pill, the selection it slid for, the items' and the bar's measured bounds
+/// (window space, from the last frame), the hide-on-scroll link, and how far content is under a bottom bar (0 to 1,
+/// what G17's blur fade follows).
 struct TabBarState {
-    indicator: Motion<f32>,
+    pill: Pill,
     shown: Option<usize>,
+    /// Each item's pill anchor: its icon box (stacked) or the whole item (beside).
+    anchors: Vec<Option<Bounds<Pixels>>>,
+    bar: Option<Bounds<Pixels>>,
     link: ScrollLink,
     under: Motion<f32>,
     under_target: f32,
@@ -521,6 +561,15 @@ impl RenderOnce for TabBar {
         // with the start side's.
         let start_inset = if rtl { safe.right } else { safe.left };
         let rail = self.layout.is_rail();
+        // The axis the items run along, which the pill slides on.
+        let axis = match rail {
+            true => Axis::Vertical,
+            false => Axis::Horizontal,
+        };
+        let pill_states = match self.selected {
+            Some(ix) => destination_states(true, disabled.get(ix).copied().unwrap_or(false)),
+            None => Vec::new(),
+        };
         // A wide rail's expansion, which its width follows; each item's layout follows the target at once.
         let (spread_target, item_layout) = match self.layout {
             TabBarLayout::WideRail(expansion) => (
@@ -557,8 +606,10 @@ impl RenderOnce for TabBar {
             SharedString::from(format!("{}-state", self.id)),
             cx,
             |_, _| TabBarState {
-                indicator: Motion::new(1.).with_reduce_motion(reduce_motion),
+                pill: Pill::Unplaced,
                 shown: self.selected,
+                anchors: Vec::new(),
+                bar: None,
                 link: ScrollLink {
                     last: offset,
                     collapsed: px(0.),
@@ -594,22 +645,58 @@ impl RenderOnce for TabBar {
             }
             _ => ScrollBehavior::Pinned,
         };
-        let (grown, hidden, under) = state.update(cx, |state, cx| {
-            if state.shown != self.selected {
-                state.shown = self.selected;
-                state.indicator.set(0.);
-                state.indicator.to(1., motion.indicator.clone());
+        let (pill, hidden, under) = state.update(cx, |state, cx| {
+            // The selected item's anchor in the bar, from the last frame's measure (absolute children count from
+            // the bar's padding box, which is what the bar's measure reports).
+            let selected_in_bar = self
+                .selected
+                .and_then(|ix| state.anchors.get(ix).copied().flatten())
+                .zip(state.bar)
+                .map(|(anchor, bar)| Bounds::new(anchor.origin - bar.origin, anchor.size));
+            let moved = state.shown != self.selected;
+            state.shown = self.selected;
+            if let Some(anchor) = selected_in_bar {
+                let start = anchor.origin.along(axis);
+                let want = (f32::from(start), f32::from(start + anchor.size.along(axis)));
+                match &mut state.pill {
+                    Pill::Unplaced => {
+                        state.pill = Pill::Placed(Span::new(
+                            [want.0, want.1]
+                                .map(|edge| Motion::new(edge).with_reduce_motion(reduce_motion)),
+                        ))
+                    }
+                    // Re-measured with the same selection (a resize, the rail changing layout): jump. A new
+                    // selection: the edge it travels toward leads, the other catches up, and `to` keeps the
+                    // velocity of a slide still running.
+                    Pill::Placed(span) if span.target() != want => match moved {
+                        true => {
+                            let trailing = match &motion.trailing {
+                                Trailing::Derived => span::trailing(&motion.indicator),
+                                Trailing::Set(trailing) => trailing.clone(),
+                            };
+                            span.to(want, &motion.indicator, &trailing)
+                        }
+                        false => span.set(want),
+                    },
+                    Pill::Placed(_) => {}
+                }
             }
+            let pill = match (&mut state.pill, selected_in_bar) {
+                (Pill::Placed(span), Some(anchor)) => {
+                    let (start, end) = span.sample(window, cx);
+                    Some(Bounds::new(
+                        anchor.origin.apply_along(axis, |_| px(start)),
+                        anchor.size.apply_along(axis, |_| px(end - start)),
+                    ))
+                }
+                (Pill::Placed(_) | Pill::Unplaced, _) => None,
+            };
             state.link = state.link.step(behavior, offset, extent);
             if state.under_target != under_target {
                 state.under_target = under_target;
                 state.under.to(under_target, under_transition.clone());
             }
-            (
-                state.indicator.sample(window, cx),
-                state.link.collapsed,
-                state.under.sample(window, cx),
-            )
+            (pill, state.link.collapsed, state.under.sample(window, cx))
         });
 
         let on_select = self.on_select;
@@ -620,10 +707,6 @@ impl RenderOnce for TabBar {
             .enumerate()
             .map(|(ix, item)| {
                 let selected = self.selected == Some(ix);
-                let pill_width = match selected {
-                    true => nav.item_indicator_width * grown,
-                    false => px(0.),
-                };
                 let badge = item.badge;
                 let icon = item.icon;
                 let item_label = item.label.clone();
@@ -645,37 +728,24 @@ impl RenderOnce for TabBar {
                     hover: None,
                 }
                 .render(window, cx, |row, states| {
-                    let pill = selected.then(|| {
-                        div()
-                            .debug_selector(|| "tab-bar-indicator".into())
-                            .absolute()
-                            .top(px(0.))
-                            .rounded(radius.full)
-                            .bg(colors.secondary_active)
-                    });
-                    let (icon_pill, item_pill) = match item_layout {
-                        ItemLayout::Stacked => (
-                            pill.map(|pill| {
-                                pill.left((nav.item_indicator_width - pill_width) / 2.)
-                                    .w(pill_width)
-                                    .h(nav.item_indicator_height)
-                            }),
-                            None,
-                        ),
-                        // Behind the icon and its label: the whole item, growing from its centre.
-                        ItemLayout::Beside => (
-                            None,
-                            pill.map(|pill| {
-                                pill.left(relative((1. - grown) / 2.))
-                                    .w(relative(grown))
-                                    .h_full()
-                            }),
-                        ),
+                    // What the one pill covers: the icon box (stacked), or behind the icon and its label the
+                    // whole item (beside). Measured here for the next frame.
+                    let anchor = {
+                        let state = state.clone();
+                        move || {
+                            measure(move |bounds, _, cx| {
+                                state.update(cx, |state, _| {
+                                    state.anchors.resize(count, None);
+                                    state.anchors.get_mut(ix).is_some_and(|anchor| {
+                                        anchor.replace(bounds) != Some(bounds)
+                                    })
+                                })
+                            })
+                        }
                     };
-                    let indicator = |pill: Option<Div>| {
-                        pill.map(|pill| {
-                            pill.refine_style(&parts.resolve(TabBarPart::Indicator, states))
-                        })
+                    let (icon_anchor, item_anchor) = match item_layout {
+                        ItemLayout::Stacked => (Some(anchor()), None),
+                        ItemLayout::Beside => (None, Some(anchor())),
                     };
                     let badge = badge.map(|badge| {
                         div()
@@ -703,7 +773,7 @@ impl RenderOnce for TabBar {
                         .justify_center()
                         .w(icon_width)
                         .h(icon_height)
-                        .children(indicator(icon_pill))
+                        .children(icon_anchor)
                         .child(
                             div()
                                 .relative()
@@ -744,7 +814,7 @@ impl RenderOnce for TabBar {
                         .py(size.overlay_offset)
                         .border(size.focus_ring_width)
                         .border_color(gpui::transparent_black())
-                        .children(indicator(item_pill))
+                        .children(item_anchor)
                         .child(icon)
                         .child(label)
                 })
@@ -780,6 +850,7 @@ impl RenderOnce for TabBar {
         });
         // The bar's items in their full extent; the bar around them shrinks as it hides, clipping them.
         let inner = div()
+            .relative()
             .flex()
             .flex_none()
             .border_color(colors.border)
@@ -819,6 +890,25 @@ impl RenderOnce for TabBar {
                     .pt(size.overlay_offset)
                     .border_t(size.border_width),
             })
+            // Behind the items: the bar's measure, then the one pill, slid between items by its two edges.
+            .child(measure({
+                let state = state.clone();
+                move |bounds, _, cx| {
+                    state.update(cx, |state, _| state.bar.replace(bounds) != Some(bounds))
+                }
+            }))
+            .children(pill.map(|pill| {
+                div()
+                    .debug_selector(|| "tab-bar-indicator".into())
+                    .absolute()
+                    .left(pill.origin.x)
+                    .top(pill.origin.y)
+                    .w(pill.size.width)
+                    .h(pill.size.height)
+                    .rounded(radius.full)
+                    .bg(colors.secondary_active)
+                    .refine_style(&parts.resolve(TabBarPart::Indicator, &pill_states))
+            }))
             .children(header)
             .children(items);
 
