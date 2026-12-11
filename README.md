@@ -52,7 +52,7 @@ Android and the web start the same view with `parallax::android_app!` and from `
 
 ## Status
 
-Pre-alpha, current release 0.7.1: checked on emulators, simulators and CI, not yet on phones or touch PCs. Built on
+Pre-alpha, current release 0.8.0: checked on emulators, simulators and CI, not yet on phones or touch PCs. Built on
 [GPUI](https://github.com/zed-industries/gpui), shipped with our patched fork (`parallax-gpui*`,
 [compatibility](docs/compatibility.md)); not affiliated with Zed Industries or Google. Ports code from Flutter and other
 projects: [credits](docs/credits.md).
