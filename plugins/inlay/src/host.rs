@@ -1,0 +1,110 @@
+//! The OS side, one module per target (`target`). Each has the same items:
+//!
+//! - `Host::new(events)`: once per app, on the main thread.
+//! - `Host::supports(spec)`: whether this binary can make the kind.
+//! - `Host::create(spec, id, generation, window, cx)`: makes it; the pointer `NativeView::new` takes, or `None` for an
+//!   object (a kind with no view).
+//! - `Host::apply(batch)`: one frame's changes, one crossing (wire.rs).
+//! - `Host::measure(spec, props, width, height, window)`: the size a view with exactly these props (full mask) wants;
+//!   a `None` constraint is unbounded. Synchronous, inside layout, and it may emit nothing.
+//! - `Host::raw(id)`: the OS object itself, for the app's escape hatch.
+//!
+//! A new target: a module with the same items and its row here.
+
+use std::any::Any;
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use parallax::gpui::{Pixels, Size};
+
+use crate::life::Sight;
+use crate::value::Reader;
+use crate::wire::{Id, Sent};
+
+#[cfg_attr(any(target_os = "macos", target_os = "ios"), path = "host/apple.rs")]
+#[cfg_attr(target_os = "android", path = "host/android.rs")]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "ios", target_os = "android")),
+    path = "host/rust.rs"
+)]
+mod target;
+
+pub(crate) use target::Host;
+
+/// A width or height limit per axis; `None` is unbounded.
+pub type Constraint = Size<Option<Pixels>>;
+
+/// Sends a view's events to the engine, from any thread.
+#[derive(Clone)]
+pub struct Emitter {
+    id: Id,
+    generation: Arc<AtomicU32>,
+    events: async_channel::Sender<Message>,
+}
+
+/// What wakes the engine outside a frame.
+pub(crate) enum Message {
+    Event(Sent),
+    /// An inlay or object was dropped: the batch has its op.
+    Flush,
+}
+
+impl Emitter {
+    pub(crate) fn new(id: Id, events: async_channel::Sender<Message>) -> Self {
+        Self {
+            id,
+            generation: Arc::default(),
+            events,
+        }
+    }
+
+    /// The view goes from the pool to another inlay.
+    pub(crate) fn renew(&self, generation: u32) {
+        self.generation.store(generation, Ordering::Relaxed);
+    }
+
+    /// Event `index` of the kind (or one of `wire::event`), its values already put in `bytes`.
+    pub fn emit(&self, index: u16, bytes: Vec<u8>) {
+        let sent = Sent {
+            id: self.id,
+            generation: self.generation.load(Ordering::Relaxed),
+            index,
+            bytes,
+        };
+        // Closed: the app is quitting, and nobody is left to hear it.
+        self.events.try_send(Message::Event(sent)).ok();
+    }
+}
+
+/// A kind implemented in Rust, for targets whose native code is Rust (Windows, Linux, the web). Called on the main
+/// thread; interior mutability is the implementation's.
+pub trait RustInlay: Any {
+    /// What `NativeView::new` takes on this target; `None` for an object.
+    fn view(&self) -> Option<NonNull<c_void>>;
+    /// The set bits' values follow in `props`, in the spec's order; read exactly those.
+    fn apply(&self, mask: u64, props: &mut Reader, peers: &Peers);
+    fn command(&self, index: u16, arguments: &mut Reader, peers: &Peers);
+    fn sight(&self, _: Sight) {}
+    /// Forget what the last inlay left: scroll, focus, highlights.
+    fn renew(&self) {}
+    /// The view was laid out at this size, at the window's scale factor.
+    fn resize(&self, _: Size<Pixels>, _scale: f32) {}
+    /// Pointer and key input over the view, positions relative to it, where the window gets the input (Windows,
+    /// Wayland).
+    fn input(&self, _: &parallax::gpui::PlatformInput) {}
+}
+
+/// The live views and objects by id: how a video view finds the player its handle prop names.
+#[derive(Default)]
+pub struct Peers(pub(crate) HashMap<Id, Rc<dyn RustInlay>>);
+
+impl Peers {
+    pub fn get<T: RustInlay>(&self, id: Id) -> Option<Rc<T>> {
+        let peer: Rc<dyn Any> = self.0.get(&id)?.clone();
+        peer.downcast().ok()
+    }
+}

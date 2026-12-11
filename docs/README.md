@@ -37,6 +37,8 @@ For app developers, start here:
 | [looks-laptop-liquid27.md](looks-laptop-liquid27.md) | The laptop-liquid27 look: palette, sizes, glass rows, parts, the sidebar's OS backdrop, tests. |
 | [looks-doors11.md](looks-doors11.md) | The Doors11 look (Windows 11): sources, token mapping, acrylic and Mica, the wrapper helpers, what is measured. |
 | [looks-donux.md](looks-donux.md) | The Donux look, measured from GNOME 51 (GTK 4.24.2, libadwaita 1.10.0): sizes, colours, corners, type and motion with their sources, the checks, findings and what is not matched yet. |
+| [inlay.md](inlay.md) | `parallax-inlay`: OS views as elements; the engine (lifecycle table, pools, one batch per frame, synchronous measure), objects, hosts, fallbacks |
+| [inlay-specs.md](inlay-specs.md) | A kind's spec file, what `cargo parallax inlays` generates from it, the Swift and Kotlin base classes |
 | [plugin-3d.md](plugin-3d.md) | `parallax-3d`, the 3D plugin: `Viewport3d` and the `Renderer` trait, a wgpu surface in a native view per target, the frame loop in GPUI's paint, the limits (nothing blends over the 3D) |
 | [plugin-3d-checks.md](plugin-3d-checks.md) | The 3D checks: `3d-checks.sh wayland` and `web`, what each row reads from screenshots and logs, the results per target |
 | [plugin-style.md](plugin-style.md) | `parallax-style`, CSS and Tailwind ideas on GPUI: `.transition(Props, t)` with `@starting-style`, Tailwind variants (`.data`, `.at`, `.dark`, `.motion_reduce`), the web → Parallax tables |

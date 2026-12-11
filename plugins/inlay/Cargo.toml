@@ -1,0 +1,23 @@
+[package]
+name = "parallax-inlay"
+description = "Inlays: real OS views (switches, maps, video, glass bars) inside a Parallax app, pooled, batched and cut to any shape."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
+license = "Apache-2.0"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "native", "views"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.8.0" }
+thiserror.workspace = true
+log = "0.4"
+# Events from OS callbacks reach the engine on the main thread through this channel (its sender is Send).
+async-channel = "2"

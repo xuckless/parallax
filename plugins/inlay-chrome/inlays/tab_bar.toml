@@ -1,0 +1,23 @@
+kind = "tab_bar"
+doc = "The app's tabs at the bottom: Liquid Glass on Apple's 26 and later, Material's navigation bar on Android."
+new = ["items", "selected"]
+input = "os"
+claims = ["horizontal"]
+layer = "over"
+intrinsic = true
+pool = 1
+apple = true
+android = true
+[props]
+items = { array = "BarItem" }
+# An item's id.
+selected = { str = "" }
+tint = { option = "color" }
+# Shrinks to its selected item, as iOS does while the content scrolls down.
+minimized = { bool = false }
+# The room under it the OS keeps for its home indicator or gesture bar.
+bottom_inset = { f64 = 0.0 }
+[events]
+selected = { value = "str", echoes = "selected" }
+# The selected tab again: scroll to the top.
+reselected = { value = "str" }

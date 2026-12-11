@@ -1,0 +1,19 @@
+kind = "toolbar"
+doc = "A bar of grouped buttons: glass capsules on Apple's 26 and later, Material's floating toolbar on Android."
+new = ["groups"]
+input = "os"
+layer = "over"
+intrinsic = true
+pool = 1
+apple = true
+android = true
+[props]
+groups = { array = "BarGroup" }
+tint = { option = "color" }
+[records.BarGroup]
+# One capsule.
+items = { array = "BarItem" }
+# The accent-filled one (Done, Send).
+prominent = "bool"
+[events]
+pressed = { value = "str" }

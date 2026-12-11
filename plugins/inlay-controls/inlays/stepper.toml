@@ -1,0 +1,16 @@
+kind = "stepper"
+doc = "Minus and plus buttons for a number."
+new = ["value"]
+input = "os"
+intrinsic = true
+pool = 2
+apple = true
+android = true
+[props]
+value = { f64 = 0.0 }
+min = { f64 = 0.0 }
+max = { f64 = 100.0 }
+step = { f64 = 1.0 }
+enabled = { bool = true }
+[events]
+changed = { value = "f64", echoes = "value" }

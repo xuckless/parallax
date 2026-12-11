@@ -1,0 +1,126 @@
+//! Objects: OS state that outlives a view (a video player, a web session). A view shows one through a handle prop, so
+//! recycling or sleeping the view never stops it.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use parallax::gpui::{App, Window};
+
+use crate::Error;
+use crate::engine::Engine;
+use crate::kind::Kind;
+use crate::value::{Reader, Value};
+use crate::wire::Id;
+
+/// A shared OS object. Clones are one object, destroyed with the last of them, the ones inside props included.
+pub struct Object<K: Kind>(Rc<Inner<K>>);
+
+struct Inner<K: Kind> {
+    id: Id,
+    engine: Rc<Engine>,
+    props: RefCell<K>,
+    heard: Listeners<K>,
+}
+
+type Listeners<K> = Rc<RefCell<Vec<Rc<dyn Fn(&<K as Kind>::Event, &mut App)>>>>;
+
+impl<K: Kind> Object<K> {
+    /// # Errors
+    /// [`Error::Unsupported`] where the target has no implementation of the kind; the OS's own refusal otherwise.
+    pub fn new(props: K, window: &mut Window, cx: &mut App) -> Result<Self, Error> {
+        let engine = Engine::of(cx);
+        if !engine.host.supports(&K::SPEC) {
+            return Err(Error::Unsupported(K::SPEC.name));
+        }
+        let id = engine.next_id();
+        engine.host.create(&K::SPEC, id, 0, window, cx)?;
+        let heard: Listeners<K> = Rc::default();
+        let listeners = heard.clone();
+        engine.route(
+            id,
+            Rc::new(move |index, bytes, cx| {
+                let Some(event) = K::event(index, &mut Reader::new(bytes)) else {
+                    return log::error!("inlay: {}: event {index} does not decode", K::SPEC.name);
+                };
+                // Cloned out: a listener may add one, or drop the object.
+                let listeners = listeners.borrow().clone();
+                for listener in listeners {
+                    listener(&event, cx);
+                }
+            }),
+        );
+        engine
+            .batch
+            .borrow_mut()
+            .props(id, u64::MAX, |mask, out| props.put(mask, out));
+        engine.flush_after(cx);
+        Ok(Self(Rc::new(Inner {
+            id,
+            engine,
+            props: RefCell::new(props),
+            heard,
+        })))
+    }
+
+    /// Sends the props that differ.
+    pub fn set(&self, props: K, cx: &mut App) {
+        let mask = props.changed(&self.0.props.borrow());
+        if mask != 0 {
+            let engine = &self.0.engine;
+            engine
+                .batch
+                .borrow_mut()
+                .props(self.0.id, mask, |mask, out| props.put(mask, out));
+            engine.flush_after(cx);
+        }
+        // After the batch has the new handles: dropping an old one may queue its destroy.
+        let old = self.0.props.replace(props);
+        drop(old);
+    }
+
+    pub fn send(&self, command: K::Command, cx: &mut App) {
+        let mut arguments = Vec::new();
+        let index = K::command(&command, &mut arguments);
+        let engine = &self.0.engine;
+        engine
+            .batch
+            .borrow_mut()
+            .command(self.0.id, index, &arguments);
+        engine.flush_after(cx);
+    }
+
+    /// Hears every event from now on, for the object's life.
+    pub fn on_event(&self, listener: impl Fn(&K::Event, &mut App) + 'static) {
+        self.0.heard.borrow_mut().push(Rc::new(listener));
+    }
+}
+
+impl<K: Kind> Clone for Object<K> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+/// The same object, whatever its props.
+impl<K: Kind> PartialEq for Object<K> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.id == other.0.id
+    }
+}
+
+/// Crosses as its id. It never comes back: events name no objects.
+impl<K: Kind> Value for Object<K> {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.id.put(out);
+    }
+    fn take(_: &mut Reader) -> Option<Self> {
+        None
+    }
+}
+
+/// Frees the OS object.
+impl<K: Kind> Drop for Inner<K> {
+    fn drop(&mut self) {
+        self.engine.destroy_object(self.id);
+    }
+}

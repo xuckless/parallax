@@ -1,0 +1,21 @@
+kind = "slider"
+doc = "A value picked by dragging along a track. Fills its element's width."
+new = ["value"]
+input = "os"
+claims = ["horizontal"]
+intrinsic = true
+pool = 4
+apple = true
+android = true
+[props]
+value = { f64 = 0.0 }
+min = { f64 = 0.0 }
+max = { f64 = 1.0 }
+# 0: continuous.
+step = { f64 = 0.0 }
+tint = { option = "color" }
+enabled = { bool = true }
+[events]
+changed = { value = "f64", echoes = "value" }
+# The drag ended: save here, not on every `changed`.
+released = { value = "f64", echoes = "value" }

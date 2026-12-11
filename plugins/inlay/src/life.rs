@@ -1,0 +1,89 @@
+//! An inlay's life: the web islands' table (site/docs-gen/assets/islands.js `STEPS`) with the view coming from a pool.
+//! Pure: the element says what it sees, `step` says what happens.
+
+use parallax::gpui::{Bounds, Pixels, px};
+
+/// How far outside the visible part an inlay's view is made ready (the islands' `margin`).
+pub const MARGIN: Pixels = px(120.);
+
+/// Where an inlay is against the part of the window that can be seen. The discriminants are the wire's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sight {
+    Far = 0,
+    Near = 1,
+    Visible = 2,
+}
+
+impl Sight {
+    pub fn of(bounds: Bounds<Pixels>, seen: Bounds<Pixels>) -> Self {
+        // Inclusive of an empty inlay (an intrinsic size not measured yet), which `intersects` would never report.
+        let within = |seen: Bounds<Pixels>| {
+            bounds.left() <= seen.right()
+                && bounds.right() >= seen.left()
+                && bounds.top() <= seen.bottom()
+                && bounds.bottom() >= seen.top()
+        };
+        match (within(seen), within(seen.dilate(MARGIN))) {
+            (true, _) => Sight::Visible,
+            (false, true) => Sight::Near,
+            (false, false) => Sight::Far,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// No view: its poster, or nothing.
+    Asleep,
+    /// A view behind the poster, until its first frame.
+    Warming,
+    Live,
+    /// The view could not be made, or broke: the poster stays.
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// In sight, or within [`MARGIN`] of it.
+    Near,
+    /// Out of sight, and the kind is pooled.
+    Far,
+    /// Out of sight the longest, past the kind's cap.
+    Evict,
+    Drawn,
+    Broke,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    None,
+    /// Take a view from the pool, or make one.
+    Mount,
+    /// Give the view back.
+    Release,
+    /// Drop the poster.
+    Unveil,
+}
+
+/// State × event → next state and action. A pair with no row changes nothing. To add a case, add its row.
+const STEPS: [(Phase, Event, Phase, Action); 9] = [
+    (Phase::Asleep, Event::Near, Phase::Warming, Action::Mount),
+    (Phase::Warming, Event::Drawn, Phase::Live, Action::Unveil),
+    (Phase::Warming, Event::Far, Phase::Asleep, Action::Release),
+    (Phase::Warming, Event::Evict, Phase::Asleep, Action::Release),
+    (Phase::Warming, Event::Broke, Phase::Failed, Action::Release),
+    (Phase::Live, Event::Far, Phase::Asleep, Action::Release),
+    (Phase::Live, Event::Evict, Phase::Asleep, Action::Release),
+    (Phase::Live, Event::Broke, Phase::Failed, Action::Release),
+    // Scrolled away and back: another try.
+    (Phase::Failed, Event::Far, Phase::Asleep, Action::None),
+];
+
+pub fn step(phase: Phase, event: Event) -> (Phase, Action) {
+    STEPS
+        .iter()
+        .find(|(from, on, _, _)| (*from, *on) == (phase, event))
+        .map_or((phase, Action::None), |(_, _, next, action)| {
+            (*next, *action)
+        })
+}

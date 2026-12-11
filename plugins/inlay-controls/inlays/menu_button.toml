@@ -1,0 +1,23 @@
+kind = "menu_button"
+doc = "A button that opens the OS's menu."
+new = ["title", "items"]
+input = "os"
+intrinsic = true
+pool = 2
+apple = true
+android = true
+[props]
+title = { str = "" }
+icon = { option = "Icon" }
+items = { array = "MenuItem" }
+enabled = { bool = true }
+[records.MenuItem]
+# What `chosen` carries.
+id = "str"
+title = "str"
+icon = { option = "Icon" }
+checked = "bool"
+destructive = "bool"
+enabled = "bool"
+[events]
+chosen = { value = "str" }

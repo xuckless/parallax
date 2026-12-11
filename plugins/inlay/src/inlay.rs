@@ -1,0 +1,519 @@
+//! [`Inlay`]: an OS view as a GPUI element. The element says what it wants and where; life.rs decides what happens,
+//! engine.rs does it.
+
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::rc::Rc;
+
+use parallax::gpui::{
+    AnyElement, App, AvailableSpace, Bounds, CornerShape, Corners, Element, ElementId,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels,
+    Refineable, SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px,
+    size,
+};
+
+use crate::Error;
+use crate::engine::{Engine, Evict, Measured, OsView};
+use crate::kind::{Emit, Keep, Kind, KindSpec, Layer};
+use crate::life::{Action, Event, Phase, Sight, step};
+use crate::paint;
+use crate::value::{Reader, Value};
+use crate::wire::event;
+
+type Handler<E> = Rc<dyn Fn(&E, &mut Window, &mut App)>;
+type Hatch = Rc<dyn Fn(NonNull<c_void>, &mut Window, &mut App)>;
+
+/// An OS view of kind `K`, laid out, clipped and covered like any element. Where the target has none, the kind's
+/// Parallax fallback stands in, with the same events.
+pub struct Inlay<K: Kind> {
+    id: ElementId,
+    props: K,
+    style: StyleRefinement,
+    corners: Corners<Pixels>,
+    corner_shape: CornerShape,
+    layer: Layer,
+    background: Option<Hsla>,
+    label: Option<SharedString>,
+    poster: Option<AnyElement>,
+    handlers: Vec<Handler<K::Event>>,
+    hatch: Option<Hatch>,
+    track: Option<InlayRef<K>>,
+}
+
+/// Commands to a live inlay: [`Inlay::track`] it, then [`send`](Self::send).
+pub struct InlayRef<K>(Rc<Cell<Option<u32>>>, std::marker::PhantomData<K>);
+
+impl<K> Default for InlayRef<K> {
+    fn default() -> Self {
+        Self(Rc::default(), std::marker::PhantomData)
+    }
+}
+
+impl<K> Clone for InlayRef<K> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone(), std::marker::PhantomData)
+    }
+}
+
+impl<K: Kind> InlayRef<K> {
+    /// # Errors
+    /// [`Error::NotLive`] while the inlay has no view (out of sight, or a fallback).
+    pub fn send(&self, command: K::Command, cx: &mut App) -> Result<(), Error> {
+        let id = self.0.get().ok_or(Error::NotLive(K::SPEC.name))?;
+        let mut arguments = Vec::new();
+        let index = K::command(&command, &mut arguments);
+        let engine = Engine::of(cx);
+        engine.batch.borrow_mut().command(id, index, &arguments);
+        engine.flush_after(cx);
+        Ok(())
+    }
+}
+
+/// A kind's spec with the address the engine keeps.
+trait Spec: Kind {
+    const STATIC: &'static KindSpec;
+}
+
+impl<K: Kind> Spec for K {
+    const STATIC: &'static KindSpec = &K::SPEC;
+}
+
+/// An inlay's state between frames: where it is in its life, and its view while it has one. Dropped with the
+/// element (a row scrolled out of a virtual list, a page left), which gives the view back.
+struct Lease {
+    engine: Rc<Engine>,
+    spec: &'static KindSpec,
+    window: WindowId,
+    phase: Cell<Phase>,
+    view: RefCell<Option<OsView>>,
+    /// The engine's clock when it went out of sight; `None` in sight.
+    unseen: Cell<Option<u64>>,
+    measured: RefCell<Option<Measured>>,
+    track: RefCell<Option<Rc<Cell<Option<u32>>>>>,
+}
+
+impl Lease {
+    fn new(engine: Rc<Engine>, spec: &'static KindSpec, window: WindowId) -> Self {
+        Self {
+            engine,
+            spec,
+            window,
+            phase: Cell::new(Phase::Asleep),
+            view: RefCell::default(),
+            unseen: Cell::new(None),
+            measured: RefCell::default(),
+            track: RefCell::default(),
+        }
+    }
+
+    /// Takes the step, and gives the view back when it says so; mounting and unveiling are the element's.
+    fn on(&self, event: Event) -> Action {
+        let (next, action) = step(self.phase.get(), event);
+        self.phase.set(next);
+        if action == Action::Release {
+            self.release();
+        }
+        action
+    }
+
+    fn release(&self) {
+        if let Some(track) = self.track.borrow_mut().take() {
+            track.set(None);
+        }
+        // Out of the cell first: giving it back may destroy it.
+        let view = self.view.borrow_mut().take();
+        if let Some(view) = view {
+            self.engine.take_back(self.spec, self.window, view);
+        }
+    }
+}
+
+/// Gives the view back to the engine, which owns it.
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+impl Evict for Lease {
+    fn unseen_since(&self) -> Option<u64> {
+        self.unseen.get()
+    }
+    fn evict(&self) {
+        self.on(Event::Evict);
+    }
+}
+
+impl<K: Kind> Inlay<K> {
+    pub fn new(id: impl Into<ElementId>, props: K) -> Self {
+        Self {
+            id: id.into(),
+            props,
+            style: StyleRefinement::default(),
+            corners: Corners::default(),
+            corner_shape: CornerShape::default(),
+            layer: K::SPEC.layer,
+            background: None,
+            label: None,
+            poster: None,
+            handlers: Vec::new(),
+            hatch: None,
+            track: None,
+        }
+    }
+
+    /// The hole's corners: the view shows, and takes touches, only inside them.
+    pub fn corners(mut self, radii: impl Into<Corners<Pixels>>) -> Self {
+        self.corners = radii.into();
+        self
+    }
+
+    pub fn corner_shape(mut self, shape: CornerShape) -> Self {
+        self.corner_shape = shape;
+        self
+    }
+
+    /// Over the kind's own layer. Fixed for the element's life.
+    pub fn layer(mut self, layer: Layer) -> Self {
+        self.layer = layer;
+        self
+    }
+
+    /// Shown where the view has not caught up with its place (`NativeView::set_background`).
+    pub fn background(mut self, color: impl Into<Hsla>) -> Self {
+        self.background = Some(color.into());
+        self
+    }
+
+    /// What assistive technology calls the view.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Shown while the inlay has no view, or one that has not drawn yet.
+    pub fn poster(mut self, poster: impl IntoElement) -> Self {
+        self.poster = Some(poster.into_any_element());
+        self
+    }
+
+    /// The generated `on_…` methods are this, one per event.
+    pub fn on_event(
+        mut self,
+        handler: impl Fn(&K::Event, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.handlers.push(Rc::new(handler));
+        self
+    }
+
+    /// The real OS object (`UIView *`, `NSView *`, a JNI global reference, a COM pointer), once each time the inlay
+    /// gets a view, for what its spec doesn't cover. What it changes stays on the view, so a pooled kind should set the
+    /// same things every time.
+    pub fn hatch(
+        mut self,
+        open: impl Fn(NonNull<c_void>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.hatch = Some(Rc::new(open));
+        self
+    }
+
+    pub fn track(mut self, inlay: &InlayRef<K>) -> Self {
+        self.track = Some(inlay.clone());
+        self
+    }
+
+    fn emit(&self) -> Emit<K::Event> {
+        let handlers = self.handlers.clone();
+        Rc::new(move |event, window, cx| {
+            for handler in &handlers {
+                handler(&event, window, cx);
+            }
+        })
+    }
+
+    /// What the view's events do from this frame on.
+    fn hear(&self, lease: &Rc<Lease>, window: &Window) -> crate::engine::Hear {
+        let emit = self.emit();
+        let lease = Rc::downgrade(lease);
+        let handle = window.window_handle();
+        Rc::new(move |index, bytes, cx| {
+            let Some(lease) = lease.upgrade() else {
+                return;
+            };
+            let mut from = Reader::new(bytes);
+            // The window closed in the meantime: nobody to tell.
+            handle
+                .update(cx, |_, window, cx| match index {
+                    event::DRAWN => {
+                        if lease.on(Event::Drawn) == Action::Unveil {
+                            window.refresh();
+                        }
+                    }
+                    event::BROKE => {
+                        let why = SharedString::take(&mut from).unwrap_or_default();
+                        log::error!("inlay: {} broke: {why}", K::SPEC.name);
+                        lease.on(Event::Broke);
+                        window.refresh();
+                    }
+                    event::RESIZED => {
+                        let wanted = f64::take(&mut from).zip(f64::take(&mut from));
+                        let key = lease.measured.borrow().clone();
+                        if let Some(((width, height), key)) = wanted.zip(key)
+                            && lease
+                                .engine
+                                .resized(key, size(px(width as f32), px(height as f32)))
+                        {
+                            window.refresh();
+                        }
+                    }
+                    _ => match K::event(index, &mut from) {
+                        Some(event) => {
+                            let echoed = lease
+                                .view
+                                .borrow_mut()
+                                .as_mut()
+                                .and_then(|view| view.shows.as_mut()?.downcast_mut::<K>())
+                                .is_some_and(|shows| shows.absorb(&event));
+                            emit(event, window, cx);
+                            if echoed {
+                                // So an app that kept the old value has it sent back.
+                                window.refresh();
+                            }
+                        }
+                        None => {
+                            log::error!("inlay: {}: event {index} does not decode", K::SPEC.name);
+                        }
+                    },
+                })
+                .ok();
+        })
+    }
+
+    /// Gives the lease a view, and the app its hatch.
+    fn mount(&self, lease: &Rc<Lease>, window: &mut Window, cx: &mut App) {
+        match lease.engine.lend(K::STATIC, window, cx) {
+            Ok(view) => {
+                let id = view.id;
+                lease.view.replace(Some(view));
+                lease.engine.route(id, self.hear(lease, window));
+                lease
+                    .engine
+                    .keep(K::STATIC, lease.window, Rc::downgrade(lease) as _);
+                if let Some((open, raw)) = self.hatch.as_ref().zip(lease.engine.host.raw(id)) {
+                    open(raw, window, cx);
+                }
+                if !K::SPEC.first_frame {
+                    lease.on(Event::Drawn);
+                }
+            }
+            Err(error) => {
+                log::error!("inlay: {error}");
+                lease.on(Event::Broke);
+            }
+        }
+    }
+
+    /// This frame's props, sight and route for the view the lease holds.
+    fn sync(&self, lease: &Rc<Lease>, sight: Sight, window: &mut Window, cx: &mut App) {
+        let mut held = lease.view.borrow_mut();
+        let Some(view) = held.as_mut() else {
+            return;
+        };
+        let engine = &lease.engine;
+        let mask = match view
+            .shows
+            .as_ref()
+            .and_then(|shows| shows.downcast_ref::<K>())
+        {
+            Some(shows) => self.props.changed(shows),
+            None => u64::MAX,
+        };
+        if mask != 0 {
+            engine
+                .batch
+                .borrow_mut()
+                .props(view.id, mask, |mask, out| self.props.put(mask, out));
+            view.shows = Some(Box::new(self.props.clone()));
+        }
+        if view.sight != sight {
+            view.sight = sight;
+            engine.batch.borrow_mut().sight(view.id, sight);
+        }
+        engine.rehear(view.id, self.hear(lease, window));
+        if let Some(color) = self.background {
+            view.view.set_background(color, cx);
+        }
+        if let Some(label) = &self.label {
+            view.view.set_accessibility_label(label.clone());
+        }
+        if let Some(InlayRef(track, _)) = &self.track {
+            track.set(Some(view.id));
+            lease.track.replace(Some(track.clone()));
+        }
+        engine.flush_after(cx);
+    }
+}
+
+impl<K: Kind> Styled for Inlay<K> {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+/// What this frame shows, chosen at layout.
+#[doc(hidden)]
+pub enum Shown {
+    /// The target has no such view.
+    Fallback(AnyElement),
+    Os(Rc<RefCell<Option<Measured>>>),
+}
+
+impl<K: Kind> Element for Inlay<K> {
+    type RequestLayoutState = Shown;
+    /// What is painted in the element's place: the view and its poster.
+    type PrepaintState = Option<AnyElement>;
+
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Shown) {
+        let engine = Engine::of(cx);
+        if !engine.host.supports(&K::SPEC) {
+            let mut wrap = div();
+            *wrap.style() = self.style.clone();
+            let mut fallback = wrap
+                .child(self.props.fallback(self.emit(), window, cx))
+                .into_any_element();
+            return (
+                fallback.request_layout(window, cx),
+                Shown::Fallback(fallback),
+            );
+        }
+        engine.warm(K::STATIC, window, cx);
+        let mut style = Style::default();
+        style.refine(&self.style);
+        let measured = Rc::new(RefCell::new(None));
+        let layout = if K::SPEC.intrinsic {
+            let props = self.props.clone();
+            let key = measured.clone();
+            window.request_measured_layout(style, move |known, available, window, _| {
+                let limit = |known: Option<Pixels>, available| match (known, available) {
+                    (Some(known), _) => Some(known),
+                    (None, AvailableSpace::Definite(available)) => Some(available),
+                    (None, AvailableSpace::MinContent | AvailableSpace::MaxContent) => None,
+                };
+                let constraint = size(
+                    limit(known.width, available.width),
+                    limit(known.height, available.height),
+                );
+                let Some((wanted, measured)) = engine.measure(&props, constraint, window) else {
+                    return Size::default();
+                };
+                key.replace(Some(measured));
+                size(
+                    known.width.unwrap_or(wanted.width),
+                    known.height.unwrap_or(wanted.height),
+                )
+            })
+        } else {
+            window.request_layout(style, [], cx)
+        };
+        (layout, Shown::Os(measured))
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        shown: &mut Shown,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let measured = match shown {
+            Shown::Fallback(fallback) => {
+                fallback.prepaint(window, cx);
+                return None;
+            }
+            Shown::Os(measured) => measured.take(),
+        };
+        let engine = Engine::of(cx);
+        let window_id = window.window_handle().window_id();
+        let lease = window.with_element_state(id?, |lease: Option<Rc<Lease>>, _| {
+            let lease = lease.unwrap_or_else(|| Rc::new(Lease::new(engine, K::STATIC, window_id)));
+            (lease.clone(), lease)
+        });
+        lease.measured.replace(measured);
+        let sight = Sight::of(bounds, window.content_mask().bounds);
+        lease.unseen.set(match sight {
+            Sight::Visible => None,
+            Sight::Near | Sight::Far => lease.unseen.get().or(Some(lease.engine.clock())),
+        });
+        // sight × keep → the event its life hears: a kept view out of sight only sleeps (its sight op says so).
+        let event = match (sight, K::SPEC.keep) {
+            (Sight::Near | Sight::Visible, _) => Some(Event::Near),
+            (Sight::Far, Keep::Pool { .. }) => Some(Event::Far),
+            (Sight::Far, Keep::Asleep { .. }) => None,
+        };
+        if event.map(|event| lease.on(event)) == Some(Action::Mount) {
+            self.mount(&lease, window, cx);
+        }
+        self.sync(&lease, sight, window, cx);
+
+        let held = lease.view.borrow();
+        let view = held.as_ref().map(|view| {
+            let shape = paint::Shape {
+                corners: self.corners,
+                corner_shape: self.corner_shape,
+                layer: self.layer,
+                input: K::SPEC.input,
+            };
+            paint::element(&view.view, shape, lease.engine.inlay(view.id))
+        });
+        let poster = match lease.phase.get() {
+            Phase::Live => None,
+            Phase::Asleep | Phase::Warming | Phase::Failed => self
+                .poster
+                .take()
+                .map(|poster| div().absolute().inset_0().child(poster)),
+        };
+        drop(held);
+        let mut content = div()
+            .relative()
+            .size_full()
+            .children(view)
+            .children(poster)
+            .into_any_element();
+        content.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+        Some(content)
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        shown: &mut Shown,
+        content: &mut Option<AnyElement>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        match (shown, content) {
+            (Shown::Fallback(fallback), _) => fallback.paint(window, cx),
+            (Shown::Os(_), Some(content)) => content.paint(window, cx),
+            (Shown::Os(_), None) => {}
+        }
+    }
+}

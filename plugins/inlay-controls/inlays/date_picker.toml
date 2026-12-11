@@ -1,0 +1,23 @@
+kind = "date_picker"
+doc = "The OS's date and time picker, in the person's calendar and time zone."
+new = ["value"]
+input = "os"
+claims = ["vertical"]
+intrinsic = true
+pool = 1
+apple = true
+android = true
+[props]
+# Seconds since 1970, UTC.
+value = { f64 = 0.0 }
+min = { option = "f64" }
+max = { option = "f64" }
+mode = { enum = "DateMode", default = "date" }
+style = { enum = "DateStyle", default = "compact" }
+enabled = { bool = true }
+[enums]
+DateMode = ["date", "time", "date_and_time"]
+# compact: a field that opens the picker; inline: the calendar itself.
+DateStyle = ["compact", "inline"]
+[events]
+changed = { value = "f64", echoes = "value" }

@@ -1,0 +1,15 @@
+kind = "switch"
+doc = "An on/off switch."
+new = ["on"]
+input = "os"
+claims = ["horizontal"]
+intrinsic = true
+pool = 12
+apple = true
+android = true
+[props]
+on = { bool = false }
+tint = { option = "color" }
+enabled = { bool = true }
+[events]
+changed = { value = "bool", echoes = "on" }

@@ -1,0 +1,22 @@
+kind = "button"
+doc = "The OS's push button."
+new = ["title"]
+input = "os"
+intrinsic = true
+pool = 6
+apple = true
+android = true
+[props]
+title = { str = "" }
+icon = { option = "Icon" }
+style = { enum = "ButtonStyle", default = "filled" }
+role = { enum = "ButtonRole", default = "normal" }
+tint = { option = "color" }
+enabled = { bool = true }
+busy = { bool = false }
+[enums]
+# `glass` is the OS's glass button on Apple's 26 and later, its tonal one elsewhere.
+ButtonStyle = ["filled", "tonal", "bordered", "plain", "glass"]
+ButtonRole = ["normal", "destructive"]
+[events]
+pressed = {}

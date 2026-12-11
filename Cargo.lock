@@ -4685,6 +4685,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-inlay"
+version = "0.8.0"
+dependencies = [
+ "async-channel",
+ "log",
+ "parallax",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "parallax-inlay-chrome"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
+name = "parallax-inlay-controls"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
 name = "parallax-ios"
 version = "0.8.0"
 dependencies = [
