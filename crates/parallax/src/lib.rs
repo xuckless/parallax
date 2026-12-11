@@ -200,7 +200,8 @@ pub fn device_touch_slop_changed(
 /// [`android_main!`] instead.
 ///
 /// On the web the platform carries parallax-web's semantics tree, and its switch is the app's global
-/// (`parallax::web::set_semantics_mode`, docs/web-a11y.md).
+/// (`parallax::web::set_semantics_mode`, docs/web-a11y.md); GPUI's HTTP client is the browser's fetch, so images by
+/// URL load (an app may set its own in `launch`).
 pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), platform::Error> {
     #[cfg(target_family = "wasm")]
     let semantics = web::Semantics::new();
@@ -210,7 +211,11 @@ pub fn run(launch: impl FnOnce(&mut gpui::App) + 'static) -> Result<(), platform
     };
     gpui::Application::with_platform(platform).run(move |cx| {
         #[cfg(target_family = "wasm")]
-        cx.set_global(semantics);
+        {
+            cx.set_global(semantics);
+            let fetch = gpui_web::FetchHttpClient::new(cx.foreground_executor().to_send());
+            cx.set_http_client(std::sync::Arc::new(fetch));
+        }
         apply_platform_behaviour(cx);
         launch(cx)
     });

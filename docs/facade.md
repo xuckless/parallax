@@ -27,7 +27,7 @@ parallax = { version = "0.8", features = ["test-support"] } # GPUI's test platfo
 | `parallax::linux` | `NativeViewBuffers`, `Committed` ([native-view-wayland.md](native-view-wayland.md)) | Linux |
 | `parallax::windows` | `composition_device`, `on_composition_device_changed`, `set_native_view_automation_provider` ([native-view-webview2.md](native-view-webview2.md)) | Windows |
 | `parallax::prelude` | GPUI's prelude and core types, common widgets and theme, the extension traits apps call daily (widgets, motion, ext), `run` | all |
-| `parallax::run`, `android_main!`, `set_gesture_tuning`, `Error` | entry points and their error ([platform-feel.md](platform-feel.md)) | all |
+| `parallax::run`, `android_main!`, `set_gesture_tuning`, `Error` | entry points and their error ([platform-feel.md](platform-feel.md)); on the web `run` also makes the browser's fetch GPUI's HTTP client, so `img("https://…")` loads (an app's own `set_http_client` in `launch` wins) | all |
 | `parallax::app`, `android_app!` | the ten-line app: one window, the neutral look, a Scaffold ([facade-app.md](facade-app.md)) | all |
 
 iOS has no module: `parallax-ios` is wired by `parallax::platform`, and apps call nothing in it. A backend item an
@@ -59,5 +59,5 @@ the module itself (`use parallax::parallax_widgets;`); a path through it compile
 but the check above rejects it in examples and plugins.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

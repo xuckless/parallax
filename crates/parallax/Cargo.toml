@@ -25,8 +25,10 @@ parallax-motion.workspace = true
 parallax-platform.workspace = true
 parallax-widgets.workspace = true
 
-# The web's semantics tree and its switch (`parallax::run` installs it, docs/web-a11y.md).
+# The web's semantics tree and its switch (`parallax::run` installs it, docs/web-a11y.md), and the browser's fetch as
+# GPUI's HTTP client (`parallax::run` installs it, so `img("https://…")` loads).
 [target.'cfg(target_family = "wasm")'.dependencies]
+gpui_web = { workspace = true, default-features = false }
 parallax-web.workspace = true
 
 # `parallax::linux`: a Wayland native view's buffers (`NativeViewBuffers`, behind gpui_linux's `wayland`).
