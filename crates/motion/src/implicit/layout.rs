@@ -162,7 +162,10 @@ impl Element for LayoutAnimated {
         let offset = window.element_offset();
         let layout = Bounds::new(bounds.origin - offset, bounds.size);
         let previous = window.record_bounds(self.id.clone(), bounds);
-        let (now, reduce) = (cx.background_executor().now(), cx.reduce_motion());
+        let (now, reduce) = (
+            cx.background_executor().now(),
+            crate::AppReduceMotion::resolve(cx),
+        );
         let (painted, opacity) =
             window.with_element_state(id, |state: Option<LayoutState>, window| {
                 // New here: from where the id was last frame if it moved from another parent, else at rest.

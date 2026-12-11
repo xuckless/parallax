@@ -25,8 +25,8 @@ pub mod transitions; // page_transitions_theme.dart + cupertino/route.dart: per-
 pub use transitions::{PageTransition, PageTransitions};
 
 pub use motion::{
-    AnimationController, AnimationStatus, ControllerEvent, Decay, Driver, Motion, MotionExt,
-    MotionKind, Oklab, ReduceMotion, Reduced, Release, Spring, Timing, Transition,
+    AnimationController, AnimationStatus, AppReduceMotion, ControllerEvent, Decay, Driver, Motion,
+    MotionExt, MotionKind, Oklab, ReduceMotion, Reduced, Release, Spring, Timing, Transition,
 };
 
 pub use implicit::{

@@ -20,7 +20,10 @@ impl<T: MotionValue> Motion<T> {
     /// Ticks to this frame and returns the value; asks for another frame while the value moves. Call it while
     /// rendering the view that shows the value.
     pub fn sample(&mut self, window: &mut Window, cx: &App) -> T {
-        if self.tick(cx.background_executor().now(), cx.reduce_motion()) {
+        if self.tick(
+            cx.background_executor().now(),
+            crate::AppReduceMotion::resolve(cx),
+        ) {
             window.request_animation_frame();
         }
         self.value()
@@ -34,7 +37,10 @@ impl AnimationController {
     /// controller's entity) and returns the value; asks for another frame while the controller runs. Call it while
     /// rendering a view that shows the value.
     pub fn sample(&mut self, window: &mut Window, cx: &mut Context<Self>) -> f64 {
-        if self.tick(cx.background_executor().now(), cx.reduce_motion()) {
+        if self.tick(
+            cx.background_executor().now(),
+            crate::AppReduceMotion::resolve(cx),
+        ) {
             window.request_animation_frame();
         }
         for event in self.take_events() {

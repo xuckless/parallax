@@ -38,12 +38,18 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stage {
     Onstage,
-    /// Below an opaque route but `maintain_state`: built and laid out, not painted, so its element state survives.
+    /// Laid out, not painted: a route built for one frame to measure its heroes (Flutter's `Offstage` around the
+    /// route, `toRoute.offstage`).
+    Measured,
+    /// Below an opaque route but `maintain_state`: built, so its element state survives, but not laid out,
+    /// prepainted or painted (`_Theatre` lays out and paints only its onstage children), so nothing on it believes
+    /// it shows.
     Offstage,
 }
 
 /// The routes the overlay builds, bottom first: every installed route from the top down is onstage until an opaque
-/// route that finished its push; below it, routes that maintain state are offstage and the rest are not built.
+/// route that finished its push; below it, routes that maintain state are offstage and the rest are not built. A back
+/// gesture on the top route shows the route below from its start, before the gesture moves the page.
 pub(crate) fn visible_routes(history: &History) -> Vec<(usize, Stage)> {
     let mut onstage = true;
     let mut visible = Vec::new();
@@ -53,9 +59,11 @@ pub(crate) fn visible_routes(history: &History) -> Vec<(usize, Stage)> {
         };
         match onstage {
             true => {
+                let gesture_on_it = visible.is_empty() && history.user_gesture_in_progress();
                 visible.push((index, Stage::Onstage));
                 // `TransitionRoute._handleStatusChanged`: the overlay entry is opaque only once the push completed.
-                onstage = !(entry.route.opaque && controller.status().is_completed());
+                onstage =
+                    !(entry.route.opaque && controller.status().is_completed() && !gesture_on_it);
             }
             false if entry.route.maintain_state => visible.push((index, Stage::Offstage)),
             false => {}
@@ -201,7 +209,8 @@ impl EdgeDrag {
 impl Navigator {
     /// Advances the route controllers to this frame and asks for the next frame while any runs.
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.history.set_reduce_motion(cx.reduce_motion());
+        self.history
+            .set_reduce_motion(crate::AppReduceMotion::resolve(cx));
         if self.history.is_animating() {
             self.history.tick(cx.background_executor().now());
         }
@@ -312,7 +321,7 @@ impl Navigator {
 
     /// Runs what a frame's tick produced, without asking for another render.
     pub(crate) fn after_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = crate::AppReduceMotion::resolve(cx);
         self.scopes
             .retain(|route, _| self.history.entries.iter().any(|entry| entry.id == *route));
         for entry in &self.history.entries {
@@ -375,12 +384,17 @@ impl Navigator {
         let mut covers_a_route = false;
         for (index, stage) in visible_routes(history) {
             let entry = &history.entries[index];
-            self.built.add_route(entry.id);
             // A route whose heroes are measured for a flight is built offstage for that frame (`toRoute.offstage`).
             let stage = match self.heroes.is_measuring(entry.id) {
-                true => Stage::Offstage,
+                true => Stage::Measured,
                 false => stage,
             };
+            // Heroes are located in routes that are laid out: a flight to an offstage route waits until it shows (Flutter
+            // starts it after the next frame).
+            match stage {
+                Stage::Onstage | Stage::Measured => self.built.add_route(entry.id),
+                Stage::Offstage => {}
+            }
             let heroes = HeroScope {
                 navigator: navigator_id,
                 route: entry.id,
@@ -477,7 +491,13 @@ impl Render for Navigator {
                             .when_some(self.scopes.get(&route), |this, scope| {
                                 this.track_focus(scope.handle())
                             })
-                            .when(stage == Stage::Offstage, |this| this.invisible())
+                            .map(|this| match stage {
+                                Stage::Onstage => this,
+                                Stage::Measured => this.invisible(),
+                                // `display: none`: its children are built (their element state kept) but GPUI
+                                // neither lays them out nor prepaints nor paints them.
+                                Stage::Offstage => this.hidden(),
+                            })
                             // AccessKit's `hidden` drops the subtree in every adapter (`accesskit_consumer`'s
                             // filter, the web's semantics DOM); a node needs a role to be written.
                             .when(!accessible, |this| this.role(Role::Group).aria_hidden(true))

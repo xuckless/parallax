@@ -281,7 +281,8 @@ impl State {
         {
             self.play(controls, window, cx);
         }
-        self.controller.tick(now, cx.reduce_motion());
+        self.controller
+            .tick(now, crate::AppReduceMotion::resolve(cx));
         for event in self.controller.take_events() {
             match event {
                 ControllerEvent::Status(AnimationStatus::Completed) => {

@@ -35,7 +35,7 @@ navigator.set_hero_controller(HeroController::new().create_rect_tween(MaterialRe
   `after_frame`): `didChangeTop` (not while a back gesture holds the route), `didStartUserGesture`,
   `didStopUserGesture`. A transition waits one frame, the new route built offstage (Flutter's
   `toRoute.offstage`), then pairs the heroes from what that frame built and measured. A route without heroes skips
-  the offstage frame.
+  the offstage frame. A pop to a route that was covered (built, not laid out) waits for the frame that shows it.
 - **Flying** ([flight.rs](../crates/motion/src/hero/flight.rs)): one `Flight` enum, `Flying` (a push or pop for the
   same tag retargets it: push→pop retraces the path backwards, pop→push restarts from where it is) → `Landing`
   (stopped while a user gesture still holds the route) → removed. `Flight::next` is the one transition
@@ -66,5 +66,5 @@ and curves, push/pop interruptions, a moving or vanishing destination, shuttle a
 tags, gestures, no frames after a flight, reduce motion); [arc.rs](../crates/motion/src/hero/arc.rs): arc_test.dart.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

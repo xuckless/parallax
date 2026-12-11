@@ -133,7 +133,10 @@ impl Element for AnimatedSize {
         let id = id.expect("AnimatedSize has an id");
         let max_content = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
         let child = self.child.layout_as_root(max_content, window, cx);
-        let (now, reduce) = (cx.background_executor().now(), cx.reduce_motion());
+        let (now, reduce) = (
+            cx.background_executor().now(),
+            crate::AppReduceMotion::resolve(cx),
+        );
         let transition = &self.transition;
         let boxed = window.with_element_state(id, |state: Option<SizeMotion>, window| {
             let mut state = state.unwrap_or_else(|| SizeMotion::new(child));

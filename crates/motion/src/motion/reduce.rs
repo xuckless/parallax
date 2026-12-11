@@ -6,7 +6,9 @@
 // Dropped: `ReducedMotionManager` (GPUI's `App::reduce_motion`, set from the OS by patches 0039-0043, is the system
 // value) and the `undefined` config that lets a parent animation pass its setting down (a motion has one setting).
 // Added: `MotionKind::reduced`, one table of what each kind of animation does when reduced (Reanimated jumps, Flutter
-// runs faster; Parallax picks per kind).
+// runs faster; Parallax picks per kind), and `AppReduceMotion`, the app's setting between the OS's and each motion's.
+
+use gpui::{App, Global};
 
 /// How an animation answers the OS reduce-motion setting (Reanimated's `ReduceMotion`). Default: follow the system.
 ///
@@ -35,6 +37,25 @@ impl ReduceMotion {
     /// What an animation of `kind` does now: `None` runs it as is, `Some` is its row of [`MotionKind::reduced`].
     pub fn reaction(self, kind: MotionKind, os_reduce_motion: bool) -> Option<Reduced> {
         self.resolve(os_reduce_motion).then(|| kind.reduced())
+    }
+}
+
+/// The app's reduce-motion setting, over the OS's: what every motion set to [`ReduceMotion::System`] follows. The
+/// widgets theme sets it in `Theme::set` from `theme.motion.reduce_motion` (as it sets the icon theme), so the theme's
+/// setting reaches `window.animated`, chains, presence, layout transitions and navigators as it reaches the widgets.
+/// Unset (GPUI without the widgets theme), the OS decides. One value for the app: a window's own theme
+/// (`Theme::set_for_window`) does not change it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AppReduceMotion(pub ReduceMotion);
+
+impl Global for AppReduceMotion {}
+
+impl AppReduceMotion {
+    /// Whether motion following the system reduces now: the app's setting against the OS's (`App::reduce_motion`).
+    /// Every motion passes this where it would pass the OS's value.
+    pub fn resolve(cx: &App) -> bool {
+        let app = cx.try_global::<Self>().copied().unwrap_or_default();
+        app.0.resolve(cx.reduce_motion())
     }
 }
 

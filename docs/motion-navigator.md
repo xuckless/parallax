@@ -39,8 +39,10 @@ nav.update(cx, |nav, cx| nav.pop_with(Color::Red, window, cx))?;                
   reduce-motion rule (5% of the duration) is the navigator's too; the history passes the OS setting to every
   controller and ticks them at the frame time.
 - [element.rs](../crates/motion/src/navigator/element.rs): the `Render`: Flutter's `Overlay` rule (routes onstage
-  from the top down to the first opaque route whose push finished; below it `maintain_state` routes are built
-  invisible), each route's modal barrier and input blocking while it moves, the frame ticker (frames only while a
+  from the top down to the first opaque route whose push finished; below it `maintain_state` routes are built with
+  `display: none`, so their element state survives but GPUI neither lays them out nor prepaints nor paints them, and
+  nothing on a covered page, a video tile say, believes it shows (Flutter's `_Theatre`); a pop or a back gesture on
+  the top route shows the one below again from its start), each route's modal barrier and input blocking while it moves, the frame ticker (frames only while a
   controller runs), and the input listeners (on the navigator's own hitbox above the pages, registered before the
   pages so a nested navigator hears input first; one that takes it stops it). A route takes no input while it moves
   either way (a push paints it away from its hitboxes) or a user gesture runs. Cupertino's edge drag is one
@@ -77,5 +79,5 @@ replace and back swipes.
 together and hidden, a key press beside a sidebar, `Back` propagating from the first route.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

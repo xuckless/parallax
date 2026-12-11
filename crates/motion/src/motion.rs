@@ -25,6 +25,6 @@ pub(crate) use curved::{curve_value, latch_direction};
 pub use decay::{Decay, DecayBounds};
 pub use driver::{Driver, Frame, Release, Simulated, Timing, Transition, central_difference};
 pub use element::{MotionElement, MotionExt};
-pub use reduce::{MotionKind, ReduceMotion, Reduced};
+pub use reduce::{AppReduceMotion, MotionKind, ReduceMotion, Reduced};
 pub use spring::{Spring, SpringForm};
 pub use value::Motion;

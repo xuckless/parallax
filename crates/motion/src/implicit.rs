@@ -121,7 +121,7 @@ impl<T: MotionValue> Implicit<T> {
             target,
             transition,
             cx.background_executor().now(),
-            cx.reduce_motion(),
+            crate::AppReduceMotion::resolve(cx),
         );
         if self.phase == Phase::Animating {
             window.request_animation_frame();

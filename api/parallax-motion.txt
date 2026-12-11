@@ -1861,6 +1861,21 @@ pub fn parallax_motion::AnimationController::sample(&mut self, &mut gpui::window
 impl core::default::Default for parallax_motion::AnimationController
 pub fn parallax_motion::AnimationController::default() -> Self
 impl gpui::EventEmitter<parallax_motion::ControllerEvent> for parallax_motion::AnimationController
+pub struct parallax_motion::motion::AppReduceMotion(pub parallax_motion::ReduceMotion)
+impl parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::resolve(&gpui::app::App) -> bool
+impl core::clone::Clone for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::clone(&self) -> Self
+impl core::cmp::Eq for parallax_motion::AppReduceMotion
+impl core::cmp::PartialEq for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::default() -> Self
+impl core::fmt::Debug for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::AppReduceMotion
+impl core::marker::StructuralPartialEq for parallax_motion::AppReduceMotion
+impl gpui::global::Global for parallax_motion::AppReduceMotion
 pub struct parallax_motion::motion::CurvedAnimation
 pub parallax_motion::motion::CurvedAnimation::curve: alloc::rcs::rc::Rc<dyn parallax_motion::curves::Curve>
 pub parallax_motion::motion::CurvedAnimation::reverse_curve: core::option::Option<alloc::rcs::rc::Rc<dyn parallax_motion::curves::Curve>>
@@ -2863,6 +2878,21 @@ pub fn parallax_motion::AnimationController::sample(&mut self, &mut gpui::window
 impl core::default::Default for parallax_motion::AnimationController
 pub fn parallax_motion::AnimationController::default() -> Self
 impl gpui::EventEmitter<parallax_motion::ControllerEvent> for parallax_motion::AnimationController
+pub struct parallax_motion::AppReduceMotion(pub parallax_motion::ReduceMotion)
+impl parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::resolve(&gpui::app::App) -> bool
+impl core::clone::Clone for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::clone(&self) -> Self
+impl core::cmp::Eq for parallax_motion::AppReduceMotion
+impl core::cmp::PartialEq for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::eq(&self, &Self) -> bool
+impl core::default::Default for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::default() -> Self
+impl core::fmt::Debug for parallax_motion::AppReduceMotion
+pub fn parallax_motion::AppReduceMotion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_motion::AppReduceMotion
+impl core::marker::StructuralPartialEq for parallax_motion::AppReduceMotion
+impl gpui::global::Global for parallax_motion::AppReduceMotion
 pub struct parallax_motion::Arrive
 pub parallax_motion::Arrive::from_scale: f32
 pub parallax_motion::Arrive::shadow: f32
