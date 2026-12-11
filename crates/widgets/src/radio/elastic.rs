@@ -289,6 +289,7 @@ impl Motion for RadioModel {
     type Input = RadioInput;
     type Value = Option<usize>;
     type Tuning = RadioTuning;
+    const LET_GO: Option<RadioInput> = Some(RadioInput::Cancel);
 
     fn value(&self) -> Option<usize> {
         self.value
@@ -340,12 +341,10 @@ impl Motion for RadioModel {
 
     fn moving(&self) -> bool {
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        self.hold != Hold::Free
-            || !(0..self.n).all(|i| {
-                let [fill, dot, press] = self.targets(i);
-                rest(&self.fill[i], fill) && rest(&self.dot[i], dot) && rest(&self.press[i], press)
-            })
-            || !rest(&self.ring, self.cursor() as f32)
+        !(0..self.n).all(|i| {
+            let [fill, dot, press] = self.targets(i);
+            rest(&self.fill[i], fill) && rest(&self.dot[i], dot) && rest(&self.press[i], press)
+        }) || !rest(&self.ring, self.cursor() as f32)
     }
 
     fn held(&self) -> bool {

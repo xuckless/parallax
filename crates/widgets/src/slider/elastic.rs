@@ -944,14 +944,16 @@ impl ElasticModel {
     /// Whether anything still moves.
     pub fn moving(&self) -> bool {
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        let home = match self.hold {
-            Hold::Held { .. } => return true,
-            Hold::Free { target } => target * self.width,
+        // Held, the knob is pinned to the pointer (a move is its own notify) but the label fade, the detail
+        // spring and the stretch still run; they decide, so a finger resting still draws nothing.
+        let (home, shown) = match self.hold {
+            Hold::Held { .. } => (self.x.x, 1.),
+            Hold::Free { target } => (target * self.width, 0.),
         };
         !(rest(&self.x, home)
             && rest(&self.stretch, 1.)
             && rest(&self.bubble, self.x.x)
-            && rest(&self.shown, 0.)
+            && rest(&self.shown, shown)
             && self.velocity == 0.)
     }
 
@@ -1280,18 +1282,30 @@ impl ElasticSliderState {
     }
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
-        let step = if event.keystroke.modifiers.shift {
-            10.
-        } else {
+        // ARIA slider pattern: arrows step (a hundredth of the range when continuous); Page and Shift take a
+        // tenth of it, on the step grid when there is one.
+        let range = self.max - self.min;
+        let small = if self.step > 0. {
             self.step
+        } else {
+            range / 100.
+        };
+        let large = if self.step > 0. {
+            ((range / 10.) / self.step).round().max(1.) * self.step
+        } else {
+            range / 10.
+        };
+        let step = if event.keystroke.modifiers.shift {
+            large
+        } else {
+            small
         };
         let value = self.value();
-        // The original's key map: arrows step, shift ×10, page ±10, home and end.
         let target = match event.keystroke.key.as_str() {
             "left" | "down" => value - step,
             "right" | "up" => value + step,
-            "pagedown" => value - 10.,
-            "pageup" => value + 10.,
+            "pagedown" => value - large,
+            "pageup" => value + large,
             "home" => self.min,
             "end" => self.max,
             _ => return,
@@ -1430,6 +1444,10 @@ impl RenderOnce for ElasticSlider {
             let s = state.read(cx);
             (s.model.clone(), s.value(), s.focus.clone())
         };
+        let (min_value, max_value) = {
+            let s = state.read(cx);
+            (s.min, s.max)
+        };
         let font = elastic_font(window, cx);
         let label = self.label.clone();
         let on_parts = self.on_parts;
@@ -1440,7 +1458,10 @@ impl RenderOnce for ElasticSlider {
             .id(("elastic-slider", state.entity_id()))
             .track_focus(&focus)
             .role(Role::Slider)
-            .aria_label(label.clone());
+            .aria_label(label.clone())
+            .aria_numeric_value(f64::from(value))
+            .aria_min_numeric_value(f64::from(min_value))
+            .aria_max_numeric_value(f64::from(max_value));
         // Hugging (by choice only): the least width; it has no content width of its own.
         let min = metrics.min_width();
         self.width

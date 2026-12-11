@@ -1051,10 +1051,14 @@ impl ElasticSwitchState {
 
     /// Applies `input` now: records it, advances the model, emits a change.
     pub fn input(&mut self, input: SwitchInput, cx: &mut Context<Self>) {
-        let ignored = self.disabled && !matches!(input, SwitchInput::Width(_));
-        if ignored {
-            return;
-        }
+        // A held pointer is let go without acting, so disabling mid-press does not leave the knob held.
+        let input = match (self.disabled, input) {
+            (false, _) | (true, SwitchInput::Width(_)) => input,
+            (true, _) => match self.model.hold {
+                Hold::Held { was, .. } => SwitchInput::Set(was),
+                Hold::Free { .. } => return,
+            },
+        };
         let timed = Timed {
             t: self.clock.now(),
             input,

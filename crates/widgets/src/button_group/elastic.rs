@@ -327,6 +327,7 @@ impl Motion for GroupModel {
     type Input = GroupInput;
     type Value = Chosen;
     type Tuning = GroupTuning;
+    const LET_GO: Option<GroupInput> = Some(GroupInput::Cancel);
 
     fn value(&self) -> Chosen {
         self.chosen
@@ -390,8 +391,7 @@ impl Motion for GroupModel {
 
     fn moving(&self) -> bool {
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        self.hold != Hold::Free
-            || !(0..self.n).all(|i| rest(&self.fill[i], self.target(i)))
+        !(0..self.n).all(|i| rest(&self.fill[i], self.target(i)))
             || !rest(&self.ring, self.cursor as f32)
     }
 
@@ -698,7 +698,7 @@ impl RenderOnce for ElasticButtonGroup {
                                 (_, Some(i)) => {
                                     let line = shape(
                                         window,
-                                        &labels[i],
+                                        &labels.get(i).cloned().unwrap_or_default(),
                                         metrics.font,
                                         mix(
                                             paints.knob.0,

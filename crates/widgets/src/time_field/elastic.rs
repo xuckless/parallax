@@ -712,6 +712,10 @@ impl Subject for FieldModel {
         out
     }
 
+    fn focus(&self, on: bool) -> Option<FieldInput> {
+        Some(FieldInput::Focus(on))
+    }
+
     fn key(&self, key: &str, _shift: bool) -> Option<FieldInput> {
         // Key → what it does. Add a key with a row.
         match key {

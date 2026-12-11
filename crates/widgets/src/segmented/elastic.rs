@@ -295,6 +295,7 @@ impl Motion for SegmentedModel {
     type Input = SegmentedInput;
     type Value = usize;
     type Tuning = SegmentedTuning;
+    const LET_GO: Option<SegmentedInput> = Some(SegmentedInput::Cancel);
 
     fn value(&self) -> usize {
         self.value
@@ -352,7 +353,7 @@ impl Motion for SegmentedModel {
 
     fn moving(&self) -> bool {
         let rest = |s: &SpringState, at: f32| s.v == 0. && s.x == at;
-        self.hold != Hold::Free || !(rest(&self.x, self.target()) && rest(&self.stretch, 1.))
+        !(rest(&self.x, self.target()) && rest(&self.stretch, 1.))
     }
 
     fn held(&self) -> bool {
@@ -635,7 +636,7 @@ impl RenderOnce for ElasticSegmented {
                                         let k = cover(&ind, (from, from + sd), rest_w);
                                         let line = shape(
                                             window,
-                                            &labels[i],
+                                            &labels.get(i).cloned().unwrap_or_default(),
                                             metrics.font,
                                             mix(text_off, text_on, k),
                                             &font,

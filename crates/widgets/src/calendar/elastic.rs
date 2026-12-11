@@ -667,7 +667,11 @@ fn rest(s: f32) -> SpringState {
 impl CalendarModel {
     /// At rest on December 2026 with 4 December selected, days shown, at time `t` (the harness's fixed "today").
     pub fn new(tuning: CalendarTuning, t: f64) -> Self {
-        let today = civil::date(2026, 12, 4);
+        Self::on(tuning, t, civil::date(2026, 12, 4))
+    }
+
+    /// As [`CalendarModel::new`], with `today` the day the app calls today: selected, shown and highlighted.
+    pub fn on(tuning: CalendarTuning, t: f64, today: civil::Date) -> Self {
         let mut m = Self {
             tuning,
             time: t,

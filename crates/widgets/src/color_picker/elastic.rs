@@ -500,14 +500,14 @@ impl ColourModel {
     /// Whether anything still moves.
     pub fn moving(&self) -> bool {
         let goal = self.targets();
-        self.hold != Hold::Free
-            || !(rests(&self.ax, goal[0])
-                && rests(&self.ay, goal[1])
-                && rests(&self.hx, goal[2])
-                && rests(&self.sx, 1.)
-                && rests(&self.sy, 1.)
-                && rests(&self.sh, 1.)
-                && self.speed == [0.; 3])
+        // Held lanes sit on the pointer, so only the stretch springs and the speed can still move.
+        !(rests(&self.ax, goal[0])
+            && rests(&self.ay, goal[1])
+            && rests(&self.hx, goal[2])
+            && rests(&self.sx, 1.)
+            && rests(&self.sy, 1.)
+            && rests(&self.sh, 1.)
+            && self.speed == [0.; 3])
     }
 
     /// Advances to `timed.t`, then applies its input. Every input retargets the springs from where they are.
@@ -779,10 +779,12 @@ impl Subject for ColourModel {
         Some(ColourInput::Nudge(h * k, s * k, b * k))
     }
 
-    fn resize(&self, m: &ColourMetrics, _: f32) -> Option<ColourInput> {
-        // The travel follows the metrics; a changed metric restarts the picker's lanes (the harness rebuilds it).
-        let _ = (m, Self::travel_of(m));
+    fn resize(&self, _: &ColourMetrics, _: f32) -> Option<ColourInput> {
         None
+    }
+
+    fn fit(&mut self, m: &ColourMetrics) {
+        self.travel = Self::travel_of(m);
     }
 
     fn rules(m: &ColourMetrics, t: &ColourTuning) -> Vec<Rule> {

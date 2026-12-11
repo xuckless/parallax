@@ -121,6 +121,9 @@ pub trait Motion: Clone + PartialEq + std::fmt::Debug + 'static {
     /// Whether the value rests at its minimum (Some(false)), maximum (Some(true)) or neither (None), for rows that
     /// hold only there.
     fn end(&self) -> Option<bool>;
+    /// The input that drops a held pointer without acting (None: the model never holds). A disabled widget still
+    /// takes it, so a pointer held when the app disables the widget does not stay held for ever.
+    const LET_GO: Option<Self::Input> = None;
     /// Whether `input` is a layout fact that still applies while disabled.
     fn passes_disabled(_input: &Self::Input) -> bool {
         false
@@ -192,9 +195,14 @@ impl<M: Motion> ChoiceState<M> {
 
     /// Applies `input` now: records it, advances the model, emits a change.
     pub fn input(&mut self, input: M::Input, cx: &mut Context<Self>) {
-        if self.disabled && !M::passes_disabled(&input) {
-            return;
-        }
+        let input = if !self.disabled || M::passes_disabled(&input) {
+            input
+        } else {
+            match M::LET_GO.filter(|_| self.model.held()) {
+                Some(let_go) => let_go,
+                None => return,
+            }
+        };
         let timed = Timed {
             t: self.clock.now(),
             input,
