@@ -14,6 +14,20 @@ use super::{
     spring::Spring,
 };
 
+/// The velocity at `seconds` of a value given as a function of time, per component, in value units per second: a
+/// central difference over the physics tolerance's time step (Flutter's `_InterpolationSimulation.dx`). For a
+/// [`Driver`] that samples its value by time (the timed driver, keyframes).
+pub fn central_difference<T: MotionValue>(value_at: impl Fn(f64) -> T, seconds: f64) -> T {
+    let epsilon = Tolerance::DEFAULT_TOLERANCE.time;
+    let after = value_at(seconds + epsilon).to_components();
+    let before = value_at(seconds - epsilon).to_components();
+    let mut velocity = [0.; MAX_COMPONENTS];
+    for i in 0..T::COMPONENTS {
+        velocity[i] = ((f64::from(after[i]) - f64::from(before[i])) / (2.0 * epsilon)) as f32;
+    }
+    T::from_components(velocity)
+}
+
 /// One frame of a driver: where the value is, how fast it moves (value units per second), whether it has settled.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame<T> {
@@ -28,7 +42,8 @@ pub struct Frame<T> {
 /// Moves a value over time. Implement it to drive a [`Motion`](super::Motion) with anything (a physics model, a
 /// recorded path, a value read from elsewhere) and start it with [`Motion::drive`](super::Motion::drive).
 pub trait Driver<T> {
-    /// The frame `elapsed` after the driver's first frame (zero on the first frame, then growing).
+    /// The frame `elapsed` after the driver started: zero on the first frame of a start from rest; a start mid-flight
+    /// (a retarget) begins at the previous frame, so its first frame gets that frame gap (at most 50 ms).
     fn frame(&mut self, elapsed: Duration) -> Frame<T>;
 
     /// Where the value goes at once when motion is reduced, from `current`: the driver's target, or `current` if it
@@ -132,17 +147,9 @@ impl<T: MotionValue> TimingDriver<T> {
 impl<T: MotionValue> Driver<T> for TimingDriver<T> {
     fn frame(&mut self, elapsed: Duration) -> Frame<T> {
         let seconds = elapsed.as_secs_f64();
-        // Flutter's `_InterpolationSimulation.dx`: a central difference, per component.
-        let epsilon = Tolerance::DEFAULT_TOLERANCE.time;
-        let after = self.value_at(seconds + epsilon).to_components();
-        let before = self.value_at(seconds - epsilon).to_components();
-        let mut velocity = [0.; MAX_COMPONENTS];
-        for i in 0..T::COMPONENTS {
-            velocity[i] = ((f64::from(after[i]) - f64::from(before[i])) / (2.0 * epsilon)) as f32;
-        }
         Frame {
             value: self.value_at(seconds),
-            velocity: T::from_components(velocity),
+            velocity: central_difference(|at| self.value_at(at), seconds),
             done: self
                 .progress
                 .as_ref()

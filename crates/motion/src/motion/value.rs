@@ -14,6 +14,9 @@ use super::{
     ticker::Ticker,
 };
 
+/// The longest frame gap a retarget mid-flight carries into its new driver (a slow frame, not a pause).
+const MAX_CARRIED_GAP: Duration = Duration::from_millis(50);
+
 /// Whether a motion moves, and what moves it.
 enum State<T> {
     /// At rest: no frames wanted.
@@ -22,11 +25,12 @@ enum State<T> {
     /// `VelocityTracker`, public since patch 0099) estimates the release velocity. No frames wanted.
     Tracking { trackers: Vec<VelocityTracker> },
     /// A driver moves the value from its first frame on; `target` is where [`Motion::to`] sent it (`None` for a
-    /// decay or the app's own driver).
+    /// decay or the app's own driver); `last_frame` is the time of the last frame it ticked (`None` before the first).
     Running {
         driver: Box<dyn Driver<T>>,
         ticker: Ticker,
         target: Option<T>,
+        last_frame: Option<Instant>,
     },
 }
 
@@ -96,7 +100,12 @@ impl<T: MotionValue> Motion<T> {
             State::Running { target: going, .. } => going.as_ref() == Some(&target),
             State::Tracking { .. } => false,
         };
-        if current {
+        // A non-finite target would never settle (a spring's energy goes NaN), asking for frames forever and drawing
+        // NaN: ignore it, as `Implicit::update` and `AnimationController::animate_to` do.
+        let finite = target.to_components()[..T::COMPONENTS]
+            .iter()
+            .all(|c| c.is_finite());
+        if current || !finite {
             return;
         }
         let driver = transition
@@ -166,20 +175,43 @@ impl<T: MotionValue> Motion<T> {
     }
 
     fn start(&mut self, driver: Box<dyn Driver<T>>, target: Option<T>) {
+        // A retarget mid-flight keeps the last frame's time: the new driver's first frame then advances by the real
+        // frame gap (see `tick`). Starting fresh (as Flutter's `animateTo` does) makes each retarget's first frame
+        // time zero, so a target that changes every frame (a dragged slider, a resize) would never move.
+        let last_frame = match &self.state {
+            State::Running { last_frame, .. } => *last_frame,
+            State::Rest | State::Tracking { .. } => None,
+        };
         self.state = State::Running {
             driver,
             ticker: Ticker::Started,
             target,
+            last_frame,
         };
     }
 
     /// Advances to the frame at `now`; `os_reduce_motion` is `App::reduce_motion`. Returns whether the value still
     /// moves (and so wants another frame).
     pub fn tick(&mut self, now: Instant, os_reduce_motion: bool) -> bool {
-        let State::Running { driver, ticker, .. } = &mut self.state else {
+        let State::Running {
+            driver,
+            ticker,
+            last_frame,
+            ..
+        } = &mut self.state
+        else {
             // At rest or tracking a gesture: nothing moves on its own.
             return false;
         };
+        if let (Ticker::Started, Some(last)) = (*ticker, *last_frame) {
+            // The first frame after a mid-flight start advances by the gap since the last frame, at most
+            // `MAX_CARRIED_GAP`: after frames stopped for a while (a hidden window), the new animation still plays.
+            let floor = now.checked_sub(MAX_CARRIED_GAP).unwrap_or(last);
+            *ticker = Ticker::Ticking {
+                start: last.max(floor),
+            };
+        }
+        *last_frame = Some(now);
         let elapsed = ticker.elapsed(now);
         let elapsed = match self.reduce_motion.reaction(self.kind, os_reduce_motion) {
             None => elapsed,
