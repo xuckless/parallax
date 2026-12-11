@@ -7,10 +7,10 @@ motion, the platform tables and the backends. Why, and what stays stable within 
 
 ```toml
 [dependencies]
-parallax = "0.7"
+parallax = "0.8"
 
 [dev-dependencies]
-parallax = { version = "0.7", features = ["test-support"] } # GPUI's test platform, `#[parallax::gpui::test]`
+parallax = { version = "0.8", features = ["test-support"] } # GPUI's test platform, `#[parallax::gpui::test]`
 ```
 
 ## What it holds
@@ -59,5 +59,5 @@ the module itself (`use parallax::parallax_widgets;`); a path through it compile
 but the check above rejects it in examples and plugins.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

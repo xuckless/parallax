@@ -39,5 +39,5 @@ actions told the input delegate only afterwards (deferred), so Select All's new 
 end. Patch 0036 now sends will before and did after each action; a Parallax oracle row checks the order.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

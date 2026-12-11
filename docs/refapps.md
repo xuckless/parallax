@@ -71,5 +71,5 @@ from it ([presets-donux.md](presets-donux.md)). To add a page: a row in `PAGES` 
 [catalogue.rs](../examples/widgets/src/catalogue.rs).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

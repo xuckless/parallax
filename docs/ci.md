@@ -75,5 +75,5 @@ The commands, the Android NDK setup and the desktop touch runs: [ci-local.md](ci
 3. Add a row to the table above in the same change.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

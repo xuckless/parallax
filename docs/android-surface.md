@@ -50,5 +50,5 @@ second one is built; GPUI hears the size and draws a full frame. `RecoveryFailed
 GPUI's wgpu renderer exposes `destroy`, `recover` and `WgpuContext::device_lost`.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

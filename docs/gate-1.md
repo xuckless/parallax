@@ -69,5 +69,5 @@ The example has no long-press or double-tap selection; handles are Phase 4.
 7. Compare a doubtful case with a native field (Messages, Contacts) on the same AVD before calling it a failure.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

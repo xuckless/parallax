@@ -78,5 +78,5 @@ painted glows and taps. Run `scripts/patch-test.sh
 touch_overscroll` ([patch-tests.md](patch-tests.md)). To add a behaviour, add a row.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

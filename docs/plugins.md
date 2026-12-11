@@ -80,5 +80,5 @@ Its greeting echoes a manifest `<meta-data>` and an Info.plist key, so one run p
 | iOS simulator (iOS 26.5, pixl-mac) | `link_ios`'s exact commands on the template's Swift, linked into a bare Rust binary with `cargo rustc`, run with `simctl spawn` | "Hello from Swift on iOS 26.5" (no bundle, so no Info.plist key). Owed: a full `run ios` of the example |
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

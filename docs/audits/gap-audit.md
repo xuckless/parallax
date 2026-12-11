@@ -63,5 +63,5 @@ may have moved.
 All folded into ROADMAP Phases 1–6 and done; how each landed: [patches.md](../patches.md), [docs/README.md](../README.md).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -85,5 +85,5 @@ Reference: [select](../docs/widgets-select.md), [menu](../docs/widgets-menu.md),
 Next: [Overlays](widgets-overlays.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

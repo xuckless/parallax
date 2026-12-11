@@ -8,8 +8,8 @@ Matter, liquid27, laptop-liquid27, Doors11 and Donux, plus the neutral theme. It
 
 ```toml
 [dependencies]
-parallax = "0.7"
-parallax-presets = "0.7"
+parallax = "0.8"
+parallax-presets = "0.8"
 ```
 
 ```rust
@@ -20,6 +20,7 @@ let theme = parallax_presets::Look::Matter.theme(Appearance::Dark, &behaviour);
 
 | parallax-presets | parallax | Rust |
 |---|---|---|
+| 0.8.x | 0.8.x | 1.100.0 |
 | 0.7.x | 0.7.x | 1.100.0 |
 | 0.6.x | 0.6.x | 1.100.0 |
 

@@ -30,5 +30,5 @@ release fits which line: [docs/plugins.md](../docs/plugins.md).
 Next: [Internals](internals.md). Up: [The facade](facade.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -16,8 +16,8 @@ each platform's touch, scroll and text-input feel.
 ## Quick start
 
 ```sh
-cargo install cargo-parallax --version "^0.7"
-cargo new --lib myapp && cd myapp   # then: parallax = "0.7" in Cargo.toml, a parallax.toml
+cargo install cargo-parallax --version "^0.8"
+cargo new --lib myapp && cd myapp   # then: parallax = "0.8" in Cargo.toml, a parallax.toml
 cargo parallax run                  # this desktop; add android, ios or web
 ```
 
