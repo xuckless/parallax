@@ -1,12 +1,13 @@
 [package]
 name = "parallax"
-description = "Facade crate: re-exports GPUI and the Parallax crates an app needs."
+description = "Run one GPUI app on Android, iOS, the web, macOS, Windows and Linux, with touch, widgets, motion, native UI and accessibility."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # The web's fallback UI font (fonts/Geist-Regular.ttf) is under the SIL OFL 1.1 (fonts/OFL.txt).
 license = "Apache-2.0 AND OFL-1.1"
 repository.workspace = true
+homepage = "https://xuckless.github.io/parallax/"
 readme = "README.md"
 keywords = ["gpui", "gui", "cross-platform", "android", "mobile"]
 categories = ["gui"]
