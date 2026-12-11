@@ -47,6 +47,11 @@ maps over an HDR base, gain map metadata only in ISO 21496-1 binary form (no XMP
   from libultrahdr ([third_party/libultrahdr/PORTED.md](../third_party/libultrahdr/PORTED.md)).
 - **Cost:** decoding keeps an HDR image's linear light as `f16` (8 bytes a pixel; a gain map JPEG keeps its 8-bit
   base and map). A headroom change tone maps the image again, off the main thread.
+- **AVIF stack:** rav1d decodes on the calling thread and needs about 1.5 MiB of stack in a debug build (about
+  400 KiB optimized), more than GPUI's background threads have (Apple's GCD workers: 512 KiB). So each AVIF decodes
+  on a scoped thread of its own with 8 MiB, joined by the asset task that asked for it; on wasm32 (no threads) it
+  decodes in place, within the module's stack. The workspace and `cargo parallax new`'s template build
+  `sqzer-rav1d` at `opt-level = 3` in debug too, which makes AVIFs decode about 30 times faster there (a 1440×1920 AVIF: 3.1 s → 0.1 s on x86_64).
 
 ## Checks
 
@@ -66,5 +71,5 @@ maps over an HDR base, gain map metadata only in ISO 21496-1 binary form (no XMP
   `Standard` one, and both look natural.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

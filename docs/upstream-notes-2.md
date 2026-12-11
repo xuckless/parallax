@@ -36,6 +36,9 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-09 | gpui `322df1c` | `gpui_platform_apple`'s `build.rs` finds GPUI's sources at `../gpui`, else as the package named `gpui` in `cargo metadata`; the fork renames the package to `parallax-gpui`, so every macOS and iOS build stopped there. Patch 0174 matches the package whose library is `gpui`. |
 | 2026-12-09 | gpui #282 (`322df1c`) | The Direct3D 11 renderer gained `RenderTargetKind` (window or offscreen) and `with_target`, for a headless renderer; patches 0057 and 0163 were rebased onto it. |
 
+| 2026-12-11 | gpui `322df1c` | A content mask is a rectangle (`ContentMask { bounds }`): `overflow_hidden` on a `rounded` parent clips its children to the square box, so an `img` child keeps square corners. Round the `img` itself (its own corner radii clip its texture). |
+| 2026-12-11 | gpui `322df1c` | On macOS and iOS the background executor runs tasks on GCD's global queues, whose worker threads have 512 KiB of stack (Linux's std threads 2 MiB, Windows' pool threads 1 MiB): an asset load that recurses deeply overflows there first. rav1d needs about 1.5 MiB in a debug build, so patch 0162 decodes each AVIF on its own 8 MiB thread ([hdr-images.md](hdr-images.md)). |
+
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

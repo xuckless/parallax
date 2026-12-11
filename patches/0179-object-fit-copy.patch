@@ -1,0 +1,22 @@
+Subject: ObjectFit is Copy, Clone, Debug, PartialEq and Eq
+
+What: `ObjectFit` derives `Clone`, `Copy`, `Debug`, `PartialEq` and `Eq`.
+
+Why: it had no derives, so an app could not keep one value and pass it to several `img()` or `surface()` elements,
+compare it, or print it (Paraphrase's L9).
+Additive: no existing code changes.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/style.rs b/gpui/src/style.rs
+index 9e74455..baa16dc 100644
+--- a/gpui/src/style.rs
++++ b/gpui/src/style.rs
+@@ -27,6 +27,7 @@ pub struct DebugBelow;
+ impl crate::Global for DebugBelow {}
+ 
+ /// How to fit the image into the bounds of the element.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum ObjectFit {
+     /// The image will be stretched to fill the bounds of the element.
+     Fill,

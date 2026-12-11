@@ -39,3 +39,7 @@ frameworks = ["Foundation"]
 
 [workspace]
 members = ["example"]
+
+# rav1d (GPUI's AVIF decoder) is very slow unoptimized: debug builds optimize it alone.
+[profile.dev.package.sqzer-rav1d]
+opt-level = 3

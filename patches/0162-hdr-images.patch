@@ -19,6 +19,11 @@ the headroom gives (ISO 21496-1 / Ultra HDR), with libultrahdr's maths ported in
 Why: Phase 10 HDR (Parallax's audit, section 8): HDR photos (phones write gain map JPEGs and HDR AVIFs) show their
 highlights on HDR windows and look right on SDR ones. 8-bit images keep today's atlas and code path exactly.
 
+Stack: rav1d decodes on the calling thread and, in a debug build, needs about 1.5 MiB of stack (release about
+400 KiB), more than GPUI's background threads have (Apple's GCD workers 512 KiB: a debug iOS app crashed with SIGBUS
+on its first AVIF). So an AVIF decodes on a scoped thread of its own with 8 MiB, joined by the background task that
+asked for it; wasm32 has no threads and decodes in place. Other formats decode where they did.
+
 Dependencies: `sqzer-rav1d` 0.1 (BSD-2-Clause, the library is `rav1d`: upstream rav1d main d3d1cd6 with its safe
 Rust API plus a wasm32 libc shim; rav1d 1.1.0 does not build for wasm32-unknown-unknown), `heifer-isobmff` 0.11
 (MIT OR Apache-2.0, the AVIF container) and `half` (MIT OR Apache-2.0). Not used: the `image` crate's AVIF decoder
@@ -577,10 +582,10 @@ index 0000000..c16a4e5
 +}
 diff --git a/gpui/src/hdr_image/decode.rs b/gpui/src/hdr_image/decode.rs
 new file mode 100644
-index 0000000..7b8508e
+index 0000000..793f474
 --- /dev/null
 +++ b/gpui/src/hdr_image/decode.rs
-@@ -0,0 +1,643 @@
+@@ -0,0 +1,658 @@
 +//! Finds and decodes HDR image files. A file that is not HDR is left to GPUI's 8-bit decoders (`Ok(None)`), except
 +//! AVIF, which only this module decodes (SDR or HDR).
 +//!
@@ -603,6 +608,21 @@ index 0000000..7b8508e
 +/// Decodes `bytes` when they hold an HDR image (or an AVIF); `None` leaves them to the 8-bit decoders.
 +pub(crate) fn decode_hdr(bytes: &[u8]) -> Result<Option<RenderImage>> {
 +    match image::guess_format(bytes) {
++        // rav1d decodes on the calling thread, deeper than GPUI's background threads allow in debug builds (about
++        // 1.5 MiB; release about 400 KiB; Apple's GCD workers have 512 KiB, Windows' pool threads 1 MiB): an AVIF
++        // decodes on its own thread with a main thread's 8 MiB. wasm32 has no threads and decodes in place.
++        #[cfg(not(target_arch = "wasm32"))]
++        Ok(ImageFormat::Avif) => std::thread::scope(|scope| {
++            let decoder = std::thread::Builder::new()
++                .name("gpui-avif-decode".into())
++                .stack_size(8 << 20)
++                .spawn_scoped(scope, || decode_avif(bytes))?;
++            decoder
++                .join()
++                .map_err(|_| anyhow!("the AVIF decoder panicked"))?
++        })
++        .map(Some),
++        #[cfg(target_arch = "wasm32")]
 +        Ok(ImageFormat::Avif) => decode_avif(bytes).map(Some),
 +        Ok(ImageFormat::Png) => decode_png(bytes),
 +        Ok(ImageFormat::Jpeg) => Ok(decode_gain_map_jpeg(bytes)),

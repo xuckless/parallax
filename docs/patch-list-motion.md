@@ -65,7 +65,8 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0176](../patches/0176-affine-paint-transform.patch) | Affine paint transforms: rotation, skew, non-uniform scale and mirroring (`with_paint_transformation`, a `TransformationMatrix` on quads, shadows, underlines and polychrome sprites in every renderer's shaders) ([paint-transform-affine.md](paint-transform-affine.md)) |
 | [0177](../patches/0177-styled-css-transform.patch) | CSS transforms on `Styled` (`StyledTransform`: `rotate`, `scale`, `scale_xy`, `skew_x`, `translate_x`, `transform_origin`, `degrees`), painted through 0176 ([paint-transform-affine.md](paint-transform-affine.md)) |
 | [0178](../patches/0178-transform-hit-testing.patch) | Hitboxes follow CSS transforms: `with_element_transformation`, `HitSpace` on each hitbox, the hit test maps the mouse into it ([paint-transform-affine.md](paint-transform-affine.md#clipping-and-hit-testing)) |
+| [0179](../patches/0179-object-fit-copy.patch) | `ObjectFit` derives `Clone`, `Copy`, `Debug`, `PartialEq` and `Eq`, so one value serves several images |
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
