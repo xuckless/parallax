@@ -17,7 +17,8 @@
 .px ::selection { background: var(--tube); color: #000; }
 :where(.px a) { color: inherit; text-decoration: none; }
 .px :focus-visible { outline: 2px solid var(--tube); outline-offset: 3px; }
-.px [data-unlit] [data-tube] { opacity: 0; }
+/* Dark until lit only when script runs (index.html sets px-js): without it the prerendered page shows every word. */
+.px-js .px [data-unlit] [data-tube] { opacity: 0; }
 .px [data-z] { translate: 0 calc(var(--py, 0) * 1px); }
 .px-ghost { z-index: 1; }
 

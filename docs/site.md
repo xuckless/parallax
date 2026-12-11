@@ -8,7 +8,7 @@ depth and ghosting.
 
 | Page | File | What it is |
 |---|---|---|
-| `/` | [home/index.html](../site/home/index.html), [site.tsx](../site/home/src/parallax/site.tsx), [parallax.css](../site/home/src/parallax/parallax.css) | The homepage, static HTML and CSS built by Vite: the hero, platforms, how it works, code, features, start, footer |
+| `/` | [home/index.html](../site/home/index.html), [site.tsx](../site/home/src/parallax/site.tsx), [parallax.css](../site/home/src/parallax/parallax.css) | The homepage, built by Vite and prerendered ([prerender.tsx](../site/home/src/parallax/prerender.tsx) writes its markup into `index.html`; the page hydrates it), so a fetch without script (curl, crawlers, AI agents) reads every word: the hero, platforms, how it works, code, features, start, footer |
 | `/presets.html` | [web/presets.html](../site/web/presets.html), [presets.js](../site/web/presets.js), [presets.css](../site/web/presets.css) | Meet the presets: one section per look (tokens as HTML, a live island), a compare strip, the 0.6.1 widget gallery. Local preview only, never deployed or linked until the looks reach parity (owner, 2026-12-04) |
 
 ## The motion language (the owner's design)
@@ -79,5 +79,5 @@ builds the demos' wasm with LTO, one codegen unit and `opt-level = "s"` (`CARGO_
 alone), then `wasm-opt -O`.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
