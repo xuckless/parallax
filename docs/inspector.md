@@ -19,6 +19,7 @@ button on a phone with no keyboard). Try it on any page of `cargo parallax run` 
   element under the same point. **Click** pins it and the app is live again; "Pick another" goes back to hover.
 - The side panel (GPUI reserves 30 rem on the right while it is open) lists the picked element's source line,
   bounds, content size, padding, gap, font size and line height, and its flags.
+- **Edit styles**: a pinned element's style, live, copied as code: [inspector-style-edit.md](inspector-style-edit.md).
 
 ## What is painted
 
@@ -75,5 +76,5 @@ Sources: Flutter `rendering/debug.dart`, `box.dart`, `debug_overflow_indicator.d
 `flutter_test/accessibility.dart` @ 3.50.1 ([ledger](../third_party/flutter/PORTED.md)); GPUI's `inspector.rs`.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

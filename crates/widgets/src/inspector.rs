@@ -19,6 +19,8 @@
 //! Compiled only with `debug_assertions` or the `inspector` feature, as GPUI's own inspector is: a release build
 //! carries none of it.
 
+mod style_edit;
+
 use std::collections::HashMap;
 
 use gpui::{
@@ -218,10 +220,12 @@ impl Watch {
     }
 }
 
-/// An open window's inspection: the stacks it reported this frame and the watch on GPUI's inspector.
+/// An open window's inspection: the stacks it reported this frame, the watch on GPUI's inspector and the style
+/// editor.
 struct OpenWindow {
     records: Vec<StackRecord>,
     watch: Watch,
+    edit: style_edit::Edit,
 }
 
 impl OpenWindow {
@@ -229,6 +233,7 @@ impl OpenWindow {
         Self {
             records: Vec::new(),
             watch: Watch::Quiet,
+            edit: style_edit::Edit::Idle,
         }
     }
 }
@@ -281,6 +286,7 @@ pub(crate) fn init(cx: &mut App) {
         open: HashMap::new(),
         tokens: InspectorTokens::derive(),
     });
+    style_edit::bind_keys(cx);
     cx.set_inspector_renderer(Box::new(panel));
     cx.register_inspector_element(|_, _| picked);
     // A closed window's entry goes with it (its id is never reused for a live window it could confuse).
@@ -487,6 +493,7 @@ fn panel(
     cx: &mut Context<gpui::Inspector>,
 ) -> AnyElement {
     let id = window.window_handle().window_id();
+    let mode = InspectorMode::of(inspector);
     let (records, tokens) = match inspection(cx) {
         Some(inspection) => {
             // GPUI runs the panel only while its inspector is open: an entry missing here was opened another way, so
@@ -495,12 +502,13 @@ fn panel(
                 window.on_next_frame(|window, _| window.refresh());
                 OpenWindow::new()
             });
+            let edit = std::mem::replace(&mut entry.edit, style_edit::Edit::Idle);
+            entry.edit = edit.follow(&mode);
             (std::mem::take(&mut entry.records), inspection.tokens)
         }
         None => (Vec::new(), InspectorTokens::derive()),
     };
     watch(id, WatchEvent::Panel, window, cx);
-    let mode = InspectorMode::of(inspector);
     let culprits: Vec<(Bounds<Pixels>, Pixels)> = records
         .iter()
         .flat_map(|r| {
@@ -571,7 +579,9 @@ fn panel(
     });
     let rows = inspector.render_inspector_states(window, cx);
     div()
+        .id("inspector-panel")
         .size_full()
+        .overflow_y_scroll()
         .flex()
         .flex_col()
         .gap(tokens.space)
@@ -667,6 +677,13 @@ fn picked(
         format!("font {:.1} / line {:.1}", f32::from(font), f32::from(line)),
     ];
     let flag_rows: Vec<String> = flags.iter().map(Finding::text).collect();
+    let resolve = style_edit::Resolve {
+        size: bounds.size,
+        rem,
+        font,
+    };
+    let ink = blueprint_ink(cx);
+    let editor = style_edit::editor(&id, state, resolve, tokens, &ink, window, cx);
     let overlay = canvas(
         |_, _, _| {},
         move |_, _, window, cx| {
@@ -738,6 +755,7 @@ fn picked(
                 .px(tokens.space / 4.)
                 .child(row)
         }))
+        .children(editor)
         .into_any_element()
 }
 
