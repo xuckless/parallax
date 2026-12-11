@@ -45,6 +45,7 @@ impl Family {
 
 /// How far a command reaches from the caret: Flutter's intents' units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Unit {
     /// A grapheme cluster (`ByCharacter`).
     Character,
@@ -78,49 +79,70 @@ pub enum Chord {
     Secondary,
 }
 
-/// What a key does to a field: one Flutter intent each.
+/// What a key does to a field: one Flutter intent each. Public so an app's Edit menu dispatches the field's own
+/// `Cut`, `Copy`, `Paste`, `Undo`, `Redo` and `SelectAll` (`MenuItem::os_action`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Action)]
 #[action(namespace = text_field, no_json)]
+#[non_exhaustive]
 pub enum Command {
     /// `ExtendSelection…Intent(collapseSelection: true)`: the caret moves (a selection collapses toward the move).
     Move {
+        /// How far.
         unit: Unit,
+        /// Toward the text's end.
         forward: bool,
     },
     /// `ExtendSelection…Intent(collapseSelection: false)`: the selection's moving end goes.
     Extend {
+        /// How far.
         unit: Unit,
+        /// Toward the text's end.
         forward: bool,
     },
     /// `…OrCaretLocationIntent` (Apple's Option-Shift): extends, stopping at the base rather than crossing it.
     ExtendToCaret {
+        /// How far.
         unit: Unit,
+        /// Toward the text's end.
         forward: bool,
     },
     /// `ExpandSelection…Intent` (Apple's Cmd-Shift): the end in that direction moves, the other stays.
     Expand {
+        /// How far.
         unit: Unit,
+        /// Toward the text's end.
         forward: bool,
     },
     /// `Delete…Intent`: the selection, or from the caret to the unit's edge.
     Delete {
+        /// How far.
         unit: Unit,
+        /// Toward the text's end.
         forward: bool,
     },
     /// `ScrollToDocumentBoundaryIntent` / `ScrollIntent` (Apple's Home, End, Page Up, Page Down): the view scrolls,
     /// the caret stays.
     Scroll {
+        /// How far.
         unit: Unit,
+        /// Toward the text's end.
         forward: bool,
     },
     /// `TransposeCharactersIntent`.
     Transpose,
+    /// `SelectAllTextIntent`.
     SelectAll,
+    /// `CopySelectionTextIntent.cut`.
     Cut,
+    /// `CopySelectionTextIntent.copy`.
     Copy,
+    /// `PasteTextIntent`.
     Paste,
+    /// `UndoTextIntent`.
     Undo,
+    /// `RedoTextIntent`.
     Redo,
+    /// An Enter chord: submit or a line break.
     Enter(Chord),
 }
 

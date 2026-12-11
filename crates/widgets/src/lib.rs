@@ -218,7 +218,7 @@ pub use progress::{ProgressBar, ProgressMotion, ProgressPart};
 pub use radio::{Radio, RadioGroup};
 pub use refresh::RefreshState;
 pub use root::{Root, RootPlugin};
-pub use scaffold::{Scaffold, ScaffoldTokens, WindowChrome};
+pub use scaffold::{Scaffold, ScaffoldTokens, TitleBarFill, WindowChrome, window_corner_radii};
 pub use scroll_link::ScrollBehavior;
 pub use scroll_view::{
     IndicatorSlot, RefreshHandler, ScrollView, ScrollViewMotion, ScrollViewPart,
@@ -268,7 +268,7 @@ pub use theme_feedback::{
 };
 pub use theme_lists::{ListTokens, RefreshRule, RefreshStyle, Trigger};
 pub use theme_styles::{ThemeStyles, VariantSheet};
-pub use theme_text::{TextTokens, TypeStyle};
+pub use theme_text::{TextTokens, TypeStyle, Typeset};
 pub use theme_tokens::{
     ColorTokens, ControlMetrics, ControlSize, DialogMetrics, Material, MaterialTokens,
     MotionTokens, NavMetrics, RadiusTokens, ShadowTokens, SizeTokens, TabBarShape, ToggleMetrics,

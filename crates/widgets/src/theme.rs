@@ -127,10 +127,12 @@ impl Theme {
         }
     }
 
-    /// Makes `self` the app's theme and redraws every window.
+    /// Makes `self` the app's theme and redraws every window. Its `motion.reduce_motion` becomes the app's
+    /// ([`parallax_motion::AppReduceMotion`]), so `window.animated`, chains and navigators follow it as widgets do.
     pub fn set(mut self, cx: &mut App) {
         self.resolve();
         cx.set_global(self.parts.icons.clone());
+        cx.set_global(parallax_motion::AppReduceMotion(self.motion.reduce_motion));
         cx.set_global(self);
         cx.refresh_windows();
     }

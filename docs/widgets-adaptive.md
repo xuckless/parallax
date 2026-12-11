@@ -17,6 +17,8 @@ reaches; add a class with its starting width.
   measured each frame with [measure.rs](../crates/widgets/src/measure.rs) and kept under `id`; a change redraws the
   next frame. GPUI cannot build for a width before layout, so the very first frame builds for the window's width
   and is drawn invisible (opacity 0): no one-frame flash of the wrong layout. Its child must not set the box's width.
+  The box sizes only its width; it is `Styled`, so give it a height as any element (`.h_full()` for a full-height
+  app shell, `.flex_1()` in a column).
 
 [Form](widgets-form.md) (#4), AutoGrid and NavigationShell (#5) read it.
 
@@ -58,5 +60,5 @@ menu's through the same `open_sheet` in [adaptive.rs](../crates/widgets/src/adap
 and a menu stay closed while their list is in a sheet or the OS menu; a combobox's field moves into its sheet.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

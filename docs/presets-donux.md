@@ -19,7 +19,7 @@ where a pixel and a source disagree, the pixel wins. Sheet rows: [sheets.rs](../
 | Entries, groups | entry 34, radius 9, the button fill; `.error` f5e1e1 / 3e2e30; toggle group 34, inset 3, radius 9, the active toggle radius 6, ffffff / 616163 | measured |
 | Ranges | scale trough 4, knob 20; progress and level bars 8, rounded only at their ends; discrete blocks square, 2 apart; full level 2ec27e / 26a269 | measured; `_level-bar.scss` |
 | Lists | boxed-list rows 54 + a 1 separator, text 14 in, radius 12; expander rows the same | measured; `_lists.scss` |
-| Bars | header bar 46, title bold; tab bar 40 with 34 tabs, radius 9; sidebar 200 wide, rows 36 | measured |
+| Bars | header bar 46, title bold (a client-decorated window's own title bar too, in the header bar colour: `title_bar_fill: Bar`); tab bar 40 with 34 tabs, radius 9; sidebar 200 wide, rows 36 | measured |
 | Surfaces | alert 300 wide, radius 18, fafafb / 36363a; floating dialog radius 15; popover and menu radius 15, 6 inside, rows 32, tail 12, ffffff / 36363a; bottom sheet top radius 15, the window colour; toast 46 high, 505053, bold title, 24 above the bottom; banner 46, d5d5d7 / 3d3d42, bold title; scrim 000006 at 14 % / 50 % | measured; `_dialogs.scss`, `_popovers.scss` |
 | Focus | a 2 ring, 2 outside the border, the accent at 50 % (80 % under high contrast) | `_colors.scss` |
 | Type | Adwaita Sans 11 pt (14.667 px, line 1.23); title-1 26.5 ultra-bold, title-4 17.3 ultra-bold, caption 12.0, caption-heading 12.0 bold, monospace Adwaita Mono; named, not bundled (~0.9 MB a style; GNOME desktops have it) | measured; adwaita-fonts README |
@@ -65,5 +65,5 @@ The view switcher, tab bar, sidebar and split views have catalogue pages in the 
 header shade and AdwCarousel's own spring (ratio 1, mass 0.5, stiffness 500, `adw-carousel.c`) are not tokens yet.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

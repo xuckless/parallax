@@ -388,7 +388,11 @@ impl Render for Viewport3d {
                 this.update(cx, |this, cx| this.frame(bounds, window, cx))
             },
         )
+        // Pinned to the corner: left to its static place, it would sit below the native view (which fills the
+        // div) and a clipping parent would cut the 3D off as hidden.
         .absolute()
+        .top_0()
+        .left_0()
         .size_full();
         let shown = match &self.view {
             View::Attached { shown, .. } => Some(shown.view.clone()),

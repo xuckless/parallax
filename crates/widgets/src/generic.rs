@@ -665,6 +665,18 @@ impl Button {
         self
     }
 
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
+        self
+    }
+
     /// Disabled: no pointer or keys, muted colours.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -977,7 +989,7 @@ pub struct SpinButton {
 
 impl SpinButton {
     /// A spin button keyed `id` (unique among its siblings), showing `value` in 0..=100 by 1, named `label` for the
-    /// screen reader, 300 px wide.
+    /// screen reader, as wide as the control.
     pub fn new(id: impl Into<ElementId>, value: i32, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -1002,7 +1014,7 @@ impl SpinButton {
         self
     }
 
-    /// The box's width, logical px.
+    /// The box's width, logical px; never narrower than the control ([`ElasticSpinButton::width`]).
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
         self
@@ -1371,6 +1383,13 @@ impl Select {
         self
     }
 
+    /// Whether the helper row's room is kept while no helper or error shows ([`ElasticSelect::reserve_helper`]).
+    pub fn reserve_helper(mut self, reserve: bool) -> Self {
+        self.edits
+            .push(Box::new(move |e| e.reserve_helper(reserve)));
+        self
+    }
+
     /// Disabled: no input, muted colours.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -1418,7 +1437,7 @@ pub struct Combobox {
 
 impl Combobox {
     /// A combobox keyed `id` (unique among its siblings; also its field's accessibility id), one option per label,
-    /// showing `chosen`, 300 px wide.
+    /// showing `chosen`, 300 px wide (`.sizing(Width::Fill)` fills the column).
     pub fn new(
         id: impl Into<ElementId>,
         chosen: Option<usize>,
@@ -1467,6 +1486,18 @@ impl Combobox {
     /// The width, logical px.
     pub fn width(mut self, width: f32) -> Self {
         self.edits.push(Box::new(move |e| e.width(width)));
+        self
+    }
+
+    /// How it takes its width, over its default (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: crate::Width) -> Self {
+        self.edits.push(Box::new(move |e| e.sizing(width)));
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.edits.push(Box::new(move |e| e.max_w(max)));
         self
     }
 
@@ -1880,7 +1911,11 @@ impl Controlled for GroupState {
     type Value = u8;
     type Event = Changed<Chosen>;
     fn report(&self, event: &Changed<Chosen>, passed: &u8) -> Option<u8> {
-        (event.0.mask != *passed).then_some(event.0.mask)
+        match self.model.mode {
+            // An action holds nothing, so every press reports the pressed button's bit (the cursor moves to it).
+            Mode::Action => Some(1 << self.model.cursor),
+            Mode::Single | Mode::Multiple => (event.0.mask != *passed).then_some(event.0.mask),
+        }
     }
     fn shown(&self) -> u8 {
         self.value().mask
@@ -1897,8 +1932,8 @@ impl Controlled for GroupState {
 
 /// The generic button group, controlled: shows which of `labels` (at most 8) are on as a bit mask (bit i = button
 /// i), reports the person's changes. [`Mode::Single`] keeps one on (a radio row), [`Mode::Multiple`] toggles each;
-/// in [`Mode::Action`] the buttons hold nothing and it reports nothing (use [`Button`]s for actions). Renders
-/// [`ElasticButtonGroup`]. The mode and labels are read when it is first shown.
+/// in [`Mode::Action`] the buttons hold nothing (pass mask 0) and every press reports the pressed button's bit
+/// (`1 << i`), even the same button twice. Renders [`ElasticButtonGroup`]. The mode and labels are read when it is first shown.
 #[derive(IntoElement)]
 pub struct ButtonGroup {
     id: ElementId,

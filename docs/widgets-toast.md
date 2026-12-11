@@ -49,7 +49,8 @@ are drawn paths; `ToastIcon::Spinner` or `Custom` replace them. Reduced motion: 
 |---|---|---|
 | `Region` (on `ToastConfig`), `Surface` (also `Styled` on `Toast`), `Icon`, `Title`, `Description`, `Action`, `Close` | `Hovered`, `Pressed` (held or swiped), `FocusVisible` (surface) | `enter` (fade and slide in), `exit`, `reflow` (stack moves, a spring), `settle` (back after a short swipe) |
 
-Slots: `ToastIcon::Custom`, `.content(…)` (the body). Styles and motion per toast (`Toast::part`, `.motion`) or for
+`Action` and `Close` rows reach their buttons' surfaces (`ButtonPart::Surface`: fill, label colour, radius) in the
+buttons' own states, so `Hovered` and `Pressed` there are the button's. Slots: `ToastIcon::Custom`, `.content(…)` (the body). Styles and motion per toast (`Toast::part`, `.motion`) or for
 every toast (`ToastConfig::part`, `.motion`). Contract: [widgets-styling.md](widgets-styling.md).
 
 ## Parity
@@ -68,5 +69,5 @@ every toast (`ToastConfig::part`, `.motion`). Contract: [widgets-styling.md](wid
 | Two-way swipe | — | `horizontal` | several directions | deferred: one direction per window |
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

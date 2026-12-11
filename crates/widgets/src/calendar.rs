@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, Render, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, transparent_black,
+    prelude::FluentBuilder as _, px, transparent_black,
 };
 use jiff::{
     civil::{self, Weekday},
@@ -1415,7 +1415,8 @@ impl RenderOnce for Calendar {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .min_w(size.min_touch_target)
+                                .w(size.min_touch_target)
+                                .min_w(px(0.))
                                 .typeset(body, scale)
                                 .text_color(colors.muted_foreground)
                                 .child(label(CalendarItemKind::Weekday, weekday))
@@ -1436,6 +1437,10 @@ impl RenderOnce for Calendar {
                         .aria_label(heading)
                         .flex()
                         .flex_col()
+                        // Columns share the grid's width (Flutter's `_DayPickerGridDelegate`, tile = width / 7): a
+                        // touch target each where there is room, narrower in a tighter card. Never wider than its
+                        // container, so a month fits a 320 px card.
+                        .min_w(px(0.))
                         .child(weekdays)
                         .refine_style(&parts.resolve(CalendarPart::Grid, &[]));
                     for (week_index, week) in days_in_month(year, month, self.first_day_of_week)
@@ -1490,6 +1495,8 @@ impl RenderOnce for Calendar {
                                 .items_center()
                                 .justify_center()
                                 .size(metrics.height)
+                                // Its own size in a narrower column: never squeezed out of round.
+                                .flex_none()
                                 .rounded(radius.md)
                                 .border(size.focus_ring_width)
                                 .border_color(transparent_black())
@@ -1537,7 +1544,8 @@ impl RenderOnce for Calendar {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .min_w(size.min_touch_target)
+                                    .w(size.min_touch_target)
+                                    .min_w(px(0.))
                                     .min_h(size.min_touch_target)
                                     .child(visible)
                                     .when(!disabled, |this| {

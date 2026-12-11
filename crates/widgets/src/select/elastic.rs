@@ -1131,6 +1131,8 @@ pub struct ElasticSelect {
     max_w: Option<f32>,
     metrics: Option<ListMetrics>,
     tuning: Option<ListTuning>,
+    /// Over the field metrics' `reserve_helper` (`reserve_helper`).
+    reserve_helper: Option<bool>,
     presentation: OverlayPresentation,
     on_parts: Option<PartsHook>,
     tier: crate::surface::SurfaceTier,
@@ -1147,6 +1149,7 @@ impl ElasticSelect {
             max_w: None,
             metrics: None,
             tuning: None,
+            reserve_helper: None,
             presentation: OverlayPresentation::Auto,
             on_parts: None,
             tier: crate::surface::SurfaceTier::Ground,
@@ -1207,6 +1210,13 @@ impl ElasticSelect {
     /// The list's feel for this instance, over the theme's.
     pub fn tuning(mut self, tuning: ListTuning) -> Self {
         self.tuning = Some(tuning);
+        self
+    }
+
+    /// Whether the helper row's room is kept while no helper or error shows, over the field metrics'
+    /// `reserve_helper`: off in a row, so the value sits centred with no empty row under the field.
+    pub fn reserve_helper(mut self, reserve: bool) -> Self {
+        self.reserve_helper = Some(reserve);
         self
     }
 
@@ -1294,7 +1304,8 @@ impl RenderOnce for ElasticSelect {
         // With no label the value is the only row: centred on the shared first baseline, the placeholder always shown.
         let labelled = !label.is_empty();
         let value_dy = crate::text_field::elastic::value_shift(window, &font, &fm, labelled);
-        let helper_room = fm.reserve_helper || state.read(cx).helper.is_some() || has_error;
+        let reserve_helper = self.reserve_helper.unwrap_or(fm.reserve_helper);
+        let helper_room = reserve_helper || state.read(cx).helper.is_some() || has_error;
         let total = fm.height
             + match helper_room {
                 true => fm.helper_gap + fm.helper_row,
@@ -1634,8 +1645,7 @@ pub(crate) struct ListHost {
     pub parts: Option<ListParts>,
 }
 
-/// A generic list on its own surface, `width` wide (the canvas's width for `None`) and `top` px below the canvas's
-/// top: the panel and rows of
+/// A generic list on its own surface, the canvas's width, `top` px below the canvas's top: the panel and rows of
 /// `host`'s model, a press on a row picks it, the pointer highlights, the wheel scrolls. `keep`: a band of that
 /// height at the canvas's top (a combobox's field) that, with the panel, is inside while the list is open; a press
 /// anywhere else cancels. `None` leaves presses outside to the surface around it (a sheet's scrim). The combobox's
@@ -1643,7 +1653,6 @@ pub(crate) struct ListHost {
 pub(crate) fn list_canvas(
     host: ListHost,
     rows: Vec<Row>,
-    width: Option<f32>,
     top: f32,
     keep: Option<f32>,
 ) -> impl IntoElement {
@@ -1651,7 +1660,7 @@ pub(crate) fn list_canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
             let s = window.scale_factor();
-            let width = width.unwrap_or(f32::from(bounds.size.width));
+            let width = f32::from(bounds.size.width);
             let (model, live) = (host.read)(cx);
             let fm = cx.theme().parts.elastic_field.metrics;
             let paints = Paints::of(cx, false, &fm.base);
@@ -1813,7 +1822,7 @@ impl SheetList {
         div()
             .w_full()
             .h(px(height))
-            .child(list_canvas(host, rows, None, 0., None))
+            .child(list_canvas(host, rows, 0., None))
     }
 }
 

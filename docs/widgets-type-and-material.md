@@ -8,8 +8,9 @@ Overview: [widgets-theme.md](widgets-theme.md).
 ## Typography
 
 `TextTokens` is a font family with fallbacks and one `TypeStyle` (size, weight, line height as a multiple of the
-size) per role, the shape of Flutter's `TextTheme`. Widgets set a role with the crate's `typeset(role, scale)`, which
-multiplies the size by the OS text scale (`App::text_scale_factor`), so every widget follows it. The family and
+size) per role, the shape of Flutter's `TextTheme`. Widgets set a role with the `Typeset` trait's `typeset(role,
+scale)` (on every `Styled`, public for an app's rich text), which multiplies the size by the OS text scale
+(`App::text_scale_factor`), so every widget follows it. The family and
 fallbacks go on the window's [`Root`](../crates/widgets/src/root.rs) and are inherited; `None` keeps GPUI's.
 A family the text system can neither resolve nor fall back from (GPUI panics then; a browser has only the fonts the
 app loaded, so `.SystemUIFont` or "Segoe UI Variable" never resolve there) is swapped by `Root` for the first of the
@@ -65,5 +66,5 @@ pressed: `.part_state(SliderPart::Thumb, State::Pressed, |s| s.backdrop(Backdrop
 To add a role: a field, its rows in `solid` and `frosted`, the widgets that paint it here.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

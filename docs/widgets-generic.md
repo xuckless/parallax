@@ -25,17 +25,18 @@ Switch::new("big", self.big).label("Big").on_change(cx.listener(|this, on: &bool
 | `SpinButton::new(id, value, label)`, `.range(min, max, step)` | `i32` | `&i32` | `ElasticSpinButton` |
 | `Button::new(id, label)` (label only; `.icon(…)` adds one), `.phase(Phase)`, `.size(ControlSize)` | the work phase | `&ButtonClicked` (`on_click`) | `ElasticButton` |
 | `TextField::new(id, text)`, `TextField::search(id, text)`, `.invalid(bool)` (the error look, no message), `.reserve_helper(bool)` | text | `&SharedString` | `ElasticField` |
-| `Select::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` | `ElasticSelect` |
+| `Select::new(id, chosen, labels)`, `.reserve_helper(bool)` | `Option<usize>` | `&Option<usize>` | `ElasticSelect` |
 | `Combobox::new(id, chosen, labels)` | `Option<usize>` | `&Option<usize>` (`None`: emptied) | `ElasticCombobox` |
 | `Tabs::new(id, chosen, labels)`, `TabBar::new(…)`, `Menu::new(…)` | `usize` | `&usize` | `ElasticOverlay` |
-| `ButtonGroup::new(id, mode, mask, labels)` | `u8`, bit i = button i | `&u8` | `ElasticButtonGroup` |
+| `ButtonGroup::new(id, mode, mask, labels)` | `u8`, bit i = button i (`Mode::Action`: 0) | `&u8` (`Mode::Action`: the pressed bit, every press) | `ElasticButtonGroup` |
 | `Carousel::new(id, page)` + children | `usize` | `&usize` | `Carousel` |
 | `DatePicker::new(id, date)` | `Option<jiff::civil::Date>` | `&Option<Date>` | the elastic `Picker` |
 
 Every builder mirrors its elastic widget's look setters (`.label`, `.width`, `.metrics`, `.tuning`, …) and
 `.disabled(bool)`. A `Button`'s `.size` scales the theme's metrics by its control sizes (`ButtonMetrics::sized`); its
 tap area is at least `size.min_touch_target`, as the themed one's. Each hugs its content or fills its column, with
-`.max_w(px)` and `.sizing(Width)` ([widgets-fluid.md](widgets-fluid.md)). `Select`, `Combobox` and `Menu` take
+`.max_w(px)` and `.sizing(Width)` ([widgets-fluid.md](widgets-fluid.md)); a `SpinButton` hugs its control, and
+`.width` only widens its box. `Select`, `Combobox` and `Menu` take
 `.presentation(OverlayPresentation)` ([widgets-adaptive.md](widgets-adaptive.md)): in place, a sheet, or the OS menu.
 
 ## How it works
@@ -76,5 +77,5 @@ over an explicit `Entity<*State>` stay for programmatic control and harness reco
 See [widgets-toggles.md](widgets-toggles.md), [widgets-choice.md](widgets-choice.md), the guide's [toggles page](../guide/widgets-toggles.md) (demo `controlled`).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

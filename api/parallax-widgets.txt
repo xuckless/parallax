@@ -337,6 +337,8 @@ pub fn parallax_widgets::adaptive::SizeClassLayout::into_any_element(self) -> gp
 pub fn parallax_widgets::adaptive::SizeClassLayout::into_element(self) -> Self::Element
 impl gpui::element::RenderOnce for parallax_widgets::adaptive::SizeClassLayout
 pub fn parallax_widgets::adaptive::SizeClassLayout::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::adaptive::SizeClassLayout
+pub fn parallax_widgets::adaptive::SizeClassLayout::style(&mut self) -> &mut gpui::style::StyleRefinement
 pub fn parallax_widgets::adaptive::set_native_overlay_presenter(&mut gpui::app::App, impl core::ops::function::Fn(parallax_widgets::adaptive::NativeOverlay, parallax_widgets::adaptive::NativeOverlayAnswer, &mut gpui::window::Window, &mut gpui::app::App) + 'static)
 pub type parallax_widgets::adaptive::NativeOverlayAnswer = alloc::boxed::Box<dyn core::ops::function::FnOnce(core::option::Option<alloc::vec::Vec<usize>>, &mut gpui::window::Window, &mut gpui::app::App)>
 pub mod parallax_widgets::app_bar
@@ -1420,11 +1422,13 @@ pub fn parallax_widgets::button::elastic::ElasticButton::icon(self, parallax_wid
 pub fn parallax_widgets::button::elastic::ElasticButton::icon_only(self, parallax_widgets::button::elastic::Icon) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::icon_only_named(self, &'static str) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::label_only(self) -> Self
+pub fn parallax_widgets::button::elastic::ElasticButton::max_w(self, f32) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::metrics(self, parallax_widgets::button::elastic::ButtonMetrics) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::new(&gpui::app::entity_map::Entity<parallax_widgets::button::elastic::ElasticButtonState>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::phase_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::size(self, parallax_widgets::theme_tokens::ControlSize) -> Self
+pub fn parallax_widgets::button::elastic::ElasticButton::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::trailing_icon(self, parallax_widgets::button::elastic::Icon) -> Self
 pub fn parallax_widgets::button::elastic::ElasticButton::tuning(self, parallax_widgets::button::elastic::ButtonTuning) -> Self
@@ -3081,9 +3085,11 @@ pub mod parallax_widgets::combobox::elastic
 pub struct parallax_widgets::combobox::elastic::ElasticCombobox
 impl parallax_widgets::combobox::elastic::ElasticCombobox
 pub fn parallax_widgets::combobox::elastic::ElasticCombobox::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::combobox::elastic::ElasticCombobox::max_w(self, f32) -> Self
 pub fn parallax_widgets::combobox::elastic::ElasticCombobox::new(&gpui::app::entity_map::Entity<parallax_widgets::combobox::elastic::ElasticComboboxState>) -> Self
 pub fn parallax_widgets::combobox::elastic::ElasticCombobox::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::combobox::elastic::ElasticCombobox::presentation(self, parallax_widgets::adaptive::OverlayPresentation) -> Self
+pub fn parallax_widgets::combobox::elastic::ElasticCombobox::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::combobox::elastic::ElasticCombobox::width(self, f32) -> Self
 impl gpui::element::IntoElement for parallax_widgets::combobox::elastic::ElasticCombobox
 pub type parallax_widgets::combobox::elastic::ElasticCombobox::Element = gpui::view::ViewElement<parallax_widgets::combobox::elastic::ElasticCombobox>
@@ -5692,12 +5698,14 @@ pub fn parallax_widgets::generic::Button::disabled(self, bool) -> Self
 pub fn parallax_widgets::generic::Button::icon(self, parallax_widgets::button::elastic::Icon) -> Self
 pub fn parallax_widgets::generic::Button::icon_only(self, parallax_widgets::button::elastic::Icon) -> Self
 pub fn parallax_widgets::generic::Button::icon_only_named(self, &'static str) -> Self
+pub fn parallax_widgets::generic::Button::max_w(self, f32) -> Self
 pub fn parallax_widgets::generic::Button::metrics(self, parallax_widgets::button::elastic::ButtonMetrics) -> Self
 pub fn parallax_widgets::generic::Button::new(impl core::convert::Into<gpui::window::ElementId>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::generic::Button::on_click(self, impl core::ops::function::Fn(&parallax_widgets::button::elastic::ButtonClicked, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::generic::Button::phase(self, parallax_widgets::button::elastic::Phase) -> Self
 pub fn parallax_widgets::generic::Button::phase_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::generic::Button::size(self, parallax_widgets::theme_tokens::ControlSize) -> Self
+pub fn parallax_widgets::generic::Button::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::generic::Button::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
 pub fn parallax_widgets::generic::Button::trailing_icon(self, parallax_widgets::button::elastic::Icon) -> Self
 pub fn parallax_widgets::generic::Button::tuning(self, parallax_widgets::button::elastic::ButtonTuning) -> Self
@@ -5758,10 +5766,12 @@ pub struct parallax_widgets::generic::Combobox
 impl parallax_widgets::generic::Combobox
 pub fn parallax_widgets::generic::Combobox::disabled(self, bool) -> Self
 pub fn parallax_widgets::generic::Combobox::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
+pub fn parallax_widgets::generic::Combobox::max_w(self, f32) -> Self
 pub fn parallax_widgets::generic::Combobox::new(impl core::convert::Into<gpui::window::ElementId>, core::option::Option<usize>, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<gpui_shared_string::SharedString>>) -> Self
 pub fn parallax_widgets::generic::Combobox::on_change(self, impl core::ops::function::Fn(&core::option::Option<usize>, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::generic::Combobox::placeholder(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::generic::Combobox::presentation(self, parallax_widgets::adaptive::OverlayPresentation) -> Self
+pub fn parallax_widgets::generic::Combobox::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::generic::Combobox::width(self, f32) -> Self
 impl gpui::element::IntoElement for parallax_widgets::generic::Combobox
 pub type parallax_widgets::generic::Combobox::Element = gpui::view::ViewElement<parallax_widgets::generic::Combobox>
@@ -5839,6 +5849,7 @@ pub fn parallax_widgets::generic::Select::new(impl core::convert::Into<gpui::win
 pub fn parallax_widgets::generic::Select::on_change(self, impl core::ops::function::Fn(&core::option::Option<usize>, &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::generic::Select::placeholder(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::generic::Select::presentation(self, parallax_widgets::adaptive::OverlayPresentation) -> Self
+pub fn parallax_widgets::generic::Select::reserve_helper(self, bool) -> Self
 pub fn parallax_widgets::generic::Select::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::generic::Select::tuning(self, parallax_widgets::select::elastic::ListTuning) -> Self
 pub fn parallax_widgets::generic::Select::width(self, f32) -> Self
@@ -10022,10 +10033,23 @@ pub fn parallax_widgets::tooltip::TooltipLayer::has_open_layers(&self, &gpui::ap
 pub fn parallax_widgets::tooltip::TooltipLayer::prepare(&mut self, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::tooltip::TooltipLayer::style(&self, &mut gpui::elements::div::Stateful<gpui::elements::div::Div>, &mut gpui::window::Window, &mut gpui::app::App)
 pub mod parallax_widgets::scaffold
+pub enum parallax_widgets::scaffold::TitleBarFill
+pub parallax_widgets::scaffold::TitleBarFill::Bar
+pub parallax_widgets::scaffold::TitleBarFill::Ground
+impl core::clone::Clone for parallax_widgets::TitleBarFill
+pub fn parallax_widgets::TitleBarFill::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::TitleBarFill
+impl core::cmp::PartialEq for parallax_widgets::TitleBarFill
+pub fn parallax_widgets::TitleBarFill::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::TitleBarFill
+pub fn parallax_widgets::TitleBarFill::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::TitleBarFill
+impl core::marker::StructuralPartialEq for parallax_widgets::TitleBarFill
 pub enum parallax_widgets::scaffold::WindowChrome
 pub parallax_widgets::scaffold::WindowChrome::Client
 pub parallax_widgets::scaffold::WindowChrome::Native
 impl parallax_widgets::WindowChrome
+pub fn parallax_widgets::WindowChrome::draws_bar(self, &gpui::window::Window) -> bool
 pub fn parallax_widgets::WindowChrome::options(self, gpui::platform::WindowOptions) -> gpui::platform::WindowOptions
 impl core::clone::Clone for parallax_widgets::WindowChrome
 pub fn parallax_widgets::WindowChrome::clone(&self) -> Self
@@ -10070,9 +10094,12 @@ pub parallax_widgets::scaffold::ScaffoldTokens::drawer_scrim_min: gpui::geometry
 pub parallax_widgets::scaffold::ScaffoldTokens::drawer_width: gpui::geometry::Pixels
 pub parallax_widgets::scaffold::ScaffoldTokens::edge_drag_width: gpui::geometry::Pixels
 pub parallax_widgets::scaffold::ScaffoldTokens::min_fling_velocity: f32
+pub parallax_widgets::scaffold::ScaffoldTokens::title_bar_fill: parallax_widgets::TitleBarFill
 pub parallax_widgets::scaffold::ScaffoldTokens::title_bar_height: gpui::geometry::Pixels
 pub parallax_widgets::scaffold::ScaffoldTokens::title_bar_padding: gpui::geometry::Pixels
 pub parallax_widgets::scaffold::ScaffoldTokens::traffic_light_inset: gpui::geometry::Pixels
+pub parallax_widgets::scaffold::ScaffoldTokens::window_inset: gpui::geometry::Pixels
+pub parallax_widgets::scaffold::ScaffoldTokens::window_radius: gpui::geometry::Pixels
 impl parallax_widgets::scaffold::ScaffoldTokens
 pub fn parallax_widgets::scaffold::ScaffoldTokens::derive(&parallax_widgets::slider::elastic::ElasticBase) -> Self
 impl core::clone::Clone for parallax_widgets::scaffold::ScaffoldTokens
@@ -10083,6 +10110,7 @@ impl core::fmt::Debug for parallax_widgets::scaffold::ScaffoldTokens
 pub fn parallax_widgets::scaffold::ScaffoldTokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::scaffold::ScaffoldTokens
 impl core::marker::StructuralPartialEq for parallax_widgets::scaffold::ScaffoldTokens
+pub fn parallax_widgets::scaffold::window_corner_radii(&gpui::window::Window, &gpui::app::App) -> gpui::geometry::Corners<gpui::geometry::Pixels>
 pub mod parallax_widgets::scroll_view
 #[non_exhaustive] pub enum parallax_widgets::scroll_view::ScrollViewPart
 pub parallax_widgets::scroll_view::ScrollViewPart::Content
@@ -10563,6 +10591,7 @@ pub fn parallax_widgets::select::elastic::ElasticSelect::new(&gpui::app::entity_
 pub fn parallax_widgets::select::elastic::ElasticSelect::on_parts(self, impl core::ops::function::Fn(&[parallax_widgets::slider::elastic::Part], &mut gpui::window::Window, &mut gpui::app::App) + 'static) -> Self
 pub fn parallax_widgets::select::elastic::ElasticSelect::placeholder(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::select::elastic::ElasticSelect::presentation(self, parallax_widgets::adaptive::OverlayPresentation) -> Self
+pub fn parallax_widgets::select::elastic::ElasticSelect::reserve_helper(self, bool) -> Self
 pub fn parallax_widgets::select::elastic::ElasticSelect::sizing(self, parallax_widgets::fluid::Width) -> Self
 pub fn parallax_widgets::select::elastic::ElasticSelect::tier(self, parallax_widgets::surface::SurfaceTier) -> Self
 pub fn parallax_widgets::select::elastic::ElasticSelect::tuning(self, parallax_widgets::select::elastic::ListTuning) -> Self
@@ -13316,6 +13345,52 @@ impl core::fmt::Debug for parallax_widgets::text_field::Chord
 pub fn parallax_widgets::text_field::Chord::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::text_field::Chord
 impl core::marker::StructuralPartialEq for parallax_widgets::text_field::Chord
+#[non_exhaustive] pub enum parallax_widgets::text_field::Command
+pub parallax_widgets::text_field::Command::Copy
+pub parallax_widgets::text_field::Command::Cut
+pub parallax_widgets::text_field::Command::Delete
+pub parallax_widgets::text_field::Command::Delete::forward: bool
+pub parallax_widgets::text_field::Command::Delete::unit: parallax_widgets::text_field::Unit
+pub parallax_widgets::text_field::Command::Enter(parallax_widgets::text_field::Chord)
+pub parallax_widgets::text_field::Command::Expand
+pub parallax_widgets::text_field::Command::Expand::forward: bool
+pub parallax_widgets::text_field::Command::Expand::unit: parallax_widgets::text_field::Unit
+pub parallax_widgets::text_field::Command::Extend
+pub parallax_widgets::text_field::Command::Extend::forward: bool
+pub parallax_widgets::text_field::Command::Extend::unit: parallax_widgets::text_field::Unit
+pub parallax_widgets::text_field::Command::ExtendToCaret
+pub parallax_widgets::text_field::Command::ExtendToCaret::forward: bool
+pub parallax_widgets::text_field::Command::ExtendToCaret::unit: parallax_widgets::text_field::Unit
+pub parallax_widgets::text_field::Command::Move
+pub parallax_widgets::text_field::Command::Move::forward: bool
+pub parallax_widgets::text_field::Command::Move::unit: parallax_widgets::text_field::Unit
+pub parallax_widgets::text_field::Command::Paste
+pub parallax_widgets::text_field::Command::Redo
+pub parallax_widgets::text_field::Command::Scroll
+pub parallax_widgets::text_field::Command::Scroll::forward: bool
+pub parallax_widgets::text_field::Command::Scroll::unit: parallax_widgets::text_field::Unit
+pub parallax_widgets::text_field::Command::SelectAll
+pub parallax_widgets::text_field::Command::Transpose
+pub parallax_widgets::text_field::Command::Undo
+impl core::clone::Clone for parallax_widgets::text_field::Command
+pub fn parallax_widgets::text_field::Command::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::text_field::Command
+impl core::cmp::PartialEq for parallax_widgets::text_field::Command
+pub fn parallax_widgets::text_field::Command::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::text_field::Command
+pub fn parallax_widgets::text_field::Command::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::text_field::Command
+impl core::marker::StructuralPartialEq for parallax_widgets::text_field::Command
+impl gpui::action::Action for parallax_widgets::text_field::Command
+pub fn parallax_widgets::text_field::Command::action_json_schema(&mut schemars::generate::SchemaGenerator) -> core::option::Option<schemars::schema::Schema>
+pub fn parallax_widgets::text_field::Command::boxed_clone(&self) -> alloc::boxed::Box<dyn gpui::action::Action>
+pub fn parallax_widgets::text_field::Command::build(serde_json::value::Value) -> anyhow::Result<alloc::boxed::Box<dyn gpui::action::Action>>
+pub fn parallax_widgets::text_field::Command::deprecated_aliases() -> &'static [&'static str]
+pub fn parallax_widgets::text_field::Command::deprecation_message() -> core::option::Option<&'static str>
+pub fn parallax_widgets::text_field::Command::documentation() -> core::option::Option<&'static str>
+pub fn parallax_widgets::text_field::Command::name(&self) -> &'static str
+pub fn parallax_widgets::text_field::Command::name_for_type() -> &'static str where Self: core::marker::Sized
+pub fn parallax_widgets::text_field::Command::partial_eq(&self, &dyn gpui::action::Action) -> bool
 pub enum parallax_widgets::text_field::CursorBlink
 pub parallax_widgets::text_field::CursorBlink::Blinking
 pub parallax_widgets::text_field::CursorBlink::Blinking::idle_timeout: core::option::Option<core::time::Duration>
@@ -13424,6 +13499,24 @@ impl core::fmt::Debug for parallax_widgets::text_field::TextFieldPart
 pub fn parallax_widgets::text_field::TextFieldPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for parallax_widgets::text_field::TextFieldPart
 impl core::marker::StructuralPartialEq for parallax_widgets::text_field::TextFieldPart
+#[non_exhaustive] pub enum parallax_widgets::text_field::Unit
+pub parallax_widgets::text_field::Unit::Character
+pub parallax_widgets::text_field::Unit::Document
+pub parallax_widgets::text_field::Unit::Line
+pub parallax_widgets::text_field::Unit::LineBreak
+pub parallax_widgets::text_field::Unit::Page
+pub parallax_widgets::text_field::Unit::Paragraph
+pub parallax_widgets::text_field::Unit::ParagraphOrBreak
+pub parallax_widgets::text_field::Unit::Word
+impl core::clone::Clone for parallax_widgets::text_field::Unit
+pub fn parallax_widgets::text_field::Unit::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::text_field::Unit
+impl core::cmp::PartialEq for parallax_widgets::text_field::Unit
+pub fn parallax_widgets::text_field::Unit::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::text_field::Unit
+pub fn parallax_widgets::text_field::Unit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::text_field::Unit
+impl core::marker::StructuralPartialEq for parallax_widgets::text_field::Unit
 pub struct parallax_widgets::text_field::ShareText(pub fn(&str))
 impl gpui::global::Global for parallax_widgets::text_field::ShareText
 pub struct parallax_widgets::text_field::TextField
@@ -15291,6 +15384,7 @@ pub fn parallax_widgets::virtual_list::VirtualList::accessibility_id(self, impl 
 pub fn parallax_widgets::virtual_list::VirtualList::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::header(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::indicator(self, impl core::ops::function::Fn(parallax_widgets::refresh::RefreshState, f32, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
+pub fn parallax_widgets::virtual_list::VirtualList::item(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::list_style(self, parallax_widgets::list::ListStyle) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::move_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -15303,6 +15397,7 @@ pub fn parallax_widgets::virtual_list::VirtualList::scrollbar(self, parallax_wid
 pub fn parallax_widgets::virtual_list::VirtualList::separators(self, parallax_widgets::list::Separators) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::sticky_headers(self, bool) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::text_value(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, &gpui::app::App) -> gpui_shared_string::SharedString + 'static) -> Self
+pub fn parallax_widgets::virtual_list::VirtualList::track_scroll(self, &gpui::elements::div::ScrollHandle) -> Self
 impl parallax_widgets::virtual_list::VirtualList
 pub fn parallax_widgets::virtual_list::VirtualList::motion(self, impl core::ops::function::Fn(parallax_widgets::scroll_view::ScrollViewMotion) -> parallax_widgets::scroll_view::ScrollViewMotion + 'static) -> Self
 impl parallax_widgets::virtual_list::VirtualList
@@ -15321,6 +15416,7 @@ impl parallax_widgets::virtual_list::VirtualListState
 pub fn parallax_widgets::virtual_list::VirtualListState::active(&self) -> core::option::Option<parallax_widgets::virtual_list::RowIndex>
 pub fn parallax_widgets::virtual_list::VirtualListState::is_selected(&self, parallax_widgets::virtual_list::RowIndex) -> bool
 pub fn parallax_widgets::virtual_list::VirtualListState::new(impl core::iter::traits::collect::IntoIterator<Item = usize>, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::virtual_list::VirtualListState::push_rows(&mut self, usize, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::virtual_list::VirtualListState::scroll_to(&self, parallax_widgets::virtual_list::RowIndex)
 pub fn parallax_widgets::virtual_list::VirtualListState::selected(&self) -> impl core::iter::traits::iterator::Iterator<Item = parallax_widgets::virtual_list::RowIndex> + '_
 pub fn parallax_widgets::virtual_list::VirtualListState::selection_mode(self, parallax_widgets::virtual_list::SelectionMode) -> Self
@@ -17233,6 +17329,18 @@ impl core::hash::Hash for parallax_widgets::time_field::TimePrecision
 pub fn parallax_widgets::time_field::TimePrecision::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for parallax_widgets::time_field::TimePrecision
 impl core::marker::StructuralPartialEq for parallax_widgets::time_field::TimePrecision
+pub enum parallax_widgets::TitleBarFill
+pub parallax_widgets::TitleBarFill::Bar
+pub parallax_widgets::TitleBarFill::Ground
+impl core::clone::Clone for parallax_widgets::TitleBarFill
+pub fn parallax_widgets::TitleBarFill::clone(&self) -> Self
+impl core::cmp::Eq for parallax_widgets::TitleBarFill
+impl core::cmp::PartialEq for parallax_widgets::TitleBarFill
+pub fn parallax_widgets::TitleBarFill::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax_widgets::TitleBarFill
+pub fn parallax_widgets::TitleBarFill::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for parallax_widgets::TitleBarFill
+impl core::marker::StructuralPartialEq for parallax_widgets::TitleBarFill
 #[non_exhaustive] pub enum parallax_widgets::ToastCloseReason
 pub parallax_widgets::ToastCloseReason::Action
 pub parallax_widgets::ToastCloseReason::Close
@@ -17407,6 +17515,7 @@ pub enum parallax_widgets::WindowChrome
 pub parallax_widgets::WindowChrome::Client
 pub parallax_widgets::WindowChrome::Native
 impl parallax_widgets::WindowChrome
+pub fn parallax_widgets::WindowChrome::draws_bar(self, &gpui::window::Window) -> bool
 pub fn parallax_widgets::WindowChrome::options(self, gpui::platform::WindowOptions) -> gpui::platform::WindowOptions
 impl core::clone::Clone for parallax_widgets::WindowChrome
 pub fn parallax_widgets::WindowChrome::clone(&self) -> Self
@@ -19556,9 +19665,12 @@ pub parallax_widgets::ScaffoldTokens::drawer_scrim_min: gpui::geometry::Pixels
 pub parallax_widgets::ScaffoldTokens::drawer_width: gpui::geometry::Pixels
 pub parallax_widgets::ScaffoldTokens::edge_drag_width: gpui::geometry::Pixels
 pub parallax_widgets::ScaffoldTokens::min_fling_velocity: f32
+pub parallax_widgets::ScaffoldTokens::title_bar_fill: parallax_widgets::TitleBarFill
 pub parallax_widgets::ScaffoldTokens::title_bar_height: gpui::geometry::Pixels
 pub parallax_widgets::ScaffoldTokens::title_bar_padding: gpui::geometry::Pixels
 pub parallax_widgets::ScaffoldTokens::traffic_light_inset: gpui::geometry::Pixels
+pub parallax_widgets::ScaffoldTokens::window_inset: gpui::geometry::Pixels
+pub parallax_widgets::ScaffoldTokens::window_radius: gpui::geometry::Pixels
 impl parallax_widgets::scaffold::ScaffoldTokens
 pub fn parallax_widgets::scaffold::ScaffoldTokens::derive(&parallax_widgets::slider::elastic::ElasticBase) -> Self
 impl core::clone::Clone for parallax_widgets::scaffold::ScaffoldTokens
@@ -19883,6 +19995,8 @@ pub fn parallax_widgets::adaptive::SizeClassLayout::into_any_element(self) -> gp
 pub fn parallax_widgets::adaptive::SizeClassLayout::into_element(self) -> Self::Element
 impl gpui::element::RenderOnce for parallax_widgets::adaptive::SizeClassLayout
 pub fn parallax_widgets::adaptive::SizeClassLayout::render(self, &mut gpui::window::Window, &mut gpui::app::App) -> impl gpui::element::IntoElement
+impl gpui::styled::Styled for parallax_widgets::adaptive::SizeClassLayout
+pub fn parallax_widgets::adaptive::SizeClassLayout::style(&mut self) -> &mut gpui::style::StyleRefinement
 #[non_exhaustive] pub struct parallax_widgets::SizeTokens
 pub parallax_widgets::SizeTokens::border_width: gpui::geometry::Pixels
 pub parallax_widgets::SizeTokens::controls: [parallax_widgets::theme_tokens::ControlMetrics; 3]
@@ -20872,6 +20986,7 @@ pub fn parallax_widgets::virtual_list::VirtualList::accessibility_id(self, impl 
 pub fn parallax_widgets::virtual_list::VirtualList::accessibility_label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::header(self, impl core::ops::function::Fn(usize, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::indicator(self, impl core::ops::function::Fn(parallax_widgets::refresh::RefreshState, f32, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
+pub fn parallax_widgets::virtual_list::VirtualList::item(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, &mut gpui::window::Window, &mut gpui::app::App) -> gpui::element::AnyElement + 'static) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::label(self, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::list_style(self, parallax_widgets::list::ListStyle) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::move_labels(self, impl core::convert::Into<gpui_shared_string::SharedString>, impl core::convert::Into<gpui_shared_string::SharedString>) -> Self
@@ -20884,6 +20999,7 @@ pub fn parallax_widgets::virtual_list::VirtualList::scrollbar(self, parallax_wid
 pub fn parallax_widgets::virtual_list::VirtualList::separators(self, parallax_widgets::list::Separators) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::sticky_headers(self, bool) -> Self
 pub fn parallax_widgets::virtual_list::VirtualList::text_value(self, impl core::ops::function::Fn(parallax_widgets::virtual_list::RowIndex, &gpui::app::App) -> gpui_shared_string::SharedString + 'static) -> Self
+pub fn parallax_widgets::virtual_list::VirtualList::track_scroll(self, &gpui::elements::div::ScrollHandle) -> Self
 impl parallax_widgets::virtual_list::VirtualList
 pub fn parallax_widgets::virtual_list::VirtualList::motion(self, impl core::ops::function::Fn(parallax_widgets::scroll_view::ScrollViewMotion) -> parallax_widgets::scroll_view::ScrollViewMotion + 'static) -> Self
 impl parallax_widgets::virtual_list::VirtualList
@@ -20902,6 +21018,7 @@ impl parallax_widgets::virtual_list::VirtualListState
 pub fn parallax_widgets::virtual_list::VirtualListState::active(&self) -> core::option::Option<parallax_widgets::virtual_list::RowIndex>
 pub fn parallax_widgets::virtual_list::VirtualListState::is_selected(&self, parallax_widgets::virtual_list::RowIndex) -> bool
 pub fn parallax_widgets::virtual_list::VirtualListState::new(impl core::iter::traits::collect::IntoIterator<Item = usize>, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::virtual_list::VirtualListState::push_rows(&mut self, usize, &mut gpui::app::context::Context<'_, Self>)
 pub fn parallax_widgets::virtual_list::VirtualListState::scroll_to(&self, parallax_widgets::virtual_list::RowIndex)
 pub fn parallax_widgets::virtual_list::VirtualListState::selected(&self) -> impl core::iter::traits::iterator::Iterator<Item = parallax_widgets::virtual_list::RowIndex> + '_
 pub fn parallax_widgets::virtual_list::VirtualListState::selection_mode(self, parallax_widgets::virtual_list::SelectionMode) -> Self
@@ -21097,6 +21214,10 @@ pub trait parallax_widgets::StyledExt: gpui::styled::Styled + core::marker::Size
 pub fn parallax_widgets::StyledExt::refine_style(self, &gpui::style::StyleRefinement) -> Self
 impl<E: gpui::styled::Styled> parallax_widgets::styled::StyledExt for E
 pub fn E::refine_style(self, &gpui::style::StyleRefinement) -> Self
+pub trait parallax_widgets::Typeset: gpui::styled::Styled + core::marker::Sized
+pub fn parallax_widgets::Typeset::typeset(self, parallax_widgets::TypeStyle, f32) -> Self
+impl<E: gpui::styled::Styled> parallax_widgets::Typeset for E
+pub fn E::typeset(self, parallax_widgets::TypeStyle, f32) -> Self
 pub fn parallax_widgets::available_size(gpui::geometry::Bounds<gpui::geometry::Pixels>, parallax_widgets::geometry::Placement, gpui::geometry::Pixels, gpui::geometry::Size<gpui::geometry::Pixels>, gpui::geometry::Edges<gpui::geometry::Pixels>) -> gpui::geometry::Size<gpui::geometry::Pixels>
 pub fn parallax_widgets::contains(&parallax_widgets::select_list::SelectItem, &str) -> bool
 pub fn parallax_widgets::follow_active_item(&gpui::elements::div::ScrollHandle, core::option::Option<usize>, core::option::Option<usize>)
@@ -21106,6 +21227,7 @@ pub fn parallax_widgets::max_size(gpui::geometry::Bounds<gpui::geometry::Pixels>
 pub fn parallax_widgets::on_touch_pointer<S: 'static>(&mut gpui::window::Window, &gpui::app::entity_map::Entity<S>, gpui::gestures::TouchDragKind, fn(&mut S) -> &mut parallax_widgets::TouchHold, impl core::ops::function::Fn(&S, &gpui::gestures::TouchDragEvent, &gpui::window::Window) -> bool + 'static, impl core::ops::function::Fn(&mut S, parallax_widgets::TouchPointer, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, S>) + 'static)
 pub fn parallax_widgets::set_native_overlay_presenter(&mut gpui::app::App, impl core::ops::function::Fn(parallax_widgets::adaptive::NativeOverlay, parallax_widgets::adaptive::NativeOverlayAnswer, &mut gpui::window::Window, &mut gpui::app::App) + 'static)
 pub fn parallax_widgets::starts_with(&parallax_widgets::select_list::SelectItem, &str) -> bool
+pub fn parallax_widgets::window_corner_radii(&gpui::window::Window, &gpui::app::App) -> gpui::geometry::Corners<gpui::geometry::Pixels>
 pub type parallax_widgets::Date = parallax_widgets::calendar::Picked<jiff::civil::date::Date>
 pub type parallax_widgets::DateTime = parallax_widgets::calendar::Picked<jiff::civil::datetime::DateTime>
 pub type parallax_widgets::Filter = alloc::rcs::rc::Rc<dyn core::ops::function::Fn(&parallax_widgets::select_list::SelectItem, &str) -> bool>

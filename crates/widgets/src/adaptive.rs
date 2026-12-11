@@ -22,13 +22,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, Global, IntoElement, ParentElement as _, Pixels,
-    PointerDevice, RenderOnce, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _,
-    px,
+    PointerDevice, RenderOnce, SharedString, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::dialog::{Builder, DialogId};
 use crate::measure::measure;
-use crate::{Detent, Modals, Placement};
+use crate::{Detent, Modals, Placement, StyledExt as _};
 
 /// A width class: how much room a layout has (Material 3's window size classes, read from any width).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -92,10 +92,14 @@ type BuildForWidth = Box<dyn FnOnce(AvailableWidth, &mut Window, &mut App) -> An
 /// frame. GPUI lays out before it can build for a width, so the very first frame builds for the window's width and
 /// is drawn invisible (opacity 0, still laid out): a form in a narrow pane never flashes its wide layout. The child
 /// must not set the box's width (it fills its parent), or the width would chase itself.
+///
+/// The box sizes only its width; style its height like any element (`.h_full()` for a full-height shell, `.flex_1()`
+/// in a column). Its width is the measure, so leave it alone.
 #[derive(IntoElement)]
 pub struct SizeClassLayout {
     id: ElementId,
     build: BuildForWidth,
+    style: StyleRefinement,
 }
 
 impl SizeClassLayout {
@@ -108,7 +112,14 @@ impl SizeClassLayout {
         Self {
             id: id.into(),
             build: Box::new(build),
+            style: StyleRefinement::default(),
         }
+    }
+}
+
+impl Styled for SizeClassLayout {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
     }
 }
 
@@ -131,6 +142,7 @@ impl RenderOnce for SizeClassLayout {
             .w_full()
             .min_w_0()
             .when(!shown, |this| this.opacity(0.))
+            .refine_style(&self.style)
             .child((self.build)(available, window, cx))
             .child(measure(move |bounds, _, cx| {
                 let width = Some(bounds.size.width);

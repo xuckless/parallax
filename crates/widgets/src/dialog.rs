@@ -41,12 +41,12 @@ use web_time::Instant;
 
 use gpui::{
     AccessibleAction, AnyElement, App, BackGestureEvent, BackGesturePhase, Bounds, Context,
-    DefiniteLength, Edges, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, ParentElement,
-    Pixels, Point, Render, Role, ScrollEvent, ScrollHandle, ScrollSource, SharedString, Size,
-    StatefulInteractiveElement as _, StyleRefinement, Styled as _, TouchEvent, TouchId, TouchPhase,
-    WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div, point,
-    prelude::FluentBuilder as _, px,
+    Corners, DefiniteLength, Edges, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
+    ParentElement, Pixels, Point, Render, Role, ScrollEvent, ScrollHandle, ScrollSource,
+    SharedString, Size, StatefulInteractiveElement as _, StyleRefinement, Styled as _, TouchEvent,
+    TouchId, TouchPhase, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, div,
+    point, prelude::FluentBuilder as _, px,
 };
 use parallax_motion::{
     Motion, Release, Transition,
@@ -61,6 +61,8 @@ use crate::{
     glass::{Arrival, arrive_material, detent_material},
     measure::measure,
     pointer::press_by_touch,
+    positioner::frame_insets,
+    scaffold::window_corner_radii,
     surface::{Child, SurfaceTier},
     theme_text::Typeset as _,
     theme_tokens::MaterialExt as _,
@@ -1497,6 +1499,8 @@ fn detent_heights(
 type HostLayout = fn(gpui::Div) -> gpui::Div;
 /// A sheet's border and corner radius on its inner edge.
 type InnerEdge = fn(gpui::Stateful<gpui::Div>, Pixels, Pixels) -> gpui::Stateful<gpui::Div>;
+/// A sheet's corners on the window's edge, given the window's corner radii.
+type OuterEdge = fn(gpui::Stateful<gpui::Div>, Corners<Pixels>) -> gpui::Stateful<gpui::Div>;
 
 /// One sheet edge's row.
 struct SheetRow {
@@ -1506,6 +1510,8 @@ struct SheetRow {
     slide: (f32, f32),
     /// Border and rounded corners only on the edge facing the content (component's sheet.rs).
     inner: InnerEdge,
+    /// The corners on the window's edge, rounded as the window's frame is (square unless client-decorated).
+    outer: OuterEdge,
 }
 
 /// Edge → its row. Extend with a row per edge.
@@ -1515,21 +1521,25 @@ fn sheet_row(edge: Placement) -> SheetRow {
             layout: |host| host.flex_col().justify_end().items_center(),
             slide: (0., 1.),
             inner: |surface, border, radius| surface.border_t(border).rounded_t(radius),
+            outer: |surface, c| surface.rounded_bl(c.bottom_left).rounded_br(c.bottom_right),
         },
         Placement::Top => SheetRow {
             layout: |host| host.flex_col().justify_start().items_center(),
             slide: (0., -1.),
             inner: |surface, border, radius| surface.border_b(border).rounded_b(radius),
+            outer: |surface, c| surface.rounded_tl(c.top_left).rounded_tr(c.top_right),
         },
         Placement::Left => SheetRow {
             layout: |host| host.flex_row().justify_start(),
             slide: (-1., 0.),
             inner: |surface, border, radius| surface.border_r(border).rounded_r(radius),
+            outer: |surface, c| surface.rounded_tl(c.top_left).rounded_bl(c.bottom_left),
         },
         Placement::Right => SheetRow {
             layout: |host| host.flex_row().justify_end(),
             slide: (1., 0.),
             inner: |surface, border, radius| surface.border_l(border).rounded_l(radius),
+            outer: |surface, c| surface.rounded_tr(c.top_right).rounded_br(c.bottom_right),
         },
     }
 }
@@ -1552,12 +1562,17 @@ impl RootPlugin for Modals {
     }
 }
 
-/// The window's areas for this frame.
+/// The window's areas for this frame, inside its frame: a client-decorated window's transparent shadow room is not
+/// the app's to dim or cover (the Scaffold's window_frame.rs).
 #[derive(Clone, Copy)]
 struct Area {
+    /// Where the frame starts in the window; every other field is relative to it.
+    origin: Point<Pixels>,
     viewport: Size<Pixels>,
     visible: Bounds<Pixels>,
     safe_area: Edges<Pixels>,
+    /// The frame's corner radii, which the scrim follows.
+    corners: Corners<Pixels>,
 }
 
 /// A layer's geometry for this frame.
@@ -1646,10 +1661,26 @@ impl Render for Modals {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let top = self.top().map(|layer| layer.id);
         let entity = cx.entity();
+        let viewport = window.viewport_size();
+        let frame = frame_insets(
+            window.window_decorations(),
+            window.client_inset().unwrap_or(px(0.)),
+        );
+        let origin = point(frame.left, frame.top);
+        let inner = Bounds::new(
+            origin,
+            Size {
+                width: viewport.width - frame.left - frame.right,
+                height: viewport.height - frame.top - frame.bottom,
+            },
+        );
+        let visible = window.fully_visible_bounds().intersect(&inner);
         let area = Area {
-            viewport: window.viewport_size(),
-            visible: window.fully_visible_bounds(),
+            origin,
+            viewport: inner.size,
+            visible: Bounds::new(visible.origin - origin, visible.size),
             safe_area: window.insets().safe_area,
+            corners: window_corner_radii(window, cx),
         };
         let mut rendered = Vec::with_capacity(self.layers.len());
         for (index, layer) in self.layers.iter_mut().enumerate() {
@@ -1942,6 +1973,10 @@ impl LayerView {
             .debug_selector(move || format!("scrim-{id}"))
             .absolute()
             .inset_0()
+            .rounded_tl(area.corners.top_left)
+            .rounded_tr(area.corners.top_right)
+            .rounded_bl(area.corners.bottom_left)
+            .rounded_br(area.corners.bottom_right)
             .material(scrim)
             .opacity(reveal.min(1.) * dimmed)
             .refine_style(&style(DialogPart::Scrim))
@@ -2174,7 +2209,10 @@ impl LayerView {
             .typeset(body_role, scale)
             .border_color(colors.border)
             .map(|this| match (&sheet, detached) {
-                (Some(row), false) => (row.inner)(this, size.border_width, radius.lg),
+                (Some(row), false) => (row.outer)(
+                    (row.inner)(this, size.border_width, radius.lg),
+                    area.corners,
+                ),
                 (Some(_), true) | (None, _) => this.border(size.border_width).rounded(radius.lg),
             })
             .shadow(shadow)
@@ -2285,8 +2323,8 @@ impl LayerView {
         .child(surface);
         let layer = div()
             .absolute()
-            .top_0()
-            .left_0()
+            .top(area.origin.y)
+            .left(area.origin.x)
             .w(area.viewport.width)
             .h(area.viewport.height)
             .child(scrim_layer)

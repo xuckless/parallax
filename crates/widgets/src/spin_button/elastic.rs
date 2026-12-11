@@ -456,24 +456,25 @@ pub type SpinState = ChoiceState<SpinModel>;
 /// The parts hook: called each paint with the drawn parts (debug harnesses).
 type PartsHook = Box<dyn Fn(&[Part], &mut Window, &mut App)>;
 
-/// The elastic spin button element: minus, the rolling value, plus; centred in the box it is given.
+/// The elastic spin button element: minus, the rolling value, plus; centred in its box, which hugs the control (its
+/// focus ring included) unless [`ElasticSpinButton::width`] widens it.
 #[derive(IntoElement)]
 pub struct ElasticSpinButton {
     state: Entity<SpinState>,
     label: SharedString,
-    width: f32,
+    width: Option<f32>,
     metrics: Option<SpinMetrics>,
     tuning: Option<SpinTuning>,
     on_parts: Option<PartsHook>,
 }
 
 impl ElasticSpinButton {
-    /// A spin button over `state`, named `label` for the screen reader, in a 300 px box.
+    /// A spin button over `state`, named `label` for the screen reader, in a box as wide as the control.
     pub fn new(state: &Entity<SpinState>, label: impl Into<SharedString>) -> Self {
         Self {
             state: state.clone(),
             label: label.into(),
-            width: 300.,
+            width: None,
             metrics: None,
             tuning: None,
             on_parts: None,
@@ -492,9 +493,11 @@ impl ElasticSpinButton {
         self
     }
 
-    /// The box's width, logical px.
+    /// The box's width, logical px, the control centred in it. Never narrower than the control and its focus ring
+    /// (`metrics.total()` plus the ring on both sides): a smaller width hugs the control; for a smaller control,
+    /// give smaller [`metrics`](Self::metrics).
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.width = Some(width);
         self
     }
 
@@ -521,7 +524,9 @@ impl RenderOnce for ElasticSpinButton {
         let paints = Paints::of(cx, disabled, g.base.contrast);
         let font = elastic_font(window, cx);
         let icons = cx.theme().parts.icons.set.clone();
-        let (label, width, on_parts) = (self.label.clone(), self.width, self.on_parts);
+        let hug = metrics.total() + 2. * g.ring();
+        let width = self.width.map_or(hug, |width| width.max(hug));
+        let (label, on_parts) = (self.label.clone(), self.on_parts);
         let height = g.height + 2. * g.ring();
         let paint_state = state.clone();
         let key_state = state.clone();

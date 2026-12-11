@@ -269,8 +269,9 @@ const GPUI_LAST_RESORT: [&str; 10] = [
     "Arial",
 ];
 
-/// Sets an element's text to a ramp role.
-pub(crate) trait Typeset: Styled + Sized {
+/// Sets an element's text to a ramp role, as the widgets set theirs: `div().typeset(cx.theme().text.body,
+/// cx.text_scale_factor())` for rich text `Text` cannot hold.
+pub trait Typeset: Styled + Sized {
     /// The text size (times the OS text `scale`), weight and line height of `role`.
     fn typeset(self, role: TypeStyle, scale: f32) -> Self {
         self.text_size(role.size * scale)

@@ -72,6 +72,8 @@ One GPUI app on Android, iOS, web, macOS, Windows and Linux. Version line 0.7 (l
    menu by `.presentation(..)`. See [widgets-generic.md](../../docs/widgets-generic.md).
 7. **Errors are typed**: `parallax::Error`, one enum per crate. Do not `unwrap` or `panic!` in library code.
 8. **Accessibility is on**: give widgets `.accessibility_label(..)`, your own elements an id and `.role(..)`.
+   `ContextMenu` and `DropdownMenu` take theirs from the `MenuBuilder` trait: `parallax::prelude::*` brings it, or
+   import it by name (`use parallax::widgets::MenuBuilder as _;`).
 9. **Web** needs embedded fonts (`cx.text_system().add_fonts`).
 10. **Do not invent API.** Check the exact public API in `api/*.txt` (repo) or on docs.rs before using a name.
 
@@ -103,8 +105,8 @@ name draws nothing and logs a warning. Exact names: `api/parallax-icons.txt`.
 GPUI's `Styled` builder is Tailwind's vocabulary (`.flex().gap_4().p_4().rounded_lg().shadow_md()`), and the
 `parallax-style` plugin (own dependency, `parallax-style = "0.8"`) adds the motion half: write end states and they
 animate. Imports: `use parallax_style::{aliases::*, choreo::*, layout_id::LayoutIdExt, scroll::*,
-transition::{Props, TransitionExt}, variants::VariantsExt};`, plus `parallax::motion::{Spring,
-Timing}` and `parallax::motion::chain::{Effects, Presence}`. Docs: [plugin-style.md](../../docs/plugin-style.md),
+transition::{Props, TransitionExt}, variants::VariantsExt};`, plus `parallax::gpui::StyledTransform` (`.scale`,
+`.translate_y`, …), `parallax::motion::{Spring, Timing}` and `parallax::motion::chain::{Effects, Presence}`. Docs: [plugin-style.md](../../docs/plugin-style.md),
 [plugin-style-motion.md](../../docs/plugin-style-motion.md).
 
 | Web | Parallax |
@@ -116,7 +118,7 @@ Timing}` and `parallax::motion::chain::{Effects, Presence}`. Docs: [plugin-style
 | `bg-* text-* border border-* opacity-60 rounded-xl shadow-lg` | `.bg(c).text_color(c).border_1().border_color(c).opacity(0.6).rounded_xl().shadow_lg()` (colours from the theme) |
 | `text-sm font-semibold truncate text-center whitespace-nowrap cursor-pointer` | `.text_sm().font_weight(FontWeight::SEMIBOLD).truncate().text_center().whitespace_nowrap().cursor_pointer()` |
 | `transition-colors duration-150 ease-in-out` / `transition-all` | `.id(..)` … `.transition(Props::COLORS, Timing::new(DURATION_150, EASE_IN_OUT))` / `.transition_all(Spring::SNAPPY)` (last in the chain) |
-| `scale-95`, `-translate-y-1` (animated) | after `.transition(..)`: `.scale(0.95)`, `.translate_y(px(-4.))` |
+| `scale-95`, `-translate-y-1` (animated) | before `.transition(..)` (its result is not `Styled`): `.scale(0.95)`, `.translate_y(px(-4.))` |
 | `@starting-style` / Framer `initial` | `.starting_style(\|s\| s.opacity(0.).scale(0.95))` |
 | `ease-in` `ease-out` `ease-in-out`, `duration-75…1000`, `delay-*` | `EASE_IN`, `EASE_OUT`, `EASE_IN_OUT`, `DURATION_75` … `DURATION_1000` (the same values as delays) |
 | tailwindcss-animate `animate-in fade-in zoom-in-95 slide-in-from-top-2` | `.animate(id).animate_in(REST.fade(0).zoom(95).top(Shift::Spacing(2.)))`; `animate-out …-to-*`: `.animate_out(..)` |
@@ -144,15 +146,15 @@ Each is a fragment of `render(&mut self, window, cx)`; `accent`, `surface`, `mut
 div().id("buy").px_4().py_2().rounded_lg().bg(accent)
     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.pressed = true; cx.notify() }))
     .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| { this.pressed = false; cx.notify() }))
-    .transition(Props::TRANSFORM, Spring::SNAPPY)
     .scale(if self.pressed { 0.95 } else { 1. })
+    .transition(Props::TRANSFORM, Spring::SNAPPY)
 
 // Card hover lift: hover:-translate-y-1 hover:shadow-lg transition duration-200 ease-out
 div().id("card").p_6().rounded_xl().bg(surface)
     .when(self.hovered, |s| s.shadow_lg()).when(!self.hovered, |s| s.shadow_sm())
     .on_hover(cx.listener(|this, h: &bool, _, cx| { this.hovered = *h; cx.notify() }))
-    .transition(Props::SHADOW | Props::TRANSFORM, Timing::new(DURATION_200, EASE_OUT))
     .translate_y(px(if self.hovered { -4. } else { 0. }))
+    .transition(Props::SHADOW | Props::TRANSFORM, Timing::new(DURATION_200, EASE_OUT))
 
 // Toggle colours: transition-colors
 div().id("chip").bg(if on { accent } else { muted }).text_color(if on { surface } else { accent })
@@ -173,9 +175,8 @@ div().flex_col().children(rows.animate_list("rows", Duration::ZERO)
 // a grid from the centre: .stagger_children(stagger(ms(30)).from(StaggerFrom::Center).grid(4, 3))
 
 // Modal enter with @starting-style (render it only while open)
-div().id("dialog").p_6().rounded_xl().bg(surface).shadow_xl().opacity(1.)
+div().id("dialog").p_6().rounded_xl().bg(surface).shadow_xl().opacity(1.).scale(1.)
     .transition(Props::OPACITY | Props::TRANSFORM, Timing::new(DURATION_200, EASE_OUT))
-    .scale(1.)
     .starting_style(|s| s.opacity(0.).scale(0.95))
 
 // Modal enter and exit (AnimatePresence; shadcn's fade-in-0 zoom-in-95 duration-200)
@@ -279,7 +280,8 @@ div().flex_col().p_4().bg(surface)
     .motion_safe(cx, |s| s.hover(|h| h.shadow_lg()))
 ```
 
-Tips: an element needs `.id(..)` before `.transition(..)`, and `.transition(..)` goes after its other builder calls.
+Tips: an element needs `.id(..)` before `.transition(..)`, and `.transition(..)` goes after its other builder calls
+(styles, `.scale`, `.translate_*`): what it returns takes only `.transition_delay` and `.starting_style`.
 A chain replays when its id changes (`("shake", count)`). `Presence` needs keys and builders, not elements. Exact
 names: the `pub` items in `plugins/style/src/` (repo).
 
@@ -370,5 +372,5 @@ Each guide page that shows a widget has a runnable snippet: a block marked `rust
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

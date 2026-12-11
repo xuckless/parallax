@@ -22,7 +22,7 @@ use parallax::platform::behaviour::Behaviour;
 use parallax::platform::{Contrast, SystemColors};
 use parallax::widgets::{
     Appearance, ColorTokens, Material, MaterialTokens, MotionTokens, ShadowTokens, TextTokens,
-    Theme,
+    Theme, TitleBarFill,
 };
 
 /// An sRGB colour with an alpha, as the CSS-variables page writes them (`rgb(0 0 6 / 80%)`).
@@ -267,6 +267,8 @@ fn build(
     t.radius.md = px(BUTTON_RADIUS);
     t.radius.lg = px(12.);
     t.material = surfaces(p, &t.colors);
+    // A client-decorated window's title bar is a header bar: headerbar_bg, not the window's ground.
+    t.layout.scaffold.title_bar_fill = TitleBarFill::Bar;
     parts(&mut t);
     t.motion = motion(t.motion.clone());
     t.styles = sheets::styles(p, &t.colors);

@@ -348,6 +348,17 @@ pub fn ink_on(cx: &App, fill: Hsla) -> Hsla {
     crate::surface::ink_on(&cx.theme().colors, fill)
 }
 
+/// The quiet track behind a feedback widget's primary fill (a switch's off track, a progress bar's groove): the
+/// first role, quietest first, with `min` contrast on `on`. A role equal to the primary is skipped, so a look whose
+/// focus ring is its accent never draws "off" in the "on" colour. To extend, add a role to the list.
+pub(crate) fn quiet_track(c: &crate::theme_tokens::ColorTokens, on: Hsla, min: f32) -> Hsla {
+    [c.secondary, c.input, c.ring, c.muted_foreground]
+        .into_iter()
+        .filter(|role| *role != c.primary)
+        .find(|role| contrast(*role, on) >= min)
+        .unwrap_or(c.muted_foreground)
+}
+
 /// The first of `candidates`, quietest first, with at least `min` contrast on `on`; else the last. To extend, add a
 /// role to the list.
 pub fn first_with_contrast(candidates: &[Hsla], on: Hsla, min: f32) -> Hsla {

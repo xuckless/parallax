@@ -63,7 +63,8 @@ The OS looks keep `Select`, `Combobox`, `DropdownMenu` (shortcut hints, danger r
 those open in `Root` ([Widgets](widgets.md)).
 
 A long press on a `ContextMenu`'s element lifts it into a preview over a blurred, dimmed window, with the menu
-under it (iOS's Haptic Touch). A right click opens the plain menu at the pointer unless `.preview_on(PreviewOn::
+under it (iOS's Haptic Touch). A menu's `.accessibility_label(…)` and other shared setters come from the `MenuBuilder`
+trait, which `parallax::prelude::*` brings (importing names one by one, add `MenuBuilder as _`). A right click opens the plain menu at the pointer unless `.preview_on(PreviewOn::
 TouchAndMouse)` says otherwise, as here; `.preview(|window, cx| …)` draws another preview.
 
 ```rust demo=context_menu
@@ -85,5 +86,5 @@ Reference: [select](../docs/widgets-select.md), [menu](../docs/widgets-menu.md),
 Next: [Overlays](widgets-overlays.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

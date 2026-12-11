@@ -49,6 +49,14 @@ List::new("settings").list_style(ListStyle::InsetGrouped).section(
   selects: [type_ahead.rs](../crates/widgets/src/type_ahead.rs)). **Range selection** (multiple): Shift+click
   and Shift+arrows/Home/End/Page keys extend from the anchor, replacing the last range (React Stately's selection
   manager). A scrollbar: `.scrollbar(Scrollbars::…)` ([widgets-scrollbar.md](widgets-scrollbar.md)).
+  `.track_scroll(&handle)` mirrors the list's offset into a GPUI `ScrollHandle` for scroll-linked effects (a tab
+  bar's `hide_on_scroll`, an app bar, parallax-style's `scroll_value`); GPUI's list keeps no handle, so only the
+  offset is mirrored (the handle's bounds and max offset stay zero).
+  **A feed** (`.item(|ix, window, cx| element)` instead of `.row`): each row is the app's own element (a post, a
+  card), not a `ListRow`; the list is ARIA's `feed`, with no highlight, selection, separators or swipe actions
+  (arrows still scroll row by row). `VirtualListState::push_rows(n)` adds a page at the end and keeps the scroll
+  position and the rows' measured heights; `set_rows` starts the list over (top, heights measured again). Paraphrase's
+  Home feed is one ([examples-demo-frame-rate.md](examples-demo-frame-rate.md)).
 
 ## Parts, states, motion
 
@@ -69,5 +77,5 @@ styling contract), [swipe.rs](../crates/widgets/src/swipe.rs) (release rule rows
 ([examples-widgets.md](examples-widgets.md)).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

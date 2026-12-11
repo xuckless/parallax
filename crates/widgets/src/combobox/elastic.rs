@@ -16,6 +16,7 @@ use gpui::{
 use super::ComboboxState;
 use crate::ActiveTheme as _;
 use crate::adaptive::OverlayPresentation;
+use crate::fluid::Width;
 use crate::select::elastic::{
     ElasticSelectTokens, ListHost, ListIn, ListMetrics, ListModel, ListTarget, Row, SelectModel,
     Shown, list_canvas,
@@ -109,7 +110,8 @@ type PartsHook = Rc<dyn Fn(&[Part], &mut Window, &mut App)>;
 pub struct ElasticCombobox {
     state: gpui::Entity<ElasticComboboxState>,
     label: SharedString,
-    width: f32,
+    width: Width,
+    max_w: Option<f32>,
     presentation: OverlayPresentation,
     on_parts: Option<PartsHook>,
 }
@@ -120,7 +122,8 @@ impl ElasticCombobox {
         Self {
             state: state.clone(),
             label: SharedString::default(),
-            width: 300.,
+            width: Width::Fixed(300.),
+            max_w: None,
             presentation: OverlayPresentation::Auto,
             on_parts: None,
         }
@@ -132,9 +135,21 @@ impl ElasticCombobox {
         self
     }
 
-    /// The width, logical px.
+    /// The width, logical px: fixed, over the 300 px default.
     pub fn width(mut self, width: f32) -> Self {
+        self.width = Width::Fixed(width);
+        self
+    }
+
+    /// How it takes its width, over the fixed 300 px default: [`Width::Fill`] fills the column (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: Width) -> Self {
         self.width = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
         self
     }
 
@@ -207,34 +222,34 @@ fn host(state: &gpui::Entity<ElasticComboboxState>, parts: Option<PartsHook>) ->
     }
 }
 
-/// The field with its chevron, which opens and closes the list.
+/// The field with its chevron, which opens and closes the list; it fills the box the combobox sized.
 fn field(
     state: &gpui::Entity<ElasticComboboxState>,
     label: SharedString,
-    width: f32,
     cx: &App,
 ) -> ElasticField {
     let s = state.read(cx);
     let toggle_state = state.clone();
-    ElasticField::new(&s.field).label(label).width(width).trail(
-        s.list.opened(),
-        move |window, cx| {
+    ElasticField::new(&s.field)
+        .label(label)
+        .sizing(Width::Fill)
+        .trail(s.list.opened(), move |window, cx| {
             let open = toggle_state.read(cx).combo.read(cx).is_open();
             let input = match open {
                 true => ListInput::Cancel,
                 false => ListInput::Open(Target::First),
             };
             act(&toggle_state, input, window, cx);
-        },
-    )
+        })
 }
 
-/// What a combobox's sheet holds (a [`SheetLook::Generic`] body): its field, moved in, over its list, both `width`
-/// wide, with the combobox's keys. Weak, as the combobox keeps it.
+/// What a combobox's sheet holds (a [`SheetLook::Generic`] body): its field, moved in, over its list, in a column
+/// sized as the combobox (`width`, `max_w`), with the combobox's keys. Weak, as the combobox keeps it.
 fn sheet(
     state: WeakEntity<ElasticComboboxState>,
     label: SharedString,
-    width: f32,
+    width: Width,
+    max_w: Option<f32>,
 ) -> impl Fn(&mut Window, &mut App) -> SheetBody {
     move |_, _| {
         let (state, label) = (state.clone(), label.clone());
@@ -248,8 +263,10 @@ fn sheet(
                 (ElasticComboboxState::rows(combo), combo.shown.len())
             };
             let keys = state.clone();
+            let min = cx.theme().parts.elastic_field.metrics.min_width();
             vec![
-                div()
+                width
+                    .apply(div(), min, min, max_w)
                     .flex()
                     .flex_col()
                     .gap(px(metrics.gap))
@@ -258,12 +275,12 @@ fn sheet(
                             cx.stop_propagation();
                         }
                     })
-                    .child(field(&state, label.clone(), width, cx))
+                    .child(field(&state, label.clone(), cx))
                     .child(
                         div()
-                            .w(px(width))
+                            .w_full()
                             .h(px(list_height(&metrics, shown.max(1))))
-                            .child(list_canvas(host(&state, None), rows, Some(width), 0., None)),
+                            .child(list_canvas(host(&state, None), rows, 0., None)),
                     )
                     .into_any_element(),
             ]
@@ -276,14 +293,14 @@ impl RenderOnce for ElasticCombobox {
         let ElasticSelectTokens { metrics, tuning } = cx.theme().parts.elastic_select;
         let state = self.state.clone();
         let combo = state.read(cx).combo.clone();
-        let width = self.width;
+        let (width, max_w) = (self.width, self.max_w);
         let label = self.label.clone();
         combo.update(cx, |c, _| {
             c.surface_mut().set_generic(
                 self.presentation,
                 SheetLook::Generic {
                     label: (!label.is_empty()).then(|| label.clone()),
-                    body: Rc::new(sheet(state.downgrade(), label.clone(), width)),
+                    body: Rc::new(sheet(state.downgrade(), label.clone(), width, max_w)),
                 },
             )
         });
@@ -314,12 +331,12 @@ impl RenderOnce for ElasticCombobox {
             };
         let full = total + metrics.gap + 2. * metrics.inset + metrics.max_rows * metrics.row_h;
         let key_state = state.clone();
-        let base = div()
+        // Hugging (by choice): the field's least width; the field has no content width of its own.
+        let min = fm.min_width();
+        let base = width
+            .apply(div(), min, min, max_w)
             .id(("elastic-combobox", state.entity_id()))
             .relative()
-            .w(px(width))
-            // A fixed box: siblings never squeeze it under what it paints.
-            .flex_none()
             .h(px(total))
             // Capture, so the field's caret keys do not take Up, Down and Enter while the list is the target.
             .capture_key_down(move |event: &KeyDownEvent, window, cx| {
@@ -330,18 +347,17 @@ impl RenderOnce for ElasticCombobox {
         // While the list is in a sheet the field is there (one entity draws in one place): its place stays empty.
         match in_sheet {
             true => base,
-            false => base.child(field(&state, label, width, cx)).child(
+            false => base.child(field(&state, label, cx)).child(
                 deferred(
                     div()
                         .absolute()
                         .top(px(0.))
                         .left(px(0.))
-                        .w(px(width))
+                        .w_full()
                         .h(px(full))
                         .child(list_canvas(
                             host(&state, self.on_parts),
                             rows,
-                            Some(width),
                             fm.height + metrics.gap,
                             Some(fm.height),
                         )),

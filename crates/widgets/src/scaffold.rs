@@ -29,8 +29,10 @@
 //! docs/widgets-scaffold.md.
 
 mod title_bar;
+mod window_frame;
 
-pub use title_bar::WindowChrome;
+pub use title_bar::{TitleBarFill, WindowChrome};
+pub use window_frame::window_corner_radii;
 
 use std::rc::Rc;
 
@@ -41,8 +43,8 @@ use gpui::{
 };
 
 use crate::{
-    ActiveTheme as _, AppBar, Button, ButtonVariant, Dialog, LayoutDirection, Modals, Placement,
-    ScrollView, Scrollbars, Space, StyledExt as _, TouchHold, TouchPointer, VStack,
+    ActiveTheme as _, AppBar, Button, ButtonVariant, Dialog, DialogPart, LayoutDirection, Modals,
+    Placement, ScrollView, Scrollbars, Space, StyledExt as _, TouchHold, TouchPointer, VStack,
     dialog::Builder, on_touch_pointer, slider::elastic::ElasticBase, surface::SurfaceTier,
     theme_text::Typeset as _,
 };
@@ -56,6 +58,15 @@ const _kMinFlingVelocity: f32 = 365.;
 /// Flutter `Drawer`'s `_kWidth` (the Material spec's drawer width).
 #[allow(non_upper_case_globals)]
 const _kWidth: f32 = 304.;
+
+/// The title bar's (height, side padding) per desktop. On Linux the bar stands in for the header bar GNOME's
+/// compositor leaves to the app: libadwaita's `headerbar.titlebar` (46 high, 7 px at the sides, `_header-bar.scss` @
+/// 1.10.0). Elsewhere it is client chrome the app asked for: gpui-kit's `TITLE_BAR_HEIGHT` and start padding. To change a
+/// desktop's bar: its row.
+const TITLE_BAR: (f32, f32) = match cfg!(target_os = "linux") {
+    true => (46., 7.),
+    false => (34., 12.),
+};
 
 /// The Scaffold's look values, in `theme.layout.scaffold`. Precedence: an instance's own setter > these > the derived
 /// default ([`ScaffoldTokens::derive`]).
@@ -76,12 +87,23 @@ pub struct ScaffoldTokens {
     pub edge_drag_width: Pixels,
     /// The release speed, px/s, past which the swipe's direction decides: Flutter's `_kMinFlingVelocity`, 365.
     pub min_fling_velocity: f32,
-    /// The window title bar's height: gpui-kit's `TITLE_BAR_HEIGHT`, 34.
+    /// The window title bar's height: libadwaita's header bar on Linux (46), gpui-kit's `TITLE_BAR_HEIGHT` (34)
+    /// elsewhere (`TITLE_BAR`).
     pub title_bar_height: Pixels,
-    /// The title bar's start padding: gpui-kit's 12 (`TITLE_BAR_LEFT_PADDING` off macOS).
+    /// The title bar's padding at its sides: libadwaita's 7 on Linux, gpui-kit's 12 (`TITLE_BAR_LEFT_PADDING` off
+    /// macOS) elsewhere.
     pub title_bar_padding: Pixels,
     /// The title bar's start padding on macOS, clear of the traffic lights: gpui-kit's 80.
     pub traffic_light_inset: Pixels,
+    /// A client-decorated window's corner radius while it floats: libadwaita's `--window-radius`, 15
+    /// (`_common.scss` @ 1.10.0, GNOME's own windows). Square while tiled or maximized.
+    pub window_radius: Pixels,
+    /// The room around a client-decorated window for its shadow and resize band: gpui-kit's `SHADOW_SIZE`, 20, which
+    /// holds libadwaita's shadow (14 px blur, 5 px spread).
+    pub window_inset: Pixels,
+    /// What the window's own title bar paints: the ground (default) or the bar material (Donux: libadwaita's header
+    /// bar colour).
+    pub title_bar_fill: TitleBarFill,
 }
 
 impl ScaffoldTokens {
@@ -94,9 +116,12 @@ impl ScaffoldTokens {
             drawer_scrim_min: px(base.target),
             edge_drag_width: px(_kEdgeDragWidth),
             min_fling_velocity: _kMinFlingVelocity,
-            title_bar_height: px(34.),
-            title_bar_padding: px(12.),
+            title_bar_height: px(TITLE_BAR.0),
+            title_bar_padding: px(TITLE_BAR.1),
             traffic_light_inset: px(80.),
+            window_radius: px(15.),
+            window_inset: px(20.),
+            title_bar_fill: TitleBarFill::Ground,
         }
     }
 }
@@ -282,13 +307,21 @@ impl ParentElement for Scaffold {
     }
 }
 
-/// The drawer as a start-edge sheet `width` wide (the dialog mirrors it in right to left).
+/// The drawer as a start-edge sheet `width` wide (the dialog mirrors it in right to left). Edge to edge as Material's
+/// `Drawer`: no close button (Escape, back and the scrim close it) and no padding at the sides or bottom, so the
+/// content's rows reach the sheet's edges; the top keeps the dialog's padding, and the leading edge pads only by the
+/// safe area (a landscape notch).
 fn drawer_sheet(content: DrawerContent, width: Pixels) -> Builder {
-    Rc::new(move |dialog: Dialog, _, _| {
+    Rc::new(move |dialog: Dialog, window, _| {
         let content = content.clone();
+        let safe = window.insets().safe_area;
         dialog
             .sheet(Placement::Left)
             .size(width)
+            .close_button(false)
+            .part(DialogPart::Surface, move |s| {
+                s.pl(safe.left).pr(safe.right).pb_0()
+            })
             .accessibility_id("scaffold-drawer")
             .content(move |tier, window, cx| content(tier, window, cx))
     })
@@ -467,7 +500,7 @@ impl RenderOnce for Scaffold {
         // Flutter's edge drag area: `_kEdgeDragWidth` plus the window's padding on the drawer's side.
         let strip = tokens.edge_drag_width + if rtl { safe.right } else { safe.left };
 
-        div()
+        let root = div()
             .id(self.id.clone())
             .relative()
             .size_full()
@@ -500,6 +533,10 @@ impl RenderOnce for Scaffold {
                     tokens.min_fling_velocity,
                 ))
             })
-            .refine_style(&self.style)
+            .refine_style(&self.style);
+        // A client-decorated window (GNOME) gets its frame from the Scaffold: the root rounds, outlines and casts the
+        // shadow, the backdrop holds the room for it and the resize band.
+        let root = window_frame::frame(root, window, cx).into_any_element();
+        window_frame::backdrop(root, &tokens, window)
     }
 }

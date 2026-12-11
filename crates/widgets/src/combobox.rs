@@ -685,7 +685,10 @@ impl RenderOnce for Combobox {
         let (tab_next, tab_prev) = (tab(true), tab(false));
         div()
             .id(self.id)
+            // A column, as `Select`'s root: its trigger stretches to the width the app gives (`.w_full()` fills a
+            // column) instead of hugging the field.
             .flex()
+            .flex_col()
             .when(open, |this| this.key_context(OPEN_CONTEXT))
             .on_action({
                 // The root opens a closed list on Up and Down (on the first match) and lets them through: Up then

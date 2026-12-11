@@ -4,7 +4,8 @@ One table, [`KEYS`](../crates/widgets/src/text_field/keys.rs): (hosts, keystroke
 `DefaultTextEditingShortcuts` (the oracle for every platform). The host family comes from the OS the app follows
 (`App::platform_info().os`): macOS and iOS (an iPad's hardware keyboard) are `Apple`; Android, Linux and Windows
 have their own rows. A browser takes its host OS's row, as Flutter's web does, so Chrome on a Mac uses Cmd. Bind
-another key: a row. Every row is driven through the test platform on every family it names
+another key: a row. The commands are a public action, `text_field::Command` (with `Unit`), so an app's Edit menu
+dispatches the field's own `Cut`, `Copy`, `Paste`, `Undo`, `Redo` and `SelectAll`. Every row is driven through the test platform on every family it names
 ([tests/keys.rs](../crates/widgets/src/text_field/tests/keys.rs)).
 
 | Command (Flutter intent) | Apple (macOS, iPadOS) | Android, Linux, Windows |
@@ -42,5 +43,5 @@ dropped; selection-only changes are no step; `set_text` is one. Undo during an o
 value before it.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

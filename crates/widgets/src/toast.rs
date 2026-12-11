@@ -39,8 +39,8 @@ pub use manager::{Life, ToastCloseReason, ToastId, ToastMode};
 pub(crate) use manager::{PauseReason, ToastManager, stack_geometry};
 
 use crate::{
-    ActiveTheme as _, Button, ButtonVariant, ControlSize, Customize, Error, LayoutDirection, Root,
-    RootPlugin, State, Status, StyleSheet, StyledExt as _,
+    ActiveTheme as _, Button, ButtonPart, ButtonVariant, ControlSize, Customize, Error,
+    LayoutDirection, Root, RootPlugin, State, Status, StyleSheet, StyledExt as _,
     animate::Tracked,
     glass::{Arrival, arrive_material},
     logical_anchor,
@@ -80,9 +80,10 @@ pub enum ToastPart {
     Title,
     /// The description text under the title.
     Description,
-    /// The action button.
+    /// The action button's surface: fill, label colour, radius, padding (its rows reach the [`Button`] as
+    /// `ButtonPart::Surface`, in the button's own states).
     Action,
-    /// The close button.
+    /// The close button's surface, as `Action`.
     Close,
 }
 
@@ -1411,7 +1412,7 @@ fn render_toast(
                     toasts.leave(&id, ToastCloseReason::Action, window, cx)
                 });
             })
-            .refine_style(&resolve(ToastPart::Action))
+            .parts(parts.forward(ToastPart::Action, ButtonPart::Surface))
             .opacity(content_opacity)
     });
     let close = toast.close_button.then(|| {
@@ -1431,7 +1432,7 @@ fn render_toast(
                     toasts.leave(&id, ToastCloseReason::Close, window, cx)
                 });
             })
-            .refine_style(&resolve(ToastPart::Close))
+            .parts(parts.forward(ToastPart::Close, ButtonPart::Surface))
             .opacity(content_opacity)
     });
 

@@ -25,6 +25,7 @@ use gpui::{
 use parallax_motion::touch_physics::{SpringState, spring_step};
 
 use crate::ActiveTheme as _;
+use crate::fluid::Width;
 use crate::slider::elastic::{
     Clock, Measure, Part, Rule, STEP, Side, Timed, When, dev, elastic_font, even, even_const, rect,
     rule, spring_for,
@@ -902,10 +903,15 @@ pub fn button_parts(model: &ButtonModel, frame: &Frame) -> Vec<Part> {
     let pad = dev(m.pad * s);
     // The icon slot is reserved in every phase, so nothing moves when the spinner or tick arrives.
     let slot = dev((m.icon + m.gap) * s);
+    // Wider than its content (filling its column, or a label narrower than the spinner): the content centred, the
+    // spare split on each side. Read off the target width, so a hugging button's label change never shifts it.
+    let widest = frame.label_widths.iter().fold(0f32, |a, b| a.max(*b));
+    let spare =
+        dev(((model.width_to - rest_width(&m, frame.layout, widest, true)) * s / 2.).max(0.));
     let (icon_left, label_left) = match frame.layout {
         Layout::IconOnly => (cx - icon / 2., cx),
-        Layout::Leading => (ox + pad, ox + pad + slot),
-        Layout::Trailing => (ox + w - pad - icon, ox + pad),
+        Layout::Leading => (ox + spare + pad, ox + spare + pad + slot),
+        Layout::Trailing => (ox + w - spare - pad - icon, ox + spare + pad),
     };
     let icon_box = rect(icon_left, cy - icon / 2., icon, icon);
     let mut parts = Vec::new();
@@ -1155,6 +1161,8 @@ pub struct ElasticButton {
     tuning: Option<ButtonTuning>,
     on_parts: Option<PartsHook>,
     tier: crate::surface::SurfaceTier,
+    width: Width,
+    max_w: Option<f32>,
 }
 
 impl ElasticButton {
@@ -1173,7 +1181,22 @@ impl ElasticButton {
             tuning: None,
             on_parts: None,
             tier: crate::surface::SurfaceTier::Ground,
+            width: Width::Hug,
+            max_w: None,
         }
+    }
+
+    /// How it takes its width, over hugging its label: [`Width::Fill`] is a full-width button, its content centred
+    /// (docs/widgets-fluid.md).
+    pub fn sizing(mut self, width: Width) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// The most it grows to while filling, logical px.
+    pub fn max_w(mut self, max: f32) -> Self {
+        self.max_w = Some(max);
+        self
     }
 
     /// The tier the button sits on: inside a card, sheet or popover, that container's inner tier (`tier.up()`); its
@@ -1384,11 +1407,21 @@ impl RenderOnce for ElasticButton {
         };
         let widths = [rest_width(&slot_metrics, layout, widest, true); 3];
         let holds = self.holds;
-        state.update(cx, |s, cx| {
+        // Width → where the rest width comes from: a hugging button's from its labels (here), a filling or fixed
+        // one's from its laid-out box (prepaint, below).
+        let rest = move |s: &mut ElasticButtonState,
+                         widths: [f32; 3],
+                         cx: &mut Context<ElasticButtonState>| {
             if s.model.rest != widths || s.model.slots != slots.map(|on| f32::from(u8::from(on))) {
                 s.input(ButtonInput::Rest(widths, slots), cx);
             }
-        });
+        };
+        let (sizing, max_w) = (self.width, self.max_w);
+        let from_box = sizing != Width::Hug;
+        if !from_box {
+            state.update(cx, |s, cx| rest(s, widths, cx));
+        }
+        let box_state = state.clone();
         let shown_w = state.read(cx).model.width.x;
         let on_parts = self.on_parts;
         let paint_state = state.clone();
@@ -1403,10 +1436,11 @@ impl RenderOnce for ElasticButton {
             .track_focus(&focus)
             .role(Role::Button)
             .aria_label(label)
-            .aria_disabled(disabled)
-            .w(px(shown_w.max(metrics.height)))
-            // It hugs its label: siblings never squeeze its box under what it paints.
-            .flex_none()
+            .aria_disabled(disabled);
+        // Hugging, the springing width (siblings never squeeze its box under what it paints); filling, never under
+        // its label's width.
+        let button = sizing
+            .apply(button, shown_w.max(metrics.height), widths[0], max_w)
             .h(px(metrics.height))
             .on_hover(move |on, _, cx| {
                 hover_state.update(cx, |s, cx| s.input(ButtonInput::Hover(*on), cx))
@@ -1418,7 +1452,11 @@ impl RenderOnce for ElasticButton {
             })
             .child(
                 canvas(
-                    move |bounds, window, _| {
+                    move |bounds, window, cx| {
+                        if from_box {
+                            let w = f32::from(bounds.size.width);
+                            box_state.update(cx, |s, cx| rest(s, [w; 3], cx));
+                        }
                         // The hitbox fills the tap area around the drawn button (the outer box gives it the room).
                         let grow = |drawn: Pixels| ((target - drawn) / 2.).max(Pixels::ZERO);
                         let (x, y) = (grow(bounds.size.width), grow(bounds.size.height));
@@ -1628,9 +1666,10 @@ impl RenderOnce for ElasticButton {
                 )
                 .size_full(),
             );
-        div()
+        // The tap area takes the button's width rule, so a filling button's area fills the column too.
+        sizing
+            .apply(div(), shown_w.max(metrics.height), widths[0], max_w)
             .flex()
-            .flex_none()
             .items_center()
             .justify_center()
             .min_w(target)

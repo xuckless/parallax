@@ -21,7 +21,7 @@ cx.subscribe(&email, |_, field, event: &TextFieldEvent, cx| { /* Change, Submit,
 | `invalid(msg)` / `set_invalid(Option)`, `required` | danger outline, the message in the helper's place (fades in), AccessKit `invalid`; `required` |
 | `configuration` / `set_configuration`, `set_secure` | keyboard, autofill, IME action; `secure` draws it masked (a reveal button flips it) and makes it one line (`multi_line` waits until it is plain again, as Flutter allows no multi-line obscured field) |
 | `editing` / `set_editing` | `Editable`, `ReadOnly` (focus, select, copy) or `Disabled` (no focus or input) |
-| `multi_line(min, max, submit)` | wraps; grows from `min` to `max` rows (`None`: no bound), then scrolls; Enter breaks the line, the `submit` chord submits |
+| `multi_line(min, max, submit)` | wraps; grows from `min` to `max` rows (`None`: no bound), then scrolls; its first line sits where a one-line field's text does; Enter breaks the line, the `submit` chord submits |
 | `max_length`, `mask`, `leading`, `trailing` | Flutter's length formatter; gpui-base's `MaskPattern`; slots before and after the text |
 | `text`, `set_text`, `selection`, `set_selection`, `focus` | read and set the value (an undo step, no `Change`), the selection (clamped), focus plus the keyboard |
 
@@ -76,5 +76,5 @@ invalid, secure, blink, touch height, scroll into view above the keyboard, multi
 check rows: [widgets-checks.md](widgets-checks.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

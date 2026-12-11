@@ -34,15 +34,18 @@ scrolls under it (`colors.secondary`, a `colors.border` line). A view showing it
 
 ## Tab bar and tab stacks
 
-Items: label (the name), `icon`, `badge` slots (`badge_label` is read after the name), `disabled`. A tab list for
+Items: label (the name), `icon`, `badge` slots (`badge_label` is read after the name; the badge sits on the icon's
+top end corner, as Flutter's `Badge` on a `NavigationBar` icon, whatever the indicator's size), `disabled`. A tab list for
 screen readers and the keyboard (APG Tabs: one Tab stop, arrows, Home/End, automatic or manual activation). A click,
 tap, Enter or Space calls `on_select`, on the selected item too: `TabStacks::select` pops that stack to its root
 (iOS, React Navigation). `rail(true)`: Material's navigation rail at the start edge (Up/Down). `hide_on_scroll` slides
 the bottom bar away (`EnterAlways`). Pads itself by the bottom (rail: start) safe area. `theme.size.nav.tab_bar_shape`
 picks the bottom bar's shape: `Docked` (edge to edge) or `Floating { margin, item_width, inset }`, a capsule as wide as
-its items, `margin` above the screen's bottom edge (iOS 26's bar); there the bar's material and `Root` row style the
-capsule. `TabStacks` keeps every stack drawn but hidden, so pages keep their element state; only the shown navigator
-hears back. Each tab is a focus scope ([motion-navigator.md](motion-navigator.md#how-it-works)): switching tabs from
+its items, `margin` from the screen's bottom and side edges (iOS 26's bar; more items than fit narrow toward the touch
+minimum); there the bar's material and `Root` row style the
+capsule. `TabStacks` draws only the shown stack: hidden tabs keep their navigators and page views but cost nothing per
+frame; element state a page does not own (an untracked `ScrollView`'s offset) starts over when its tab shows again,
+so a page keeps what must survive (a `ScrollHandle`) in its view. Only the shown navigator hears back. Each tab is a focus scope ([motion-navigator.md](motion-navigator.md#how-it-works)): switching tabs from
 inside the shown one moves focus to the new tab's last focused element or first control; focus on the tab bar stays.
 
 | Widget | Parts | States | Motion |
@@ -76,5 +79,5 @@ the window, `EnterAlways`, the back button and pop, safe areas, the rail, hiding
 root, part, state and motion rows. Demo and checks: the Navigation screen ([examples-widgets.md](examples-widgets.md)).
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

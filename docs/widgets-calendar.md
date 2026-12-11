@@ -47,7 +47,9 @@ day is the active descendant while the calendar has focus (only then, so a focus
 
 ## Look, parts and motion
 
-Every look is the theme's: a day's hit area is at least `size.min_touch_target`, its box `size.controls[Medium]`;
+Every look is the theme's: a day's column is `size.min_touch_target` wide where there is room and the seven share
+the width of a tighter container (Flutter's day grid, tile = width / 7), so a month fits a 320 px card; a row is at
+least `size.min_touch_target` tall, a day's box `size.controls[Medium]` (the `Day` part resizes it);
 tones by priority (`DayTone::colors`): picked end `primary`, in range `accent`, outside or disabled
 `muted_foreground`, today `secondary`. [The styling contract](widgets-styling.md):
 
@@ -80,5 +82,5 @@ DayCell, …| …)` draws a day's content (marks, prices); the cell keeps its hi
 Tests: `cargo test -p parallax-widgets -- calendar` (gpui-base's rows, keys, bounds, ranges, RTL, a11y, styling).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

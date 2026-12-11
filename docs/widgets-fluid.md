@@ -16,14 +16,15 @@ VStack::new(Space::Related)
 
 | Widget | Default | Least width while filling (each a method on its metrics) |
 |---|---|---|
-| Button, badge, avatar, segmented control | Hug, never squeezed (`flex_none`) | — |
+| Button, badge, avatar, segmented control | Hug, never squeezed (`flex_none`); a button's `.sizing(Width::Fill)` is full-width, its content centred | the button's label width |
 | Switch, checkbox | Hug with no label; with `.label(…)` Fill (owner decision, 2026-12-08) | ring room + glyph + gap + one target T of label (`min_row`) |
 | Radio group | Fill | the same, per row (`min_row`) |
 | Slider | Fill | thumb + T of travel = 68 (`min_width`) |
 | Text field, search, select trigger | Fill | both icon columns + T of text (`FieldMetrics::min_width`) |
 | Card | Fill | 2 · pad + T (`CardMetrics::min_width`) |
 | Progress bar, banner | the width they are made with; `.sizing(Width::Fill)` fills | thickness; 2 · pad + T |
-| Spin button, button group, combobox | the fixed 300 px they had, never squeezed | — |
+| Spin button, button group | the fixed 300 px they had, never squeezed | — |
+| Combobox | the fixed 300 px it had; `.sizing(Width::Fill)` fills (its list and sheet follow) | `FieldMetrics::min_width` |
 
 Every builder that fills also takes `.max_w(px)` (a cap) and `.sizing(Width)`; `.width(px)` still fixes it
 (`Width::Fixed`), so existing code keeps its pixels. At the old 300 px default a column of 300 px draws the same
@@ -62,5 +63,5 @@ baseline row with the guide line ([fluid.rs](../examples/widgets/src/fluid.rs)).
 [widgets-layout.md](widgets-layout.md), [widgets-generic.md](widgets-generic.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

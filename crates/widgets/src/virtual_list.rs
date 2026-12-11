@@ -16,9 +16,9 @@ use std::{borrow::Cow, collections::BTreeSet, rc::Rc};
 use gpui::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent, ListAlignment,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Task, Window, actions, deferred, div, list,
-    prelude::FluentBuilder as _, px,
+    ParentElement as _, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Task, Window, actions, deferred, div,
+    list, prelude::FluentBuilder as _, px,
 };
 
 use web_time::Instant;
@@ -460,6 +460,18 @@ impl VirtualListState {
         cx.notify();
     }
 
+    /// Adds `count` rows at the end of the last section (a feed's next page). The rows above keep their measured
+    /// heights and the list its scroll position, which [`set_rows`](Self::set_rows) starts over.
+    pub fn push_rows(&mut self, count: usize, cx: &mut Context<Self>) {
+        let end = self.layout.len();
+        match self.layout.rows.last_mut() {
+            Some(last) => *last += count,
+            None => self.layout.rows.push(count),
+        }
+        self.list.splice(end..end, self.layout.len() - end);
+        cx.notify();
+    }
+
     /// The chosen rows, in order.
     pub fn selected(&self) -> impl Iterator<Item = RowIndex> + '_ {
         let rows: Box<dyn Iterator<Item = RowIndex> + '_> = match &self.selected {
@@ -639,6 +651,16 @@ impl VirtualListState {
 }
 
 type RowBuilder = Rc<dyn Fn(RowIndex, &mut Window, &mut App) -> ListRow>;
+type ItemBuilder = Rc<dyn Fn(RowIndex, &mut Window, &mut App) -> AnyElement>;
+
+/// How the list builds its rows: not yet, as list rows (a listbox's options: the highlight, selection, separators,
+/// swipe actions), or as the app's own elements (a feed: posts, cards).
+#[derive(Clone)]
+enum Rows {
+    Unset,
+    List(RowBuilder),
+    Feed(ItemBuilder),
+}
 type HeaderBuilder = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
 type TextValue = Rc<dyn Fn(RowIndex, &App) -> SharedString>;
 type OnRowReorder = Rc<dyn Fn(RowIndex, RowIndex, &mut Window, &mut App)>;
@@ -659,7 +681,7 @@ pub struct VirtualList {
     style: StyleRefinement,
     parts: StyleSheet<ScrollViewPart>,
     motion: Option<crate::Customize<ScrollViewMotion>>,
-    row: Option<RowBuilder>,
+    rows: Rows,
     header: Option<HeaderBuilder>,
     text_value: Option<TextValue>,
     on_reorder: Option<OnRowReorder>,
@@ -673,6 +695,7 @@ pub struct VirtualList {
     label: Option<SharedString>,
     refresh_label: SharedString,
     accessibility_id: Option<SharedString>,
+    track: Option<ScrollHandle>,
 }
 
 impl VirtualList {
@@ -684,7 +707,7 @@ impl VirtualList {
             style: StyleRefinement::default(),
             parts: StyleSheet::default(),
             motion: None,
-            row: None,
+            rows: Rows::Unset,
             header: None,
             text_value: None,
             on_reorder: None,
@@ -698,7 +721,16 @@ impl VirtualList {
             label: None,
             refresh_label: "Refresh".into(),
             accessibility_id: None,
+            track: None,
         }
+    }
+
+    /// Mirrors the list's scroll offset into `handle` as it scrolls, for what reads a GPUI scroll handle (a tab bar's
+    /// `hide_on_scroll`, an app bar's `scroll`, parallax-style's `scroll_value`). GPUI's list keeps its offset in its
+    /// own state, not a handle, so only the offset is mirrored: the handle's bounds and max offset stay zero.
+    pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
+        self.track = Some(handle.clone());
+        self
     }
 
     /// Builds the row at an index; called only for rows on screen. Its id must be unique in the list.
@@ -706,7 +738,19 @@ impl VirtualList {
         mut self,
         build: impl Fn(RowIndex, &mut Window, &mut App) -> ListRow + 'static,
     ) -> Self {
-        self.row = Some(Rc::new(build));
+        self.rows = Rows::List(Rc::new(build));
+        self
+    }
+
+    /// Builds the row at an index as the app's own element instead of a [`ListRow`]; called only for rows on screen.
+    /// For a feed of posts or cards, which are read rather than chosen: the list is then ARIA's `feed` (its rows are
+    /// the app's articles), with no highlight, selection, separators or swipe actions; arrows still move from row to
+    /// row, scrolling each into view. Replaces [`row`](Self::row).
+    pub fn item(
+        mut self,
+        build: impl Fn(RowIndex, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.rows = Rows::Feed(Rc::new(build));
         self
     }
 
@@ -861,6 +905,22 @@ impl RenderOnce for VirtualList {
                 state.mode,
             )
         };
+        if let Some(handle) = self.track.clone() {
+            // This frame's offset (a programmatic `scroll_to` fires no scroll event), then each scroll's. The list's
+            // state is borrowed while its handler runs, so the handler reads the offset once it returns; a weak state
+            // keeps the list from owning itself through its handler.
+            handle.set_offset(list_state.scroll_px_offset_for_scrollbar());
+            let weak = state.downgrade();
+            list_state.set_scroll_handler(move |_, window, cx| {
+                let (weak, handle) = (weak.clone(), handle.clone());
+                window.defer(cx, move |window, cx| {
+                    if let Some(state) = weak.upgrade() {
+                        handle.set_offset(state.read(cx).list.scroll_px_offset_for_scrollbar());
+                        window.refresh();
+                    }
+                });
+            });
+        }
         let viewport = list_state.viewport_bounds().size.height;
         let frame = refresher.update(cx, |refresher, cx| {
             refresher.frame(viewport, spinner_size, &rule, &motion, reduce, window, cx)
@@ -894,7 +954,11 @@ impl RenderOnce for VirtualList {
                     .collect()
             }
         };
-        let (row, header) = (self.row.clone(), self.header.clone());
+        let (rows, header) = (self.rows.clone(), self.header.clone());
+        let role = match rows {
+            Rows::Feed(_) => Role::Feed,
+            Rows::Unset | Rows::List(_) => Role::ListBox,
+        };
         let (list_style, separators) = (self.list_style, self.separators);
         let items = {
             let (state, layout, focus) = (state.clone(), layout.clone(), focus.clone());
@@ -912,8 +976,10 @@ impl RenderOnce for VirtualList {
                         None => div().into_any_element(),
                     },
                     Some(Item::Row(ix)) => {
-                        let Some(row) = &row else {
-                            return div().into_any_element();
+                        let row = match &rows {
+                            Rows::List(row) => row,
+                            Rows::Feed(item) => return item(ix, window, cx),
+                            Rows::Unset => return div().into_any_element(),
                         };
                         let (selected, active) = {
                             let state = state.read(cx);
@@ -1018,7 +1084,7 @@ impl RenderOnce for VirtualList {
             .flex_col()
             .overflow_hidden()
             .min_h_0()
-            .role(Role::ListBox)
+            .role(role)
             .when_some(self.label, |this, label| this.aria_label(label))
             .when_some(self.accessibility_id.clone(), |this, id| {
                 this.accessibility_id(id)

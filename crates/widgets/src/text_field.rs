@@ -52,8 +52,8 @@ use crate::state_style::{State, StyleSheet};
 use crate::{ActiveTheme as _, StyledExt as _};
 use blink_cursor::BlinkCursor;
 use element::{Shaped, ShapedField, TextElement};
-pub use keys::Chord;
-use keys::{Command, Family, Unit};
+use keys::Family;
+pub use keys::{Chord, Command, Unit};
 use parts::PartLooks;
 use undo::UndoHistory;
 
@@ -1556,6 +1556,12 @@ impl Render for TextField {
             .items_center()
             .min_h(look.height)
             .px(look.padding)
+            // A text area is taller than `look.height`, so its first line sits where a one-line field centres its
+            // text: half the field's spare height, less the border, above and below.
+            .py(match lines {
+                Lines::Single => px(0.),
+                Lines::Multi => ((look.height - line_height) / 2. - look.border_width).max(px(0.)),
+            })
             .border(look.border_width)
             .border_color(outline)
             .rounded(look.radius)

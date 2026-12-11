@@ -973,11 +973,7 @@ impl Paints {
     /// (`theme.ground(tier)`), enabled or disabled.
     pub fn from_colors(c: &ColorTokens, ground: Hsla, disabled: bool, min_contrast: f32) -> Self {
         let c = *c;
-        // Off-track candidates, quietest first: the first with 3:1 on what the switch sits on wins. Add a role to extend.
-        let off_track = [c.secondary, c.input, c.ring, c.muted_foreground]
-            .into_iter()
-            .find(|t| contrast(*t, ground) >= min_contrast)
-            .unwrap_or(c.muted_foreground);
+        let off_track = crate::feedback::quiet_track(&c, ground, min_contrast);
         let knob_on = |track: Hsla| crate::surface::ink_on(&c, track);
         match disabled {
             false => Self {

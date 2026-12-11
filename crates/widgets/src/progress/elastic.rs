@@ -17,7 +17,7 @@ use parallax_motion::touch_physics::{SpringState, spring_step};
 use crate::ActiveTheme as _;
 use crate::feedback::{
     Grid, Live, Measure, Motion, Part, Rule, Side, Timed, When, dev, even, even_const, fill_part,
-    first_with_contrast, frame_of, keep_moving, polyline, rect, rule, spring_for, steps, tol_half,
+    frame_of, keep_moving, polyline, rect, rule, spring_for, steps, tol_half,
 };
 
 /// The base numbers; every default in [`ProgressMetrics`] and [`ProgressTuning`] derives from these.
@@ -333,11 +333,7 @@ impl Paints {
         let c = cx.theme().colors;
         match disabled {
             false => Self {
-                track: first_with_contrast(
-                    &[c.secondary, c.input, c.ring, c.muted_foreground],
-                    c.surface,
-                    min_contrast,
-                ),
+                track: crate::feedback::quiet_track(&c, c.surface, min_contrast),
                 fill: c.primary,
             },
             true => Self {

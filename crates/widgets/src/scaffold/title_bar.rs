@@ -8,8 +8,10 @@
 // on Linux, as `WindowControlArea`s on Windows and never on macOS or the web; Linux's press and click handlers;
 // double click zooms (Linux) or runs the title bar's double-click action (macOS); a press that no control took moves
 // the window on the first drag (`should_move`), the right button opens the window menu on Linux.
-// Changed: the bar paints the theme's ground (the gradient and border colours are gpui-kit's theme's); the button
-// icons are parallax-icons' (`minus`, `maximize`, `minimize`, `x`); `should_move` is an enum.
+// Changed: the bar paints the theme's ground or bar material, per look (the gradient and border colours are gpui-kit's theme's); the button
+// icons are parallax-icons' (`minus`, `maximize`, `minimize`, `x`); `should_move` is an enum; on Linux the bar is
+// libadwaita's header bar (its height and side padding, `ScaffoldTokens`) with its round window controls (values from
+// libadwaita `_header-bar.scss` and `_buttons.scss` @ 1.10.0, third_party/libadwaita/PORTED.md).
 // Dropped: per-button corner radii, the fullscreen inset, the button-layout change subscription, `on_close_window`,
 // test support, the text-selection hand-off (parallax-widgets has no global selection).
 
@@ -24,7 +26,9 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::{ActiveTheme as _, scaffold::ScaffoldTokens};
+use crate::{
+    ActiveTheme as _, scaffold::ScaffoldTokens, theme_tokens::MaterialExt as _, window_corner_radii,
+};
 
 /// Who draws a desktop window's title bar. `parallax::app` picks one per target from a visible table; a window opened
 /// by the app takes [`WindowChrome::options`] into its `WindowOptions` and tells its [`crate::Scaffold`] the same.
@@ -59,8 +63,9 @@ impl WindowChrome {
     }
 
     /// Whether the Scaffold draws a title bar in `window`: client chrome on a desktop target, or a window the platform
-    /// left client-decorated (it has no title bar otherwise).
-    pub(crate) fn draws_bar(self, window: &Window) -> bool {
+    /// left client-decorated (it has no title bar otherwise). An app reads it to put its menus in the bar
+    /// ([`crate::Scaffold::title_bar_child`]) or, without one, above its content.
+    pub fn draws_bar(self, window: &Window) -> bool {
         let desktop = !cfg!(any(
             target_os = "ios",
             target_os = "android",
@@ -69,6 +74,15 @@ impl WindowChrome {
         let client = matches!(window.window_decorations(), Decorations::Client { .. });
         desktop && (self == WindowChrome::Client || client)
     }
+}
+
+/// What the window's own title bar paints, per look (`ScaffoldTokens::title_bar_fill`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleBarFill {
+    /// Nothing of its own: the Scaffold's ground shows through.
+    Ground,
+    /// The bar material (`theme.material.bar`), as libadwaita's header bar.
+    Bar,
 }
 
 /// Where a press on the bar is: one that no control took moves the window on its first drag.
@@ -122,64 +136,97 @@ fn controls(
         return None;
     }
     let colors = cx.theme().colors;
-    let icon_size = cx.theme().size.nav.icon_size * 0.75;
     let maximized = window.is_maximized();
+    let linux = cfg!(target_os = "linux");
     Some(
         div()
             .flex()
             .flex_row()
             .h_full()
             .flex_none()
+            .items_center()
+            // libadwaita's `windowcontrols { border-spacing: 3px }`.
+            .when(linux, |this| this.gap(px(3.)))
             .children(buttons.into_iter().map(|button| {
-                // Button → (icon, hover fill, caption area). Close is the danger colour, as every desktop draws it.
-                let (icon, hover, area) = match button {
-                    WindowButton::Minimize => {
-                        ("minus", colors.secondary_hover, WindowControlArea::Min)
-                    }
-                    WindowButton::Maximize if maximized => {
-                        ("minimize", colors.secondary_hover, WindowControlArea::Max)
-                    }
-                    WindowButton::Maximize => {
-                        ("maximize", colors.secondary_hover, WindowControlArea::Max)
-                    }
-                    WindowButton::Close => ("x", colors.danger, WindowControlArea::Close),
+                // Button → (icon, caption area).
+                let (icon, area) = match button {
+                    WindowButton::Minimize => ("minus", WindowControlArea::Min),
+                    WindowButton::Maximize if maximized => ("minimize", WindowControlArea::Max),
+                    WindowButton::Maximize => ("maximize", WindowControlArea::Max),
+                    WindowButton::Close => ("x", WindowControlArea::Close),
                 };
-                div()
+                let base = div()
                     .id(button.id())
+                    .group("window-control")
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .w(tokens.title_bar_height)
-                    .h_full()
-                    .hover(move |style| style.bg(hover))
-                    .when(cfg!(target_os = "windows"), |this| {
-                        this.window_control_area(area)
-                    })
-                    .when(cfg!(target_os = "linux"), |this| {
-                        this.on_mouse_down(MouseButton::Left, |_, window, cx| {
-                            window.prevent_default();
-                            cx.stop_propagation();
+                    .justify_center();
+                // The button's look per desktop. Linux: libadwaita's window controls (`_header-bar.scss` @ 1.10.0), a
+                // 34 px button holding a 24 px circle of the foreground at 10 %, 15 % hovered, 30 % pressed, around a
+                // 16 px icon. Windows: a full-height caption button, filled while hovered, close in the danger colour.
+                let look = match linux {
+                    true => base.size(px(34.)).child(
+                        div()
+                            .id("circle")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(24.))
+                            .rounded_full()
+                            .bg(colors.foreground.opacity(0.1))
+                            .group_hover("window-control", |s| {
+                                s.bg(colors.foreground.opacity(0.15))
+                            })
+                            .group_active("window-control", |s| {
+                                s.bg(colors.foreground.opacity(0.3))
+                            })
+                            .child(
+                                parallax_icons::icon(icon)
+                                    .size(px(16.))
+                                    .color(colors.foreground),
+                            ),
+                    ),
+                    false => base
+                        .w(tokens.title_bar_height)
+                        .h_full()
+                        .hover(move |style| {
+                            style.bg(match button {
+                                WindowButton::Close => colors.danger,
+                                WindowButton::Minimize | WindowButton::Maximize => {
+                                    colors.secondary_hover
+                                }
+                            })
                         })
-                        .on_click(move |_, window, cx| {
-                            cx.stop_propagation();
-                            match button {
-                                WindowButton::Minimize => window.minimize_window(),
-                                WindowButton::Maximize => window.zoom_window(),
-                                WindowButton::Close => window.remove_window(),
-                            }
-                        })
+                        .child(
+                            parallax_icons::icon(icon)
+                                .size(cx.theme().size.nav.icon_size * 0.75)
+                                .color(colors.foreground),
+                        ),
+                };
+                look.when(cfg!(target_os = "windows"), |this| {
+                    this.window_control_area(area)
+                })
+                .when(linux, |this| {
+                    this.on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
                     })
-                    .child(
-                        parallax_icons::icon(icon)
-                            .size(icon_size)
-                            .color(colors.foreground),
-                    )
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        match button {
+                            WindowButton::Minimize => window.minimize_window(),
+                            WindowButton::Maximize => window.zoom_window(),
+                            WindowButton::Close => window.remove_window(),
+                        }
+                    })
+                })
             }))
             .into_any_element(),
     )
 }
 
-/// The title bar strip: the theme's ground, a drag region, the window controls; `children` sit in the drag region.
+/// The title bar strip: its fill (`tokens.title_bar_fill`), a drag region, the window controls; `children` sit in the
+/// drag region.
 /// Its press state is keyed by the scaffold's `id`, so two scaffolds' bars never share it.
 pub(crate) fn title_bar(
     id: &ElementId,
@@ -200,14 +247,26 @@ pub(crate) fn title_bar(
         false => tokens.title_bar_padding,
     };
     let border = cx.theme().colors.border;
+    let fill = match tokens.title_bar_fill {
+        TitleBarFill::Ground => None,
+        TitleBarFill::Bar => Some(cx.theme().material.bar),
+    };
+    // A fill reaches the window's top corners, which GPUI's rectangular clip would leave square.
+    let corners = window_corner_radii(window, cx);
     div()
         .id("scaffold-title-bar")
+        .when_some(fill, |this, fill| {
+            this.material(fill)
+                .rounded_tl(corners.top_left)
+                .rounded_tr(corners.top_right)
+        })
         .flex()
         .flex_row()
         .flex_none()
         .items_center()
         .h(tokens.title_bar_height)
         .pl(start_padding)
+        .when(is_linux, |this| this.pr(tokens.title_bar_padding))
         .border_b_1()
         .border_color(border)
         // A double click: gpui-kit's `on_double_click` is a click of count 2.

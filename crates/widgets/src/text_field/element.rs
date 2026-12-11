@@ -588,11 +588,12 @@ impl Element for TextElement {
         let focus_came = focused && field.ime_caret.is_none();
         let caret_rect = layout.caret_rect(field.selection.extent, Affinity::Downstream);
         let caret_rect = Bounds::new(caret_rect.origin, size(caret_width, caret_rect.size.height));
-        match (
-            focused && (focus_came || field.reveal == Reveal::OnScreen || ime != field.ime_inset),
-            field.reveal,
-        ) {
-            (true, _) => {
+        // Only a focused field reveals its caret (Flutter's `EditableText` schedules `showOnScreen` only with focus):
+        // an unfocused field whose text was set (a colour picker's hex, a spin button's value) must not scroll the
+        // page around it on its first frame.
+        let on_screen = focus_came || field.reveal == Reveal::OnScreen || ime != field.ime_inset;
+        match (focused, on_screen, field.reveal) {
+            (true, true, _) => {
                 let padded = caret_rect.dilate(SCROLL_PADDING);
                 let clear_bottom = window.viewport_size().height - ime;
                 let covered = (padded.bottom() - clear_bottom).max(px(0.));
@@ -602,8 +603,10 @@ impl Element for TextElement {
                     point(caret_rect.right(), padded.bottom() + covered),
                 ));
             }
-            (false, Reveal::Caret | Reveal::OnScreen) => window.request_autoscroll(caret_rect),
-            (false, Reveal::Idle) => {}
+            (true, false, Reveal::Caret | Reveal::OnScreen) => {
+                window.request_autoscroll(caret_rect)
+            }
+            (true, false, Reveal::Idle) | (false, _, _) => {}
         }
         let selected = field.selected();
         let caret_placed = focused && selected.is_empty();

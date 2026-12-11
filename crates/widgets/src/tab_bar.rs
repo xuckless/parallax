@@ -747,11 +747,14 @@ impl RenderOnce for TabBar {
                         ItemLayout::Stacked => (Some(anchor()), None),
                         ItemLayout::Beside => (None, Some(anchor())),
                     };
+                    // On the glyph's top end corner, as Flutter's `Badge` sits on a `NavigationBar` icon: anchored
+                    // to the icon rather than the indicator box, which a look may make narrower than the icon
+                    // (Doors 11's 3 px pipe) and so drew the badge over it.
                     let badge = badge.map(|badge| {
                         div()
                             .absolute()
-                            .top(px(0.))
-                            .right(size.overlay_offset)
+                            .top(-size.overlay_offset)
+                            .left(nav.icon_size - size.overlay_offset)
                             .min_w(nav.badge_size)
                             .h(nav.badge_size)
                             .px(size.overlay_offset)
@@ -781,9 +784,9 @@ impl RenderOnce for TabBar {
                                 .items_center()
                                 .justify_center()
                                 .size(nav.icon_size)
-                                .children(icon),
+                                .children(icon)
+                                .children(badge),
                         )
-                        .children(badge)
                         .refine_style(&parts.resolve(TabBarPart::Icon, states));
                     let label = div()
                         .typeset(label_role, scale)
@@ -805,8 +808,10 @@ impl RenderOnce for TabBar {
                         .map(|this| match (rail, floating) {
                             (true, _) => this,
                             (false, None) => this.flex_1().flex_basis(Pixels::ZERO),
+                            // As wide as the look measured, narrower (to the touch minimum below) when more items
+                            // than fit share the screen.
                             (false, Some((_, item_width, _))) => {
-                                this.flex_none().w(item_width).h_full()
+                                this.flex_shrink(1.).w(item_width).h_full()
                             }
                         })
                         .min_w(size.min_touch_target)
@@ -871,6 +876,8 @@ impl RenderOnce for TabBar {
                     }),
                 // A floating bar: a capsule around its items; the bar's material and Root row are the capsule's.
                 (false, Some((_, _, inset))) => this
+                    .flex_shrink(1.)
+                    .min_w_0()
                     .when(rtl, |this| this.flex_row_reverse())
                     .items_center()
                     .h(nav.tab_bar_height)
@@ -934,7 +941,11 @@ impl RenderOnce for TabBar {
                     edge_fade,
                     under,
                 )),
-                (false, Some(_)) => this.justify_center(),
+                // The margin at the sides too, so a bar of many items stops short of the screen's edges.
+                (false, Some((margin, ..))) => this
+                    .justify_center()
+                    .pl(safe.left + margin)
+                    .pr(safe.right + margin),
             })
             .on_key_down(key_handler)
             .map(|this| match rail {
@@ -949,8 +960,10 @@ impl RenderOnce for TabBar {
 }
 
 /// One navigator per tab, the selected one shown (React Navigation's bottom tabs, Flutter's `CupertinoTabScaffold`).
-/// Every tab's navigator stays drawn but hidden while another tab shows, so its pages and their element state are
-/// kept; only the shown one takes back presses and gestures. Each tab is a focus scope (`CupertinoTabScaffold`'s
+/// Only the shown tab's navigator is drawn: the others keep their navigators and page views (a page's own fields, its
+/// `ScrollHandle`) but are not built or laid out, so ten hidden tabs cost nothing per frame. Element state a page
+/// does not own (an untracked `ScrollView`'s offset) starts over when its tab shows again; keep what must survive in
+/// the page's view. Only the shown navigator takes back presses and gestures. Each tab is a focus scope (`CupertinoTabScaffold`'s
 /// `tabFocusNodes`): switching tabs while focus is in the shown tab (or nowhere) moves it to the new tab's last
 /// focused element, or else its first focusable; focus on the tab bar stays there. Show it with a [`TabBar`] whose
 /// `on_select` calls [`TabStacks::select`].
@@ -1014,21 +1027,20 @@ impl TabStacks {
 
 impl Render for TabStacks {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let selected = self.selected;
-        div().relative().size_full().children(
-            self.navigators
-                .iter()
-                .zip(&self.scopes)
-                .enumerate()
-                .map(|(ix, (navigator, scope))| {
-                    div()
-                        .size_full()
-                        .track_focus(scope.handle())
-                        .when(ix != selected, |this| this.hidden())
-                        .child(navigator.clone())
-                        .children(scope.first_focusable())
-                }),
-        )
+        let shown = self
+            .navigators
+            .get(self.selected)
+            .zip(self.scopes.get(self.selected));
+        div()
+            .relative()
+            .size_full()
+            .children(shown.map(|(navigator, scope)| {
+                div()
+                    .size_full()
+                    .track_focus(scope.handle())
+                    .child(navigator.clone())
+                    .children(scope.first_focusable())
+            }))
     }
 }
 
