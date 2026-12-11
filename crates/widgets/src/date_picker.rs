@@ -29,6 +29,7 @@ use jiff::civil::{self, Time, Weekday};
 use parallax_motion::Transition;
 
 use crate::adaptive::{self, OverlayPresentation, OverlaySurface, SizeClass};
+use crate::dialog::DialogId;
 use crate::{
     ActiveTheme as _, Button, ButtonPart, ButtonVariant, Calendar, CalendarEvent, CalendarItemKind,
     CalendarState, ControlSize, Customize, Date, DateBounds, DateField, DateFieldEvent,
@@ -155,6 +156,13 @@ pub enum Panel {
     Sheet,
 }
 
+/// Where the open calendar shows: [`Panel`] with the sheet's id, which closes that sheet and no other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Showing {
+    Popover,
+    Sheet(DialogId),
+}
+
 /// Where an [`PickerPresentation::Auto`] picker opens in a window `width` wide, opened by touch or not: the shared
 /// overlay table (crate::adaptive), whose native row is a bottom sheet here (Flutter's `showDatePicker`, React
 /// Spectrum's mobile tray), as the picker has no native form.
@@ -187,7 +195,7 @@ pub struct DatePickerState {
     fields: [Entity<DateFieldState>; 2],
     time_field: Entity<TimeFieldState>,
     /// The surface the calendar shows in, `None` while closed.
-    open: Option<Panel>,
+    open: Option<Showing>,
     date_format: Option<SharedString>,
     /// The trigger's focus unless the app passes its own ([`DatePicker::track_focus`]): where a clear returns focus.
     trigger_focus: FocusHandle,
@@ -391,16 +399,19 @@ impl DatePickerState {
 
     /// Where the calendar shows while open.
     pub fn panel(&self) -> Option<Panel> {
-        self.open
+        self.open.map(|showing| match showing {
+            Showing::Popover => Panel::Popover,
+            Showing::Sheet(_) => Panel::Sheet,
+        })
     }
 
     /// Opens or closes the popover. Opening shows the committed value's month with the keyboard day on it; closing
     /// without a complete pick (Escape, a press outside) puts the committed value back into the calendar.
     pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        self.show(open.then_some(Panel::Popover), cx);
+        self.show(open.then_some(Showing::Popover), cx);
     }
 
-    fn show(&mut self, open: Option<Panel>, cx: &mut Context<Self>) {
+    fn show(&mut self, open: Option<Showing>, cx: &mut Context<Self>) {
         let date = self.date;
         self.calendar.update(cx, |calendar, _| {
             calendar.set_draft(date);
@@ -414,9 +425,9 @@ impl DatePickerState {
 
     /// Closes whichever surface shows the calendar.
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open == Some(Panel::Sheet) {
-            // Nothing to close when the window has no `Root` (it could not have opened a sheet).
-            Modals::close(window, cx).ok();
+        if let Some(Showing::Sheet(id)) = self.open {
+            // By its id: a dialog may have opened over the sheet.
+            Modals::close_id(id, window, cx).ok();
         }
         self.show(None, cx);
     }
@@ -1096,7 +1107,7 @@ impl RenderOnce for DatePicker {
                 s
             })
             .motion(move |m| m.open(motion.open.clone()).close(motion.close.clone()))
-            .open(open == Some(Panel::Popover))
+            .open(open == Some(Showing::Popover))
             .on_open_change(move |open, window, cx| {
                 let panel = match presentation {
                     PickerPresentation::Popover => Panel::Popover,
@@ -1110,7 +1121,7 @@ impl RenderOnce for DatePicker {
                 match (*open, panel) {
                     (false, _) => state.update(cx, |state, cx| state.show(None, cx)),
                     (true, Panel::Popover) => {
-                        state.update(cx, |state, cx| state.show(Some(Panel::Popover), cx))
+                        state.update(cx, |state, cx| state.show(Some(Showing::Popover), cx))
                     }
                     (true, Panel::Sheet) => open_sheet(
                         &state,
@@ -1224,8 +1235,8 @@ fn open_sheet(
     );
     // Without a `Root` there is no sheet: the popover stands in.
     let panel = match opened {
-        true => Panel::Sheet,
-        false => Panel::Popover,
+        Some(id) => Showing::Sheet(id),
+        None => Showing::Popover,
     };
     state.update(cx, |state, cx| state.show(Some(panel), cx));
     // The sheet takes focus to its first control; the calendar's keyboard day is the one the keys need.

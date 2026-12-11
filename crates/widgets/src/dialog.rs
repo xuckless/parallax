@@ -546,6 +546,14 @@ impl ParentElement for Dialog {
 
 pub(crate) type Builder = Rc<dyn Fn(Dialog, &mut Window, &mut App) -> Dialog>;
 
+/// Told when the app closes the layer with [`Modals::close`] or [`Modals::close_all`], which skip `on_close`.
+pub(crate) type AppClosed = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// One layer of the stack, for as long as it lives: what a widget that opened a sheet closes it by
+/// ([`Modals::close_id`]), so it never closes a dialog opened over it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DialogId(usize);
+
 /// A layer's lifecycle. Closed is the layer gone from the stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stage {
@@ -655,6 +663,8 @@ struct Layer {
     drag: SheetDrag,
     /// The body's scroll, kept across renders.
     body: ScrollHandle,
+    /// The widget that opened it, told when the app closes it ([`Modals::open_tracked`]).
+    app_closed: Option<AppClosed>,
 }
 
 /// The window's stack of dialogs and sheets (a [`RootPlugin`], registered by [`crate::init`]). Open one with
@@ -679,7 +689,18 @@ impl Modals {
         cx: &mut App,
         build: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
     ) -> Result<(), Error> {
-        Self::push(window, cx, Rc::new(build), SheetDrag::IDLE)
+        Self::push(window, cx, Rc::new(build), SheetDrag::IDLE, None).map(|_| ())
+    }
+
+    /// Opens a widget's own dialog (an adaptive overlay's sheet): the widget closes it by the returned id, and
+    /// `app_closed` tells it when the app closes it instead, so it never thinks a gone sheet is still up.
+    pub(crate) fn open_tracked(
+        window: &mut Window,
+        cx: &mut App,
+        build: Builder,
+        app_closed: AppClosed,
+    ) -> Result<DialogId, Error> {
+        Self::push(window, cx, build, SheetDrag::IDLE, Some(app_closed))
     }
 
     /// Opens a side sheet held closed by the gesture opening it (the Scaffold's edge swipe): it follows
@@ -689,7 +710,7 @@ impl Modals {
         cx: &mut App,
         build: Builder,
     ) -> Result<(), Error> {
-        Self::push(window, cx, build, SheetDrag::Opener)
+        Self::push(window, cx, build, SheetDrag::Opener, None).map(|_| ())
     }
 
     /// Moves the held sheet ([`Modals::open_held`]) to `travel` along its opening direction, at `now`
@@ -767,15 +788,17 @@ impl Modals {
         cx: &mut App,
         build: Builder,
         drag: SheetDrag,
-    ) -> Result<(), Error> {
+        app_closed: Option<AppClosed>,
+    ) -> Result<DialogId, Error> {
         let modals = Self::entity(window, cx)?;
         let previous_focus = window.focused(cx).map(|handle| handle.downgrade());
         let reduce_motion = cx.theme().motion.reduce_motion;
-        modals.update(cx, |modals, cx| {
+        Ok(modals.update(cx, |modals, cx| {
+            let id = modals.next_id;
             let focus = cx.focus_handle().tab_stop(false);
             focus.focus(window, cx);
             modals.layers.push(Layer {
-                id: modals.next_id,
+                id,
                 focus,
                 previous_focus,
                 build,
@@ -788,34 +811,59 @@ impl Modals {
                 measured: Rc::default(),
                 drag,
                 body: ScrollHandle::new(),
+                app_closed,
             });
             modals.next_id += 1;
             cx.notify();
-        });
-        Ok(())
+            DialogId(id)
+        }))
     }
 
     /// Closes the newest open dialog, without asking its `on_cancel` or telling its `on_close` (the app closed it).
+    /// A widget's own sheet ([`Modals::open_tracked`]) still hears of it, so the widget closes with it.
     pub fn close(window: &mut Window, cx: &mut App) -> Result<(), Error> {
         let modals = Self::entity(window, cx)?;
-        modals.update(cx, |modals, cx| {
-            if let Some(id) = modals.top().map(|layer| layer.id) {
-                modals.close_layer(id, window, cx);
-            }
+        let told = modals.update(cx, |modals, cx| {
+            let (id, told) = modals
+                .top()
+                .map(|layer| (layer.id, layer.app_closed.clone()))?;
+            modals.close_layer(id, window, cx);
+            told
         });
+        // Deferred: the app may close it from inside the widget's own update, which the widget's answer updates again.
+        if let Some(told) = told {
+            window.defer(cx, move |window, cx| told(window, cx));
+        }
         Ok(())
     }
 
     /// Closes every open dialog, newest first, without asking or telling them (component's `close_all_dialogs`).
-    /// Focus goes back to where it was before the oldest opened.
+    /// Focus goes back to where it was before the oldest opened. Widgets' own sheets still hear of it, as in
+    /// [`Modals::close`].
     pub fn close_all(window: &mut Window, cx: &mut App) -> Result<(), Error> {
         let modals = Self::entity(window, cx)?;
-        modals.update(cx, |modals, cx| {
+        let told: Vec<AppClosed> = modals.update(cx, |modals, cx| {
+            let mut told = Vec::new();
             // Newest first: each hands focus to the one below, the oldest to what had it before.
-            while let Some(id) = modals.top().map(|layer| layer.id) {
+            while let Some((id, app_closed)) = modals
+                .top()
+                .map(|layer| (layer.id, layer.app_closed.clone()))
+            {
+                told.extend(app_closed);
                 modals.close_layer(id, window, cx);
             }
+            told
         });
+        for told in told {
+            window.defer(cx, move |window, cx| told(window, cx));
+        }
+        Ok(())
+    }
+
+    /// Closes the widget's own dialog `id` ([`Modals::open_tracked`]) wherever it is in the stack, without telling
+    /// anyone (the widget is closing it). Nothing when it is gone or already closing.
+    pub(crate) fn close_id(id: DialogId, window: &mut Window, cx: &mut App) -> Result<(), Error> {
+        Self::entity(window, cx)?.update(cx, |modals, cx| modals.close_layer(id.0, window, cx));
         Ok(())
     }
 

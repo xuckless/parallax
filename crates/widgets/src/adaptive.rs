@@ -26,6 +26,7 @@ use gpui::{
     px,
 };
 
+use crate::dialog::{Builder, DialogId};
 use crate::measure::measure;
 use crate::{Detent, Modals, Placement};
 
@@ -390,10 +391,10 @@ pub(crate) fn present_native_choice(
 }
 
 /// Opens the bottom sheet an overlay shows in (React Spectrum's tray), fitting its content, titled `title`: `body`
-/// builds what it holds on every frame; `dismissed` runs when the person closes it (a drag, the scrim, back), not
-/// when code closes it with `Modals::close`; `accessibility_id` names the sheet's node for assistive technology and
-/// test drivers. False without a `Root`: there is no sheet, and the caller keeps its popover. Every adaptive overlay
-/// opens its sheet here.
+/// builds what it holds on every frame; `dismissed` runs when the person closes it (a drag, the scrim, back) or the
+/// app does (`Modals::close`, `Modals::close_all`), not when the caller closes it by the returned id
+/// (`Modals::close_id`); `accessibility_id` names the sheet's node for assistive technology and test drivers. `None`
+/// without a `Root`: there is no sheet, and the caller keeps its popover. Every adaptive overlay opens its sheet here.
 pub(crate) fn open_sheet(
     title: Option<SharedString>,
     accessibility_id: Option<SharedString>,
@@ -401,9 +402,10 @@ pub(crate) fn open_sheet(
     dismissed: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
-) -> bool {
+) -> Option<DialogId> {
     let dismissed = Rc::new(dismissed);
-    let opened = Modals::open(window, cx, move |dialog, window, cx| {
+    let app_closed = dismissed.clone();
+    let build: Builder = Rc::new(move |dialog, window, cx| {
         let dismissed = dismissed.clone();
         let dialog = dialog
             .sheet(Placement::Bottom)
@@ -419,5 +421,5 @@ pub(crate) fn open_sheet(
             None => dialog,
         }
     });
-    opened.is_ok()
+    Modals::open_tracked(window, cx, build, app_closed).ok()
 }

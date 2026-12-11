@@ -26,6 +26,7 @@ use gpui::{
 use parallax_motion::{Motion, Transition};
 
 use crate::adaptive::{OverlayPresentation, OverlaySurface, present_native_choice};
+use crate::dialog::DialogId;
 use crate::part_draw::{
     AnchoredCell, grow_from_anchor, record_anchor, ring_shadows, selection_pill,
 };
@@ -508,9 +509,9 @@ impl SheetLook {
 enum ListShown {
     /// Anchored to the trigger.
     Popover,
-    /// In a bottom sheet the list opened.
-    Sheet,
-    /// In a sheet the person closed (a drag, the scrim, back): closing the list has no sheet left to close.
+    /// In the bottom sheet the list opened, closed by its id (a dialog may open over it, or the app close it).
+    Sheet(DialogId),
+    /// In a sheet the person (a drag, the scrim, back) or the app closed: closing the list has no sheet left to close.
     SheetClosed,
     /// In the native presenter's menu, which answers once.
     Native,
@@ -542,7 +543,7 @@ impl ListSurface {
 
     /// Whether the open list shows in a sheet the list opened.
     pub fn in_sheet(&self) -> bool {
-        self.popup.is_open() && self.shown == ListShown::Sheet
+        self.popup.is_open() && matches!(self.shown, ListShown::Sheet(_))
     }
 
     /// Whether the open list hangs from its trigger (not in a sheet or a native menu).
@@ -1265,9 +1266,8 @@ pub(crate) fn present<S: ListOwner>(
                 ListShown::Native
             }
         },
-        ((true, false), ListShown::Sheet) => {
-            // The sheet is the newest dialog: nothing opens over a list's sheet while it is up.
-            let _ = Modals::close(window, cx);
+        ((true, false), ListShown::Sheet(id)) => {
+            let _ = Modals::close_id(id, window, cx);
             ListShown::SheetClosed
         }
         ((true, false), shown) | ((false, false) | (true, true), shown) => shown,
@@ -1333,13 +1333,13 @@ fn open_sheet<S: ListOwner>(
         cx,
     );
     match opened {
-        true => {
+        Some(id) => {
             if let Some(focus) = keep_focus {
                 focus.focus(window, cx);
             }
-            ListShown::Sheet
+            ListShown::Sheet(id)
         }
-        false => ListShown::Popover,
+        None => ListShown::Popover,
     }
 }
 

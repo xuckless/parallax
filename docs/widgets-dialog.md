@@ -7,7 +7,9 @@ the bottom sheet's drag and detents are Flutter's ([Flutter ledger](../third_par
 and [alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) patterns. Overview: [widgets.md](widgets.md).
 
 `Modals` is a [`Root`](widgets-overlays.md) plugin: the window's stack, newest on top. Open one from any handler;
-the closure runs on every render. `Modals::close` closes the newest, `close_all` all (neither asks nor tells).
+the closure runs on every render. `Modals::close` closes the newest, `close_all` all (neither asks nor tells the
+dialog); a widget's own sheet (a select, combobox, menu or date picker shown as a sheet) still hears of it and closes
+with it, and the widget closes its sheet by id, never the newest ([dialog.rs](../crates/widgets/src/dialog.rs)).
 
 ```rust
 Modals::open(window, cx, |dialog, _, _| {
@@ -71,5 +73,5 @@ Overlays screen ([widgets-checks.md](widgets-checks.md)). Android back (API 35 e
 keyevent 4` closes "Delete…" ("Last: Kept"), hides the keyboard then closes "Details", then finishes the Activity.
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
