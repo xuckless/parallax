@@ -52,7 +52,7 @@ Every child of a parent at once: `.animated_layout(scope, transition)`
 ## Frames, reduce motion, tests
 
 Both ask for frames only while moving; reduced motion jumps to the new layout or size (the `LayoutTransition` and
-`AnimatedSize` rows of [the reduce-motion table](motion-values.md#reduce-motion)). Tests in
+`AnimatedSize` rows of [the reduce-motion table](motion-reduce.md)). Tests in
 [tests.rs](../crates/motion/src/implicit/tests.rs): each preset as bounds in, painted rect and opacity out per frame
 (Reanimated has no preset tests to port); a retargeted spring keeps its velocity; `animated_size_test.dart`'s rows
 (forwards then backwards, does not run unnecessarily, tracks an unstable child, zero size) and its state table; a
@@ -62,5 +62,5 @@ The hero lane's rect maths: `Lerp for Bounds<Pixels>` ([lerp.rs](../crates/motio
 `Motion<Bounds<Pixels>>`; `LayoutTransition::plan` + `Steps` if a flight wants a Reanimated preset.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

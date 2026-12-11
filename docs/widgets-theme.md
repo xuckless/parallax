@@ -62,7 +62,7 @@ setting keeps it for System and drops it for a fixed choice (gpui-kit's `sync_sy
 
 Widgets animate with `Motion` values made with `theme.motion.reduce_motion` (default `System`: follow the OS through
 `App::reduce_motion`). Their kind's row in parallax-motion's reduce-motion table is `Reduced::Jump`
-([motion-values.md](motion-values.md#reduce-motion)): a popover opens and closes in one frame. `Always`/`Never` override the OS.
+([motion-values.md](motion-reduce.md)): a popover opens and closes in one frame. `Always`/`Never` override the OS.
 
 ## Parity
 
@@ -76,5 +76,5 @@ Widgets animate with `Motion` values made with `theme.motion.reduce_motion` (def
 | Live switch of a `reduce_motion` override | — | `MediaQuery` | — | deferred: `System` follows the OS live; `Always`/`Never` apply to widgets created after the change |
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.7.x*
+*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

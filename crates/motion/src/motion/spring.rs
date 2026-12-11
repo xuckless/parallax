@@ -15,6 +15,10 @@
 // warnings (its rule is kept: an invalid config skips the animation, landing on the target at once; a NaN is invalid
 // too, where JavaScript's `NaN <= 0` lets it through, and so is an infinity), `reduceMotion` (per motion, see
 // reduce.rs).
+//
+// `Spring::from_duration_bounce` is ported from flutter/flutter packages/flutter/lib/src/physics/spring_simulation.dart
+// (`SpringDescription.withDurationAndBounce`) @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see
+// third_party/flutter/LICENSE.
 
 use std::time::Duration;
 
@@ -137,6 +141,20 @@ impl Spring {
     pub fn from_response(response: Duration, damping_fraction: f32) -> Spring {
         let angular = std::f32::consts::TAU / response.as_secs_f32();
         Spring::from_ratio_stiffness(damping_fraction, angular * angular)
+    }
+
+    /// A spring of perceptual `duration` and `bounce`, mass 1: SwiftUI's `Spring(duration:bounce:)`, Flutter's
+    /// `SpringDescription.withDurationAndBounce`. Bounce 0 is critically damped, up to 1 bouncier (1 never stops),
+    /// down to −1 more overdamped. Apple's mapping (WWDC23 "Animate with springs"): stiffness (2π / duration)², damping
+    /// ratio 1 − bounce from 0 up, 1 / (1 + bounce) below. A bounce of ±1 or past it, a NaN or a zero duration is an
+    /// invalid config: the motion lands on the target at once (see `check_if_config_is_valid`).
+    pub fn from_duration_bounce(duration: Duration, bounce: f32) -> Spring {
+        let damping_ratio = if bounce > 0.0 {
+            1.0 - bounce
+        } else {
+            1.0 / (bounce + 1.0)
+        };
+        Spring::from_response(duration, damping_ratio)
     }
 
     /// `checkIfConfigIsValid`: every field the form uses, the mass and the energy threshold must be above zero (a
