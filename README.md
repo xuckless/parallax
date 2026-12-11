@@ -8,6 +8,30 @@
 **One GPUI app. Android, iOS, web, macOS, Windows, Linux.** Parallax takes [GPUI](https://gpui.rs) everywhere, with
 each platform's touch, scroll and text-input feel.
 
+## What you get
+
+[GPUI](https://github.com/zed-industries/gpui), the engine behind the Zed editor, draws your app. Parallax takes that
+same app to more places and adds what a full app needs:
+
+- **More platforms.** One Rust app on Android, iOS, the web, macOS, Windows, Linux and touchscreen laptops.
+- **GPUI stays GPUI.** Built on official `zed-industries/gpui` and re-synced every two weeks, so Zed's updates reach you.
+- **Touch that feels right.** Scrolling, flinging, pinching and typing behave like each platform. The code is ported
+  from Flutter (touch, scroll physics, text input, the Android integration), and Flutter's own tests check it.
+- **Proven code from 40+ projects.** Also ported from React Native, Reanimated, AccessKit, Chromium, Tailwind, Motion,
+  React Aria and more, each one credited ([credits](docs/credits.md)).
+- **Ready-made widgets.** Buttons, text fields, selects, date pickers, lists, sliders, navigation, overlays and icons,
+  in five looks you switch with one line.
+- **Everything moves.** Every widget animates on springs and follows your finger. Page transitions are built in.
+- **CSS-style styling.** Transitions, Tailwind-style variants, shared-element morphs and scroll-driven animation
+  ([`parallax-style`](plugins/style/README.md)).
+- **Graphics extras.** Glass and blur materials, your own WGSL shaders, HDR and a 3D viewport.
+- **Native where it counts.** The OS's own alerts, menus, date pickers and share sheets. Native views (a web view, a
+  video player) sit under your GPUI UI through cutouts.
+- **Accessible.** Screen readers work on every target.
+- **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop.
+- **Under the hood.** 150+ small patches to GPUI fix bugs and add hooks: touch on every desktop OS, mobile text input,
+  accessibility, native views and materials. They ship as the `parallax-gpui` crates, so `cargo add` is enough.
+
 | | | | |
 |---|---|---|---|
 | <img src="assets/brand/icon-platforms.svg" width="48" alt=""><br>**Six targets**<br>one app, one CLI | <img src="assets/brand/icon-touch.svg" width="48" alt=""><br>**Touch first**<br>touch, pen, mouse | <img src="assets/brand/icon-widgets.svg" width="48" alt=""><br>**Widgets**<br>themed as data | <img src="assets/brand/icon-motion.svg" width="48" alt=""><br>**Motion**<br>springs, pages |
