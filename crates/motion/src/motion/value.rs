@@ -452,13 +452,15 @@ mod tests {
                 false,
                 100.0,
             ),
+            // The new run starts at the last frame's time, but carries at most MAX_CARRIED_GAP (50 ms) of the
+            // 100 ms gap to the next frame, so it is 50 ms into 50 → 0 there: 25. Flutter would restart (50).
             (
-                "on its way, a new target: starts over",
+                "on its way, a new target: carries on from the last frame",
                 Some(100.0),
                 50,
                 0.0,
                 true,
-                50.0,
+                25.0,
             ),
         ];
         let timing = || Timing::new(ms(100), |t: f32| t);
