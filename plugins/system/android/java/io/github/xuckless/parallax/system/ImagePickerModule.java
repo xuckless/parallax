@@ -14,7 +14,7 @@
 // Android Open Source Project. Apache-2.0, see third_party/androidx/LICENSE.
 //
 // Parallax changes: Java and Kotlin -> Java, package; one module per pick, given its
-// ParallaxActivity, whose ActivityResultListener stands in for React Native's
+// ParallaxHost, whose ActivityResultListener stands in for React Native's
 // ActivityEventListener; the androidx contracts are this file's createIntent (image-picker calls
 // them); the options are mediaType and selectionLimit only; the callback gets each asset's copy,
 // name and type (Asset) or a cancel or an error message instead of a ReadableMap, on the main
@@ -44,6 +44,7 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import io.github.xuckless.parallax.ParallaxActivity;
+import io.github.xuckless.parallax.ParallaxHost;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -87,11 +88,13 @@ public class ImagePickerModule
     void onError(String message);
   }
 
-  private final ParallaxActivity activity;
+  private final ParallaxHost host;
+  private final Activity activity;
   Callback callback;
 
-  ImagePickerModule(ParallaxActivity activity) {
-    this.activity = activity;
+  ImagePickerModule(ParallaxHost host) {
+    this.host = host;
+    activity = host.getActivity();
   }
 
   /**
@@ -115,10 +118,10 @@ public class ImagePickerModule
                 visualMimeType,
                 selectionLimit > 1 ? selectionLimit : PickVisualMedia.getMaxItems());
 
-    activity.addActivityResultListener(this);
-    activity.addOnDestroyListener(this);
+    host.addActivityResultListener(this);
+    host.addOnDestroyListener(this);
     try {
-      activity.startActivityForResult(libraryIntent, REQUEST_LAUNCH_LIBRARY);
+      host.startActivityForResult(libraryIntent, REQUEST_LAUNCH_LIBRARY);
     } catch (RuntimeException e) {
       finish();
       callback.onError(e.getMessage());
@@ -167,8 +170,8 @@ public class ImagePickerModule
 
   private void finish() {
     callback = null;
-    activity.removeActivityResultListener(this);
-    activity.removeOnDestroyListener(this);
+    host.removeActivityResultListener(this);
+    host.removeOnDestroyListener(this);
   }
 
   // ---- Utils.java ----

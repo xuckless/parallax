@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+android {
+    namespace = 'io.github.xuckless.parallax.host'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.xuckless.parallax.host'
+        // Parallax's own minimum.
+        minSdk = 28
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0'
+    }
+    buildFeatures.compose = true
+}
+
+dependencies {
+    // The islands: app.id, the crate's name and its version.
+    implementation 'io.github.xuckless.parallax.islands:island-example:0.8.0'
+
+    implementation platform('androidx.compose:compose-bom:2026.06.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.12.4'
+}

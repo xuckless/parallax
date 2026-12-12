@@ -10,7 +10,7 @@ use std::{
 };
 
 use gpui::{
-    AnyWindowHandle, BackGestureEvent, DevicePixels, DispatchEventResult, DynamicRange, Edges,
+    AnyWindowHandle, App, BackGestureEvent, DevicePixels, DispatchEventResult, DynamicRange, Edges,
     Haptic, NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
     RequestFrameOptions, Size, WindowAppearance, WindowInsets, WindowVisibility, point, px,
 };
@@ -131,6 +131,9 @@ pub(crate) struct OpenWindow {
     renderer: Box<WgpuRenderer>,
 }
 
+/// Opens one window, once.
+pub(crate) type OpenWith = Box<dyn FnOnce(&mut App)>;
+
 /// One Activity's window. Main thread only.
 pub(crate) struct ActivityWindow {
     pub(crate) activity: ActivityId,
@@ -165,6 +168,11 @@ pub(crate) struct ActivityWindow {
     views_backend: Cell<ViewsBackend>,
     /// The range GPUI asked for when it opened the window (`WindowOptions::dynamic_range`), for each new surface.
     dynamic_range: Cell<DynamicRange>,
+    /// How an island's window opens instead of by the app's `open_window` ([`crate::embedded::open_with`]); taken as it
+    /// does.
+    pub(crate) open_with: RefCell<Option<OpenWith>>,
+    /// Whether the page shows an island's view ([`crate::embedded::set_sight`]); a `ParallaxActivity`'s is never hidden.
+    pub(crate) sight: Cell<WindowVisibility>,
     /// Accessibility: GPUI's callbacks and, while a service reads it, AccessKit's adapter (docs/android-a11y.md).
     pub(crate) a11y: RefCell<a11y::A11y<GlobalRef>>,
 }
@@ -197,6 +205,8 @@ impl ActivityWindow {
             native_views: NativeViews::default(),
             views_backend: Cell::new(ViewsBackend::Unchecked),
             dynamic_range: Cell::new(DynamicRange::Standard),
+            open_with: RefCell::new(None),
+            sight: Cell::new(WindowVisibility::Visible),
             a11y: RefCell::new(a11y::A11y::Unbound),
         }
     }

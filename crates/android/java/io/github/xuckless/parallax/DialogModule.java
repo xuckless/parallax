@@ -25,7 +25,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.os.Bundle;
 
-/** Native alert dialogs for one {@link ParallaxActivity}. Main thread only. */
+/** Native alert dialogs for one {@link ParallaxHost}. Main thread only. */
 public class DialogModule implements ParallaxActivity.OnDestroyListener {
 
   /** React Native's Callback: what an alert reports, once. */
@@ -48,9 +48,9 @@ public class DialogModule implements ParallaxActivity.OnDestroyListener {
   /** The dialog on screen, if any: a new alert dismisses it first, as dismissExisting does. */
   private Dialog shown;
 
-  DialogModule(ParallaxActivity activity) {
-    this((Activity) activity);
-    activity.addOnDestroyListener(this);
+  DialogModule(ParallaxHost host) {
+    this(host.getActivity());
+    host.addOnDestroyListener(this);
   }
 
   // Visible for tests: any Activity hosts the dialog.

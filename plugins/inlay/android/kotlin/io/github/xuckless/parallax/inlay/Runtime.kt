@@ -17,7 +17,7 @@ import java.nio.ByteBuffer
 
 private const val TAG = "ParallaxInlay"
 
-/** Where an inlay is against the part of the window that can be seen. In the wire's order (life.rs). */
+/** Where an inlay is against the part of the window that can be seen. In the wire's order (parallax::life). */
 enum class Sight { Far, Near, Visible }
 
 /** The room a view is offered, in device pixels; null is unbounded. */

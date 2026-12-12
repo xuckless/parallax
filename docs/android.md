@@ -6,7 +6,9 @@
 
 - **Activity → JNI → Platform.** [`ParallaxActivity`](../crates/android/java/io/github/xuckless/parallax/ParallaxActivity.java)
   reads `parallax.lib_name` from `<application>` meta-data, `System.loadLibrary`s the app, sets edge to edge and shows
-  [`ParallaxSurfaceView`](../crates/android/java/io/github/xuckless/parallax/ParallaxSurfaceView.java). The app's
+  [`ParallaxSurfaceView`](../crates/android/java/io/github/xuckless/parallax/ParallaxSurfaceView.java), whose input,
+  insets and frames are [`ParallaxViewDelegate`](../crates/android/java/io/github/xuckless/parallax/ParallaxViewDelegate.java)'s,
+  shared with the view of a [native island](native-islands-android.md). The app's
   `JNI_OnLoad` binds the view's static natives from one table (`natives` in [host.rs](../crates/android/src/host.rs)).
   On the first surface, `host.rs` builds the platform ([platform.rs](../crates/android/src/platform.rs)) and starts
   GPUI with `Application::run_embedded`; the app's `launch` runs, then its `open_window` opens that Activity's window
@@ -58,5 +60,5 @@
 The app's entry point and running it on the emulator: [android-entry-point.md](android-entry-point.md).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

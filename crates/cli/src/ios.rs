@@ -14,6 +14,7 @@ use std::process::Command;
 
 use serde::Deserialize;
 
+use crate::apple_library::{self, Library, Sdk};
 use crate::cargo::{App, Profile, capture, step};
 use crate::config::Config;
 use crate::error::CliError;
@@ -26,6 +27,8 @@ use crate::{Verb, icon, plugin, version};
 struct Destination {
     /// `xcodebuild -sdk`, and the suffix of Xcode's `<Configuration>-<sdk>` products directory.
     sdk: &'static str,
+    /// The SDK in a bundle's `CFBundleSupportedPlatforms`.
+    platform: &'static str,
     /// `xcodebuild -destination` when no device is picked (`build ios`).
     generic: &'static str,
     /// Host CPU (`std::env::consts::ARCH`) → (Rust target, its clang and swiftc arch for plugins' code). To add a
@@ -51,6 +54,7 @@ struct Destination {
 
 const SIMULATOR: Destination = Destination {
     sdk: "iphonesimulator",
+    platform: "iPhoneSimulator",
     generic: "generic/platform=iOS Simulator",
     // An Intel Mac's simulator runs x86_64.
     rust_targets: &[
@@ -69,6 +73,7 @@ const SIMULATOR: Destination = Destination {
 
 const DEVICE: Destination = Destination {
     sdk: "iphoneos",
+    platform: "iPhoneOS",
     generic: "generic/platform=iOS",
     // Devices are arm64 whatever the host.
     rust_targets: &[
@@ -209,17 +214,22 @@ pub fn command(
     flags: &[String],
     app_args: &[String],
 ) -> Result<(), CliError> {
-    let args = match verb {
-        Verb::Run => parse_run(flags)?,
-        Verb::Build => IosArgs {
-            profile: Profile::from_flags(flags)?,
-            destination: &DEVICE,
-            pick: None,
-        },
-    };
     if !is_bundle_id(&config.id) {
         return Err(CliError::BadBundleId(config.id.clone()));
     }
+    let args = match verb {
+        Verb::Run => parse_run(flags)?,
+        Verb::Build => match Profile::and_library(flags)? {
+            (profile, true) => {
+                return apple_library::command(app_dir, config, profile, &library(config)?);
+            }
+            (profile, false) => IosArgs {
+                profile,
+                destination: &DEVICE,
+                pick: None,
+            },
+        },
+    };
     let row = args.destination;
     let signing = signing(verb, row, config.ios.team.as_deref())?;
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
@@ -335,6 +345,34 @@ pub fn command(
         return Ok(());
     };
     (row.launch)(&target, &app, &config.id, app_args)
+}
+
+/// `build ios --library`: a framework for devices and one for this Mac's simulators.
+fn library(config: &Config) -> Result<Library<'_>, CliError> {
+    let arch = std::env::consts::ARCH;
+    let min_ios = &config.ios.min_ios;
+    let sdks = DESTINATIONS
+        .iter()
+        .map(|row| {
+            let (triple, clang) =
+                rust_target(row, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
+            let target = format!("{clang}-apple-ios{min_ios}{}", row.clang_suffix);
+            Ok(Sdk {
+                name: row.sdk,
+                platform: row.platform,
+                archs: vec![(triple, target)],
+            })
+        })
+        .collect::<Result<_, CliError>>()?;
+    Ok(Library {
+        directory: "ios-library",
+        os: &plugin::IOS,
+        platforms: format!(".iOS(\"{min_ios}\")"),
+        minimum_key: "MinimumOSVersion",
+        minimum: min_ios,
+        deployment_env: "IPHONEOS_DEPLOYMENT_TARGET",
+        sdks,
+    })
 }
 
 /// Boots the simulator if needed (and waits for it), installs the app and runs it with its stdout and stderr on

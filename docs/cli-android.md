@@ -1,7 +1,7 @@
 # cargo parallax on Android
 
 `cargo parallax run android [--release] [--device <serial>]` builds the app crate, wraps it in a generated Gradle
-project, installs the APK and launches it; `build android [--release] [--apk|--aab]` stops after Gradle and prints the
+project, installs the APK and launches it; `build android [--release] [--apk|--aab]` (or `--library`, [native-islands-android.md](native-islands-android.md)) stops after Gradle and prints the
 package's path. `--release` means release-signed and R8-shrunk: [cli-android-release.md](cli-android-release.md).
 Source: [android.rs](../crates/cli/src/android.rs), [templates/android/](../crates/cli/templates/android/). Overview
 and `[app]` keys: [cli.md](cli.md).

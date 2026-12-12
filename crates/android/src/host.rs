@@ -4,7 +4,7 @@
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     ffi::c_void,
     rc::Rc,
     sync::Arc,
@@ -14,7 +14,7 @@ use std::{
 use gpui::{
     AccessibilityDisplaySettings, AnyWindowHandle, App, AppLifecyclePhase, Application,
     ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, WindowAppearance,
-    point, px, size,
+    WindowVisibility, point, px, size,
 };
 use gpui_wgpu::GpuContext;
 use jni::{
@@ -268,9 +268,18 @@ impl MainThreadHost {
             AppState::NotStarted => None,
             AppState::Running { app, .. } => Some(app.clone()),
         };
-        match running {
-            Some(app) => app.update(self.open_window),
-            None => self.start(locales),
+        let open = window.open_with.take();
+        self.shell.asked.borrow_mut().push_back(window.activity);
+        let (launch, open_window) = (self.launch, self.open_window);
+        match (running, open) {
+            (Some(app), Some(open)) => app.update(open),
+            (Some(app), None) => app.update(open_window),
+            // An island's host starts the app its own way (crate::embedded).
+            (None, Some(open)) => self.start(locales, open),
+            (None, None) => self.start(locales, move |cx| {
+                launch(cx);
+                open_window(cx);
+            }),
         }
         // GPUI opens windows asynchronously (0.3.16, Zed 2593960): the app's open request is a task on GPUI's
         // executor, so the check is one too, spawned after it, and runs once the window had its turn to open.
@@ -278,6 +287,10 @@ impl MainThreadHost {
         if let AppState::Running { cx, .. } = &*self.app.borrow() {
             cx.spawn(async move |_| {
                 with_host(|host| {
+                    host.shell
+                        .asked
+                        .borrow_mut()
+                        .retain(|asked| *asked != activity);
                     if host
                         .shell
                         .window(activity)
@@ -294,8 +307,8 @@ impl MainThreadHost {
         }
     }
 
-    /// Starts GPUI: the app's `launch`, then its `open_window` for the first Activity.
-    fn start(&self, locales: &[String]) {
+    /// Starts GPUI: `launch` sets the app up and opens the first Activity's window.
+    fn start(&self, locales: &[String], launch: impl FnOnce(&mut App) + 'static) {
         let fonts = crate::text_system::load(&self.shell.vm, locales);
         let platform =
             match crate::platform::AndroidPlatform::new(self.shell.clone(), fonts.clone()) {
@@ -303,11 +316,7 @@ impl MainThreadHost {
                 Err(error) => return log::error!("parallax: cannot start the app: {error}"),
             };
         let platform: Rc<dyn gpui::Platform> = Rc::new(platform);
-        let (launch, open_window) = (self.launch, self.open_window);
-        let app = Application::with_platform(platform).run_embedded(move |cx| {
-            launch(cx);
-            open_window(cx);
-        });
+        let app = Application::with_platform(platform).run_embedded(launch);
         *self.app.borrow_mut() = AppState::Running {
             cx: app.to_async(),
             app: Rc::new(app),
@@ -390,6 +399,29 @@ pub unsafe fn on_load(
     open_window: fn(&mut App),
     touch_slop_changed: TouchSlopChanged,
 ) -> jint {
+    // SAFETY: the caller passes the JVM's own pointer (see # Safety).
+    let installed = unsafe { JavaVM::from_raw(vm) }
+        .map_err(Error::Jni)
+        .and_then(|vm| install(vm, launch, open_window, touch_slop_changed));
+    match installed {
+        Ok(()) => JNI_VERSION_1_6,
+        Err(error) => {
+            log::error!("parallax: cannot load: {error}");
+            JNI_ERR
+        }
+    }
+}
+
+/// Logging, natives and the host, once per process: the first call's functions stay.
+pub(crate) fn install(
+    vm: JavaVM,
+    launch: fn(&mut App),
+    open_window: fn(&mut App),
+    touch_slop_changed: TouchSlopChanged,
+) -> Result<(), Error> {
+    if shell().is_ok() {
+        return Ok(());
+    }
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
@@ -397,32 +429,18 @@ pub unsafe fn on_load(
     );
     // A panic in a JNI callback aborts; without this hook its message goes to stderr, which Android discards.
     std::panic::set_hook(Box::new(|info| log::error!("parallax: panic: {info}")));
-    // SAFETY: the caller passes the JVM's own pointer (see # Safety).
-    let registered = unsafe { JavaVM::from_raw(vm) }
-        .and_then(|vm| {
-            vm.get_env()?
-                .register_native_methods(VIEW_CLASS, &natives())?;
-            Ok(vm)
-        })
-        .map_err(Error::Jni);
-    match registered {
-        Ok(vm) => {
-            HOST.with(|host| {
-                host.get_or_init(|| MainThreadHost {
-                    shell: Rc::new(Shell::new(vm)),
-                    app: RefCell::new(AppState::NotStarted),
-                    launch,
-                    open_window,
-                    touch_slop_changed,
-                });
-            });
-            JNI_VERSION_1_6
-        }
-        Err(error) => {
-            log::error!("parallax: cannot load: {error}");
-            JNI_ERR
-        }
-    }
+    vm.get_env()?
+        .register_native_methods(VIEW_CLASS, &natives())?;
+    HOST.with(|host| {
+        host.get_or_init(|| MainThreadHost {
+            shell: Rc::new(Shell::new(vm)),
+            app: RefCell::new(AppState::NotStarted),
+            launch,
+            open_window,
+            touch_slop_changed,
+        });
+    });
+    Ok(())
 }
 
 fn with_host(f: impl FnOnce(&MainThreadHost)) {
@@ -939,6 +957,9 @@ pub(crate) struct Shell {
     /// [`Shell::lifecycle`] only: the live Activity a `Create` adds gets a window, one the lifecycle no longer holds
     /// loses its window (and its GPUI window closes).
     windows: RefCell<BTreeMap<ActivityId, Rc<ActivityWindow>>>,
+    /// The Activities whose window the app was asked for, first first, until it had its turn to open
+    /// ([`MainThreadHost::request_window`]).
+    asked: RefCell<VecDeque<ActivityId>>,
     pub(crate) callbacks: AppCallbacks,
     /// As Java last sent them; GPUI's app reads them when it starts, after the first Activity's create.
     pub(crate) accessibility_display: Cell<AccessibilityDisplaySettings>,
@@ -956,6 +977,7 @@ impl Shell {
             gpu: Rc::new(RefCell::new(None)),
             device: renderer::device(),
             windows: RefCell::new(BTreeMap::new()),
+            asked: RefCell::default(),
             callbacks: AppCallbacks::default(),
             accessibility_display: Cell::new(crate::accessibility::settings(None, None)),
             text_scale: Cell::new(1.0),
@@ -1058,20 +1080,34 @@ impl Shell {
         self.window(active)?.gpui_handle()
     }
 
-    /// Opens the window the app was asked for: the Activity it is for ([`MainThreadHost::request_window`]), the newest
-    /// waiting for one. Android opens no window without an Activity.
+    /// GPUI's visibility of `window`: its Activity's, and an island's only while the page shows it.
+    pub(crate) fn visibility(&self, window: &ActivityWindow) -> WindowVisibility {
+        match window.sight.get() {
+            WindowVisibility::Visible => self.lifecycle.borrow().visibility(window.activity),
+            hidden => hidden,
+        }
+    }
+
+    /// Opens the window the app was asked for: the Activity it is for ([`MainThreadHost::request_window`]), the first
+    /// asked (GPUI opens windows in the order they were asked for, in turns of their own), else, for an app that takes
+    /// longer, the newest waiting for one. Android opens no window without an Activity.
     pub(crate) fn open_window(
         &self,
         handle: AnyWindowHandle,
         dynamic_range: gpui::DynamicRange,
     ) -> Result<(Rc<ActivityWindow>, Arc<dyn PlatformAtlas>), Error> {
-        let window = self
-            .windows
-            .borrow()
-            .values()
-            .rev()
-            .find(|window| window.is_requested())
-            .cloned()
+        let asked = std::iter::from_fn(|| self.asked.borrow_mut().pop_front())
+            .filter_map(|activity| self.window(activity))
+            .find(|window| window.is_requested());
+        let window = asked
+            .or_else(|| {
+                let windows = self.windows.borrow();
+                windows
+                    .values()
+                    .rev()
+                    .find(|window| window.is_requested())
+                    .cloned()
+            })
             .ok_or(Error::NoActivityForWindow)?;
         let atlas = window.open(handle, dynamic_range)?;
         log::info!("parallax: window opened for Activity {}", window.activity.0);
@@ -1124,7 +1160,7 @@ impl Shell {
                     .active_status
                     .with(|callback| callback(active));
             }
-            if was_visible != visibility {
+            if was_visible != visibility && window.sight.get() == WindowVisibility::Visible {
                 window
                     .callbacks
                     .visibility

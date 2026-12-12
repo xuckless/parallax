@@ -17,7 +17,6 @@ mod host;
 mod icon;
 mod inlay;
 mod kind;
-mod life;
 #[cfg(target_os = "linux")]
 #[doc(hidden)]
 pub mod linux;
@@ -40,8 +39,10 @@ pub use inlay::{Inlay, InlayRef};
 pub use kind::{
     Axes, Emit, Input, Keep, Kind, KindSpec, Layer, ObjectKind, RustFactory, ViewKind, ViewSpec,
 };
-pub use life::Sight;
 pub use object::Object;
+// The lifecycle table, the facade's: the native islands run on it too.
+use parallax::life;
+pub use parallax::life::Sight;
 pub use wire::Id;
 
 /// What can go wrong making or telling an inlay.

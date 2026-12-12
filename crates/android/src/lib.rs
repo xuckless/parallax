@@ -27,6 +27,9 @@ mod backend;
 mod dialog;
 #[cfg(target_os = "android")]
 mod dispatcher;
+#[cfg(target_os = "android")]
+#[doc(hidden)]
+pub mod embedded;
 #[cfg(any(target_os = "android", test))]
 mod emoji;
 #[cfg(any(target_os = "android", test))]

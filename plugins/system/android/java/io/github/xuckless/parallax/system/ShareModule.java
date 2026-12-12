@@ -8,13 +8,13 @@
 // at a time) @ expo-sharing@58.0.24 (e9871f12a66edbf77a7ea798d81903483fc40069). Copyright (c)
 // 2015-present 650 Industries, Inc. (aka Expo). MIT, see third_party/expo/LICENSE.
 //
-// Parallax changes: Kotlin -> Java, package; one module per share, given its ParallaxActivity;
+// Parallax changes: Kotlin -> Java, package; one module per share, given its ParallaxHost;
 // the content is a Bundle (RN's ReadableMap keys "title" and "message", plus "files": paths)
 // and the Promise this file's interface. React Native's text share keeps its intent; Expo's file
 // share joins it: each file is copied into FileProvider's root (cache/parallax-share/<uuid>/, by
 // image-picker's copyUri: FileUtils.copy(InputStream, OutputStream) is API 29) and
 // sent as a content URI (several: ACTION_SEND_MULTIPLE), read permission granted to every app
-// the chooser lists. The chooser starts for a result, as Expo's does, through ParallaxActivity's
+// the chooser lists. The chooser starts for a result, as Expo's does, through ParallaxHost's
 // ActivityResultListener, and the promise resolves when it closes (the Activity's destruction
 // resolves it too): share_plus's shareWithResult tells the chosen target through
 // SharePlusPendingIntent, the chooser's IntentSender (React Native's sharedAction with the target's
@@ -35,6 +35,7 @@
 // Ledgers: third_party/react-native/PORTED.md, third_party/expo/PORTED.md.
 package io.github.xuckless.parallax.system;
 
+import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.Intent;
@@ -43,6 +44,7 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import io.github.xuckless.parallax.ParallaxActivity;
+import io.github.xuckless.parallax.ParallaxHost;
 import java.io.File;
 import java.io.IOException;
 import java.net.URLConnection;
@@ -67,11 +69,13 @@ public class ShareModule
   // Expo's request code.
   static final int REQUEST_CODE = 8524;
 
-  private final ParallaxActivity activity;
+  private final ParallaxHost host;
+  private final Activity activity;
   private Promise promise;
 
-  ShareModule(ParallaxActivity activity) {
-    this.activity = activity;
+  ShareModule(ParallaxHost host) {
+    this.host = host;
+    activity = host.getActivity();
   }
 
   /**
@@ -122,9 +126,9 @@ public class ShareModule
         }
       }
       this.promise = promise;
-      activity.addActivityResultListener(this);
-      activity.addOnDestroyListener(this);
-      activity.startActivityForResult(chooser, REQUEST_CODE);
+      host.addActivityResultListener(this);
+      host.addOnDestroyListener(this);
+      host.startActivityForResult(chooser, REQUEST_CODE);
     } catch (Exception e) {
       finish();
       promise.reject(ERROR_UNABLE_TO_OPEN_DIALOG, "Failed to open share dialog");
@@ -236,7 +240,7 @@ public class ShareModule
 
   private void finish() {
     promise = null;
-    activity.removeActivityResultListener(this);
-    activity.removeOnDestroyListener(this);
+    host.removeActivityResultListener(this);
+    host.removeOnDestroyListener(this);
   }
 }

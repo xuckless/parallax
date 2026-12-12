@@ -17,20 +17,14 @@
 // annotations, io.flutter.Build.API_LEVELS (-> Build.VERSION_CODES). Ledger:
 // third_party/flutter/PORTED.md. How it fits together: docs/android-predictive-back.md.
 //
-// The plugin listener section (marked below) is ported from flutter/flutter
+// ActivityResultListener is ported from flutter/flutter
 // engine/src/flutter/shell/platform/android/io/flutter/plugin/common/PluginRegistry.java
-// (ActivityResultListener) and
-// engine/src/flutter/shell/platform/android/io/flutter/embedding/engine/FlutterEngineConnectionRegistry.java
-// (FlutterEngineActivityPluginBinding: addActivityResultListener, removeActivityResultListener,
-// onActivityResult) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The
-// Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE. Parallax changes: the binding's
-// methods live on the Activity itself (one Activity per window, no engine to attach to);
-// OnDestroyListener stands in for ActivityAware.onDetachedFromActivity. Dropped: the other
-// listener kinds (permissions, new intent, user leave hint, focus, save state), the binding's
-// lifecycle reference, TraceSection. How plugins use it: docs/plugins.md.
+// @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors.
+// BSD-3-Clause, see third_party/flutter/LICENSE. What calls it: PluginListeners.java.
 package io.github.xuckless.parallax;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -47,32 +41,31 @@ import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Hosts a Parallax app: loads the app's native library, then shows one {@link ParallaxSurfaceView}
  * drawn edge to edge. The library is named by {@code <meta-data android:name="parallax.lib_name">}
  * under {@code <application>} in the manifest.
  */
-public class ParallaxActivity extends Activity implements PlatformPlugin.PlatformPluginDelegate {
+public class ParallaxActivity extends Activity
+    implements PlatformPlugin.PlatformPluginDelegate, ParallaxHost {
   private static final String LIB_NAME_KEY = "parallax.lib_name";
 
   // Event codes for ParallaxSurfaceView.nativeActivityEvent; must match Callback::from_java in
   // crates/android/src/lifecycle.rs. To add a callback: a constant here, a row there.
-  private static final int EVENT_START = 0;
-  private static final int EVENT_RESUME = 1;
-  private static final int EVENT_PAUSE = 2;
-  private static final int EVENT_STOP = 3;
-  private static final int EVENT_DESTROY = 4;
-  private static final int EVENT_FOCUS = 5;
-  private static final int EVENT_TRIM_MEMORY = 6;
+  static final int EVENT_START = 0;
+  static final int EVENT_RESUME = 1;
+  static final int EVENT_PAUSE = 2;
+  static final int EVENT_STOP = 3;
+  static final int EVENT_DESTROY = 4;
+  static final int EVENT_FOCUS = 5;
+  static final int EVENT_TRIM_MEMORY = 6;
 
   // Back callback steps for ParallaxSurfaceView.nativeBackGesture; must match BackCallback::from_java
   // in crates/android/src/predictive_back.rs. To add one: a constant here, a row there.
   private static final int BACK_STARTED = 0;
   private static final int BACK_PROGRESSED = 1;
-  private static final int BACK_INVOKED = 2;
+  static final int BACK_INVOKED = 2;
   private static final int BACK_CANCELLED = 3;
 
   private ParallaxSurfaceView view;
@@ -88,6 +81,7 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
    * This Activity's alert dialogs (React Native's DialogModule): plugins show theirs here too
    * (parallax-system's action sheet), so one dialog is up at a time. Made in onCreate.
    */
+  @Override
   public DialogModule dialogModule() {
     return dialogModule;
   }
@@ -125,14 +119,14 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     // The app's JNI_OnLoad (android_main!) runs here, on the main thread, and binds the natives.
-    System.loadLibrary(libName());
+    System.loadLibrary(libName(this));
     PlatformPlugin platformPlugin = new PlatformPlugin(this, this);
     activity = ParallaxSurfaceView.nativeActivityCreated(platformPlugin);
     accessibilityInfo = new AccessibilityInfoModule(getContentResolver());
     accessibilityInfo.initialize();
     requestWindowFeature(Window.FEATURE_NO_TITLE);
     drawEdgeToEdge(getWindow());
-    dialogModule = new DialogModule(this);
+    dialogModule = new DialogModule((ParallaxHost) this);
     urlLauncher = new UrlLauncher(this);
     filePicker = new FilePicker(this);
     view = new ParallaxSurfaceView(this, activity, platformPlugin);
@@ -180,14 +174,12 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
     unregisterOnBackInvokedCallback();
     // Plugins let go first, while this Activity's window still exists (Flutter detaches its
     // plugins before the Activity goes).
-    for (OnDestroyListener listener : new HashSet<>(onDestroyListeners)) {
-      listener.onDestroy();
-    }
+    listeners.onDestroy();
     ParallaxSurfaceView.nativeActivityEvent(activity, EVENT_DESTROY, 0);
     super.onDestroy();
   }
 
-  // ---- Plugin listeners: ported from Flutter's ActivityPluginBinding (see the header). ----
+  // ---- What plugins use (ParallaxHost). ----
 
   /**
    * Delegate interface for handling activity results on behalf of the main {@link
@@ -214,48 +206,26 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
     void onDestroy();
   }
 
-  private final Set<ActivityResultListener> onActivityResultListeners = new HashSet<>();
-  private final Set<OnDestroyListener> onDestroyListeners = new HashSet<>();
+  private final PluginListeners listeners = new PluginListeners();
 
-  /**
-   * Adds a listener that is invoked whenever this Activity's {@code onActivityResult(...)} method
-   * is invoked. Pick request codes your plugin alone uses.
-   */
-  public void addActivityResultListener(ActivityResultListener listener) {
-    onActivityResultListeners.add(listener);
+  @Override
+  public PluginListeners listeners() {
+    return listeners;
   }
 
-  /** Removes a listener that was added in {@link #addActivityResultListener}. */
-  public void removeActivityResultListener(ActivityResultListener listener) {
-    onActivityResultListeners.remove(listener);
+  @Override
+  public Activity getActivity() {
+    return this;
   }
 
-  /** Adds a listener that is invoked when this Activity is destroyed. */
-  public void addOnDestroyListener(OnDestroyListener listener) {
-    onDestroyListeners.add(listener);
-  }
-
-  /** Removes a listener that was added in {@link #addOnDestroyListener}. */
-  public void removeOnDestroyListener(OnDestroyListener listener) {
-    onDestroyListeners.remove(listener);
-  }
-
-  /**
-   * Invoked by the activity's {@code onActivityResult(...)}: every listener has its {@code
-   * onActivityResult(...)} method invoked. A copy is walked, so a listener may remove itself.
-   */
   @Override
   protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-    boolean didConsumeResult = false;
-    for (ActivityResultListener listener : new HashSet<>(onActivityResultListeners)) {
-      didConsumeResult = listener.onActivityResult(requestCode, resultCode, data) || didConsumeResult;
-    }
-    if (!didConsumeResult) {
+    if (!listeners.onActivityResult(requestCode, resultCode, data)) {
       super.onActivityResult(requestCode, resultCode, data);
     }
   }
 
-  // ---- End of the ported plugin listener section. ----
+  // ---- End of what plugins use. ----
 
   // ---- Back: ported from FlutterActivity (see the header). ----
 
@@ -403,11 +373,13 @@ public class ParallaxActivity extends Activity implements PlatformPlugin.Platfor
     view.requestApplyInsets();
   }
 
-  private String libName() {
+  /** The app's native library, as its manifest (or the islands' AAR, merged into it) names it. */
+  static String libName(Context context) {
     try {
       Bundle metaData =
-          getPackageManager()
-              .getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA)
+          context
+              .getPackageManager()
+              .getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA)
               .metaData;
       String name = metaData == null ? null : metaData.getString(LIB_NAME_KEY);
       if (name == null) {

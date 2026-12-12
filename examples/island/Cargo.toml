@@ -1,0 +1,23 @@
+[package]
+name = "island-example"
+description = "Parallax example: two islands for a host app to show, and a SwiftUI and a Compose app that show them (docs/native-islands.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+# Examples are never published.
+publish = false
+
+[lints]
+workspace = true
+
+# cdylib: what the host apps load (cargo parallax build ios|android --library). rlib: for cargo check.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log = "0.4"
+parallax = { path = "../../crates/parallax" }
+parallax-inlay = { path = "../../plugins/inlay" }
+parallax-inlay-controls = { path = "../../plugins/inlay-controls" }
+serde_json = "1"
