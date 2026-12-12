@@ -214,6 +214,8 @@ impl View {
         let mut options = camera(&props.camera);
         options["style"] = json!(props.maplibre_style.as_ref());
         options["maxPitch"] = json!(STEEPEST);
+        // After any drag it would turn a map that is nearly north, also one that may not turn.
+        options["bearingSnap"] = json!(0);
         let options = js(&options)?;
         dom::set(&options, "container", &self.place);
         let map: JsValue = GlMap::new(&options)?.into();
@@ -308,12 +310,14 @@ impl View {
         // MapLibre's handler → the prop that has it. Extend with a row per handler.
         let handlers = [
             ("dragPan", props.scroll),
-            ("keyboard", props.scroll),
+            // Its arrows move the map, its + and - zoom.
+            ("keyboard", props.scroll && props.zoom),
             ("scrollZoom", props.zoom),
             ("boxZoom", props.zoom),
             ("doubleClickZoom", props.zoom),
-            ("touchZoomRotate", props.zoom || props.rotate),
-            ("dragRotate", props.rotate || props.pitch),
+            // These turn the map too, or tilt it: what they may not is taken from them below.
+            ("touchZoomRotate", props.zoom),
+            ("dragRotate", props.rotate),
             ("touchPitch", props.pitch),
         ];
         for (handler, on) in handlers {
@@ -325,8 +329,15 @@ impl View {
         } else {
             "disableRotation"
         };
-        dom::call(&dom::get(&map, "touchZoomRotate"), turn, &[]).ok();
-        // A drag with the right button turns and tilts at once: what it may not change is held where the app put it.
+        for handler in ["touchZoomRotate", "keyboard"] {
+            dom::call(&dom::get(&map, handler), turn, &[]).ok();
+        }
+        self.hold(props);
+    }
+
+    /// A drag with the right button turns and tilts at once: a tilt it may not change is held where the app put it.
+    fn hold(&self, props: &crate::MapView) {
+        self.pitched([0., STEEPEST]);
         if !props.pitch {
             self.pitched([props.camera.pitch.clamp(0., STEEPEST); 2]);
         }
