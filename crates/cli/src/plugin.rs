@@ -1,10 +1,10 @@
 //! Plugins' native code (docs/plugins.md): every package the app reaches through normal dependencies, the app
-//! itself included, may declare Android and iOS code in its `[package.metadata.parallax]`; `cargo parallax` reads
+//! itself included, may declare Android, iOS and macOS code in its `[package.metadata.parallax]`; `cargo parallax` reads
 //! it from `cargo metadata` and merges it into the generated Gradle and Xcode projects. The pattern is Expo's
 //! (expo-module.config.json, found by autolinking in every dependency), Flutter's (pubspec `flutter: plugin:
 //! platforms:`) and Tauri's (a mobile plugin's `android/` and `ios/` folders), declared in Cargo's own metadata table
 //! instead of a second file; ledger rows in third_party/expo, flutter and tauri PORTED.md. Decisions are pure
-//! functions over plain values; `android` reads the fragment files and `link_ios` runs the compilers.
+//! functions over plain values; `android` reads the fragment files and `link_apple` runs the compilers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ const XCODE_FIX: &str = "Install Xcode from the App Store, open it once, then: s
 
 /// The keys that make a `[package.metadata.parallax]` table a plugin's: the name is generic, so a table with none of
 /// them belongs to another tool and declares nothing. To add a platform: a row, and its field in `Declared`.
-const PLATFORMS: [&str; 2] = ["android", "ios"];
+const PLATFORMS: [&str; 4] = ["android", "apple", "ios", "macos"];
 
 /// `[package.metadata.parallax]` with a `PLATFORMS` key. Unknown keys are then errors, as in parallax.toml (a
 /// misspelt platform beside a real one fails; alone, it reads as another tool's table); paths are relative to the
@@ -29,7 +29,12 @@ const PLATFORMS: [&str; 2] = ["android", "ios"];
 #[serde(deny_unknown_fields)]
 pub struct Declared {
     pub android: Option<AndroidDeclared>,
-    pub ios: Option<IosDeclared>,
+    /// Built for iOS and macOS both.
+    pub apple: Option<AppleDeclared>,
+    /// Built for iOS only, beside `apple`.
+    pub ios: Option<AppleDeclared>,
+    /// Built for macOS only, beside `apple`.
+    pub macos: Option<AppleDeclared>,
 }
 
 /// `[package.metadata.parallax.android]`.
@@ -50,11 +55,11 @@ pub struct AndroidDeclared {
     dependencies: Vec<String>,
 }
 
-/// `[package.metadata.parallax.ios]`.
+/// `[package.metadata.parallax.apple]`, `.ios` and `.macos`.
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct IosDeclared {
-    /// Directory of `.swift`, `.m` and `.mm` files, compiled and linked into the app's binary.
+pub struct AppleDeclared {
+    /// Directory of `.swift`, `.m` and `.mm` files, subdirectories included, compiled and linked into the app's binary.
     sources: Option<PathBuf>,
     /// System frameworks the sources need.
     #[serde(default)]
@@ -83,11 +88,15 @@ pub struct Plugin {
     pub version: String,
     /// Its Cargo.toml's directory, which declared paths are relative to.
     pub dir: PathBuf,
+    /// Cargo's package id.
+    id: String,
+    /// The ids of every package it reaches through normal dependencies, its own included.
+    reaches: BTreeSet<String>,
     pub declared: Declared,
 }
 
 /// Every package `app` reaches through normal dependencies (dev and build ones are not linked into it), itself
-/// included, that has a `[package.metadata.parallax]`, in cargo metadata's package order. Platform-gated
+/// included, that has a `[package.metadata.parallax]`, each after the plugins it depends on. Platform-gated
 /// dependencies count on every target: a plugin's native code is declared per platform already.
 pub fn plugins(metadata: &Metadata, app: &MetaPackage) -> Result<Vec<Plugin>, CliError> {
     let nodes: BTreeMap<&str, &[crate::cargo::NodeDep]> = metadata
@@ -96,25 +105,35 @@ pub fn plugins(metadata: &Metadata, app: &MetaPackage) -> Result<Vec<Plugin>, Cl
         .flat_map(|r| &r.nodes)
         .map(|n| (n.id.as_str(), n.deps.as_slice()))
         .collect();
-    let mut reached = BTreeSet::from([app.id.as_str()]);
-    let mut todo = vec![app.id.as_str()];
-    while let Some(id) = todo.pop() {
-        for dep in nodes.get(id).copied().unwrap_or_default() {
-            let normal = dep.dep_kinds.iter().any(|k| k.kind.is_none());
-            if normal && reached.insert(dep.pkg.as_str()) {
-                todo.push(&dep.pkg);
+    let reach = |root: &str| {
+        let mut reached = BTreeSet::from([root.to_string()]);
+        let mut todo = vec![root.to_string()];
+        while let Some(id) = todo.pop() {
+            for dep in nodes.get(id.as_str()).copied().unwrap_or_default() {
+                let normal = dep.dep_kinds.iter().any(|k| k.kind.is_none());
+                if normal && reached.insert(dep.pkg.clone()) {
+                    todo.push(dep.pkg.clone());
+                }
             }
         }
-    }
-    metadata
+        reached
+    };
+    let reached = reach(&app.id);
+    let mut plugins = metadata
         .packages
         .iter()
-        .filter(|p| reached.contains(p.id.as_str()))
-        .filter_map(|p| plugin(p).transpose())
-        .collect()
+        .filter(|p| reached.contains(&p.id))
+        .filter_map(|p| plugin(p, &reach).transpose())
+        .collect::<Result<Vec<Plugin>, CliError>>()?;
+    // A package reaches everything its dependencies reach and itself, so always more than any of them.
+    plugins.sort_by_key(|p| p.reaches.len());
+    Ok(plugins)
 }
 
-fn plugin(package: &MetaPackage) -> Result<Option<Plugin>, CliError> {
+fn plugin(
+    package: &MetaPackage,
+    reach: &dyn Fn(&str) -> BTreeSet<String>,
+) -> Result<Option<Plugin>, CliError> {
     let Some(table) = package
         .metadata
         .get("parallax")
@@ -134,6 +153,8 @@ fn plugin(package: &MetaPackage) -> Result<Option<Plugin>, CliError> {
             .parent()
             .unwrap_or(Path::new(""))
             .to_path_buf(),
+        id: package.id.clone(),
+        reaches: reach(&package.id),
         declared,
     }))
 }
@@ -222,7 +243,7 @@ fn xml_comment(text: &str) -> String {
     safe
 }
 
-/// A source language of iOS plugin code: what compiles it into one object file.
+/// A source language of Apple plugin code: what compiles it into one object file.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Language {
     /// All of a plugin's Swift files are one module, one object (`-wmo`).
@@ -238,8 +259,6 @@ struct ClangLanguage {
     driver: &'static str,
     /// Flags after the shared ones (`-c -fobjc-arc -fmodules -O2`).
     flags: &'static [&'static str],
-    /// The object's suffix before `.o`, so a `.m` and a `.mm` of one name get two objects.
-    suffix: &'static str,
     /// Libraries the app's link needs once a file of this language is in it.
     libraries: &'static [&'static str],
 }
@@ -247,7 +266,6 @@ struct ClangLanguage {
 const OBJC: ClangLanguage = ClangLanguage {
     driver: "clang",
     flags: &[],
-    suffix: "m",
     libraries: &[],
 };
 
@@ -255,9 +273,18 @@ const OBJC: ClangLanguage = ClangLanguage {
 const OBJCXX: ClangLanguage = ClangLanguage {
     driver: "clang++",
     flags: &["-fcxx-modules", "-std=c++20"],
-    suffix: "mm",
     libraries: &["-lc++"],
 };
+
+/// How swiftc compiles a plugin's module into one object and the `.swiftmodule` plugins that depend on it import.
+/// SwiftUI, its macros and `@objc` need nothing more. To add a flag: a row.
+const SWIFT_FLAGS: [&str; 5] = [
+    "-parse-as-library",
+    "-wmo",
+    "-O",
+    "-emit-object",
+    "-emit-module",
+];
 
 /// File extension → language. To add a language: a row (a clang one is a `ClangLanguage` const; another compiler
 /// needs a `Language` variant and its arm in `compile_steps`, whose `match` has no wildcard).
@@ -267,78 +294,145 @@ const LANGUAGES: [(&str, Language); 3] = [
     ("mm", Language::Clang(&OBJCXX)),
 ];
 
-/// One plugin's iOS sources.
+/// An Apple OS, as plugins' native code sees it.
+pub struct AppleOs {
+    /// The tables it builds, each with the key errors name its `sources` by.
+    tables: &'static [(&'static str, DeclaredTable)],
+    /// Where the bundle's embedded dylibs are, for the binary's rpath.
+    frameworks: &'static str,
+}
+
+type DeclaredTable = fn(&Declared) -> Option<&AppleDeclared>;
+
+pub const IOS: AppleOs = AppleOs {
+    tables: &[
+        ("apple.sources", |d| d.apple.as_ref()),
+        ("ios.sources", |d| d.ios.as_ref()),
+    ],
+    frameworks: "@executable_path/Frameworks",
+};
+
+pub const MACOS: AppleOs = AppleOs {
+    tables: &[
+        ("apple.sources", |d| d.apple.as_ref()),
+        ("macos.sources", |d| d.macos.as_ref()),
+    ],
+    frameworks: "@executable_path/../Frameworks",
+};
+
+/// One plugin's sources for an Apple OS.
 #[derive(Debug, PartialEq)]
 pub struct Sources {
     /// Swift module name: the package name, `-` as `_`.
     module: String,
+    /// The modules its Swift may import: those of the plugins it depends on.
+    imports: Vec<String>,
     /// Sorted by path.
     files: Vec<(Language, PathBuf)>,
 }
 
-/// Every plugin's iOS part, merged.
+impl Sources {
+    fn has_swift(&self) -> bool {
+        self.files.iter().any(|(l, _)| *l == Language::Swift)
+    }
+}
+
+/// Every plugin's part for one Apple OS, merged.
 #[derive(Debug, Default, PartialEq)]
-pub struct Ios {
+pub struct Apple {
+    /// Each after the ones it imports.
     sources: Vec<Sources>,
     frameworks: BTreeSet<String>,
     /// Key → (plugin that set it, value).
     info_plist: BTreeMap<String, (String, PlistValue)>,
 }
 
-/// Merges every plugin's iOS part. `taken`: keys cargo parallax's own Info.plist sets, which no plugin may set; a
-/// key two plugins set must have one value.
-pub fn ios(plugins: &[Plugin], taken: &BTreeSet<String>) -> Result<Ios, CliError> {
-    let mut merged = Ios::default();
+impl Apple {
+    /// Whether the app needs the Swift runtime.
+    pub fn has_swift(&self) -> bool {
+        self.sources.iter().any(Sources::has_swift)
+    }
+}
+
+/// Merges every plugin's part for `os`. `taken`: keys cargo parallax's own Info.plist sets, which no plugin may set;
+/// a key set twice must have one value.
+pub fn apple(
+    plugins: &[Plugin],
+    os: &AppleOs,
+    taken: &BTreeSet<String>,
+) -> Result<Apple, CliError> {
+    let mut merged = Apple::default();
+    // Package id and module of the plugins with Swift so far; `plugins` is in dependency order.
+    let mut modules: Vec<(&str, String)> = Vec::new();
     for plugin in plugins {
-        let Some(part) = &plugin.declared.ios else {
-            continue;
-        };
-        if let Some(dir) = &part.sources {
-            let dir = plugin.path("ios.sources", dir)?;
-            let entries = std::fs::read_dir(&dir).map_err(|source| CliError::Io {
-                path: dir.clone(),
-                source,
-            })?;
-            let mut files: Vec<(Language, PathBuf)> = entries
-                .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter_map(|path| {
-                    let extension = path.extension()?.to_str()?;
-                    let (_, language) = LANGUAGES.iter().find(|(e, _)| *e == extension)?;
-                    Some((*language, path))
-                })
-                .collect();
-            files.sort_by(|a, b| a.1.cmp(&b.1));
-            merged.sources.push(Sources {
-                module: plugin.name.replace('-', "_"),
-                files,
-            });
-        }
-        merged.frameworks.extend(part.frameworks.iter().cloned());
-        for (key, value) in &part.info_plist {
-            if taken.contains(key) {
-                return Err(CliError::PluginPlistKeyTaken {
-                    plugin: plugin.name.clone(),
-                    key: key.clone(),
-                });
+        let mut files = Vec::new();
+        for (sources_key, table) in os.tables {
+            let Some(part) = table(&plugin.declared) else {
+                continue;
+            };
+            if let Some(dir) = &part.sources {
+                source_files(&plugin.path(sources_key, dir)?, &mut files)?;
             }
-            match merged.info_plist.get(key) {
-                Some((first, existing)) if existing != value => {
+            merged.frameworks.extend(part.frameworks.iter().cloned());
+            for (key, value) in &part.info_plist {
+                if taken.contains(key) {
+                    return Err(CliError::PluginPlistKeyTaken {
+                        plugin: plugin.name.clone(),
+                        key: key.clone(),
+                    });
+                }
+                let (first, existing) = merged
+                    .info_plist
+                    .entry(key.clone())
+                    .or_insert_with(|| (plugin.name.clone(), value.clone()));
+                if existing != value {
                     return Err(CliError::PluginPlistConflict {
                         key: key.clone(),
                         first: first.clone(),
                         second: plugin.name.clone(),
                     });
                 }
-                Some(_) => {}
-                None => {
-                    merged
-                        .info_plist
-                        .insert(key.clone(), (plugin.name.clone(), value.clone()));
-                }
             }
         }
+        if files.is_empty() {
+            continue;
+        }
+        files.sort_by(|a, b| a.1.cmp(&b.1));
+        let sources = Sources {
+            module: plugin.name.replace('-', "_"),
+            imports: modules
+                .iter()
+                .filter(|(id, _)| plugin.reaches.contains(*id))
+                .map(|(_, module)| module.clone())
+                .collect(),
+            files,
+        };
+        if sources.has_swift() {
+            modules.push((&plugin.id, sources.module.clone()));
+        }
+        merged.sources.push(sources);
     }
     Ok(merged)
+}
+
+/// Every file under `dir`, subdirectories included, in one of `LANGUAGES`.
+fn source_files(dir: &Path, files: &mut Vec<(Language, PathBuf)>) -> Result<(), CliError> {
+    let io = |source| CliError::Io {
+        path: dir.to_path_buf(),
+        source,
+    };
+    for entry in std::fs::read_dir(dir).map_err(io)? {
+        let path = entry.map_err(io)?.path();
+        if path.is_dir() {
+            source_files(&path, files)?;
+            continue;
+        }
+        let extension = path.extension().and_then(|e| e.to_str());
+        if let Some((_, language)) = LANGUAGES.iter().find(|(e, _)| Some(*e) == extension) {
+            files.push((*language, path));
+        }
+    }
+    Ok(())
 }
 
 /// Every `<key>` in an Info.plist's text, nested ones included (a plugin naming one of those is refused too, which
@@ -352,8 +446,9 @@ pub fn plist_keys(plist: &str) -> BTreeSet<String> {
 }
 
 /// The plugins' Info.plist entries, as lines of the top-level `<dict>`.
-pub fn plist_entries(ios: &Ios) -> String {
-    ios.info_plist
+pub fn plist_entries(apple: &Apple) -> String {
+    apple
+        .info_plist
         .iter()
         .map(|(key, (_, value))| {
             format!(
@@ -386,9 +481,10 @@ fn plist_value(value: &PlistValue) -> String {
     }
 }
 
-/// `xcrun` arguments compiling one plugin's sources into objects under `out`, and each object. `stamp` (a hash of
-/// the sources' contents, `link_ios`) is in every object's name: cargo relinks the app only when its link arguments
-/// change, so new sources must mean new names. Each language has its own suffix, so no two objects share a name.
+/// `xcrun` arguments compiling one plugin's sources into objects under `out/<module>/`, and each object. `stamp` (a
+/// hash of the sources' contents, `link_apple`) is in every object's name: cargo relinks the app only when its link
+/// arguments change, so new sources must mean new names. A clang object's name has its file's number too, as two
+/// directories may hold files of one name.
 fn compile_steps(
     sources: &Sources,
     sdk: &str,
@@ -399,6 +495,7 @@ fn compile_steps(
     let xcrun = |tool: &str| -> Vec<String> { vec!["--sdk".into(), sdk.into(), tool.into()] };
     let path = |p: &Path| p.to_string_lossy().into_owned();
     let module = &sources.module;
+    let dir = out.join(module);
     let mut steps = Vec::new();
     for (_, language) in LANGUAGES {
         let files: Vec<&PathBuf> = sources
@@ -412,31 +509,25 @@ fn compile_steps(
         }
         match language {
             Language::Swift => {
-                let object = out.join(format!("{module}.{stamp:016x}.swift.o"));
+                let object = dir.join(format!("{stamp:016x}.swift.o"));
                 let mut args = xcrun("swiftc");
-                args.extend(
-                    [
-                        "-parse-as-library",
-                        "-wmo",
-                        "-O",
-                        "-emit-object",
-                        "-module-name",
-                        module,
-                        "-target",
-                        target,
-                        "-o",
-                    ]
-                    .map(String::from),
-                );
-                args.push(path(&object));
+                args.extend(SWIFT_FLAGS.map(String::from));
+                args.extend(["-module-name", module, "-target", target].map(String::from));
+                args.extend([
+                    "-emit-module-path".into(),
+                    path(&dir.join(format!("{module}.swiftmodule"))),
+                ]);
+                for import in &sources.imports {
+                    args.extend(["-I".into(), path(&out.join(import))]);
+                }
+                args.extend(["-o".into(), path(&object)]);
                 args.extend(files.iter().map(|f| path(f)));
                 steps.push((args, object));
             }
             Language::Clang(clang) => {
-                for file in files {
-                    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-                    let suffix = clang.suffix;
-                    let object = out.join(format!("{module}.{stamp:016x}.{stem}.{suffix}.o"));
+                for (number, file) in files.iter().enumerate() {
+                    let name = file.file_name().unwrap_or_default().to_string_lossy();
+                    let object = dir.join(format!("{stamp:016x}.{number}.{name}.o"));
                     let mut args = xcrun(clang.driver);
                     args.extend(["-c", "-fobjc-arc", "-fmodules", "-O2"].map(String::from));
                     args.extend(clang.flags.iter().map(|flag| flag.to_string()));
@@ -452,11 +543,11 @@ fn compile_steps(
 
 /// A hash of every plugin source's path and contents and of the clang target: what the objects are built from.
 /// std's SipHash with its fixed keys, so the same inputs give the same stamp on every run of one cargo-parallax.
-fn stamp(ios: &Ios, target: &str) -> Result<u64, CliError> {
+fn stamp(apple: &Apple, target: &str) -> Result<u64, CliError> {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::hash::DefaultHasher::new();
     target.hash(&mut hasher);
-    for (_, file) in ios.sources.iter().flat_map(|s| &s.files) {
+    for (_, file) in apple.sources.iter().flat_map(|s| &s.files) {
         file.hash(&mut hasher);
         crate::template::read(file)?.hash(&mut hasher);
     }
@@ -475,23 +566,30 @@ struct TargetPaths {
     runtime_library_paths: Vec<String>,
 }
 
-/// Where the Swift runtime's libraries are for a target, from `swiftc -print-target-info` (swift-rs's build script
-/// reads the same key), so Swift objects' autolinked `-lswiftCore` and friends resolve.
-fn swift_library_paths(target_info: &[u8]) -> Result<Vec<String>, CliError> {
+/// The linker arguments of the Swift runtime: where its libraries are for a target, from `swiftc -print-target-info`
+/// (swift-rs's build script reads the same key), so Swift objects' autolinked `-lswiftCore` and friends resolve, and
+/// Xcode's two rpaths, for the back-deployed ones (`libswiftCompatibilitySpan`): the OS's own copy first, else the
+/// one embedded in the bundle's `frameworks`.
+fn swift_runtime_args(target_info: &[u8], frameworks: &str) -> Result<Vec<String>, CliError> {
     let info: TargetInfo =
         serde_json::from_slice(target_info).map_err(|e| CliError::ToolOutput {
             tool: "swiftc -print-target-info",
             reason: e.to_string(),
         })?;
-    Ok(info.paths.runtime_library_paths)
+    let search = info.paths.runtime_library_paths;
+    Ok(search
+        .iter()
+        .map(|p| format!("-L{p}"))
+        .chain(["/usr/lib/swift", frameworks].map(|p| format!("-Wl,-rpath,{p}")))
+        .collect())
 }
 
-/// The linker arguments that put the objects, the Swift runtime's search paths, the clang languages' libraries
-/// (each once) and the frameworks into the app.
-fn link_args(ios: &Ios, objects: &[PathBuf], swift_paths: &[String]) -> Vec<String> {
+/// The linker arguments that put the objects, the Swift runtime (`swift`), the clang languages' libraries (each once)
+/// and the frameworks into the app. Objects are linked whole and their Objective-C class lists are never dead-stripped,
+/// so a class only looked up by name at run time stays.
+fn link_args(apple: &Apple, objects: &[PathBuf], swift: &[String]) -> Vec<String> {
     let objects = objects.iter().map(|o| o.to_string_lossy().into_owned());
-    let search = swift_paths.iter().map(|p| format!("-L{p}"));
-    let libraries: BTreeSet<String> = ios
+    let libraries: BTreeSet<String> = apple
         .sources
         .iter()
         .flat_map(|s| &s.files)
@@ -501,65 +599,68 @@ fn link_args(ios: &Ios, objects: &[PathBuf], swift_paths: &[String]) -> Vec<Stri
         })
         .map(|library| library.to_string())
         .collect();
-    let frameworks = ios
+    let frameworks = apple
         .frameworks
         .iter()
         .flat_map(|f| ["-framework".to_string(), f.clone()]);
     objects
-        .chain(search)
+        .chain(swift.iter().cloned())
         .chain(libraries)
         .chain(frameworks)
         .collect()
 }
 
-/// Compiles every plugin's iOS sources for the clang `target` (`arm64-apple-ios17.0-simulator`, ios.rs) into `out`,
-/// emptied first, and returns the linker arguments for the app's binary (none without plugin iOS code, so the build
-/// stays a plain `cargo build`).
-pub fn link_ios(ios: &Ios, sdk: &str, target: &str, out: &Path) -> Result<Vec<String>, CliError> {
-    if ios.sources.is_empty() && ios.frameworks.is_empty() {
+/// Compiles every plugin's sources for `os` and the clang `target` (`arm64-apple-ios17.0-simulator`, ios.rs) into
+/// `out`, emptied first, and returns the linker arguments for the app's binary (none without plugin code, so the
+/// build stays a plain `cargo build`).
+pub fn link_apple(
+    apple: &Apple,
+    os: &AppleOs,
+    sdk: &str,
+    target: &str,
+    out: &Path,
+) -> Result<Vec<String>, CliError> {
+    if apple.sources.is_empty() && apple.frameworks.is_empty() {
         return Ok(Vec::new());
     }
-    let stamp = stamp(ios, target)?;
+    let stamp = stamp(apple, target)?;
     crate::template::clear(out)?;
-    std::fs::create_dir_all(out).map_err(|source| CliError::Io {
-        path: out.to_path_buf(),
-        source,
-    })?;
     let mut objects = Vec::new();
-    for sources in &ios.sources {
+    for sources in &apple.sources {
+        let dir = out.join(&sources.module);
+        std::fs::create_dir_all(&dir).map_err(|source| CliError::Io { path: dir, source })?;
         for (args, object) in compile_steps(sources, sdk, target, out, stamp) {
             step(
                 Command::new("xcrun").args(&args),
                 "plugin compile",
                 XCODE_FIX,
                 format!(
-                    "A plugin's iOS source failed to compile: {}",
+                    "A plugin's Apple source failed to compile: {}",
                     sources.module
                 ),
             )?;
             objects.push(object);
         }
     }
-    let has_swift = ios
-        .sources
-        .iter()
-        .any(|s| s.files.iter().any(|(l, _)| *l == Language::Swift));
-    let swift_paths = match has_swift {
-        true => swift_library_paths(&capture(
-            Command::new("xcrun").args([
-                "--sdk",
-                sdk,
-                "swiftc",
-                "-target",
-                target,
-                "-print-target-info",
-            ]),
-            "swiftc -print-target-info",
-            XCODE_FIX,
-        )?)?,
+    let swift = match apple.has_swift() {
+        true => swift_runtime_args(
+            &capture(
+                Command::new("xcrun").args([
+                    "--sdk",
+                    sdk,
+                    "swiftc",
+                    "-target",
+                    target,
+                    "-print-target-info",
+                ]),
+                "swiftc -print-target-info",
+                XCODE_FIX,
+            )?,
+            os.frameworks,
+        )?,
         false => Vec::new(),
     };
-    Ok(link_args(ios, &objects, &swift_paths))
+    Ok(link_args(apple, &objects, &swift))
 }
 
 #[cfg(test)]
@@ -626,14 +727,14 @@ mod tests {
         // (row name, app, expected plugins)
         let cases: [(&str, &str, &[&str]); 3] = [
             (
-                "normal deps, transitively and the app itself; no dev, build or undeclared",
+                "normal deps, transitively and the app itself, dependencies first; no dev, build or undeclared",
                 "app",
-                &["app", "lib", "deep"],
+                &["deep", "lib", "app"],
             ),
             (
                 "another workspace member's deps are not the app's",
                 "lib",
-                &["lib", "deep"],
+                &["deep", "lib"],
             ),
             ("a package nothing reaches from", "deep", &["deep"]),
         ];
@@ -698,7 +799,7 @@ mod tests {
             ),
         ];
         for (name, metadata, want) in cases {
-            let got = plugin(&package("p", metadata))
+            let got = plugin(&package("p", metadata), &|_| BTreeSet::new())
                 .map(|p| p.map(|p| (p.declared.android.is_some(), p.declared.ios.is_some())))
                 .map_err(|e| e.variant());
             assert_eq!(got, want.map_err(String::from), "{name}");
@@ -711,6 +812,8 @@ mod tests {
             name: name.into(),
             version: "0.1.0".into(),
             dir: env!("CARGO_MANIFEST_DIR").into(),
+            id: name.into(),
+            reaches: BTreeSet::new(),
             declared: Declared::deserialize(&declared).expect("test metadata parses"),
         }
     }
@@ -845,14 +948,14 @@ mod tests {
         ];
         for (name, tables, want) in cases {
             let plugins: Vec<Plugin> = tables.into_iter().map(|t| here("p", t)).collect();
-            let got = ios(&plugins, &taken)
+            let got = apple(&plugins, &IOS, &taken)
                 .map(|i| plist_entries(&i))
                 .map_err(|e| e.variant());
             assert_eq!(got, want.map(String::from).map_err(String::from), "{name}");
         }
         let missing = here("p", serde_json::json!({ "ios": { "sources": "nope" } }));
         assert_eq!(
-            ios(&[missing], &taken).map_err(|e| e.variant()),
+            apple(&[missing], &IOS, &taken).map_err(|e| e.variant()),
             Err("PluginPathMissing".to_string()),
             "missing sources dir"
         );
@@ -862,6 +965,7 @@ mod tests {
     fn compile_and_link_table() {
         let sources = Sources {
             module: "hello_plugin".into(),
+            imports: vec!["parallax_inlay".into()],
             files: vec![
                 (Language::Clang(&OBJC), "/p/ios/A.m".into()),
                 (Language::Clang(&OBJCXX), "/p/ios/A.mm".into()),
@@ -872,9 +976,9 @@ mod tests {
         let target = "arm64-apple-ios17.0-simulator";
         // Objects are joined onto the output directory, so the expected ones are too (`\` on Windows).
         let out = Path::new("/o");
-        let swift = out.join("hello_plugin.00000000000000ab.swift.o");
-        let objc = out.join("hello_plugin.00000000000000ab.A.m.o");
-        let objcxx = out.join("hello_plugin.00000000000000ab.A.mm.o");
+        let swift = out.join("hello_plugin").join("00000000000000ab.swift.o");
+        let objc = out.join("hello_plugin").join("00000000000000ab.0.A.m.o");
+        let objcxx = out.join("hello_plugin").join("00000000000000ab.0.A.mm.o");
         let steps = compile_steps(&sources, "iphonesimulator", target, out, 0xab);
         let lines: Vec<(String, PathBuf)> =
             steps.into_iter().map(|(a, o)| (a.join(" "), o)).collect();
@@ -883,7 +987,11 @@ mod tests {
             [
                 (
                     format!(
-                        "--sdk iphonesimulator swiftc -parse-as-library -wmo -O -emit-object -module-name hello_plugin -target arm64-apple-ios17.0-simulator -o {} /p/ios/B.swift /p/ios/C.swift",
+                        "--sdk iphonesimulator swiftc -parse-as-library -wmo -O -emit-object -emit-module -module-name hello_plugin -target arm64-apple-ios17.0-simulator -emit-module-path {} -I {} -o {} /p/ios/B.swift /p/ios/C.swift",
+                        out.join("hello_plugin")
+                            .join("hello_plugin.swiftmodule")
+                            .display(),
+                        out.join("parallax_inlay").display(),
                         swift.display()
                     ),
                     swift,
@@ -908,6 +1016,7 @@ mod tests {
         // An Objective-C file named swift.m gets its own object beside the Swift one.
         let clash = Sources {
             module: "m".into(),
+            imports: Vec::new(),
             files: vec![
                 (Language::Clang(&OBJC), "/p/swift.m".into()),
                 (Language::Swift, "/p/S.swift".into()),
@@ -920,15 +1029,16 @@ mod tests {
         assert_eq!(
             objects,
             [
-                out.join("m.0000000000000001.swift.o"),
-                out.join("m.0000000000000001.swift.m.o")
+                out.join("m").join("0000000000000001.swift.o"),
+                out.join("m").join("0000000000000001.0.swift.m.o")
             ]
         );
         let info = br#"{"target":{"triple":"arm64-apple-ios17.0-simulator"},"paths":{"runtimeLibraryPaths":["/sdk/usr/lib/swift","/xc/usr/lib/swift/iphonesimulator"],"runtimeResourcePath":"/xc/usr/lib/swift"}}"#;
-        let paths = swift_library_paths(info).expect("swiftc's JSON");
-        let linked = |files: Vec<(Language, PathBuf)>| Ios {
+        let paths = swift_runtime_args(info, IOS.frameworks).expect("swiftc's JSON");
+        let linked = |files: Vec<(Language, PathBuf)>| Apple {
             sources: vec![Sources {
                 module: "m".into(),
+                imports: Vec::new(),
                 files,
             }],
             frameworks: BTreeSet::from(["UIKit".to_string(), "Foundation".to_string()]),
@@ -959,6 +1069,8 @@ mod tests {
                 "/o/a.o",
                 "-L/sdk/usr/lib/swift",
                 "-L/xc/usr/lib/swift/iphonesimulator",
+                "-Wl,-rpath,/usr/lib/swift",
+                "-Wl,-rpath,@executable_path/Frameworks",
             ];
             want.extend_from_slice(libraries);
             want.extend(["-framework", "Foundation", "-framework", "UIKit"]);
@@ -969,7 +1081,7 @@ mod tests {
             );
         }
         assert_eq!(
-            swift_library_paths(b"{}").map_err(|e| e.variant()),
+            swift_runtime_args(b"{}", IOS.frameworks).map_err(|e| e.variant()),
             Err("ToolOutput".to_string())
         );
     }
@@ -981,19 +1093,20 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("parallax-stamp-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let file = dir.join("Greeting.swift");
-        let ios_of = |file: &Path| Ios {
+        let ios_of = |file: &Path| Apple {
             sources: vec![Sources {
                 module: "p".into(),
+                imports: Vec::new(),
                 files: vec![(Language::Swift, file.to_path_buf())],
             }],
-            ..Ios::default()
+            ..Apple::default()
         };
         let ios = ios_of(&file);
         let target = "arm64-apple-ios17.0-simulator";
         std::fs::write(&file, "let a = 1").expect("write");
         let first = stamp(&ios, target).expect("reads");
         // (row name, change before stamping, stamp changes)
-        let rows: [(&str, &dyn Fn() -> Ios, &str, bool); 4] = [
+        let rows: [(&str, &dyn Fn() -> Apple, &str, bool); 4] = [
             ("nothing changed", &|| ios_of(&file), target, false),
             (
                 "another target",
@@ -1029,10 +1142,11 @@ mod tests {
             );
         }
         std::fs::remove_dir_all(&dir).expect("cleanup");
-        let no_code = Ios::default();
+        let no_code = Apple::default();
         assert_eq!(
-            link_ios(
+            link_apple(
                 &no_code,
+                &IOS,
                 "iphonesimulator",
                 target,
                 Path::new("/nonexistent/out")
