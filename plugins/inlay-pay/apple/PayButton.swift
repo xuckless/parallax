@@ -65,8 +65,10 @@ final class PayButtonInlay: PayButtonInlayBase {
 
   // MARK: - Button
 
-  override func setRequest(_ request: PayRequest) {
-    let networks = request.networks.map(\.network)
+  override func setRequest(_ request: PayRequest) { tellAvailability() }
+
+  private func tellAvailability() {
+    let networks = props.request.networks.map(\.network)
     let hasCard = PKPaymentAuthorizationController.canMakePayments(
       usingNetworks: networks, capabilities: Self.capabilities)
     if !Self.isEntitled || !hasCard { emitUnavailable() }
@@ -181,6 +183,8 @@ final class PayButtonInlay: PayButtonInlayBase {
   override func renew() {
     super.renew()
     close()
+    // This inlay has not heard whether the device can pay.
+    tellAvailability()
   }
 
   override func disconnect() {
