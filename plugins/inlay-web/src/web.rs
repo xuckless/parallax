@@ -553,7 +553,12 @@ impl View {
                 bottom,
                 left,
             } = props.insets;
-            let padding = format!("{top}px {right}px {bottom}px {left}px");
+            // None leaves the page its own.
+            let padding = if props.insets == Edges::default() {
+                String::new()
+            } else {
+                format!("{top}px {right}px {bottom}px {left}px")
+            };
             root.style().set_property("padding", &padding).ok();
         }
     }
