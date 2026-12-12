@@ -6,7 +6,7 @@ kind of scroller implements (new file gpui_platform_apple/native_view_scroll.rs)
 macOS (new file window/native_view_scroll.rs): the window's `sendEvent:` asks GPUI who has each scroll-wheel event. The
 view's go through AppKit; the window's go to GPUI's own view even where AppKit's hit test finds the native one, so a page
 scrolls on under the pointer, momentum included. A scroll's start that moves nothing waits for the step that does, as no
-direction is known yet. AppKit's scroll copies of a finger's drag are not asked about.
+direction is known yet. A first step that moved nothing in the window goes to the view too, and so does the rest. AppKit's scroll copies of a finger's drag are not asked about.
 iOS: touches ask through patch 0186's contest. A trackpad's scroll is UIKit's to give before it moves, so the view has it
 where it keeps an axis or has a scroller with any room.
 
@@ -270,10 +270,10 @@ index 8fa59a4..1fec675 100644
      }
 diff --git a/gpui_platform_macos/src/window/native_view_scroll.rs b/gpui_platform_macos/src/window/native_view_scroll.rs
 new file mode 100644
-index 0000000..2b1b0c0
+index 0000000..0254059
 --- /dev/null
 +++ b/gpui_platform_macos/src/window/native_view_scroll.rs
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,173 @@
 +//! A wheel's or trackpad's scroll over a native view goes to the side GPUI says has it (gpui's
 +//! `window/native_view_scroll.rs`), whatever AppKit's hit test finds under the pointer: to the view through AppKit, to
 +//! the window by GPUI's own view.
@@ -335,14 +335,18 @@ index 0000000..2b1b0c0
 +    event: *mut AnyObject,
 +    to_appkit: impl Fn(*mut AnyObject),
 +) {
-+    let (callback, window_height, touching) = {
-+        let mut lock = window_state.lock();
-+        let shown = lock.native_views.is_showing_any();
-+        let callback = lock.native_views.scrolls.having_callback.take_if(|_| shown);
-+        (callback, lock.content_size().height, lock.touch_ids.is_touching())
++    let (shown, window_height, touching) = {
++        let lock = window_state.lock();
++        (lock.native_views.is_showing_any(), lock.content_size().height, lock.touch_ids.is_touching())
 +    };
-+    let Some(mut callback) = callback else {
++    if !shown {
 +        return to_appkit(event);
++    }
++    let having_scroll = |step: &WheelScrollStep| {
++        let mut callback = window_state.lock().native_views.scrolls.having_callback.take()?;
++        let view = callback(step);
++        window_state.lock().native_views.scrolls.having_callback = Some(callback);
++        view
 +    };
 +    // SAFETY: The caller's event is live.
 +    let (native_event, input) =
@@ -359,11 +363,10 @@ index 0000000..2b1b0c0
 +        }),
 +        _ => None,
 +    };
-+    let view = step.as_ref().and_then(|step| callback(step));
-+    window_state.lock().native_views.scrolls.having_callback = Some(callback);
 +    let Some(step) = step else {
 +        return to_appkit(event);
 +    };
++    let view = having_scroll(&step);
 +    let over_view = native_views::hit_test_native_view(window_state, native_event.locationInWindow()).is_some();
 +    let start = {
 +        let mut lock = window_state.lock();
@@ -386,13 +389,21 @@ index 0000000..2b1b0c0
 +    };
 +    let gpui_view = window_state.lock().native_view.as_ptr();
 +    let missed = start.as_ref().map(|start| Retained::as_ptr(start).cast::<AnyObject>().cast_mut());
-+    for event in missed.into_iter().chain([event]) {
-+        if view.is_none() && over_view {
-+            // SAFETY: GPUI's view is live while its window is, and the event is the caller's or retained above.
-+            let _: () = unsafe { msg_send![gpui_view, scrollWheel: event] };
-+        } else {
-+            to_appkit(event);
-+        }
++    let events = || missed.into_iter().chain([event]);
++    if view.is_some() || !over_view {
++        return events().for_each(&to_appkit);
++    }
++    for event in events() {
++        // SAFETY: GPUI's view is live while its window is, and the event is the caller's or retained above.
++        let _: () = unsafe { msg_send![gpui_view, scrollWheel: event] };
++    }
++    // Nothing in the window moved by its first step: GPUI has given the scroll to the view, which has missed it.
++    let on = match step.phase {
++        WheelScrollPhase::Began => WheelScrollPhase::Changed,
++        phase => phase,
++    };
++    if step.delta != Point::default() && having_scroll(&WheelScrollStep { phase: on, ..step }).is_some() {
++        events().for_each(to_appkit);
 +    }
 +}
 +

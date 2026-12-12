@@ -215,7 +215,7 @@ index e7efa51..6011518 100644
      /// ([`Window::set_framework_handles_back`](crate::Window::set_framework_handles_back)).
      /// The default ignores it: platforms without a system back (desktops, iOS,
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 941b418..a0c3493 100644
+index b51757a..93212fa 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
 @@ -1721,7 +1721,9 @@ pub struct Window {
@@ -237,7 +237,7 @@ index 941b418..a0c3493 100644
              framework_handles_back: FrameworkHandlesBack::default(),
              touch_prediction_enabled: true,
              pointer_source: None,
-@@ -7495,6 +7498,7 @@ impl Window {
+@@ -7497,6 +7500,7 @@ impl Window {
              self.dispatch_key_event(any_key_event, cx);
          } else if let Some(touch_event) = event.touch_event() {
              self.dispatch_platform_touch(touch_event, cx);
