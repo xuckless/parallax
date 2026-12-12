@@ -34,7 +34,7 @@ use parallax::widgets::{
     Modals, Placement, ScrollView, SegmentItem, SegmentedControl, SplitButton, Text,
 };
 use parallax_inlay::InlayGroup;
-use parallax_inlay_controls::{Switch, SwitchEvent};
+use parallax_inlay_controls::{Switch, SwitchInlayExt as _};
 use parallax_style::aliases::EASE_OUT;
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 use parallax_style::scroll::scroll_value;
@@ -935,14 +935,16 @@ impl Money {
                             })),
                     )
                     .child(Text::caption("Freeze").text_color(palette.muted))
-                    .child(super::control(
-                        ("freeze", i),
-                        format!("Freeze {name} {last}"),
-                        palette.ground,
-                        Switch::new(frozen).tint(palette.accent),
-                        {
+                    .child(
+                        super::control(
+                            ("freeze", i),
+                            format!("Freeze {name} {last}"),
+                            palette.ground,
+                            Switch::new(frozen).tint(palette.accent),
+                        )
+                        .on_changed({
                             let money = cx.entity();
-                            move |&SwitchEvent::Changed(on), window, cx| {
+                            move |on, window, cx| {
                                 money.update(cx, |money, cx| {
                                     if let Some(slot) = money.frozen.get_mut(i) {
                                         *slot = on;
@@ -955,8 +957,8 @@ impl Money {
                                     cx,
                                 );
                             }
-                        },
-                    ))
+                        }),
+                    )
                     .into_any_element()
             })
             .collect()

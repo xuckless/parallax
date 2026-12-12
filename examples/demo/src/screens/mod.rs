@@ -121,10 +121,6 @@ pub fn control<K: Kind>(
     label: impl Into<SharedString>,
     ground: Hsla,
     props: K,
-    on: impl Fn(&K::Event, &mut Window, &mut App) + 'static,
 ) -> Inlay<K> {
-    Inlay::new(id, props)
-        .label(label)
-        .background(ground)
-        .on_event(on)
+    Inlay::new(id, props).label(label).background(ground)
 }

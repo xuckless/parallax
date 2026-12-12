@@ -29,7 +29,7 @@ use parallax::widgets::{
 };
 use parallax_3d::{FrameTime, Next, Renderer, Status, SurfaceSize, Viewport3d, wgpu};
 use parallax_inlay::InlayGroup;
-use parallax_inlay_controls::{Slider, SliderEvent, Switch, SwitchEvent};
+use parallax_inlay_controls::{Slider, SliderInlayExt as _, Switch, SwitchInlayExt as _};
 use parallax_style::aliases::{LoopExt as _, PING};
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 use parallax_system::NativeMenuItem;
@@ -678,14 +678,16 @@ impl Room {
                     .child(Text::caption(clock).tabular())
                     .child(div().flex_1())
                     .child(icon(volume_icon).size(px(20.)).color(palette.muted))
-                    .child(super::control(
-                        "room-mute",
-                        "Mute",
-                        palette.ground,
-                        Switch::new(self.muted).tint(palette.accent),
-                        {
+                    .child(
+                        super::control(
+                            "room-mute",
+                            "Mute",
+                            palette.ground,
+                            Switch::new(self.muted).tint(palette.accent),
+                        )
+                        .on_changed({
                             let room = cx.entity();
-                            move |&SwitchEvent::Changed(muted), window, cx| {
+                            move |muted, window, cx| {
                                 room.update(cx, |room, cx| {
                                     room.muted = muted;
                                     cx.notify();
@@ -696,8 +698,8 @@ impl Room {
                                     cx,
                                 );
                             }
-                        },
-                    )),
+                        }),
+                    ),
             )
             .into_any_element()
     }
@@ -959,19 +961,17 @@ impl Render for Room {
                                         Slider::new(if self.muted { 0. } else { self.volume })
                                             .max(100.)
                                             .tint(palette.accent),
-                                        {
-                                            let room = cx.entity();
-                                            move |event, _, cx| {
-                                                let (SliderEvent::Changed(volume)
-                                                | SliderEvent::Released(volume)) = *event;
-                                                room.update(cx, |room, cx| {
-                                                    room.volume = volume;
-                                                    room.muted = false;
-                                                    cx.notify();
-                                                });
-                                            }
-                                        },
                                     )
+                                    .on_changed({
+                                        let room = cx.entity();
+                                        move |volume, _, cx| {
+                                            room.update(cx, |room, cx| {
+                                                room.volume = volume;
+                                                room.muted = false;
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
                                     .w_full(),
                                 ),
                             ),
