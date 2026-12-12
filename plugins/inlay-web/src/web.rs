@@ -67,6 +67,7 @@ pub fn web_session(
             url: RefCell::default(),
             past: Cell::default(),
             stepped: RefCell::default(),
+            waiting: RefCell::default(),
             views: RefCell::default(),
             _listeners: [
                 on(&frame, "load", |session, _| session.loaded()),
@@ -97,6 +98,8 @@ struct Session {
     /// Last asked for by the app.
     url: RefCell<SharedString>,
     past: Cell<Past>,
+    /// Scripts of the app's that came before the first page.
+    waiting: RefCell<Vec<WebScript>>,
     /// Hears a step within the page last stepped in.
     stepped: RefCell<Option<Listener>>,
     /// Its views: the last one made has the frame, and the one before gets it back.
@@ -307,6 +310,9 @@ impl Session {
             view.dress(self);
             view.emitter.emit(event::DRAWN, Vec::new());
         });
+        for script in self.waiting.take() {
+            self.evaluate(script);
+        }
     }
 
     fn tell(&self) {
@@ -406,7 +412,13 @@ impl Session {
         }
     }
 
-    fn evaluate(&self, WebScript { id, source }: WebScript) {
+    fn evaluate(&self, script: WebScript) {
+        // The frame has an empty page until then, which would answer.
+        if matches!(self.page.get(), Page::None | Page::Loading(Turn::First)) {
+            self.waiting.borrow_mut().push(script);
+            return;
+        }
+        let WebScript { id, source } = script;
         let result = match self.window() {
             Some(window) => dom::call(&window, "eval", &[&source.as_ref().into()]),
             None => Err("the browser runs no scripts in another site's page".into()),
