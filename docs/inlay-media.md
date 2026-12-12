@@ -46,7 +46,7 @@ The tables are Apple's. Android: [inlay-media-android.md](inlay-media-android.md
 | `zoom` | Web map zoom, turned into the camera's distance (MapKit sees 30° from top to bottom) |
 | `moved` | Once at rest, if the person left the place the app asked for. Not for `camera`, `fly_to` or a resize, which keeps the centre and zoom |
 | `insets` | MapKit centres in what is left and keeps its legal line there |
-| `marker` | The pin is let go at once, so it can be tapped again |
+| `marker_tapped` | The pin is let go at once, so it can be tapped again |
 | `maplibre_style` | Unused |
 
 ## Camera

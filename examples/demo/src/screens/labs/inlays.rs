@@ -194,7 +194,7 @@ pub fn map(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                     labs.inlays.view = *view;
                     cx.notify();
                 }))
-                .on_marker(cx.listener(|labs, id: &SharedString, _, cx| {
+                .on_marker_tapped(cx.listener(|labs, id: &SharedString, _, cx| {
                     if let Some(place) = PLACES.iter().position(|row| row.0 == id.as_ref()) {
                         labs.inlays.place = place;
                     }

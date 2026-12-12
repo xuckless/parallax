@@ -464,7 +464,7 @@ impl View {
             // Not a tap on the map under it.
             event.stop_propagation();
             if let Some(view) = this.upgrade() {
-                MapViewEvent::Marker(id.clone()).say(&view.emitter);
+                MapViewEvent::MarkerTapped(id.clone()).say(&view.emitter);
             }
         });
         Ok(Pin {

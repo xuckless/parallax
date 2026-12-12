@@ -154,6 +154,7 @@ public struct MapArea: Equatable {
 
 /// The OS's map: MapKit on Apple, Google Maps on Android, MapLibre elsewhere.
 public struct MapViewProps {
+  /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
   public var camera: MapCamera = MapCamera()
   public var style: MapStyle = MapStyle.standard
   public var markers: [Marker] = []
@@ -180,6 +181,7 @@ open class MapViewInlayBase: InlayView {
   public private(set) var props = MapViewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
+  /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
   open func setCamera(_ camera: MapCamera) {}
   open func setStyle(_ style: MapStyle) {}
   open func setMarkers(_ markers: [Marker]) {}
@@ -205,7 +207,8 @@ open class MapViewInlayBase: InlayView {
   /// Moved by the person, at rest.
   public func emitMoved(_ value: MapCamera) { props.camera = value; emit(0) { value.put(into: &$0) } }
   nonisolated public func emitTapped(_ value: Place) { emit(1) { value.put(into: &$0) } }
-  nonisolated public func emitMarker(_ value: String) { emit(2) { $0.string(value) } }
+  /// One of `markers`, by its id.
+  nonisolated public func emitMarkerTapped(_ value: String) { emit(2) { $0.string(value) } }
   /// The map or its style could not load: no network, a bad style. Google Maps never says so.
   nonisolated public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
 

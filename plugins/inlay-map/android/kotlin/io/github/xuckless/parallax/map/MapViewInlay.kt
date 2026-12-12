@@ -165,7 +165,7 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
         map.uiSettings.isMyLocationButtonEnabled = false
         map.setOnMapClickListener { emitTapped(it.place()) }
         map.setOnMarkerClickListener { marker ->
-            (marker.tag as? String)?.let(::emitMarker)
+            (marker.tag as? String)?.let(::emitMarkerTapped)
             false
         }
         // The app's own moves are the developer's; a gesture, a double tap and a marker's recentring are the person's.

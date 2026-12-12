@@ -294,7 +294,7 @@ final class MapViewInlay: MapViewInlayBase {
     #else
     var hit = map.hitTest(map.convert(at, to: map.superview))
     #endif
-    // A pin's tap is `marker`'s.
+    // A pin's tap is `marker_tapped`'s.
     while let view = hit, view !== map {
       if view is MKAnnotationView { return }
       hit = view.superview
@@ -339,7 +339,7 @@ extension MapViewInlay: MKMapViewDelegate {
 
   func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
     guard let pin = view.annotation as? Pin else { return }
-    emitMarker(pin.marker.id)
+    emitMarkerTapped(pin.marker.id)
     // Which one is chosen is the app's to show; and a pin still selected would not hear its next tap.
     mapView.deselectAnnotation(pin, animated: false)
   }

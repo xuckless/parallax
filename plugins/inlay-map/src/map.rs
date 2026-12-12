@@ -639,7 +639,7 @@ impl Thread {
                 Some(feature["properties"]["id"].as_str()?.to_owned())
             });
             if let Some(id) = id {
-                MapViewEvent::Marker(id.into()).say(&self.emitter);
+                MapViewEvent::MarkerTapped(id.into()).say(&self.emitter);
                 return Ok(());
             }
         }

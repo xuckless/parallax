@@ -9,6 +9,7 @@ apple = true
 android = true
 rust = ["windows", "linux", "web"]
 [props]
+# Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
 camera = { record = "MapCamera" }
 style = { enum = "MapStyle", default = "standard" }
 markers = { array = "Marker" }
@@ -56,7 +57,8 @@ width = { f64 = 1.0 }
 # Moved by the person, at rest.
 moved = { value = "MapCamera", echoes = "camera" }
 tapped = { value = "Place" }
-marker = { value = "str" }
+# One of `markers`, by its id.
+marker_tapped = { value = "str" }
 # The map or its style could not load: no network, a bad style. Google Maps never says so.
 failed = { value = "str" }
 [commands]

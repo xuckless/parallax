@@ -123,6 +123,7 @@ data class MapArea(
 
 /** The OS's map: MapKit on Apple, Google Maps on Android, MapLibre elsewhere. */
 data class MapViewProps(
+    /** Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back. */
     val camera: MapCamera = MapCamera(),
     val style: MapStyle = MapStyle.Standard,
     val markers: List<Marker> = emptyList(),
@@ -146,6 +147,7 @@ abstract class MapViewInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
+    /** Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back. */
     open fun setCamera(camera: MapCamera) {}
     open fun setStyle(style: MapStyle) {}
     open fun setMarkers(markers: List<Marker>) {}
@@ -174,7 +176,8 @@ abstract class MapViewInlayBase(context: Context) : InlayView(context) {
         emit(0) { writer -> value.put(writer) }
     }
     fun emitTapped(value: Place) = emit(1) { writer -> value.put(writer) }
-    fun emitMarker(value: String) = emit(2) { writer -> writer.string(value) }
+    /** One of `markers`, by its id. */
+    fun emitMarkerTapped(value: String) = emit(2) { writer -> writer.string(value) }
     /** The map or its style could not load: no network, a bad style. Google Maps never says so. */
     fun emitFailed(value: String) = emit(3) { writer -> writer.string(value) }
 

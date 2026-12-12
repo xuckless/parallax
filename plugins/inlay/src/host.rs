@@ -7,7 +7,7 @@
 //! - `Host::apply(batch)`: one frame's changes, one crossing (wire.rs).
 //! - `Host::measure(spec, props, width, height, window)`: the size a view with exactly these props (full mask) wants;
 //!   a `None` constraint is unbounded. Synchronous, inside layout, and it may emit nothing.
-//! - `Host::raw(id)`: the OS object itself, for the app's escape hatch.
+//! - `Host::raw(id)`: the OS object itself, for `Inlay::on_view`.
 //!
 //! A new target: a module with the same items and its row here.
 

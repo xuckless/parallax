@@ -312,6 +312,7 @@ impl Value for MapArea {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct MapView {
+    /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
     pub camera: MapCamera,
     pub style: MapStyle,
     pub markers: Vec<Marker>,
@@ -352,6 +353,7 @@ impl MapView {
         }
     }
 
+    /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
     pub fn camera(mut self, camera: MapCamera) -> Self {
         self.camera = camera;
         self
@@ -418,7 +420,8 @@ pub enum MapViewEvent {
     /// Moved by the person, at rest.
     Moved(MapCamera),
     Tapped(Place),
-    Marker(gpui::SharedString),
+    /// One of `markers`, by its id.
+    MarkerTapped(gpui::SharedString),
     /// The map or its style could not load: no network, a bad style. Google Maps never says so.
     Failed(gpui::SharedString),
 }
@@ -502,7 +505,7 @@ impl inlay::Kind for MapView {
         match index {
             0 => Some(MapViewEvent::Moved(Value::take(from)?)),
             1 => Some(MapViewEvent::Tapped(Value::take(from)?)),
-            2 => Some(MapViewEvent::Marker(Value::take(from)?)),
+            2 => Some(MapViewEvent::MarkerTapped(Value::take(from)?)),
             3 => Some(MapViewEvent::Failed(Value::take(from)?)),
             _ => None,
         }
@@ -516,7 +519,7 @@ impl inlay::Kind for MapView {
                 changed
             }
             MapViewEvent::Tapped(ref value) => false,
-            MapViewEvent::Marker(ref value) => false,
+            MapViewEvent::MarkerTapped(ref value) => false,
             MapViewEvent::Failed(ref value) => false,
         }
     }
@@ -556,7 +559,8 @@ pub trait MapViewInlayExt: Sized {
         self,
         handler: impl Fn(&Place, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
-    fn on_marker(
+    /// One of `markers`, by its id.
+    fn on_marker_tapped(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
@@ -588,12 +592,12 @@ impl MapViewInlayExt for inlay::Inlay<MapView> {
             }
         })
     }
-    fn on_marker(
+    fn on_marker_tapped(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let MapViewEvent::Marker(ref value) = *event {
+            if let MapViewEvent::MarkerTapped(ref value) = *event {
                 handler(value, window, cx);
             }
         })
@@ -613,6 +617,7 @@ impl MapViewInlayExt for inlay::Inlay<MapView> {
 /// The props [`MapView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct MapViewProps {
+    /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
     pub camera: MapCamera,
     pub style: MapStyle,
     pub markers: Vec<Marker>,
@@ -723,7 +728,7 @@ impl MapViewEvent {
                 Value::put(value, &mut out);
                 1
             }
-            MapViewEvent::Marker(ref value) => {
+            MapViewEvent::MarkerTapped(ref value) => {
                 Value::put(value, &mut out);
                 2
             }

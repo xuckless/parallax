@@ -24,7 +24,7 @@ use crate::value::{Reader, Value};
 use crate::wire::{Id, event};
 
 type Handler<E> = Rc<dyn Fn(&E, &mut Window, &mut App)>;
-type Hatch = Rc<dyn Fn(NonNull<c_void>, &mut Window, &mut App)>;
+type OnView = Rc<dyn Fn(NonNull<c_void>, &mut Window, &mut App)>;
 
 /// An OS view of kind `K`, laid out, clipped and covered like any element. Where the target has none, the kind's
 /// Parallax fallback stands in, with the same events.
@@ -39,7 +39,7 @@ pub struct Inlay<K: ViewKind> {
     label: Option<SharedString>,
     poster: Option<AnyElement>,
     handlers: Vec<Handler<K::Event>>,
-    hatch: Option<Hatch>,
+    on_view: Option<OnView>,
     track: Option<InlayRef<K>>,
 }
 
@@ -185,7 +185,7 @@ impl<K: ViewKind> Inlay<K> {
             label: None,
             poster: None,
             handlers: Vec::new(),
-            hatch: None,
+            on_view: None,
             track: None,
         }
     }
@@ -239,17 +239,18 @@ impl<K: ViewKind> Inlay<K> {
         self
     }
 
-    /// The real OS object (`UIView *`, `NSView *`, a JNI global reference, a COM pointer), once each time the inlay
-    /// gets a view, for what its spec doesn't cover. What it changes stays on the view, so a pooled kind should set the
-    /// same things every time.
-    pub fn hatch(
+    /// Hears the real OS object (`UIView *`, `NSView *`, a JNI global reference, a COM pointer) once each time the inlay
+    /// gets a view: the way to what its spec doesn't cover. What it changes stays on the view, so a pooled kind should
+    /// set the same things every time.
+    pub fn on_view(
         mut self,
         open: impl Fn(NonNull<c_void>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.hatch = Some(Rc::new(open));
+        self.on_view = Some(Rc::new(open));
         self
     }
 
+    /// `inlay` sends this one commands from here on: `fly_to`, `enter_picture_in_picture`.
     pub fn track(mut self, inlay: &InlayRef<K>) -> Self {
         self.track = Some(inlay.clone());
         self
@@ -326,7 +327,7 @@ impl<K: ViewKind> Inlay<K> {
         })
     }
 
-    /// Gives the lease a view, and the app its hatch.
+    /// Gives the lease a view, and the app that view.
     fn mount(&self, lease: &Rc<Lease>, window: &mut Window, cx: &mut App) {
         match lease.engine.lend(K::STATIC, window, cx) {
             Ok(view) => {
@@ -336,7 +337,7 @@ impl<K: ViewKind> Inlay<K> {
                 lease
                     .engine
                     .keep(K::STATIC, lease.window, Rc::downgrade(lease) as _);
-                if let Some((open, raw)) = self.hatch.as_ref().zip(lease.engine.host.raw(id)) {
+                if let Some((open, raw)) = self.on_view.as_ref().zip(lease.engine.host.raw(id)) {
                     open(raw, window, cx);
                 }
                 if !K::VIEW.first_frame {
