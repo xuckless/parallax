@@ -50,7 +50,7 @@ private const val THROWN = "__parallaxThrown"
 private val invalidCharRegex = "[\\\\/%\"]".toRegex()
 
 class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
-    /** What the page has come to, which decides between its poster and its picture. */
+    /** What the page has come to, which decides between its placeholder and its picture. */
     private enum class Page { Blank, Drawn, Failed }
 
     /** Dialogs, `<select>` lists and file choosers need the Activity of the view that shows the page. */
@@ -175,7 +175,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
                 // A null base URL gives about:blank.
                 web.loadDataWithBaseURL(props.url.ifEmpty { null }, html, "text/html", "UTF-8", null)
             }
-            props.url.isNotEmpty() -> load(props.url)
+            props.url.isNotEmpty() -> loadUrl(props.url)
         }
     }
 
@@ -183,7 +183,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     override fun loadUrl(value: String) {
         web.settings.allowFileAccess = value.startsWith("file:")
-        // `parallax_inlay::asset`'s URL, which is Media3's name for the APK's own files, as WebView's.
+        // `parallax_inlay::bundled_asset_address`'s URL, which is Media3's name for the APK's own files, as WebView's.
         web.loadUrl(value.replaceFirst(Regex("^asset:///"), "file:///android_asset/"))
     }
 
@@ -195,7 +195,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
     override fun reload() {
         if (web.url != null) return web.reload()
         loads = true
-        done()
+        propsChanged()
     }
 
     override fun stopLoading() = web.stopLoading()
@@ -236,23 +236,23 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
         if (view == null) return
         style(view)
         view.view.addView(web)
-        // The poster goes when the page's next frame is ready in its new place.
+        // The placeholder goes when the page's next frame is ready in its new place.
         if (page == Page.Drawn) web.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
-            override fun onComplete(requestId: Long) = view.drawn()
+            override fun onComplete(requestId: Long) = view.firstFrameDrawn()
         })
     }
 
     internal fun style(view: WebViewInlay) {
         if (view !== views.lastOrNull()) return
         val web = made ?: return
-        web.setBackgroundColor(if (view.props.transparent) Color.TRANSPARENT else Color.WHITE)
+        web.setBackgroundColor(if (view.props.transparentBackground) Color.TRANSPARENT else Color.WHITE)
         inset(view)
     }
 
     /** WebView ignores its own padding, so the document gets it, in CSS pixels, which are ours. */
     private fun inset(view: WebViewInlay) {
         if (page != Page.Drawn) return
-        val padding = with(view.props.insets) { "${top}px ${right}px ${bottom}px ${left}px" }
+        val padding = with(view.props.contentInsets) { "${top}px ${right}px ${bottom}px ${left}px" }
         web.evaluateJavascript(
             "document.documentElement.style.padding = document.documentElement.style.scrollPadding = '$padding'",
             null,
@@ -297,8 +297,8 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
             if (page == Page.Failed) return
             page = Page.Drawn
             views.lastOrNull()?.let {
-                if (it.props.insets != NO_INSETS) inset(it)
-                it.drawn()
+                if (it.props.contentInsets != NO_INSETS) inset(it)
+                it.firstFrameDrawn()
             }
         }
 
@@ -330,7 +330,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
             show()
             // Android ends pages it needs the memory of; one that crashed would only crash again.
             if (detail.didCrash()) return true
-            if (last != null && props.html == null) load(last) else reload()
+            if (last != null && props.html == null) loadUrl(last) else reload()
             return true
         }
     }

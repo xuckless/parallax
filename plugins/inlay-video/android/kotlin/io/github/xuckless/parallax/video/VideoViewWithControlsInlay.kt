@@ -36,7 +36,7 @@ class VideoViewWithControlsInlay(context: Context) : VideoViewWithControlsInlayB
     private var full: Full? = null
 
     init {
-        // The poster shows through until there is a picture.
+        // The placeholder shows through until there is a picture.
         picture.setShutterBackgroundColor(Color.TRANSPARENT)
         picture.setFullscreenButtonClickListener { open ->
             val player = shown

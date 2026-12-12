@@ -5,7 +5,7 @@
 // Ported from expo/exact host/android/canvas/src/main/java/dev/exact/canvas/NativeViewSizing.kt
 // @ dab971559dfb6d46160f9fb068a512146c95b8cc. Copyright (c) 2026 650 Industries, Inc. (Expo). MIT, see
 // third_party/exact/LICENSE: the preferred size at the width the view got, one report a frame, the last
-// (InlayView.resized).
+// (InlayView.requestSize).
 package io.github.xuckless.parallax.inlay
 
 import android.annotation.SuppressLint

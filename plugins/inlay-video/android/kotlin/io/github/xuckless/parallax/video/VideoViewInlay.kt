@@ -22,7 +22,7 @@ internal val RESIZE_MODES: Map<VideoFit, Int> = mapOf(
 @OptIn(UnstableApi::class)
 internal fun picture(context: Context) = PlayerView(context).apply {
     useController = false
-    // The element's own background shows around the picture, and its poster until there is one.
+    // The element's own background shows around the picture, and its placeholder until there is one.
     setShutterBackgroundColor(Color.TRANSPARENT)
     setKeepContentOnPlayerReset(true)
 }

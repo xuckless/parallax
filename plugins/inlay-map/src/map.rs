@@ -502,7 +502,7 @@ impl Thread {
             self.stale = true;
             return Ok(());
         }
-        // Until the first style is there, the app's poster stays up: a map without one is blank.
+        // Until the first style is there, the app's placeholder stays up: a map without one is blank.
         match live.styled || self.screen.has_drawn() {
             true => live.session.demand_frame(&Default::default()),
             false => Ok(()),

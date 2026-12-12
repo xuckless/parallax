@@ -247,7 +247,7 @@ pub fn run(
 }
 
 impl Engine {
-    /// The view keeps its poster.
+    /// The view keeps its placeholder.
     fn fail(&mut self, why: &str) {
         self.start = self.position().or(self.start);
         self.pipeline = None;

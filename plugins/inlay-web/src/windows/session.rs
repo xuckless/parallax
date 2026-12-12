@@ -476,7 +476,7 @@ impl Session {
         self.tell_state();
     }
 
-    /// The document has content: its view can drop its poster, and the scripts that waited for it run.
+    /// The document has content: its view can drop its placeholder, and the scripts that waited for it run.
     fn content(&self) {
         let waiting = match self.first.replace(First::Shown) {
             First::Coming(waiting) => waiting,

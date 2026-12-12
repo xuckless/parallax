@@ -16,7 +16,7 @@ pub const SETTINGS: u64 = WebSessionProps::USER_AGENT
     | WebSessionProps::DEVELOPER_TOOLS_ENABLED
     | WebSessionProps::SWIPE_NAVIGATION_ENABLED;
 
-/// `url` as the engines take it: a file's path (`parallax_inlay::asset`) as a `file:` URL.
+/// `url` as the engines take it: a file's path (`parallax_inlay::bundled_asset_address`) as a `file:` URL.
 pub fn address(url: &str) -> String {
     Url::from_file_path(url).map_or_else(|()| url.to_owned(), String::from)
 }
