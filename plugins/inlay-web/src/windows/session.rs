@@ -126,6 +126,8 @@ impl Session {
 
     fn start(&self) {
         self.life.replace(Life::Starting(Vec::new()));
+        // Of a page whose browser ended: the next one knows none of them.
+        self.scripts.take();
         let this = self.this.clone();
         let made = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
             move |result, environment| {
