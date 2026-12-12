@@ -1,0 +1,3 @@
+<!-- An app with inlays shows native views: its surface is made for them, so the first one doesn't recreate it
+     (NativeViews.READY in crates/android). -->
+<meta-data android:name="io.github.xuckless.parallax.NATIVE_VIEWS" android:value="true" />

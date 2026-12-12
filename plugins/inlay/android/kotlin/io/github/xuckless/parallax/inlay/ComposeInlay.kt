@@ -9,6 +9,7 @@
 package io.github.xuckless.parallax.inlay
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,11 +22,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.xuckless.parallax.StaysInWindow
 
 /** A props change reruns everything that may read them: a static local's new value skips nothing under it. */
 private val LocalRevision = staticCompositionLocalOf { 0 }
+
+/** The composition ends with the inlay (InlayView.end), so it lives through a move to a scroll group and back. */
+private object DisposeWithInlay : ViewCompositionStrategy {
+    override fun installFor(view: AbstractComposeView): () -> Unit = {}
+}
 
 /**
  * The view of a kind written in Compose: `override val view = ComposeInlay(this) { … }`. The content runs again when
@@ -34,17 +47,26 @@ private val LocalRevision = staticCompositionLocalOf { 0 }
  *
  * @param wraps the content sizes the view (`intrinsic` kinds). False: the content fills the room GPUI gives it.
  */
-// Composition ends when the view leaves its window (the default strategy): an inlay's view is attached once, hidden
-// and shown in place, and detached when it is destroyed.
 @SuppressLint("ViewConstructor")
 class ComposeInlay(
     private val inlay: InlayView,
     private val wraps: Boolean = true,
     private val content: @Composable () -> Unit,
-) : AbstractComposeView(inlay.context) {
+) : AbstractComposeView(inlay.context), StaysInWindow {
     private var revision by mutableIntStateOf(0)
     private var life by mutableIntStateOf(0)
     private var lastDispatchedContentSize: IntSize? = null
+
+    init {
+        // On the view itself, since a scroll group's surface is a window without the Activity's owners above it.
+        val decor = (inlay.context as Activity).window.decorView
+        setViewTreeLifecycleOwner(decor.findViewTreeLifecycleOwner())
+        setViewTreeSavedStateRegistryOwner(decor.findViewTreeSavedStateRegistryOwner())
+        setParentCompositionContext(decor.compositionContext)
+        setViewCompositionStrategy(DisposeWithInlay)
+    }
+
+    override fun staysInWindow(): Boolean = inlay.staysInWindow
 
     // A view made ahead has no props to show yet.
     override val shouldCreateCompositionOnAttachedToWindow: Boolean get() = false

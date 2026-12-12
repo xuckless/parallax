@@ -1,4 +1,5 @@
-// What an Activity that shows inlays carries for them: the owners Compose looks for, and the prototypes that measure.
+// What an Activity that shows inlays carries for them: the owners and the recomposer Compose looks for, and the
+// prototypes that measure.
 // Both live in the Activity's own window, so they go with it.
 package io.github.xuckless.parallax.inlay
 
@@ -8,6 +9,8 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.ui.platform.compositionContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -57,7 +60,11 @@ private class Owners(private val activity: Activity) :
     }
 }
 
-/** This Activity, its window carrying owners: its own (a ComponentActivity's) or ours. */
+/**
+ * This Activity, its window carrying owners (its own, a ComponentActivity's, or ours) and one recomposer. One, not
+ * Compose's own per window: a scroll group may draw in a surface of its own (NativeViewGroup.java), which Android makes
+ * a window, and a composition would end with the window it started in.
+ */
 internal fun Activity.owned(): Activity {
     val decor = window.decorView
     if (decor.findViewTreeLifecycleOwner() == null) {
@@ -65,6 +72,7 @@ internal fun Activity.owned(): Activity {
         decor.setViewTreeLifecycleOwner(owners)
         decor.setViewTreeSavedStateRegistryOwner(owners)
     }
+    if (decor.compositionContext == null) decor.compositionContext = decor.createLifecycleAwareWindowRecomposer()
     return this
 }
 
@@ -92,7 +100,7 @@ internal class Prototypes(activity: Activity) : FrameLayout(activity) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        inlays.values.forEach(InlayView::disconnect)
+        inlays.values.forEach(InlayView::end)
         inlays.clear()
     }
 }

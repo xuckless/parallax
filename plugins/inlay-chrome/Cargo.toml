@@ -23,6 +23,12 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 [package.metadata.parallax.apple]
 sources = "apple"
 
+# parallax-inlay's keep rules cover the kinds.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+compose = true
+dependencies = ["androidx.compose.material3:material3"]
+
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.chrome"

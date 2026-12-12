@@ -59,6 +59,13 @@ abstract class InlayView(context: Context) : InlayObject(context) {
     /** Made once, with the inlay. */
     abstract val view: View
 
+    /**
+     * True for a kind that takes text, or anchors a popup or a menu to itself: in a scroll group it stays in the
+     * Activity's window, up to a frame behind its hole, since the surface that moves with GPUI has neither. Dialogs
+     * are the Activity's and need nothing.
+     */
+    open val staysInWindow: Boolean get() = false
+
     internal val compose: ComposeInlay? get() = view as? ComposeInlay
 
     /** The size, in device pixels, the view wants with its present props. Synchronous, and it may emit nothing. */
@@ -99,6 +106,11 @@ abstract class InlayView(context: Context) : InlayObject(context) {
         wanted = size
         view.removeCallbacks(report)
         view.postOnAnimation(report)
+    }
+
+    internal fun end() {
+        disconnect()
+        compose?.disposeComposition()
     }
 
     /** Another inlay's from here on. */
@@ -189,7 +201,7 @@ internal class Host(private val engine: Long, private val application: Context) 
                     5 -> {
                         inlays.remove(id)
                         destroyed += id
-                        inlay.disconnect()
+                        if (inlay is InlayView) inlay.end() else inlay.disconnect()
                     }
                     else -> throw IllegalArgumentException("op $code")
                 }

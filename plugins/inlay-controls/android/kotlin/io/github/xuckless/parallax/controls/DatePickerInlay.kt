@@ -68,6 +68,9 @@ class DatePickerInlay(context: Context) : DatePickerInlayBase(context) {
     /** Milliseconds since 1970, UTC. */
     private var value by mutableLongStateOf(0L)
 
+    // The calendar's buttons have tooltips, which are popups.
+    override val staysInWindow: Boolean get() = true
+
     private val min: Long? get() = props.min?.toMillis()
     private val max: Long? get() = props.max?.toMillis()
 

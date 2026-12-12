@@ -30,6 +30,9 @@ private const val CHEVRON_DOWN = "m6 9 6 6 6-6"
 private const val CHECK = "M20 6 9 17l-5-5"
 
 class MenuButtonInlay(context: Context) : MenuButtonInlayBase(context) {
+    // Its menu is a popup.
+    override val staysInWindow: Boolean get() = true
+
     override val view = ComposeInlay(this) {
         InlayTheme {
             // Remembered, so a pooled view comes back with its menu closed.
