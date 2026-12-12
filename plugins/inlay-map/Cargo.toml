@@ -39,6 +39,16 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dxgi_Common",
 ] }
 
+# The Android side (docs/inlay-media-android.md). The app gives the Maps SDK its key: `com.google.android.geo.API_KEY`.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+proguard = "android/proguard-rules.pro"
+permissions = ["INTERNET", "ACCESS_NETWORK_STATE"]
+dependencies = [
+    "com.google.android.gms:play-services-maps:20.1.0",
+    "androidx.lifecycle:lifecycle-runtime:2.9.4",
+]
+
 # Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
 [package.metadata.parallax.apple]
 sources = "apple"

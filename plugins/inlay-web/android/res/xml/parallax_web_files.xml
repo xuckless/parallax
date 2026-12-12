@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where a camera app puts what a page's file input asked for (FileChooser.kt): getExternalFilesDir. -->
+<paths>
+    <external-files-path name="captured" path="." />
+</paths>

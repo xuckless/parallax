@@ -5283,9 +5283,13 @@ name = "parallax-inlay-video"
 version = "0.8.0"
 dependencies = [
  "async-channel",
+ "js-sys",
  "log",
  "parallax",
  "parallax-inlay",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "windows 0.62.2",
  "windows-core 0.62.2",
 ]
@@ -5294,9 +5298,12 @@ dependencies = [
 name = "parallax-inlay-web"
 version = "0.8.0"
 dependencies = [
+ "js-sys",
  "log",
  "parallax",
  "parallax-inlay",
+ "wasm-bindgen",
+ "web-sys",
  "webview2-com",
  "windows 0.62.2",
 ]

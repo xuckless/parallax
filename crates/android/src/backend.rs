@@ -21,7 +21,7 @@ pub enum Device {
 
 /// `ro.hardware` values of virtual devices. init copies it from `androidboot.hardware`; Cuttlefish's
 /// `vsoc_x86_64`/`vsoc_arm64` are its `ro.product.device`, not this. To recognise another virtual device, add its value
-/// (scripts/presets-checks.py reads this array too).
+/// (scripts/looks-checks.py reads this array too).
 const EMULATOR_HARDWARE: [&str; 5] = [
     "ranchu",   // Android emulator, API 25+
     "goldfish", // Android emulator, older system images

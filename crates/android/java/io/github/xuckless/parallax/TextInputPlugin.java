@@ -12,9 +12,11 @@
 // the configuration), handleKeyEvent, didChangeEditingState, the ImeSyncDeferringInsetsCallback
 // setup, and autofill (AutofillManager, saveEditableSizeAndTransform, notifyView*,
 // notifyValueChanged, updateAutofillConfigurationIfNeeded, onProvideAutofillVirtualStructure,
-// autofill). Dropped: platform views (PlatformViewsController(2), the platform-view InputTarget
-// types and the hide branch for them, lock/unlock, clearPlatformViewClient,
-// setPlatformViewTextInputClient), ScribeChannel, sendTextInputAppPrivateCommand,
+// autofill); and of platform views, the native views in the Activity's own hierarchy
+// (PHYSICAL_DISPLAY_PLATFORM_VIEW, setPlatformViewTextInputClient, clearPlatformViewClient, the hide
+// branch; NativeViews calls them). Changed there: clearTextInputClient leaves such a view the target,
+// because a GPUI field's clearClient comes a frame after the view took focus. Dropped: virtual-display
+// platform views (their InputTarget type, lock/unlock), PlatformViewsController(2), ScribeChannel, sendTextInputAppPrivateCommand,
 // requestExistingInputState, destroy (the view lives as long as its Activity), the delta-model
 // branch (GPUI takes full states), contentCommitMimeTypes and stylus handwriting
 // (EditorInfoCompat); androidx annotations;
@@ -109,7 +111,11 @@ public class TextInputPlugin implements ListenableEditingState.EditingStateWatch
 
           @Override
           public void hide() {
-            hideTextInput(mView);
+            if (inputTarget.type == InputTarget.Type.PHYSICAL_DISPLAY_PLATFORM_VIEW) {
+              notifyViewExited();
+            } else {
+              hideTextInput(mView);
+            }
           }
 
           @Override
@@ -239,6 +245,10 @@ public class TextInputPlugin implements ListenableEditingState.EditingStateWatch
       return null;
     }
 
+    if (inputTarget.type == InputTarget.Type.PHYSICAL_DISPLAY_PLATFORM_VIEW) {
+      return null;
+    }
+
     outAttrs.inputType =
         inputTypeFromTextInputType(
             configuration.inputType,
@@ -289,6 +299,23 @@ public class TextInputPlugin implements ListenableEditingState.EditingStateWatch
     return lastInputConnection;
   }
 
+  /**
+   * Clears a platform view text input client if it is the current input target.
+   *
+   * <p>This is called when a platform view is disposed to make sure we're not hanging to a stale
+   * input connection.
+   */
+  public void clearPlatformViewClient(int platformViewId) {
+    if (inputTarget.type == InputTarget.Type.PHYSICAL_DISPLAY_PLATFORM_VIEW
+        && inputTarget.id == platformViewId) {
+      inputTarget = new InputTarget(InputTarget.Type.NO_TARGET, 0);
+      notifyViewExited();
+      mImm.hideSoftInputFromWindow(mView.getApplicationWindowToken(), 0);
+      mImm.restartInput(mView);
+      mRestartInputPending = false;
+    }
+  }
+
   void showTextInput(View view) {
     if (configuration == null
         || configuration.inputType == null
@@ -328,6 +355,11 @@ public class TextInputPlugin implements ListenableEditingState.EditingStateWatch
     mRestartInputPending = true;
     lastClientRect = null;
     mEditable.addEditingStateListener(this);
+  }
+
+  void setPlatformViewTextInputClient(int platformViewId) {
+    inputTarget = new InputTarget(InputTarget.Type.PHYSICAL_DISPLAY_PLATFORM_VIEW, platformViewId);
+    lastInputConnection = null;
   }
 
   private static boolean composingChanged(
@@ -420,7 +452,10 @@ public class TextInputPlugin implements ListenableEditingState.EditingStateWatch
     notifyViewExited();
     configuration = null;
     updateAutofillConfigurationIfNeeded(null);
-    inputTarget = new InputTarget(InputTarget.Type.NO_TARGET, 0);
+    // Parallax: the field that lost focus to a native view says so after the view became the target.
+    if (inputTarget.type != InputTarget.Type.PHYSICAL_DISPLAY_PLATFORM_VIEW) {
+      inputTarget = new InputTarget(InputTarget.Type.NO_TARGET, 0);
+    }
     lastClientRect = null;
     // When the IME is hidden, we need to restart the input method manager to accomodate
     // some keyboards like the Samsung keyboard that may be caching old state.
@@ -439,6 +474,10 @@ public class TextInputPlugin implements ListenableEditingState.EditingStateWatch
       // InputConnection is managed by the TextInputPlugin, and events are forwarded to the Flutter
       // framework.
       FRAMEWORK_CLIENT,
+      // InputConnection is managed by a platform view that is embedded in the activity's view
+      // hierarchy. This view hierarchy is displayed in a physical display within the aplication
+      // display area.
+      PHYSICAL_DISPLAY_PLATFORM_VIEW,
     }
 
     public InputTarget(Type type, int id) {
