@@ -20,8 +20,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   (iOS); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
   [native-view-style.md](docs/native-view-style.md).
 - Native islands: parts of a Parallax app inside an existing SwiftUI, UIKit, Compose or Android Views app
-  (`parallax::islands!`, `ParallaxIsland`, `cargo parallax build ios --library`, `cargo parallax build android
-  --library`); see [native-islands.md](docs/native-islands.md).
+  (`parallax::native_islands!`, `ParallaxNativeIsland` in Swift and Kotlin, `cargo parallax build ios|android
+  --native-islands-package`); see [native-islands.md](docs/native-islands.md).
 - `cargo-parallax`: `cargo parallax inlays [--check]` writes an inlay plugin's Rust, Swift and Kotlin from its specs
   (new crate `parallax-inlay-gen`); see [cli-inlays.md](docs/cli-inlays.md).
 - `cargo-parallax`: an Android app's Activity supports picture in picture, so a video can ask for it.
@@ -83,8 +83,10 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   [migrations/0.9.md](docs/migrations/0.9.md).
 - Web islands: the wheel scrolls the page unless the island's content uses it, and an inner list takes a vertical swipe
   while it can scroll. `touch="demo"` covers fingers only.
-- Android plugins reach activity results and dialogs through `ParallaxHost.of(activity)`, so they also work in another
-  app's Activity. `ParallaxActivity` keeps its methods.
+- Android plugins reach activity results and dialogs through `ParallaxActivityHost.of(activity)`, so they also work in
+  another app's Activity. `ParallaxActivity` keeps its methods.
+  `ParallaxActivityHost.startIntentSenderForResult` brings a Play services resolution's result back there, and
+  `parallax::android::gpui_view_position_in_activity_content` says where GPUI's view is in the Activity's content.
 - `cargo-parallax`: a plugin's `ios.sources` compiles its subdirectories' files too, and `android.permissions` must be
   full names (`android.permission.CAMERA`): Android ignores any other without a word.
 - `parallax-native-ui` is now `parallax-system` (plugins/system; paths `parallax_system`, example `system-example`),
@@ -94,6 +96,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- `parallax-widgets`: a text field or combobox whose view moves to another window hears focus and blur there.
 - GPUI fork (patch 0195): a `list` inside a scrolling page no longer moves together with the page: a scroll moves the
   list, and at its edge the page.
 - `parallax-android`: `parallax::android::launch_args()` also passes the `page`, `place`, `route`, `open` and

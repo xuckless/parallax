@@ -26,7 +26,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 
 /**
- * GPUI's view in an app someone else wrote ({@link ParallaxView}): a texture, so the page's clips,
+ * GPUI's view in an app someone else wrote ({@link ParallaxNativeIslandView}): a texture, so the page's clips,
  * rounded corners, alpha and stacking apply to it as to any view, native views in its holes included.
  * A SurfaceView with holes sits above the whole window.
  */

@@ -48,7 +48,7 @@ re-export it.
 | `parallax::ext` | extension traits on GPUI elements |
 | `parallax::prelude` | GPUI's prelude, common widgets and theme, `run` |
 | `parallax::app`, `run`, `android_app!`, `android_main!`, `set_gesture_tuning`, `Error` | entry points |
-| `parallax::islands!`, `parallax::island` | your views in a Swift or Kotlin app ([native islands](native-islands.md)) |
+| `parallax::native_islands!`, `parallax::native_island` | your views in a Swift or Kotlin app ([native islands](native-islands.md)) |
 
 ```rust
 use parallax::prelude::*;                 // div(), px(), Button, Theme, ...

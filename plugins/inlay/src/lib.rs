@@ -29,10 +29,16 @@ pub use host::{Emitter, Peers, RustInlay};
 pub use icon::{icon_path, path_icon};
 pub use inlay::{Inlay, InlayRef};
 pub use kind::{Axes, Emit, Input, Keep, Kind, KindSpec, Layer, RustFactory};
-pub use parallax::life::Sight;
-// The lifecycle table, the facade's: the native islands run on it too.
+pub use life::Sight;
 pub use object::Object;
-use parallax::life;
+
+/// The lifecycle table, the facade's: the native islands run on it too.
+mod life {
+    pub use parallax::visibility_lifecycle::{
+        ScreenProximity as Sight, ViewLifecycleAction as Action, ViewLifecycleEvent as Event,
+        ViewLifecyclePhase as Phase, view_lifecycle_transition as step,
+    };
+}
 
 /// What can go wrong making or telling an inlay.
 #[derive(Debug, thiserror::Error)]

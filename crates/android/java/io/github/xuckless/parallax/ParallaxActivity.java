@@ -48,7 +48,7 @@ import android.window.OnBackInvokedDispatcher;
  * under {@code <application>} in the manifest.
  */
 public class ParallaxActivity extends Activity
-    implements PlatformPlugin.PlatformPluginDelegate, ParallaxHost {
+    implements PlatformPlugin.PlatformPluginDelegate, ParallaxActivityHost {
   private static final String LIB_NAME_KEY = "parallax.lib_name";
 
   // Event codes for ParallaxSurfaceView.nativeActivityEvent; must match Callback::from_java in
@@ -126,7 +126,7 @@ public class ParallaxActivity extends Activity
     accessibilityInfo.initialize();
     requestWindowFeature(Window.FEATURE_NO_TITLE);
     drawEdgeToEdge(getWindow());
-    dialogModule = new DialogModule((ParallaxHost) this);
+    dialogModule = new DialogModule((ParallaxActivityHost) this);
     urlLauncher = new UrlLauncher(this);
     filePicker = new FilePicker(this);
     view = new ParallaxSurfaceView(this, activity, platformPlugin);
@@ -179,7 +179,7 @@ public class ParallaxActivity extends Activity
     super.onDestroy();
   }
 
-  // ---- What plugins use (ParallaxHost). ----
+  // ---- What plugins use (ParallaxActivityHost). ----
 
   /**
    * Delegate interface for handling activity results on behalf of the main {@link
@@ -209,7 +209,7 @@ public class ParallaxActivity extends Activity
   private final PluginListeners listeners = new PluginListeners();
 
   @Override
-  public PluginListeners listeners() {
+  public PluginListeners pluginListeners() {
     return listeners;
   }
 

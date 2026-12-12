@@ -3,7 +3,7 @@
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
 **In short:** you have a Swift or Kotlin app and want one Parallax view on one of its pages. Build your Parallax crate
-as a library, add it to the app, and write `ParallaxIsland("name")` like any other SwiftUI or Compose view.
+as a library, add it to the app, and write `ParallaxNativeIsland("name")` like any other SwiftUI or Compose view.
 
 ## The story
 
@@ -24,23 +24,23 @@ page things, and both scroll as one. The people using your app see one app.
 An ordinary library crate with a table of names. `crate-type = ["cdylib", "rlib"]` in its Cargo.toml.
 
 ```rust
-use parallax::{island::{Island, Message}, prelude::*};
+use parallax::{native_island::{MessageFromHost, NativeIsland}, prelude::*};
 
-parallax::islands!({ "counter" => Counter::new });
+parallax::native_islands!({ "counter" => Counter::new });
 
-struct Counter { island: Island, count: i64 }
+struct Counter { island: NativeIsland, count: i64 }
 
 impl Counter {
-    fn new(island: Island, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        island.on_message(cx, |this, message: &Message, cx| {        // the page speaks
+    fn new(island: NativeIsland, _: &mut Window, cx: &mut Context<Self>) -> Self {
+        island.on_message_from_host(cx, |this, message: &MessageFromHost, cx| {   // the page speaks
             if message.name == "reset" { this.count = 0; cx.notify(); }
         });
-        Self { count: island.args().parse().unwrap_or(0), island }   // what the page passed
+        Self { count: island.arguments_json().parse().unwrap_or(0), island }   // what the page passed
     }
 
     fn add(&mut self, cx: &mut Context<Self>) {
         self.count += 1;
-        self.island.emit("count", &self.count.to_string());          // the island speaks
+        self.island.send_message_to_host("count", &self.count.to_string());   // the island speaks
         cx.notify();
     }
 }
@@ -52,8 +52,8 @@ impl Counter {
 
 | | Command | You get |
 |---|---|---|
-| iOS 17 | `cargo parallax build ios --library` | a Swift package in `target/parallax/ios-library/<crate>/` |
-| Android 9 (API 28) | `cargo parallax build android --library` | a Maven repository in `target/parallax/android-library/<crate>/repo` |
+| iOS 17 | `cargo parallax build ios --native-islands-package` | a Swift package in `target/parallax/ios-native-islands/<crate>/` |
+| Android 9 (API 28) | `cargo parallax build android --native-islands-package` | a Maven repository in `target/parallax/android-native-islands/<crate>/repo` |
 
 In Xcode: File, Add Package Dependencies, Add Local. In Gradle: the repository in `settings.gradle`, then
 `implementation '<app.id>:<crate>:<version>'`. Add `--release` for the one you ship.
@@ -61,40 +61,44 @@ In Xcode: File, Add Package Dependencies, Add Local. In Gradle: the repository i
 ## 3. The app's side
 
 ```swift
-import ParallaxIslands
+import ParallaxNativeIslands
 
-ParallaxIsland("counter", args: "3", link: link, onMessage: { name, value in counted = value }) {
+ParallaxNativeIsland("counter", argumentsJSON: "3", messageSender: sender,
+                     onMessageFromIsland: { name, value in counted = value }) {
   ProgressView()                     // shows until the island has drawn
 }
 .frame(height: 160)                  // an island has no size of its own
 
-Button("Reset") { link.send("reset") }   // link: a ParallaxIslandLink your page keeps
+Button("Reset") { sender.sendMessageToIsland("reset") }   // a ParallaxNativeIslandMessageSender your page keeps
 ```
 
 ```kotlin
-ParallaxIsland(
+ParallaxNativeIsland(
     name = "counter",
     modifier = Modifier.fillMaxWidth().height(160.dp),
-    args = "3",
-    link = link,                     // remember { ParallaxIslandLink() }
-    onMessage = { name, value -> counted = value },
+    argumentsJson = "3",
+    messageSender = sender,          // remember { ParallaxNativeIslandMessageSender() }
+    onMessageFromIsland = { name, value -> counted = value },
 ) { CircularProgressIndicator() }
 ```
 
-UIKit has `ParallaxIslandView` and Android's Views have `ParallaxView`.
+In UIKit and in Android's Views it is `ParallaxNativeIslandView`. An Android host also sets three lines in its manifest
+([which](../docs/native-islands-android.md)).
 
 ## Good to know
 
 - **Islands are cheap to have and rest when unseen.** One near the screen is live, one out of sight draws nothing, and
   past eight open ones the longest unseen gives its window back and keeps its state.
-- **A lazy list throws away what scrolls far off**, islands too. Keep what matters in the page and pass it in `args`.
-- **New `args` make a new island.** For news while it lives, send a message.
-- **A finger on an island scrolls the page first.** For a map or a list inside, pass `touch: .island`.
+- **A lazy list throws away what scrolls far off**, islands too. Keep what matters in the page and pass it back in as
+  arguments.
+- **New arguments make a new island.** For news while it lives, send a message.
+- **A drag over an island scrolls the page**; taps are the island's. For a map or a list inside, pass
+  `pointerInput: .islandOnly`.
 - **One Parallax library per app.** Put all your islands in it.
 - macOS can't do this yet ([why](../docs/native-islands-macos.md)). For a website, see [web islands](islands.md).
 
 Reference: [native islands](../docs/native-islands.md), [iOS](../docs/native-islands-ios.md),
-[Android](../docs/native-islands-android.md). Working apps: [examples/island](../examples/island/).
+[Android](../docs/native-islands-android.md). Working apps: [examples/native-islands](../examples/native-islands/).
 
 Next: [Web islands](islands.md). Up: [Which way round?](which-way-round.md).
 

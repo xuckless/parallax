@@ -169,12 +169,13 @@ Ask who owns the app. Don't mix these up:
 
 A native island in three moves (iOS 17, Android API 28; not macOS yet):
 
-1. In a `cdylib` crate: `parallax::islands!({ "counter" => Counter::new });` where
-   `fn new(island: Island, window: &mut Window, cx: &mut Context<Self>) -> Self`. `island.args()` is the host's text,
-   `island.on_message(cx, ..)` hears it, `island.emit(name, json)` answers.
-2. `cargo parallax build ios --library` (a Swift package) or `build android --library` (a Maven repository).
-3. In the app: `ParallaxIsland("counter", args: "3", link: link, onMessage: { name, json in … }) { ProgressView() }
-   .frame(height: 160)`; in Compose the same names.
+1. In a `cdylib` crate: `parallax::native_islands!({ "counter" => Counter::new });` where
+   `fn new(island: NativeIsland, window: &mut Window, cx: &mut Context<Self>) -> Self`. `island.arguments_json()`
+   is the host's text, `island.on_message_from_host(cx, ..)` hears it, `island.send_message_to_host(name, json)` answers.
+2. `cargo parallax build ios --native-islands-package` (a Swift package), or the same for `android` (a Maven repository).
+3. In the app: `ParallaxNativeIsland("counter", argumentsJSON: "3", messageSender: sender, onMessageFromIsland: { name,
+   json in … }) { ProgressView() }.frame(height: 160)`; in Compose the same names (`argumentsJson`). A map or list inside:
+   `pointerInput: .islandOnly`.
 
 ## Rules for building an app
 
@@ -467,7 +468,7 @@ Use it to judge a widget's pixels and motion, not a screenshot. [widget-harness.
   https://docs.rs/parallax-platform, https://docs.rs/parallax-icons, https://docs.rs/parallax-looks,
   https://docs.rs/parallax-system, https://docs.rs/parallax-3d, https://docs.rs/cargo-parallax
 - Working code: `examples/hello-app` (the ten-line `parallax::app`), `examples/hello` (app with `parallax::run`),
-  `examples/widgets` (every widget), `examples/motion`, `examples/inlay-wheel` (an app's own inlay), `examples/island`
+  `examples/widgets` (every widget), `examples/motion`, `examples/inlay-wheel` (an app's own inlay), `examples/native-islands`
   (Parallax in a SwiftUI and a Compose app), `examples/demo` (a whole product-like app), `plugins/3d/example`.
 - Upgrading from 0.8, old and new names: [migrations/0.9.md](../../docs/migrations/0.9.md).
 - Internals (contributors only): `docs/README.md`; rules: `AGENTS.md`.

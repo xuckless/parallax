@@ -39,13 +39,13 @@ first: **who owns the app?**
 |---|---|---|
 | Who owns the app | Parallax | Swift, Kotlin or the web page |
 | What goes in | an OS view | a Parallax view |
-| You write it in | Rust: `Inlay::new("map", MapView::new(camera))` | Swift: `ParallaxIsland("counter") { … }`, Compose the same, HTML: `<parallax-island>` |
-| You build it with | `cargo parallax run ios` | `cargo parallax build ios --library`, then Xcode |
-| Data goes in as | props (`MapView::new(..)`) | `args`, a piece of text, usually JSON |
-| News comes out as | events (`.on_moved(..)`) | messages (`onMessage`) |
+| You write it in | Rust: `Inlay::new("map", MapView::new(camera))` | Swift: `ParallaxNativeIsland("counter") { … }`, Compose the same, HTML: `<parallax-island>` |
+| You build it with | `cargo parallax run ios` | `cargo parallax build ios --native-islands-package`, then Xcode |
+| Data goes in as | props (`MapView::new(..)`) | arguments: a piece of text, usually JSON |
+| News comes out as | events (`.on_moved(..)`) | messages (`onMessageFromIsland`) |
 
 They nest. An island can have an inlay inside it: a Parallax settings card, in a SwiftUI page, with a real iOS switch
-in the card. [examples/island](../examples/island/) does exactly that.
+in the card. [examples/native-islands](../examples/native-islands/) does exactly that.
 
 ## Mix-ups worth avoiding
 

@@ -37,7 +37,7 @@ Add `--release` to any of them. App arguments go after `--`.
 | Command | Does |
 |---|---|
 | `cargo parallax new --plugin <name>` | a plugin crate with Java, Swift, an example app and CI |
-| `cargo parallax build ios --library`, `build android --library` | your views as a library for a Swift or Kotlin app ([native islands](native-islands.md)) |
+| `cargo parallax build ios --native-islands-package`, the same for `android` | your views as a library for a Swift or Kotlin app ([native islands](native-islands.md)) |
 | `cargo parallax inlays` | the Rust, Swift and Kotlin ends of [your own inlays](make-an-inlay.md) |
 | `cargo parallax run ios --simulator <name>` | a simulator; `--device` runs on a phone |
 | `cargo parallax build macos --notarize <profile>` | notarize and staple a Developer ID app |

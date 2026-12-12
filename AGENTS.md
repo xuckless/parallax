@@ -192,6 +192,10 @@ Hard rules:
   `parallax-widgets` cannot depend on the system plugin.
   A second (owner decision, 2026-12-08): the debug-only layout inspector keeps per-window state in a GPUI `Global`
   (`crates/widgets/src/inspector.rs`), compiled out of release builds and cleared when a window closes.
+  Three more (owner decision, 2026-12-11), each an app-scoped GPUI `Global` made by the first inlay that needs it,
+  because the OS calls back with an id, a connection or a window and not with who asked: the inlay engine
+  (`plugins/inlay/src/engine.rs`), its Wayland connection (`plugins/inlay/src/linux/hub.rs`) and the owners of a
+  window's media controls on Windows (`plugins/inlay-video/src/windows.rs`).
 - **No hidden behaviour.** No action at a distance: no `Drop` side effects beyond freeing resources (closing the OS
   window a platform window owns counts as freeing it, as upstream's macOS and iOS windows do; on Android that finishes
   the Activity),

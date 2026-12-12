@@ -3,7 +3,7 @@
      Merged into the host app's own manifest. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 {{permissions}}    <application>
-        <!-- Read by ParallaxView to System.loadLibrary the app's cdylib. -->
+        <!-- Read by ParallaxNativeIslandView to System.loadLibrary the app's cdylib. -->
         <meta-data android:name="parallax.lib_name" android:value="{{lib}}" />
 {{application}}    </application>
 </manifest>

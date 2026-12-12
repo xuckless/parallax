@@ -98,7 +98,7 @@ pub struct ComboboxState {
     custom_value: bool,
     draft: Draft,
     surface: ListSurface,
-    _subscriptions: [Subscription; 2],
+    _field_events: Subscription,
 }
 
 impl ComboboxState {
@@ -120,11 +120,10 @@ impl ComboboxState {
             cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
                 TextFieldEvent::Change => this.text_changed(window, cx),
                 TextFieldEvent::Submit => this.submit(window, cx),
-                TextFieldEvent::Select(_) | TextFieldEvent::Focus | TextFieldEvent::Blur => {}
+                // The field's, not a focus listener here: it follows the field into another window.
+                TextFieldEvent::Blur => this.leave(window, cx),
+                TextFieldEvent::Select(_) | TextFieldEvent::Focus => {}
             });
-        let blur = cx.on_blur(&field.focus_handle(cx), window, |this, window, cx| {
-            this.leave(window, cx)
-        });
         let filter: Filter = Rc::new(contains);
         Self {
             shown: matches(&items, &text, filter.as_ref()),
@@ -136,7 +135,7 @@ impl ComboboxState {
             custom_value: false,
             draft: Draft::Synced,
             surface: ListSurface::new(cx),
-            _subscriptions: [field_events, blur],
+            _field_events: field_events,
         }
     }
 

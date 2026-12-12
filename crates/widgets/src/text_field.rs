@@ -30,7 +30,7 @@ use gpui::{
     AnyElement, App, ClipboardItem, Context, CursorStyle, ElementId, Entity, EntityInputHandler,
     EventEmitter, FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
     SharedString, StyleRefinement, Styled, Subscription, TextInputConfiguration, TouchDragKind,
-    UTF16Selection, Window, div, point, prelude::*, px,
+    UTF16Selection, Window, WindowId, div, point, prelude::*, px,
 };
 use parallax_ext::text_field_a11y::TextFieldA11yExt as _;
 
@@ -192,8 +192,8 @@ pub struct TextField {
     ime_inset: Pixels,
     /// The caret (or selection) last painted while focused, reported to the IME when it moves.
     ime_caret: Option<gpui::Bounds<Pixels>>,
-    /// Focus and blur listeners, made on the first render (they need the window).
-    _focus: Vec<Subscription>,
+    /// The window whose focus, blur and closing it hears ([`TextField::listen_for_focus`]).
+    _focus: Option<(WindowId, [Subscription; 3])>,
     _blink: Subscription,
 }
 
@@ -267,7 +267,7 @@ impl TextField {
             reveal: Reveal::Idle,
             ime_inset: px(0.),
             ime_caret: None,
-            _focus: Vec::new(),
+            _focus: None,
         }
     }
 
@@ -1146,10 +1146,16 @@ impl TextField {
         utf16_to_byte(&self.content, range.start)..utf16_to_byte(&self.content, range.end)
     }
 
-    /// Listens for focus and blur once the window is known: events, the caret's blink, revealing the field.
+    /// Listens for focus and blur once the window is known, and again in another one (a native island's view is kept
+    /// while its window closes): events, the caret's blink, revealing the field.
     fn listen_for_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self._focus.is_empty() {
+        let id = window.window_handle().window_id();
+        if self._focus.as_ref().is_some_and(|(heard, _)| *heard == id) {
             return;
+        }
+        // The window it had closed on it, with no blur.
+        if self.blink.read(cx).is_running() && !self.focus_handle.is_focused(window) {
+            self.blurred(cx);
         }
         let on_focus = cx.on_focus(&self.focus_handle, window, |field, _, cx| {
             field.blink.update(cx, |blink, cx| blink.start(cx));
@@ -1157,12 +1163,20 @@ impl TextField {
             cx.emit(TextFieldEvent::Focus);
             cx.notify();
         });
-        let on_blur = cx.on_blur(&self.focus_handle, window, |field, _, cx| {
-            field.blink.update(cx, |blink, cx| blink.stop(cx));
-            cx.emit(TextFieldEvent::Blur);
-            cx.notify();
+        let on_blur = cx.on_blur(&self.focus_handle, window, |field, _, cx| field.blurred(cx));
+        let blink = self.blink.downgrade();
+        let on_closed = cx.on_window_closed(move |cx, closed| {
+            if closed == id {
+                blink.update(cx, |blink, _| blink.halt()).ok();
+            }
         });
-        self._focus = vec![on_focus, on_blur];
+        self._focus = Some((id, [on_focus, on_blur, on_closed]));
+    }
+
+    fn blurred(&mut self, cx: &mut Context<Self>) {
+        self.blink.update(cx, |blink, cx| blink.stop(cx));
+        cx.emit(TextFieldEvent::Blur);
+        cx.notify();
     }
 }
 
