@@ -47,7 +47,9 @@ this (`--es view control|view|hosted` picks the surface's kind, `--ez animate tr
 | `SurfaceControl` attached | reparented under GPUI's surface, under GPUI's buffer; again on every new GPUI surface |
 | a frame moves / resizes / restacks / shows / hides views | one JNI call before the renderer draws: `View`s get a translation, Z and clip bounds (and layout only for a new size) or `GONE`; a scroll group moves as one ([groups](native-view-android-groups.md)); `SurfaceControl`s get position, layer, crop (API 33+) and visibility in a transaction applied with GPUI's next buffer (`applyTransactionToFrame`, API 34+; at once on 29–33) and their buffer size at once |
 | Android focus moves | `NativeViews.followFocus`: a `View` that has it becomes [TextInputPlugin](../crates/android/java/io/github/xuckless/parallax/TextInputPlugin.java)'s input target (GPUI's view offers the IME nothing, a blurred GPUI field doesn't hide the keyboard), one that lost it stops being it and the keyboard closes; then GPUI hears which (`on_native_view_focused`) |
-| GPUI focuses a view's handle, or something else | the `View` requests focus, or GPUI's view does |
+| GPUI focuses a view's handle, or something else | the part of the `View` that had it before, or its first or last for Tab, requests focus, or GPUI's view does; a `View` that isn't shown yet is asked once it is |
+| Tab leaves the last part of a `View` | `NativeViewSlots.focusSearch` answers "nowhere" and GPUI goes on to its next Tab stop ([native-view-focus.md](native-view-focus.md)) |
+| a `View` of the app around an island takes focus | GPUI's window turns inactive: its field blurs |
 | the focused `View` is hidden | GPUI's view takes focus, so keys and Back reach GPUI |
 | Back while a `View` has focus | the underlay hands it to GPUI's view first (`KeyboardManager`, as without views) |
 | touch down, wheel turn | `NativeViewTouchDispatcher` (React Native's `JSTouchDispatcher`, ported) asks Rust's hit test (`on_hit_test_native_view`) and the view's touch mode; the gesture goes to that view until up or cancel, besides GPUI or instead of it, or until GPUI wins it |

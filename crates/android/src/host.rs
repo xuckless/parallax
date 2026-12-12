@@ -13,8 +13,8 @@ use std::{
 
 use gpui::{
     AccessibilityDisplaySettings, AnyWindowHandle, App, AppLifecyclePhase, Application,
-    ApplicationHandle, AsyncApp, DevicePixels, Edges, Pixels, PlatformAtlas, WindowAppearance,
-    WindowVisibility, point, px, size,
+    ApplicationHandle, AsyncApp, DevicePixels, Edges, NativeViewFocusExit, Pixels, PlatformAtlas,
+    WindowAppearance, WindowVisibility, point, px, size,
 };
 use gpui_wgpu::GpuContext;
 use jni::{
@@ -27,7 +27,7 @@ use jni::{
 
 use crate::{
     Error,
-    activity_window::{ActivityWindow, Slot},
+    activity_window::{ActivityWindow, FocusOwner, Slot},
     backend::Device,
     gpui_window::{GpuiEffect, GpuiEvent},
     keys,
@@ -45,7 +45,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 30] {
+fn natives() -> [NativeMethod; 32] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -139,6 +139,16 @@ fn natives() -> [NativeMethod; 30] {
             "nativeFocusNativeView",
             "(II)V",
             focus_native_view as *mut c_void,
+        ),
+        row(
+            "nativeLeaveNativeView",
+            "(IIZ)V",
+            leave_native_view as *mut c_void,
+        ),
+        row(
+            "nativeHostViewFocused",
+            "(IZ)V",
+            host_view_focused as *mut c_void,
         ),
         row(
             "nativeAccessibilitySettings",
@@ -791,6 +801,44 @@ extern "system" fn focus_native_view(
     with_window(activity, |_, window| window.focus_native_view(native_view));
 }
 
+/// `NativeViews`, after Tab went past an end of the native view `native_view`. From the main looper, as above.
+extern "system" fn leave_native_view(
+    _env: JNIEnv,
+    _class: JClass,
+    activity: jint,
+    native_view: jint,
+    past_last_part: jboolean,
+) {
+    let exit = match past_last_part {
+        0 => NativeViewFocusExit::BeforeFirstPart,
+        _ => NativeViewFocusExit::PastLastPart,
+    };
+    with_window(activity, |_, window| {
+        window.leave_native_view(native_view, exit)
+    });
+}
+
+/// `NativeViews`, after Android focus moved: whether a View of the app around an island has it. From the main looper,
+/// as above.
+extern "system" fn host_view_focused(
+    _env: JNIEnv,
+    _class: JClass,
+    activity: jint,
+    focused: jboolean,
+) {
+    with_window(activity, |host, window| {
+        let was_active = host.shell.is_active(window);
+        window.focus_owner.set(match focused {
+            0 => FocusOwner::Window,
+            _ => FocusOwner::HostApp,
+        });
+        let active = host.shell.is_active(window);
+        if was_active != active {
+            (window.callbacks.active_status).with(|callback| callback(active));
+        }
+    });
+}
+
 /// The ported `AndroidTouchProcessor` hands over Flutter's pointer data packet: the first `position` bytes of
 /// a direct `ByteBuffer`, from `activity`'s view. `native_view`: the handle of the native view that has its touches
 /// too, or -1; returns whether GPUI has won one of them.
@@ -1080,6 +1128,14 @@ impl Shell {
         self.window(active)?.gpui_handle()
     }
 
+    /// Whether `window` is active: its Activity is, and no field of the app around it has Android focus.
+    pub(crate) fn is_active(&self, window: &ActivityWindow) -> bool {
+        match window.focus_owner.get() {
+            FocusOwner::Window => self.lifecycle.borrow().is_active(window.activity),
+            FocusOwner::HostApp => false,
+        }
+    }
+
     /// GPUI's visibility of `window`: its Activity's, and an island's only while the page shows it.
     pub(crate) fn visibility(&self, window: &ActivityWindow) -> WindowVisibility {
         match window.sight.get() {
@@ -1155,7 +1211,7 @@ impl Shell {
                 // Paused: nobody pulls them now, and a haptic must not play late, on resume.
                 window.haptics.borrow_mut().clear();
             }
-            if was_active != active {
+            if was_active != active && window.focus_owner.get() == FocusOwner::Window {
                 window
                     .callbacks
                     .active_status

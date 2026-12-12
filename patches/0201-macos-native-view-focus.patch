@@ -1,0 +1,534 @@
+macOS: Tab through a native view's parts and out at either end; the first press on one always acts.
+
+What (gpui_platform_macos): new file `window/native_view_focus.rs`. The window answers `selectKeyViewFollowingView:` and
+`selectKeyViewPrecedingView:`, which text fields and web views call when Tab leaves them, for views inside a native
+view: the next part in reading order, or `on_native_view_focus_left` past the last. `keyViewSelectionDirection` tells a
+web view which end it is entered at. The part that had the keyboard gets it back. A press on a native view in a window
+without keyboard input makes the window key first, so AppKit doesn't spend the press on that.
+
+Why: AppKit's key view loop knows nothing of GPUI's content, so Tab stayed in a view, and a control that refuses
+`acceptsFirstMouse:` needed two clicks. Both are the window class's own methods.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_macos/src/window.rs b/gpui_platform_macos/src/window.rs
+index 8fa59a4..adcaadb 100644
+--- a/gpui_platform_macos/src/window.rs
++++ b/gpui_platform_macos/src/window.rs
+@@ -75,6 +75,7 @@ use std::{
+     time::Duration,
+ };
+ 
++mod native_view_focus;
+ mod native_views;
+ mod prompt_buttons;
+ mod touch;
+@@ -2313,8 +2314,11 @@ impl PlatformWindow for MacWindow {
+         true
+     }
+ 
+-    fn set_focused_native_view(&self, id: Option<gpui::NativeViewId>) {
+-        native_views::set_focused(&self.0, id);
++    fn set_focused_native_view(
++        &self,
++        view: Option<(gpui::NativeViewId, gpui::NativeViewFocusEntry)>,
++    ) -> gpui::NativeViewFocusAnswer {
++        native_views::set_focused(&self.0, view)
+     }
+ 
+     fn on_hit_test_native_view(
+@@ -2328,6 +2332,13 @@ impl PlatformWindow for MacWindow {
+         self.0.lock().native_views.focused_callback = Some(callback);
+     }
+ 
++    fn on_native_view_focus_left(
++        &self,
++        callback: Box<dyn FnMut(gpui::NativeViewId, gpui::NativeViewFocusExit)>,
++    ) {
++        self.0.lock().native_views.moves.left_callback = Some(callback);
++    }
++
+     fn on_key_down_before_native_view(&self, callback: Box<dyn FnMut(KeyDownEvent) -> bool>) {
+         self.0.lock().native_views.key_down_before_callback = Some(callback);
+     }
+diff --git a/gpui_platform_macos/src/window/native_view_focus.rs b/gpui_platform_macos/src/window/native_view_focus.rs
+new file mode 100644
+index 0000000..0cf5eeb
+--- /dev/null
++++ b/gpui_platform_macos/src/window/native_view_focus.rs
+@@ -0,0 +1,251 @@
++//! Tab through a native view's parts, and in and out at either end (gpui's `window/native_view_focus.rs`).
++//!
++//! AppKit sends every Tab a view doesn't keep to the window: a text field and a web view past its last link call
++//! `selectKeyViewFollowingView:` or `selectKeyViewPrecedingView:`, any other control lets the key press up to the
++//! window. The window's own answer is its key view loop, which knows nothing of GPUI's content, so the window moves
++//! focus between the view's parts itself and tells GPUI when there is no next one.
++
++use super::{native_views::window_superclass, window_state_if_set};
++use gpui::{NativeViewFocusEntry, NativeViewFocusExit, NativeViewId};
++use objc2::{
++    class, msg_send,
++    rc::Retained,
++    runtime::{AnyObject, ClassBuilder, Sel},
++    sel,
++};
++use objc2_app_kit::NSView;
++use objc2_foundation::NSRect;
++use std::ptr;
++
++/// AppKit's `NSSelectionDirection`: a view that takes focus reads it from the window, and a web view starts at its
++/// first or last link accordingly.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++#[repr(usize)]
++enum SelectionDirection {
++    #[default]
++    Direct = 0,
++    Next = 1,
++    Previous = 2,
++}
++
++#[derive(Default)]
++pub(super) struct FocusMoves {
++    /// Where the view GPUI just focused is entered, until it is.
++    pub(super) entry: Option<NativeViewFocusEntry>,
++    /// How the part now taking focus is reached.
++    direction: SelectionDirection,
++    pub(super) left_callback: Option<Box<dyn FnMut(NativeViewId, NativeViewFocusExit)>>,
++}
++
++pub(super) fn add_window_methods(decl: &mut ClassBuilder) {
++    // SAFETY: The function signatures match the selectors' Objective-C signatures.
++    unsafe {
++        decl.add_method(
++            sel!(selectKeyViewFollowingView:),
++            select_key_view_following as extern "C" fn(_, Sel, *mut AnyObject),
++        );
++        decl.add_method(
++            sel!(selectKeyViewPrecedingView:),
++            select_key_view_preceding as extern "C" fn(_, Sel, *mut AnyObject),
++        );
++        decl.add_method(
++            sel!(keyViewSelectionDirection),
++            key_view_selection_direction as extern "C" fn(_, Sel) -> usize,
++        );
++    }
++}
++
++extern "C" fn select_key_view_following(this: &AnyObject, _: Sel, view: *mut AnyObject) {
++    // SAFETY: `this` is a live GPUI window and `view` null or a live view.
++    unsafe {
++        if !move_focus_in_view(this, view, NativeViewFocusExit::PastLastPart) {
++            let _: () = msg_send![super(this, window_superclass(this)), selectKeyViewFollowingView: view];
++        }
++    }
++}
++
++extern "C" fn select_key_view_preceding(this: &AnyObject, _: Sel, view: *mut AnyObject) {
++    // SAFETY: As above.
++    unsafe {
++        if !move_focus_in_view(this, view, NativeViewFocusExit::BeforeFirstPart) {
++            let _: () = msg_send![super(this, window_superclass(this)), selectKeyViewPrecedingView: view];
++        }
++    }
++}
++
++extern "C" fn key_view_selection_direction(this: &AnyObject, _: Sel) -> usize {
++    // SAFETY: `this` is a live GPUI window.
++    let direction = unsafe { window_state_if_set(this) }
++        .and_then(|state| Some(state.try_lock()?.native_views.moves.direction))
++        .unwrap_or_default();
++    match direction {
++        // SAFETY: `this` is a live GPUI window.
++        SelectionDirection::Direct => unsafe {
++            msg_send![super(this, window_superclass(this)), keyViewSelectionDirection]
++        },
++        SelectionDirection::Next | SelectionDirection::Previous => direction as usize,
++    }
++}
++
++/// Moves focus from `from`, a part of a native view, to the view's part after or before it, or past the view's
++/// `end`. Returns whether `from` is in a native view.
++///
++/// # Safety
++///
++/// `window` must be a live GPUI window and `from` null or a live responder, with the window state unlocked.
++pub(super) unsafe fn move_focus_in_view(window: &AnyObject, from: *mut AnyObject, end: NativeViewFocusExit) -> bool {
++    // SAFETY: The caller guarantees that `window` is live.
++    let Some(window_state) = (unsafe { window_state_if_set(window) }) else {
++        return false;
++    };
++    let Some((id, view)) = window_state
++        .try_lock()
++        .and_then(|lock| lock.native_views.view_containing(from))
++    else {
++        return false;
++    };
++    let parts = parts_in_reading_order(&view);
++    // SAFETY: A responder in a native view is an `NSView`, and all of these are live. A web view names a view inside
++    // it; the innermost part is the later one.
++    let current = (parts.iter()).rposition(|part| unsafe { msg_send![from, isDescendantOf: &**part] });
++    let next = match end {
++        NativeViewFocusExit::PastLastPart => current.map(|index| index + 1),
++        NativeViewFocusExit::BeforeFirstPart => current.and_then(|index| index.checked_sub(1)),
++    };
++    match next.and_then(|index| parts.get(index)) {
++        Some(part) => {
++            let direction = match end {
++                NativeViewFocusExit::PastLastPart => SelectionDirection::Next,
++                NativeViewFocusExit::BeforeFirstPart => SelectionDirection::Previous,
++            };
++            window_state.lock().native_views.moves.direction = direction;
++            // SAFETY: The window and the part are live, and the state is unlocked, as AppKit calls back into it.
++            let _: bool = unsafe { msg_send![window, makeFirstResponder: &**part] };
++            window_state.lock().native_views.moves.direction = SelectionDirection::Direct;
++        }
++        None => {
++            let callback = window_state.lock().native_views.moves.left_callback.take();
++            if let Some(mut callback) = callback {
++                callback(id, end);
++                window_state.lock().native_views.moves.left_callback = Some(callback);
++            }
++        }
++    }
++    true
++}
++
++/// Gives keyboard input to the part of `view` that `entry` names, and returns whether there was one to ask.
++///
++/// # Safety
++///
++/// `window` must be a live GPUI window, with its state unlocked.
++pub(super) unsafe fn enter_view(
++    window: &AnyObject,
++    view: &Retained<NSView>,
++    focused_before: Option<Retained<NSView>>,
++    entry: NativeViewFocusEntry,
++) -> bool {
++    let (part, direction) = match entry {
++        // SAFETY: Both views are live.
++        NativeViewFocusEntry::AtPartFocusedBefore => unsafe {
++            let part = focused_before
++                .filter(|part| msg_send![&**part, isDescendantOf: &**view])
++                .or_else(|| {
++                    let takes_focus: bool = msg_send![&**view, acceptsFirstResponder];
++                    takes_focus.then(|| view.clone())
++                })
++                .or_else(|| parts_in_reading_order(view).into_iter().next());
++            (part, SelectionDirection::Direct)
++        },
++        NativeViewFocusEntry::AtFirstPart => (
++            parts_in_reading_order(view).into_iter().next(),
++            SelectionDirection::Next,
++        ),
++        NativeViewFocusEntry::AtLastPart => (parts_in_reading_order(view).pop(), SelectionDirection::Previous),
++    };
++    // SAFETY: The caller guarantees that `window` is live.
++    let (Some(part), Some(window_state)) = (part, unsafe { window_state_if_set(window) }) else {
++        return false;
++    };
++    window_state.lock().native_views.moves.direction = direction;
++    // SAFETY: The window and the part are live, and the state is unlocked, as AppKit calls back into it.
++    let _: bool = unsafe { msg_send![window, makeFirstResponder: &*part] };
++    window_state.lock().native_views.moves.direction = SelectionDirection::Direct;
++    true
++}
++
++/// The view Tab would go on from: what has keyboard input, or the text field it is the editor of.
++///
++/// # Safety
++///
++/// `window` must be a live window.
++pub(super) unsafe fn part_with_focus(window: &AnyObject) -> *mut AnyObject {
++    // SAFETY: The caller guarantees that `window` is live, and AppKit keeps its responder and that one's delegate.
++    unsafe {
++        let responder: *mut AnyObject = msg_send![window, firstResponder];
++        let is_text: bool = !responder.is_null() && msg_send![responder, isKindOfClass: class!(NSText)];
++        let is_field_editor: bool = is_text && msg_send![responder, isFieldEditor];
++        if !is_field_editor {
++            return responder;
++        }
++        let field: *mut AnyObject = msg_send![responder, delegate];
++        let is_view: bool = !field.is_null() && msg_send![field, isKindOfClass: class!(NSView)];
++        if is_view { field } else { responder }
++    }
++}
++
++/// Every view in `view`, itself included, that Tab stops at (AppKit's `canBecomeKeyView`: shown, enabled, and a button
++/// only with the user's keyboard navigation on), in reading order.
++fn parts_in_reading_order(view: &Retained<NSView>) -> Vec<Retained<NSView>> {
++    // SAFETY: Every view is live while its superview holds it, and this runs on the main thread.
++    unsafe {
++        let is_part: bool = msg_send![&**view, canBecomeKeyView];
++        let mut parts: Vec<_> = is_part.then(|| view.clone()).into_iter().collect();
++        // A control's subviews are its own business: a text field's hold its editor.
++        let is_control: bool = msg_send![&**view, isKindOfClass: class!(NSControl)];
++        if is_control {
++            return parts;
++        }
++        let right_to_left: isize = msg_send![&**view, userInterfaceLayoutDirection];
++        let subviews = view.subviews().to_vec();
++        let rows: Vec<_> = (subviews.iter())
++            .map(|subview| {
++                let bounds: NSRect = msg_send![&**subview, bounds];
++                let frame: NSRect =
++                    msg_send![&**subview, convertRect: bounds, toView: ptr::null::<AnyObject>()];
++                let left = frame.origin.x;
++                Placed {
++                    top: -(frame.origin.y + frame.size.height),
++                    bottom: -frame.origin.y,
++                    start: if right_to_left == 1 { -(left + frame.size.width) } else { left },
++                }
++            })
++            .collect();
++        parts.extend(reading_order(&rows).into_iter().flat_map(|index| parts_in_reading_order(&subviews[index])));
++        parts
++    }
++}
++
++/// A view's place, growing down and towards the end of the line.
++struct Placed {
++    top: f64,
++    bottom: f64,
++    start: f64,
++}
++
++/// The indices of `views`, row by row: a view whose middle is above the bottom of the row's first is in that row.
++fn reading_order(views: &[Placed]) -> Vec<usize> {
++    let mut order: Vec<usize> = (0..views.len()).collect();
++    order.sort_by(|a, b| views[*a].top.total_cmp(&views[*b].top));
++    let mut start = 0;
++    while let Some(first) = order.get(start) {
++        let bottom = views[*first].bottom;
++        let length = (order[start..].iter())
++            .take_while(|index| (views[**index].top + views[**index].bottom) / 2. < bottom)
++            .count()
++            .max(1);
++        order[start..start + length].sort_by(|a, b| views[*a].start.total_cmp(&views[*b].start));
++        start += length;
++    }
++    order
++}
+diff --git a/gpui_platform_macos/src/window/native_views.rs b/gpui_platform_macos/src/window/native_views.rs
+index 9823bf4..8f659d4 100644
+--- a/gpui_platform_macos/src/window/native_views.rs
++++ b/gpui_platform_macos/src/window/native_views.rs
+@@ -12,11 +12,13 @@
+ 
+ use super::{
+     MacWindowState, convert_mouse_position, current_capslock, current_modifiers,
++    native_view_focus::{self, FocusMoves},
+     window_state_if_set, with_input_handler,
+ };
+ use crate::events::platform_input_from_native;
+ use gpui::{
+-    KeyDownEvent, ModifiersChangedEvent, NativeViewId, NativeViewStacking, NativeViewPointerInput, Pixels,
++    KeyDownEvent, Modifiers, ModifiersChangedEvent, NativeViewFocusAnswer, NativeViewFocusEntry, NativeViewFocusExit,
++    NativeViewId, NativeViewStacking, NativeViewPointerInput, Pixels,
+     PlatformInput, Point, Rgba, Scene, WindowBackgroundAppearance,
+     native_view_placement::{self, ScrollGroupKey, ScrollGroupChange, ScrollGroupPlacement, StackedItem},
+ };
+@@ -26,7 +28,7 @@ use gpui_platform_apple::{
+ };
+ use objc2::{
+     class, msg_send,
+-    rc::Retained,
++    rc::{Retained, Weak as WeakRetained},
+     runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel},
+     sel,
+ };
+@@ -57,6 +59,7 @@ pub(super) struct NativeViews {
+     /// asked again until it takes keyboard input itself or GPUI's focus moves,
+     /// and the GPUI view has keyboard input in its place.
+     declined: Option<NativeViewId>,
++    pub(super) moves: FocusMoves,
+     /// Set while first responder is being matched to GPUI's focus, so that
+     /// the requests this makes don't each start matching it again.
+     reconciling: bool,
+@@ -110,6 +113,8 @@ struct AttachedView {
+     container: Retained<NSView>,
+     /// Where the view was last placed, or `None` while it is hidden.
+     placement: Option<Placement>,
++    /// The part that had keyboard input when it last left the view.
++    focused_before: WeakRetained<NSView>,
+ }
+ 
+ impl NativeViews {
+@@ -119,6 +124,13 @@ impl NativeViews {
+             .find(|attached| attached.id == id && attached.placement.is_some())
+     }
+ 
++    /// The attached view that `responder` is in, with its id.
++    pub(super) fn view_containing(&self, responder: *mut AnyObject) -> Option<(NativeViewId, Retained<NSView>)> {
++        let id = self.containing(responder)?;
++        let attached = self.views.iter().find(|attached| attached.id == id)?;
++        Some((id, attached.view.clone()))
++    }
++
+     fn focused(&self) -> Option<FocusedNativeView> {
+         self.focused.map(|id| FocusedNativeView {
+             id,
+@@ -314,6 +326,7 @@ pub(super) unsafe fn attach(
+         view,
+         container,
+         placement: None,
++        focused_before: WeakRetained::default(),
+     });
+     Some(Box::new(Attachment {
+         window_state: Rc::downgrade(window_state),
+@@ -771,17 +784,27 @@ fn may_take_input(
+     }
+ }
+ 
+-/// Records the view GPUI has focused and gives it keyboard input.
+-pub(super) fn set_focused(window_state: &Rc<Mutex<MacWindowState>>, id: Option<NativeViewId>) {
++/// Records the view GPUI has focused and gives the part `entry` names keyboard input, at once if it shows.
++pub(super) fn set_focused(
++    window_state: &Rc<Mutex<MacWindowState>>,
++    focused: Option<(NativeViewId, NativeViewFocusEntry)>,
++) -> NativeViewFocusAnswer {
++    let id = focused.map(|(id, _)| id);
+     {
+         let mut lock = window_state.lock();
+         let views = &mut lock.native_views;
+-        if views.focused != id {
++        let entry = focused.map(|(_, entry)| entry);
++        if views.focused != id || entry.is_some_and(|entry| entry != NativeViewFocusEntry::AtPartFocusedBefore) {
+             views.declined = None;
+         }
+         views.focused = id;
++        views.moves.entry = entry;
+     }
+     reconcile_first_responder(window_state);
++    match id.is_some() && window_state.lock().native_views.declined == id {
++        true => NativeViewFocusAnswer::NothingToFocus,
++        false => NativeViewFocusAnswer::TookFocus,
++    }
+ }
+ 
+ /// Makes the window's first responder match the view GPUI has focused.
+@@ -820,9 +843,14 @@ fn request_first_responder_for_focus(window_state: &Rc<Mutex<MacWindowState>>) -
+             let current: *mut AnyObject = msg_send![native_window, firstResponder];
+             let views = &lock.native_views;
+             let current = views.holder(current, native_window, gpui_view);
+-            let target = match input_target_for_focus(views.focused(), current) {
++            // Tab reached an end of a view that may have keyboard input already: it was the only Tab stop.
++            let entered = (views.focused.zip(views.moves.entry))
++                .filter(|(_, entry)| *entry != NativeViewFocusEntry::AtPartFocusedBefore)
++                .map(|(id, _)| InputTarget::NativeView(id))
++                .filter(|_| current != InputHolder::Other);
++            let target = match entered.or_else(|| input_target_for_focus(views.focused(), current)) {
+                 Some(InputTarget::NativeView(id)) => match views.shown(id) {
+-                    Some(attached) => Some(attached.view.clone()),
++                    Some(attached) => Some((id, attached.view.clone(), attached.focused_before.load())),
+                     None => return false,
+                 },
+                 Some(InputTarget::GpuiView) => None,
+@@ -830,10 +858,20 @@ fn request_first_responder_for_focus(window_state: &Rc<Mutex<MacWindowState>>) -
+             };
+             (native_window, target.ok_or(gpui_view))
+         };
+-        let _: Bool = match &target {
+-            Ok(view) => msg_send![native_window, makeFirstResponder: &**view],
+-            Err(gpui_view) => msg_send![native_window, makeFirstResponder: *gpui_view],
+-        };
++        match target {
++            Ok((id, view, focused_before)) => {
++                let entry = window_state.lock().native_views.moves.entry.take().unwrap_or_default();
++                let Some(window) = native_window.as_ref() else {
++                    return false;
++                };
++                if !native_view_focus::enter_view(window, &view, focused_before, entry) {
++                    window_state.lock().native_views.declined = Some(id);
++                }
++            }
++            Err(gpui_view) => {
++                let _: Bool = msg_send![native_window, makeFirstResponder: gpui_view];
++            }
++        }
+         true
+     }
+ }
+@@ -862,6 +900,7 @@ unsafe fn give_up_first_responder(
+ pub(super) fn add_window_methods(decl: &mut ClassBuilder) {
+     // SAFETY: The function signatures match the selectors' Objective-C signatures.
+     unsafe {
++        native_view_focus::add_window_methods(decl);
+         decl.add_method(
+             sel!(makeFirstResponder:),
+             make_first_responder as extern "C" fn(_, Sel, *mut AnyObject) -> Bool,
+@@ -900,7 +939,7 @@ pub(super) fn add_view_methods(decl: &mut ClassBuilder) {
+ }
+ 
+ /// GPUI windows subclass either `NSWindow` or `NSPanel`.
+-fn window_superclass(this: &AnyObject) -> &'static AnyClass {
++pub(super) fn window_superclass(this: &AnyObject) -> &'static AnyClass {
+     // SAFETY: `this` is a live window.
+     let is_panel: bool = unsafe { msg_send![this, isKindOfClass: class!(NSPanel)] };
+     if is_panel {
+@@ -1071,6 +1110,15 @@ extern "C" fn send_event(this: &AnyObject, _: Sel, event: *mut AnyObject) {
+                 lock.native_views.note_button_pressed_in_view(button);
+             }
+         }
++        // In a window without keyboard input AppKit spends the press on giving it that, unless the view pressed says
++        // otherwise (`acceptsFirstMouse:`), which controls don't. The first press always acts, so the window has it
++        // by the time AppKit looks. Command keeps a window behind, as in AppKit.
++        let is_left = event_type == NSEventType::LeftMouseDown;
++        let is_key: bool = msg_send![this, isKeyWindow];
++        let can_be_key: bool = msg_send![this, canBecomeKeyWindow];
++        if is_left && !kept_by_gpui && !is_key && can_be_key && !current_modifiers().platform {
++            let _: () = msg_send![this, makeKeyWindow];
++        }
+         let _: () = msg_send![super(this, superclass), sendEvent: event];
+         let mut lock = window_state.lock();
+         lock.native_views.clicked = None;
+@@ -1204,10 +1252,18 @@ extern "C" fn make_first_responder(this: &AnyObject, _: Sel, responder: *mut Any
+             return Bool::NO;
+         }
+ 
++        let part = native_view_focus::part_with_focus(this);
+         let accepted: Bool = msg_send![super(this, superclass), makeFirstResponder: responder];
+         if !accepted.as_bool() {
+             return accepted;
+         }
++        if let InputHolder::NativeView(left) = current
++            && current != requested
++            && let Some(attached) = (window_state.lock().native_views.views.iter_mut()).find(|view| view.id == left)
++            && let Some(part) = part.cast::<NSView>().as_ref()
++        {
++            attached.focused_before = WeakRetained::new(part);
++        }
+ 
+         if let InputHolder::NativeView(requested) = requested {
+             // AppKit reports success even when the view declines to become first
+@@ -1452,7 +1508,18 @@ unsafe fn native_view_with_keyboard_input(
+     Some(attached.view.clone())
+ }
+ 
+-/// Gives GPUI a key press that came back up the responder chain unused.
++/// The end of a view that Tab goes towards, for a key press that is Tab or Shift+Tab.
++fn tab_direction(key_down: &KeyDownEvent) -> Option<NativeViewFocusExit> {
++    let keystroke = &key_down.keystroke;
++    let Modifiers { control, alt, shift, platform, function: _ } = keystroke.modifiers;
++    match (keystroke.key.as_str(), control || alt || platform, shift) {
++        ("tab", false, false) => Some(NativeViewFocusExit::PastLastPart),
++        ("tab", false, true) => Some(NativeViewFocusExit::BeforeFirstPart),
++        _ => None,
++    }
++}
++
++/// Gives GPUI a key press that came back up the responder chain unused. Tab moves on in the view first.
+ extern "C" fn window_key_down(this: &AnyObject, _: Sel, event: *mut AnyObject) {
+     // SAFETY: `this` is a live GPUI window and `event` a live `NSEvent`.
+     unsafe {
+@@ -1470,6 +1537,11 @@ extern "C" fn window_key_down(this: &AnyObject, _: Sel, event: *mut AnyObject) {
+             .take();
+         let already_passed_up =
+             passed_up.is_some_and(|passed_up| ptr::eq(Retained::as_ptr(&passed_up), event));
++        if let Some(exit) = tab_direction(&key_down)
++            && native_view_focus::move_focus_in_view(this, native_view_focus::part_with_focus(this), exit)
++        {
++            return;
++        }
+         if !already_passed_up {
+             pass_key_down_to_gpui(&window_state, key_down);
+         }

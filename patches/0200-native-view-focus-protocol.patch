@@ -1,0 +1,719 @@
+Native views: one keyboard focus between the window and the views, and views under a modal.
+
+What (gpui core): new file `window/native_view_focus.rs`. GPUI's focus is the one state; Tab enters a view at its first
+or last part (`NativeViewFocusEntry`), leaves it at an end (`NativeViewFocusExit`, `on_native_view_focus_left`), and goes
+on past a view with nothing to focus (`NativeViewFocusAnswer`). `PlatformWindow::set_focused_native_view` takes the entry
+and answers at once. A view's handle is a Tab stop (`NativeViewTabStops` for views whose keys the app forwards). A native
+view painted before the frame's last `aria_modal` element is inert: no pointer input, no Tab stop, no focus, not in
+the accessibility tree (`PaintNativeViewStyle::inert`), and as it was once the modal goes.
+
+Why: focus entered a view only by a click and never left it by Tab, and a view under a dialog kept working. The focused
+view is the window's state, its Tab order and its key dispatch, so no crate on top can decide it. The shape is that of
+Windows' `NavigateFocus` / `TakeFocusRequested` and Chromium's `TakeFocus`.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+index c63aebe..6c1a3f1 100644
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
+@@ -2761,7 +2761,11 @@ impl Interactivity {
+                         style.overflow_mask(bounds, window.rem_size()),
+                         |window| {
+                             let hitbox = if self.should_insert_hitbox(&style, window, cx) {
+-                                Some(window.insert_hitbox(bounds, self.hitbox_behavior))
++                                let hitbox = window.insert_hitbox(bounds, self.hitbox_behavior);
++                                if let Some(inserted) = window.next_frame.hitboxes.last_mut() {
++                                    inserted.is_modal = self.aria.form.modal;
++                                }
++                                Some(hitbox)
+                             } else {
+                                 None
+                             };
+@@ -2794,6 +2798,7 @@ impl Interactivity {
+ 
+     fn should_insert_hitbox(&self, style: &Style, window: &Window, cx: &App) -> bool {
+         self.hitbox_behavior != HitboxBehavior::Normal
++            || self.aria.form.modal
+             || self.window_control.is_some()
+             || style.mouse_cursor.is_some()
+             || self.group.is_some()
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 9d08ae0..e194996 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1460,9 +1460,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     fn can_show_native_views_above_gpui_content(&self) -> bool {
+         false
+     }
+-    /// Gives keyboard input to the native view, or back to the window's own
+-    /// content for `None`.
+-    fn set_focused_native_view(&self, _id: Option<crate::NativeViewId>) {}
++    /// Gives keyboard input to a part of the native view, or back to the window's own
++    /// content for `None`. Says whether the view took it: at once, as the window goes on past it.
++    fn set_focused_native_view(
++        &self,
++        _view: Option<(crate::NativeViewId, crate::NativeViewFocusEntry)>,
++    ) -> crate::NativeViewFocusAnswer {
++        crate::NativeViewFocusAnswer::TookFocus
++    }
+     /// Registers the callback that decides whether a mouse event at a
+     /// position belongs to a native view instead of the window's content.
+     fn on_hit_test_native_view(
+@@ -1479,6 +1484,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// Registers the callback invoked when the user moves keyboard input to
+     /// a native view through the platform, such as by clicking in it.
+     fn on_native_view_focused(&self, _callback: Box<dyn FnMut(crate::NativeViewId)>) {}
++    /// Registers the callback invoked when Tab leaves the native view that has
++    /// keyboard input by one of its ends.
++    fn on_native_view_focus_left(
++        &self,
++        _callback: Box<dyn FnMut(crate::NativeViewId, crate::NativeViewFocusExit)>,
++    ) {
++    }
+     /// Registers the callback offered each key press before the native view
+     /// that has keyboard input, which returns whether it used the key.
+     ///
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
+index e40d00b..20ba6f5 100644
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
+@@ -777,8 +777,12 @@ impl PlatformWindow for TestWindow {
+         self.0.lock().native_view_input_support
+     }
+ 
+-    fn set_focused_native_view(&self, id: Option<NativeViewId>) {
+-        self.0.lock().focused_native_view = id;
++    fn set_focused_native_view(
++        &self,
++        view: Option<(NativeViewId, crate::NativeViewFocusEntry)>,
++    ) -> crate::NativeViewFocusAnswer {
++        self.0.lock().focused_native_view = view.map(|(id, _)| id);
++        crate::NativeViewFocusAnswer::TookFocus
+     }
+ 
+     fn on_key_down_before_native_view(&self, callback: Box<dyn FnMut(KeyDownEvent) -> bool>) {
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 8115814..78de1e0 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -93,8 +93,13 @@ pub use native_view::{InvalidGraft, NativeView, NativeViewA11yNode, NativeViewId
+ pub(crate) use paint_animation::PaintAnimation;
+ pub(crate) use paint_transform::{DevicePaintTransform, HitSpace};
+ pub use paint_transform::PaintTransform;
++mod native_view_focus;
+ mod native_view_input;
+ pub mod native_view_placement;
++use native_view_focus::NativeViewFocus;
++pub use native_view_focus::{
++    NativeViewFocusAnswer, NativeViewFocusEntry, NativeViewFocusExit, NativeViewTabStops,
++};
+ use native_view_input::Occlusion;
+ pub use native_view_input::NativeViewInputSupport;
+ mod native_view_style;
+@@ -887,6 +892,8 @@ pub struct Hitbox {
+     pub(crate) space: HitSpace,
+     /// Set for a native view with rounded corners, which the mouse must be inside too.
+     pub(crate) native_view_style: Option<NativeViewStyle>,
++    /// A modal element's (`aria_modal`): the native views before it are inert (`settle_native_views_under_modal`).
++    pub(crate) is_modal: bool,
+ }
+ 
+ impl Hitbox {
+@@ -1664,8 +1671,7 @@ pub struct Window {
+     next_hitbox_id: HitboxId,
+     native_views: Vec<std::rc::Weak<NativeViewState>>,
+     next_native_view_id: u64,
+-    /// The native view last given keyboard input (`sync_native_view_focus`).
+-    focused_native_view_sent: Option<NativeViewId>,
++    native_view_focus: NativeViewFocus,
+     pub(crate) next_tooltip_id: TooltipId,
+     pub(crate) tooltip_bounds: Option<TooltipBounds>,
+     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
+@@ -2866,6 +2872,17 @@ impl Window {
+                     .log_err();
+             })
+         });
++        platform_window.on_native_view_focus_left({
++            let mut cx = cx.to_async();
++            Box::new(move |id, exit| {
++                handle
++                    .update(&mut cx, |_, window, cx| window.leave_native_view(id, exit, cx))
++                    .with_context(|| {
++                        format!("leaving a native view in window {:?}", handle.window_id())
++                    })
++                    .log_err();
++            })
++        });
+         platform_window.on_move_tab_to_new_window({
+             let mut cx = cx.to_async();
+             Box::new(move || {
+@@ -2985,7 +3002,7 @@ impl Window {
+             next_hitbox_id: HitboxId(0),
+             native_views: Vec::new(),
+             next_native_view_id: 0,
+-            focused_native_view_sent: None,
++            native_view_focus: NativeViewFocus::default(),
+             next_tooltip_id: TooltipId::default(),
+             tooltip_bounds: None,
+             dirty_views: FxHashSet::default(),
+@@ -3294,7 +3311,8 @@ impl Window {
+ 
+         self.end_composition_before_focusing_native_view(handle.id, cx);
+         self.focus = Some(handle.id);
+-        self.sync_native_view_focus();
++        self.native_view_focus.moved();
++        self.sync_native_view_focus_later(cx);
+         self.focus_generation = self.focus_generation.wrapping_add(1);
+         self.clear_pending_keystrokes(cx);
+ 
+@@ -3313,7 +3331,7 @@ impl Window {
+             self.focus_generation = self.focus_generation.wrapping_add(1);
+         }
+         self.focus = None;
+-        self.sync_native_view_focus();
++        self.sync_native_view_focus_later(cx);
+         self.refresh();
+     }
+ 
+@@ -3329,9 +3347,7 @@ impl Window {
+             return;
+         }
+ 
+-        if let Some(handle) = self.rendered_frame.tab_stops.next(self.focus.as_ref()) {
+-            self.focus(&handle, cx)
+-        }
++        self.focus_tab_stop(TabStopMap::next, NativeViewFocusEntry::AtFirstPart, cx);
+     }
+ 
+     /// Move focus to previous tab stop.
+@@ -3340,9 +3356,7 @@ impl Window {
+             return;
+         }
+ 
+-        if let Some(handle) = self.rendered_frame.tab_stops.prev(self.focus.as_ref()) {
+-            self.focus(&handle, cx)
+-        }
++        self.focus_tab_stop(TabStopMap::prev, NativeViewFocusEntry::AtLastPart, cx);
+     }
+ 
+     /// Accessor for the text system.
+@@ -4633,7 +4647,7 @@ impl Window {
+         if self.platform_window.prepare_frame() {
+             self.refresh();
+         }
+-        self.sync_native_view_focus();
++        self.sync_native_view_focus(cx);
+         // A field that focus left (blur, another element) ends its IME composition before this
+         // draw drops its input handler, so its marked text becomes plain text and no stale composing
+         // range reaches the next input session; the platform then ends its IME's side. A tap's
+@@ -5072,6 +5086,8 @@ impl Window {
+                 paint: Instant::now().duration_since(paint_start),
+             });
+ 
++        self.settle_native_views_under_modal(cx);
++
+         // a11y may have been activated/deactivated halfway through the frame
+         let a11y_active_start_of_frame = self.a11y.is_active();
+         self.a11y.sync_active_flag();
+@@ -7001,6 +7017,7 @@ impl Window {
+             dispatch_node: self.next_frame.dispatch_tree.active_node_id(),
+             space: self.hit_space(),
+             native_view_style: None,
++            is_modal: false,
+         };
+         self.next_frame.hitboxes.push(hitbox.clone());
+         hitbox
+@@ -7970,7 +7987,9 @@ impl Window {
+         // Where the window gets a focused native view's keys, the view's element
+         // hears each first, as the view itself does on macOS, and key bindings
+         // get what it leaves (`native_view_key_order`).
+-        let key_listeners = if event.is::<KeyDownEvent>()
++        let key_listeners = if self.native_view_focus.is_leaving_view() {
++            KeyListeners::Heard
++        } else if event.is::<KeyDownEvent>()
+             && self.platform_window.native_view_input_support() != NativeViewInputSupport::DeliveredByPlatform
+             && self.native_view_key_order(&keystroke, cx) == Some(native_view::KeyOrder::ViewFirst)
+         {
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index fd59f20..a057be2 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -3,7 +3,7 @@ use crate::{
+     AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
+     GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
+     InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
+-    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, Style, Styled, Window, div,
++    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, NativeViewTabStops, Style, Styled, Window, div,
+ };
+ use anyhow::{Context as _, Result};
+ 
+@@ -32,7 +32,7 @@ pub(crate) enum KeyOrder {
+ 
+ /// Identifies a [`NativeView`] within its window.
+ #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+-pub struct NativeViewId(u64);
++pub struct NativeViewId(pub(super) u64);
+ 
+ #[cfg(any(test, feature = "test-support"))]
+ impl NativeViewId {
+@@ -115,12 +115,14 @@ impl NativeViewId {
+ /// nothing as an element of any other window, so showing the same platform
+ /// view in another window takes dropping this handle and creating one there.
+ #[derive(Clone)]
+-pub struct NativeView(Rc<NativeViewState>);
++pub struct NativeView(pub(super) Rc<NativeViewState>);
+ 
+ pub(crate) struct NativeViewState {
+-    id: NativeViewId,
++    pub(super) id: NativeViewId,
+     window: AnyWindowHandle,
+-    focus_handle: FocusHandle,
++    pub(super) focus_handle: FocusHandle,
++    pub(super) input_support: NativeViewInputSupport,
++    pub(super) tab_stops: RefCell<NativeViewTabStops>,
+     background: Cell<Hsla>,
+     /// The hitbox of the occurrence that shows the view, which is the one
+     /// painted first in a frame that paints the view more than once.
+@@ -176,6 +178,8 @@ impl NativeView {
+             id,
+             window: window.handle,
+             focus_handle: cx.focus_handle(),
++            input_support: window.platform_window.native_view_input_support(),
++            tab_stops: RefCell::default(),
+             background: Cell::new(Hsla::transparent_black()),
+             shown_hitbox: Cell::new(None),
+             unheard: Cell::new(false),
+@@ -235,8 +239,9 @@ impl NativeView {
+     /// input its own. The handle itself is the element of the default style. Style is part of a paint, so a view can change
+     /// it from one frame to the next.
+     pub fn styled(&self, style: NativeViewStyle) -> crate::Div {
++        let is_tab_stop = self.0.tab_stops.borrow().is_tab_stop(self.0.input_support);
+         div()
+-            .track_focus(&self.0.focus_handle)
++            .track_focus(&self.0.focus_handle.clone().tab_stop(is_tab_stop))
+             .size_full()
+             .child(NativeViewElement {
+                 view: self.clone(),
+@@ -395,20 +400,6 @@ impl Element for NativeViewElement {
+ }
+ 
+ impl Window {
+-    /// Tells the platform which native view, if any, the focused handle belongs
+-    /// to, whenever that changes: on a focus change, and on a frame drawn after
+-    /// the focused view's last handle was dropped, even with no view left.
+-    pub(super) fn sync_native_view_focus(&mut self) {
+-        self.native_views.retain(|view| view.strong_count() > 0);
+-        let focused = self
+-            .focus
+-            .and_then(|focus| self.native_view_for_focus(focus));
+-        if focused != self.focused_native_view_sent {
+-            self.focused_native_view_sent = focused;
+-            self.platform_window.set_focused_native_view(focused);
+-        }
+-    }
+-
+     /// Ends an unfinished composition in the window's own content when keyboard
+     /// input is about to move to a native view.
+     ///
+@@ -432,7 +423,7 @@ impl Window {
+         });
+     }
+ 
+-    fn native_view_for_focus(&self, focus: FocusId) -> Option<NativeViewId> {
++    pub(super) fn native_view_for_focus(&self, focus: FocusId) -> Option<NativeViewId> {
+         self.native_views
+             .iter()
+             .filter_map(Weak::upgrade)
+@@ -560,7 +551,8 @@ impl Window {
+             };
+             // The first key of a longer binding is reserved too, or the view
+             // could keep that key and the binding would never begin.
+-            bindings.first().is_some_and(is_reserved)
++            view.tab_stops.borrow().keeps_from_view(keystroke)
++                || bindings.first().is_some_and(is_reserved)
+                 || dispatch_tree
+                     .possible_next_bindings_for_input(input, &context_stack)
+                     .iter()
+@@ -575,18 +567,6 @@ impl Window {
+             (false, false) => KeyOrder::ViewFirst,
+         })
+     }
+-
+-    /// Focuses the handle of a native view that the platform gave keyboard input to.
+-    pub(super) fn focus_native_view(&mut self, id: NativeViewId, cx: &mut App) {
+-        let view = self
+-            .native_views
+-            .iter()
+-            .filter_map(Weak::upgrade)
+-            .find(|view| view.id == id);
+-        if let Some(view) = view {
+-            self.focus(&view.focus_handle, cx);
+-        }
+-    }
+ }
+ 
+ #[cfg(test)]
+diff --git a/gpui/src/window/native_view_focus.rs b/gpui/src/window/native_view_focus.rs
+new file mode 100644
+index 0000000..6b755f8
+--- /dev/null
++++ b/gpui/src/window/native_view_focus.rs
+@@ -0,0 +1,329 @@
++//! Keyboard focus between the window's content and its native views, both ways, and native views under a modal.
++//!
++//! GPUI's focus is the one state: a native view has the keyboard while its handle is focused and no modal covers it
++//! (`sync_native_view_focus`). The shape is Windows' `NavigateFocus` / `TakeFocusRequested` and Chromium's `TakeFocus`:
++//! the window asks a view to take focus at one of its ends ([`NativeViewFocusEntry`]), and a view says when Tab went
++//! past one ([`NativeViewFocusExit`]).
++
++use super::{NativeView, NativeViewId, NativeViewInputSupport, NativeViewPointerInput, Window};
++use crate::{App, FocusHandle, FocusId, KeyDownEvent, Keystroke, Modifiers, PlatformInput, TabStopMap};
++use std::{
++    fmt,
++    rc::{Rc, Weak},
++};
++
++/// Which part of a native view takes the keyboard as GPUI's focus comes to it.
++#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
++pub enum NativeViewFocusEntry {
++    /// The part that had it when focus last left the view, else the view itself: focus came by a click, from code, or
++    /// back from a modal.
++    #[default]
++    AtPartFocusedBefore,
++    /// Its first focusable part: Tab reached the view.
++    AtFirstPart,
++    /// Its last focusable part: Shift+Tab reached the view.
++    AtLastPart,
++}
++
++/// Which end of a native view Tab left it by.
++#[derive(Copy, Clone, Debug, PartialEq, Eq)]
++pub enum NativeViewFocusExit {
++    /// Tab, pressed in its last focusable part.
++    PastLastPart,
++    /// Shift+Tab, pressed in its first.
++    BeforeFirstPart,
++}
++
++impl NativeViewFocusExit {
++    /// The end of the next view Tab comes to.
++    fn entry(self) -> NativeViewFocusEntry {
++        match self {
++            NativeViewFocusExit::PastLastPart => NativeViewFocusEntry::AtFirstPart,
++            NativeViewFocusExit::BeforeFirstPart => NativeViewFocusEntry::AtLastPart,
++        }
++    }
++}
++
++/// Whether a native view asked to take the keyboard took it.
++#[derive(Copy, Clone, Debug, PartialEq, Eq)]
++pub enum NativeViewFocusAnswer {
++    /// It did, or will once it shows.
++    TookFocus,
++    /// Nothing in it takes the keyboard: Tab goes on past it.
++    NothingToFocus,
++}
++
++/// How Tab treats a native view ([`NativeView::set_tab_stops`]).
++#[derive(Clone, Default)]
++pub enum NativeViewTabStops {
++    /// The platform finds the view's focusable parts and Tab goes through them. Windows and Wayland can't look into a
++    /// view ([`NativeViewInputSupport::ForwardedByApp`]), so there Tab goes past it.
++    #[default]
++    FoundByPlatform,
++    /// Tab goes past the view on every platform.
++    NoTabStop,
++    /// For a view whose keys the app forwards: Tab gives it the keyboard and the next Tab leaves. It never hears Tab.
++    OneTabStop,
++    /// For a view whose keys the app forwards and which moves Tab among its own parts (a web page): called to give
++    /// it the keyboard at that part. The app calls [`NativeView::leave_focus`] once Tab goes past an end.
++    PartsAreTabStops(TakeFocus),
++}
++
++type TakeFocus = Rc<dyn Fn(NativeViewFocusEntry, &mut Window, &mut App) -> NativeViewFocusAnswer>;
++
++impl fmt::Debug for NativeViewTabStops {
++    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
++        formatter.write_str(match self {
++            NativeViewTabStops::FoundByPlatform => "FoundByPlatform",
++            NativeViewTabStops::NoTabStop => "NoTabStop",
++            NativeViewTabStops::OneTabStop => "OneTabStop",
++            NativeViewTabStops::PartsAreTabStops(_) => "PartsAreTabStops",
++        })
++    }
++}
++
++impl NativeViewTabStops {
++    /// Whether Tab stops at the view's handle.
++    pub(super) fn is_tab_stop(&self, platform: NativeViewInputSupport) -> bool {
++        match (self, platform) {
++            (NativeViewTabStops::NoTabStop, _)
++            | (NativeViewTabStops::FoundByPlatform, NativeViewInputSupport::ForwardedByApp) => false,
++            (
++                NativeViewTabStops::FoundByPlatform,
++                NativeViewInputSupport::DeliveredByPlatform
++                | NativeViewInputSupport::TouchesHandedOverByWindow,
++            )
++            | (NativeViewTabStops::OneTabStop | NativeViewTabStops::PartsAreTabStops(_), _) => true,
++        }
++    }
++
++    /// Whether `keystroke` is a Tab the view must not hear, as it would never let it go again.
++    pub(super) fn keeps_from_view(&self, keystroke: &Keystroke) -> bool {
++        let Modifiers {
++            control,
++            alt,
++            shift: _,
++            platform,
++            function,
++        } = keystroke.modifiers;
++        matches!(self, NativeViewTabStops::OneTabStop)
++            && keystroke.key == "tab"
++            && !(control || alt || platform || function)
++    }
++}
++
++/// What the window knows of its native views' focus beside its own.
++#[derive(Default)]
++pub(super) struct NativeViewFocus {
++    /// The view the platform last gave keyboard input to.
++    sent: Option<NativeViewId>,
++    /// Where the view focused next is entered.
++    entry: NativeViewFocusEntry,
++    /// The views Tab found nothing to focus in, since it last did: one met again ends the walk.
++    passed_over: Vec<NativeViewId>,
++    /// Who hears a Tab pressed now.
++    tab: Tab,
++}
++
++#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
++enum Tab {
++    /// The focused view first, as any key.
++    #[default]
++    ForView,
++    /// Key bindings only: the view has already left it.
++    PastView,
++}
++
++impl NativeViewFocus {
++    /// Whether the key being dispatched is the Tab that leaves the focused view.
++    pub(super) fn is_leaving_view(&self) -> bool {
++        self.tab == Tab::PastView
++    }
++
++    /// Focus moved to another handle, by anything but Tab ([`Window::focus_tab_stop`]).
++    pub(super) fn moved(&mut self) {
++        self.entry = NativeViewFocusEntry::default();
++    }
++}
++
++impl NativeView {
++    /// Says how Tab treats the view. [`NativeViewTabStops::OneTabStop`] and
++    /// [`NativeViewTabStops::PartsAreTabStops`] are for Windows and Wayland, where the app forwards the view's keys;
++    /// elsewhere the platform finds the parts itself, and the log says so.
++    pub fn set_tab_stops(&self, tab_stops: NativeViewTabStops) {
++        let forwarded = match tab_stops {
++            NativeViewTabStops::OneTabStop | NativeViewTabStops::PartsAreTabStops(_) => true,
++            NativeViewTabStops::FoundByPlatform | NativeViewTabStops::NoTabStop => false,
++        };
++        let tab_stops = if forwarded && self.0.input_support != NativeViewInputSupport::ForwardedByApp {
++            log::warn!("native view {}: {tab_stops:?}, but this platform finds its parts itself", self.0.id.0);
++            NativeViewTabStops::FoundByPlatform
++        } else {
++            tab_stops
++        };
++        *self.0.tab_stops.borrow_mut() = tab_stops;
++    }
++
++    /// Tab went past one of the view's ends: focus goes on to the window's next or previous Tab stop. For a view whose
++    /// keys the app forwards (WebView2's `MoveFocusRequested`); elsewhere the platform sees it. Does nothing unless
++    /// the view is focused.
++    pub fn leave_focus(&self, exit: NativeViewFocusExit, window: &mut Window, cx: &mut App) {
++        window.leave_native_view(self.0.id, exit, cx);
++    }
++}
++
++impl Window {
++    /// Focuses the tab stop `step` leads to. A native view under a modal is none.
++    pub(super) fn focus_tab_stop(
++        &mut self,
++        step: fn(&mut TabStopMap, Option<&FocusId>) -> Option<FocusHandle>,
++        entry: NativeViewFocusEntry,
++        cx: &mut App,
++    ) {
++        let mut from = self.focus;
++        // Each round passes over one view, so there are no more of them than views.
++        for _ in 0..=self.native_views.len() {
++            let Some(handle) = step(&mut self.rendered_frame.tab_stops, from.as_ref()) else {
++                return;
++            };
++            let inert = self
++                .native_view_for_focus(handle.id)
++                .is_some_and(|view| self.is_native_view_inert(view));
++            if inert {
++                from = Some(handle.id);
++                continue;
++            }
++            if self.focus != Some(handle.id) {
++                self.focus(&handle, cx);
++                self.native_view_focus.entry = entry;
++            }
++            return;
++        }
++    }
++
++    /// Tells the platform which native view, if any, has keyboard input, whenever that changes: on a focus change, on
++    /// a frame drawn after the focused view's last handle was dropped, and as a modal covers or uncovers the view.
++    pub(super) fn sync_native_view_focus(&mut self, cx: &mut App) {
++        self.native_views.retain(|view| view.strong_count() > 0);
++        let focused = (self.focus)
++            .and_then(|focus| self.native_view_for_focus(focus))
++            .filter(|view| !self.is_native_view_inert(*view));
++        let entry = std::mem::take(&mut self.native_view_focus.entry);
++        if focused == self.native_view_focus.sent {
++            return;
++        }
++        self.native_view_focus.sent = focused;
++        let given = focused.map(|id| (id, entry));
++        let mut answer = self.platform_window.set_focused_native_view(given);
++        let tab_stops = (focused.and_then(|id| self.native_view(id))).map(|view| view.tab_stops.borrow().clone());
++        if let Some(NativeViewTabStops::PartsAreTabStops(take_focus)) = tab_stops {
++            answer = take_focus(entry, self, cx);
++        }
++        let exit = match entry {
++            // The view was asked for by name: it keeps GPUI's focus, and its keys are GPUI's.
++            NativeViewFocusEntry::AtPartFocusedBefore => None,
++            NativeViewFocusEntry::AtFirstPart => Some(NativeViewFocusExit::PastLastPart),
++            NativeViewFocusEntry::AtLastPart => Some(NativeViewFocusExit::BeforeFirstPart),
++        };
++        match (focused, answer, exit) {
++            (Some(id), NativeViewFocusAnswer::NothingToFocus, Some(exit))
++                if !self.native_view_focus.passed_over.contains(&id) =>
++            {
++                self.native_view_focus.passed_over.push(id);
++                self.defer(cx, move |window, cx| window.leave_native_view(id, exit, cx));
++            }
++            _ => self.native_view_focus.passed_over.clear(),
++        }
++    }
++
++    /// [`Self::sync_native_view_focus`] once the current update ends: Tab in a dialog may step over views outside it,
++    /// which must not each be given the keyboard.
++    pub(super) fn sync_native_view_focus_later(&self, cx: &mut App) {
++        self.defer(cx, |window, cx| window.sync_native_view_focus(cx));
++    }
++
++    /// Tab left the view by one of its ends. It is pressed in the window, past the view, so the app's own binding for
++    /// it moves focus (a dialog's keeps it inside); with none, GPUI does.
++    pub(super) fn leave_native_view(&mut self, id: NativeViewId, exit: NativeViewFocusExit, cx: &mut App) {
++        // Focus may have moved since the platform said so.
++        let is_focused = |window: &Self| window.focus.and_then(|focus| window.native_view_for_focus(focus)) == Some(id);
++        if !is_focused(self) {
++            return;
++        }
++        let tab = KeyDownEvent {
++            keystroke: Keystroke {
++                modifiers: Modifiers {
++                    shift: exit == NativeViewFocusExit::BeforeFirstPart,
++                    ..Modifiers::default()
++                },
++                key: "tab".into(),
++                key_char: None,
++            },
++            is_held: false,
++            prefer_character_input: false,
++        };
++        self.native_view_focus.tab = Tab::PastView;
++        let result = self.dispatch_event(PlatformInput::KeyDown(tab), cx);
++        self.native_view_focus.tab = Tab::ForView;
++        if is_focused(self) && result.propagate {
++            match exit {
++                NativeViewFocusExit::PastLastPart => self.focus_next(cx),
++                NativeViewFocusExit::BeforeFirstPart => self.focus_prev(cx),
++            }
++        }
++        if is_focused(self) {
++            // The only Tab stop there is: round to its other end.
++            self.native_view_focus.sent = None;
++            self.native_view_focus.entry = exit.entry();
++            self.sync_native_view_focus_later(cx);
++        }
++    }
++
++    /// Focuses the handle of a native view that the platform gave keyboard input to. Under a modal the view can't
++    /// have it (a page's script asked), and the platform takes it back.
++    pub(super) fn focus_native_view(&mut self, id: NativeViewId, cx: &mut App) {
++        if self.is_native_view_inert(id) {
++            let given = self.native_view_focus.sent.map(|id| (id, NativeViewFocusEntry::default()));
++            self.platform_window.set_focused_native_view(given);
++        } else if let Some(view) = self.native_view(id) {
++            self.focus(&view.focus_handle, cx);
++        }
++    }
++
++    /// Whether a modal covers the view in the frame on screen.
++    pub(super) fn is_native_view_inert(&self, id: NativeViewId) -> bool {
++        (self.rendered_frame.scene.native_views.iter()).any(|painted| painted.id == id && painted.style.inert)
++    }
++
++    /// Makes every native view painted before the frame's last modal element (`aria_modal`) inert, as the modal hides
++    /// what is before it from screen readers (a11y/modal.rs). Decided for the whole frame and not as a view paints: a
++    /// cached one is replayed as it was.
++    pub(super) fn settle_native_views_under_modal(&mut self, cx: &mut App) {
++        let frame = &mut self.next_frame;
++        let modal = frame.hitboxes.iter().rposition(|hitbox| hitbox.is_modal).unwrap_or(0);
++        let covered = &frame.hitboxes[..modal];
++        let mut changed = false;
++        for view in &mut frame.scene.native_views {
++            let inert = covered.iter().any(|hitbox| hitbox.id == view.hitbox_id);
++            view.style.inert = inert;
++            view.style.pointer_input = match inert {
++                true => NativeViewPointerInput::PageOnly,
++                false => view.style.pointer_input_unless_inert,
++            };
++            changed |= (self.rendered_frame.scene.native_views.iter())
++                .find(|before| before.id == view.id)
++                .is_some_and(|before| before.style.inert)
++                != inert;
++            if inert {
++                self.a11y.native_view_nodes.retain(|node| node.view != view.id);
++            }
++        }
++        if changed {
++            self.sync_native_view_focus_later(cx);
++        }
++    }
++
++    fn native_view(&self, id: NativeViewId) -> Option<Rc<super::NativeViewState>> {
++        self.native_views.iter().filter_map(Weak::upgrade).find(|view| view.id == id)
++    }
++}
+diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
+index b769f50..0368a16 100644
+--- a/gpui/src/window/native_view_style.rs
++++ b/gpui/src/window/native_view_style.rs
+@@ -29,8 +29,13 @@ pub struct PaintNativeViewStyle {
+     pub corner_shape: CornerShape,
+     /// Which side of the window's content the view is on: `AboveGpuiContent` only where the platform has it.
+     pub stacking: NativeViewStacking,
+-    /// Who gets the pointer input that starts on the view.
++    /// Who gets the pointer input that starts on the view: the window while it is `inert`.
+     pub pointer_input: NativeViewPointerInput,
++    /// Who the view's own style gives it to.
++    pub(crate) pointer_input_unless_inert: NativeViewPointerInput,
++    /// A modal covers the view: it takes no pointer, no keyboard and is nothing to a screen reader until the modal
++    /// goes (native_view_focus.rs).
++    pub inert: bool,
+     /// The scroll container the view moves with ([`Window::with_native_view_scroll_group`]), or `None` for a view
+     /// placed on its own. Within a frame, every view of one group id has the same one.
+     pub group: Option<NativeViewScrollGroup<ScaledPixels>>,
+@@ -137,6 +142,8 @@ impl NativeViewStyle {
+                 false => NativeViewStacking::BelowGpuiContent,
+             },
+             pointer_input: self.pointer_input,
++            pointer_input_unless_inert: self.pointer_input,
++            inert: false,
+         }
+     }
+ 

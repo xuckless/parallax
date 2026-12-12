@@ -1,0 +1,529 @@
+iOS: keyboard focus between GPUI, its native views and the host app's own fields.
+
+What (gpui_platform_ios): new file `ios/window/native_view_focus.rs`. Focusing a native view's handle makes a part of it
+first responder; Tab and Shift+Tab go through its parts and out (`on_native_view_focus_left`). First responder is
+looked for after a text field's editing, a keyboard notification and a change of GPUI's text input view: one in a
+native view focuses its handle, and one in a field of the host app makes GPUI's window inactive, so GPUI's field loses
+its caret and hears a blur.
+
+Why: UIKit reports no change of first responder, and only the backend knows its views, its window and its text input
+view. Before this, a tapped native or host field left a GPUI field looking focused beside it.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_ios/src/ios/text_input.rs b/gpui_platform_ios/src/ios/text_input.rs
+index 4568c5f..1aa654e 100644
+--- a/gpui_platform_ios/src/ios/text_input.rs
++++ b/gpui_platform_ios/src/ios/text_input.rs
+@@ -199,6 +199,7 @@ define_class!(
+             // SAFETY: UIResponder's own `becomeFirstResponder`, on the main thread.
+             let became: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
+             self.sync_text_interaction();
++            self.ivars().window.with_window(IosWindowState::first_responder_may_have_moved);
+             became
+         }
+ 
+@@ -213,6 +214,7 @@ define_class!(
+                 self.ivars().keyboard_eligible.set(false);
+             }
+             self.sync_text_interaction();
++            self.ivars().window.with_window(IosWindowState::first_responder_may_have_moved);
+             resigned
+         }
+ 
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index cb3deca..c782a23 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -14,6 +14,7 @@ use super::events::*;
+ 
+ mod a11y;
+ mod hosted;
++mod native_view_focus;
+ mod native_views;
+ mod rotation;
+ mod status_bar;
+@@ -24,7 +25,7 @@ use super::keyboard_inset::{
+     InsetSample, KeyboardInsetAction, KeyboardInsetManager, KeyboardNotification, KeyboardSpring,
+     NotificationName, Rect, ViewGeometry,
+ };
+-use super::native_view_state::{KeyboardEvent, Rotation};
++use super::native_view_state::Rotation;
+ use super::text_input::TextInputView;
+ use super::{CallbackSlot, IosDisplay, platform::IosPlatformState};
+ use gpui::{
+@@ -452,6 +453,7 @@ pub(crate) struct IosWindowState {
+     renderer: Mutex<MetalRenderer>,
+     /// The app's views shown beneath GPUI's (native_views.rs).
+     native_views: RefCell<native_views::NativeViews>,
++    native_view_focus: native_view_focus::NativeViewFocus,
+     /// Whether UIKit is turning the window (`viewWillTransitionToSize:…` to its completion).
+     rotation: Cell<Rotation>,
+     /// The accessibility host GPUI's view forwards to (a11y.rs).
+@@ -650,6 +652,7 @@ impl IosWindow {
+             key_repeat_timer: RefCell::default(),
+             renderer: Mutex::new(renderer),
+             native_views: RefCell::default(),
++            native_view_focus: Default::default(),
+             rotation: Cell::new(Rotation::Settled),
+             a11y: RefCell::new(a11y::WindowA11y::new(platform.a11y_host.borrow().clone())),
+             status_bar,
+@@ -716,7 +719,19 @@ impl IosWindowState {
+                 )
+             }
+         });
+-        self.keyboard_observers.borrow_mut().extend(observers);
++        let editing = native_view_focus::editing_notifications().map(|notification| {
++            let window = Rc::downgrade(self);
++            let block = block2::RcBlock::new(move |_: NonNull<NSNotification>| {
++                if let Some(window) = window.upgrade() {
++                    window.first_responder_may_have_moved();
++                }
++            });
++            // SAFETY: as above.
++            unsafe {
++                notification_center.addObserverForName_object_queue_usingBlock(Some(notification), None, None, &block)
++            }
++        });
++        self.keyboard_observers.borrow_mut().extend(observers.into_iter().chain(editing));
+     }
+ 
+     // Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/
+@@ -727,6 +742,7 @@ impl IosWindowState {
+     // Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
+     /// Turns a keyboard notification into the inset's target and starts the animation toward it.
+     fn handle_keyboard_notification(&self, name: NotificationName, notification: &NSNotification) {
++        self.first_responder_may_have_moved();
+         let user_info = notification.userInfo();
+         let value = |key: &NSString| user_info.as_ref().and_then(|info| info.objectForKey(key));
+         let rect = |key: &NSString| {
+@@ -1187,6 +1203,7 @@ impl IosWindowState {
+ 
+     /// Notify the window when its UIKit scene becomes active or inactive.
+     pub fn notify_active_status_change(&self, is_active: bool) {
++        let is_active = is_active && !self.host_app_has_keyboard();
+         log::info!("GPUI iOS: Window active status changed to: {}", is_active);
+ 
+         if !is_active && self.key_responder.borrow().repeating_key().is_some() {
+@@ -1417,7 +1434,7 @@ impl PlatformWindow for IosWindow {
+     }
+ 
+     fn is_active(&self) -> bool {
+-        self.ui_window().is_some_and(|window| window.isKeyWindow())
++        !self.host_app_has_keyboard() && self.ui_window().is_some_and(|window| window.isKeyWindow())
+     }
+ 
+     fn is_hovered(&self) -> bool {
+@@ -1530,9 +1547,22 @@ impl PlatformWindow for IosWindow {
+         gpui::NativeViewInputSupport::TouchesHandedOverByWindow
+     }
+ 
+-    fn set_focused_native_view(&self, id: Option<gpui::NativeViewId>) {
+-        self.text_input_view
+-            .move_keyboard_input(KeyboardEvent::Focused(id));
++    fn set_focused_native_view(
++        &self,
++        view: Option<(gpui::NativeViewId, gpui::NativeViewFocusEntry)>,
++    ) -> gpui::NativeViewFocusAnswer {
++        self.state.set_focused_native_view(view)
++    }
++
++    fn on_native_view_focused(&self, callback: Box<dyn FnMut(gpui::NativeViewId)>) {
++        self.native_view_focus.focused_callback.set(callback);
++    }
++
++    fn on_native_view_focus_left(
++        &self,
++        callback: Box<dyn FnMut(gpui::NativeViewId, gpui::NativeViewFocusExit)>,
++    ) {
++        self.native_view_focus.left_callback.set(callback);
+     }
+ 
+     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
+diff --git a/gpui_platform_ios/src/ios/window/native_view_focus.rs b/gpui_platform_ios/src/ios/window/native_view_focus.rs
+new file mode 100644
+index 0000000..2fc111a
+--- /dev/null
++++ b/gpui_platform_ios/src/ios/window/native_view_focus.rs
+@@ -0,0 +1,232 @@
++//! Which of GPUI, a native view and the host app's own fields has the keyboard, and Tab through a native view's parts
++//! (gpui's `window/native_view_focus.rs`).
++//!
++//! UIKit tells nobody when first responder moves, so it is looked for, as Flutter does for its platform views, after
++//! whatever moves it: a text field's editing, the keyboard, and GPUI's text input view taking or losing it.
++
++use super::{IosWindowState, native_views::NativeViews};
++use gpui::{NativeViewFocusAnswer, NativeViewFocusEntry, NativeViewFocusExit, NativeViewId};
++use objc2::{DefinedClass, Message, msg_send, rc::Retained};
++use objc2_foundation::{NSOperationQueue, NSString};
++use objc2_ui_kit::UIView;
++use std::cell::Cell;
++
++use super::super::{CallbackSlot, native_view_state::KeyboardEvent};
++
++#[link(name = "UIKit", kind = "framework")]
++unsafe extern "C" {
++    static UITextFieldTextDidBeginEditingNotification: &'static NSString;
++    static UITextFieldTextDidEndEditingNotification: &'static NSString;
++    static UITextViewTextDidBeginEditingNotification: &'static NSString;
++    static UITextViewTextDidEndEditingNotification: &'static NSString;
++}
++
++/// The notifications after which first responder may be somewhere else.
++pub(super) fn editing_notifications() -> [&'static NSString; 4] {
++    // SAFETY: UIKit's notification names, immutable statics.
++    unsafe {
++        [
++            UITextFieldTextDidBeginEditingNotification,
++            UITextFieldTextDidEndEditingNotification,
++            UITextViewTextDidBeginEditingNotification,
++            UITextViewTextDidEndEditingNotification,
++        ]
++    }
++}
++
++/// Who has the keyboard in the `UIWindow` GPUI's view is in.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++enum KeyboardOwner {
++    /// GPUI's text input view, or nobody.
++    #[default]
++    Gpui,
++    NativeView(NativeViewId),
++    /// A field of the app around GPUI's view: GPUI's window counts as inactive, so its own field loses its caret and
++    /// hears a blur.
++    HostApp,
++}
++
++#[derive(Default)]
++pub(super) struct NativeViewFocus {
++    owner: Cell<KeyboardOwner>,
++    /// The view GPUI focused before a scene showed it: UIKit gives the keyboard to no hidden view.
++    enter_when_shown: Cell<Option<(NativeViewId, NativeViewFocusEntry)>>,
++    pub(super) focused_callback: CallbackSlot<Box<dyn FnMut(NativeViewId)>>,
++    pub(super) left_callback: CallbackSlot<Box<dyn FnMut(NativeViewId, NativeViewFocusExit)>>,
++}
++
++impl IosWindowState {
++    pub(super) fn host_app_has_keyboard(&self) -> bool {
++        self.native_view_focus.owner.get() == KeyboardOwner::HostApp
++    }
++
++    /// Gives a part of the native view the keyboard, or takes it back from whichever has it.
++    pub(super) fn set_focused_native_view(
++        &self,
++        focused: Option<(NativeViewId, NativeViewFocusEntry)>,
++    ) -> NativeViewFocusAnswer {
++        let id = focused.map(|(id, _)| id);
++        self.text_input_view.move_keyboard_input(KeyboardEvent::Focused(id));
++        let left = self.first_responder().and_then(|responder| {
++            let left = self.native_views.borrow_mut().remember_part(&responder);
++            left.filter(|(left, _)| Some(*left) != id)
++        });
++        let now = focused.filter(|(id, _)| self.native_views.borrow().is_shown(*id));
++        self.native_view_focus.enter_when_shown.set(focused.filter(|_| now.is_none()));
++        let answer = match now {
++            Some((id, entry)) => self.enter_native_view(id, entry),
++            None => NativeViewFocusAnswer::TookFocus,
++        };
++        if let Some((_, view)) = left {
++            // Nothing, if another view took first responder from it already.
++            end_editing(&view);
++        }
++        answer
++    }
++
++    fn enter_native_view(&self, id: NativeViewId, entry: NativeViewFocusEntry) -> NativeViewFocusAnswer {
++        let Some((view, focused_before)) = self.native_views.borrow().view_and_part(id) else {
++            return NativeViewFocusAnswer::NothingToFocus;
++        };
++        let mut parts = parts(&view).into_iter();
++        let part = match entry {
++            NativeViewFocusEntry::AtPartFocusedBefore => focused_before
++                .filter(|part| part.isDescendantOfView(&view) && part.canBecomeFirstResponder())
++                .or_else(|| parts.next()),
++            NativeViewFocusEntry::AtFirstPart => parts.next(),
++            NativeViewFocusEntry::AtLastPart => parts.next_back(),
++        };
++        match part.is_some_and(|part| part.isFirstResponder() || part.becomeFirstResponder()) {
++            true => NativeViewFocusAnswer::TookFocus,
++            false => NativeViewFocusAnswer::NothingToFocus,
++        }
++    }
++
++    /// After a scene was placed: gives the keyboard to a view that was focused before it showed. Later, as GPUI is
++    /// drawing and the view can call the app.
++    pub(super) fn enter_shown_native_view(&self) {
++        let focus = &self.native_view_focus;
++        let shown = focus.enter_when_shown.get().filter(|(id, _)| self.native_views.borrow().is_shown(*id));
++        if shown.is_some() {
++            self.after_this_event(|window| {
++                if let Some((id, entry)) = window.native_view_focus.enter_when_shown.take() {
++                    window.enter_native_view(id, entry);
++                }
++            });
++        }
++    }
++
++    /// Tab or Shift+Tab, pressed in the native view: its next or previous part, or out of it.
++    pub(super) fn move_focus_in_native_view(&self, id: NativeViewId, end: NativeViewFocusExit) {
++        let (Some((view, _)), Some(responder)) =
++            (self.native_views.borrow().view_and_part(id), self.first_responder())
++        else {
++            return;
++        };
++        let parts = parts(&view);
++        let current = parts.iter().position(|part| responder.isDescendantOfView(part));
++        let next = match end {
++            NativeViewFocusExit::PastLastPart => current.map(|index| index + 1),
++            NativeViewFocusExit::BeforeFirstPart => current.and_then(|index| index.checked_sub(1)),
++        };
++        match next.and_then(|index| parts.get(index)) {
++            Some(part) => {
++                part.becomeFirstResponder();
++            }
++            None => {
++                self.native_view_focus.left_callback.with(|callback| callback(id, end));
++            }
++        }
++    }
++
++    /// Something that moves first responder happened: once UIKit is done with it, GPUI hears who has the keyboard.
++    pub(in super::super) fn first_responder_may_have_moved(&self) {
++        self.after_this_event(|window| {
++            let responder = window.first_responder();
++            let in_view = (responder.as_ref())
++                .and_then(|responder| window.native_views.borrow().containing(responder));
++            let owner = match (responder, in_view) {
++                (_, Some(id)) => KeyboardOwner::NativeView(id),
++                (Some(responder), None) if !responder.isDescendantOfView(&window.view) => KeyboardOwner::HostApp,
++                (Some(_) | None, None) => KeyboardOwner::Gpui,
++            };
++            let is_key = window.ui_window().is_some_and(|ui_window| ui_window.isKeyWindow());
++            let host_had_it = window.host_app_has_keyboard();
++            window.native_view_focus.owner.set(owner);
++            if host_had_it != window.host_app_has_keyboard() {
++                window.notify_active_status_change(is_key);
++            }
++            if let KeyboardOwner::NativeView(id) = owner {
++                window.native_view_focus.focused_callback.with(|callback| callback(id));
++            }
++        });
++    }
++
++    fn after_this_event(&self, act: impl Fn(&IosWindowState) + 'static) {
++        let window = self.view.ivars().0.borrow().clone();
++        let act = block2::RcBlock::new(move || {
++            if let Some(window) = window.upgrade() {
++                act(&window);
++            }
++        });
++        // SAFETY: the block runs on the main queue, the thread everything it holds belongs to.
++        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&act) };
++    }
++
++    fn first_responder(&self) -> Option<Retained<UIView>> {
++        let ui_window = self.ui_window()?;
++        first_responder_in(&ui_window)
++    }
++}
++
++impl NativeViews {
++    /// Keeps `responder` as the part its native view gets the keyboard back at, and returns that view.
++    fn remember_part(&mut self, responder: &Retained<UIView>) -> Option<(NativeViewId, Retained<UIView>)> {
++        let attached = (self.views.iter_mut()).find(|attached| responder.isDescendantOfView(&attached.view))?;
++        attached.focused_before = objc2::rc::Weak::from_retained(responder);
++        Some((attached.id, attached.view.clone()))
++    }
++
++    fn containing(&self, responder: &UIView) -> Option<NativeViewId> {
++        let attached = (self.views.iter()).find(|attached| responder.isDescendantOfView(&attached.view))?;
++        Some(attached.id)
++    }
++
++    fn is_shown(&self, id: NativeViewId) -> bool {
++        self.placement(id).is_some()
++    }
++
++    fn view_and_part(&self, id: NativeViewId) -> Option<(Retained<UIView>, Option<Retained<UIView>>)> {
++        let attached = self.views.iter().find(|attached| attached.id == id)?;
++        Some((attached.view.clone(), attached.focused_before.load()))
++    }
++}
++
++/// Takes the keyboard from whatever in `view` has it.
++pub(super) fn end_editing(view: &UIView) {
++    // SAFETY: UIView's own method, on the main thread; objc2_ui_kit has it only with UITextField's bindings.
++    let _: bool = unsafe { msg_send![view, endEditing: true] };
++}
++
++/// The views in `view`, itself included, that take the keyboard, in the order of its subviews. What is inside one is
++/// its own business.
++fn parts(view: &Retained<UIView>) -> Vec<Retained<UIView>> {
++    if view.isHidden() || !view.isUserInteractionEnabled() {
++        Vec::new()
++    } else if view.canBecomeFirstResponder() {
++        vec![view.clone()]
++    } else {
++        view.subviews().iter().flat_map(|subview| parts(&subview)).collect()
++    }
++}
++
++// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformViews.mm
++// (`flt_hasFirstResponderInViewHierarchySubtree`) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014
++// The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE. Returns the responder where Flutter says whether
++// there is one.
++fn first_responder_in(view: &UIView) -> Option<Retained<UIView>> {
++    if view.isFirstResponder() {
++        return Some(view.retain());
++    }
++    view.subviews().iter().find_map(|subview| first_responder_in(&subview))
++}
+diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
+index f88a4e9..5986f2b 100644
+--- a/gpui_platform_ios/src/ios/window/native_views.rs
++++ b/gpui_platform_ios/src/ios/window/native_views.rs
+@@ -29,7 +29,7 @@ use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Weak};
+ 
+ use super::super::native_view_state::KeyboardEvent;
+ use super::touch_intercepting_view::{GroupView, TouchInterceptingView};
+-use super::{IosWindow, IosWindowState};
++use super::{IosWindow, IosWindowState, native_view_focus};
+ use gpui_platform_apple::{
+     native_view_layer,
+     native_view_placement::{Layout, Placement, YAxis, group_frame, plan_layout, stacking_of},
+@@ -37,7 +37,7 @@ use gpui_platform_apple::{
+ 
+ #[derive(Default)]
+ pub(super) struct NativeViews {
+-    views: Vec<AttachedView>,
++    pub(super) views: Vec<AttachedView>,
+     /// A clip view per group of a scene, until the last container inside goes.
+     groups: Vec<Group>,
+     /// The views the last scene showed, from back to front.
+@@ -54,7 +54,7 @@ impl NativeViews {
+     }
+ 
+     /// Where the view attached as `id` is placed, or `None` while it is hidden.
+-    fn placement(&self, id: NativeViewId) -> Option<Placement> {
++    pub(super) fn placement(&self, id: NativeViewId) -> Option<Placement> {
+         self.views.iter().find(|attached| attached.id == id)?.placement
+     }
+ 
+@@ -74,13 +74,15 @@ struct Group {
+     clip: Retained<GroupView>,
+ }
+ 
+-struct AttachedView {
+-    id: NativeViewId,
+-    view: Retained<UIView>,
++pub(super) struct AttachedView {
++    pub(super) id: NativeViewId,
++    pub(super) view: Retained<UIView>,
+     /// The view's superview, which clips it to its element's content mask: beside GPUI's view, or in its group.
+     container: Retained<TouchInterceptingView>,
+     /// Where the view was last placed, or `None` while it is hidden.
+     placement: Option<Placement>,
++    /// The part that had the keyboard when it last left the view.
++    pub(super) focused_before: objc2::rc::Weak<UIView>,
+ }
+ 
+ /// Adds `view` beneath GPUI's view, hidden until a scene shows it.
+@@ -108,6 +110,7 @@ pub(super) unsafe fn attach(
+         view,
+         container,
+         placement: None,
++        focused_before: objc2::rc::Weak::default(),
+     });
+     Some(Box::new(Attachment {
+         window: std::rc::Rc::downgrade(window),
+@@ -238,6 +241,7 @@ pub(super) fn draw(window: &IosWindow, scene: &Scene) {
+     if presented {
+         let group_frame = |group: &ScrollGroupPlacement| group_frame(group, scale_factor, gpui_frame, YAxis::Down);
+         apply_layout(window, &window.view, layout, group_frame, background);
++        window.enter_shown_native_view();
+     }
+ }
+ 
+@@ -355,7 +359,10 @@ fn apply_layout(
+                     native_view_layer::clip(&container.layer(), placement, YAxis::Down);
+                     container.setHidden(false);
+                 }
+-                None => container.setHidden(true),
++                None => {
++                    native_view_focus::end_editing(container);
++                    container.setHidden(true);
++                }
+             }
+         }
+         if let (Some(background), Some(host)) = (background, &host) {
+diff --git a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
+index e8d4df9..d625e14 100644
+--- a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
++++ b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
+@@ -10,16 +10,18 @@
+ //! way). So Flutter's delaying recognizer and its blocking policies have nothing left to do.
+ 
+ use super::{IosWindowState, WindowReference, native_views};
+-use gpui::{NativeViewId, TouchPhase};
++use gpui::{NativeViewFocusExit, NativeViewId, TouchPhase};
+ use objc2::{
+     DefinedClass, MainThreadMarker, MainThreadOnly, Message, available, define_class, msg_send,
+     rc::{Retained, Weak},
+     runtime::{AnyObject, ProtocolObject},
++    sel,
+ };
+ use objc2_core_foundation::CGPoint;
+-use objc2_foundation::{NSObjectProtocol, NSOperationQueue, NSSet};
++use objc2_foundation::{NSArray, NSObjectProtocol, NSOperationQueue, NSSet, NSString};
+ use objc2_ui_kit::{
+-    UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UITouch, UIView,
++    UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyCommand,
++    UIKeyModifierFlags, UITouch, UIView,
+ };
+ use std::{cell::{Cell, RefCell}, rc::Rc};
+ 
+@@ -61,10 +63,44 @@ define_class!(
+                 None::<Retained<UIView>>
+             }
+         }
++
++        // UIKit asks up the responder chain from the part with the keyboard: one that uses Tab itself, as a web page
++        // does, answers first.
++        #[unsafe(method_id(keyCommands))]
++        fn key_commands(&self) -> Option<Retained<NSArray<UIKeyCommand>>> {
++            let tab = |modifiers, action| {
++                let input = NSString::from_str("\t");
++                // SAFETY: this class has both actions.
++                let command = unsafe {
++                    UIKeyCommand::keyCommandWithInput_modifierFlags_action(&input, modifiers, action, self.mtm())
++                };
++                command.setWantsPriorityOverSystemBehavior(true);
++                command
++            };
++            Some(NSArray::from_retained_slice(&[
++                tab(UIKeyModifierFlags::empty(), sel!(focusNextPart:)),
++                tab(UIKeyModifierFlags::Shift, sel!(focusPreviousPart:)),
++            ]))
++        }
++
++        #[unsafe(method(focusNextPart:))]
++        fn focus_next_part(&self, _command: &UIKeyCommand) {
++            self.move_focus(NativeViewFocusExit::PastLastPart);
++        }
++
++        #[unsafe(method(focusPreviousPart:))]
++        fn focus_previous_part(&self, _command: &UIKeyCommand) {
++            self.move_focus(NativeViewFocusExit::BeforeFirstPart);
++        }
+     }
+ );
+ 
+ impl TouchInterceptingView {
++    fn move_focus(&self, end: NativeViewFocusExit) {
++        let Intercepted { window, id } = self.ivars();
++        window.with_window(|window| window.move_focus_in_native_view(*id, end));
++    }
++
+     pub(super) fn new(
+         window: &Rc<IosWindowState>,
+         id: NativeViewId,

@@ -19,6 +19,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   wgpu), can sit above GPUI's content (macOS, iOS), and takes its own touches while GPUI still wins a drag that scrolls
   (iOS, Android); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
   [native-view-style.md](docs/native-view-style.md).
+- Native views and the keyboard: Tab and Shift+Tab go into a native view, through its parts and out
+  (`NativeView::set_tab_stops` and `leave_focus` where the app forwards keys: Windows and Wayland). A field of the app
+  or page around an island takes the keyboard from GPUI's field, which blurs. Native views under a dialog take no
+  pointer, keyboard or screen reader input. macOS: the first click on a native view in a background window acts; see
+  [native-view-focus.md](docs/native-view-focus.md).
 - Native islands: parts of a Parallax app inside an existing SwiftUI, UIKit, Compose or Android Views app
   (`parallax::native_islands!`, `ParallaxNativeIsland` in Swift and Kotlin, `cargo parallax build ios|android
   --native-islands-package`); see [native-islands.md](docs/native-islands.md).

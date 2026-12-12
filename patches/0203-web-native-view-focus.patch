@@ -1,0 +1,567 @@
+Web: Tab through a native view's elements and out; a field of the page takes GPUI's focus.
+
+What (gpui_platform_web): new file `native_view_focus.rs`. A view's slot gets an invisible Tab stop on either side of
+it, which hears Tab run past the view's end (`on_native_view_focus_left`), an iframe's page included, and lets Tab from
+the page in. The element that had DOM focus gets it back. A view under a modal has its slot `inert`. An element of the
+page around the canvas that takes DOM focus takes it from the window (`FocusEvent::FocusPage`), so GPUI's field blurs.
+
+Why: the browser's own Tab order knew no way back from a view to GPUI, and a window stayed active beside a page's field
+in use. The slots, the window focus table and the input element are the backend's own.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_web/Cargo.toml b/gpui_platform_web/Cargo.toml
+index 88c541b..09a560d 100644
+--- a/gpui_platform_web/Cargo.toml
++++ b/gpui_platform_web/Cargo.toml
+@@ -159,6 +159,7 @@ features = [
+     "MediaQueryList",
+     "MouseEvent",
+     "Navigator",
++    "NodeList",
+     "OffscreenCanvas",
+     "OffscreenCanvasRenderingContext2d",
+     "PointerEvent",
+diff --git a/gpui_platform_web/src/focus_registry.rs b/gpui_platform_web/src/focus_registry.rs
+index 398a0f2..5f13d7b 100644
+--- a/gpui_platform_web/src/focus_registry.rs
++++ b/gpui_platform_web/src/focus_registry.rs
+@@ -35,6 +35,7 @@ impl Islands {
+     fn apply(&mut self, event: FocusEvent<AnyWindowHandle>) -> Vec<Rc<WebWindowInner>> {
+         let (FocusEvent::Open { window, .. }
+         | FocusEvent::Focus(window)
++        | FocusEvent::FocusPage(window)
+         | FocusEvent::Close(window)) = event;
+         let is_open = self.open.iter().any(|(open, _)| *open == window);
+         let before = self.focused;
+diff --git a/gpui_platform_web/src/gpui_platform_web.rs b/gpui_platform_web/src/gpui_platform_web.rs
+index f2a5664..18afd10 100644
+--- a/gpui_platform_web/src/gpui_platform_web.rs
++++ b/gpui_platform_web/src/gpui_platform_web.rs
+@@ -39,6 +39,8 @@ mod logging;
+ #[cfg(target_family = "wasm")]
+ mod native_view_layout;
+ #[cfg(target_family = "wasm")]
++mod native_view_focus;
++#[cfg(target_family = "wasm")]
+ mod native_views;
+ #[cfg(target_family = "wasm")]
+ mod page_lifecycle;
+diff --git a/gpui_platform_web/src/ime_mirror.rs b/gpui_platform_web/src/ime_mirror.rs
+index 1a86853..c8d30f4 100644
+--- a/gpui_platform_web/src/ime_mirror.rs
++++ b/gpui_platform_web/src/ime_mirror.rs
+@@ -356,6 +356,10 @@ impl ImeMirror {
+         }
+     }
+ 
++    pub(crate) fn contains(&self, element: &web_sys::Element) -> bool {
++        self.container.contains(Some(element))
++    }
++
+     pub(crate) fn event_target(&self) -> &web_sys::EventTarget {
+         self.container.as_ref()
+     }
+diff --git a/gpui_platform_web/src/native_view_focus.rs b/gpui_platform_web/src/native_view_focus.rs
+new file mode 100644
+index 0000000..801c5fd
+--- /dev/null
++++ b/gpui_platform_web/src/native_view_focus.rs
+@@ -0,0 +1,186 @@
++//! DOM focus between GPUI's input element, a native view's elements and the page around a canvas, and Tab through a
++//! view and out (gpui's `window/native_view_focus.rs`).
++//!
++//! The browser moves Tab through a view's elements itself, an iframe's page included. An element with a Tab stop of
++//! its own on either side of the view (a guard) hears when Tab runs past the view's end.
++
++use crate::events::EventListenerHandle;
++use crate::focus_registry::Refresh;
++use crate::native_views::{Slot, create, set_styles};
++use crate::window::WebWindowInner;
++use crate::window_focus::FocusEvent;
++use gpui::{NativeViewFocusAnswer, NativeViewFocusEntry, NativeViewFocusExit, NativeViewId};
++use std::rc::Rc;
++use wasm_bindgen::prelude::*;
++
++/// What holds GPUI's own elements besides the canvas and its input element: the native views, and the two
++/// accessibility elements parallax-web puts beside a canvas (its `SEMANTICS_HOST_TAG` and enabler).
++const GPUI_ELEMENTS: &str = "gpui-native-views, px-semantics-host, px-semantics-placeholder";
++
++impl WebWindowInner {
++    /// Puts a guard before and after `wrapper` in the view's slot. The handles hold the guards' listeners.
++    pub(crate) fn guard_native_view(
++        self: &Rc<Self>,
++        document: &web_sys::Document,
++        id: NativeViewId,
++        slot: &web_sys::HtmlElement,
++        wrapper: &web_sys::HtmlElement,
++    ) -> Option<[EventListenerHandle; 2]> {
++        let guard = |end: NativeViewFocusExit| {
++            let guard = create(document, "gpui-native-view-focus-guard")?;
++            guard.set_tab_index(0);
++            guard.set_attribute("aria-hidden", "true").ok()?;
++            set_styles(
++                &guard,
++                &[("position", "fixed"), ("opacity", "0"), ("outline", "none"), ("pointer-events", "none")],
++            );
++            let before = match end {
++                NativeViewFocusExit::BeforeFirstPart => Some(wrapper.as_ref()),
++                NativeViewFocusExit::PastLastPart => None,
++            };
++            slot.insert_before(&guard, before).ok()?;
++            let window = Rc::downgrade(self);
++            Some(EventListenerHandle::add(&guard, "focus", move |_| {
++                if let Some(window) = window.upgrade() {
++                    window.guard_focused(id, end);
++                }
++            }))
++        };
++        Some([guard(NativeViewFocusExit::BeforeFirstPart)?, guard(NativeViewFocusExit::PastLastPart)?])
++    }
++
++    /// Tab reached the guard at `end`: out of the view if it has the keyboard, else into it, from the page around
++    /// the canvas.
++    fn guard_focused(&self, id: NativeViewId, end: NativeViewFocusExit) {
++        if self.native_views.focused_view.get() == Some(id) {
++            self.native_views.focus_left.with(|callback| callback(id, end));
++            return;
++        }
++        self.enter_native_view(
++            id,
++            match end {
++                NativeViewFocusExit::BeforeFirstPart => NativeViewFocusEntry::AtFirstPart,
++                NativeViewFocusExit::PastLastPart => NativeViewFocusEntry::AtLastPart,
++            },
++        );
++    }
++
++    /// Gives a part of the view DOM focus, or takes it back to GPUI's own input element.
++    /// Focusing fires focus events GPUI may answer, so the layer is not borrowed meanwhile.
++    pub(crate) fn focus_native_view(
++        &self,
++        view: Option<(NativeViewId, NativeViewFocusEntry)>,
++    ) -> NativeViewFocusAnswer {
++        self.native_views.focused_view.set(view.map(|(id, _)| id));
++        let shown = view.filter(|(id, _)| self.native_views.with_slot(*id, |slot| slot.placed.is_some()) == Some(true));
++        (self.native_views.enter_when_shown).set(view.filter(|_| shown.is_none()));
++        if let Some((id, entry)) = shown {
++            return self.enter_native_view(id, entry);
++        }
++        if self.native_views.root().is_some_and(|root| self.holds_focus(&root)) {
++            self.ime_mirror.focus();
++        }
++        NativeViewFocusAnswer::TookFocus
++    }
++
++    fn enter_native_view(&self, id: NativeViewId, entry: NativeViewFocusEntry) -> NativeViewFocusAnswer {
++        let Some((content, before)) =
++            (self.native_views).with_slot(id, |slot| (slot.content.clone(), slot.focused_before.clone()))
++        else {
++            return NativeViewFocusAnswer::NothingToFocus;
++        };
++        let takes_focus = |element: &web_sys::HtmlElement| {
++            element.focus().ok();
++            self.holds_focus(element)
++        };
++        let took = match entry {
++            // Focus already inside the element (an `<input>` in it) stays where the user put it.
++            NativeViewFocusEntry::AtPartFocusedBefore => {
++                self.holds_focus(&content)
++                    || before.is_some_and(|before| content.contains(Some(&before)) && takes_focus(&before))
++                    || takes_focus(&content)
++                    || parts(&content).iter().any(takes_focus)
++            }
++            NativeViewFocusEntry::AtFirstPart => parts(&content).iter().any(takes_focus),
++            NativeViewFocusEntry::AtLastPart => parts(&content).iter().rev().any(takes_focus),
++        };
++        match took {
++            true => NativeViewFocusAnswer::TookFocus,
++            false => NativeViewFocusAnswer::NothingToFocus,
++        }
++    }
++
++    /// After a frame that placed views: one focused before it showed takes focus now, as the browser gives none to
++    /// an element that isn't displayed.
++    pub(crate) fn enter_shown_native_view(&self) {
++        let pending = self.native_views.enter_when_shown.take();
++        if pending.is_some() {
++            self.focus_native_view(pending);
++        }
++    }
++
++    /// DOM focus moved: if it is inside a view's slot now, this window has the page's focus and GPUI focuses that
++    /// view's handle. The part is kept for when focus comes back.
++    pub(crate) fn report_native_view_focus(&self) {
++        let active = (self.browser_window.document())
++            .and_then(|document| document.active_element())
++            .and_then(|active| active.dyn_into::<web_sys::HtmlElement>().ok());
++        let focused = self.native_views.with_slots(|slots| {
++            let active_node = active.as_ref().map(|active| active.as_ref());
++            let slot = slots.iter_mut().find(|slot| slot.wrapper.contains(active_node))?;
++            slot.focused_before = active.clone();
++            Some(slot.id)
++        });
++        if let Some(id) = focused.flatten() {
++            self.focus_event(FocusEvent::Focus(self.handle), Refresh::Later);
++            self.native_views.focused.with(|callback| callback(id));
++        }
++    }
++
++    /// Hears an element of the page around the canvas take DOM focus: the window loses the page's, so GPUI's field
++    /// blurs and draws no caret.
++    pub(crate) fn page_focus_listener(self: &Rc<Self>) -> Option<EventListenerHandle> {
++        let window = Rc::downgrade(self);
++        let document = self.browser_window.document()?;
++        Some(EventListenerHandle::add(&document, "focusin", move |event| {
++            let Some(window) = window.upgrade() else {
++                return;
++            };
++            let target = event.unchecked_into::<web_sys::Event>().target();
++            let Some(target) = target.and_then(|target| target.dyn_into::<web_sys::Element>().ok()) else {
++                return;
++            };
++            let is_gpui = js_sys::Object::is(&target, &window.canvas)
++                || window.ime_mirror.contains(&target)
++                || target.closest(GPUI_ELEMENTS).ok().flatten().is_some();
++            if !is_gpui {
++                window.focus_event(FocusEvent::FocusPage(window.handle), Refresh::Later);
++            }
++        }))
++    }
++}
++
++impl crate::native_views::NativeViews {
++    fn with_slots<R>(&self, read: impl FnOnce(&mut Vec<Slot>) -> R) -> Option<R> {
++        self.layer.borrow_mut().as_mut().map(|layer| read(&mut layer.slots))
++    }
++
++    fn with_slot<R>(&self, id: NativeViewId, read: impl FnOnce(&Slot) -> R) -> Option<R> {
++        self.with_slots(|slots| slots.iter().find(|slot| slot.id == id).map(read)).flatten()
++    }
++
++    fn root(&self) -> Option<web_sys::HtmlElement> {
++        Some(self.layer.borrow().as_ref()?.root.clone())
++    }
++}
++
++/// The elements Tab stops at in `content`, itself included, in document order. The browser refuses the hidden and
++/// disabled ones when asked to focus them.
++fn parts(content: &web_sys::HtmlElement) -> Vec<web_sys::HtmlElement> {
++    let inside = content.query_selector_all("*").ok();
++    let inside = inside.iter().flat_map(|found| (0..found.length()).filter_map(|index| found.item(index)));
++    std::iter::once(content.clone())
++        .chain(inside.filter_map(|node| node.dyn_into::<web_sys::HtmlElement>().ok()))
++        .filter(|element| element.tab_index() >= 0)
++        .collect()
++}
+diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
+index b21e781..76c1657 100644
+--- a/gpui_platform_web/src/native_views.rs
++++ b/gpui_platform_web/src/native_views.rs
+@@ -28,7 +28,7 @@ use crate::events::{EventListenerHandle, Phase};
+ use crate::native_view_layout::{self, Hit, Over, Placement, PointerKind, PointerTarget, Send};
+ use crate::window::WebWindowInner;
+ use gpui::{
+-    Bounds, NativeViewId, NativeViewPointerInput, Pixels, Point, Rgba, Scene, native_view_placement,
++    Bounds, NativeViewFocusEntry, NativeViewFocusExit, NativeViewId, NativeViewPointerInput, Pixels, Point, Rgba, Scene, native_view_placement,
+     point, px, size,
+ };
+ use std::{
+@@ -40,7 +40,7 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+ 
+ /// gpui_ios's `CallbackSlot` (ios.rs): GPUI's callback, out of its slot while it runs, so GPUI re-entering the
+ /// window finds no borrow, and not put back if GPUI replaced it meanwhile.
+-struct CallbackSlot<T> {
++pub(crate) struct CallbackSlot<T> {
+     value: RefCell<Option<T>>,
+     generation: Cell<u64>,
+ }
+@@ -55,12 +55,12 @@ impl<T> Default for CallbackSlot<T> {
+ }
+ 
+ impl<T> CallbackSlot<T> {
+-    fn set(&self, value: T) {
++    pub(crate) fn set(&self, value: T) {
+         self.generation.set(self.generation.get().wrapping_add(1));
+         drop(self.value.replace(Some(value)));
+     }
+ 
+-    fn with<R>(&self, callback: impl FnOnce(&mut T) -> R) -> Option<R> {
++    pub(crate) fn with<R>(&self, callback: impl FnOnce(&mut T) -> R) -> Option<R> {
+         let mut value = self.value.borrow_mut().take()?;
+         let generation = self.generation.get();
+         let result = callback(&mut value);
+@@ -80,19 +80,25 @@ type Focused = CallbackSlot<Box<dyn FnMut(NativeViewId)>>;
+ #[derive(Default)]
+ pub(crate) struct NativeViews {
+     /// Exists while views are attached: the canvas is raised and the document listened to only then.
+-    layer: RefCell<Option<Layer>>,
++    pub(crate) layer: RefCell<Option<Layer>>,
+     hit_test: CallbackSlot<HitTest>,
+     occluders: CallbackSlot<Occluders>,
+-    focused: Focused,
++    pub(crate) focused: Focused,
++    /// GPUI's callback for Tab leaving the focused view by one of its ends.
++    pub(crate) focus_left: CallbackSlot<Box<dyn FnMut(NativeViewId, NativeViewFocusExit)>>,
++    /// The view GPUI gave the keyboard to.
++    pub(crate) focused_view: Cell<Option<NativeViewId>>,
++    /// That view, if no frame has shown it yet.
++    pub(crate) enter_when_shown: Cell<Option<(NativeViewId, NativeViewFocusEntry)>>,
+     /// The number of views attached so far: the next wrapper's DOM id.
+     attached: Cell<u64>,
+ }
+ 
+-struct Layer {
+-    root: web_sys::HtmlElement,
++pub(crate) struct Layer {
++    pub(crate) root: web_sys::HtmlElement,
+     slots_element: web_sys::HtmlElement,
+     shields_element: web_sys::HtmlElement,
+-    slots: Vec<Slot>,
++    pub(crate) slots: Vec<Slot>,
+     /// The occluders the shields stand for, and the shield elements, one per occluder or more (spares hidden).
+     occluders_shown: Vec<Bounds<Pixels>>,
+     shields: Vec<web_sys::HtmlElement>,
+@@ -106,14 +112,17 @@ struct Layer {
+     _listeners: Vec<EventListenerHandle>,
+ }
+ 
+-struct Slot {
+-    id: NativeViewId,
++pub(crate) struct Slot {
++    pub(crate) id: NativeViewId,
+     slot: web_sys::HtmlElement,
+-    wrapper: web_sys::HtmlElement,
+-    content: web_sys::HtmlElement,
+-    /// Where it was last placed, its rank in paint order, the CSS colour under it and who its pointer input is for;
+-    /// `None` while hidden.
+-    placed: Option<(Placement, usize, String, NativeViewPointerInput)>,
++    pub(crate) wrapper: web_sys::HtmlElement,
++    pub(crate) content: web_sys::HtmlElement,
++    /// The element in the view that had DOM focus last.
++    pub(crate) focused_before: Option<web_sys::HtmlElement>,
++    _focus_guards: [EventListenerHandle; 2],
++    /// Where it was last placed, its rank in paint order, the CSS colour under it and who its pointer input is for, and
++    /// whether a modal covers it; `None` while hidden.
++    pub(crate) placed: Option<(Placement, usize, String, NativeViewPointerInput, bool)>,
+ }
+ 
+ /// Removes its view's slot from the document when the last `NativeView` handle goes.
+@@ -161,7 +170,7 @@ fn release_kind(event: &web_sys::MouseEvent) -> PointerKind {
+     }
+ }
+ 
+-fn set_styles(element: &web_sys::HtmlElement, styles: &[(&str, &str)]) {
++pub(crate) fn set_styles(element: &web_sys::HtmlElement, styles: &[(&str, &str)]) {
+     let style = element.style();
+     for (property, value) in styles {
+         if let Err(error) = style.set_property(property, value) {
+@@ -177,7 +186,7 @@ fn get_platform_view_dom_id(window: u64, number: u64) -> String {
+     format!("gpui-native-view-{window}-{number}")
+ }
+ 
+-fn create(document: &web_sys::Document, tag: &str) -> Option<web_sys::HtmlElement> {
++pub(crate) fn create(document: &web_sys::Document, tag: &str) -> Option<web_sys::HtmlElement> {
+     document
+         .create_element(tag)
+         .ok()
+@@ -299,7 +308,7 @@ impl Layer {
+     fn shows_pointer_views(&self) -> bool {
+         self.slots.iter().any(|slot| {
+             (slot.placed.as_ref())
+-                .is_some_and(|(_, _, _, pointer)| *pointer != NativeViewPointerInput::PageOnly)
++                .is_some_and(|(_, _, _, pointer, _)| *pointer != NativeViewPointerInput::PageOnly)
+         })
+     }
+ 
+@@ -461,7 +470,7 @@ impl WebWindowInner {
+     /// Flutter's `renderContent` and `createPlatformViewSlot`. Flutter's slot reveals the content through a
+     /// `<slot>` in its shadow root; the canvas here has none, so the slot holds the content's wrapper itself.
+     fn render_content(
+-        &self,
++        self: &Rc<Self>,
+         document: &web_sys::Document,
+         id: NativeViewId,
+         content: web_sys::HtmlElement,
+@@ -486,6 +495,7 @@ impl WebWindowInner {
+         ensure_content_correctly_sized(&content);
+         wrapper.append_child(&content).ok()?;
+         slot.append_child(&wrapper).ok()?;
++        let focus_guards = self.guard_native_view(document, id, &slot, &wrapper)?;
+         self.native_views
+             .layer
+             .borrow()
+@@ -498,6 +508,8 @@ impl WebWindowInner {
+             slot,
+             wrapper,
+             content,
++            focused_before: None,
++            _focus_guards: focus_guards,
+             placed: None,
+         })
+     }
+@@ -523,22 +535,8 @@ impl WebWindowInner {
+             .collect()
+     }
+ 
+-    /// DOM focus moved: if it is inside a view's slot now, GPUI focuses that view's handle.
+-    fn report_native_view_focus(&self) {
+-        let focused = self.native_views.layer.borrow().as_ref().and_then(|layer| {
+-            layer
+-                .slots
+-                .iter()
+-                .find(|slot| self.holds_focus(&slot.slot))
+-                .map(|slot| slot.id)
+-        });
+-        if let Some(id) = focused {
+-            self.native_views.focused.with(|callback| callback(id));
+-        }
+-    }
+-
+     /// Whether DOM focus is inside `element`.
+-    fn holds_focus(&self, element: &web_sys::Node) -> bool {
++    pub(crate) fn holds_focus(&self, element: &web_sys::Node) -> bool {
+         self.browser_window
+             .document()
+             .and_then(|document| document.active_element())
+@@ -631,14 +629,16 @@ impl WebWindowInner {
+                 .find(|(_, native_view)| native_view.id == slot.id)
+                 .and_then(|(rank, native_view)| {
+                     let pointer = native_view.style.pointer_input;
++                    let inert = native_view.style.inert;
+                     native_view_layout::placement(native_view, scale_factor)
+-                        .map(|placement| (placement, rank, background.clone(), pointer))
++                        .map(|placement| (placement, rank, background.clone(), pointer, inert))
+                 });
+             if shown == slot.placed {
+                 continue;
+             }
+             match &shown {
+-                Some((placement, rank, background, pointer)) => {
++                Some((placement, rank, background, pointer, inert)) => {
++                    slot.slot.toggle_attribute_with_force("inert", *inert).ok();
+                     let pointer_events = match pointer {
+                         NativeViewPointerInput::PageOnly => "none",
+                         NativeViewPointerInput::SharedWithPage { .. } | NativeViewPointerInput::ViewOnly => "auto",
+@@ -683,6 +683,7 @@ impl WebWindowInner {
+         if !stale {
+             return;
+         }
++        self.enter_shown_native_view();
+         self.show_shields();
+         let kind = match self.pressed_button.get() {
+             Some(_) => PointerKind::Drag,
+@@ -813,35 +814,4 @@ impl WebWindowInner {
+             send_copy(event, target);
+         }
+     }
+-
+-    /// Gives the view's element DOM focus, or takes it back to GPUI's own input element.
+-    /// Focusing fires focus events GPUI may answer, so the layer is not borrowed meanwhile.
+-    pub(crate) fn focus_native_view(&self, id: Option<NativeViewId>) {
+-        let Some((content, root)) = self.native_views.layer.borrow().as_ref().map(|layer| {
+-            let content = id.and_then(|id| {
+-                layer
+-                    .slots
+-                    .iter()
+-                    .find(|slot| slot.id == id)
+-                    .map(|slot| slot.content.clone())
+-            });
+-            (content, layer.root.clone())
+-        }) else {
+-            return;
+-        };
+-        match (id, content) {
+-            // Focus already inside the element (an `<input>` in it) stays where the user put it.
+-            (Some(_), Some(content)) if self.holds_focus(&content) => {}
+-            // The `focusin` this fires reports the view GPUI has just focused, which changes nothing.
+-            (Some(_), Some(content)) => {
+-                content.focus().ok();
+-            }
+-            (Some(_), None) => {}
+-            (None, _) => {
+-                if self.holds_focus(&root) {
+-                    self.ime_mirror.focus();
+-                }
+-            }
+-        }
+-    }
+ }
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index 1fbd4b6..4c8a352 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
+@@ -121,6 +121,7 @@ pub struct WebWindow {
+     _cursor_reset: EventListenerHandle,
+     _sight_watch: SightWatch,
+     _focus_listeners: [EventListenerHandle; 2],
++    _page_focus_listener: Option<EventListenerHandle>,
+     _raf_closure: Closure<dyn FnMut()>,
+     _resize_observer: Option<web_sys::ResizeObserver>,
+     _resize_observer_closure: Closure<dyn FnMut(js_sys::Array)>,
+@@ -300,6 +301,7 @@ impl WebWindow {
+         }
+ 
+         let focus_listeners = inner.focus_listeners();
++        let page_focus_listener = inner.page_focus_listener();
+         let event_listeners = inner.register_event_listeners();
+         inner.install_browser_history_on_reload();
+         let safe_area_observer_closure = Closure::wrap(Box::new({
+@@ -350,6 +352,7 @@ impl WebWindow {
+             _cursor_reset: cursor_reset,
+             _sight_watch: sight_watch,
+             _focus_listeners: focus_listeners,
++            _page_focus_listener: page_focus_listener,
+             _raf_closure: raf_closure,
+             _resize_observer: resize_observer,
+             _resize_observer_closure: resize_observer_closure,
+@@ -1182,8 +1185,11 @@ impl PlatformWindow for WebWindow {
+         self.inner.attach_native_view(id, content)
+     }
+ 
+-    fn set_focused_native_view(&self, id: Option<gpui::NativeViewId>) {
+-        self.inner.focus_native_view(id);
++    fn set_focused_native_view(
++        &self,
++        view: Option<(gpui::NativeViewId, gpui::NativeViewFocusEntry)>,
++    ) -> gpui::NativeViewFocusAnswer {
++        self.inner.focus_native_view(view)
+     }
+ 
+     fn on_hit_test_native_view(
+@@ -1201,6 +1207,13 @@ impl PlatformWindow for WebWindow {
+         self.inner.native_views.set_focused(callback);
+     }
+ 
++    fn on_native_view_focus_left(
++        &self,
++        callback: Box<dyn FnMut(gpui::NativeViewId, gpui::NativeViewFocusExit)>,
++    ) {
++        self.inner.native_views.focus_left.set(callback);
++    }
++
+     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
+         self.inner.state.borrow().renderer.sprite_atlas().clone()
+     }
+diff --git a/gpui_platform_web/src/window_focus.rs b/gpui_platform_web/src/window_focus.rs
+index 34e97c3..9d77cde 100644
+--- a/gpui_platform_web/src/window_focus.rs
++++ b/gpui_platform_web/src/window_focus.rs
+@@ -22,6 +22,8 @@ pub(crate) enum FocusEvent<W> {
+     },
+     /// A window was clicked, its IME mirror focused, or GPUI activated it.
+     Focus(W),
++    /// An element of the page took the focus from the window.
++    FocusPage(W),
+     Close(W),
+ }
+ 
+@@ -40,6 +42,8 @@ pub(crate) fn next_focus<W: Copy + Eq>(
+         FocusEvent::Open { .. } => (focused, None),
+         FocusEvent::Focus(_) if !is_open => (focused, None),
+         FocusEvent::Focus(window) => (Some(window), focused.filter(|old| *old != window)),
++        FocusEvent::FocusPage(window) if focused == Some(window) => (None, focused),
++        FocusEvent::FocusPage(_) => (focused, None),
+         FocusEvent::Close(window) => (focused.filter(|old| *old != window), None),
+     }
+ }

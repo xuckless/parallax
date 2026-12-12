@@ -50,7 +50,8 @@ colour fills that frame (white for most pages). With no colour the page behind t
   in it stays focused). DOM focus moving into a slot focuses the view's handle: the document's `focusin`, or the
   window's `blur` when focus moves into an iframe (the parent document sees no `focusin` then). `None`, or the view's
   slot leaving the document with focus inside it, gives DOM focus back to GPUI's IME mirror, so keys reach GPUI's
-  field again.
+  field again. A view that had focus gets it back at the same element; Tab and the page's own fields:
+  [native-view-focus.md](native-view-focus.md).
 - **Scale emulation.** DevTools' device mode and Playwright's `deviceScaleFactor` scale `devicePixelRatio` but not
   `devicePixelContentBoxSize`; gpui_platform_web now trusts that box only where it agrees with the CSS box times the ratio
   (patch [0070](../patches/0070-web-canvas-device-pixel-size.patch)).

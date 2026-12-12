@@ -11,8 +11,9 @@ use std::{
 
 use gpui::{
     AnyWindowHandle, App, BackGestureEvent, DevicePixels, DispatchEventResult, DynamicRange, Edges,
-    Haptic, NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
-    RequestFrameOptions, Size, WindowAppearance, WindowInsets, WindowVisibility, point, px,
+    Haptic, NativeViewFocusExit, NativeViewId, Pixels, PlatformAtlas, PlatformInput,
+    PlatformInputHandler, Point, RequestFrameOptions, Size, WindowAppearance, WindowInsets,
+    WindowVisibility, point, px,
 };
 use gpui_wgpu::{GpuContext, WgpuRenderer};
 use jni::objects::GlobalRef;
@@ -86,6 +87,16 @@ impl<F: ?Sized> Default for Slot<F> {
     }
 }
 
+/// Who has Android focus in the window GPUI's view is in.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum FocusOwner {
+    /// GPUI's view, one of its native views, or nobody.
+    #[default]
+    Window,
+    /// A View of the app around an island.
+    HostApp,
+}
+
 /// GPUI's callbacks for one window.
 #[derive(Default)]
 pub(crate) struct Callbacks {
@@ -101,6 +112,8 @@ pub(crate) struct Callbacks {
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
     /// Android focus moved into a native view: GPUI focuses its handle.
     pub(crate) native_view_focused: Slot<dyn FnMut(NativeViewId)>,
+    /// Tab went past an end of the focused native view.
+    pub(crate) native_view_focus_left: Slot<dyn FnMut(NativeViewId, NativeViewFocusExit)>,
     /// The Activity's light/dark setting changed ([`ActivityWindow::follow_appearance`]).
     pub(crate) appearance_changed: Slot<dyn FnMut()>,
     /// Run once, when the Activity is destroyed: GPUI removes the window.
@@ -174,6 +187,7 @@ pub(crate) struct ActivityWindow {
     /// Whether the page shows an island's view ([`crate::embedded::set_window_visibility`]); a `ParallaxActivity`'s is
     /// never hidden.
     pub(crate) sight: Cell<WindowVisibility>,
+    pub(crate) focus_owner: Cell<FocusOwner>,
     /// Accessibility: GPUI's callbacks and, while a service reads it, AccessKit's adapter (docs/android-a11y.md).
     pub(crate) a11y: RefCell<a11y::A11y<GlobalRef>>,
 }
@@ -208,6 +222,7 @@ impl ActivityWindow {
             dynamic_range: Cell::new(DynamicRange::Standard),
             open_with: RefCell::new(None),
             sight: Cell::new(WindowVisibility::Visible),
+            focus_owner: Cell::default(),
             a11y: RefCell::new(a11y::A11y::Unbound),
         }
     }
@@ -348,6 +363,7 @@ impl ActivityWindow {
             visibility,
             hit_test_native_view,
             native_view_focused,
+            native_view_focus_left,
             appearance_changed,
             close,
         } = &self.callbacks;
@@ -359,6 +375,7 @@ impl ActivityWindow {
         visibility.clear();
         hit_test_native_view.clear();
         native_view_focused.clear();
+        native_view_focus_left.clear();
         appearance_changed.clear();
         close.borrow_mut().take();
         effect
@@ -600,6 +617,15 @@ impl ActivityWindow {
             self.callbacks
                 .native_view_focused
                 .with(|callback| callback(id));
+        }
+    }
+
+    /// Tab went past an end of the native view Java knows by `handle`.
+    pub(crate) fn leave_native_view(&self, handle: i32, exit: NativeViewFocusExit) {
+        if let Some(id) = self.native_views.id(handle) {
+            self.callbacks
+                .native_view_focus_left
+                .with(|callback| callback(id, exit));
         }
     }
 
