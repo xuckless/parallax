@@ -45,6 +45,7 @@ Can't be done, and what happens instead:
 - **Trackpad phases**: no browser reports them, so two swipes less than 0.5 s apart are one gesture.
 - **Whether the page moved** isn't told: at the page's own end, a wheel turned back within 0.5 s is still the page's.
 - **Ctrl+wheel** (a trackpad pinch, the browser's zoom) is a wheel like any other: a list under it scrolls.
+  GPUI's scroll views move by it and stop it, so its first event can't tell a list from content that asked for a zoom.
 - **Two fingers** zoom the page unless GPUI has the first one already; a view that pinches needs `island-only`.
 - **A host page with its own canvas CSS** must set the `touch-action` above itself (with `!important`: gpui_web writes
   `none` inline).

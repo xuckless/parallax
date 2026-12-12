@@ -52,7 +52,7 @@ widgets: WinUI controls were considered and dropped (owner, 2026-12-11).
 - **The app ships `pdfium.dll` beside its executable**, PDFium 8179 or later (for example from
   [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries)); it is loaded from nowhere else. Without it:
   `loading_failed`, until the app starts again.
-- Scroll, zoom (Ctrl with the wheel, +, - or 0), select, copy, follow links. No scrollbar, no typing in forms.
+- Scroll (at its edge the page around it goes on), zoom (Ctrl with the wheel, +, - or 0), select, copy, follow links. No scrollbar, no typing in forms.
 
 ## Map: [map.rs](../plugins/inlay-map/src/map.rs)
 

@@ -11,7 +11,7 @@ use std::rc::{Rc, Weak};
 
 use parallax::gpui::SharedString;
 use parallax_inlay::WireReader;
-use parallax_inlay::{InlayEventSender, InlayImplementedInRust, LiveInlays};
+use parallax_inlay::{InlayEventSender, InlayImplementedInRust, LiveInlays, ScrollableEdges};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContentLoadingEventHandler,
@@ -35,8 +35,8 @@ use crate::{
     WebSessionProps,
 };
 
-/// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
-const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(s) }) });";
+/// `window.parallax.postMessage(text)`, as wry adds `window.ipc`. A string always: numbers are the scroll script's.
+const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(String(s)) }) });";
 
 /// WebView2 says no more of a load's progress than these steps.
 const STARTED: f64 = 0.1;
@@ -64,6 +64,8 @@ pub struct Session {
     scripts: RefCell<Vec<HSTRING>>,
     /// WebView2's own user agent, kept once the app sets another: WebView2 takes an empty one for no change.
     agent: RefCell<Option<HSTRING>>,
+    /// Which ways the page can scroll under the pointer.
+    pub scrollable: ScrollableEdges,
 }
 
 /// The session's first page.
@@ -110,6 +112,7 @@ impl Session {
             focused: Cell::new(false),
             scripts: RefCell::default(),
             agent: RefCell::default(),
+            scrollable: ScrollableEdges::default(),
         })
     }
 
@@ -309,7 +312,8 @@ impl Session {
     /// a navigation starts.
     fn add_scripts(&self, page: &Page, load: bool) -> Result<()> {
         let past = self.scripts.take();
-        let sources: Vec<HSTRING> = std::iter::once(BRIDGE)
+        let sources: Vec<HSTRING> = [BRIDGE, session::scrollable_edges_script()]
+            .into_iter()
             .chain(
                 self.props
                     .borrow()
@@ -628,6 +632,10 @@ impl Session {
             webview.add_WebMessageReceived(
                 &on!(WebMessageReceivedEventHandler, |session, args| {
                     let Some(args) = args else { return Ok(()) };
+                    if let Ok(edges) = read(|out| args.WebMessageAsJson(out))?.parse() {
+                        session.scrollable.set_bits(edges);
+                        return Ok(());
+                    }
                     let text = read(|out| args.TryGetWebMessageAsString(out))?;
                     WebSessionEvent::PageMessageReceived(text.into())
                         .send_to_app(&session.event_sender);

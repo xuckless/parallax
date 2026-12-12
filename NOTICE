@@ -290,6 +290,10 @@ a form row's help text and error, label/HelpText.tsx, label/Field.tsx and react-
 licensed under the Apache License 2.0 (LICENSE-REACT-ARIA in parallax-widgets, third_party/react-aria/LICENSE,
 third_party/react-aria/PORTED.md). Copyright 2020 Adobe.
 
+parallax-android includes code ported from AndroidX (https://github.com/androidx/androidx @ ce91ce1c: viewpager
+ViewPager.java canScroll), licensed under the Apache License 2.0 (LICENSE-ANDROIDX in parallax-android,
+third_party/androidx/LICENSE, third_party/androidx/PORTED.md). Copyright 2018 The Android Open Source Project.
+
 parallax-widgets includes code ported from AndroidX (https://github.com/androidx/androidx @
 5086ec67fb0ed9263046241f1efff502af9cf5ba: graphics/graphics-shapes' rounded polygons, cubics, measuring, feature
 mapping and morphs and their tests; compose/material3's MaterialShapes, LoadingIndicator and its tokens, and

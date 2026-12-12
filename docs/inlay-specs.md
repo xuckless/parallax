@@ -9,7 +9,8 @@ kind = "switch"                  # unique in an app; names everything below
 doc = "An on/off switch."
 constructor_props = ["is_on"]    # props the Rust constructor takes, in order
 pointer_input = "shared_with_page"   # or "page_only" (the view takes none), "view_only" (the page hears none)
-drags_kept_by_view = ["horizontal"]  # only when shared: the drags the page around the view never gets
+drags_kept_by_view = ["horizontal"]  # only when shared: the drags the page around the view never gets (a map keeps both);
+                                 # without them it has those its content can still follow (a web page, a PDF)
 stacking = "below_gpui_content"  # the default; or "above_gpui_content", for glass
 sized_by_native_view = true
 pooled_views_made_ahead = 12     # or `max_live_views = 8`: kept with their state, at most 8

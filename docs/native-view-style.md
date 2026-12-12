@@ -16,7 +16,7 @@ input. An inlay takes both per kind and per element ([inlay-specs.md](inlay-spec
 | `NativeViewPointerInput` | iOS, Android | macOS, web | Windows, Wayland |
 |---|---|---|---|
 | `PageOnly` (default) | the page's | the page's | the page's |
-| `SharedWithPage` | [shared](#touches-a-view-shares-with-gpui) | the view's, until the wheel is shared there too | the page's |
+| `SharedWithPage` | [touches and scrolls](native-view-shared-input.md) shared | clicks the view's, [touches and scrolls](native-view-shared-input.md) shared ([web](native-view-web-input.md)) | the app's element decides by `owns_current_scroll` |
 | `ViewOnly` | the view's, never contested | the view's | the page's |
 
 - **The page's**: the view takes nothing. Its element and the ones around it hear the pointer as over a solid element,
@@ -34,29 +34,6 @@ container gets the least clip the shape needs (gpui_platform_apple's `native_vie
 square, one `cornerRadius` for equal corners. Corners of several radii, or a content mask cutting a rounded view, need
 a `mask` layer, and glass under a mask has nothing to sample: avoid both for glass. GPUI elements painted after a
 view above do not cover it.
-
-## Touches a view shares with GPUI
-
-With `SharedWithPage`, iOS gives a touch to the view and to GPUI (`TouchEvent::also_given_to_native_view`), and core
-decides (patch [0186](../patches/0186-native-view-touch-arena.patch), `gestures/native_view.rs`):
-
-| The touch | Whose |
-|---|---|
-| a tap, a long press | the view's; nothing behind it clicks |
-| a drag past the slop, mostly along an axis the view keeps | the view's, for good |
-| a drag along another axis, with a scroll container or a competing touch drag there | GPUI's: the view's touch is cancelled |
-| any drag, with nothing around it to move | the view's |
-| it lands on a moving scroller, or an ancestor claims touches as they start | GPUI's at once |
-| anything, with both axes kept | the view's, except on a moving scroller |
-
-GPUI has won once the dispatch returns `default_prevented`; the platform then cancels the view's touch and goes on
-reporting it to GPUI.
-
-- **iOS** (patch [0187](../patches/0187-ios-native-view-touches.patch)):
-  [native-view-apple.md](native-view-apple.md#touches-on-ios).
-- **Android** decides in its own touch dispatcher, by the axes alone ([native-view-android.md](native-view-android.md)).
-- A backend outside the fork reads the scene: `scene.native_views[i].style` is a public `PaintNativeViewStyle` in device
-  pixels (`corner_radii`, `corner_shape`, `stacking`, `pointer_input`, `group`).
 
 ## Scroll groups
 

@@ -78,7 +78,9 @@ public class NativeViewTouchDispatcherTest {
     return new NativeViewTouchDispatcher(
         (x, y) -> x >= LEFT && x < LEFT + 300 && y >= TOP && y < TOP + 200 ? HANDLE : -1,
         nativeViews,
-        (event, nativeView) -> false);
+        (event, nativeView) -> false,
+        (x, y, deltaX, deltaY) ->
+            mode != NativeViews.TOUCHES_PAGE_ONLY && x >= LEFT && y >= TOP ? HANDLE : -1);
   }
 
   @Test

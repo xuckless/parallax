@@ -17,13 +17,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use parallax::gpui::{
     App, Bounds, ClipboardItem, CursorStyle, FocusHandle, InputHandler, Keystroke, Modifiers,
-    MouseButton, NativeView, NavigationDirection, Pixels, PlatformInput, Point, ScrollDelta, Size,
-    UTF16Selection, Window, bounds, point, px, size,
+    MouseButton, NativeView, NavigationDirection, Pixels, PlatformInput, Point, ScrollDelta,
+    ScrollTowards, Size, UTF16Selection, Window, bounds, point, px, size,
 };
 use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told};
 use parallax_inlay::{
-    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity,
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity, ScrollableEdges,
 };
 
 use crate::{WebSessionCommand, WebSessionProps, WebViewProps};
@@ -43,6 +43,7 @@ pub fn web_session(
         life: RefCell::new(Life::New(event_sender.clone())),
         event_sender,
         props: RefCell::default(),
+        scrollable: ScrollableEdges::default(),
     }))
 }
 
@@ -72,6 +73,7 @@ pub fn web_view(
         },
         shown,
         page,
+        scrollable: RefCell::default(),
         props: RefCell::default(),
         look: Cell::default(),
         origin: Cell::default(),
@@ -154,6 +156,7 @@ struct Session {
     event_sender: InlayEventSender,
     life: RefCell<Life>,
     props: RefCell<WebSessionProps>,
+    scrollable: ScrollableEdges,
 }
 
 enum Life {
@@ -167,7 +170,7 @@ impl InlayImplementedInRust for Session {
         self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         let ask = match self.life.replace(Life::Open) {
-            Life::New(event_sender) => Ask::Open(event_sender, props),
+            Life::New(event_sender) => Ask::Open(event_sender, props, self.scrollable.clone()),
             Life::Open => Ask::Props(mask, props),
         };
         engine::ask(self.page, ask);
@@ -199,6 +202,8 @@ struct View {
     shown: linux::View,
     /// The session's page; 0 for none.
     page: Arc<AtomicU32>,
+    /// Which ways that page can scroll under the pointer.
+    scrollable: RefCell<ScrollableEdges>,
     props: RefCell<WebViewProps>,
     look: Cell<Look>,
     /// The view's top left in the window.
@@ -333,9 +338,10 @@ impl InlayImplementedInRust for View {
         };
         if mask & WebViewProps::SESSION != 0 {
             self.ask(Ask::Leave(self.screen.clone()));
-            let next = live_inlays
-                .get::<Session>(session)
-                .map_or(0, |next| next.page);
+            let next = live_inlays.get::<Session>(session);
+            let scrollable = next.as_ref().map(|next| next.scrollable.clone());
+            self.scrollable.replace(scrollable.unwrap_or_default());
+            let next = next.map_or(0, |next| next.page);
             self.page.store(next, Ordering::Relaxed);
             self.ask(Ask::Show(self.screen.clone(), self.look.get()));
         }
@@ -382,6 +388,10 @@ impl InlayImplementedInRust for View {
         if self.caret.get().is_some() {
             window.handle_input(focus, Field(self.this.clone()), cx);
         }
+    }
+
+    fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
+        self.scrollable.borrow().contains(towards)
     }
 
     fn handle_input(&self, input: &PlatformInput) -> bool {

@@ -19,6 +19,11 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   wgpu), can sit above GPUI's content (macOS, iOS), and takes its own touches while GPUI still wins a drag that scrolls
   (iOS, Android); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
   [native-view-style.md](docs/native-view-style.md).
+- Scrolls over a native view that shares its input go to whoever can still scroll that way, the view first, then the
+  page; decided once per scroll (`NativeView::set_can_scroll_towards` and `owns_current_scroll`, `ScrollTowards`,
+  `InlayImplementedInRust::can_scroll_towards`, `ScrollableEdges`). A web page or PDF inlay inside a scrolling page hands
+  scrolls on at its edge. On the web an HTML element shown with `SharedWithPage` shares the wheel and a finger's drags
+  the same way; see [native-view-shared-input.md](docs/native-view-shared-input.md).
 - Native views and the keyboard: Tab and Shift+Tab go into a native view, through its parts and out
   (`NativeView::set_tab_stops` and `leave_focus` where the app forwards keys: Windows and Wayland). A field of the app
   or page around an island takes the keyboard from GPUI's field, which blurs. Native views under a dialog take no
@@ -1953,7 +1958,7 @@ draws 0 frames/s on Wayland (NVIDIA and Mesa), Windows, iOS, Android and the web
   (patches 0060, 0061 and 0063).
 - iOS: a native view can take the keyboard: while its focus handle is focused, GPUI's text input stays out of first
   responder, so the app can make its `UIView` (a `UITextField`, a `WKWebView`) first responder; focus back on a GPUI
-  field takes it back (patch 0064, docs/native-view-apple.md#keyboard-on-ios).
+  field takes it back (patch 0064, docs/native-view-ios.md#keyboard).
 - `examples/native-view`: one native-view example for every target, with one log line format the check scripts
   share (docs/examples-native-view.md); it replaces the per-platform examples named in these entries (WebView2 is
   `--view webview2`; iOS: also a GPUI field next to a native `UITextField`).

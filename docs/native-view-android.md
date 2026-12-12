@@ -25,7 +25,9 @@ hosted, and what each costs: [native-view-android-hosting.md](native-view-androi
    (patch [0186](../patches/0186-native-view-touch-arena.patch)) decides each finger by the axes the view keeps and what
    scrolls around it. Once GPUI wins one, the `View` gets `ACTION_CANCEL`, for all its fingers, and the rest is GPUI's.
    A `View` keeps its drag by `requestDisallowInterceptTouchEvent(true)`, as every Android scroller does: GPUI's
-   touches are then cancelled. A mouse's gesture is the `View`'s alone, and a wheel turn is along a kept axis only.
+   touches are then cancelled, unless the `View`'s scrollers are at their end that way (`NativeViewScrollers`, ported from
+   AndroidX's `ViewPager`): the page goes on there. A mouse's gesture is the `View`'s alone. A wheel's scroll goes to who
+   can follow it, as GPUI's core says ([native-view-style.md](native-view-shared-input.md#scrolls-over-a-shared-view)).
 4. Android focus (keys, the IME) and GPUI's move together, as Flutter's platform views do. A `View` that takes Android
    focus by itself (a text field or a page when tapped; not a switch) gets its handle focused, so a GPUI field loses
    focus. GPUI focusing the handle (a tap it hears on the element, `window.focus(&view.focus_handle(cx), cx)`) gives the

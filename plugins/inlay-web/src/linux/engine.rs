@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
 use parallax::gpui::{App, ClipboardItem, Edges, SharedString, Size, size};
-use parallax_inlay::InlayEventSender;
 use parallax_inlay::linux::{Alpha, Dmabuf, DmabufFormat, Frames, Gpu, Plane};
+use parallax_inlay::{InlayEventSender, ScrollableEdges};
 
 use super::Wake;
 use super::api::{self, Api, GError, Ptr, WebKitColor, c, text};
@@ -42,7 +42,8 @@ pub enum Order {
 
 /// What a page is asked, by its session or the view that shows it.
 pub enum Ask {
-    Open(InlayEventSender, Box<WebSessionProps>),
+    /// Where it can scroll is told from here too.
+    Open(InlayEventSender, Box<WebSessionProps>, ScrollableEdges),
     /// The changed props' bits, and all of them.
     Props(u64, Box<WebSessionProps>),
     Command(WebSessionCommand),
@@ -218,7 +219,7 @@ pub fn ask(page: u32, ask: Ask) {
 fn refuse(order: Order, why: &str) {
     let said = SharedString::from(why.to_owned());
     match order {
-        Order::Page(_, Ask::Open(event_sender, _)) => {
+        Order::Page(_, Ask::Open(event_sender, ..)) => {
             WebSessionEvent::LoadingFailed(said).send_to_app(&event_sender)
         }
         Order::Page(_, Ask::Show(screen, _)) => screen.event_sender.view_failed(said),
@@ -308,6 +309,7 @@ struct Page {
     view: Ptr,
     toplevel: Ptr,
     event_sender: InlayEventSender,
+    scrollable: ScrollableEdges,
     props: WebSessionProps,
     load: Load,
     content: Content,
@@ -495,8 +497,8 @@ unsafe fn connect(instance: Ptr, signal: &CStr, handler: *const c_void, id: u32)
 }
 
 fn answer(id: u32, ask: Ask) {
-    if let Ask::Open(event_sender, props) = ask {
-        return open_page(id, event_sender, *props);
+    if let Ask::Open(event_sender, props, scrollable) = ask {
+        return open_page(id, event_sender, *props, scrollable);
     }
     let Some((web, view)) = page(id, |page| (page.web, page.view)) else {
         if matches!(ask, Ask::Evaluate(..)) {
@@ -643,7 +645,12 @@ fn kept(api: &Api) -> Ptr {
     }
 }
 
-fn open_page(id: u32, event_sender: InlayEventSender, props: WebSessionProps) {
+fn open_page(
+    id: u32,
+    event_sender: InlayEventSender,
+    props: WebSessionProps,
+    scrollable: ScrollableEdges,
+) {
     let Some((display, context, session)) =
         engine(|engine| (engine.display, engine.context, engine.session))
     else {
@@ -684,11 +691,16 @@ fn open_page(id: u32, event_sender: InlayEventSender, props: WebSessionProps) {
         }
         let content = (api.webkit_web_view_get_user_content_manager)(web);
         let history = (api.webkit_web_view_get_back_forward_list)(web);
-        let signals: [(Ptr, &CStr, *const c_void); 12] = [
+        let signals: [(Ptr, &CStr, *const c_void); 13] = [
             (
                 content,
                 c"script-message-received::parallax",
                 heard as *const c_void,
+            ),
+            (
+                content,
+                c"script-message-received::parallaxScrollableEdges",
+                scrollable_edges as *const c_void,
             ),
             (web, c"load-changed", load_changed as *const c_void),
             (web, c"load-failed", load_failed as *const c_void),
@@ -713,11 +725,13 @@ fn open_page(id: u32, event_sender: InlayEventSender, props: WebSessionProps) {
         for (instance, signal, handler) in signals {
             connect(instance, signal, handler, id);
         }
-        (api.webkit_user_content_manager_register_script_message_handler)(
-            content,
-            c"parallax".as_ptr(),
-            std::ptr::null(),
-        );
+        for channel in [c"parallax", c"parallaxScrollableEdges"] {
+            (api.webkit_user_content_manager_register_script_message_handler)(
+                content,
+                channel.as_ptr(),
+                std::ptr::null(),
+            );
+        }
         let view = (api.webkit_web_view_get_wpe_view)(web);
         (api.g_object_set_data)(view, c"parallax-page".as_ptr(), id as usize as Ptr);
         let toplevel = (api.wpe_view_get_toplevel)(view);
@@ -733,6 +747,7 @@ fn open_page(id: u32, event_sender: InlayEventSender, props: WebSessionProps) {
         view,
         toplevel,
         event_sender,
+        scrollable,
         props,
         load: Load::Done,
         content: Content::Blank(Vec::new()),
@@ -788,7 +803,8 @@ fn add_scripts(id: u32) {
     unsafe {
         let content = (api.webkit_web_view_get_user_content_manager)(web);
         (api.webkit_user_content_manager_remove_all_scripts)(content);
-        for source in std::iter::once(BRIDGE).chain(scripts.iter().map(AsRef::as_ref)) {
+        let own = [BRIDGE, session::scrollable_edges_script()];
+        for source in own.into_iter().chain(scripts.iter().map(AsRef::as_ref)) {
             let source = c(source);
             let script = (api.webkit_user_script_new)(
                 source.as_ptr(),
@@ -1047,6 +1063,16 @@ unsafe extern "C" fn heard(_: Ptr, value: Ptr, data: Ptr) {
         data as usize as u32,
         &WebSessionEvent::PageMessageReceived(text.into()),
     );
+}
+
+/// Which ways the page can scroll under the pointer, from `session::scrollable_edges_script`.
+unsafe extern "C" fn scrollable_edges(_: Ptr, value: Ptr, data: Ptr) {
+    let api = api();
+    // SAFETY: the message's value; its string is this function's to free.
+    let edges = unsafe { api.taken((api.jsc_value_to_string)(value)) };
+    page(data as usize as u32, |page| {
+        page.scrollable.set_bits(edges.parse().unwrap_or_default());
+    });
 }
 
 /// Where a `WebKitNavigationAction` goes.

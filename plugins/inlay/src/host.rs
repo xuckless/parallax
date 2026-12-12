@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use parallax::gpui::{
-    App, Bounds, FocusHandle, NativeView, Pixels, Point, SharedString, Size, Window,
+    App, Bounds, FocusHandle, NativeView, Pixels, Point, ScrollTowards, SharedString, Size, Window,
 };
 
 use crate::life::ScreenProximity;
@@ -147,7 +147,13 @@ pub trait InlayImplementedInRust: Any {
     /// The element of a view whose policy is not `PageOnly` is painted: the cursor over it and the input handler for
     /// its keyboard `focus` go to GPUI here, each frame. Refresh the window when they change.
     fn set_cursor_and_text_input(&self, _focus: &FocusHandle, _: &mut Window, _: &mut App) {}
-    /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), scroll, pinch and
+    /// Whether what the view shows can still scroll towards an edge. Asked as a scroll over a `SharedWithPage` view
+    /// starts, along an axis not in its `drags_kept_by_view`: the view has the whole scroll if it can, else the page
+    /// around it. Answer from what is known already ([`ScrollableEdges`](crate::ScrollableEdges)).
+    fn can_scroll_towards(&self, _: ScrollTowards) -> bool {
+        false
+    }
+    /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), its scrolls, pinch and
     /// key events over or in such a view, positions relative to it. True when the view used it: what is around the
     /// view, key bindings included, then doesn't hear it. Around a `ViewOnly` view nothing hears a press, scroll or
     /// pinch either way.

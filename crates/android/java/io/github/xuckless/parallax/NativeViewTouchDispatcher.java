@@ -9,8 +9,8 @@
 // coordinates (NativeViews.dispatchTouchEvent, Flutter's translateMotionEvent), not to JS.
 // Parallax's own (not in RN): the view's touch mode (NativeViews.touches) decides at the down
 // whether the gesture goes to it and whether GPUI gets it too; handleGenericMotionEvent sends wheel
-// turns the same way. Who wins a touch the view shares with GPUI is decided by GPUI's core (patch
-// 0186), not here: docs/native-view-android.md.
+// turns. Who wins a touch the view shares with GPUI, or has a wheel's scroll, is decided by GPUI's core
+// (patches 0186 and 0197), not here: docs/native-view-android.md.
 package io.github.xuckless.parallax;
 
 import android.util.Log;
@@ -35,7 +35,17 @@ final class NativeViewTouchDispatcher {
     boolean dispatch(MotionEvent event, int nativeView);
   }
 
+  /**
+   * GPUI's answer for a wheel turn at (x, y) with GPUI's signs (positive: towards the top and the
+   * left): the handle of the native view that has the scroll it is part of, or -1.
+   */
+  interface ScrollOwner {
+    int nativeViewHavingScroll(float x, float y, float deltaX, float deltaY);
+  }
+
   private final HitTest hitTest;
+
+  private final ScrollOwner scrollOwner;
 
   private final NativeViews nativeViews;
 
@@ -58,18 +68,47 @@ final class NativeViewTouchDispatcher {
   /** The native view a gesture that isn't GPUI's goes to (RN's targetTag). */
   private int targetTag = -1;
 
-  NativeViewTouchDispatcher(HitTest hitTest, NativeViews nativeViews, Contest contest) {
+  /** Where the current gesture started, and how far it has come. */
+  private float startX;
+
+  private float startY;
+
+  private float movedX;
+
+  private float movedY;
+
+  NativeViewTouchDispatcher(
+      HitTest hitTest, NativeViews nativeViews, Contest contest, ScrollOwner scrollOwner) {
     this.hitTest = hitTest;
+    this.scrollOwner = scrollOwner;
     this.nativeViews = nativeViews;
     this.contest = contest;
     // A scroller inside the view (a month pager, a WebView's carousel) has taken the drag. It may say
     // so between events too, so GPUI hears it with the next one (compete).
     nativeViews.onViewTakesDrag(
         () -> {
-          if (gesture == Gesture.SHARED) {
+          if (gesture == Gesture.SHARED && !isScrollerAtItsEnd()) {
             gesture = Gesture.HELD;
           }
         });
+  }
+
+  /**
+   * Whether the drag is one the view's scrollers can't follow, though they can scroll the other way. A
+   * scroller asks to keep every drag along its axis, at its end too, where the page around it goes on.
+   */
+  private boolean isScrollerAtItsEnd() {
+    if (movedX == 0 && movedY == 0) {
+      return false;
+    }
+    int towards = NativeViewScrollers.towards(movedX, movedY);
+    int axis =
+        towards == NativeViewScrollers.TOP || towards == NativeViewScrollers.BOTTOM
+            ? NativeViews.KEEPS_VERTICAL_DRAGS
+            : NativeViews.KEEPS_HORIZONTAL_DRAGS;
+    return (nativeViews.touches(targetTag) & axis) == 0
+        && !nativeViews.canScrollTowards(targetTag, startX, startY, towards)
+        && nativeViews.canScrollTowards(targetTag, startX, startY, towards ^ 1);
   }
 
   /** Forwards `ev` to the gesture's view, if it has one. Returns false when GPUI still has to get it. */
@@ -82,12 +121,16 @@ final class NativeViewTouchDispatcher {
 
       // First event for this gesture. We use the hit test to find the native view that will handle
       // this gesture, if any.
-      targetTag = hitTest.nativeViewAt(ev.getX(), ev.getY());
+      startX = ev.getX();
+      startY = ev.getY();
+      targetTag = hitTest.nativeViewAt(startX, startY);
       gesture = started(nativeViews.touches(targetTag), ev);
     }
     if (gesture == Gesture.GPUI) {
       return false;
     }
+    movedX = ev.getX() - startX;
+    movedY = ev.getY() - startY;
     switch (action) {
       case MotionEvent.ACTION_DOWN:
       case MotionEvent.ACTION_MOVE:
@@ -154,24 +197,24 @@ final class NativeViewTouchDispatcher {
   }
 
   /**
-   * A wheel turn over a native view goes where a touch there would: to it alone, or (TOUCHES_SHARED_WITH_PAGE)
-   * to it along an axis it keeps, and else to GPUI. Returns whether it is the view's.
+   * Gives a wheel turn to the native view that has the scroll it is part of, if one has. Asked again
+   * after GPUI had it: one that moved nothing there is the view's after all.
    */
   boolean handleGenericMotionEvent(MotionEvent ev) {
     if (ev.getActionMasked() != MotionEvent.ACTION_SCROLL) {
       return false;
     }
-    int hit = hitTest.nativeViewAt(ev.getX(), ev.getY());
-    int mode = nativeViews.touches(hit);
-    int axis =
-        ev.getAxisValue(MotionEvent.AXIS_VSCROLL) != 0
-            ? NativeViews.KEEPS_VERTICAL_DRAGS
-            : NativeViews.KEEPS_HORIZONTAL_DRAGS;
-    boolean left = mode >= NativeViews.TOUCHES_SHARED_WITH_PAGE && (mode & axis) == 0;
-    if (mode == NativeViews.TOUCHES_PAGE_ONLY || left) {
+    int owner =
+        scrollOwner.nativeViewHavingScroll(
+            ev.getX(),
+            ev.getY(),
+            // Android's scrollers go right by a positive one.
+            -ev.getAxisValue(MotionEvent.AXIS_HSCROLL),
+            ev.getAxisValue(MotionEvent.AXIS_VSCROLL));
+    if (owner == -1) {
       return false;
     }
-    nativeViews.dispatchGenericMotionEvent(hit, ev);
+    nativeViews.dispatchGenericMotionEvent(owner, ev);
     return true;
   }
 }

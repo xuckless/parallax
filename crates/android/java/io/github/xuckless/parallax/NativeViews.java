@@ -58,8 +58,8 @@ final class NativeViews {
 
   // Whose the touches that start on a view are: GPUI's NativeViewPointerInput, as native_view_placement.rs
   // `touches` packs it. GPUI's alone; the View's alone; the View's, while GPUI competes for them. The
-  // drag axes a shared one keeps are bits beside it: GPUI's core knows them for touches, the touch
-  // dispatcher reads them for wheel turns.
+  // drag axes a shared one keeps are bits beside it, which the touch dispatcher reads as a view asks
+  // to keep a drag; GPUI's core knows them itself.
   static final int TOUCHES_PAGE_ONLY = 0;
   static final int TOUCHES_VIEW_ONLY = 1;
   static final int TOUCHES_SHARED_WITH_PAGE = 4;
@@ -750,6 +750,21 @@ final class NativeViews {
   int touches(int handle) {
     Placement placement = placements.get(handle);
     return placement == null ? TOUCHES_PAGE_ONLY : placement.touches;
+  }
+
+  /**
+   * Whether what view `handle` shows at (x, y) on GPUI's surface can still scroll towards an edge
+   * (NativeViewScrollers).
+   */
+  boolean canScrollTowards(int handle, float x, float y, int towards) {
+    View target = target(handle);
+    Placement placement = placements.get(handle);
+    if (target == null || placement == null) {
+      return false;
+    }
+    Placement onSurface = onSurface(placement);
+    return NativeViewScrollers.canScroll(
+        target, towards, Math.round(x) - onSurface.x, Math.round(y) - onSurface.y);
   }
 
   /** Runs `viewTakesDrag` when a view asks to keep the drag it is in. */
