@@ -32,6 +32,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - Native islands: parts of a Parallax app inside an existing SwiftUI, UIKit, Compose or Android Views app
   (`parallax::native_islands!`, `ParallaxNativeIsland` in Swift and Kotlin, `cargo parallax build ios|android
   --native-islands-package`); see [native-islands.md](docs/native-islands.md).
+- `parallax-passkeys`, a new plugin: create a passkey and sign in with one through the OS's own sheet on iOS, macOS,
+  Android, Windows and the web, with WebAuthn's JSON in and out; see [passkeys.md](docs/passkeys.md).
 - `cargo-parallax`: `cargo parallax inlays [--check]` writes an inlay plugin's Rust, Swift and Kotlin from its specs
   (new crate `parallax-inlay-gen`); see [cli-inlays.md](docs/cli-inlays.md).
 - `cargo-parallax`: an Android app's Activity supports picture in picture, so a video can ask for it.

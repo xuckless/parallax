@@ -69,6 +69,7 @@ For app developers, start here:
 | [plugins-android.md](plugins-android.md) | Android plugin Java: `ParallaxActivity` result and destroy listeners (Flutter's `ActivityPluginBinding` shape), request codes |
 | [plugins.md](plugins.md) | Writing a plugin: depend on `parallax` only, `cargo parallax new --plugin`, `[package.metadata.parallax]` native code (Java, Swift, manifest and Info.plist), the sample plugin's results |
 | [plugins-pilot.md](plugins-pilot.md) | The sample plugin's check on each target and its results |
+| [passkeys.md](passkeys.md) | Passkeys: the three calls, what the app's domain must serve (apple-app-site-association, assetlinks.json), the entitlement, each target's limits |
 | [api-stability.md](api-stability.md) | From 0.4.0: Tier A (Parallax's API) and Tier B (GPUI), semver per line, what counts as breaking, deprecation over two lines, `release/0.N` branches |
 | [compatibility.md](compatibility.md) | Each line's fork version, upstream commit, Rust toolchain and minimum iOS and Android |
 | [migration-template.md](migration-template.md) | The template every breaking line's `docs/migrations/0.N.md` starts from |

@@ -528,3 +528,10 @@ the MIT License (LICENSE-PDF-VIEWER, third_party/pdf-viewer/), Copyright (c) 202
 
 parallax-inlay-pay's Android side ports Google Pay's quickstart (https://github.com/google-pay/android-quickstart
 @ fd898fe), licensed under the Apache License 2.0 (third_party/google-pay/), Copyright 2024 Google Inc.
+
+parallax-passkeys includes code ported from react-native-passkeys (https://github.com/peterferguson/react-native-passkeys,
+v0.4.2), Copyright (c) 2023-present Peter Ferguson, and from react-native-passkey
+(https://github.com/f-23/react-native-passkey, v3.7.1), Copyright (c) 2022 mtrx0, both licensed under the MIT License
+(LICENSE-REACT-NATIVE-PASSKEYS, LICENSE-REACT-NATIVE-PASSKEY), and from Chromium's device/fido/win @ 159.0.8154.59,
+licensed under the BSD 3-Clause License (LICENSE-CHROMIUM), Copyright The Chromium Authors. See
+third_party/react-native-passkeys, third_party/react-native-passkey and third_party/chromium.
