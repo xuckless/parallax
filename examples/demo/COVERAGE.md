@@ -179,7 +179,7 @@ re-run the search when a screen changes. Most features without an everyday scree
 | `icon(name)` (Lucide) | [aside.rs](src/aside.rs), [nav.rs](src/nav.rs), [post.rs](src/post.rs), [screens/bookmarks.rs](src/screens/bookmarks.rs), [screens/chat.rs](src/screens/chat.rs), [screens/compose.rs](src/screens/compose.rs), [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/explore.rs](src/screens/explore.rs), [screens/home.rs](src/screens/home.rs), [screens/labs.rs](src/screens/labs.rs), [screens/media_viewer.rs](src/screens/media_viewer.rs), [screens/mod.rs](src/screens/mod.rs), [screens/money.rs](src/screens/money.rs), [screens/notifications.rs](src/screens/notifications.rs), [screens/post_detail.rs](src/screens/post_detail.rs), [screens/prism.rs](src/screens/prism.rs), [screens/profile.rs](src/screens/profile.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs), [video/mod.rs](src/video/mod.rs) |
 | `Icon::morph` | [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs) |
 
-## Native UI
+## System UI
 
 | Feature | Where the demo uses it |
 |---|---|

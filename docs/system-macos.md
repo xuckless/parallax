@@ -1,4 +1,4 @@
-# Native UI on macOS
+# System UI on macOS
 
 [macos.rs](../plugins/system/src/macos.rs) is `parallax-system`'s macOS backend ([system.md](system.md)):
 AppKit's own UI for the items upstream GPUI has none for, behind the routes of [system-routes.md](system-routes.md).

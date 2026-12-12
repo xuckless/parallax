@@ -36,7 +36,7 @@ same app to more places and adds what a full app needs:
 | | | | |
 |---|---|---|---|
 | <img src="assets/brand/icon-platforms.svg" width="48" alt=""><br>**Six targets**<br>one app, one CLI | <img src="assets/brand/icon-touch.svg" width="48" alt=""><br>**Touch first**<br>touch, pen, mouse | <img src="assets/brand/icon-widgets.svg" width="48" alt=""><br>**Widgets**<br>themed as data | <img src="assets/brand/icon-motion.svg" width="48" alt=""><br>**Motion**<br>springs, pages |
-| <img src="assets/brand/icon-glass.svg" width="48" alt=""><br>**Glass**<br>backdrop materials | <img src="assets/brand/icon-hdr.svg" width="48" alt=""><br>**HDR**<br>windows and images | <img src="assets/brand/icon-native.svg" width="48" alt=""><br>**Native UI**<br>alerts, pickers, views | <img src="assets/brand/icon-access.svg" width="48" alt=""><br>**Accessible**<br>screen readers |
+| <img src="assets/brand/icon-glass.svg" width="48" alt=""><br>**Glass**<br>backdrop materials | <img src="assets/brand/icon-hdr.svg" width="48" alt=""><br>**HDR**<br>windows and images | <img src="assets/brand/icon-native.svg" width="48" alt=""><br>**System UI**<br>alerts, pickers, views | <img src="assets/brand/icon-access.svg" width="48" alt=""><br>**Accessible**<br>screen readers |
 
 ## Quick start
 

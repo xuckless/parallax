@@ -41,7 +41,7 @@ On an SDR window highlights roll off onto white. Your own pixels: `HdrImage::fro
 
 Reference: [hdr](../docs/hdr.md), [hdr images](../docs/hdr-images.md).
 
-Next: [Native UI](system.md). Up: [Glass](glass.md).
+Next: [System UI](system.md). Up: [Glass](glass.md).
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
