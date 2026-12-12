@@ -312,7 +312,7 @@ impl Engine {
         if mask & bit::PLAYING != 0 {
             match self.phase {
                 // Played again after its end: from the start.
-                Phase::Ended if self.props.playing => self.seek(Duration::ZERO),
+                Phase::Ended if self.props.playing => self.seek(self.first()),
                 Phase::Failed if self.props.playing => self.load(),
                 Phase::Idle
                 | Phase::Failed
@@ -446,6 +446,14 @@ impl Engine {
         }
     }
 
+    /// Where playing starts over: at the end when it goes backwards.
+    fn first(&self) -> Duration {
+        match &self.pipeline {
+            Some(pipeline) if self.props.rate < 0. => pipeline.play.duration().unwrap_or_default(),
+            Some(_) | None => Duration::ZERO,
+        }
+    }
+
     /// Goes to `at`, and on at the app's speed.
     fn seek(&mut self, at: Duration) {
         match self.phase {
@@ -472,7 +480,7 @@ impl Engine {
     fn heard(&mut self, message: Message) {
         match message {
             Message::Failed(why) => self.fail(&why),
-            Message::Ended if self.props.looped => self.seek(Duration::ZERO),
+            Message::Ended if self.props.looped => self.seek(self.first()),
             Message::Ended => {
                 self.enter(Phase::Ended);
                 self.tell_time();
@@ -517,7 +525,7 @@ impl Engine {
         match self.start.take() {
             Some(at) => self.seek(at),
             // Its speed is a seek's.
-            None if self.props.rate != 1. => self.seek(Duration::ZERO),
+            None if self.props.rate != 1. => self.seek(self.first()),
             None => {}
         }
         self.tell_time();
