@@ -8,8 +8,8 @@
 // handle, found by GPUI's hit test, and each event goes to the view itself, offset into its
 // coordinates (NativeViews.dispatchTouchEvent, Flutter's translateMotionEvent), not to JS.
 // Parallax's own (not in RN): the view's touch mode (NativeViews.touches) decides at the down
-// whether the gesture goes to it and whether GPUI gets it too; handleGenericMotionEvent sends wheel
-// turns. Who wins a touch the view shares with GPUI, or has a wheel's scroll, is decided by GPUI's core
+// whether the gesture goes to it and whether GPUI gets it too; handleHoverEvent sends a mouse's hovers,
+// handleGenericMotionEvent wheel turns. Who wins a touch the view shares with GPUI, or has a wheel's scroll, is decided by GPUI's core
 // (patches 0186 and 0197), not here: docs/native-view-android.md.
 package io.github.xuckless.parallax;
 
@@ -76,6 +76,9 @@ final class NativeViewTouchDispatcher {
   private float movedX;
 
   private float movedY;
+
+  /** The native view the mouse is over, or -1. */
+  private int hoveredTag = -1;
 
   NativeViewTouchDispatcher(
       HitTest hitTest, NativeViews nativeViews, Contest contest, ScrollOwner scrollOwner) {
@@ -194,6 +197,38 @@ final class NativeViewTouchDispatcher {
     MotionEvent cancel = MotionEvent.obtain(ev);
     cancel.setAction(MotionEvent.ACTION_CANCEL);
     return cancel;
+  }
+
+  /**
+   * Gives a mouse's hover to the native view it is over too. A view shows it, and a web page learns from
+   * it what a wheel would scroll.
+   */
+  void handleHoverEvent(MotionEvent ev) {
+    int action = ev.getActionMasked();
+    if (action != MotionEvent.ACTION_HOVER_ENTER
+        && action != MotionEvent.ACTION_HOVER_MOVE
+        && action != MotionEvent.ACTION_HOVER_EXIT) {
+      return;
+    }
+    int over =
+        action == MotionEvent.ACTION_HOVER_EXIT ? -1 : hitTest.nativeViewAt(ev.getX(), ev.getY());
+    if (nativeViews.touches(over) == NativeViews.TOUCHES_PAGE_ONLY) {
+      over = -1;
+    }
+    if (over == hoveredTag) {
+      nativeViews.dispatchGenericMotionEvent(over, ev);
+      return;
+    }
+    sendHover(hoveredTag, ev, MotionEvent.ACTION_HOVER_EXIT);
+    hoveredTag = over;
+    sendHover(over, ev, MotionEvent.ACTION_HOVER_ENTER);
+  }
+
+  private void sendHover(int tag, MotionEvent ev, int action) {
+    MotionEvent hover = MotionEvent.obtain(ev);
+    hover.setAction(action);
+    nativeViews.dispatchGenericMotionEvent(tag, hover);
+    hover.recycle();
   }
 
   /**

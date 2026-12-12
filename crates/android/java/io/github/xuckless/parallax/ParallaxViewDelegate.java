@@ -229,6 +229,7 @@ final class ParallaxViewDelegate
   // without accessibility, and dispatchHoverEvent passes on those the accessibility adapter did not
   // take.
   boolean onGenericMotionEvent(MotionEvent event) {
+    nativeViewTouches.handleHoverEvent(event);
     if (nativeViewTouches.handleGenericMotionEvent(event)) {
       return true;
     }
