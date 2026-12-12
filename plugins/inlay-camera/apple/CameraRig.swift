@@ -215,7 +215,8 @@ final class CameraRig: NSObject, @unchecked Sendable {
 @available(macOS 13.0, *)
 extension CameraRig: AVCaptureMetadataOutputObjectsDelegate {
   func metadataOutput(
-    _ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection
+    _ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject],
+    from connection: AVCaptureConnection
   ) {
     let seen = metadataObjects.compactMap { object -> Code? in
       guard let code = object as? AVMetadataMachineReadableCodeObject, let text = code.stringValue,
