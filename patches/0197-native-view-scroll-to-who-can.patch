@@ -334,7 +334,7 @@ new file mode 100644
 index 0000000..3eae6db
 --- /dev/null
 +++ b/gpui/src/window/native_view_scroll.rs
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,159 @@
 +//! A scroll that starts over a native view: the view's while it can still scroll that way, else the page's around it,
 +//! and its owner's to the end.
 +
@@ -343,7 +343,8 @@ index 0000000..3eae6db
 +    Axis, NativeView, NativeViewId, NativeViewPointerInput, Pixels, Point, ScrollEvent, TouchPhase, px,
 +    wheel_scroll_decision::{WheelScrollDecision, WheelScrollPhase, WheelScrollStep},
 +};
-+use std::{mem, time::Instant};
++use gpui_scheduler::Instant;
++use std::mem;
 +
 +/// The edge of its content a scroll moves a view towards.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
