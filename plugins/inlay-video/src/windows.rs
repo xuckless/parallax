@@ -37,7 +37,7 @@ pub fn player(
         props: RefCell::new(crate::Player::new("")),
         picture: RefCell::default(),
         drawn: Cell::new(false),
-        shown: RefCell::default(),
+        views: RefCell::default(),
         controls: RefCell::default(),
     });
     let alive = Rc::downgrade(&player);
@@ -78,8 +78,8 @@ struct Player {
     picture: RefCell<Option<Picture>>,
     /// The engine has put a frame in the swap chain, so a view that shows it has a first frame.
     drawn: Cell<bool>,
-    /// The view that shows it: the last one made.
-    shown: RefCell<Weak<View>>,
+    /// The views that show it. The last one has the picture; the one before gets it back.
+    views: RefCell<Vec<Weak<View>>>,
     controls: RefCell<Option<Controls>>,
 }
 
@@ -108,15 +108,8 @@ impl Player {
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
-        let view = self.shown.borrow().upgrade();
-        // It may show another player by now.
-        if let Some(view) = view
-            && view
-                .player
-                .borrow()
-                .as_deref()
-                .is_some_and(|player| std::ptr::eq(player, self))
-        {
+        let view = self.views.borrow().last().and_then(Weak::upgrade);
+        if let Some(view) = view {
             tell(&view);
         }
     }
@@ -202,10 +195,43 @@ struct Props {
 }
 
 impl View {
-    /// `player` shows here from now on.
-    fn attach(&self, player: &Player) {
-        player.shown.replace(self.this.clone());
-        self.show(player);
+    /// `player` shows here from now on, and no more where it did.
+    fn take(&self, player: Rc<Player>) {
+        player.with_view(View::clear);
+        player.views.borrow_mut().push(self.this.clone());
+        self.show(&player);
+        self.player.replace(Some(player));
+    }
+
+    /// Lets its player go: a view in the pool must not keep one playing.
+    fn let_go(&self) {
+        let Some(player) = self.player.take() else {
+            return;
+        };
+        let had = self.has(&player);
+        player
+            .views
+            .borrow_mut()
+            .retain(|view| !view.ptr_eq(&self.this));
+        self.clear();
+        if had {
+            player.with_view(|view| {
+                view.show(&player);
+                view.tell_drawn(&player);
+            });
+        }
+    }
+
+    /// Not in another view made later.
+    fn has(&self, player: &Player) -> bool {
+        let views = player.views.borrow();
+        views.last().is_some_and(|last| last.ptr_eq(&self.this))
+    }
+
+    fn clear(&self) {
+        if let Err(error) = self.shown.show(None).and_then(|()| self.shown.commit()) {
+            log::error!("inlay-video: {error}");
+        }
     }
 
     /// Shows `player`'s swap chain, once it has one.
@@ -259,34 +285,33 @@ impl RustInlay for View {
             return;
         }
         if mask & 1 != 0 {
-            let next = peers.get::<Player>(self.props.borrow().player);
-            self.player.replace(next);
-            // Not the last player's picture while this one loads.
-            if let Err(error) = self.shown.show(None) {
-                log::error!("inlay-video: {error}");
+            self.let_go();
+            if let Some(next) = peers.get::<Player>(self.props.borrow().player) {
+                self.take(next);
             }
+            return;
         }
         let player = self.player.borrow().clone();
-        if let Some(player) = player {
-            self.attach(&player);
+        if let Some(player) = player.filter(|player| self.has(player)) {
+            self.show(&player);
         }
+    }
+
+    fn leave(&self) {
+        self.let_go();
     }
 
     fn renew(&self) {
         self.told.set(false);
     }
 
-    /// Follows the props in a frame's changes, and comes without any when a pooled view is shown as it was.
+    /// Follows the props in a frame's changes. Far: it goes to the pool, and its next inlay sends all of its props.
     fn sight(&self, sight: Sight) {
+        if sight == Sight::Far {
+            return self.let_go();
+        }
         let player = self.player.borrow().clone();
-        if let Some(player) = player
-            && sight != Sight::Far
-        {
-            // Another view may have had the player while this one was in the pool. Not in `renew`: the next inlay's
-            // player is not known there, and the last one's may show elsewhere.
-            if !self.told.get() {
-                self.attach(&player);
-            }
+        if let Some(player) = player.filter(|player| self.has(player)) {
             self.tell_drawn(&player);
         }
     }
@@ -301,7 +326,7 @@ impl RustInlay for View {
             .set([size.width, size.height].map(|length| f64::from(f32::from(length) * scale)));
         let player = self.player.borrow().clone();
         // Not committed here: GPUI commits this frame's new place and clip with it.
-        if let Some(player) = player
+        if let Some(player) = player.filter(|player| self.has(player))
             && let Some(picture) = &*player.picture.borrow()
             && let Err(error) = self.place(&player, picture)
         {
