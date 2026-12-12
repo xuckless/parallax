@@ -1,0 +1,221 @@
+// What a kind's Kotlin builds on, and the end Rust talks to (plugins/inlay/src/host/android.rs). How it fits together:
+// docs/inlay-android.md.
+package io.github.xuckless.parallax.inlay
+
+import android.app.Activity
+import android.content.Context
+import android.util.Log
+import android.util.Size
+import android.view.View
+import android.view.View.MeasureSpec
+import java.lang.reflect.Constructor
+import java.nio.ByteBuffer
+
+private const val TAG = "ParallaxInlay"
+
+/** Where an inlay is against the part of the window that can be seen. In the wire's order (life.rs). */
+enum class Sight { Far, Near, Visible }
+
+/** The room a view is offered, in device pixels; null is unbounded. */
+class Constraint(val width: Int?, val height: Int?)
+
+/**
+ * The Kotlin end of one inlay or object. The generated `…Base` class decodes; a kind's class overrides what it needs.
+ * Everything here but [emit] runs on the main thread.
+ */
+abstract class InlayObject(val context: Context) {
+    /** What Rust knows it by. 0 is a prototype, which only measures. */
+    internal var id = 0
+    internal lateinit var host: Host
+
+    /** Rust drops events from an earlier generation: the view has changed hands since. */
+    @Volatile internal var generation = 0
+
+    /** Generated: the values whose bits are set follow in the spec's order; reads exactly those. */
+    open fun apply(mask: Long, reader: Reader) {}
+
+    /** Generated. */
+    open fun command(index: Int, reader: Reader) {}
+
+    open fun sight(sight: Sight) {}
+
+    /** From the pool to another inlay: forget what the last one left (scroll, focus, highlights). */
+    open fun renew() {}
+
+    /** It goes: release every listener. */
+    open fun disconnect() {}
+
+    /** Event `index` of the spec, from any thread. */
+    fun emit(index: Int, write: (Writer) -> Unit = {}) {
+        if (id != 0) host.emit(this, index, Writer().also(write).bytes())
+    }
+
+    /** The live view or object behind a handle prop. */
+    fun peer(id: Int): InlayObject? = host.inlays[id]
+}
+
+/** An inlay with a view of its own. */
+abstract class InlayView(context: Context) : InlayObject(context) {
+    /** Made once, with the inlay. */
+    abstract val view: View
+
+    internal val compose: ComposeInlay? get() = view as? ComposeInlay
+
+    /** The size, in device pixels, the view wants with its present props. Synchronous, and it may emit nothing. */
+    open fun measure(limit: Constraint): Size {
+        fun spec(limit: Int?) =
+            limit?.let { MeasureSpec.makeMeasureSpec(it, MeasureSpec.AT_MOST) }
+                ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        view.measure(spec(limit.width), spec(limit.height))
+        return Size(view.measuredWidth, view.measuredHeight)
+    }
+
+    /** The first frame is on screen (a kind whose spec has `first_frame`): its poster goes. */
+    fun drawn() = emit(DRAWN)
+
+    /** The view cannot go on; its poster comes back. */
+    fun broke(why: String) = emit(BROKE) { it.string(why) }
+
+    private var wanted: Size? = null
+
+    private val report = Runnable {
+        wanted?.let { size ->
+            // Rust's scale factor is this density.
+            val density = context.resources.displayMetrics.density.toDouble()
+            emit(RESIZED) {
+                it.f64(size.width / density)
+                it.f64(size.height / density)
+            }
+        }
+    }
+
+    /**
+     * The view resized itself and wants these device pixels from now on. One report a frame, the last: never sent from
+     * inside a measure, which Compose does not survive when the answer is another measure.
+     */
+    fun resized(width: Int, height: Int) {
+        val size = Size(width, height)
+        if (size == wanted) return
+        wanted = size
+        view.removeCallbacks(report)
+        view.postOnAnimation(report)
+    }
+
+    /** Another inlay's from here on. */
+    internal fun renewed() {
+        wanted = null
+        compose?.renewed()
+    }
+
+    private companion object {
+        // Every kind's events, above its own (wire.rs `event`).
+        const val DRAWN = 0xff00
+        const val RESIZED = 0xff01
+        const val BROKE = 0xff02
+    }
+}
+
+/**
+ * One app's inlays. Rust makes it once and calls it by name, on the main thread; `engine` is Rust's pointer for
+ * [nativeEmit].
+ */
+internal class Host(private val engine: Long, private val application: Context) {
+    /** By Rust's ids. */
+    val inlays = HashMap<Int, InlayObject>()
+
+    /** A kind's class name → its `(Context)` constructor. */
+    private val kinds = HashMap<String, Constructor<out InlayObject>>()
+
+    /** Any thread. */
+    private external fun nativeEmit(engine: Long, id: Int, generation: Int, index: Int, bytes: ByteArray)
+
+    fun emit(from: InlayObject, index: Int, bytes: ByteArray) =
+        nativeEmit(engine, from.id, from.generation, index, bytes)
+
+    /** Whether the app was built with the kind's class. */
+    fun supports(kind: String): Boolean =
+        try {
+            kinds[kind] =
+                Class.forName(kind, true, application.classLoader)
+                    .asSubclass(InlayObject::class.java)
+                    .getConstructor(Context::class.java)
+            true
+        } catch (_: ClassNotFoundException) {
+            false
+        }
+
+    /** A view belongs to its window's Activity; an object outlives windows. */
+    private fun make(kind: String, activity: Activity): InlayObject {
+        val new = kinds[kind] ?: throw ClassNotFoundException(kind)
+        val shown = InlayView::class.java.isAssignableFrom(new.declaringClass)
+        return new.newInstance(if (shown) activity.owned() else application).also { it.host = this }
+    }
+
+    /** The new inlay's view; null for an object. */
+    fun create(kind: String, id: Int, generation: Int, activity: Activity): View? {
+        val inlay = make(kind, activity)
+        inlay.id = id
+        inlay.generation = generation
+        inlays[id] = inlay
+        return (inlay as? InlayView)?.view
+    }
+
+    /** One frame's changes (wire.rs). The ids it destroyed, or null for none. */
+    fun apply(batch: ByteBuffer): IntArray? {
+        val from = Reader(batch)
+        val destroyed = ArrayList<Int>()
+        while (!from.isEmpty) {
+            val code = from.u8()
+            val id = from.u32()
+            val inlay = inlays[id]
+            // As the Rust host: a kind that read other bytes than it was sent, so nothing after it can be trusted.
+            if (inlay == null) {
+                Log.e(TAG, "a batch that does not decode (op $code, id $id); its remaining changes are lost")
+                break
+            }
+            try {
+                when (code) {
+                    1 -> {
+                        inlay.apply(from.u64(), from)
+                        (inlay as? InlayView)?.compose?.applied()
+                    }
+                    2 -> inlay.sight(Sight.entries[from.u8()])
+                    3 -> inlay.command(from.u16(), from)
+                    4 -> {
+                        inlay.generation = from.u32()
+                        (inlay as? InlayView)?.renewed()
+                        inlay.renew()
+                    }
+                    5 -> {
+                        inlays.remove(id)
+                        destroyed += id
+                        inlay.disconnect()
+                    }
+                    else -> throw IllegalArgumentException("op $code")
+                }
+            } catch (error: RuntimeException) {
+                Log.e(TAG, "${inlay.javaClass.simpleName} failed on op $code; the batch's remaining changes are lost", error)
+                (inlay as? InlayView)?.broke(error.toString())
+                break
+            }
+        }
+        return if (destroyed.isEmpty()) null else destroyed.toIntArray()
+    }
+
+    /**
+     * The size, width in the upper half and height in the lower, in device pixels, that a view of `kind` with exactly
+     * these props (every one) wants. A negative limit is unbounded. Asked of one prototype per kind and Activity, so no
+     * live view is disturbed.
+     */
+    fun measure(kind: String, props: ByteBuffer, width: Int, height: Int, activity: Activity): Long {
+        val prototype = activity.prototypes().inlays.getOrElse(kind) {
+            // Its view is in the window before its props come, as a live one's is.
+            (make(kind, activity) as InlayView).also { activity.prototypes().add(kind, it) }
+        }
+        prototype.compose?.disposeComposition()
+        prototype.apply(-1L, Reader(props))
+        prototype.compose?.applied()
+        val size = prototype.measure(Constraint(width.takeIf { it >= 0 }, height.takeIf { it >= 0 }))
+        return (size.width.toLong() shl 32) or size.height.toLong()
+    }
+}

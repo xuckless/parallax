@@ -97,7 +97,9 @@ pub use host::{TouchSlopChanged, on_load};
 #[cfg(target_os = "android")]
 pub use jni;
 #[cfg(target_os = "android")]
-pub use native_view::{TouchForwarding, forward_touches, in_surface, with_activity};
+pub use native_view::{
+    TouchForwarding, forward_touches, in_surface, with_activity, with_application,
+};
 
 /// The GPU backends this device draws with, in order: its row of the backend table (`Device::backends`, Vulkan then
 /// GL, GL first on emulators; docs/android.md), for a wgpu renderer of the app's own beside GPUI's (parallax-3d).
