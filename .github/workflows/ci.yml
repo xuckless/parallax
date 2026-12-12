@@ -113,7 +113,7 @@ jobs:
               # parallax-accesskit-atspi-common's tests: AccessKit's adapter harness, Parallax's property rows among
               # them (docs/accesskit-fork-crates.md).
               cargo test --manifest-path build/parallax-gpui/Cargo.toml -p parallax-accesskit-atspi-common --lib --target-dir target/parallax-gpui
-              cargo package -p cargo-parallax
+              cargo package -p parallax-inlay-code-generator -p cargo-parallax
               scripts/publish-fork.sh --dry-run
             package_target: x86_64-unknown-linux-gnu
           - target: windows
