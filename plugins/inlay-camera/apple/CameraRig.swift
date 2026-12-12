@@ -7,8 +7,8 @@
 
 import AVFoundation
 
-/// Code formats and what AVFoundation calls them: a row adds one.
-private let codeTypes: [(format: CodeFormat, type: AVMetadataObject.ObjectType)] = [
+/// Barcode formats and what AVFoundation calls them: a row adds one.
+private let codeTypes: [(format: BarcodeFormat, type: AVMetadataObject.ObjectType)] = [
   (.qr, .qr),
   (.ean13, .ean13),
   (.ean8, .ean8),
@@ -24,15 +24,15 @@ private let codeTypes: [(format: CodeFormat, type: AVMetadataObject.ObjectType)]
 final class CameraRig: NSObject, @unchecked Sendable {
   let session = AVCaptureSession()
   private let queue = DispatchQueue(label: "parallax.inlay.camera")
-  private weak var camera: CameraInlay?
+  private weak var camera: CameraSessionInlay?
   private var input: AVCaptureDeviceInput?
   private let photos = AVCapturePhotoOutput()
   private var codes: AVCaptureOutput?
   /// The codes in the last frame, each told when it came into view.
-  private var inView: [Code] = []
+  private var inView: [ScannedBarcode] = []
   private var errorObserver: NSObjectProtocol?
 
-  init(_ camera: CameraInlay) {
+  init(_ camera: CameraSessionInlay) {
     self.camera = camera
     super.init()
     errorObserver = NotificationCenter.default.addObserver(
@@ -49,22 +49,22 @@ final class CameraRig: NSObject, @unchecked Sendable {
       return
     }
     #endif
-    camera?.emitFailed(error?.localizedDescription ?? "the camera stopped")
+    camera?.sendCameraFailedEvent(error?.localizedDescription ?? "the camera stopped")
   }
 
   // MARK: - Setting up
 
   /// Makes the session what `props` say.
-  func apply(_ props: CameraProps) {
+  func apply(_ props: CameraSessionProps) {
     queue.async {
-      guard props.active else {
+      guard props.running else {
         if self.session.isRunning { self.session.stopRunning() }
         return
       }
       // As a web page's camera does, the first use asks; whatever the answer, the props of that moment are tried.
       if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
         AVCaptureDevice.requestAccess(for: .video) { _ in
-          DispatchQueue.main.async { self.camera?.done() }
+          DispatchQueue.main.async { self.camera?.propsChanged() }
         }
         return
       }
@@ -74,7 +74,7 @@ final class CameraRig: NSObject, @unchecked Sendable {
         // The torch goes out when a session starts.
         try self.adjust(props)
       } catch {
-        self.camera?.emitFailed(error.localizedDescription)
+        self.camera?.sendCameraFailedEvent(error.localizedDescription)
       }
     }
   }
@@ -83,7 +83,7 @@ final class CameraRig: NSObject, @unchecked Sendable {
     let errorDescription: String?
   }
 
-  private func configure(_ props: CameraProps) throws {
+  private func configure(_ props: CameraSessionProps) throws {
     guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
       throw Failure(errorDescription: "the app has no permission to use the camera")
     }
@@ -103,10 +103,10 @@ final class CameraRig: NSObject, @unchecked Sendable {
     }
     if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
     if !session.outputs.contains(photos), session.canAddOutput(photos) { session.addOutput(photos) }
-    try scan(props.scan)
+    try scan(props.scannedBarcodeFormats)
   }
 
-  private static func device(_ facing: Facing) -> AVCaptureDevice? {
+  private static func device(_ facing: CameraFacing) -> AVCaptureDevice? {
     #if canImport(UIKit)
     let lenses = AVCaptureDevice.DiscoverySession(
       deviceTypes: [.builtInWideAngleCamera, .builtInTripleCamera, .builtInDualWideCamera, .builtInTrueDepthCamera],
@@ -139,15 +139,15 @@ final class CameraRig: NSObject, @unchecked Sendable {
   }
   #endif
 
-  private func adjust(_ props: CameraProps) throws {
+  private func adjust(_ props: CameraSessionProps) throws {
     guard let device = input?.device else { return }
     try device.lockForConfiguration()
     defer { device.unlockForConfiguration() }
-    let torch: AVCaptureDevice.TorchMode = props.torch ? .on : .off
+    let torch: AVCaptureDevice.TorchMode = props.torchOn ? .on : .off
     if device.hasTorch, device.isTorchModeSupported(torch), device.torchMode != torch { device.torchMode = torch }
     // A Mac's cameras have no zoom factor.
     #if canImport(UIKit)
-    let zoom = Self.wideLensZoomFactor(device) * props.zoom
+    let zoom = Self.wideLensZoomFactor(device) * props.zoomFactor
     let limits = device.minAvailableVideoZoomFactor...device.maxAvailableVideoZoomFactor
     device.videoZoomFactor = min(max(zoom, limits.lowerBound), limits.upperBound)
     #endif
@@ -155,7 +155,7 @@ final class CameraRig: NSObject, @unchecked Sendable {
 
   // MARK: - Codes
 
-  private func scan(_ formats: [CodeFormat]) throws {
+  private func scan(_ formats: [BarcodeFormat]) throws {
     guard !formats.isEmpty else {
       if let codes { session.removeOutput(codes) }
       codes = nil
@@ -185,7 +185,7 @@ final class CameraRig: NSObject, @unchecked Sendable {
       guard self.session.isRunning, let connection = self.photos.connection(with: .video), connection.isActive,
         let device = self.input?.device
       else {
-        self.camera?.emitFailed("the camera is not running")
+        self.camera?.sendCameraFailedEvent("the camera is not running")
         return
       }
       // The capture turned upright as the person holds the device, and a front camera's photo not mirrored.
@@ -225,13 +225,13 @@ extension CameraRig: AVCaptureMetadataOutputObjectsDelegate {
     _ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject],
     from connection: AVCaptureConnection
   ) {
-    let seen = metadataObjects.compactMap { object -> Code? in
+    let seen = metadataObjects.compactMap { object -> ScannedBarcode? in
       guard let code = object as? AVMetadataMachineReadableCodeObject, let text = code.stringValue,
         let row = codeTypes.first(where: { $0.type == code.type })
       else { return nil }
-      return Code(format: row.format, text: text)
+      return ScannedBarcode(format: row.format, text: text)
     }
-    for code in seen where !inView.contains(code) { camera?.emitScanned(code) }
+    for code in seen where !inView.contains(code) { camera?.sendBarcodeScannedEvent(code) }
     inView = seen
   }
 }
@@ -239,7 +239,7 @@ extension CameraRig: AVCaptureMetadataOutputObjectsDelegate {
 extension CameraRig: AVCapturePhotoCaptureDelegate {
   func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
     guard error == nil, let data = photo.fileDataRepresentation() else {
-      camera?.emitFailed(error?.localizedDescription ?? "the photo came out empty")
+      camera?.sendCameraFailedEvent(error?.localizedDescription ?? "the photo came out empty")
       return
     }
     // As `capture` chose.
@@ -250,9 +250,9 @@ extension CameraRig: AVCapturePhotoCaptureDelegate {
     DispatchQueue.global(qos: .userInitiated).async { [weak camera] in
       do {
         try data.write(to: file)
-        camera?.emitPhoto(file.path)
+        camera?.sendPhotoCapturedEvent(file.path)
       } catch {
-        camera?.emitFailed(error.localizedDescription)
+        camera?.sendCameraFailedEvent(error.localizedDescription)
       }
     }
   }

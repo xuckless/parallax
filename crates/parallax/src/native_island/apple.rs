@@ -17,7 +17,7 @@ use gpui::{
 use super::{Host, NativeIslandMessage, NativeIslandTableRow, State, Tell, close};
 use crate::{
     platform::embedded::{self, Placed, set_window_visibility},
-    visibility_lifecycle::ScreenProximity as Sight,
+    visibility_lifecycle::ScreenProximity,
 };
 
 /// `ParallaxNativeIslands` in the header.
@@ -195,8 +195,8 @@ pub(super) fn show(host: &Host, island: &Rc<State>) {
             return;
         };
         let sight = match island.sight.get() {
-            Sight::Far => WindowVisibility::Hidden,
-            Sight::Near | Sight::Visible => WindowVisibility::Visible,
+            ScreenProximity::Far => WindowVisibility::Hidden,
+            ScreenProximity::Near | ScreenProximity::Visible => WindowVisibility::Visible,
         };
         if let Some(placed) = cx.update(|cx| placed(window, cx)) {
             set_window_visibility(placed.view, sight);

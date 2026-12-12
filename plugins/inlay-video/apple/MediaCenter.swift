@@ -11,14 +11,14 @@ import MediaPlayer
   static let shared = MediaCenter()
 
   private static let skipTimeInterval = 10.0
-  private var players: [PlayerInlay] = []
+  private var players: [VideoPlayerInlay] = []
   /// The player the controls are for: the one that began to play last, of those with a title or an artist.
-  private var current: PlayerInlay?
+  private var current: VideoPlayerInlay?
   private var targets: [(command: MPRemoteCommand, target: Any)] = []
 
-  func join(_ player: PlayerInlay) { players.append(player) }
+  func join(_ player: VideoPlayerInlay) { players.append(player) }
 
-  func leave(_ player: PlayerInlay) {
+  func leave(_ player: VideoPlayerInlay) {
     players.removeAll { $0 === player }
     update()
   }
@@ -48,8 +48,8 @@ import MediaPlayer
     }
     if targets.isEmpty { addTargets() }
     center.nowPlayingInfo = [
-      MPMediaItemPropertyTitle: current.props.title,
-      MPMediaItemPropertyArtist: current.props.artist,
+      MPMediaItemPropertyTitle: current.props.nowPlayingTitle,
+      MPMediaItemPropertyArtist: current.props.nowPlayingArtist,
       MPMediaItemPropertyPlaybackDuration: current.duration,
       // The OS counts on from here by itself, at the rate below.
       MPNowPlayingInfoPropertyElapsedPlaybackTime: current.elapsed,
@@ -67,7 +67,7 @@ import MediaPlayer
     let skip = Self.skipTimeInterval
     commands.skipForwardCommand.preferredIntervals = [NSNumber(value: skip)]
     commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: skip)]
-    let rows: [(MPRemoteCommand, @MainActor (PlayerInlay, MPRemoteCommandEvent) -> Void)] = [
+    let rows: [(MPRemoteCommand, @MainActor (VideoPlayerInlay, MPRemoteCommandEvent) -> Void)] = [
       (commands.playCommand, { player, _ in player.play() }),
       (commands.pauseCommand, { player, _ in player.av.pause() }),
       // Headphones with one button.
@@ -75,12 +75,12 @@ import MediaPlayer
         commands.togglePlayPauseCommand,
         { player, _ in if player.av.timeControlStatus == .paused { player.play() } else { player.av.pause() } }
       ),
-      (commands.skipForwardCommand, { player, _ in player.seek(player.elapsed + skip) }),
-      (commands.skipBackwardCommand, { player, _ in player.seek(player.elapsed - skip) }),
+      (commands.skipForwardCommand, { player, _ in player.seekToSeconds(player.elapsed + skip) }),
+      (commands.skipBackwardCommand, { player, _ in player.seekToSeconds(player.elapsed - skip) }),
       (
         commands.changePlaybackPositionCommand,
         { player, event in
-          if let event = event as? MPChangePlaybackPositionCommandEvent { player.seek(event.positionTime) }
+          if let event = event as? MPChangePlaybackPositionCommandEvent { player.seekToSeconds(event.positionTime) }
         }
       ),
     ]
@@ -129,8 +129,8 @@ import MediaPlayer
   #endif
 }
 
-extension PlayerInlay {
-  fileprivate var isTitled: Bool { !props.title.isEmpty || !props.artist.isEmpty }
+extension VideoPlayerInlay {
+  fileprivate var isTitled: Bool { !props.nowPlayingTitle.isEmpty || !props.nowPlayingArtist.isEmpty }
 
   fileprivate var elapsed: Double {
     let at = av.currentTime().seconds

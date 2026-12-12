@@ -5,21 +5,21 @@ use std::collections::HashSet;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+use rxing::DecodeHints;
 use rxing::helpers::detect_in_luma_with_hints;
-use rxing::{BarcodeFormat, DecodeHints};
 
-use crate::{Code, CodeFormat};
+use crate::{BarcodeFormat, ScannedBarcode};
 
-/// Our formats in rxing's names. To add one: its row, and its line in inlays/camera.toml.
-const FORMATS: [(CodeFormat, BarcodeFormat); 8] = [
-    (CodeFormat::Qr, BarcodeFormat::QR_CODE),
-    (CodeFormat::Ean13, BarcodeFormat::EAN_13),
-    (CodeFormat::Ean8, BarcodeFormat::EAN_8),
-    (CodeFormat::Code128, BarcodeFormat::CODE_128),
-    (CodeFormat::Code39, BarcodeFormat::CODE_39),
-    (CodeFormat::Pdf417, BarcodeFormat::PDF_417),
-    (CodeFormat::Aztec, BarcodeFormat::AZTEC),
-    (CodeFormat::DataMatrix, BarcodeFormat::DATA_MATRIX),
+/// Our formats in rxing's names. To add one: its row, and its line in inlays/camera_session.toml.
+const FORMATS: [(BarcodeFormat, rxing::BarcodeFormat); 8] = [
+    (BarcodeFormat::Qr, rxing::BarcodeFormat::QR_CODE),
+    (BarcodeFormat::Ean13, rxing::BarcodeFormat::EAN_13),
+    (BarcodeFormat::Ean8, rxing::BarcodeFormat::EAN_8),
+    (BarcodeFormat::Code128, rxing::BarcodeFormat::CODE_128),
+    (BarcodeFormat::Code39, rxing::BarcodeFormat::CODE_39),
+    (BarcodeFormat::Pdf417, rxing::BarcodeFormat::PDF_417),
+    (BarcodeFormat::Aztec, rxing::BarcodeFormat::AZTEC),
+    (BarcodeFormat::DataMatrix, rxing::BarcodeFormat::DATA_MATRIX),
 ];
 
 /// A code the camera stops seeing for this long is told again when it comes back.
@@ -50,8 +50,8 @@ impl Frame {
 }
 
 /// Reads pictures until no more come, and tells each code once while it stays in view.
-pub fn run(frames: &Receiver<(Frame, Vec<CodeFormat>)>, tell: impl Fn(Code)) {
-    let mut seen: Option<(Code, Instant)> = None;
+pub fn run(frames: &Receiver<(Frame, Vec<BarcodeFormat>)>, tell: impl Fn(ScannedBarcode)) {
+    let mut seen: Option<(ScannedBarcode, Instant)> = None;
     while let Ok((frame, formats)) = frames.recv() {
         let Some(code) = read(frame, &formats) else {
             continue;
@@ -67,8 +67,8 @@ pub fn run(frames: &Receiver<(Frame, Vec<CodeFormat>)>, tell: impl Fn(Code)) {
     }
 }
 
-fn read(frame: Frame, formats: &[CodeFormat]) -> Option<Code> {
-    let wanted: HashSet<BarcodeFormat> = FORMATS
+fn read(frame: Frame, formats: &[BarcodeFormat]) -> Option<ScannedBarcode> {
+    let wanted: HashSet<rxing::BarcodeFormat> = FORMATS
         .iter()
         .filter(|(ours, _)| formats.contains(ours))
         .map(|(_, theirs)| *theirs)
@@ -83,7 +83,7 @@ fn read(frame: Frame, formats: &[CodeFormat]) -> Option<Code> {
     let (format, _) = FORMATS
         .iter()
         .find(|(_, theirs)| theirs == found.getBarcodeFormat())?;
-    Some(Code {
+    Some(ScannedBarcode {
         format: *format,
         text: found.getText().to_owned().into(),
     })

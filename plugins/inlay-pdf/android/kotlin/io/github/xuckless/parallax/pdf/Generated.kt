@@ -7,11 +7,11 @@ import io.github.xuckless.parallax.inlay.*
 
 /** A PDF document the person scrolls, zooms and selects in. */
 data class PdfViewProps(
-    /** A file path; a URL on the web; `asset:///…` for a file in an APK. */
-    val path: String = "",
+    /** A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's. */
+    val documentAddress: String = "",
     val password: String? = null,
     /** From 0. */
-    val page: Int = 0,
+    val pageIndex: Int = 0,
 )
 
 /** Your `PdfViewInlay(context: Context)` extends it and overrides what it needs. */
@@ -20,37 +20,37 @@ abstract class PdfViewInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    /** A file path; a URL on the web; `asset:///…` for a file in an APK. */
-    open fun setPath(path: String) {}
+    /** A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's. */
+    open fun setDocumentAddress(documentAddress: String) {}
     open fun setPassword(password: String?) {}
     /** From 0. */
-    open fun setPage(page: Int) {}
+    open fun setPageIndex(pageIndex: Int) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
     /** Opened: how many pages. */
-    fun emitOpened(value: Int) = emit(0) { writer -> writer.i32(value) }
-    fun emitPage(value: Int) {
-        props = props.copy(page = value)
-        emit(1) { writer -> writer.i32(value) }
+    fun sendDocumentOpenedEvent(value: Int) = sendEvent(0) { writer -> writer.i32(value) }
+    fun sendPageIndexChangedEvent(value: Int) {
+        props = props.copy(pageIndex = value)
+        sendEvent(1) { writer -> writer.i32(value) }
     }
-    fun emitLink(value: String) = emit(2) { writer -> writer.string(value) }
-    fun emitFailed(value: String) = emit(3) { writer -> writer.string(value) }
+    fun sendLinkTappedEvent(value: String) = sendEvent(2) { writer -> writer.string(value) }
+    fun sendLoadingFailedEvent(value: String) = sendEvent(3) { writer -> writer.string(value) }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = PdfViewProps(
-            path = if (mask and (1L shl 0) != 0L) reader.string() else props.path,
+            documentAddress = if (mask and (1L shl 0) != 0L) reader.string() else props.documentAddress,
             password = if (mask and (1L shl 1) != 0L) reader.option { reader.string() } else props.password,
-            page = if (mask and (1L shl 2) != 0L) reader.i32() else props.page,
+            pageIndex = if (mask and (1L shl 2) != 0L) reader.i32() else props.pageIndex,
         )
-        if (mask and (1L shl 0) != 0L) setPath(props.path)
+        if (mask and (1L shl 0) != 0L) setDocumentAddress(props.documentAddress)
         if (mask and (1L shl 1) != 0L) setPassword(props.password)
-        if (mask and (1L shl 2) != 0L) setPage(props.page)
-        done()
+        if (mask and (1L shl 2) != 0L) setPageIndex(props.pageIndex)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }

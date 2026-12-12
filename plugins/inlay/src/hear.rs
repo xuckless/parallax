@@ -1,6 +1,6 @@
 //! A Rust-hosted view's size, place, focus and input. The window hears the input over such a view (Windows, Wayland:
-//! `NativeViewInputSupport::ForwardedByApp`), so the view's element passes it on, as examples/native-view does for
-//! WebView2.
+//! `NativeViewInputSupport::ForwardedByApp`), so the view's element passes on what its `NativeViewPointerInput` grants
+//! it: nothing, what it can use, or all of it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -8,21 +8,20 @@ use std::rc::{Rc, Weak};
 use parallax::gpui::{
     App, Bounds, DispatchPhase, Div, Focusable as _, InteractiveElement as _, IntoElement,
     KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MouseUpEvent, NativeView, ParentElement as _, PinchEvent, Pixels,
-    PlatformInput, RenderOnce, ScrollEvent, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas,
+    MouseMoveEvent, MouseUpEvent, NativeView, NativeViewPointerInput, ParentElement as _,
+    PinchEvent, Pixels, PlatformInput, RenderOnce, ScrollEvent, StatefulInteractiveElement as _,
+    Styled as _, Window, canvas,
 };
 
-use crate::host::RustInlay;
-use crate::kind::Input;
+use crate::host::InlayImplementedInRust;
 
 /// `view`'s element, telling `rust` what happens to it.
 #[derive(IntoElement)]
 pub(crate) struct Heard {
     pub element: Div,
     pub view: NativeView,
-    pub rust: Rc<dyn RustInlay>,
-    pub input: Input,
+    pub rust: Rc<dyn InlayImplementedInRust>,
+    pub pointer_input: NativeViewPointerInput,
 }
 
 /// What the view was last told, kept while its element is.
@@ -30,7 +29,7 @@ pub(crate) struct Heard {
 struct Told {
     /// The view that was told: an inlay that gets another one tells it everything. Held, so that no other view can get
     /// its address.
-    view: RefCell<Option<Weak<dyn RustInlay>>>,
+    view: RefCell<Option<Weak<dyn InlayImplementedInRust>>>,
     placed: Cell<Option<Placed>>,
     focused: Cell<bool>,
     /// The buttons pressed on the view and still down: until the last is released it hears the pointer everywhere.
@@ -45,7 +44,7 @@ struct Placed {
 
 /// The view and what it was told.
 struct Ear {
-    rust: Rc<dyn RustInlay>,
+    rust: Rc<dyn InlayImplementedInRust>,
     told: Rc<Told>,
 }
 
@@ -56,11 +55,11 @@ impl Ear {
         let told = self.told.view.replace(Some(view.clone()));
         let same = before.filter(|_| told.is_some_and(|told| told.ptr_eq(&view)));
         if same.is_none_or(|before| (before.bounds.size, before.scale) != (bounds.size, scale)) {
-            self.rust.resize(bounds.size, scale);
+            self.rust.view_resized(bounds.size, scale);
         }
         if same.is_none_or(|before| (before.bounds.origin, before.scale) != (bounds.origin, scale))
         {
-            self.rust.moved(bounds.origin, scale);
+            self.rust.view_moved(bounds.origin, scale);
         }
     }
 
@@ -68,7 +67,7 @@ impl Ear {
     fn focus(&self, focused: bool, cx: &mut App) {
         if self.told.focused.replace(focused) != focused {
             let rust = self.rust.clone();
-            cx.defer(move |_| rust.focus(focused));
+            cx.defer(move |_| rust.keyboard_focus_changed(focused));
         }
     }
 
@@ -87,7 +86,7 @@ impl Ear {
         if let Some((position, placed)) = position.zip(self.told.placed.get()) {
             *position -= placed.bounds.origin;
         }
-        self.rust.input(&event)
+        self.rust.handle_input(&event)
     }
 
     fn holds(&self) -> bool {
@@ -134,14 +133,20 @@ impl RenderOnce for Heard {
         ear.focus(focus.is_focused(window), cx);
 
         let (placing, holding, painting) = (ear.clone(), ear.clone(), focus.clone());
-        let takes_input = matches!(self.input, Input::Os { .. });
+        let (takes_input, alone) = match self.pointer_input {
+            NativeViewPointerInput::PageOnly => (false, false),
+            NativeViewPointerInput::SharedWithPage { .. } => (true, false),
+            NativeViewPointerInput::ViewOnly => (true, true),
+        };
         let place = canvas(
             move |bounds, window, _| placing.place(bounds, window.scale_factor()),
             move |_, (), window, cx| {
                 if !takes_input {
                     return;
                 }
-                holding.rust.paint(&painting, window, cx);
+                holding
+                    .rust
+                    .set_cursor_and_text_input(&painting, window, cx);
                 // While a button pressed on the view is held: every move and its release, wherever the pointer is,
                 // as the view's own window's mouse capture would give them.
                 let moving = holding.clone();
@@ -167,12 +172,12 @@ impl RenderOnce for Heard {
             return element;
         }
 
-        // An event the view used goes no further.
+        // An event the view used goes no further, nor does any pointer event on a view that has them alone.
         macro_rules! pass {
-            ($variant:ident, $event:ty) => {{
+            ($variant:ident, $event:ty, $alone:expr) => {{
                 let ear = ear.clone();
                 move |event: &$event, _: &mut Window, cx: &mut App| {
-                    if ear.pass(PlatformInput::$variant(event.clone())) {
+                    if ear.pass(PlatformInput::$variant(event.clone())) || $alone {
                         cx.stop_propagation();
                     }
                 }
@@ -184,7 +189,7 @@ impl RenderOnce for Heard {
                 // Here, since a press the view uses stops before GPUI's own focus listener.
                 window.focus(&focus, cx);
                 down.told.held.borrow_mut().push(event.button);
-                if down.pass(PlatformInput::MouseDown(event.clone())) {
+                if down.pass(PlatformInput::MouseDown(event.clone())) || alone {
                     cx.stop_propagation();
                 }
             })
@@ -202,10 +207,10 @@ impl RenderOnce for Heard {
                     }));
                 }
             })
-            .on_scroll(pass!(Scroll, ScrollEvent))
-            .on_pinch(pass!(Pinch, PinchEvent))
-            .on_key_down(pass!(KeyDown, KeyDownEvent))
-            .on_key_up(pass!(KeyUp, KeyUpEvent))
-            .on_modifiers_changed(pass!(ModifiersChanged, ModifiersChangedEvent))
+            .on_scroll(pass!(Scroll, ScrollEvent, alone))
+            .on_pinch(pass!(Pinch, PinchEvent, alone))
+            .on_key_down(pass!(KeyDown, KeyDownEvent, false))
+            .on_key_up(pass!(KeyUp, KeyUpEvent, false))
+            .on_modifiers_changed(pass!(ModifiersChanged, ModifiersChangedEvent, false))
     }
 }

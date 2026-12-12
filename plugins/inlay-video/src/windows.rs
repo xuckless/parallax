@@ -15,11 +15,12 @@ use std::rc::{Rc, Weak};
 use ::windows::Win32::Foundation::{HANDLE, HWND};
 use ::windows::core::Result as Com;
 use parallax::gpui::{App, Global, Pixels, Size, Window};
-use parallax_inlay::value::{Reader, Value as _};
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props, windows};
+use parallax_inlay::WireReader;
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity, windows,
+};
 
-use crate::VideoFit;
+use crate::{VideoFit, VideoPlayerCommand, VideoPlayerProps, VideoViewProps};
 use controls::Controls;
 use engine::{Change, Engine, Notice};
 
@@ -30,22 +31,22 @@ struct Owners(Rc<RefCell<HashMap<usize, Weak<Player>>>>);
 
 impl Global for Owners {}
 
-pub fn player(
-    emitter: Emitter,
+pub fn video_player(
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let hwnd = windows::hwnd("player", window)?;
     let (notices, noticed) = async_channel::unbounded();
-    let engine = Engine::start(emitter, notices)
-        .map_err(|error| Error::Create("player", error.to_string()))?;
+    let engine = Engine::start(event_sender, notices)
+        .map_err(|error| Error::CreationFailed("video_player", error.to_string()))?;
     let owners = cx.default_global::<Owners>().clone();
     let player = Rc::new_cyclic(|this| Player {
         this: this.clone(),
         owners,
         hwnd,
         engine,
-        props: RefCell::new(crate::Player::new("")),
+        props: RefCell::default(),
         picture: RefCell::default(),
         drawn: Cell::new(false),
         views: RefCell::default(),
@@ -64,15 +65,15 @@ pub fn player(
     Ok(player)
 }
 
-pub fn video(
-    emitter: Emitter,
+pub fn video_view(
+    event_sender: InlayEventSender,
     window: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
-    let shown = windows::View::new("video", &emitter, window)?;
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    let shown = windows::View::new("video", &event_sender, window)?;
     Ok(Rc::new_cyclic(|this| View {
         this: this.clone(),
-        emitter,
+        event_sender,
         shown,
         props: RefCell::default(),
         player: RefCell::default(),
@@ -87,7 +88,7 @@ struct Player {
     owners: Owners,
     hwnd: HWND,
     engine: Engine,
-    props: RefCell<crate::Player>,
+    props: RefCell<VideoPlayerProps>,
     picture: RefCell<Option<Picture>>,
     /// The engine has put a frame in the swap chain, so a view that shows it has a first frame.
     drawn: Cell<bool>,
@@ -139,7 +140,7 @@ impl Player {
     fn try_name(&self, began: bool) -> Com<()> {
         let props = self.props.borrow();
         if self.controls.borrow().is_none() {
-            if props.title.is_empty() && props.artist.is_empty() {
+            if props.now_playing_title.is_empty() && props.now_playing_artist.is_empty() {
                 return Ok(());
             }
             let mut owners = self.owners.0.borrow_mut();
@@ -158,69 +159,49 @@ impl Player {
         let Some(controls) = &*controls else {
             return Ok(());
         };
-        controls.set(&props.title, &props.artist, props.playing)
+        controls.set(
+            &props.now_playing_title,
+            &props.now_playing_artist,
+            props.playing,
+        )
     }
 }
 
-impl RustInlay for Player {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                source, playing, muted, volume, rate, looped, background, headers, drm, title,
-                artist, time_every,
-            ]
-        )
-        .is_none()
-        {
-            log::error!("inlay-video: player's props do not decode");
-            return;
-        }
+impl InlayImplementedInRust for Player {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         // Another source: the views wait for its first frame with what they show.
-        if mask & 1 != 0 {
+        if mask & VideoPlayerProps::MEDIA_ADDRESS != 0 {
             self.drawn.set(false);
         }
         self.engine
             .tell(Change::Props(mask, Box::new(self.props.borrow().clone())));
         // Another name on one that plays is another start: the next title of a list.
-        let began = mask & (1 << 1 | 1 << 9 | 1 << 10) != 0 && self.props.borrow().playing;
-        self.name(began);
+        let named = VideoPlayerProps::PLAYING
+            | VideoPlayerProps::NOW_PLAYING_TITLE
+            | VideoPlayerProps::NOW_PLAYING_ARTIST;
+        self.name(mask & named != 0 && self.props.borrow().playing);
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        // `seek`, the only one.
-        match (index, f64::take(from)) {
-            (0, Some(at)) => self.engine.tell(Change::Seek(at)),
-            _ => log::error!("inlay-video: player's command {index} does not decode"),
-        }
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let VideoPlayerCommand::SeekToSeconds(at) = VideoPlayerCommand::read_from(index, from)?;
+        self.engine.tell(Change::Seek(at));
+        Some(())
     }
 }
 
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     /// Holds the engine's swap chain, placed by [`Fit`].
     shown: windows::View,
-    props: RefCell<Props>,
+    props: RefCell<VideoViewProps>,
     player: RefCell<Option<Rc<Player>>>,
     /// Its inlay knows it has drawn. A pooled view's next inlay asks again.
     told: Cell<bool>,
     /// Device px.
     size: Cell<[f64; 2]>,
-}
-
-/// `video`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    player: Id,
-    fit: VideoFit,
-    auto_picture_in_picture: bool,
 }
 
 impl View {
@@ -282,7 +263,7 @@ impl View {
 
     fn tell_drawn(&self, player: &Player) {
         if player.drawn.get() && !self.told.replace(true) {
-            self.emitter.emit(event::DRAWN, Vec::new());
+            self.event_sender.first_frame_drawn();
         }
     }
 
@@ -296,47 +277,43 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [player, fit, auto_picture_in_picture]
-        )
-        .is_none()
-        {
-            log::error!("inlay-video: video's props do not decode");
-            return;
-        }
-        if mask & 1 != 0 {
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
+        if mask & VideoViewProps::PLAYER != 0 {
             self.let_go();
-            if let Some(next) = peers.get::<Player>(self.props.borrow().player) {
+            if let Some(next) = live_inlays.get::<Player>(self.props.borrow().player) {
                 self.take(next);
             }
-            return;
+            return Some(());
         }
         let player = self.player.borrow().clone();
         if let Some(player) = player.filter(|player| self.has(player)) {
             self.show(&player);
         }
+        Some(())
     }
 
-    fn leave(&self) {
+    fn before_view_removed(&self) {
         self.let_go();
     }
 
-    fn renew(&self) {
+    fn reset_for_next_inlay(&self) {
         self.told.set(false);
     }
 
     /// Follows the props in a frame's changes. Far: it goes to the pool, and its next inlay sends all of its props.
-    fn sight(&self, sight: Sight) {
-        if sight == Sight::Far {
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        if proximity == ScreenProximity::Far {
             return self.let_go();
         }
         let player = self.player.borrow().clone();
@@ -346,11 +323,12 @@ impl RustInlay for View {
     }
 
     /// Windows has no picture in picture for an app's own video.
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {
+    fn run_command(&self, _: u16, _: &mut WireReader, _: &LiveInlays) -> Option<()> {
         log::warn!("inlay-video: Windows has no picture in picture");
+        Some(())
     }
 
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         self.size
             .set([size.width, size.height].map(|length| f64::from(f32::from(length) * scale)));
         let player = self.player.borrow().clone();

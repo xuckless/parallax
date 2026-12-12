@@ -21,11 +21,11 @@ final class SwitchInlay: SwitchInlayBase {
 
   override var view: PlatformView { control }
 
-  override func setOn(_ on: Bool) {
+  override func setIsOn(_ on: Bool) {
     if control.isOn != on { control.setOn(on, animated: isVisible) }
   }
 
-  override func setTint(_ tint: PlatformColor?) {
+  override func setTintColor(_ tint: PlatformColor?) {
     // AppKit's switch has no colour of its own: it is the person's accent.
     #if canImport(UIKit)
     control.onTintColor = tint
@@ -34,7 +34,7 @@ final class SwitchInlay: SwitchInlayBase {
 
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
-  @objc private func changed() { emitChanged(control.isOn) }
+  @objc private func changed() { sendToggledEvent(control.isOn) }
 }
 
 #if !canImport(UIKit)

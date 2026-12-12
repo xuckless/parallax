@@ -3,7 +3,7 @@
 Part of [native-view.md](native-view.md). `view.styled(NativeViewStyle { .. })` paints a native view with a shape, on a
 side of GPUI's content, and says who gets its pointer input (patch [0180](../patches/0180-native-view-style.patch),
 core's `window/native_view_style.rs`). The default, also a plain `NativeView`'s: square, below the content, the page's
-input. Inlays map their own `Shape` to it in [paint.rs](../plugins/inlay/src/paint.rs).
+input. An inlay takes both per kind and per element ([inlay-specs.md](inlay-specs.md)).
 
 | Field | Values | Where it works |
 |---|---|---|
@@ -52,19 +52,20 @@ decides (patch [0186](../patches/0186-native-view-touch-arena.patch), `gestures/
 GPUI has won once the dispatch returns `default_prevented`; the platform then cancels the view's touch and goes on
 reporting it to GPUI.
 
-- **iOS** (patch [0187](../patches/0187-ios-native-view-touches.patch)): [native-view-apple.md](native-view-apple.md#touches-on-ios).
+- **iOS** (patch [0187](../patches/0187-ios-native-view-touches.patch)):
+  [native-view-apple.md](native-view-apple.md#touches-on-ios).
 - **Android** decides in its own touch dispatcher, by the axes alone ([native-view-android.md](native-view-android.md)).
 - A backend outside the fork reads the scene: `scene.native_views[i].style` is a public `PaintNativeViewStyle` in device
   pixels (`corner_radii`, `corner_shape`, `stacking`, `pointer_input`, `group`).
 
 ## Scroll groups
 
-`Window::with_native_view_scroll_group(Some(NativeViewScrollGroup { id, viewport, offset }), f)`, called in paint, makes the views
-painted in `f` move as one. A backend with groups keeps a clip view per group and places each view in its content, so a
-scroll step is one change however many views it holds: macOS and iOS (patch
+`Window::with_native_view_scroll_group(Some(NativeViewScrollGroup { id, viewport, offset }), f)`, called in paint, makes
+the views painted in `f` move as one. A backend with groups keeps a clip view per group and places each view in its
+content, so a scroll step is one change however many views it holds: macOS and iOS (patch
 [0184](../patches/0184-apple-native-views-over-and-in-groups.patch)), Windows (patch
-[0185](../patches/0185-d3d11-native-view-groups.patch)), Android. Elsewhere the views are placed one by one. The
-holes are always cut per view, from the frame's bounds. What to place and what only to scroll is decided once:
+[0185](../patches/0185-d3d11-native-view-groups.patch)), Android. Elsewhere the views are placed one by one. The holes
+are always cut per view, from the frame's bounds. What to place and what only to scroll is decided once:
 [native-view-placement.md](native-view-placement.md).
 
 - On macOS a group's clip view is placed again when the window's height changes, as AppKit counts from the bottom.

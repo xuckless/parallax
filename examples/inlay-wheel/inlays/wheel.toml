@@ -1,14 +1,15 @@
 kind = "wheel"
 doc = "The OS's spinning wheel: one choice of a list."
-new = ["items", "selected"]      # what Wheel::new takes
-input = "os"                     # a finger on it is the OS view's
-claims = ["vertical"]            # so is a vertical drag, which the page would otherwise scroll by
-intrinsic = true                 # the OS view says how big it is
-pool = 1                         # one is made ahead, so the first doesn't wait
+constructor_props = ["items", "selected_index"]   # what Wheel::new takes
+pointer_input = "shared_with_page"   # taps are the OS view's, and so are the drags named next
+drags_kept_by_view = ["vertical"]    # the page would otherwise scroll by them
+sized_by_native_view = true          # the OS view says how big it is
+pooled_views_made_ahead = 1          # so the first doesn't wait
+parallax_fallback = true             # src/fallback.rs draws it where there is no OS view
 apple = "swiftui"
 android = true
 [props]
 items = { array = "str" }
-selected = { i32 = 0 }
+selected_index = { i32 = 0 }
 [events]
-changed = { value = "i32", echoes = "selected" }
+selected_index_changed = { value = "i32", updates_prop = "selected_index" }

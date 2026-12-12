@@ -55,23 +55,24 @@ android_package = "com.example.wheel"
 # inlays/wheel.toml
 kind = "wheel"
 doc = "The OS's spinning wheel: one choice of a list."
-new = ["items", "selected"]      # what Wheel::new takes
-input = "os"                     # a finger on it is the OS view's
-claims = ["vertical"]            # so is a vertical drag, which the page would otherwise scroll by
-intrinsic = true                 # the OS view says how big it is
-pool = 1                         # one is made ahead, so the first doesn't wait
+constructor_props = ["items", "selected_index"]   # what Wheel::new takes
+pointer_input = "shared_with_page"   # taps are the OS view's, and so are the drags named next
+drags_kept_by_view = ["vertical"]    # the page would otherwise scroll by them
+sized_by_native_view = true          # the OS view says how big it is
+pooled_views_made_ahead = 1          # so the first doesn't wait
+parallax_fallback = true             # src/fallback.rs draws it where there is no OS view
 apple = "swiftui"
 android = true
 
 [props]                          # what goes in
 items = { array = "str" }
-selected = { i32 = 0 }
+selected_index = { i32 = 0 }
 
 [events]                         # what comes out
-changed = { value = "i32", echoes = "selected" }
+selected_index_changed = { value = "i32", updates_prop = "selected_index" }
 ```
 
-`echoes` says the person's choice *is* the prop: the wheel has already turned by the time you hear of it, and turns
+`updates_prop` says the person's choice *is* the prop: the wheel has already turned by the time you hear of it, and turns
 back if you don't keep the new value.
 
 ## 2. Generate the wiring
@@ -84,7 +85,7 @@ Commit the files it writes, and never edit them: change the spec and run it agai
 
 ## 3. Write the OS view
 
-The generated base class has `props`, one setter per prop and one `emit…` per event. Override what you need.
+The generated base class has `props`, one setter per prop and one `send…Event` per event. Override what you need.
 
 ```swift
 // apple/Wheel.swift
@@ -93,7 +94,7 @@ import parallax_inlay
 
 final class WheelInlay: WheelInlayBase {
   override var body: AnyView {
-    let selection = Binding(get: { self.props.selected }, set: { self.emitChanged($0) })
+    let selection = Binding(get: { self.props.selectedIndex }, set: { self.sendSelectedIndexChangedEvent($0) })
     let picker = Picker("", selection: selection) {
       ForEach(Array(props.items.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) }
     }
@@ -111,7 +112,7 @@ final class WheelInlay: WheelInlayBase {
 class WheelInlay(context: Context) : WheelInlayBase(context) {
     override val view = NumberPicker(context).apply {
         wrapSelectorWheel = false
-        setOnValueChangedListener { _, _, now -> emitChanged(now) }
+        setOnValueChangedListener { _, _, now -> sendSelectedIndexChangedEvent(now) }
     }
 
     override fun setItems(items: List<String>) {
@@ -120,28 +121,38 @@ class WheelInlay(context: Context) : WheelInlayBase(context) {
         view.displayedValues = items.toTypedArray().ifEmpty { null }
     }
 
-    override fun setSelected(selected: Int) {
-        if (view.value != selected) view.value = selected
+    override fun setSelectedIndex(selectedIndex: Int) {
+        if (view.value != selectedIndex) view.value = selectedIndex
     }
 }
 ```
 
-UIKit, AppKit and Jetpack Compose work too ([spec keys and base classes](../docs/inlay-specs.md)).
+UIKit, AppKit and Jetpack Compose work too ([base classes](../docs/inlay-generated.md)).
 
 ## 4. Say what shows everywhere else
 
 Windows, Linux and the web have no such wheel. One function per kind, in `src/fallback.rs`, draws one of Parallax's
-widgets and sends the same events. `None` leaves the poster.
+widgets and sends the same events. `None` leaves the placeholder.
 
 ```rust
-pub fn wheel(props: &Wheel, label: Option<&SharedString>, emit: Emit<WheelEvent>, _: &mut Window, _: &mut App)
-    -> Option<AnyElement>
-{
-    let chosen = usize::try_from(props.selected).ok();
+pub(crate) fn wheel(
+    props: &Wheel,
+    accessibility_label: Option<&SharedString>,
+    send_event: SendEventToApp<WheelEvent>,
+    _: &mut Window,
+    _: &mut App,
+) -> Option<AnyElement> {
+    let chosen = usize::try_from(props.selected_index).ok();
     let select = Select::new("wheel", chosen, props.items.clone()).on_change(move |index, window, cx| {
-        if let Some(index) = index { emit(WheelEvent::Changed(*index as i32), window, cx) }
+        if let Some(index) = index {
+            send_event(WheelEvent::SelectedIndexChanged(*index as i32), window, cx);
+        }
     });
-    Some(match label { Some(label) => select.label(label.clone()), None => select }.into_any_element())
+    let select = match accessibility_label {
+        Some(label) => select.label(label.clone()),
+        None => select,
+    };
+    Some(select.into_any_element())
 }
 ```
 
@@ -154,9 +165,9 @@ use generated::{Wheel, WheelInlayExt as _};
 use parallax_inlay::Inlay;
 
 Inlay::new("flavour", Wheel::new(items, self.flavour))
-    .label("Flavour")
-    .background(cx.theme().colors.background)
-    .on_changed(cx.processor(|this, flavour, _, cx| { this.flavour = flavour; cx.notify() }))
+    .accessibility_label("Flavour")
+    .background_color(cx.theme().colors.background)
+    .on_selected_index_changed(cx.listener(|this, index: &i32, _, cx| { this.flavour = *index; cx.notify() }))
 ```
 
 Run it with `cargo parallax run ios`. A plain `cargo run` builds no Swift, so it shows the fallback.
@@ -166,15 +177,15 @@ Run it with `cargo parallax run ios`. A plain `cargo run` builds no Swift, so it
 | You see | Because |
 |---|---|
 | the fallback on a Mac or a phone | the Swift or Kotlin wasn't built in: run with `cargo parallax`, check `sources` and `kotlin` in Cargo.toml |
-| the page scrolls when you drag the view | the axis is missing from `claims` |
-| a dark or see-through edge | no `.background(..)` |
-| an old view's text flashes in a new one | a pooled view is reused: reset what isn't a prop in `renew` |
-| the app hangs | an OS callback waited for Rust. Emit an event and return |
+| the page scrolls when you drag the view | the axis is missing from `drags_kept_by_view` |
+| a dark or see-through edge | no `.background_color(..)` |
+| an old view's text flashes in a new one | a pooled view is reused: reset what isn't a prop in `resetForNextInlay` |
+| the app hangs | an OS callback waited for Rust. Send an event and return |
 
-State that must outlive the view (a player, a session) is an *object* kind: `object = true`. To share your inlay,
+State that must outlive the view (a player, a session) is an *object* kind: `native_object = true`. To share your inlay,
 move the same folders into a plugin crate: `cargo parallax new --plugin <name>` ([plugins](../docs/plugins.md)).
 
-Reference: [spec format](../docs/inlay-specs.md), [the command](../docs/cli-inlays.md), [Apple](../docs/inlay-apple.md),
+Reference: [spec format](../docs/inlay-specs.md), [what it generates](../docs/inlay-generated.md), [the command](../docs/cli-inlays.md), [Apple](../docs/inlay-apple.md),
 [Android](../docs/inlay-android.md).
 
 Next: [Native islands](native-islands.md), the other direction. Up: [Inlays](inlays.md).

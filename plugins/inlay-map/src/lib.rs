@@ -1,6 +1,5 @@
 //! Maps in a Parallax app: MapKit, Google Maps, MapLibre. Inlays on `parallax-inlay` (docs/inlay.md).
 
-mod fallback;
 mod generated;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod hand;

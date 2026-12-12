@@ -79,7 +79,7 @@ internal interface Screen {
 }
 
 @OptIn(UnstableApi::class)
-class PlayerInlay(context: Context) : PlayerInlayBase(context) {
+class VideoPlayerInlay(context: Context) : VideoPlayerInlayBase(context) {
     /** ExoPlayer asks it for each new item's source. */
     private val sources = DefaultMediaSourceFactory(context)
 
@@ -100,7 +100,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
     /** The last one made has the picture: the OS gives a player one surface. */
     private val screens = ArrayList<Screen>()
 
-    private var status: PlayerStatus? = null
+    private var status: PlaybackStatus? = null
     private var loads = false
 
     /** Paused only because the app left the screen: the app's `playing` still stands. */
@@ -111,13 +111,13 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
-                Player.STATE_READY -> report(PlayerStatus.Ready)
+                Player.STATE_READY -> report(PlaybackStatus.Ready)
                 Player.STATE_ENDED -> {
-                    report(PlayerStatus.Ended)
+                    report(PlaybackStatus.Ended)
                     stopped()
                 }
                 Player.STATE_BUFFERING ->
-                    if (status != PlayerStatus.Loading) report(PlayerStatus.Buffering)
+                    if (status != PlaybackStatus.Loading) report(PlaybackStatus.Buffering)
                 // After an error, which says so itself, and before a source.
                 Player.STATE_IDLE -> {}
             }
@@ -125,7 +125,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
 
         /** Headphones, the lock screen, another app's sound, the player's own controls. */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!held && playWhenReady != props.playing) emitPlaying(playWhenReady)
+            if (!held && playWhenReady != props.playing) sendPlayingChangedBySystemEvent(playWhenReady)
         }
 
         override fun onIsPlayingChanged(playing: Boolean) {
@@ -141,7 +141,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
 
         override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
             if (size.width == 0 || size.height == 0) return
-            emitSized(VideoSize(size.width * size.pixelWidthHeightRatio.toDouble(), size.height.toDouble()))
+            sendVideoSizeChangedEvent(VideoSize(size.width * size.pixelWidthHeightRatio.toDouble(), size.height.toDouble()))
             screens.forEach(Screen::changed)
         }
 
@@ -156,7 +156,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
                 player.prepare()
                 return
             }
-            emitFailed("${error.errorCodeName}: ${error.cause?.message ?: error.message}")
+            sendPlaybackFailedEvent("${error.errorCodeName}: ${error.cause?.message ?: error.message}")
             stopped()
         }
     }
@@ -185,15 +185,15 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
 
     // Props.
 
-    override fun setSource(source: String) {
+    override fun setMediaAddress(mediaAddress: String) {
         loads = true
     }
 
-    override fun setHeaders(headers: List<Header>) {
+    override fun setHttpHeaders(httpHeaders: List<HttpHeader>) {
         loads = true
     }
 
-    override fun setDrm(drm: Drm?) {
+    override fun setDrm(drm: DrmConfiguration?) {
         loads = true
     }
 
@@ -218,19 +218,20 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         player.volume = heard
     }
 
-    override fun setRate(rate: Double) {
-        player.playbackParameters = PlaybackParameters(rate.toFloat().coerceIn(0.1f, 8f))
+    override fun setPlaybackRate(playbackRate: Double) {
+        player.playbackParameters = PlaybackParameters(playbackRate.toFloat().coerceIn(0.1f, 8f))
     }
 
-    override fun setLooped(looped: Boolean) {
-        player.repeatMode = if (looped) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    override fun setLooping(looping: Boolean) {
+        player.repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
-    override fun setTitle(title: String) = describe()
+    override fun setNowPlayingTitle(nowPlayingTitle: String) = describe()
 
-    override fun setArtist(artist: String) = describe()
+    override fun setNowPlayingArtist(nowPlayingArtist: String) = describe()
 
-    private fun metadata() = MediaMetadata.Builder().setTitle(props.title).setArtist(props.artist).build()
+    private fun metadata() =
+        MediaMetadata.Builder().setTitle(props.nowPlayingTitle).setArtist(props.nowPlayingArtist).build()
 
     /** In place: the source plays on. A source that changes too brings its own. */
     private fun describe() {
@@ -241,9 +242,9 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         }
     }
 
-    override fun setTimeEvery(timeEvery: Double) = tell()
+    override fun setSecondsBetweenTimeUpdates(secondsBetweenTimeUpdates: Double) = tell()
 
-    override fun done() {
+    override fun propsChanged() {
         if (loads) load()
         loads = false
     }
@@ -252,39 +253,40 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         player.stop()
         player.clearMediaItems()
         status = null
-        if (props.source.isEmpty()) return
-        val uri = Uri.parse(props.source).let { if (it.scheme == null) Uri.fromFile(File(props.source)) else it }
+        if (props.mediaAddress.isEmpty()) return
+        val address = Uri.parse(props.mediaAddress)
+        val uri = if (address.scheme == null) Uri.fromFile(File(props.mediaAddress)) else address
         val item = MediaItem.Builder().setUri(uri).setMediaMetadata(metadata())
         props.drm?.let { drm ->
-            val scheme = SCHEMES[drm.scheme] ?: return emitFailed("Android has no ${drm.scheme}")
+            val scheme = SCHEMES[drm.scheme] ?: return sendPlaybackFailedEvent("Android has no ${drm.scheme}")
             item.setDrmConfiguration(
                 MediaItem.DrmConfiguration.Builder(scheme)
                     .setLicenseUri(drm.licenseUrl)
-                    .setLicenseRequestHeaders(drm.headers.associate { it.name to it.value })
+                    .setLicenseRequestHeaders(drm.licenseRequestHeaders.associate { it.name to it.value })
                     .setMultiSession(true)
                     .build(),
             )
         }
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(props.headers.associate { it.name to it.value })
-        props.headers.find { it.name.equals("User-Agent", ignoreCase = true) }?.let { http.setUserAgent(it.value) }
+            .setDefaultRequestProperties(props.httpHeaders.associate { it.name to it.value })
+        props.httpHeaders.find { it.name.equals("User-Agent", ignoreCase = true) }?.let { http.setUserAgent(it.value) }
         sources.setDataSourceFactory(DefaultDataSource.Factory(context, http))
-        report(PlayerStatus.Loading)
+        report(PlaybackStatus.Loading)
         player.setMediaItem(item.build())
         player.prepare()
     }
 
     // Commands.
 
-    override fun seek(value: Double) = player.seekTo((value * 1000).toLong())
+    override fun seekToSeconds(value: Double) = player.seekTo((value * 1000).toLong())
 
     // Events.
 
-    private fun report(status: PlayerStatus) {
+    private fun report(status: PlaybackStatus) {
         if (status == this.status) return
         this.status = status
-        emitStatus(status)
+        sendPlaybackStatusChangedEvent(status)
     }
 
     /** It ended or failed. The app hears that it no longer plays, so that its `playing` starts it again. */
@@ -295,12 +297,12 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
     /** Where it is, now and at every `timeEvery` until it stops. */
     private fun tell() {
         main.removeCallbacksAndMessages(null)
-        if (props.timeEvery <= 0 || player.mediaItemCount == 0) return
+        if (props.secondsBetweenTimeUpdates <= 0 || player.mediaItemCount == 0) return
         val duration = if (player.isCurrentMediaItemLive) 0L else player.duration.coerceAtLeast(0)
-        emitTime(
-            PlayerTime(player.currentPosition / 1000.0, duration / 1000.0, player.bufferedPosition / 1000.0),
+        sendPlaybackTimeUpdatedEvent(
+            PlaybackTime(player.currentPosition / 1000.0, duration / 1000.0, player.bufferedPosition / 1000.0),
         )
-        if (player.isPlaying) main.postDelayed(::tell, (props.timeEvery * 1000).toLong())
+        if (player.isPlaying) main.postDelayed(::tell, (props.secondsBetweenTimeUpdates * 1000).toLong())
     }
 
     // Views.
@@ -325,7 +327,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
      */
     internal fun castable(): Boolean {
         if (player !== exo) return true
-        if (!props.source.startsWith("http")) return false
+        if (!props.mediaAddress.startsWith("http")) return false
         val remote = RemoteCastPlayer.Builder(context).setMediaItemConverter(CastItems()).build()
         player.removeListener(listener)
         player = CastPlayer.Builder(context).setLocalPlayer(exo).setRemotePlayer(remote).build()
@@ -357,18 +359,18 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
 
     private var background: Background? = null
 
-    override fun setBackground(background: Boolean) {
-        if (background == (this.background != null)) return
+    override fun setPlaysInBackground(playsInBackground: Boolean) {
+        if (playsInBackground == (background != null)) return
         val missing = BACKGROUND_PERMISSIONS.filter { (permission, since) ->
             Build.VERSION.SDK_INT >= since && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
         }
-        if (background && missing.isNotEmpty()) {
+        if (playsInBackground && missing.isNotEmpty()) {
             Log.e(TAG, "no sound in the background: the app does not declare ${missing.keys}")
             return
         }
-        exo.setWakeMode(if (background) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
-        this.background?.end()
-        this.background = if (background) Background().also(::bind) else null
+        exo.setWakeMode(if (playsInBackground) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+        background?.end()
+        background = if (playsInBackground) Background().also(::bind) else null
     }
 
     private fun bind(connection: Background) {
@@ -377,7 +379,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         context.bindService(Intent(context, PlaybackService::class.java), connection, Context.BIND_AUTO_CREATE or capable)
     }
 
-    override fun disconnect() {
+    override fun willBeDestroyed() {
         ProcessLifecycleOwner.get().lifecycle.removeObserver(app)
         background?.end()
         main.removeCallbacksAndMessages(null)

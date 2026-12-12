@@ -11,31 +11,32 @@ import androidx.lifecycle.Observer
 class CameraPreviewInlay(context: Context) : CameraPreviewInlayBase(context) {
     override val view = PreviewView(context)
 
-    private var camera: CameraInlay? = null
+    private var camera: CameraSessionInlay? = null
 
     private val streaming = Observer<PreviewView.StreamState> {
-        if (it == PreviewView.StreamState.STREAMING) drawn()
+        if (it == PreviewView.StreamState.STREAMING) firstFrameDrawn()
     }
 
     init {
         view.previewStreamState.observeForever(streaming)
     }
 
-    override fun setCamera(camera: CameraInlay?) {
+    override fun setSession(session: CameraSessionInlay?) {
         this.camera?.detach(this)
-        this.camera = camera
-        camera?.attach(this)
-        // As a web page's camera does, the first use asks. The answer resumes the app, which starts the camera
-        // (CameraInlay's `app`); only a view has the Activity to ask from.
-        if (camera != null && context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+        this.camera = session
+        session?.attach(this)
+        // As a web page's session does, the first use asks. The answer resumes the app, which starts the session
+        // (CameraSessionInlay's `app`); only a view has the Activity to ask from.
+        val granted = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (session != null && !granted) {
             (context as Activity).requestPermissions(arrayOf(Manifest.permission.CAMERA), 0)
         }
     }
 
-    override fun renew() = setCamera(null)
+    override fun resetForNextInlay() = setSession(null)
 
-    override fun disconnect() {
-        setCamera(null)
+    override fun willBeDestroyed() {
+        setSession(null)
         view.previewStreamState.removeObserver(streaming)
     }
 }

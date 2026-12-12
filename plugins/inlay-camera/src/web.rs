@@ -13,10 +13,9 @@ use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
 use js_sys::{Array, Function, Object, Promise, Reflect};
-use parallax::gpui::{App, SharedString, Window};
-use parallax_inlay::value::Reader;
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
+use parallax::gpui::{App, Window};
+use parallax_inlay::WireReader;
+use parallax_inlay::{Error, InlayEventSender, InlayImplementedInRust, LiveInlays};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
@@ -24,19 +23,22 @@ use web_sys::{
     MediaStreamTrack, Url,
 };
 
-use crate::{Code, CodeFormat, Facing};
+use crate::{
+    BarcodeFormat, CameraFacing, CameraPreviewProps, CameraSessionCommand, CameraSessionEvent,
+    CameraSessionProps, ScannedBarcode,
+};
 use parallax_inlay::web::{self as dom, Listener};
 
 /// The spec's formats → BarcodeDetector's.
-const FORMATS: [(CodeFormat, &str); 8] = [
-    (CodeFormat::Qr, "qr_code"),
-    (CodeFormat::Ean13, "ean_13"),
-    (CodeFormat::Ean8, "ean_8"),
-    (CodeFormat::Code128, "code_128"),
-    (CodeFormat::Code39, "code_39"),
-    (CodeFormat::Pdf417, "pdf417"),
-    (CodeFormat::Aztec, "aztec"),
-    (CodeFormat::DataMatrix, "data_matrix"),
+const FORMATS: [(BarcodeFormat, &str); 8] = [
+    (BarcodeFormat::Qr, "qr_code"),
+    (BarcodeFormat::Ean13, "ean_13"),
+    (BarcodeFormat::Ean8, "ean_8"),
+    (BarcodeFormat::Code128, "code_128"),
+    (BarcodeFormat::Code39, "code_39"),
+    (BarcodeFormat::Pdf417, "pdf417"),
+    (BarcodeFormat::Aztec, "aztec"),
+    (BarcodeFormat::DataMatrix, "data_matrix"),
 ];
 
 /// The browser's errors in words. One without a row goes by its own.
@@ -58,18 +60,11 @@ const GONE: f64 = 1000.;
 /// `readyState` from which the frame at the current time is there.
 const HAVE_CURRENT_DATA: u16 = 2;
 
-/// Bits of `camera`'s props.
-const STREAM: u64 = 0b11;
-const SCAN: u64 = 1 << 4;
-
-/// `camera`'s events, as its spec numbers them.
-mod says {
-    pub const SCANNED: u16 = 0;
-    pub const PHOTO: u16 = 1;
-    pub const FAILED: u16 = 2;
-}
-
-pub fn camera(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn camera_session(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    _: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let style = format!("{};object-fit:cover", dom::FILL);
     let attributes = [
         ("playsinline", ""),
@@ -85,14 +80,14 @@ pub fn camera(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn Ru
         let first = this.clone();
         Camera {
             this: this.clone(),
-            emitter,
+            event_sender,
             _drawn: Listener::new(&video, "loadeddata", move |_| {
                 if let Some(camera) = first.upgrade() {
                     camera.with_view(View::drawn);
                 }
             }),
             video,
-            props: RefCell::new(crate::Camera::new(Facing::Back)),
+            props: RefCell::default(),
             life: RefCell::new(Life::Off),
             turn: Cell::new(0),
             looks: Cell::new(0),
@@ -102,14 +97,14 @@ pub fn camera(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn Ru
 }
 
 pub fn camera_preview(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     _: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let place = dom::element("camera_preview", "div", &[("style", dom::FILL)])?;
     Ok(Rc::new_cyclic(|this| View {
         this: this.clone(),
-        emitter,
+        event_sender,
         place,
         camera: RefCell::default(),
     }))
@@ -117,9 +112,9 @@ pub fn camera_preview(
 
 struct Camera {
     this: Weak<Camera>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     video: HtmlVideoElement,
-    props: RefCell<crate::Camera>,
+    props: RefCell<CameraSessionProps>,
     life: RefCell<Life>,
     /// Counts what was asked of the browser: a stream that comes for an older turn is ended.
     turn: Cell<u32>,
@@ -156,7 +151,7 @@ impl Camera {
             .iter()
             .find(|(row, _)| *row == name)
             .map_or_else(|| dom::message(error), |(_, why)| (*why).into());
-        self.emitter.say(says::FAILED, &SharedString::from(why));
+        CameraSessionEvent::CameraFailed(why.into()).send_to_app(&self.event_sender);
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
@@ -180,7 +175,7 @@ impl Camera {
         let props = self.props.borrow().clone();
         // Before the next: a phone gives out one camera at a time.
         self.video.set_src_object(None);
-        if !props.active {
+        if !props.running {
             self.life.replace(Life::Off);
             return;
         }
@@ -238,11 +233,11 @@ impl Camera {
             dom::get(&range, "min").as_f64(),
             dom::get(&range, "max").as_f64(),
         ) {
-            let zoom = props.zoom.max(least).min(most);
+            let zoom = props.zoom_factor.max(least).min(most);
             dom::set(&wanted, "zoom", &zoom.into());
         }
         if dom::get(&able, "torch").is_truthy() {
-            dom::set(&wanted, "torch", &props.torch.into());
+            dom::set(&wanted, "torch", &props.torch_on.into());
         }
         let constraints = Object::new();
         dom::set(&constraints, "advanced", &Array::of1(&wanted));
@@ -262,7 +257,7 @@ impl Camera {
     fn look(&self) {
         let turn = self.looks.get() + 1;
         self.looks.set(turn);
-        let wanted = self.props.borrow().scan.clone();
+        let wanted = self.props.borrow().scanned_barcode_formats.clone();
         if wanted.is_empty() || !matches!(*self.life.borrow(), Life::On { .. }) {
             return;
         }
@@ -289,12 +284,13 @@ impl Camera {
                     let now = js_sys::Date::now();
                     seen.retain(|_, last| now - *last <= GONE);
                     for (format, text) in found {
-                        let code = Code {
+                        let code = ScannedBarcode {
                             format: FORMATS[format].0,
                             text: text.clone().into(),
                         };
                         if seen.insert((format, text), now).is_none() {
-                            camera.emitter.say(says::SCANNED, &code);
+                            CameraSessionEvent::BarcodeScanned(code)
+                                .send_to_app(&camera.event_sender);
                         }
                     }
                 }
@@ -328,7 +324,9 @@ impl Camera {
                 .ok_or_else(|| JsValue::from("no photo"))
                 .and_then(|blob| Url::create_object_url_with_blob(&blob));
             match url {
-                Ok(url) => camera.emitter.say(says::PHOTO, &SharedString::from(url)),
+                Ok(url) => {
+                    CameraSessionEvent::PhotoCaptured(url.into()).send_to_app(&camera.event_sender)
+                }
                 Err(error) => camera.fail(&error),
             }
         });
@@ -336,7 +334,7 @@ impl Camera {
     }
 }
 
-async fn open(facing: Facing) -> Result<(MediaStream, Light), JsValue> {
+async fn open(facing: CameraFacing) -> Result<(MediaStream, Light), JsValue> {
     let devices = dom::get(
         &web_sys::window().ok_or("no window")?.navigator(),
         "mediaDevices",
@@ -345,8 +343,8 @@ async fn open(facing: Facing) -> Result<(MediaStream, Light), JsValue> {
         return Err("a browser gives the camera only to a page that came over HTTPS".into());
     }
     let mode = match facing {
-        Facing::Back => "environment",
-        Facing::Front => "user",
+        CameraFacing::Back => "environment",
+        CameraFacing::Front => "user",
     };
     let wanted = Object::new();
     // A wish: a computer has one camera, and no other side.
@@ -367,7 +365,7 @@ async fn open(facing: Facing) -> Result<(MediaStream, Light), JsValue> {
     Ok((stream, Light(track)))
 }
 
-fn detector(wanted: &[CodeFormat]) -> Result<JsValue, JsValue> {
+fn detector(wanted: &[BarcodeFormat]) -> Result<JsValue, JsValue> {
     let make: Function = dom::get(&js_sys::global(), "BarcodeDetector")
         .dyn_into()
         .map_err(|_| "this browser has no BarcodeDetector, and the page brings none")?;
@@ -398,37 +396,26 @@ async fn detect(
         .collect())
 }
 
-impl RustInlay for Camera {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [facing, active, torch, zoom, scan]
-        )
-        .is_none()
-        {
-            log::error!("inlay-camera: camera's props do not decode");
-            return;
-        }
-        if mask & STREAM != 0 {
-            return self.refresh();
+impl InlayImplementedInRust for Camera {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
+        if mask & (CameraSessionProps::FACING | CameraSessionProps::RUNNING) != 0 {
+            self.refresh();
+            return Some(());
         }
         self.tune();
-        if mask & SCAN != 0 {
+        if mask & CameraSessionProps::SCANNED_BARCODE_FORMATS != 0 {
             self.look();
         }
+        Some(())
     }
 
-    /// `capture`, the only one.
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let CameraSessionCommand::CapturePhoto = CameraSessionCommand::read_from(index, from)?;
         if let Err(error) = self.capture() {
             self.fail(&error);
         }
+        Some(())
     }
 }
 
@@ -441,7 +428,7 @@ impl Drop for Camera {
 
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     /// The box; the camera's `<video>` is its one child while this view has it.
     place: HtmlElement,
     camera: RefCell<Option<Rc<Camera>>>,
@@ -458,7 +445,7 @@ impl View {
     }
 
     fn drawn(&self) {
-        self.emitter.emit(event::DRAWN, Vec::new());
+        self.event_sender.first_frame_drawn();
     }
 
     fn leave(&self) {
@@ -488,35 +475,31 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         dom::pointer(&self.place)
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        #[derive(Default)]
-        struct Props {
-            camera: Id,
-        }
-        let mut props = Props::default();
-        // Its one prop; a change always has it.
-        if take_props!(from, mask, props, [camera]).is_none() {
-            log::error!("inlay-camera: camera_preview's props do not decode");
-            return;
-        }
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        // Its one prop: a change always has it.
+        let mut props = CameraPreviewProps::default();
+        props.read_changed(mask, from)?;
         self.leave();
-        let Some(camera) = peers.get::<Camera>(props.camera) else {
-            return;
-        };
-        camera.views.borrow_mut().push(self.this.clone());
-        self.camera.replace(Some(camera.clone()));
-        self.show(&camera);
+        if let Some(camera) = live_inlays.get::<Camera>(props.session) {
+            camera.views.borrow_mut().push(self.this.clone());
+            self.camera.replace(Some(camera.clone()));
+            self.show(&camera);
+        }
+        Some(())
     }
 
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
-
     /// While the box is still in the document: a video that leaves it stops, and scanning with it.
-    fn leave(&self) {
+    fn before_view_removed(&self) {
         View::leave(self);
     }
 }

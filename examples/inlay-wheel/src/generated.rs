@@ -3,23 +3,24 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 /// The OS's spinning wheel: one choice of a list.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Wheel {
     pub items: Vec<gpui::SharedString>,
-    pub selected: i32,
+    pub selected_index: i32,
 }
 
 impl Wheel {
     pub fn new(
         items: impl IntoIterator<Item = impl Into<gpui::SharedString>>,
-        selected: i32,
+        selected_index: i32,
     ) -> Self {
         Self {
             items: items.into_iter().map(Into::into).collect(),
-            selected: selected,
+            selected_index: selected_index,
         }
     }
 
@@ -27,8 +28,8 @@ impl Wheel {
         self.items = items.into_iter().map(Into::into).collect();
         self
     }
-    pub fn selected(mut self, selected: i32) -> Self {
-        self.selected = selected;
+    pub fn selected_index(mut self, selected_index: i32) -> Self {
+        self.selected_index = selected_index;
         self
     }
 }
@@ -36,99 +37,111 @@ impl Wheel {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for Wheel {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum WheelEvent {
-    Changed(i32),
+    SelectedIndexChanged(i32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum WheelCommand {}
 
-impl inlay::Kind for Wheel {
+impl inlay::InlayKind for Wheel {
     type Event = WheelEvent;
     type Command = WheelCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "wheel",
-        apple: Some(c"PLXMake_wheel"),
-        android: Some("com.example.wheel.WheelInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: true,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("wheel")
+        .apple_factory_class(c"PLXMake_wheel")
+        .android_class("com.example.wheel.WheelInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.items, &previous.items)) << 0
-            | u64::from(!same(&self.selected, &previous.selected)) << 1
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.items, &previous.items)) << 0
+            | u64::from(!same_on_the_wire(
+                &self.selected_index,
+                &previous.selected_index,
+            )) << 1
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.items, out);
+            WireValue::write_to(&self.items, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.selected, out);
+            WireValue::write_to(&self.selected_index, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(WheelEvent::Changed(Value::take(from)?)),
+            0 => Some(WheelEvent::SelectedIndexChanged(WireValue::read_from(
+                from,
+            )?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            WheelEvent::Changed(ref value) => {
-                let changed = !same(&self.selected, value);
-                self.selected = value.clone();
+            WheelEvent::SelectedIndexChanged(ref value) => {
+                let changed = !same_on_the_wire(&self.selected_index, value);
+                self.selected_index = value.clone();
                 changed
             }
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
+impl inlay::InlayViewKind for Wheel {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: true,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::wheel(self, label, emit, window, cx)
+        crate::fallback::wheel(self, accessibility_label, send_event, window, cx)
     }
 }
 
-/// [`Wheel`]'s events, by name.
+/// [`Wheel`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait WheelInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+    fn on_selected_index_changed(
+        self,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
 }
 
 impl WheelInlayExt for inlay::Inlay<Wheel> {
-    fn on_changed(
+    fn on_selected_index_changed(
         self,
-        handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let WheelEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+            if let WheelEvent::SelectedIndexChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }

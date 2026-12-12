@@ -5,7 +5,7 @@
 // Ported from expo/exact host/android/canvas/src/main/java/dev/exact/canvas/NativeViewSizing.kt
 // @ dab971559dfb6d46160f9fb068a512146c95b8cc. Copyright (c) 2026 650 Industries, Inc. (Expo). MIT, see
 // third_party/exact/LICENSE: the preferred size at the width the view got, one report a frame, the last
-// (InlayView.resized).
+// (InlayView.requestSize).
 package io.github.xuckless.parallax.inlay
 
 import android.annotation.SuppressLint
@@ -44,16 +44,17 @@ private object DisposeWithInlay : ViewCompositionStrategy {
 }
 
 /**
- * The view of a kind written in Compose: `override val view = ComposeInlay(this) { … }`. The content runs again when
- * the inlay's props change, so it reads `props` directly; what the person changes in place (a switch's position) is
- * the kind's own `mutableStateOf`, which its setter sets.
+ * The view of a kind written in Compose: `override val view = ComposeInlayView(this) { … }`. The content runs again
+ * when the inlay's props change, so it reads `props` directly; what the person changes in place (a switch's position)
+ * is the kind's own `mutableStateOf`, which its setter sets.
  *
- * @param wraps the content sizes the view (`intrinsic` kinds). False: the content fills the room GPUI gives it.
+ * @param sizedByContent the content sizes the view (`sized_by_native_view` kinds). False: the content fills the room
+ * GPUI gives it.
  */
 @SuppressLint("ViewConstructor")
-class ComposeInlay(
+class ComposeInlayView(
     private val inlay: InlayView,
-    private val wraps: Boolean = true,
+    private val sizedByContent: Boolean = true,
     private val content: @Composable () -> Unit,
 ) : AbstractComposeView(inlay.context) {
     private var revision by mutableIntStateOf(0)
@@ -90,7 +91,7 @@ class ComposeInlay(
     override fun Content() {
         ReusableContent(life) {
             CompositionLocalProvider(LocalRevision provides revision, LocalConfiguration provides configuration()) {
-                if (wraps) MatchContentsLayout(content) else content()
+                if (sizedByContent) MatchContentsLayout(content) else content()
             }
         }
     }
@@ -135,7 +136,7 @@ class ComposeInlay(
         // onSizeChanged runs inside the measure pass. After it, a view GPUI has already given this height (its props
         // changed, and it was measured with them) has nothing to ask.
         post {
-            if (lastDispatchedContentSize == size && size.height != height) inlay.resized(size.width, size.height)
+            if (lastDispatchedContentSize == size && size.height != height) inlay.requestSize(size.width, size.height)
         }
     }
 }

@@ -8,7 +8,7 @@ import io.github.xuckless.parallax.inlay.*
 /** The OS's spinning wheel: one choice of a list. */
 data class WheelProps(
     val items: List<String> = emptyList(),
-    val selected: Int = 0,
+    val selectedIndex: Int = 0,
 )
 
 /** Your `WheelInlay(context: Context)` extends it and overrides what it needs. */
@@ -18,27 +18,27 @@ abstract class WheelInlayBase(context: Context) : InlayView(context) {
 
     // Props: called for each one that changed, once `props` holds them all.
     open fun setItems(items: List<String>) {}
-    open fun setSelected(selected: Int) {}
+    open fun setSelectedIndex(selectedIndex: Int) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChanged(value: Int) {
-        props = props.copy(selected = value)
-        emit(0) { writer -> writer.i32(value) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendSelectedIndexChangedEvent(value: Int) {
+        props = props.copy(selectedIndex = value)
+        sendEvent(0) { writer -> writer.i32(value) }
     }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = WheelProps(
             items = if (mask and (1L shl 0) != 0L) reader.array { reader.string() } else props.items,
-            selected = if (mask and (1L shl 1) != 0L) reader.i32() else props.selected,
+            selectedIndex = if (mask and (1L shl 1) != 0L) reader.i32() else props.selectedIndex,
         )
         if (mask and (1L shl 0) != 0L) setItems(props.items)
-        if (mask and (1L shl 1) != 0L) setSelected(props.selected)
-        done()
+        if (mask and (1L shl 1) != 0L) setSelectedIndex(props.selectedIndex)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }

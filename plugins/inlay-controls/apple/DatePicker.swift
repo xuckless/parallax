@@ -27,7 +27,7 @@ final class DatePickerInlay: DatePickerInlayBase {
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
   #if canImport(UIKit)
-  override func setMode(_ mode: DateMode) {
+  override func setDisplayedComponents(_ mode: DatePickerComponents) {
     switch mode {
     case .date: control.datePickerMode = .date
     case .time: control.datePickerMode = .time
@@ -35,27 +35,27 @@ final class DatePickerInlay: DatePickerInlayBase {
     }
   }
 
-  override func setStyle(_ style: DateStyle) {
+  override func setStyle(_ style: DatePickerStyle) {
     switch style {
     case .compact: control.preferredDatePickerStyle = .compact
     case .inline: control.preferredDatePickerStyle = .inline
     }
   }
 
-  override func done() {
+  override func propsChanged() {
     // The range first: the control holds its date inside the range it has.
-    control.minimumDate = props.min.map(Date.init(timeIntervalSince1970:))
-    control.maximumDate = props.max.map(Date.init(timeIntervalSince1970:))
-    let date = Date(timeIntervalSince1970: props.value)
+    control.minimumDate = props.minUnixSeconds.map(Date.init(timeIntervalSince1970:))
+    control.maximumDate = props.maxUnixSeconds.map(Date.init(timeIntervalSince1970:))
+    let date = Date(timeIntervalSince1970: props.unixSeconds)
     if control.date != date { control.setDate(date, animated: isVisible) }
   }
 
   // UIKit lays the picker out with constraints.
-  override func measure(_ limit: Constraint) -> CGSize { limit.fit(control.constrainedSize) }
+  override func measure(_ limits: SizeLimits) -> CGSize { limits.sizeWithinLimits(control.constrainedSize) }
 
   @objc private func changed() { send(control.date) }
   #else
-  override func setMode(_ mode: DateMode) {
+  override func setDisplayedComponents(_ mode: DatePickerComponents) {
     switch mode {
     case .date: control.datePickerElements = .yearMonthDay
     case .time: control.datePickerElements = .hourMinute
@@ -63,7 +63,7 @@ final class DatePickerInlay: DatePickerInlayBase {
     }
   }
 
-  override func setStyle(_ style: DateStyle) {
+  override func setStyle(_ style: DatePickerStyle) {
     switch style {
     case .compact: control.datePickerStyle = .textFieldAndStepper
     case .inline: control.datePickerStyle = .clockAndCalendar
@@ -71,11 +71,11 @@ final class DatePickerInlay: DatePickerInlayBase {
     control.presentsCalendarOverlay = style == .compact
   }
 
-  override func done() {
+  override func propsChanged() {
     // The range first: the control holds its date inside the range it has.
-    control.minDate = props.min.map(Date.init(timeIntervalSince1970:))
-    control.maxDate = props.max.map(Date.init(timeIntervalSince1970:))
-    let date = Date(timeIntervalSince1970: props.value)
+    control.minDate = props.minUnixSeconds.map(Date.init(timeIntervalSince1970:))
+    control.maxDate = props.maxUnixSeconds.map(Date.init(timeIntervalSince1970:))
+    let date = Date(timeIntervalSince1970: props.unixSeconds)
     if control.dateValue != date { control.dateValue = date }
   }
 
@@ -83,6 +83,6 @@ final class DatePickerInlay: DatePickerInlayBase {
   #endif
 
   private func send(_ date: Date) {
-    if date.timeIntervalSince1970 != props.value { emitChanged(date.timeIntervalSince1970) }
+    if date.timeIntervalSince1970 != props.unixSeconds { sendDateChangedEvent(date.timeIntervalSince1970) }
   }
 }

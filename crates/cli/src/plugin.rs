@@ -46,8 +46,6 @@ pub struct Declared {
 pub struct InlaysDeclared {
     /// The Kotlin package of the plugin's kinds.
     pub android_package: Option<String>,
-    /// The spec files' directory; `inlays` when left out.
-    pub specs: Option<PathBuf>,
 }
 
 /// `[package.metadata.parallax.android]`.

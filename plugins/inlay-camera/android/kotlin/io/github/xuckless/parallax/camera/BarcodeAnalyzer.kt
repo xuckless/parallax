@@ -16,21 +16,21 @@ import com.google.mlkit.vision.common.InputImage
 import java.io.Closeable
 
 /** The spec's formats → ML Kit's. */
-private val FORMATS: Map<CodeFormat, Int> = mapOf(
-    CodeFormat.Qr to Barcode.FORMAT_QR_CODE,
-    CodeFormat.Ean13 to Barcode.FORMAT_EAN_13,
-    CodeFormat.Ean8 to Barcode.FORMAT_EAN_8,
-    CodeFormat.Code128 to Barcode.FORMAT_CODE_128,
-    CodeFormat.Code39 to Barcode.FORMAT_CODE_39,
-    CodeFormat.Pdf417 to Barcode.FORMAT_PDF417,
-    CodeFormat.Aztec to Barcode.FORMAT_AZTEC,
-    CodeFormat.DataMatrix to Barcode.FORMAT_DATA_MATRIX,
+private val FORMATS: Map<BarcodeFormat, Int> = mapOf(
+    BarcodeFormat.Qr to Barcode.FORMAT_QR_CODE,
+    BarcodeFormat.Ean13 to Barcode.FORMAT_EAN_13,
+    BarcodeFormat.Ean8 to Barcode.FORMAT_EAN_8,
+    BarcodeFormat.Code128 to Barcode.FORMAT_CODE_128,
+    BarcodeFormat.Code39 to Barcode.FORMAT_CODE_39,
+    BarcodeFormat.Pdf417 to Barcode.FORMAT_PDF417,
+    BarcodeFormat.Aztec to Barcode.FORMAT_AZTEC,
+    BarcodeFormat.DataMatrix to Barcode.FORMAT_DATA_MATRIX,
 )
 
 /** A code out of sight this long, in milliseconds, is a new one when it comes back. */
 private const val GONE = 1000L
 
-internal class BarcodeAnalyzer(formats: List<CodeFormat>, private val found: (Code) -> Unit) :
+internal class BarcodeAnalyzer(formats: List<BarcodeFormat>, private val found: (ScannedBarcode) -> Unit) :
     ImageAnalysis.Analyzer, Closeable {
     private val barcodeScanner = BarcodeScanning.getClient(
         BarcodeScannerOptions.Builder()
@@ -39,7 +39,7 @@ internal class BarcodeAnalyzer(formats: List<CodeFormat>, private val found: (Co
     )
 
     /** Every code in sight and when it was last seen: each is reported once, not once a frame. */
-    private val seen = HashMap<Code, Long>()
+    private val seen = HashMap<ScannedBarcode, Long>()
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
@@ -51,7 +51,7 @@ internal class BarcodeAnalyzer(formats: List<CodeFormat>, private val found: (Co
                 for (barcode in barcodes) {
                     val format = FORMATS.entries.find { it.value == barcode.format }?.key ?: continue
                     val raw = barcode.rawValue ?: barcode.rawBytes?.let { String(it) } ?: continue
-                    val code = Code(format, raw)
+                    val code = ScannedBarcode(format, raw)
                     if (seen.put(code, now) == null) found(code)
                 }
             }

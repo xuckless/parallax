@@ -42,7 +42,8 @@ For app developers, start here:
 | [looks-doors11.md](looks-doors11.md) | The Doors11 look (Windows 11): sources, token mapping, acrylic and Mica, the wrapper helpers, what is measured. |
 | [looks-donux.md](looks-donux.md) | The Donux look, measured from GNOME 51 (GTK 4.24.2, libadwaita 1.10.0): sizes, colours, corners, type and motion with their sources, the checks, findings and what is not matched yet. |
 | [inlay.md](inlay.md) | `parallax-inlay`: OS views as elements; the engine (lifecycle table, pools, one batch per frame, synchronous measure), objects, hosts, fallbacks |
-| [inlay-specs.md](inlay-specs.md) | A kind's spec file, what `cargo parallax inlays` generates from it, the Swift and Kotlin base classes |
+| [inlay-specs.md](inlay-specs.md) | A kind's spec file: its keys, types and names |
+| [inlay-generated.md](inlay-generated.md) | What `cargo parallax inlays` generates from a spec: the Rust an app and a kind use, the Swift and Kotlin base classes, each type in each language |
 | [cli-inlays.md](cli-inlays.md) | `cargo parallax inlays`: the three generated files, `--check` |
 | [inlay-apple.md](inlay-apple.md) | Inlays on iOS and macOS: the Swift host and runtime, SwiftUI hosting, glass, the controls and chrome |
 | [inlay-media.md](inlay-media.md) | What each OS does behind the web, video, map, camera, PDF and pay inlays |

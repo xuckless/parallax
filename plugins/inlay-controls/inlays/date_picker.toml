@@ -1,23 +1,24 @@
 kind = "date_picker"
 doc = "The OS's date and time picker, in the person's calendar and time zone."
-new = ["value"]
-input = "os"
-claims = ["vertical"]
-intrinsic = true
-pool = 1
+constructor_props = ["unix_seconds"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["vertical"]
+sized_by_native_view = true
+pooled_views_made_ahead = 1
+parallax_fallback = true
 apple = true
 android = true
 [props]
 # Seconds since 1970, UTC.
-value = { f64 = 0.0 }
-min = { option = "f64" }
-max = { option = "f64" }
-mode = { enum = "DateMode", default = "date" }
-style = { enum = "DateStyle", default = "compact" }
+unix_seconds = { f64 = 0.0 }
+min_unix_seconds = { option = "f64" }
+max_unix_seconds = { option = "f64" }
+displayed_components = { enum = "DatePickerComponents", default = "date" }
+style = { enum = "DatePickerStyle", default = "compact" }
 enabled = { bool = true }
 [enums]
-DateMode = ["date", "time", "date_and_time"]
+DatePickerComponents = ["date", "time", "date_and_time"]
 # compact: a field that opens the picker; inline: the calendar itself.
-DateStyle = ["compact", "inline"]
+DatePickerStyle = ["compact", "inline"]
 [events]
-changed = { value = "f64", echoes = "value" }
+date_changed = { value = "f64", updates_prop = "unix_seconds" }

@@ -7,12 +7,12 @@ import UIKit
 import AppKit
 #endif
 
-public enum Facing: UInt16 {
+public enum CameraFacing: UInt16 {
   case back
   case front
 }
 
-public enum CodeFormat: UInt16 {
+public enum BarcodeFormat: UInt16 {
   case qr
   case ean13
   case ean8
@@ -23,118 +23,53 @@ public enum CodeFormat: UInt16 {
   case dataMatrix
 }
 
-public struct Code: Equatable {
-  public var format: CodeFormat
+public struct ScannedBarcode: Equatable {
+  public var format: BarcodeFormat
   public var text: String
 
-  public init(format: CodeFormat = CodeFormat.qr, text: String = "") {
+  public init(format: BarcodeFormat = BarcodeFormat.qr, text: String = "") {
     self.format = format
     self.text = text
   }
 
-  init(from reader: inout Reader) {
-    self.format = (CodeFormat(rawValue: reader.u16()) ?? CodeFormat.qr)
+  init(from reader: inout WireReader) {
+    self.format = (BarcodeFormat(rawValue: reader.u16()) ?? BarcodeFormat.qr)
     self.text = reader.string()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.u16(self.format.rawValue)
     writer.string(self.text)
   }
 }
 
-/// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
-public struct CameraProps {
-  public var facing: Facing = Facing.back
-  public var active: Bool = true
-  public var torch: Bool = false
-  /// 1 is the lens's own.
-  public var zoom: Double = 1.0
-  /// Code formats to look for; empty scans nothing.
-  public var scan: [CodeFormat] = []
-
-  public init() {}
-}
-
-/// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
-///
-/// Your `CameraInlay` extends it and overrides what it needs.
-open class CameraInlayBase: InlayObject {
-  public private(set) var props = CameraProps()
-
-  // Props: called for each one that changed, once `props` holds them all.
-  open func setFacing(_ facing: Facing) {}
-  open func setActive(_ active: Bool) {}
-  open func setTorch(_ torch: Bool) {}
-  /// 1 is the lens's own.
-  open func setZoom(_ zoom: Double) {}
-  /// Code formats to look for; empty scans nothing.
-  open func setScan(_ scan: [CodeFormat]) {}
-  /// After the setters of one change.
-  open func done() {}
-
-  open func capture() {}
-
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitScanned(_ value: Code) { emit(0) { value.put(into: &$0) } }
-  /// A JPEG or HEIC file in the app's temporary directory: move it to keep it.
-  nonisolated public func emitPhoto(_ value: String) { emit(1) { $0.string(value) } }
-  nonisolated public func emitFailed(_ value: String) { emit(2) { $0.string(value) } }
-
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.facing = (Facing(rawValue: reader.u16()) ?? Facing.back) }
-    if mask & (1 << 1) != 0 { props.active = reader.bool() }
-    if mask & (1 << 2) != 0 { props.torch = reader.bool() }
-    if mask & (1 << 3) != 0 { props.zoom = reader.f64() }
-    if mask & (1 << 4) != 0 { props.scan = reader.array { (CodeFormat(rawValue: $0.u16()) ?? CodeFormat.qr) } }
-    if mask & (1 << 0) != 0 { setFacing(props.facing) }
-    if mask & (1 << 1) != 0 { setActive(props.active) }
-    if mask & (1 << 2) != 0 { setTorch(props.torch) }
-    if mask & (1 << 3) != 0 { setZoom(props.zoom) }
-    if mask & (1 << 4) != 0 { setScan(props.scan) }
-    done()
-  }
-
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
-    switch index {
-    case 0: capture()
-    default: break
-    }
-  }
-}
-
-@objc(PLXMake_camera)
-final class CameraInlayFactory: NSObject, InlayFactory {
-  static func make() -> InlayObject { CameraInlay() }
-}
-
-/// What a `Camera` sees, filling its element.
+/// What a `CameraSession` sees, filling its element.
 public struct CameraPreviewProps {
-  var camera: CameraInlay? = nil
+  var session: CameraSessionInlay? = nil
 
   public init() {}
 }
 
-/// What a `Camera` sees, filling its element.
+/// What a `CameraSession` sees, filling its element.
 ///
 /// Your `CameraPreviewInlay` extends it and overrides what it needs.
 open class CameraPreviewInlayBase: InlayView {
   public private(set) var props = CameraPreviewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  func setCamera(_ camera: CameraInlay?) {}
+  func setSession(_ session: CameraSessionInlay?) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.camera = peer(reader.u32()) as? CameraInlay }
-    if mask & (1 << 0) != 0 { setCamera(props.camera) }
-    done()
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.session = liveInlay(reader.u32()) as? CameraSessionInlay }
+    if mask & (1 << 0) != 0 { setSession(props.session) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
@@ -144,4 +79,69 @@ open class CameraPreviewInlayBase: InlayView {
 @objc(PLXMake_camera_preview)
 final class CameraPreviewInlayFactory: NSObject, InlayFactory {
   static func make() -> InlayObject { CameraPreviewInlay() }
+}
+
+/// A camera session: photos and barcode scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
+public struct CameraSessionProps {
+  public var facing: CameraFacing = CameraFacing.back
+  public var running: Bool = true
+  public var torchOn: Bool = false
+  /// 1 is the lens's own field of view.
+  public var zoomFactor: Double = 1.0
+  /// Barcode formats (QR codes are one) to look for; empty scans nothing.
+  public var scannedBarcodeFormats: [BarcodeFormat] = []
+
+  public init() {}
+}
+
+/// A camera session: photos and barcode scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
+///
+/// Your `CameraSessionInlay` extends it and overrides what it needs.
+open class CameraSessionInlayBase: InlayObject {
+  public private(set) var props = CameraSessionProps()
+
+  // Props: called for each one that changed, once `props` holds them all.
+  open func setFacing(_ facing: CameraFacing) {}
+  open func setRunning(_ running: Bool) {}
+  open func setTorchOn(_ torchOn: Bool) {}
+  /// 1 is the lens's own field of view.
+  open func setZoomFactor(_ zoomFactor: Double) {}
+  /// Barcode formats (QR codes are one) to look for; empty scans nothing.
+  open func setScannedBarcodeFormats(_ scannedBarcodeFormats: [BarcodeFormat]) {}
+  /// After the setters of one change.
+  open func propsChanged() {}
+
+  open func capturePhoto() {}
+
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendBarcodeScannedEvent(_ value: ScannedBarcode) { sendEvent(0) { value.write(to: &$0) } }
+  /// A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL.
+  nonisolated public func sendPhotoCapturedEvent(_ value: String) { sendEvent(1) { $0.string(value) } }
+  nonisolated public func sendCameraFailedEvent(_ value: String) { sendEvent(2) { $0.string(value) } }
+
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.facing = (CameraFacing(rawValue: reader.u16()) ?? CameraFacing.back) }
+    if mask & (1 << 1) != 0 { props.running = reader.bool() }
+    if mask & (1 << 2) != 0 { props.torchOn = reader.bool() }
+    if mask & (1 << 3) != 0 { props.zoomFactor = reader.f64() }
+    if mask & (1 << 4) != 0 { props.scannedBarcodeFormats = reader.array { (BarcodeFormat(rawValue: $0.u16()) ?? BarcodeFormat.qr) } }
+    if mask & (1 << 0) != 0 { setFacing(props.facing) }
+    if mask & (1 << 1) != 0 { setRunning(props.running) }
+    if mask & (1 << 2) != 0 { setTorchOn(props.torchOn) }
+    if mask & (1 << 3) != 0 { setZoomFactor(props.zoomFactor) }
+    if mask & (1 << 4) != 0 { setScannedBarcodeFormats(props.scannedBarcodeFormats) }
+    propsChanged()
+  }
+
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
+    switch index {
+    case 0: capturePhoto()
+    default: break
+    }
+  }
+}
+
+@objc(PLXMake_camera_session)
+final class CameraSessionInlayFactory: NSObject, InlayFactory {
+  static func make() -> InlayObject { CameraSessionInlay() }
 }

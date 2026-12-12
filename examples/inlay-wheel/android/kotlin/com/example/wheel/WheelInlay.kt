@@ -8,7 +8,7 @@ class WheelInlay(context: Context) : WheelInlayBase(context) {
     override val view = NumberPicker(context).apply {
         wrapSelectorWheel = false
         descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS // no typing into it
-        setOnValueChangedListener { _, _, now -> emitChanged(now) }
+        setOnValueChangedListener { _, _, now -> sendSelectedIndexChangedEvent(now) }
     }
 
     override fun setItems(items: List<String>) {
@@ -17,7 +17,7 @@ class WheelInlay(context: Context) : WheelInlayBase(context) {
         view.displayedValues = items.toTypedArray().ifEmpty { null }
     }
 
-    override fun setSelected(selected: Int) {
-        if (view.value != selected) view.value = selected
+    override fun setSelectedIndex(selectedIndex: Int) {
+        if (view.value != selectedIndex) view.value = selectedIndex
     }
 }

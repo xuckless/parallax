@@ -10,43 +10,49 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use parallax::gpui::{App, Bounds, NativeView, Pixels, Size, Window, point, size};
+use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told, Worker, gst};
-use parallax_inlay::value::Reader;
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 
+use crate::{CameraPreviewProps, CameraSessionCommand, CameraSessionProps};
 use capture::{Order, Screen, Stage};
 
-pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn camera_session(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    cx: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     gst::available().map_err(|missing| {
         log::error!("inlay-camera: no GStreamer on this system: {missing}");
-        Error::Unsupported("camera")
+        Error::NotSupportedOnThisTarget("camera_session")
     })?;
     let stage = Arc::<Stage>::default();
     let capture = {
         let (stage, background) = (stage.clone(), cx.background_executor().clone());
         Worker::new("parallax-camera", cx, move |orders, inbox| {
-            capture::run(emitter, stage, background, inbox, &orders);
+            capture::run(event_sender, stage, background, inbox, &orders);
         })
     };
     Ok(Rc::new(Camera {
-        capture: capture.map_err(|error| Error::Create("camera", error))?,
+        capture: capture.map_err(|error| Error::CreationFailed("camera_session", error))?,
         stage,
-        props: RefCell::new(crate::Camera::new(crate::Facing::default())),
+        props: RefCell::default(),
     }))
 }
 
 pub fn camera_preview(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let shown = linux::View::new(window, cx, move |told| match told {
-        Told::Drawn => emitter.emit(event::DRAWN, Vec::new()),
+        Told::Drawn => event_sender.first_frame_drawn(),
         // The camera paces the pictures, and they are never the GPU's.
         Told::Next | Told::Refused => {}
     })
-    .map_err(Error::Attach)?;
+    .map_err(Error::WindowRefusedView)?;
     let (wake, woken) = async_channel::unbounded();
     let view = Rc::new(View {
         screen: Screen {
@@ -74,32 +80,22 @@ pub fn camera_preview(
 struct Camera {
     capture: Worker<Order>,
     stage: Arc<Stage>,
-    props: RefCell<crate::Camera>,
+    props: RefCell<CameraSessionProps>,
 }
 
-impl RustInlay for Camera {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [facing, active, torch, zoom, scan]
-        )
-        .is_none()
-        {
-            return log::error!("inlay-camera: camera's props do not decode");
-        }
+impl InlayImplementedInRust for Camera {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         self.capture.send(Order::Props(props));
+        Some(())
     }
 
-    /// `capture`, the only one.
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {
-        self.capture.send(Order::Photo);
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        match CameraSessionCommand::read_from(index, from)? {
+            CameraSessionCommand::CapturePhoto => self.capture.send(Order::Photo),
+        }
+        Some(())
     }
 }
 
@@ -109,12 +105,6 @@ struct View {
     /// Its object owns it.
     camera: RefCell<Weak<Camera>>,
     size: Cell<Size<Pixels>>,
-}
-
-/// `camera_preview`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    camera: Id,
 }
 
 impl View {
@@ -150,22 +140,25 @@ impl Drop for View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         Some(self.shown.proxy())
     }
 
-    fn attached(&self, view: &NativeView) {
-        self.shown.attached(view);
+    fn native_view_attached(&self, view: &NativeView) {
+        self.shown.native_view_attached(view);
         self.place();
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        let mut props = Props::default();
-        if take_props!(from, mask, props, [camera]).is_none() {
-            return log::error!("inlay-camera: camera_preview's props do not decode");
-        }
-        let next = peers.get::<Camera>(props.camera);
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        let mut props = CameraPreviewProps::default();
+        props.read_changed(mask, from)?;
+        let next = live_inlays.get::<Camera>(props.session);
         let to = next.as_ref().map(Rc::downgrade).unwrap_or_default();
         if let Some(last) = self.camera.replace(to).upgrade() {
             last.stage.leave(&self.screen);
@@ -174,22 +167,21 @@ impl RustInlay for View {
             self.place();
             next.stage.join(&self.screen);
         }
+        Some(())
     }
 
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
-
     /// Out of sight, the preview before this one has the picture; back, this one takes it again.
-    fn sight(&self, sight: Sight) {
-        self.shown.sight(sight);
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        self.shown.screen_proximity_changed(proximity);
         if let Some(camera) = self.camera.borrow().upgrade() {
-            match sight {
-                Sight::Far => camera.stage.leave(&self.screen),
-                Sight::Near | Sight::Visible => camera.stage.join(&self.screen),
+            match proximity {
+                ScreenProximity::Far => camera.stage.leave(&self.screen),
+                ScreenProximity::Near | ScreenProximity::Visible => camera.stage.join(&self.screen),
             }
         }
     }
 
-    fn resize(&self, size: Size<Pixels>, _: f32) {
+    fn view_resized(&self, size: Size<Pixels>, _: f32) {
         self.size.set(size);
         self.place();
     }

@@ -5,23 +5,23 @@ package io.github.xuckless.parallax.web
 import android.content.Context
 import io.github.xuckless.parallax.inlay.*
 
-data class WebState(
+data class WebPageState(
     val url: String = "",
     val title: String = "",
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
-    val loading: Boolean = false,
+    val isLoading: Boolean = false,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.string(this.url)
         writer.string(this.title)
         writer.bool(this.canGoBack)
         writer.bool(this.canGoForward)
-        writer.bool(this.loading)
+        writer.bool(this.isLoading)
     }
 
     companion object {
-        fun take(reader: Reader): WebState = WebState(
+        fun readFrom(reader: WireReader): WebPageState = WebPageState(
             reader.string(),
             reader.string(),
             reader.bool(),
@@ -31,38 +31,38 @@ data class WebState(
     }
 }
 
-data class WebScript(
-    /** Comes back in `evaluated`. */
+data class JavascriptToEvaluate(
+    /** Comes back in `javascript_evaluated`. */
     val id: Int = 0,
     val source: String = "",
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.i32(this.id)
         writer.string(this.source)
     }
 
     companion object {
-        fun take(reader: Reader): WebScript = WebScript(
+        fun readFrom(reader: WireReader): JavascriptToEvaluate = JavascriptToEvaluate(
             reader.i32(),
             reader.string(),
         )
     }
 }
 
-data class WebResult(
+data class JavascriptResult(
     val id: Int = 0,
     /** The value as JSON, or the error's message. */
-    val value: String = "",
-    val ok: Boolean = false,
+    val jsonOrErrorMessage: String = "",
+    val succeeded: Boolean = false,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.i32(this.id)
-        writer.string(this.value)
-        writer.bool(this.ok)
+        writer.string(this.jsonOrErrorMessage)
+        writer.bool(this.succeeded)
     }
 
     companion object {
-        fun take(reader: Reader): WebResult = WebResult(
+        fun readFrom(reader: WireReader): JavascriptResult = JavascriptResult(
             reader.i32(),
             reader.string(),
             reader.bool(),
@@ -72,22 +72,22 @@ data class WebResult(
 
 /** A web page and its history, cookies and scroll position, kept while any clone of it lives. Show it with `WebView`. */
 data class WebSessionProps(
-    /** Loaded when it changes. Empty with `html` set. */
+    /** Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one). */
     val url: String = "",
-    /** A page given as text, loaded instead of `url`. */
+    /** A page given as text. It wins: `url` is not loaded while this is set. */
     val html: String? = null,
     val userAgent: String? = null,
-    val javascript: Boolean = true,
+    val javascriptEnabled: Boolean = true,
     /** Lets Safari's, Chrome's or WebView2's developer tools attach. */
-    val inspectable: Boolean = false,
+    val developerToolsEnabled: Boolean = false,
     /** No cookies or storage kept. Read once, when the session is made. */
-    val private: Boolean = false,
+    val privateBrowsing: Boolean = false,
     /** The OS's swipe back and forward through the page's own history. */
-    val swipeNavigation: Boolean = false,
+    val swipeNavigationEnabled: Boolean = false,
     /** JavaScript run in every page before its own. */
-    val scripts: List<String> = emptyList(),
-    /** Links with these schemes reach `opened` instead of loading ("mailto", "tel"). */
-    val externalSchemes: List<String> = emptyList(),
+    val scriptsRunBeforePage: List<String> = emptyList(),
+    /** Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel"). */
+    val urlSchemesSentToApp: List<String> = emptyList(),
 )
 
 /** Your `WebSessionInlay(context: Context)` extends it and overrides what it needs. */
@@ -96,75 +96,76 @@ abstract class WebSessionInlayBase(context: Context) : InlayObject(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    /** Loaded when it changes. Empty with `html` set. */
+    /** Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one). */
     open fun setUrl(url: String) {}
-    /** A page given as text, loaded instead of `url`. */
+    /** A page given as text. It wins: `url` is not loaded while this is set. */
     open fun setHtml(html: String?) {}
     open fun setUserAgent(userAgent: String?) {}
-    open fun setJavascript(javascript: Boolean) {}
+    open fun setJavascriptEnabled(javascriptEnabled: Boolean) {}
     /** Lets Safari's, Chrome's or WebView2's developer tools attach. */
-    open fun setInspectable(inspectable: Boolean) {}
+    open fun setDeveloperToolsEnabled(developerToolsEnabled: Boolean) {}
     /** No cookies or storage kept. Read once, when the session is made. */
-    open fun setPrivate(private: Boolean) {}
+    open fun setPrivateBrowsing(privateBrowsing: Boolean) {}
     /** The OS's swipe back and forward through the page's own history. */
-    open fun setSwipeNavigation(swipeNavigation: Boolean) {}
+    open fun setSwipeNavigationEnabled(swipeNavigationEnabled: Boolean) {}
     /** JavaScript run in every page before its own. */
-    open fun setScripts(scripts: List<String>) {}
-    /** Links with these schemes reach `opened` instead of loading ("mailto", "tel"). */
-    open fun setExternalSchemes(externalSchemes: List<String>) {}
+    open fun setScriptsRunBeforePage(scriptsRunBeforePage: List<String>) {}
+    /** Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel"). */
+    open fun setUrlSchemesSentToApp(urlSchemesSentToApp: List<String>) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    open fun load(value: String) {}
-    open fun back() {}
-    open fun forward() {}
+    /** As `url`. */
+    open fun loadUrl(value: String) {}
+    open fun goBack() {}
+    open fun goForward() {}
     open fun reload() {}
-    open fun stop() {}
-    open fun evaluate(value: WebScript) {}
+    open fun stopLoading() {}
+    open fun evaluateJavascript(value: JavascriptToEvaluate) {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitState(value: WebState) = emit(0) { writer -> value.put(writer) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendPageStateChangedEvent(value: WebPageState) = sendEvent(0) { writer -> value.writeTo(writer) }
     /** 0 to 1. */
-    fun emitProgress(value: Double) = emit(1) { writer -> writer.f64(value) }
+    fun sendLoadingProgressChangedEvent(value: Double) = sendEvent(1) { writer -> writer.f64(value) }
     /** What the page sent with `window.parallax.postMessage(text)`. */
-    fun emitMessage(value: String) = emit(2) { writer -> writer.string(value) }
-    /** A link to another window, or with one of `external_schemes`: its URL. */
-    fun emitOpened(value: String) = emit(3) { writer -> writer.string(value) }
-    fun emitEvaluated(value: WebResult) = emit(4) { writer -> value.put(writer) }
-    fun emitFailed(value: String) = emit(5) { writer -> writer.string(value) }
+    fun sendPageMessageReceivedEvent(value: String) = sendEvent(2) { writer -> writer.string(value) }
+    /** A link to another window, or with one of `url_schemes_sent_to_app`: its URL. */
+    fun sendLinkSentToAppEvent(value: String) = sendEvent(3) { writer -> writer.string(value) }
+    fun sendJavascriptEvaluatedEvent(value: JavascriptResult) = sendEvent(4) { writer -> value.writeTo(writer) }
+    fun sendLoadingFailedEvent(value: String) = sendEvent(5) { writer -> writer.string(value) }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = WebSessionProps(
             url = if (mask and (1L shl 0) != 0L) reader.string() else props.url,
             html = if (mask and (1L shl 1) != 0L) reader.option { reader.string() } else props.html,
             userAgent = if (mask and (1L shl 2) != 0L) reader.option { reader.string() } else props.userAgent,
-            javascript = if (mask and (1L shl 3) != 0L) reader.bool() else props.javascript,
-            inspectable = if (mask and (1L shl 4) != 0L) reader.bool() else props.inspectable,
-            private = if (mask and (1L shl 5) != 0L) reader.bool() else props.private,
-            swipeNavigation = if (mask and (1L shl 6) != 0L) reader.bool() else props.swipeNavigation,
-            scripts = if (mask and (1L shl 7) != 0L) reader.array { reader.string() } else props.scripts,
-            externalSchemes = if (mask and (1L shl 8) != 0L) reader.array { reader.string() } else props.externalSchemes,
+            javascriptEnabled = if (mask and (1L shl 3) != 0L) reader.bool() else props.javascriptEnabled,
+            developerToolsEnabled = if (mask and (1L shl 4) != 0L) reader.bool() else props.developerToolsEnabled,
+            privateBrowsing = if (mask and (1L shl 5) != 0L) reader.bool() else props.privateBrowsing,
+            swipeNavigationEnabled = if (mask and (1L shl 6) != 0L) reader.bool() else props.swipeNavigationEnabled,
+            scriptsRunBeforePage = if (mask and (1L shl 7) != 0L) reader.array { reader.string() } else props.scriptsRunBeforePage,
+            urlSchemesSentToApp = if (mask and (1L shl 8) != 0L) reader.array { reader.string() } else props.urlSchemesSentToApp,
         )
         if (mask and (1L shl 0) != 0L) setUrl(props.url)
         if (mask and (1L shl 1) != 0L) setHtml(props.html)
         if (mask and (1L shl 2) != 0L) setUserAgent(props.userAgent)
-        if (mask and (1L shl 3) != 0L) setJavascript(props.javascript)
-        if (mask and (1L shl 4) != 0L) setInspectable(props.inspectable)
-        if (mask and (1L shl 5) != 0L) setPrivate(props.private)
-        if (mask and (1L shl 6) != 0L) setSwipeNavigation(props.swipeNavigation)
-        if (mask and (1L shl 7) != 0L) setScripts(props.scripts)
-        if (mask and (1L shl 8) != 0L) setExternalSchemes(props.externalSchemes)
-        done()
+        if (mask and (1L shl 3) != 0L) setJavascriptEnabled(props.javascriptEnabled)
+        if (mask and (1L shl 4) != 0L) setDeveloperToolsEnabled(props.developerToolsEnabled)
+        if (mask and (1L shl 5) != 0L) setPrivateBrowsing(props.privateBrowsing)
+        if (mask and (1L shl 6) != 0L) setSwipeNavigationEnabled(props.swipeNavigationEnabled)
+        if (mask and (1L shl 7) != 0L) setScriptsRunBeforePage(props.scriptsRunBeforePage)
+        if (mask and (1L shl 8) != 0L) setUrlSchemesSentToApp(props.urlSchemesSentToApp)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
-            0 -> load(reader.string())
-            1 -> back()
-            2 -> forward()
+            0 -> loadUrl(reader.string())
+            1 -> goBack()
+            2 -> goForward()
             3 -> reload()
-            4 -> stop()
-            5 -> evaluate(WebScript.take(reader))
+            4 -> stopLoading()
+            5 -> evaluateJavascript(JavascriptToEvaluate.readFrom(reader))
         }
     }
 }
@@ -172,10 +173,10 @@ abstract class WebSessionInlayBase(context: Context) : InlayObject(context) {
 /** Shows a `WebSession`. One view at a time shows a session: the last one made. */
 data class WebViewProps(
     val session: WebSessionInlay? = null,
-    /** A clear page background shows `Inlay::background`. */
-    val transparent: Boolean = false,
+    /** A clear page background shows `Inlay::background_color`. */
+    val transparentBackground: Boolean = false,
     /** Room the app's bars cover, so the page's ends scroll clear of them. */
-    val insets: Insets = Insets(0.0, 0.0, 0.0, 0.0),
+    val contentInsets: Insets = Insets(0.0, 0.0, 0.0, 0.0),
 )
 
 /** Your `WebViewInlay(context: Context)` extends it and overrides what it needs. */
@@ -185,28 +186,28 @@ abstract class WebViewInlayBase(context: Context) : InlayView(context) {
 
     // Props: called for each one that changed, once `props` holds them all.
     open fun setSession(session: WebSessionInlay?) {}
-    /** A clear page background shows `Inlay::background`. */
-    open fun setTransparent(transparent: Boolean) {}
+    /** A clear page background shows `Inlay::background_color`. */
+    open fun setTransparentBackground(transparentBackground: Boolean) {}
     /** Room the app's bars cover, so the page's ends scroll clear of them. */
-    open fun setInsets(insets: Insets) {}
+    open fun setContentInsets(contentInsets: Insets) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = WebViewProps(
-            session = if (mask and (1L shl 0) != 0L) peer(reader.u32()) as? WebSessionInlay else props.session,
-            transparent = if (mask and (1L shl 1) != 0L) reader.bool() else props.transparent,
-            insets = if (mask and (1L shl 2) != 0L) reader.insets() else props.insets,
+            session = if (mask and (1L shl 0) != 0L) liveInlay(reader.u32()) as? WebSessionInlay else props.session,
+            transparentBackground = if (mask and (1L shl 1) != 0L) reader.bool() else props.transparentBackground,
+            contentInsets = if (mask and (1L shl 2) != 0L) reader.insets() else props.contentInsets,
         )
         if (mask and (1L shl 0) != 0L) setSession(props.session)
-        if (mask and (1L shl 1) != 0L) setTransparent(props.transparent)
-        if (mask and (1L shl 2) != 0L) setInsets(props.insets)
-        done()
+        if (mask and (1L shl 1) != 0L) setTransparentBackground(props.transparentBackground)
+        if (mask and (1L shl 2) != 0L) setContentInsets(props.contentInsets)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }

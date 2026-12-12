@@ -28,7 +28,7 @@ use parallax::widgets::{
     FloatingToolbar, LevelBar, LevelMode, ScrollView, Space, Text,
 };
 use parallax_3d::{FrameTime, Next, Renderer, Status, SurfaceSize, Viewport3d, wgpu};
-use parallax_inlay::InlayGroup;
+use parallax_inlay::InlayScrollGroup;
 use parallax_inlay_controls::{Slider, SliderInlayExt as _, Switch, SwitchInlayExt as _};
 use parallax_style::aliases::{LoopExt as _, PING};
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
@@ -683,14 +683,14 @@ impl Room {
                             "room-mute",
                             "Mute",
                             palette.ground,
-                            Switch::new(self.muted).tint(palette.accent),
+                            Switch::new(self.muted).tint_color(palette.accent),
                         )
-                        .on_changed(cx.processor(
+                        .on_toggled(cx.listener(
                             |room, muted, window, cx| {
-                                room.muted = muted;
+                                room.muted = *muted;
                                 cx.notify();
                                 state::toast(
-                                    if muted { "Room muted" } else { "Sound on" },
+                                    if *muted { "Room muted" } else { "Sound on" },
                                     window,
                                     cx,
                                 );
@@ -889,7 +889,7 @@ impl Render for Room {
             .bg(palette.ground)
             .child(self.stage(height, window, cx))
             .child(self.scrubber(cx))
-            .child(InlayGroup::new(
+            .child(InlayScrollGroup::new(
                 "room-page",
                 ScrollView::new("room").flex_1().child(
                     div()
@@ -956,11 +956,11 @@ impl Render for Room {
                                         "Volume",
                                         palette.ground,
                                         Slider::new(if self.muted { 0. } else { self.volume })
-                                            .max(100.)
-                                            .tint(palette.accent),
+                                            .max_value(100.)
+                                            .tint_color(palette.accent),
                                     )
-                                    .on_changed(cx.processor(|room, volume, _, cx| {
-                                        room.volume = volume;
+                                    .on_value_changed(cx.listener(|room, volume, _, cx| {
+                                        room.volume = *volume;
                                         room.muted = false;
                                         cx.notify();
                                     }))

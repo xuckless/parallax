@@ -1,19 +1,19 @@
-//! `color_well`: a swatch that opens Parallax's colour picker in a popover, controlled by `color`.
+//! `color_picker_button`: a swatch that opens Parallax's colour picker in a popover, controlled by `color`.
 
 use parallax::gpui::{
     AnyElement, App, Hsla, IntoElement, ParentElement as _, Rgba, SharedString, Styled as _,
     Window, div, px,
 };
 use parallax::widgets as w;
-use parallax_inlay::Emit;
+use parallax_inlay::SendEventToApp;
 
 use super::bound;
-use crate::generated::{ColorWell, ColorWellEvent};
+use crate::generated::{ColorPickerButton, ColorPickerButtonEvent};
 
-/// The picker's `Change` is the well's `changed`; the rest (`Release`, a drag let go) has no counterpart.
-fn translate(event: &w::ColorPickerEvent) -> Option<ColorWellEvent> {
+/// The picker's `Change` is `color_changed`; the rest (`Release`, a drag let go) has no counterpart.
+fn translate(event: &w::ColorPickerEvent) -> Option<ColorPickerButtonEvent> {
     match *event {
-        w::ColorPickerEvent::Change(color) => Some(ColorWellEvent::Changed(color)),
+        w::ColorPickerEvent::Change(color) => Some(ColorPickerButtonEvent::ColorChanged(color)),
         _ => None,
     }
 }
@@ -24,18 +24,18 @@ fn bits(color: Hsla) -> u32 {
     u32::from(Rgba::from(color))
 }
 
-pub(crate) fn color_well(
-    props: &ColorWell,
-    label: Option<&SharedString>,
-    emit: Emit<ColorWellEvent>,
+pub(crate) fn color_picker_button(
+    props: &ColorPickerButton,
+    accessibility_label: Option<&SharedString>,
+    send_event: SendEventToApp<ColorPickerButtonEvent>,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
     let picker = bound(
         "picker",
-        &emit,
+        &send_event,
         translate,
-        |_, cx| w::ColorPickerState::new(format!("color-well-{}", cx.entity_id()), cx),
+        |_, cx| w::ColorPickerState::new(format!("color-picker-button-{}", cx.entity_id()), cx),
         window,
         cx,
     );
@@ -48,17 +48,17 @@ pub(crate) fn color_well(
         .border_1()
         .border_color(Hsla::black().opacity(0.2))
         .bg(props.color);
-    let alpha = props.alpha;
-    let label = label.cloned().unwrap_or("Colour".into());
-    let well = w::Popover::new("well")
+    let opacity = props.allow_opacity;
+    let label = accessibility_label.cloned().unwrap_or("Colour".into());
+    let button = w::Popover::new("color-picker")
         .accessibility_label(label.clone())
         .trigger(
-            w::Button::new("well-trigger")
+            w::Button::new("color-picker-trigger")
                 .variant(w::ButtonVariant::Ghost)
                 .accessibility_label(label)
                 .disabled(!props.enabled)
                 .child(swatch),
         )
-        .content(move |_, _, _| w::ColorPicker::new(&picker).alpha(alpha));
-    Some(well.into_any_element())
+        .content(move |_, _, _| w::ColorPicker::new(&picker).alpha(opacity));
+    Some(button.into_any_element())
 }

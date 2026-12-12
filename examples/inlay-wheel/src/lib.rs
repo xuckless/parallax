@@ -1,4 +1,4 @@
-//! An app's own inlay (guide/inlays.md): `inlays/wheel.toml` says what a wheel is, `cargo parallax inlays` writes
+//! An app's own inlay (guide/make-an-inlay.md): `inlays/wheel.toml` says what a wheel is, `cargo parallax inlays` writes
 //! `src/generated.rs` and the Swift and Kotlin bases from it, and `apple/` and `android/` hold the OS's own wheels.
 
 mod fallback;
@@ -24,18 +24,15 @@ impl Order {
 impl Render for Order {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let items = FLAVOURS.map(SharedString::from).to_vec();
-        let order = cx.entity();
         Section::new("Ice cream")
             .child(
                 Inlay::new("flavour", Wheel::new(items, self.flavour))
-                    .label("Flavour")
-                    .background(cx.theme().colors.background)
-                    .on_changed(move |flavour, _, cx| {
-                        order.update(cx, |order, cx| {
-                            order.flavour = flavour;
-                            cx.notify();
-                        });
-                    }),
+                    .accessibility_label("Flavour")
+                    .background_color(cx.theme().colors.background)
+                    .on_selected_index_changed(cx.listener(|this, index: &i32, _, cx| {
+                        this.flavour = *index;
+                        cx.notify();
+                    })),
             )
             .child(Text::body(format!(
                 "One scoop of {}.",

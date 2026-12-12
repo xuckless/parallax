@@ -10,7 +10,7 @@ import AppKit
 /// The OS's spinning wheel: one choice of a list.
 public struct WheelProps {
   public var items: [String] = []
-  public var selected: Int = 0
+  public var selectedIndex: Int = 0
 
   public init() {}
 }
@@ -18,27 +18,27 @@ public struct WheelProps {
 /// The OS's spinning wheel: one choice of a list.
 ///
 /// Your `WheelInlay` extends it and overrides what it needs.
-open class WheelInlayBase: SwiftUIInlay {
+open class WheelInlayBase: SwiftUIInlayView {
   public private(set) var props = WheelProps()
 
   // Props: called for each one that changed, once `props` holds them all.
   open func setItems(_ items: [String]) {}
-  open func setSelected(_ selected: Int) {}
+  open func setSelectedIndex(_ selectedIndex: Int) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChanged(_ value: Int) { props.selected = value; emit(0) { $0.i32(Int32(clamping: value)) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendSelectedIndexChangedEvent(_ value: Int) { props.selectedIndex = value; sendEvent(0) { $0.i32(Int32(clamping: value)) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.items = reader.array { $0.string() } }
-    if mask & (1 << 1) != 0 { props.selected = Int(reader.i32()) }
+    if mask & (1 << 1) != 0 { props.selectedIndex = Int(reader.i32()) }
     if mask & (1 << 0) != 0 { setItems(props.items) }
-    if mask & (1 << 1) != 0 { setSelected(props.selected) }
-    done()
+    if mask & (1 << 1) != 0 { setSelectedIndex(props.selectedIndex) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }

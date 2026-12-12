@@ -3,9 +3,9 @@
 
 import Foundation
 
-/// Reads values off a batch, in the order they were put. Borrows the bytes: valid only during the call it is given to.
-/// Bytes that end early or hold no such value set `failed`; every value read from then on is empty.
-public struct Reader {
+/// Reads values off a batch, in the order they were written. Borrows the bytes: valid only during the call it is given
+/// to. Bytes that end early or hold no such value set `failed`; every value read from then on is empty.
+public struct WireReader {
   private var rest: UnsafeRawBufferPointer.SubSequence
   public private(set) var failed = false
 
@@ -47,19 +47,14 @@ public struct Reader {
 
   public mutating func color() -> PlatformColor { PlatformColor(rgba: u32()) }
 
-  public mutating func point() -> CGPoint {
-    let (x, y) = (f64(), f64())
-    return CGPoint(x: x, y: y)
-  }
-
   public mutating func insets() -> PlatformInsets {
     let (top, right, bottom, left) = (f64(), f64(), f64(), f64())
     return PlatformInsets(top: top, left: left, bottom: bottom, right: right)
   }
 
-  public mutating func option<T>(_ value: (inout Reader) -> T) -> T? { bool() ? value(&self) : nil }
+  public mutating func option<T>(_ value: (inout WireReader) -> T) -> T? { bool() ? value(&self) : nil }
 
-  public mutating func array<T>(_ value: (inout Reader) -> T) -> [T] {
+  public mutating func array<T>(_ value: (inout WireReader) -> T) -> [T] {
     var values: [T] = []
     for _ in 0..<u32() {
       values.append(value(&self))
@@ -70,8 +65,8 @@ public struct Reader {
   }
 }
 
-/// Puts values as `Reader` takes them.
-public struct Writer {
+/// Writes values as `WireReader` reads them.
+public struct WireWriter {
   public private(set) var bytes: [UInt8] = []
 
   private mutating func number<T: FixedWidthInteger>(_ value: T) {
@@ -94,22 +89,38 @@ public struct Writer {
 
   public mutating func color(_ value: PlatformColor) { u32(value.rgba) }
 
-  public mutating func point(_ value: CGPoint) {
-    f64(value.x)
-    f64(value.y)
-  }
-
   public mutating func insets(_ value: PlatformInsets) {
     for side in [value.top, value.right, value.bottom, value.left] { f64(side) }
   }
 
-  public mutating func option<T>(_ value: T?, _ put: (inout Writer, T) -> Void) {
+  public mutating func option<T>(_ value: T?, _ put: (inout WireWriter, T) -> Void) {
     bool(value != nil)
     if let value { put(&self, value) }
   }
 
-  public mutating func array<T>(_ values: [T], _ put: (inout Writer, T) -> Void) {
+  public mutating func array<T>(_ values: [T], _ put: (inout WireWriter, T) -> Void) {
     u32(UInt32(values.count))
     for value in values { put(&self, value) }
+  }
+}
+
+/// An icon every target can draw (src/icon.rs): here, Apple's system symbol.
+public struct InlayIcon: Equatable {
+  public var appleSymbol: String
+  /// What the other targets draw.
+  public var svgPath: String
+
+  public init(appleSymbol: String = "", svgPath: String = "") {
+    self.appleSymbol = appleSymbol
+    self.svgPath = svgPath
+  }
+
+  public init(from reader: inout WireReader) {
+    self.init(appleSymbol: reader.string(), svgPath: reader.string())
+  }
+
+  public func write(to writer: inout WireWriter) {
+    writer.string(appleSymbol)
+    writer.string(svgPath)
   }
 }

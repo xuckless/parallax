@@ -32,17 +32,16 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninit
 use windows::core::{Error as ComError, IUnknown, Interface as _, Result};
 use windows_numerics::Matrix3x2;
 
-use crate::wire::event;
-use crate::{Emitter, Error};
+use crate::{Error, InlayEventSender};
 
 /// GPUI's window behind `window`.
 ///
 /// # Errors
-/// [`Error::Create`] for `kind` when it is no Win32 window.
+/// [`Error::CreationFailed`] for `kind` when it is no Win32 window.
 pub fn hwnd(kind: &'static str, window: &Window) -> std::result::Result<HWND, Error> {
     match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
         Ok(RawWindowHandle::Win32(handle)) => Ok(HWND(handle.hwnd.get() as _)),
-        _ => Err(Error::Create(kind, "not a Win32 window".into())),
+        _ => Err(Error::CreationFailed(kind, "not a Win32 window".into())),
     }
 }
 
@@ -59,13 +58,13 @@ pub struct View {
 
 impl View {
     /// # Errors
-    /// [`Error::Create`] for `kind` when the window has no DirectComposition device.
+    /// [`Error::CreationFailed`] for `kind` when the window has no DirectComposition device.
     pub fn new(
         kind: &'static str,
-        emitter: &Emitter,
+        event_sender: &InlayEventSender,
         window: &Window,
     ) -> std::result::Result<Self, Error> {
-        let refused = |why: String| Error::Create(kind, why);
+        let refused = |why: String| Error::CreationFailed(kind, why);
         // Visuals join only a tree of their own device: the window's.
         let device = parallax::windows::composition_device(window)
             .ok_or_else(|| refused("the window has no DirectComposition device".into()))?;
@@ -79,13 +78,13 @@ impl View {
         }
         .map_err(|error: ComError| refused(error.to_string()))?;
         // A lost GPU device gives GPUI a new DirectComposition device, which these visuals can't join: the inlay gets
-        // another view. GPUI calls this inside its recovery, so it only emits.
+        // another view. GPUI calls this inside its recovery, so it only sends an event.
         let watched = Rc::new(());
         let alive = Rc::downgrade(&watched);
-        let emitter = emitter.clone();
+        let event_sender = event_sender.clone();
         let watching = parallax::windows::on_composition_device_changed(window, move || {
             if alive.strong_count() > 0 {
-                emitter.emit(event::LOST, Vec::new());
+                event_sender.graphics_device_lost();
             }
         });
         if !watching {
@@ -99,7 +98,7 @@ impl View {
         })
     }
 
-    /// For [`RustInlay::view`](crate::RustInlay::view).
+    /// For [`InlayImplementedInRust::view`](crate::InlayImplementedInRust::view).
     pub fn pointer(&self) -> Option<NonNull<c_void>> {
         NonNull::new(self.visual.as_raw())
     }
@@ -138,7 +137,7 @@ impl View {
     }
 
     /// Makes the changes since the last commit visible: GPUI commits only for its own frames. Inside
-    /// [`resize`](crate::RustInlay::resize) leave it to GPUI, whose frame then changes with them.
+    /// [`resize`](crate::InlayImplementedInRust::resize) leave it to GPUI, whose frame then changes with them.
     ///
     /// # Errors
     /// The device is lost; another view is on its way.

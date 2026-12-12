@@ -33,7 +33,7 @@ use parallax::widgets::{
     ButtonGroupSelection, ButtonVariant, ControlSize, Dialog, LevelBar, MenuBuilder as _, MenuItem,
     Modals, Placement, ScrollView, SegmentItem, SegmentedControl, SplitButton, Text,
 };
-use parallax_inlay::InlayGroup;
+use parallax_inlay::InlayScrollGroup;
 use parallax_inlay_controls::{Switch, SwitchInlayExt as _};
 use parallax_style::aliases::EASE_OUT;
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
@@ -940,16 +940,16 @@ impl Money {
                             ("freeze", i),
                             format!("Freeze {name} {last}"),
                             palette.ground,
-                            Switch::new(frozen).tint(palette.accent),
+                            Switch::new(frozen).tint_color(palette.accent),
                         )
-                        .on_changed(cx.processor(
+                        .on_toggled(cx.listener(
                             move |money, on, window, cx| {
                                 if let Some(slot) = money.frozen.get_mut(i) {
-                                    *slot = on;
+                                    *slot = *on;
                                 }
                                 cx.notify();
                                 state::toast(
-                                    if on { "Card frozen" } else { "Card unfrozen" },
+                                    if *on { "Card frozen" } else { "Card unfrozen" },
                                     window,
                                     cx,
                                 );
@@ -1109,7 +1109,7 @@ impl Render for Money {
                 window,
                 cx,
             ))
-            .child(InlayGroup::new(
+            .child(InlayScrollGroup::new(
                 "money-page",
                 ScrollView::new("money")
                     .track_scroll(&self.scroll)

@@ -16,58 +16,58 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use parallax::gpui::{
-    App, Bounds, ClipboardItem, CursorStyle, Edges, FocusHandle, InputHandler, Keystroke,
-    Modifiers, MouseButton, NativeView, NavigationDirection, Pixels, PlatformInput, Point,
-    ScrollDelta, Size, UTF16Selection, Window, bounds, point, px, size,
+    App, Bounds, ClipboardItem, CursorStyle, FocusHandle, InputHandler, Keystroke, Modifiers,
+    MouseButton, NativeView, NavigationDirection, Pixels, PlatformInput, Point, ScrollDelta, Size,
+    UTF16Selection, Window, bounds, point, px, size,
 };
+use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told};
-use parallax_inlay::value::Reader;
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 
-use crate::WebSession;
-use crate::session::Command;
+use crate::{WebSessionCommand, WebSessionProps, WebViewProps};
 use engine::{Ask, Input, Look, Order, Screen, Unit};
 
 /// Names pages to the engine's thread. No page is 0.
 static PAGES: AtomicU32 = AtomicU32::new(1);
 
 pub fn web_session(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     engine::start(linux::gpu(window, cx), cx);
     Ok(Rc::new(Session {
         page: PAGES.fetch_add(1, Ordering::Relaxed),
-        life: RefCell::new(Life::New(emitter.clone())),
-        emitter,
-        props: RefCell::new(WebSession::new("")),
+        life: RefCell::new(Life::New(event_sender.clone())),
+        event_sender,
+        props: RefCell::default(),
     }))
 }
 
 pub fn web_view(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let (wake, woken) = async_channel::unbounded();
     let page = Arc::new(AtomicU32::new(0));
-    let (telling, shows) = (emitter.clone(), page.clone());
+    let (telling, shows) = (event_sender.clone(), page.clone());
     let shown = linux::View::new(window, cx, move |told| {
         let ask = match told {
-            Told::Drawn => return telling.emit(event::DRAWN, Vec::new()),
+            Told::Drawn => return telling.first_frame_drawn(),
             Told::Next => Ask::Next,
             Told::Refused => Ask::Refused,
         };
         engine::ask(shows.load(Ordering::Relaxed), ask);
     })
-    .map_err(Error::Attach)?;
+    .map_err(Error::WindowRefusedView)?;
     let view = Rc::new_cyclic(|this| View {
         this: this.clone(),
         screen: Screen {
             frames: shown.frames(),
-            emitter,
+            event_sender,
             wake,
         },
         shown,
@@ -151,59 +151,38 @@ const CURSORS: [(&str, CursorStyle); 25] = [
 /// The main thread's end of a page.
 struct Session {
     page: u32,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     life: RefCell<Life>,
-    props: RefCell<WebSession>,
+    props: RefCell<WebSessionProps>,
 }
 
 enum Life {
     /// Waits for its first props: `private` is read when the page is made.
-    New(Emitter),
+    New(InlayEventSender),
     Open,
 }
 
-impl RustInlay for Session {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                url,
-                html,
-                user_agent,
-                javascript,
-                inspectable,
-                private,
-                swipe_navigation,
-                scripts,
-                external_schemes,
-            ]
-        )
-        .is_none()
-        {
-            return log::error!("inlay-web: web_session's props do not decode");
-        }
+impl InlayImplementedInRust for Session {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         let ask = match self.life.replace(Life::Open) {
-            Life::New(emitter) => Ask::Open(emitter, props),
+            Life::New(event_sender) => Ask::Open(event_sender, props),
             Life::Open => Ask::Props(mask, props),
         };
         engine::ask(self.page, ask);
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        match Command::take(index, from) {
-            Some(Command::Evaluate(script)) => {
-                engine::ask(self.page, Ask::Evaluate(self.emitter.clone(), script));
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let ask = match WebSessionCommand::read_from(index, from)? {
+            WebSessionCommand::EvaluateJavascript(script) => {
+                Ask::Evaluate(self.event_sender.clone(), script)
             }
-            Some(command) => engine::ask(self.page, Ask::Command(command)),
-            None => log::error!("inlay-web: command {index} does not decode"),
-        }
+            command => Ask::Command(command),
+        };
+        engine::ask(self.page, ask);
+        Some(())
     }
 }
 
@@ -220,7 +199,7 @@ struct View {
     shown: linux::View,
     /// The session's page; 0 for none.
     page: Arc<AtomicU32>,
-    props: RefCell<Props>,
+    props: RefCell<WebViewProps>,
     look: Cell<Look>,
     /// The view's top left in the window.
     origin: Cell<Point<Pixels>>,
@@ -238,14 +217,6 @@ struct View {
 enum Pointer {
     Away,
     Over,
-}
-
-/// `web_view`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    session: Id,
-    transparent: bool,
-    insets: Edges<f64>,
 }
 
 impl View {
@@ -336,72 +307,75 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         Some(self.shown.proxy())
     }
 
-    fn attached(&self, view: &NativeView) {
-        self.shown.attached(view);
+    fn native_view_attached(&self, view: &NativeView) {
+        self.shown.native_view_attached(view);
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [session, transparent, insets]
-        )
-        .is_none()
-        {
-            return log::error!("inlay-web: web_view's props do not decode");
-        }
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let (session, transparent, insets) = {
             let props = self.props.borrow();
-            (props.session, props.transparent, props.insets)
+            (
+                props.session,
+                props.transparent_background,
+                props.content_insets,
+            )
         };
-        if mask & 1 != 0 {
+        if mask & WebViewProps::SESSION != 0 {
             self.ask(Ask::Leave(self.screen.clone()));
-            let next = peers.get::<Session>(session).map_or(0, |next| next.page);
+            let next = live_inlays
+                .get::<Session>(session)
+                .map_or(0, |next| next.page);
             self.page.store(next, Ordering::Relaxed);
             self.ask(Ask::Show(self.screen.clone(), self.look.get()));
         }
         self.look(|look| (look.transparent, look.insets) = (transparent, insets));
+        Some(())
     }
 
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
-
-    fn sight(&self, sight: Sight) {
-        self.shown.sight(sight);
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        self.shown.screen_proximity_changed(proximity);
         // A hidden page stops painting and its timers slow down.
-        self.look(|look| look.visible = sight == Sight::Visible);
+        self.look(|look| look.visible = proximity == ScreenProximity::Visible);
         // Out of sight, the view before this one has the page; back, this one takes it again.
-        self.ask(match sight {
-            Sight::Far => Ask::Leave(self.screen.clone()),
-            Sight::Near | Sight::Visible => Ask::Show(self.screen.clone(), self.look.get()),
+        self.ask(match proximity {
+            ScreenProximity::Far => Ask::Leave(self.screen.clone()),
+            ScreenProximity::Near | ScreenProximity::Visible => {
+                Ask::Show(self.screen.clone(), self.look.get())
+            }
         });
     }
 
-    fn renew(&self) {
-        self.shown.renew();
+    fn reset_for_next_inlay(&self) {
+        self.shown.reset_for_next_inlay();
     }
 
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         self.look(|look| {
             look.size = size.map(|length| (f32::from(length).round() as i32).max(1));
             look.scale = scale;
         });
     }
 
-    fn moved(&self, origin: Point<Pixels>, _: f32) {
+    fn view_moved(&self, origin: Point<Pixels>, _: f32) {
         self.origin.set(origin);
     }
 
-    fn focus(&self, focused: bool) {
+    fn keyboard_focus_changed(&self, focused: bool) {
         self.ask(Ask::Focus(focused));
     }
 
-    fn paint(&self, focus: &FocusHandle, window: &mut Window, cx: &mut App) {
+    fn set_cursor_and_text_input(&self, focus: &FocusHandle, window: &mut Window, cx: &mut App) {
         if self.pointer.get() == Pointer::Over {
             window.set_window_cursor_style(self.cursor.get());
         }
@@ -410,7 +384,7 @@ impl RustInlay for View {
         }
     }
 
-    fn input(&self, input: &PlatformInput) -> bool {
+    fn handle_input(&self, input: &PlatformInput) -> bool {
         match input {
             PlatformInput::MouseDown(event) => {
                 let at = at(event.position);
@@ -421,8 +395,8 @@ impl RustInlay for View {
                         return false;
                     };
                     self.ask(Ask::Command(match direction {
-                        NavigationDirection::Back => Command::Back,
-                        NavigationDirection::Forward => Command::Forward,
+                        NavigationDirection::Back => WebSessionCommand::GoBack,
+                        NavigationDirection::Forward => WebSessionCommand::GoForward,
                     }));
                     return true;
                 };

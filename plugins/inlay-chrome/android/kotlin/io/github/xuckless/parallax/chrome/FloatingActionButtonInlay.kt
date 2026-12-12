@@ -10,27 +10,29 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.InlayTheme
-import io.github.xuckless.parallax.inlay.inlayIcon
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
+import io.github.xuckless.parallax.inlay.strokedSvgPath
 
-class FloatingButtonInlay(context: Context) : FloatingButtonInlayBase(context) {
-    override val view = ComposeInlay(this) {
-        InlayTheme(props.tint) {
-            val press = { if (props.enabled) emitPressed() }
+class FloatingActionButtonInlay(context: Context) : FloatingActionButtonInlayBase(context) {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme(props.tintColor) {
+            val press = { if (props.enabled) sendPressedEvent() }
             val modifier =
                 // Material's FAB has no disabled look: this is the alpha its other buttons use.
                 Modifier.alpha(if (props.enabled) 1f else 0.38f)
                     .semantics {
-                        if (props.label.isNotEmpty()) contentDescription = props.label
+                        if (props.accessibilityLabel.isNotEmpty()) contentDescription = props.accessibilityLabel
                         if (!props.enabled) disabled()
                     }
             if (props.title.isEmpty()) {
-                FloatingActionButton(press, modifier) { Icon(inlayIcon(props.icon.path), contentDescription = null) }
+                FloatingActionButton(press, modifier) {
+                    Icon(strokedSvgPath(props.icon.svgPath), contentDescription = null)
+                }
             } else {
                 ExtendedFloatingActionButton(
                     text = { Text(props.title, maxLines = 1) },
-                    icon = { Icon(inlayIcon(props.icon.path), contentDescription = null) },
+                    icon = { Icon(strokedSvgPath(props.icon.svgPath), contentDescription = null) },
                     onClick = press,
                     modifier = modifier,
                 )

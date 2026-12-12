@@ -1,4 +1,4 @@
-// `done`'s backgrounds and insets ported from react-native-webview/react-native-webview
+// `propsChanged`'s backgrounds and insets ported from react-native-webview/react-native-webview
 // packages/react-native-webview/apple/RNCWebViewImpl.m @ 7b70587c0cacb285f840a2eda9d74f9621a7f142 (Objective-C to
 // Swift). Copyright (c) 2015-present, Facebook, Inc. MIT, see third_party/react-native-webview/LICENSE.
 
@@ -20,15 +20,15 @@ final class WebViewInlay: WebViewInlayBase {
   }
 
   /// After a change, and whenever the web view comes here from another inlay, which dressed it its own way.
-  override func done() {
+  override func propsChanged() {
     guard let web = session?.web, web.superview === place else { return }
-    let insets = props.insets
+    let insets = props.contentInsets
     #if canImport(UIKit)
     // Without a background color the webview stays opaque and white, flashing before the page paints, so fall back to
     // the system background to follow the current appearance.
     // isOpaque must come first since the color is applied too late on its own.
     web.isOpaque = false
-    web.backgroundColor = props.transparent ? .clear : .systemBackground
+    web.backgroundColor = props.transparentBackground ? .clear : .systemBackground
     web.scrollView.backgroundColor = web.backgroundColor
     let scroll = web.scrollView
     if scroll.contentInset != insets {
@@ -41,14 +41,14 @@ final class WebViewInlay: WebViewInlayBase {
     }
     #else
     // No public way to a clear page on macOS; wry and react-native-webview set this key too.
-    web.setValue(!props.transparent, forKey: "drawsBackground")
-    web.underPageBackgroundColor = props.transparent ? .clear : nil
+    web.setValue(!props.transparentBackground, forKey: "drawsBackground")
+    web.underPageBackgroundColor = props.transparentBackground ? .clear : nil
     if #available(macOS 26.0, *) { web.obscuredContentInsets = insets }
     #endif
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     session?.leave(self)
     session = nil
   }

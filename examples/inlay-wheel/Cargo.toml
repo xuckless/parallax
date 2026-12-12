@@ -1,6 +1,6 @@
 [package]
 name = "inlay-wheel"
-description = "Parallax example: an app's own inlay, the OS's wheel picker, in SwiftUI and Kotlin (guide/inlays.md)."
+description = "Parallax example: an app's own inlay, the OS's wheel picker, in SwiftUI and Kotlin (guide/make-an-inlay.md)."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

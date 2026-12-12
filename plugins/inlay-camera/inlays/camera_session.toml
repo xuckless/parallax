@@ -1,0 +1,28 @@
+kind = "camera_session"
+doc = "A camera session: photos and barcode scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used."
+native_object = true
+constructor_props = ["facing"]
+apple = true
+android = true
+rust_targets = ["windows", "linux", "web"]
+[props]
+facing = { enum = "CameraFacing", default = "back" }
+running = { bool = true }
+torch_on = { bool = false }
+# 1 is the lens's own field of view.
+zoom_factor = { f64 = 1.0 }
+# Barcode formats (QR codes are one) to look for; empty scans nothing.
+scanned_barcode_formats = { array = "BarcodeFormat" }
+[enums]
+CameraFacing = ["back", "front"]
+BarcodeFormat = ["qr", "ean13", "ean8", "code128", "code39", "pdf417", "aztec", "data_matrix"]
+[records.ScannedBarcode]
+format = "BarcodeFormat"
+text = "str"
+[events]
+barcode_scanned = { value = "ScannedBarcode" }
+# A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL.
+photo_captured = { value = "str" }
+camera_failed = { value = "str" }
+[commands]
+capture_photo = {}

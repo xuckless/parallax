@@ -5,115 +5,97 @@ package io.github.xuckless.parallax.chrome
 import android.content.Context
 import io.github.xuckless.parallax.inlay.*
 
-/** An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere. */
-data class Icon(
-    val symbol: String = "",
-    val path: String = "",
-) {
-    fun put(writer: Writer) {
-        writer.string(this.symbol)
-        writer.string(this.path)
-    }
-
-    companion object {
-        fun take(reader: Reader): Icon = Icon(
-            reader.string(),
-            reader.string(),
-        )
-    }
-}
-
 data class BarItem(
     /** What the bar's event carries. */
     val id: String = "",
     val title: String = "",
-    val icon: Icon? = null,
-    val badge: String? = null,
-    val enabled: Boolean = false,
+    val icon: InlayIcon? = null,
+    val badgeText: String? = null,
+    val enabled: Boolean = true,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.string(this.id)
         writer.string(this.title)
-        writer.option(this.icon) { it.put(writer) }
-        writer.option(this.badge) { writer.string(it) }
+        writer.option(this.icon) { it.writeTo(writer) }
+        writer.option(this.badgeText) { writer.string(it) }
         writer.bool(this.enabled)
     }
 
     companion object {
-        fun take(reader: Reader): BarItem = BarItem(
+        fun readFrom(reader: WireReader): BarItem = BarItem(
             reader.string(),
             reader.string(),
-            reader.option { Icon.take(reader) },
+            reader.option { InlayIcon.readFrom(reader) },
             reader.option { reader.string() },
             reader.bool(),
         )
     }
 }
 
-data class BarGroup(
+data class BarItemGroup(
     /** One capsule. */
     val items: List<BarItem> = emptyList(),
     /** The accent-filled one (Done, Send). */
-    val prominent: Boolean = false,
+    val accentFilled: Boolean = false,
 ) {
-    fun put(writer: Writer) {
-        writer.array(this.items) { it.put(writer) }
-        writer.bool(this.prominent)
+    fun writeTo(writer: WireWriter) {
+        writer.array(this.items) { it.writeTo(writer) }
+        writer.bool(this.accentFilled)
     }
 
     companion object {
-        fun take(reader: Reader): BarGroup = BarGroup(
-            reader.array { BarItem.take(reader) },
+        fun readFrom(reader: WireReader): BarItemGroup = BarItemGroup(
+            reader.array { BarItem.readFrom(reader) },
             reader.bool(),
         )
     }
 }
 
 /** The screen's main action, floating: a glass button on Apple, Material's FAB on Android. */
-data class FloatingButtonProps(
-    val icon: Icon = Icon(),
-    /** Empty: a round button, which then needs `label`. */
+data class FloatingActionButtonProps(
+    val icon: InlayIcon = InlayIcon(),
+    /** Empty: a round button, which then needs `accessibility_label`. */
     val title: String = "",
-    val label: String = "",
-    val tint: Int? = null,
+    val accessibilityLabel: String = "",
+    val tintColor: Int? = null,
     val enabled: Boolean = true,
 )
 
-/** Your `FloatingButtonInlay(context: Context)` extends it and overrides what it needs. */
-abstract class FloatingButtonInlayBase(context: Context) : InlayView(context) {
-    var props = FloatingButtonProps()
+/** Your `FloatingActionButtonInlay(context: Context)` extends it and overrides what it needs. */
+abstract class FloatingActionButtonInlayBase(context: Context) : InlayView(context) {
+    var props = FloatingActionButtonProps()
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    open fun setIcon(icon: Icon) {}
-    /** Empty: a round button, which then needs `label`. */
+    open fun setIcon(icon: InlayIcon) {}
+    /** Empty: a round button, which then needs `accessibility_label`. */
     open fun setTitle(title: String) {}
-    open fun setLabel(label: String) {}
-    open fun setTint(tint: Int?) {}
+    open fun setAccessibilityLabel(accessibilityLabel: String) {}
+    open fun setTintColor(tintColor: Int?) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitPressed() = emit(0) {}
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendPressedEvent() = sendEvent(0) {}
 
-    final override fun apply(mask: Long, reader: Reader) {
-        props = FloatingButtonProps(
-            icon = if (mask and (1L shl 0) != 0L) Icon.take(reader) else props.icon,
+    final override fun applyProps(mask: Long, reader: WireReader) {
+        props = FloatingActionButtonProps(
+            icon = if (mask and (1L shl 0) != 0L) InlayIcon.readFrom(reader) else props.icon,
             title = if (mask and (1L shl 1) != 0L) reader.string() else props.title,
-            label = if (mask and (1L shl 2) != 0L) reader.string() else props.label,
-            tint = if (mask and (1L shl 3) != 0L) reader.option { reader.color() } else props.tint,
+            accessibilityLabel = if (mask and (1L shl 2) != 0L) reader.string() else props.accessibilityLabel,
+            tintColor = if (mask and (1L shl 3) != 0L) reader.option { reader.color() } else props.tintColor,
             enabled = if (mask and (1L shl 4) != 0L) reader.bool() else props.enabled,
         )
         if (mask and (1L shl 0) != 0L) setIcon(props.icon)
         if (mask and (1L shl 1) != 0L) setTitle(props.title)
-        if (mask and (1L shl 2) != 0L) setLabel(props.label)
-        if (mask and (1L shl 3) != 0L) setTint(props.tint)
+        if (mask and (1L shl 2) != 0L) setAccessibilityLabel(props.accessibilityLabel)
+        if (mask and (1L shl 3) != 0L) setTintColor(props.tintColor)
         if (mask and (1L shl 4) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
@@ -123,8 +105,8 @@ abstract class FloatingButtonInlayBase(context: Context) : InlayView(context) {
 data class TabBarProps(
     val items: List<BarItem> = emptyList(),
     /** An item's id. */
-    val selected: String = "",
-    val tint: Int? = null,
+    val selectedItemId: String = "",
+    val tintColor: Int? = null,
     /** Shrinks to its selected item, as iOS does while the content scrolls down. */
     val minimized: Boolean = false,
     /** The room under it the OS keeps for its home indicator or gesture bar. */
@@ -139,40 +121,40 @@ abstract class TabBarInlayBase(context: Context) : InlayView(context) {
     // Props: called for each one that changed, once `props` holds them all.
     open fun setItems(items: List<BarItem>) {}
     /** An item's id. */
-    open fun setSelected(selected: String) {}
-    open fun setTint(tint: Int?) {}
+    open fun setSelectedItemId(selectedItemId: String) {}
+    open fun setTintColor(tintColor: Int?) {}
     /** Shrinks to its selected item, as iOS does while the content scrolls down. */
     open fun setMinimized(minimized: Boolean) {}
     /** The room under it the OS keeps for its home indicator or gesture bar. */
     open fun setBottomInset(bottomInset: Double) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitSelected(value: String) {
-        props = props.copy(selected = value)
-        emit(0) { writer -> writer.string(value) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendItemSelectedEvent(value: String) {
+        props = props.copy(selectedItemId = value)
+        sendEvent(0) { writer -> writer.string(value) }
     }
     /** The selected tab again: scroll to the top. */
-    fun emitReselected(value: String) = emit(1) { writer -> writer.string(value) }
+    fun sendSelectedItemPressedAgainEvent(value: String) = sendEvent(1) { writer -> writer.string(value) }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = TabBarProps(
-            items = if (mask and (1L shl 0) != 0L) reader.array { BarItem.take(reader) } else props.items,
-            selected = if (mask and (1L shl 1) != 0L) reader.string() else props.selected,
-            tint = if (mask and (1L shl 2) != 0L) reader.option { reader.color() } else props.tint,
+            items = if (mask and (1L shl 0) != 0L) reader.array { BarItem.readFrom(reader) } else props.items,
+            selectedItemId = if (mask and (1L shl 1) != 0L) reader.string() else props.selectedItemId,
+            tintColor = if (mask and (1L shl 2) != 0L) reader.option { reader.color() } else props.tintColor,
             minimized = if (mask and (1L shl 3) != 0L) reader.bool() else props.minimized,
             bottomInset = if (mask and (1L shl 4) != 0L) reader.f64() else props.bottomInset,
         )
         if (mask and (1L shl 0) != 0L) setItems(props.items)
-        if (mask and (1L shl 1) != 0L) setSelected(props.selected)
-        if (mask and (1L shl 2) != 0L) setTint(props.tint)
+        if (mask and (1L shl 1) != 0L) setSelectedItemId(props.selectedItemId)
+        if (mask and (1L shl 2) != 0L) setTintColor(props.tintColor)
         if (mask and (1L shl 3) != 0L) setMinimized(props.minimized)
         if (mask and (1L shl 4) != 0L) setBottomInset(props.bottomInset)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
@@ -180,8 +162,8 @@ abstract class TabBarInlayBase(context: Context) : InlayView(context) {
 
 /** A bar of grouped buttons: glass capsules on Apple's 26 and later, Material's floating toolbar on Android. */
 data class ToolbarProps(
-    val groups: List<BarGroup> = emptyList(),
-    val tint: Int? = null,
+    val itemGroups: List<BarItemGroup> = emptyList(),
+    val tintColor: Int? = null,
 )
 
 /** Your `ToolbarInlay(context: Context)` extends it and overrides what it needs. */
@@ -190,25 +172,25 @@ abstract class ToolbarInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    open fun setGroups(groups: List<BarGroup>) {}
-    open fun setTint(tint: Int?) {}
+    open fun setItemGroups(itemGroups: List<BarItemGroup>) {}
+    open fun setTintColor(tintColor: Int?) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitPressed(value: String) = emit(0) { writer -> writer.string(value) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendItemPressedEvent(value: String) = sendEvent(0) { writer -> writer.string(value) }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = ToolbarProps(
-            groups = if (mask and (1L shl 0) != 0L) reader.array { BarGroup.take(reader) } else props.groups,
-            tint = if (mask and (1L shl 1) != 0L) reader.option { reader.color() } else props.tint,
+            itemGroups = if (mask and (1L shl 0) != 0L) reader.array { BarItemGroup.readFrom(reader) } else props.itemGroups,
+            tintColor = if (mask and (1L shl 1) != 0L) reader.option { reader.color() } else props.tintColor,
         )
-        if (mask and (1L shl 0) != 0L) setGroups(props.groups)
-        if (mask and (1L shl 1) != 0L) setTint(props.tint)
-        done()
+        if (mask and (1L shl 0) != 0L) setItemGroups(props.itemGroups)
+        if (mask and (1L shl 1) != 0L) setTintColor(props.tintColor)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }

@@ -17,7 +17,7 @@ use crate::{
         },
         jni_helpers::framed,
     },
-    visibility_lifecycle::{ScreenProximity as Sight, ViewLifecyclePhase as Phase},
+    visibility_lifecycle::{ScreenProximity, ViewLifecyclePhase as Phase},
 };
 
 /// `ParallaxNativeIslandView`'s native methods → the functions here. To add one: declare it there and add a row
@@ -238,12 +238,11 @@ pub(super) fn opened(island: &Rc<State>, _: AnyWindowHandle, _: &mut App) {
 /// not drawn takes no frames, and GPUI, on the same thread, would wait for it to.
 pub(super) fn show(host: &Host, island: &Rc<State>) {
     let (tell, sight) = match (island.sight.get(), island.phase.get()) {
-        (Sight::Visible, _) | (Sight::Near, Phase::Warming) => {
+        (ScreenProximity::Visible, _) | (ScreenProximity::Near, Phase::Warming) => {
             (Tell::Draw, WindowVisibility::Visible)
         }
-        (Sight::Near, Phase::Asleep | Phase::Live | Phase::Failed) | (Sight::Far, _) => {
-            (Tell::Rest, WindowVisibility::Hidden)
-        }
+        (ScreenProximity::Near, Phase::Asleep | Phase::Live | Phase::Failed)
+        | (ScreenProximity::Far, _) => (Tell::Rest, WindowVisibility::Hidden),
     };
     let activity = island
         .place

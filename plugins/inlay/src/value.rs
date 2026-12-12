@@ -12,38 +12,40 @@
 //! | option | `u8` 0 or 1, then the value |
 //! | array | `u32` count, then the values |
 //! | record | its fields in order |
-//! | point | `x`, `y` as `f64` |
 //! | insets | `top`, `right`, `bottom`, `left` as `f64` |
+//! | `InlayIcon` (icon.rs) | its symbol and its path, strings |
 //! | object (a handle) | `u32` id |
 
-use parallax::gpui::{Edges, Hsla, Point, Rgba, SharedString, point};
+use parallax::gpui::{Edges, Hsla, Rgba, SharedString};
 
 /// A value with a wire form.
-pub trait Value: Sized {
-    fn put(&self, out: &mut Vec<u8>);
+pub trait WireValue: Sized {
+    fn write_to(&self, out: &mut Vec<u8>);
     /// `None` when the bytes end early or hold no such value.
-    fn take(from: &mut Reader) -> Option<Self>;
+    fn read_from(from: &mut WireReader) -> Option<Self>;
 }
 
-/// Reads values off bytes, in the order they were put.
-pub struct Reader<'a>(&'a [u8]);
+/// Reads values off bytes, in the order they were written.
+pub struct WireReader<'a>(&'a [u8]);
 
-impl<'a> Reader<'a> {
-    pub fn new(bytes: &'a [u8]) -> Self {
+impl<'a> WireReader<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self(bytes)
     }
 
-    pub fn is_empty(&self) -> bool {
+    // Only the Rust host reads a batch.
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+    pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    pub fn bytes(&mut self, count: usize) -> Option<&'a [u8]> {
+    fn bytes(&mut self, count: usize) -> Option<&'a [u8]> {
         let (taken, rest) = self.0.split_at_checked(count)?;
         self.0 = rest;
         Some(taken)
     }
 
-    pub fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
         self.bytes(N)?.try_into().ok()
     }
 }
@@ -51,11 +53,11 @@ impl<'a> Reader<'a> {
 /// Fixed-size numbers, little-endian.
 macro_rules! numbers {
     ($($type:ty),*) => {$(
-        impl Value for $type {
-            fn put(&self, out: &mut Vec<u8>) {
+        impl WireValue for $type {
+            fn write_to(&self, out: &mut Vec<u8>) {
                 out.extend_from_slice(&self.to_le_bytes());
             }
-            fn take(from: &mut Reader) -> Option<Self> {
+            fn read_from(from: &mut WireReader) -> Option<Self> {
                 from.array().map(Self::from_le_bytes)
             }
         }
@@ -63,119 +65,88 @@ macro_rules! numbers {
 }
 numbers!(u8, u16, u32, u64, i32, f64);
 
-impl Value for bool {
-    fn put(&self, out: &mut Vec<u8>) {
-        u8::from(*self).put(out);
+impl WireValue for bool {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        u8::from(*self).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        u8::take(from).map(|byte| byte != 0)
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        u8::read_from(from).map(|byte| byte != 0)
     }
 }
 
-impl Value for SharedString {
-    fn put(&self, out: &mut Vec<u8>) {
-        (self.len() as u32).put(out);
+impl WireValue for SharedString {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (self.len() as u32).write_to(out);
         out.extend_from_slice(self.as_bytes());
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        let length = u32::take(from)? as usize;
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        let length = u32::read_from(from)? as usize;
         let text = std::str::from_utf8(from.bytes(length)?).ok()?;
         Some(SharedString::from(text.to_owned()))
     }
 }
 
-impl Value for Hsla {
-    fn put(&self, out: &mut Vec<u8>) {
-        u32::from(Rgba::from(*self)).put(out);
+impl WireValue for Hsla {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        u32::from(Rgba::from(*self)).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        u32::take(from).map(|value| parallax::gpui::rgba(value).into())
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        u32::read_from(from).map(|value| parallax::gpui::rgba(value).into())
     }
 }
 
-impl<T: Value> Value for Option<T> {
-    fn put(&self, out: &mut Vec<u8>) {
-        self.is_some().put(out);
+impl<T: WireValue> WireValue for Option<T> {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        self.is_some().write_to(out);
         if let Some(value) = self {
-            value.put(out);
+            value.write_to(out);
         }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match bool::take(from)? {
-            true => T::take(from).map(Some),
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match bool::read_from(from)? {
+            true => T::read_from(from).map(Some),
             false => Some(None),
         }
     }
 }
 
-impl<T: Value> Value for Vec<T> {
-    fn put(&self, out: &mut Vec<u8>) {
-        (self.len() as u32).put(out);
+impl<T: WireValue> WireValue for Vec<T> {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (self.len() as u32).write_to(out);
         for value in self {
-            value.put(out);
+            value.write_to(out);
         }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        (0..u32::take(from)?).map(|_| T::take(from)).collect()
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        (0..u32::read_from(from)?)
+            .map(|_| T::read_from(from))
+            .collect()
     }
 }
 
-impl Value for Point<f64> {
-    fn put(&self, out: &mut Vec<u8>) {
-        self.x.put(out);
-        self.y.put(out);
-    }
-    fn take(from: &mut Reader) -> Option<Self> {
-        Some(point(f64::take(from)?, f64::take(from)?))
-    }
-}
-
-impl Value for Edges<f64> {
-    fn put(&self, out: &mut Vec<u8>) {
+impl WireValue for Edges<f64> {
+    fn write_to(&self, out: &mut Vec<u8>) {
         for side in [self.top, self.right, self.bottom, self.left] {
-            side.put(out);
+            side.write_to(out);
         }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Edges {
-            top: f64::take(from)?,
-            right: f64::take(from)?,
-            bottom: f64::take(from)?,
-            left: f64::take(from)?,
+            top: f64::read_from(from)?,
+            right: f64::read_from(from)?,
+            bottom: f64::read_from(from)?,
+            left: f64::read_from(from)?,
         })
     }
 }
 
-/// Whether both put the same bytes, which is all the OS side can tell apart: a NaN is itself, and a colour that went
+/// Whether both write the same bytes, which is all the OS side can tell apart: a NaN is itself, and a colour that went
 /// there and back rounded has not changed.
-pub fn same<T: Value + PartialEq>(one: &T, other: &T) -> bool {
+pub fn same_on_the_wire<T: WireValue + PartialEq>(one: &T, other: &T) -> bool {
     let bytes = |value: &T| {
         let mut out = Vec::new();
-        value.put(&mut out);
+        value.write_to(&mut out);
         out
     };
     one == other || bytes(one) == bytes(other)
-}
-
-/// What a [`RustInlay::apply`](crate::RustInlay::apply) reads: the fields of `$props` whose bits are set, named in the
-/// spec's order. `None` when the bytes end early.
-///
-/// ```ignore
-/// take_props!(from, mask, *self.props.borrow_mut(), [url, html, user_agent])
-/// ```
-#[macro_export]
-macro_rules! take_props {
-    ($from:expr, $mask:expr, $props:expr, [$($field:ident),+ $(,)?]) => {
-        (|| -> Option<()> {
-            let mut bits: u64 = $mask;
-            $(
-                if bits & 1 != 0 {
-                    $props.$field = $crate::value::Value::take($from)?;
-                }
-                bits >>= 1;
-            )+
-            let _ = bits;
-            Some(())
-        })()
-    };
 }

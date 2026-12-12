@@ -58,35 +58,37 @@ const UNSPEAKABLE: &[&str] = &["self", "super", "crate"];
 pub const TAKEN_PROPS: &[&str] = &["new"];
 
 /// Props of a view whose `set…` method its runtime base class already has.
-pub const TAKEN_VIEW_PROPS: &[&str] = &["background"];
+pub const TAKEN_VIEW_PROPS: &[&str] = &["background_color"];
 
 /// Events whose `on_…` method `Inlay` already has.
-pub const TAKEN_EVENTS: &[&str] = &["event"];
+pub const TAKEN_EVENTS: &[&str] = &["event", "native_view_attached"];
 
-/// Commands that would override a runtime base class's or the language's own method (docs/inlay-specs.md's member
+/// Commands that would override a runtime base class's or the language's own method (docs/inlay-generated.md's member
 /// table, `NSObject`, `java.lang.Object`). A new runtime member adds its name.
 pub const TAKEN_COMMANDS: &[&str] = &[
-    "apply",
+    "apply_props",
     "body",
-    "broke",
-    "command",
     "content",
     "copy",
-    "disconnect",
-    "done",
-    "drawn",
-    "emit",
     "end",
     "finalize",
+    "first_frame_drawn",
+    "listen",
+    "live_inlay",
     "measure",
     "notify",
-    "peer",
     "props",
-    "renew",
-    "resized",
-    "sight",
+    "props_changed",
+    "request_size",
+    "reset_for_next_inlay",
+    "run_command",
+    "screen_proximity_changed",
+    "send_event",
+    "stop_listening",
     "view",
+    "view_failed",
     "wait",
+    "will_be_destroyed",
 ];
 
 /// Type names the generated code of some language uses unqualified. A type a template starts naming adds its name.
@@ -96,8 +98,7 @@ const TAKEN_TYPES: &[&str] = &[
     "Bool",
     "Boolean",
     "Clone",
-    "ComposeInlay",
-    "Constraint",
+    "ComposeInlayView",
     "Context",
     "Copy",
     "Debug",
@@ -109,6 +110,7 @@ const TAKEN_TYPES: &[&str] = &[
     "From",
     "Hash",
     "InlayFactory",
+    "InlayIcon",
     "InlayObject",
     "InlayView",
     "Insets",
@@ -127,23 +129,23 @@ const TAKEN_TYPES: &[&str] = &[
     "PlatformColor",
     "PlatformInsets",
     "PlatformView",
-    "Point",
     "Protocol",
-    "Reader",
+    "ScreenProximity",
     "Self",
-    "Sight",
+    "SizeLimits",
     "Sized",
     "Some",
     "String",
-    "SwiftUIInlay",
+    "SwiftUIInlayView",
     "Type",
     "UInt16",
     "UInt64",
     "Unit",
-    "Value",
     "Vec",
     "Void",
-    "Writer",
+    "WireReader",
+    "WireValue",
+    "WireWriter",
 ];
 
 /// Strict and reserved keywords of the 2024 edition (The Rust Reference, Keywords).

@@ -1,0 +1,22 @@
+kind = "segmented_control"
+doc = "One choice of a few, side by side."
+constructor_props = ["segments", "selected_index"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["horizontal"]
+sized_by_native_view = true
+pooled_views_made_ahead = 2
+parallax_fallback = true
+apple = true
+android = true
+# Its title alone is one: `SegmentedControl::new(["Day", "Week"], 0)`.
+[records.Segment]
+title = "str"
+# Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+icon = { option = "InlayIcon" }
+[props]
+segments = { array = "Segment" }
+selected_index = { i32 = 0 }
+tint_color = { option = "color" }
+enabled = { bool = true }
+[events]
+selected_index_changed = { value = "i32", updates_prop = "selected_index" }

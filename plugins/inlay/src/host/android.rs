@@ -18,9 +18,9 @@ use parallax::android::{
 use parallax::gpui::{App, Pixels, Size, Window, px, size};
 
 use crate::Error;
-use crate::host::{Constraint, Message};
-use crate::kind::KindSpec;
-use crate::wire::{Id, Sent};
+use crate::host::{Message, SizeLimits};
+use crate::kind::InlayKindSpec;
+use crate::wire::{InlayId, Sent};
 
 /// The Kotlin class, by its binary name.
 const CLASS: &str = "io.github.xuckless.parallax.inlay.Host";
@@ -31,10 +31,10 @@ pub(crate) struct Host {
     events: Events,
     /// Made on first use, when a window (and so an Activity) exists. `None`: the app has no Kotlin of ours.
     kotlin: OnceCell<Option<Kotlin>>,
-    /// Kind → whether the app has its class.
+    /// InlayKind → whether the app has its class.
     kinds: RefCell<HashMap<&'static str, bool>>,
     /// The views handed out, until Kotlin destroys them.
-    views: RefCell<HashMap<Id, GlobalRef>>,
+    views: RefCell<HashMap<InlayId, GlobalRef>>,
 }
 
 struct Kotlin {
@@ -123,12 +123,12 @@ impl Host {
             .as_ref()
     }
 
-    pub fn supports(&self, spec: &KindSpec) -> bool {
+    pub fn supports(&self, spec: &InlayKindSpec) -> bool {
         if let Some(known) = self.kinds.borrow().get(spec.name) {
             return *known;
         }
         let supported = spec
-            .android
+            .android_class
             .zip(self.kotlin())
             .is_some_and(|(class, kotlin)| {
                 kotlin
@@ -153,18 +153,18 @@ impl Host {
 
     pub fn create(
         &self,
-        spec: &KindSpec,
-        id: Id,
+        spec: &InlayKindSpec,
+        id: InlayId,
         generation: u32,
         window: &mut Window,
         _: &mut App,
     ) -> Result<Option<NonNull<c_void>>, Error> {
         let (class, kotlin) = spec
-            .android
+            .android_class
             .zip(self.kotlin())
             .filter(|_| self.supports(spec))
-            .ok_or(Error::Unsupported(spec.name))?;
-        let failed = |why: String| Error::Create(spec.name, why);
+            .ok_or(Error::NotSupportedOnThisTarget(spec.name))?;
+        let failed = |why: String| Error::CreationFailed(spec.name, why);
         let view = with_activity(window, |env, activity| {
             framed(env, |env| {
                 let class = env.new_string(class)?;
@@ -221,7 +221,7 @@ impl Host {
             Ok(ids) => {
                 let mut views = self.views.borrow_mut();
                 for id in ids {
-                    views.remove(&(id as Id));
+                    views.remove(&(id as InlayId));
                 }
             }
             Err(error) => log::error!("inlay: a batch failed: {error}"),
@@ -230,12 +230,12 @@ impl Host {
 
     pub fn measure(
         &self,
-        spec: &KindSpec,
+        spec: &InlayKindSpec,
         props: &[u8],
-        limit: Constraint,
+        limit: SizeLimits,
         window: &mut Window,
     ) -> Option<Size<Pixels>> {
-        let (class, kotlin) = spec.android.zip(self.kotlin())?;
+        let (class, kotlin) = spec.android_class.zip(self.kotlin())?;
         // Views count device pixels, the engine logical ones.
         let scale = window.scale_factor();
         let device = |length: Option<Pixels>| {
@@ -275,15 +275,15 @@ impl Host {
     }
 
     /// The View, as a JNI global reference good until the inlay is destroyed.
-    pub fn raw(&self, id: Id) -> Option<NonNull<c_void>> {
+    pub fn raw(&self, id: InlayId) -> Option<NonNull<c_void>> {
         NonNull::new(self.views.borrow().get(&id)?.as_raw().cast())
     }
 }
 
-/// `bytes` as a direct `ByteBuffer`, for the length of one call: Kotlin's `Reader` copies every value out of it.
+/// `bytes` as a direct `ByteBuffer`, for the length of one call: Kotlin's `WireReader` copies every value out of it.
 fn lend<'local>(env: &mut JNIEnv<'local>, bytes: &[u8]) -> errors::Result<JByteBuffer<'local>> {
     // SAFETY: the bytes outlive the call the buffer is made for, which keeps no reader and, through a read-only view,
-    // writes nothing (Wire.kt `Reader`).
+    // writes nothing (Wire.kt `WireReader`).
     unsafe { env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len()) }
 }
 
@@ -302,7 +302,7 @@ extern "system" fn emit(
     match env.convert_byte_array(&bytes) {
         Ok(bytes) => {
             let sent = Sent {
-                id: id as Id,
+                id: id as InlayId,
                 generation: generation as u32,
                 index: index as u16,
                 bytes,

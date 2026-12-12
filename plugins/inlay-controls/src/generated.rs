@@ -3,10 +3,11 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 /// `glass` is the OS's glass button on Apple's 26 and later, its tonal one elsewhere.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ButtonStyle {
     #[default]
     Filled,
@@ -16,12 +17,12 @@ pub enum ButtonStyle {
     Glass,
 }
 
-impl Value for ButtonStyle {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for ButtonStyle {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Filled),
             1 => Some(Self::Tonal),
             2 => Some(Self::Bordered),
@@ -33,18 +34,19 @@ impl Value for ButtonStyle {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ButtonRole {
     #[default]
     Normal,
     Destructive,
 }
 
-impl Value for ButtonRole {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for ButtonRole {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Normal),
             1 => Some(Self::Destructive),
             _ => None,
@@ -53,19 +55,20 @@ impl Value for ButtonRole {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DateMode {
+#[non_exhaustive]
+pub enum DatePickerComponents {
     #[default]
     Date,
     Time,
     DateAndTime,
 }
 
-impl Value for DateMode {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for DatePickerComponents {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Date),
             1 => Some(Self::Time),
             2 => Some(Self::DateAndTime),
@@ -76,18 +79,19 @@ impl Value for DateMode {
 
 /// compact: a field that opens the picker; inline: the calendar itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DateStyle {
+#[non_exhaustive]
+pub enum DatePickerStyle {
     #[default]
     Compact,
     Inline,
 }
 
-impl Value for DateStyle {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for DatePickerStyle {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Compact),
             1 => Some(Self::Inline),
             _ => None,
@@ -95,68 +99,157 @@ impl Value for DateStyle {
     }
 }
 
-/// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Icon {
-    pub symbol: gpui::SharedString,
-    pub path: gpui::SharedString,
-}
-
-impl Value for Icon {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.symbol, out);
-        Value::put(&self.path, out);
-    }
-    fn take(from: &mut Reader) -> Option<Self> {
-        Some(Self {
-            symbol: Value::take(from)?,
-            path: Value::take(from)?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MenuItem {
-    /// What `chosen` carries.
+    /// What `item_chosen` carries.
     pub id: gpui::SharedString,
     pub title: gpui::SharedString,
-    pub icon: Option<Icon>,
+    pub icon: Option<inlay::InlayIcon>,
     pub checked: bool,
     pub destructive: bool,
     pub enabled: bool,
 }
 
-impl Value for MenuItem {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.id, out);
-        Value::put(&self.title, out);
-        Value::put(&self.icon, out);
-        Value::put(&self.checked, out);
-        Value::put(&self.destructive, out);
-        Value::put(&self.enabled, out);
+impl Default for MenuItem {
+    fn default() -> Self {
+        Self {
+            id: "".into(),
+            title: "".into(),
+            icon: None,
+            checked: false,
+            destructive: false,
+            enabled: true,
+        }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+}
+
+impl MenuItem {
+    pub fn new(id: impl Into<gpui::SharedString>, title: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            icon: None,
+            checked: false,
+            destructive: false,
+            enabled: true,
+        }
+    }
+
+    pub fn icon(mut self, icon: impl Into<Option<inlay::InlayIcon>>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+    pub fn destructive(mut self, destructive: bool) -> Self {
+        self.destructive = destructive;
+        self
+    }
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl WireValue for MenuItem {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.id, out);
+        WireValue::write_to(&self.title, out);
+        WireValue::write_to(&self.icon, out);
+        WireValue::write_to(&self.checked, out);
+        WireValue::write_to(&self.destructive, out);
+        WireValue::write_to(&self.enabled, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            id: Value::take(from)?,
-            title: Value::take(from)?,
-            icon: Value::take(from)?,
-            checked: Value::take(from)?,
-            destructive: Value::take(from)?,
-            enabled: Value::take(from)?,
+            id: WireValue::read_from(from)?,
+            title: WireValue::read_from(from)?,
+            icon: WireValue::read_from(from)?,
+            checked: WireValue::read_from(from)?,
+            destructive: WireValue::read_from(from)?,
+            enabled: WireValue::read_from(from)?,
+        })
+    }
+}
+
+/// Its title alone is one: `SegmentedControl::new(["Day", "Week"], 0)`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Segment {
+    pub title: gpui::SharedString,
+    /// Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+    pub icon: Option<inlay::InlayIcon>,
+}
+
+impl Default for Segment {
+    fn default() -> Self {
+        Self {
+            title: "".into(),
+            icon: None,
+        }
+    }
+}
+
+impl Segment {
+    pub fn new(title: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            icon: None,
+        }
+    }
+
+    /// Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+    pub fn icon(mut self, icon: impl Into<Option<inlay::InlayIcon>>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+}
+
+impl From<&'static str> for Segment {
+    fn from(text: &'static str) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<String> for Segment {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<gpui::SharedString> for Segment {
+    fn from(text: gpui::SharedString) -> Self {
+        Self::new(text)
+    }
+}
+
+impl WireValue for Segment {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.title, out);
+        WireValue::write_to(&self.icon, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        Some(Self {
+            title: WireValue::read_from(from)?,
+            icon: WireValue::read_from(from)?,
         })
     }
 }
 
 /// The OS's push button.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Button {
     pub title: gpui::SharedString,
-    pub icon: Option<Icon>,
+    pub icon: Option<inlay::InlayIcon>,
     pub style: ButtonStyle,
     pub role: ButtonRole,
-    pub tint: Option<gpui::Hsla>,
+    pub tint_color: Option<gpui::Hsla>,
     pub enabled: bool,
-    pub busy: bool,
+    pub show_spinner: bool,
 }
 
 impl Button {
@@ -166,9 +259,9 @@ impl Button {
             icon: None,
             style: ButtonStyle::Filled,
             role: ButtonRole::Normal,
-            tint: None,
+            tint_color: None,
             enabled: true,
-            busy: false,
+            show_spinner: false,
         }
     }
 
@@ -176,7 +269,7 @@ impl Button {
         self.title = title.into();
         self
     }
-    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Option<inlay::InlayIcon>>) -> Self {
         self.icon = icon.into();
         self
     }
@@ -188,16 +281,16 @@ impl Button {
         self.role = role;
         self
     }
-    pub fn tint(mut self, tint: impl Into<Option<gpui::Hsla>>) -> Self {
-        self.tint = tint.into();
+    pub fn tint_color(mut self, tint_color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.tint_color = tint_color.into();
         self
     }
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
     }
-    pub fn busy(mut self, busy: bool) -> Self {
-        self.busy = busy;
+    pub fn show_spinner(mut self, show_spinner: bool) -> Self {
+        self.show_spinner = show_spinner;
         self
     }
 }
@@ -205,111 +298,123 @@ impl Button {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for Button {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ButtonEvent {
     Pressed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ButtonCommand {}
 
-impl inlay::Kind for Button {
+impl inlay::InlayKind for Button {
     type Event = ButtonEvent;
     type Command = ButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "button",
-        apple: Some(c"PLXMake_button"),
-        android: Some("io.github.xuckless.parallax.controls.ButtonInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 6 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("button")
+        .apple_factory_class(c"PLXMake_button")
+        .android_class("io.github.xuckless.parallax.controls.ButtonInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.title, &previous.title)) << 0
-            | u64::from(!same(&self.icon, &previous.icon)) << 1
-            | u64::from(!same(&self.style, &previous.style)) << 2
-            | u64::from(!same(&self.role, &previous.role)) << 3
-            | u64::from(!same(&self.tint, &previous.tint)) << 4
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 5
-            | u64::from(!same(&self.busy, &previous.busy)) << 6
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.title, &previous.title)) << 0
+            | u64::from(!same_on_the_wire(&self.icon, &previous.icon)) << 1
+            | u64::from(!same_on_the_wire(&self.style, &previous.style)) << 2
+            | u64::from(!same_on_the_wire(&self.role, &previous.role)) << 3
+            | u64::from(!same_on_the_wire(&self.tint_color, &previous.tint_color)) << 4
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 5
+            | u64::from(!same_on_the_wire(
+                &self.show_spinner,
+                &previous.show_spinner,
+            )) << 6
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.title, out);
+            WireValue::write_to(&self.title, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.icon, out);
+            WireValue::write_to(&self.icon, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.style, out);
+            WireValue::write_to(&self.style, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.role, out);
+            WireValue::write_to(&self.role, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.tint, out);
+            WireValue::write_to(&self.tint_color, out);
         }
         if mask & 1 << 5 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
         if mask & 1 << 6 != 0 {
-            Value::put(&self.busy, out);
+            WireValue::write_to(&self.show_spinner, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
             0 => Some(ButtonEvent::Pressed),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
             ButtonEvent::Pressed => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
+impl inlay::InlayViewKind for Button {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 6,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::button(self, label, emit, window, cx)
+        crate::fallback::button(self, accessibility_label, send_event, window, cx)
     }
 }
 
-/// [`Button`]'s events, by name.
+/// [`Button`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait ButtonInlayExt: Sized {
-    fn on_pressed(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self;
+    fn on_pressed(self, handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static)
+    -> Self;
 }
 
 impl ButtonInlayExt for inlay::Inlay<Button> {
-    fn on_pressed(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_pressed(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
             if let ButtonEvent::Pressed = *event {
-                handler(window, cx);
+                handler(&(), window, cx);
             }
         })
     }
@@ -317,17 +422,18 @@ impl ButtonInlayExt for inlay::Inlay<Button> {
 
 /// A swatch that opens the OS's colour picker.
 #[derive(Clone)]
-pub struct ColorWell {
+#[non_exhaustive]
+pub struct ColorPickerButton {
     pub color: gpui::Hsla,
-    pub alpha: bool,
+    pub allow_opacity: bool,
     pub enabled: bool,
 }
 
-impl ColorWell {
+impl ColorPickerButton {
     pub fn new(color: impl Into<gpui::Hsla>) -> Self {
         Self {
             color: color.into(),
-            alpha: true,
+            allow_opacity: true,
             enabled: true,
         }
     }
@@ -336,8 +442,8 @@ impl ColorWell {
         self.color = color.into();
         self
     }
-    pub fn alpha(mut self, alpha: bool) -> Self {
-        self.alpha = alpha;
+    pub fn allow_opacity(mut self, allow_opacity: bool) -> Self {
+        self.allow_opacity = allow_opacity;
         self
     }
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -347,107 +453,117 @@ impl ColorWell {
 }
 
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
-impl PartialEq for ColorWell {
+impl PartialEq for ColorPickerButton {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum ColorWellEvent {
-    Changed(gpui::Hsla),
+#[non_exhaustive]
+pub enum ColorPickerButtonEvent {
+    ColorChanged(gpui::Hsla),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum ColorWellCommand {}
+#[non_exhaustive]
+pub enum ColorPickerButtonCommand {}
 
-impl inlay::Kind for ColorWell {
-    type Event = ColorWellEvent;
-    type Command = ColorWellCommand;
+impl inlay::InlayKind for ColorPickerButton {
+    type Event = ColorPickerButtonEvent;
+    type Command = ColorPickerButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "color_well",
-        apple: Some(c"PLXMake_color_well"),
-        android: Some("io.github.xuckless.parallax.controls.ColorWellInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("color_picker_button")
+        .apple_factory_class(c"PLXMake_color_picker_button")
+        .android_class("io.github.xuckless.parallax.controls.ColorPickerButtonInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.color, &previous.color)) << 0
-            | u64::from(!same(&self.alpha, &previous.alpha)) << 1
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 2
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.color, &previous.color)) << 0
+            | u64::from(!same_on_the_wire(
+                &self.allow_opacity,
+                &previous.allow_opacity,
+            )) << 1
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 2
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.color, out);
+            WireValue::write_to(&self.color, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.alpha, out);
+            WireValue::write_to(&self.allow_opacity, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(ColorWellEvent::Changed(Value::take(from)?)),
+            0 => Some(ColorPickerButtonEvent::ColorChanged(WireValue::read_from(
+                from,
+            )?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            ColorWellEvent::Changed(ref value) => {
-                let changed = !same(&self.color, value);
+            ColorPickerButtonEvent::ColorChanged(ref value) => {
+                let changed = !same_on_the_wire(&self.color, value);
                 self.color = value.clone();
                 changed
             }
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
+impl inlay::InlayViewKind for ColorPickerButton {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::color_well(self, label, emit, window, cx)
+        crate::fallback::color_picker_button(self, accessibility_label, send_event, window, cx)
     }
 }
 
-/// [`ColorWell`]'s events, by name.
-pub trait ColorWellInlayExt: Sized {
-    fn on_changed(
+/// [`ColorPickerButton`]'s events, by name. A handler takes what `cx.listener` makes.
+pub trait ColorPickerButtonInlayExt: Sized {
+    fn on_color_changed(
         self,
-        handler: impl Fn(gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
-impl ColorWellInlayExt for inlay::Inlay<ColorWell> {
-    fn on_changed(
+impl ColorPickerButtonInlayExt for inlay::Inlay<ColorPickerButton> {
+    fn on_color_changed(
         self,
-        handler: impl Fn(gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&gpui::Hsla, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let ColorWellEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+            if let ColorPickerButtonEvent::ColorChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }
@@ -455,46 +571,47 @@ impl ColorWellInlayExt for inlay::Inlay<ColorWell> {
 
 /// The OS's date and time picker, in the person's calendar and time zone.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct DatePicker {
     /// Seconds since 1970, UTC.
-    pub value: f64,
-    pub min: Option<f64>,
-    pub max: Option<f64>,
-    pub mode: DateMode,
-    pub style: DateStyle,
+    pub unix_seconds: f64,
+    pub min_unix_seconds: Option<f64>,
+    pub max_unix_seconds: Option<f64>,
+    pub displayed_components: DatePickerComponents,
+    pub style: DatePickerStyle,
     pub enabled: bool,
 }
 
 impl DatePicker {
-    pub fn new(value: f64) -> Self {
+    pub fn new(unix_seconds: f64) -> Self {
         Self {
-            value: value,
-            min: None,
-            max: None,
-            mode: DateMode::Date,
-            style: DateStyle::Compact,
+            unix_seconds: unix_seconds,
+            min_unix_seconds: None,
+            max_unix_seconds: None,
+            displayed_components: DatePickerComponents::Date,
+            style: DatePickerStyle::Compact,
             enabled: true,
         }
     }
 
     /// Seconds since 1970, UTC.
-    pub fn value(mut self, value: f64) -> Self {
-        self.value = value;
+    pub fn unix_seconds(mut self, unix_seconds: f64) -> Self {
+        self.unix_seconds = unix_seconds;
         self
     }
-    pub fn min(mut self, min: impl Into<Option<f64>>) -> Self {
-        self.min = min.into();
+    pub fn min_unix_seconds(mut self, min_unix_seconds: impl Into<Option<f64>>) -> Self {
+        self.min_unix_seconds = min_unix_seconds.into();
         self
     }
-    pub fn max(mut self, max: impl Into<Option<f64>>) -> Self {
-        self.max = max.into();
+    pub fn max_unix_seconds(mut self, max_unix_seconds: impl Into<Option<f64>>) -> Self {
+        self.max_unix_seconds = max_unix_seconds.into();
         self
     }
-    pub fn mode(mut self, mode: DateMode) -> Self {
-        self.mode = mode;
+    pub fn displayed_components(mut self, displayed_components: DatePickerComponents) -> Self {
+        self.displayed_components = displayed_components;
         self
     }
-    pub fn style(mut self, style: DateStyle) -> Self {
+    pub fn style(mut self, style: DatePickerStyle) -> Self {
         self.style = style;
         self
     }
@@ -507,115 +624,134 @@ impl DatePicker {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for DatePicker {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum DatePickerEvent {
-    Changed(f64),
+    DateChanged(f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum DatePickerCommand {}
 
-impl inlay::Kind for DatePicker {
+impl inlay::InlayKind for DatePicker {
     type Event = DatePickerEvent;
     type Command = DatePickerCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "date_picker",
-        apple: Some(c"PLXMake_date_picker"),
-        android: Some("io.github.xuckless.parallax.controls.DatePickerInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: true,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("date_picker")
+        .apple_factory_class(c"PLXMake_date_picker")
+        .android_class("io.github.xuckless.parallax.controls.DatePickerInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.value, &previous.value)) << 0
-            | u64::from(!same(&self.min, &previous.min)) << 1
-            | u64::from(!same(&self.max, &previous.max)) << 2
-            | u64::from(!same(&self.mode, &previous.mode)) << 3
-            | u64::from(!same(&self.style, &previous.style)) << 4
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 5
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(
+            &self.unix_seconds,
+            &previous.unix_seconds,
+        )) << 0
+            | u64::from(!same_on_the_wire(
+                &self.min_unix_seconds,
+                &previous.min_unix_seconds,
+            )) << 1
+            | u64::from(!same_on_the_wire(
+                &self.max_unix_seconds,
+                &previous.max_unix_seconds,
+            )) << 2
+            | u64::from(!same_on_the_wire(
+                &self.displayed_components,
+                &previous.displayed_components,
+            )) << 3
+            | u64::from(!same_on_the_wire(&self.style, &previous.style)) << 4
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 5
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.value, out);
+            WireValue::write_to(&self.unix_seconds, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.min, out);
+            WireValue::write_to(&self.min_unix_seconds, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.max, out);
+            WireValue::write_to(&self.max_unix_seconds, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.mode, out);
+            WireValue::write_to(&self.displayed_components, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.style, out);
+            WireValue::write_to(&self.style, out);
         }
         if mask & 1 << 5 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(DatePickerEvent::Changed(Value::take(from)?)),
+            0 => Some(DatePickerEvent::DateChanged(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            DatePickerEvent::Changed(ref value) => {
-                let changed = !same(&self.value, value);
-                self.value = value.clone();
+            DatePickerEvent::DateChanged(ref value) => {
+                let changed = !same_on_the_wire(&self.unix_seconds, value);
+                self.unix_seconds = value.clone();
                 changed
             }
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
+impl inlay::InlayViewKind for DatePicker {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: true,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::date_picker(self, label, emit, window, cx)
+        crate::fallback::date_picker(self, accessibility_label, send_event, window, cx)
     }
 }
 
-/// [`DatePicker`]'s events, by name.
+/// [`DatePicker`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait DatePickerInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+    fn on_date_changed(
+        self,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
 }
 
 impl DatePickerInlayExt for inlay::Inlay<DatePicker> {
-    fn on_changed(
+    fn on_date_changed(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let DatePickerEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+            if let DatePickerEvent::DateChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }
@@ -623,9 +759,10 @@ impl DatePickerInlayExt for inlay::Inlay<DatePicker> {
 
 /// A button that opens the OS's menu.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct MenuButton {
     pub title: gpui::SharedString,
-    pub icon: Option<Icon>,
+    pub icon: Option<inlay::InlayIcon>,
     pub items: Vec<MenuItem>,
     pub enabled: bool,
 }
@@ -647,7 +784,7 @@ impl MenuButton {
         self.title = title.into();
         self
     }
-    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Option<inlay::InlayIcon>>) -> Self {
         self.icon = icon.into();
         self
     }
@@ -664,104 +801,109 @@ impl MenuButton {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for MenuButton {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum MenuButtonEvent {
-    Chosen(gpui::SharedString),
+    ItemChosen(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum MenuButtonCommand {}
 
-impl inlay::Kind for MenuButton {
+impl inlay::InlayKind for MenuButton {
     type Event = MenuButtonEvent;
     type Command = MenuButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "menu_button",
-        apple: Some(c"PLXMake_menu_button"),
-        android: Some("io.github.xuckless.parallax.controls.MenuButtonInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("menu_button")
+        .apple_factory_class(c"PLXMake_menu_button")
+        .android_class("io.github.xuckless.parallax.controls.MenuButtonInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.title, &previous.title)) << 0
-            | u64::from(!same(&self.icon, &previous.icon)) << 1
-            | u64::from(!same(&self.items, &previous.items)) << 2
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 3
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.title, &previous.title)) << 0
+            | u64::from(!same_on_the_wire(&self.icon, &previous.icon)) << 1
+            | u64::from(!same_on_the_wire(&self.items, &previous.items)) << 2
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 3
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.title, out);
+            WireValue::write_to(&self.title, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.icon, out);
+            WireValue::write_to(&self.icon, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.items, out);
+            WireValue::write_to(&self.items, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(MenuButtonEvent::Chosen(Value::take(from)?)),
+            0 => Some(MenuButtonEvent::ItemChosen(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            MenuButtonEvent::Chosen(ref value) => false,
+            MenuButtonEvent::ItemChosen(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
-    }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::menu_button(self, label, emit, window, cx)
     }
 }
 
-/// [`MenuButton`]'s events, by name.
+impl inlay::InlayViewKind for MenuButton {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 2,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
+        &self,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::menu_button(self, accessibility_label, send_event, window, cx)
+    }
+}
+
+/// [`MenuButton`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait MenuButtonInlayExt: Sized {
-    fn on_chosen(
+    fn on_item_chosen(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl MenuButtonInlayExt for inlay::Inlay<MenuButton> {
-    fn on_chosen(
+    fn on_item_chosen(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let MenuButtonEvent::Chosen(ref value) = *event {
+            if let MenuButtonEvent::ItemChosen(ref value) = *event {
                 handler(value, window, cx);
             }
         })
@@ -770,36 +912,37 @@ impl MenuButtonInlayExt for inlay::Inlay<MenuButton> {
 
 /// One choice of a few, side by side.
 #[derive(Clone)]
-pub struct Segmented {
-    pub items: Vec<gpui::SharedString>,
-    pub selected: i32,
-    pub tint: Option<gpui::Hsla>,
+#[non_exhaustive]
+pub struct SegmentedControl {
+    pub segments: Vec<Segment>,
+    pub selected_index: i32,
+    pub tint_color: Option<gpui::Hsla>,
     pub enabled: bool,
 }
 
-impl Segmented {
+impl SegmentedControl {
     pub fn new(
-        items: impl IntoIterator<Item = impl Into<gpui::SharedString>>,
-        selected: i32,
+        segments: impl IntoIterator<Item = impl Into<Segment>>,
+        selected_index: i32,
     ) -> Self {
         Self {
-            items: items.into_iter().map(Into::into).collect(),
-            selected: selected,
-            tint: None,
+            segments: segments.into_iter().map(Into::into).collect(),
+            selected_index: selected_index,
+            tint_color: None,
             enabled: true,
         }
     }
 
-    pub fn items(mut self, items: impl IntoIterator<Item = impl Into<gpui::SharedString>>) -> Self {
-        self.items = items.into_iter().map(Into::into).collect();
+    pub fn segments(mut self, segments: impl IntoIterator<Item = impl Into<Segment>>) -> Self {
+        self.segments = segments.into_iter().map(Into::into).collect();
         self
     }
-    pub fn selected(mut self, selected: i32) -> Self {
-        self.selected = selected;
+    pub fn selected_index(mut self, selected_index: i32) -> Self {
+        self.selected_index = selected_index;
         self
     }
-    pub fn tint(mut self, tint: impl Into<Option<gpui::Hsla>>) -> Self {
-        self.tint = tint.into();
+    pub fn tint_color(mut self, tint_color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.tint_color = tint_color.into();
         self
     }
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -809,109 +952,121 @@ impl Segmented {
 }
 
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
-impl PartialEq for Segmented {
+impl PartialEq for SegmentedControl {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum SegmentedEvent {
-    Changed(i32),
+#[non_exhaustive]
+pub enum SegmentedControlEvent {
+    SelectedIndexChanged(i32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum SegmentedCommand {}
+#[non_exhaustive]
+pub enum SegmentedControlCommand {}
 
-impl inlay::Kind for Segmented {
-    type Event = SegmentedEvent;
-    type Command = SegmentedCommand;
+impl inlay::InlayKind for SegmentedControl {
+    type Event = SegmentedControlEvent;
+    type Command = SegmentedControlCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "segmented",
-        apple: Some(c"PLXMake_segmented"),
-        android: Some("io.github.xuckless.parallax.controls.SegmentedInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("segmented_control")
+        .apple_factory_class(c"PLXMake_segmented_control")
+        .android_class("io.github.xuckless.parallax.controls.SegmentedControlInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.items, &previous.items)) << 0
-            | u64::from(!same(&self.selected, &previous.selected)) << 1
-            | u64::from(!same(&self.tint, &previous.tint)) << 2
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 3
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.segments, &previous.segments)) << 0
+            | u64::from(!same_on_the_wire(
+                &self.selected_index,
+                &previous.selected_index,
+            )) << 1
+            | u64::from(!same_on_the_wire(&self.tint_color, &previous.tint_color)) << 2
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 3
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.items, out);
+            WireValue::write_to(&self.segments, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.selected, out);
+            WireValue::write_to(&self.selected_index, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.tint, out);
+            WireValue::write_to(&self.tint_color, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(SegmentedEvent::Changed(Value::take(from)?)),
+            0 => Some(SegmentedControlEvent::SelectedIndexChanged(
+                WireValue::read_from(from)?,
+            )),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            SegmentedEvent::Changed(ref value) => {
-                let changed = !same(&self.selected, value);
-                self.selected = value.clone();
+            SegmentedControlEvent::SelectedIndexChanged(ref value) => {
+                let changed = !same_on_the_wire(&self.selected_index, value);
+                self.selected_index = value.clone();
                 changed
             }
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
+impl inlay::InlayViewKind for SegmentedControl {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 2,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::segmented(self, label, emit, window, cx)
+        crate::fallback::segmented_control(self, accessibility_label, send_event, window, cx)
     }
 }
 
-/// [`Segmented`]'s events, by name.
-pub trait SegmentedInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+/// [`SegmentedControl`]'s events, by name. A handler takes what `cx.listener` makes.
+pub trait SegmentedControlInlayExt: Sized {
+    fn on_selected_index_changed(
+        self,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
 }
 
-impl SegmentedInlayExt for inlay::Inlay<Segmented> {
-    fn on_changed(
+impl SegmentedControlInlayExt for inlay::Inlay<SegmentedControl> {
+    fn on_selected_index_changed(
         self,
-        handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let SegmentedEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+            if let SegmentedControlEvent::SelectedIndexChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }
@@ -919,13 +1074,14 @@ impl SegmentedInlayExt for inlay::Inlay<Segmented> {
 
 /// A value picked by dragging along a track. Fills its element's width.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Slider {
     pub value: f64,
-    pub min: f64,
-    pub max: f64,
+    pub min_value: f64,
+    pub max_value: f64,
     /// 0: continuous.
     pub step: f64,
-    pub tint: Option<gpui::Hsla>,
+    pub tint_color: Option<gpui::Hsla>,
     pub enabled: bool,
 }
 
@@ -933,10 +1089,10 @@ impl Slider {
     pub fn new(value: f64) -> Self {
         Self {
             value: value,
-            min: 0.0,
-            max: 1.0,
+            min_value: 0.0,
+            max_value: 1.0,
             step: 0.0,
-            tint: None,
+            tint_color: None,
             enabled: true,
         }
     }
@@ -945,12 +1101,12 @@ impl Slider {
         self.value = value;
         self
     }
-    pub fn min(mut self, min: f64) -> Self {
-        self.min = min;
+    pub fn min_value(mut self, min_value: f64) -> Self {
+        self.min_value = min_value;
         self
     }
-    pub fn max(mut self, max: f64) -> Self {
-        self.max = max;
+    pub fn max_value(mut self, max_value: f64) -> Self {
+        self.max_value = max_value;
         self
     }
     /// 0: continuous.
@@ -958,8 +1114,8 @@ impl Slider {
         self.step = step;
         self
     }
-    pub fn tint(mut self, tint: impl Into<Option<gpui::Hsla>>) -> Self {
-        self.tint = tint.into();
+    pub fn tint_color(mut self, tint_color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.tint_color = tint_color.into();
         self
     }
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -971,138 +1127,147 @@ impl Slider {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for Slider {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SliderEvent {
-    Changed(f64),
-    /// The drag ended: save here, not on every `changed`.
-    Released(f64),
+    ValueChanged(f64),
+    /// The drag ended: save here, not on every `value_changed`.
+    ValueChangeFinished(f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SliderCommand {}
 
-impl inlay::Kind for Slider {
+impl inlay::InlayKind for Slider {
     type Event = SliderEvent;
     type Command = SliderCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "slider",
-        apple: Some(c"PLXMake_slider"),
-        android: Some("io.github.xuckless.parallax.controls.SliderInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 4 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("slider")
+        .apple_factory_class(c"PLXMake_slider")
+        .android_class("io.github.xuckless.parallax.controls.SliderInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.value, &previous.value)) << 0
-            | u64::from(!same(&self.min, &previous.min)) << 1
-            | u64::from(!same(&self.max, &previous.max)) << 2
-            | u64::from(!same(&self.step, &previous.step)) << 3
-            | u64::from(!same(&self.tint, &previous.tint)) << 4
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 5
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.value, &previous.value)) << 0
+            | u64::from(!same_on_the_wire(&self.min_value, &previous.min_value)) << 1
+            | u64::from(!same_on_the_wire(&self.max_value, &previous.max_value)) << 2
+            | u64::from(!same_on_the_wire(&self.step, &previous.step)) << 3
+            | u64::from(!same_on_the_wire(&self.tint_color, &previous.tint_color)) << 4
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 5
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.value, out);
+            WireValue::write_to(&self.value, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.min, out);
+            WireValue::write_to(&self.min_value, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.max, out);
+            WireValue::write_to(&self.max_value, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.step, out);
+            WireValue::write_to(&self.step, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.tint, out);
+            WireValue::write_to(&self.tint_color, out);
         }
         if mask & 1 << 5 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(SliderEvent::Changed(Value::take(from)?)),
-            1 => Some(SliderEvent::Released(Value::take(from)?)),
+            0 => Some(SliderEvent::ValueChanged(WireValue::read_from(from)?)),
+            1 => Some(SliderEvent::ValueChangeFinished(WireValue::read_from(
+                from,
+            )?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            SliderEvent::Changed(ref value) => {
-                let changed = !same(&self.value, value);
+            SliderEvent::ValueChanged(ref value) => {
+                let changed = !same_on_the_wire(&self.value, value);
                 self.value = value.clone();
                 changed
             }
-            SliderEvent::Released(ref value) => {
-                let changed = !same(&self.value, value);
+            SliderEvent::ValueChangeFinished(ref value) => {
+                let changed = !same_on_the_wire(&self.value, value);
                 self.value = value.clone();
                 changed
             }
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
-    }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::slider(self, label, emit, window, cx)
     }
 }
 
-/// [`Slider`]'s events, by name.
+impl inlay::InlayViewKind for Slider {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 4,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
+        &self,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::slider(self, accessibility_label, send_event, window, cx)
+    }
+}
+
+/// [`Slider`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait SliderInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
-    /// The drag ended: save here, not on every `changed`.
-    fn on_released(
+    fn on_value_changed(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
+    /// The drag ended: save here, not on every `value_changed`.
+    fn on_value_change_finished(
+        self,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl SliderInlayExt for inlay::Inlay<Slider> {
-    fn on_changed(
+    fn on_value_changed(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let SliderEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+            if let SliderEvent::ValueChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }
-    fn on_released(
+    fn on_value_change_finished(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let SliderEvent::Released(ref value) = *event {
-                handler(*value, window, cx);
+            if let SliderEvent::ValueChangeFinished(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }
@@ -1110,10 +1275,11 @@ impl SliderInlayExt for inlay::Inlay<Slider> {
 
 /// Minus and plus buttons for a number.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Stepper {
     pub value: f64,
-    pub min: f64,
-    pub max: f64,
+    pub min_value: f64,
+    pub max_value: f64,
     pub step: f64,
     pub enabled: bool,
 }
@@ -1122,8 +1288,8 @@ impl Stepper {
     pub fn new(value: f64) -> Self {
         Self {
             value: value,
-            min: 0.0,
-            max: 100.0,
+            min_value: 0.0,
+            max_value: 100.0,
             step: 1.0,
             enabled: true,
         }
@@ -1133,12 +1299,12 @@ impl Stepper {
         self.value = value;
         self
     }
-    pub fn min(mut self, min: f64) -> Self {
-        self.min = min;
+    pub fn min_value(mut self, min_value: f64) -> Self {
+        self.min_value = min_value;
         self
     }
-    pub fn max(mut self, max: f64) -> Self {
-        self.max = max;
+    pub fn max_value(mut self, max_value: f64) -> Self {
+        self.max_value = max_value;
         self
     }
     pub fn step(mut self, step: f64) -> Self {
@@ -1154,111 +1320,118 @@ impl Stepper {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for Stepper {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum StepperEvent {
-    Changed(f64),
+    ValueChanged(f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum StepperCommand {}
 
-impl inlay::Kind for Stepper {
+impl inlay::InlayKind for Stepper {
     type Event = StepperEvent;
     type Command = StepperCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "stepper",
-        apple: Some(c"PLXMake_stepper"),
-        android: Some("io.github.xuckless.parallax.controls.StepperInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("stepper")
+        .apple_factory_class(c"PLXMake_stepper")
+        .android_class("io.github.xuckless.parallax.controls.StepperInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.value, &previous.value)) << 0
-            | u64::from(!same(&self.min, &previous.min)) << 1
-            | u64::from(!same(&self.max, &previous.max)) << 2
-            | u64::from(!same(&self.step, &previous.step)) << 3
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 4
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.value, &previous.value)) << 0
+            | u64::from(!same_on_the_wire(&self.min_value, &previous.min_value)) << 1
+            | u64::from(!same_on_the_wire(&self.max_value, &previous.max_value)) << 2
+            | u64::from(!same_on_the_wire(&self.step, &previous.step)) << 3
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 4
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.value, out);
+            WireValue::write_to(&self.value, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.min, out);
+            WireValue::write_to(&self.min_value, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.max, out);
+            WireValue::write_to(&self.max_value, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.step, out);
+            WireValue::write_to(&self.step, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(StepperEvent::Changed(Value::take(from)?)),
+            0 => Some(StepperEvent::ValueChanged(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            StepperEvent::Changed(ref value) => {
-                let changed = !same(&self.value, value);
+            StepperEvent::ValueChanged(ref value) => {
+                let changed = !same_on_the_wire(&self.value, value);
                 self.value = value.clone();
                 changed
             }
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
+}
 
-    fn fallback(
+impl inlay::InlayViewKind for Stepper {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 2,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::stepper(self, label, emit, window, cx)
+        crate::fallback::stepper(self, accessibility_label, send_event, window, cx)
     }
 }
 
-/// [`Stepper`]'s events, by name.
+/// [`Stepper`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait StepperInlayExt: Sized {
-    fn on_changed(self, handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static)
-    -> Self;
+    fn on_value_changed(
+        self,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
 }
 
 impl StepperInlayExt for inlay::Inlay<Stepper> {
-    fn on_changed(
+    fn on_value_changed(
         self,
-        handler: impl Fn(f64, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&f64, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let StepperEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+            if let StepperEvent::ValueChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }
@@ -1266,27 +1439,28 @@ impl StepperInlayExt for inlay::Inlay<Stepper> {
 
 /// An on/off switch.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct Switch {
-    pub on: bool,
-    pub tint: Option<gpui::Hsla>,
+    pub is_on: bool,
+    pub tint_color: Option<gpui::Hsla>,
     pub enabled: bool,
 }
 
 impl Switch {
-    pub fn new(on: bool) -> Self {
+    pub fn new(is_on: bool) -> Self {
         Self {
-            on: on,
-            tint: None,
+            is_on: is_on,
+            tint_color: None,
             enabled: true,
         }
     }
 
-    pub fn on(mut self, on: bool) -> Self {
-        self.on = on;
+    pub fn is_on(mut self, is_on: bool) -> Self {
+        self.is_on = is_on;
         self
     }
-    pub fn tint(mut self, tint: impl Into<Option<gpui::Hsla>>) -> Self {
-        self.tint = tint.into();
+    pub fn tint_color(mut self, tint_color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.tint_color = tint_color.into();
         self
     }
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -1298,105 +1472,110 @@ impl Switch {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for Switch {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SwitchEvent {
-    Changed(bool),
+    Toggled(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum SwitchCommand {}
 
-impl inlay::Kind for Switch {
+impl inlay::InlayKind for Switch {
     type Event = SwitchEvent;
     type Command = SwitchCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "switch",
-        apple: Some(c"PLXMake_switch"),
-        android: Some("io.github.xuckless.parallax.controls.SwitchInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 12 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("switch")
+        .apple_factory_class(c"PLXMake_switch")
+        .android_class("io.github.xuckless.parallax.controls.SwitchInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.on, &previous.on)) << 0
-            | u64::from(!same(&self.tint, &previous.tint)) << 1
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 2
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.is_on, &previous.is_on)) << 0
+            | u64::from(!same_on_the_wire(&self.tint_color, &previous.tint_color)) << 1
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 2
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.on, out);
+            WireValue::write_to(&self.is_on, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.tint, out);
+            WireValue::write_to(&self.tint_color, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(SwitchEvent::Changed(Value::take(from)?)),
+            0 => Some(SwitchEvent::Toggled(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            SwitchEvent::Changed(ref value) => {
-                let changed = !same(&self.on, value);
-                self.on = value.clone();
+            SwitchEvent::Toggled(ref value) => {
+                let changed = !same_on_the_wire(&self.is_on, value);
+                self.is_on = value.clone();
                 changed
             }
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
-    }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::switch(self, label, emit, window, cx)
     }
 }
 
-/// [`Switch`]'s events, by name.
+impl inlay::InlayViewKind for Switch {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 12,
+        },
+    )
+    .sized_by_native_view();
+
+    fn parallax_fallback(
+        &self,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::switch(self, accessibility_label, send_event, window, cx)
+    }
+}
+
+/// [`Switch`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait SwitchInlayExt: Sized {
-    fn on_changed(
+    fn on_toggled(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl SwitchInlayExt for inlay::Inlay<Switch> {
-    fn on_changed(
+    fn on_toggled(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let SwitchEvent::Changed(ref value) = *event {
-                handler(*value, window, cx);
+            if let SwitchEvent::Toggled(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }

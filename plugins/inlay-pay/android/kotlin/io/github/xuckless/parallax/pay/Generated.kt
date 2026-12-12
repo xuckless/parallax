@@ -5,64 +5,64 @@ package io.github.xuckless.parallax.pay
 import android.content.Context
 import io.github.xuckless.parallax.inlay.*
 
-enum class PayLabel { Plain, Buy, Checkout, Donate, Subscribe, Book }
+enum class PayButtonText { Plain, Buy, Checkout, Donate, Subscribe, Book }
 
-enum class PayLook { Automatic, Black, White }
+enum class PayButtonColor { Automatic, Black, White }
 
-enum class PayNetwork { Visa, Mastercard, Amex, Discover }
+enum class PaymentCardNetwork { Visa, Mastercard, Amex, Discover }
 
-data class PayItem(
+data class PaymentLineItem(
     val label: String = "",
     /** A decimal string ("12.50"), never a float. */
     val amount: String = "",
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.string(this.label)
         writer.string(this.amount)
     }
 
     companion object {
-        fun take(reader: Reader): PayItem = PayItem(
+        fun readFrom(reader: WireReader): PaymentLineItem = PaymentLineItem(
             reader.string(),
             reader.string(),
         )
     }
 }
 
-data class PayRequest(
+data class PaymentRequest(
     /** Apple's merchant identifier; Google's merchant id. */
-    val merchant: String = "",
+    val merchantId: String = "",
     val merchantName: String = "",
     /** ISO 4217 and ISO 3166 codes. */
-    val currency: String = "",
-    val country: String = "",
+    val currencyCode: String = "",
+    val countryCode: String = "",
     /** The last one is the total. */
-    val items: List<PayItem> = emptyList(),
-    val networks: List<PayNetwork> = emptyList(),
+    val lineItems: List<PaymentLineItem> = emptyList(),
+    val cardNetworks: List<PaymentCardNetwork> = emptyList(),
     /** The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple. */
-    val googleGateway: String = "",
+    val googlePayGatewayParametersJson: String = "",
     /** Google's test environment. */
-    val test: Boolean = false,
+    val googlePayTestEnvironment: Boolean = false,
 ) {
-    fun put(writer: Writer) {
-        writer.string(this.merchant)
+    fun writeTo(writer: WireWriter) {
+        writer.string(this.merchantId)
         writer.string(this.merchantName)
-        writer.string(this.currency)
-        writer.string(this.country)
-        writer.array(this.items) { it.put(writer) }
-        writer.array(this.networks) { writer.u16(it.ordinal) }
-        writer.string(this.googleGateway)
-        writer.bool(this.test)
+        writer.string(this.currencyCode)
+        writer.string(this.countryCode)
+        writer.array(this.lineItems) { it.writeTo(writer) }
+        writer.array(this.cardNetworks) { writer.u16(it.ordinal) }
+        writer.string(this.googlePayGatewayParametersJson)
+        writer.bool(this.googlePayTestEnvironment)
     }
 
     companion object {
-        fun take(reader: Reader): PayRequest = PayRequest(
+        fun readFrom(reader: WireReader): PaymentRequest = PaymentRequest(
             reader.string(),
             reader.string(),
             reader.string(),
             reader.string(),
-            reader.array { PayItem.take(reader) },
-            reader.array { PayNetwork.entries.getOrElse(reader.u16()) { PayNetwork.Visa } },
+            reader.array { PaymentLineItem.readFrom(reader) },
+            reader.array { PaymentCardNetwork.entries.getOrElse(reader.u16()) { PaymentCardNetwork.Visa } },
             reader.string(),
             reader.bool(),
         )
@@ -71,9 +71,9 @@ data class PayRequest(
 
 /** The OS wallet's own button, opening its payment sheet. Apple Pay on Apple, Google Pay on Android. */
 data class PayButtonProps(
-    val request: PayRequest = PayRequest(),
-    val label: PayLabel = PayLabel.Plain,
-    val look: PayLook = PayLook.Automatic,
+    val request: PaymentRequest = PaymentRequest(),
+    val buttonText: PayButtonText = PayButtonText.Plain,
+    val buttonColor: PayButtonColor = PayButtonColor.Automatic,
     val cornerRadius: Double = 8.0,
     val enabled: Boolean = true,
 )
@@ -84,44 +84,44 @@ abstract class PayButtonInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    open fun setRequest(request: PayRequest) {}
-    open fun setLabel(label: PayLabel) {}
-    open fun setLook(look: PayLook) {}
+    open fun setRequest(request: PaymentRequest) {}
+    open fun setButtonText(buttonText: PayButtonText) {}
+    open fun setButtonColor(buttonColor: PayButtonColor) {}
     open fun setCornerRadius(cornerRadius: Double) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
     /** Whether the server took the payment; closes the sheet. */
-    open fun complete(value: Boolean) {}
+    open fun finishPayment(value: Boolean) {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    /** The wallet's payment token, JSON, for the app's server; answer with `complete`. */
-    fun emitAuthorized(value: String) = emit(0) { writer -> writer.string(value) }
-    fun emitCancelled() = emit(1) {}
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    /** The wallet's payment token, JSON, for the app's server; answer with `finish_payment`. */
+    fun sendPaymentAuthorizedEvent(value: String) = sendEvent(0) { writer -> writer.string(value) }
+    fun sendPaymentCancelledEvent() = sendEvent(1) {}
     /** The device has no wallet or no card: hide the button. */
-    fun emitUnavailable() = emit(2) {}
-    fun emitFailed(value: String) = emit(3) { writer -> writer.string(value) }
+    fun sendWalletUnavailableEvent() = sendEvent(2) {}
+    fun sendPaymentFailedEvent(value: String) = sendEvent(3) { writer -> writer.string(value) }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = PayButtonProps(
-            request = if (mask and (1L shl 0) != 0L) PayRequest.take(reader) else props.request,
-            label = if (mask and (1L shl 1) != 0L) PayLabel.entries.getOrElse(reader.u16()) { PayLabel.Plain } else props.label,
-            look = if (mask and (1L shl 2) != 0L) PayLook.entries.getOrElse(reader.u16()) { PayLook.Automatic } else props.look,
+            request = if (mask and (1L shl 0) != 0L) PaymentRequest.readFrom(reader) else props.request,
+            buttonText = if (mask and (1L shl 1) != 0L) PayButtonText.entries.getOrElse(reader.u16()) { PayButtonText.Plain } else props.buttonText,
+            buttonColor = if (mask and (1L shl 2) != 0L) PayButtonColor.entries.getOrElse(reader.u16()) { PayButtonColor.Automatic } else props.buttonColor,
             cornerRadius = if (mask and (1L shl 3) != 0L) reader.f64() else props.cornerRadius,
             enabled = if (mask and (1L shl 4) != 0L) reader.bool() else props.enabled,
         )
         if (mask and (1L shl 0) != 0L) setRequest(props.request)
-        if (mask and (1L shl 1) != 0L) setLabel(props.label)
-        if (mask and (1L shl 2) != 0L) setLook(props.look)
+        if (mask and (1L shl 1) != 0L) setButtonText(props.buttonText)
+        if (mask and (1L shl 2) != 0L) setButtonColor(props.buttonColor)
         if (mask and (1L shl 3) != 0L) setCornerRadius(props.cornerRadius)
         if (mask and (1L shl 4) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
-            0 -> complete(reader.bool())
+            0 -> finishPayment(reader.bool())
         }
     }
 }

@@ -14,15 +14,15 @@ extension VideoFit {
 /// One player's picture on a layer. While picture in picture is up the player keeps this, so it goes on when the view
 /// it left goes to another inlay; the next inlay of that player takes it back.
 @MainActor private final class Picture: NSObject, @preconcurrency AVPictureInPictureControllerDelegate {
-  let player: PlayerInlay
+  let player: VideoPlayerInlay
   let layer: AVPlayerLayer
-  weak var viewer: VideoInlay?
+  weak var viewer: VideoViewInlay?
   private var controller: AVPictureInPictureController?
   private var observers: [NSKeyValueObservation] = []
   /// Asked for before the OS was ready for it.
   private var isWanted = false
 
-  init(_ player: PlayerInlay) {
+  init(_ player: VideoPlayerInlay) {
     self.player = player
     layer = AVPlayerLayer(player: player.av)
     super.init()
@@ -36,7 +36,7 @@ extension VideoFit {
   var isOutside: Bool { player.outside === self }
 
   func refresh() {
-    if layer.isReadyForDisplay { viewer?.drawn() }
+    if layer.isReadyForDisplay { viewer?.firstFrameDrawn() }
     if isWanted, let controller, controller.isPictureInPicturePossible {
       isWanted = false
       controller.startPictureInPicture()
@@ -83,7 +83,7 @@ extension VideoFit {
   func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
     // Before the app is in the background, where a player that shows nowhere is paused.
     player.outside = self
-    viewer?.emitPictureInPicture(true)
+    viewer?.sendPictureInPictureChangedEvent(true)
   }
 
   func pictureInPictureController(
@@ -96,7 +96,7 @@ extension VideoFit {
 
   private func comeBack() {
     if isOutside { player.outside = nil }
-    viewer?.emitPictureInPicture(false)
+    viewer?.sendPictureInPictureChangedEvent(false)
   }
 
   func pictureInPictureController(
@@ -107,28 +107,28 @@ extension VideoFit {
   }
 }
 
-final class VideoInlay: VideoInlayBase {
-  private let place = LayerView()
+final class VideoViewInlay: VideoViewInlayBase {
+  private let place = CoreAnimationLayerView()
   private var picture: Picture?
 
   override var view: PlatformView { place }
 
-  override func setPlayer(_ player: PlayerInlay?) {
+  override func setPlayer(_ player: VideoPlayerInlay?) {
     guard player !== picture?.player else { return }
     leave()
     guard let player else { return }
     if let outside = player.outside as? Picture, outside.viewer == nil {
       picture = outside
-      emitPictureInPicture(true)
+      sendPictureInPictureChangedEvent(true)
     } else {
       picture = Picture(player)
     }
     picture?.viewer = self
-    place.shown = picture?.layer
+    place.hostedLayer = picture?.layer
     picture?.refresh()
   }
 
-  override func done() {
+  override func propsChanged() {
     picture?.layer.videoGravity = props.fit.gravity
     picture?.setAutomatic(props.autoPictureInPicture)
   }
@@ -136,25 +136,25 @@ final class VideoInlay: VideoInlayBase {
   override func enterPictureInPicture() { picture?.enter() }
   override func exitPictureInPicture() { picture?.exit() }
 
-  override func sight(_ sight: Sight) { picture?.rest(sight == .far) }
+  override func screenProximityChanged(_ proximity: ScreenProximity) { picture?.rest(proximity == .far) }
 
   private func leave() {
-    if picture?.isOutside == true { emitPictureInPicture(false) }
-    place.shown = nil
+    if picture?.isOutside == true { sendPictureInPictureChangedEvent(false) }
+    place.hostedLayer = nil
     picture?.viewer = nil
     picture = nil
   }
 
-  override func renew() {
-    super.renew()
+  override func resetForNextInlay() {
+    super.resetForNextInlay()
     leave()
     // The next inlay's changes say nothing of a player that stays the same.
     setPlayer(props.player)
-    done()
+    propsChanged()
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     leave()
   }
 }

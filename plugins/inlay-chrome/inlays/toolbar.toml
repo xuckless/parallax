@@ -1,19 +1,20 @@
 kind = "toolbar"
 doc = "A bar of grouped buttons: glass capsules on Apple's 26 and later, Material's floating toolbar on Android."
-new = ["groups"]
-input = "os"
-layer = "over"
-intrinsic = true
-pool = 1
+constructor_props = ["item_groups"]
+pointer_input = "shared_with_page"
+stacking = "above_gpui_content"
+sized_by_native_view = true
+pooled_views_made_ahead = 1
+parallax_fallback = true
 apple = true
 android = true
 [props]
-groups = { array = "BarGroup" }
-tint = { option = "color" }
-[records.BarGroup]
+item_groups = { array = "BarItemGroup" }
+tint_color = { option = "color" }
+[records.BarItemGroup]
 # One capsule.
 items = { array = "BarItem" }
 # The accent-filled one (Done, Send).
-prominent = "bool"
+accent_filled = { bool = false }
 [events]
-pressed = { value = "str" }
+item_pressed = { value = "str" }

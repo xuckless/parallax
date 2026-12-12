@@ -13,7 +13,7 @@ import android.view.WindowInsetsController
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
-import io.github.xuckless.parallax.inlay.Sight
+import io.github.xuckless.parallax.inlay.ScreenProximity
 
 /** Media3's own controls: captions and settings where the source has them, Cast, full screen. */
 @OptIn(UnstableApi::class)
@@ -25,18 +25,18 @@ private fun controls(context: Context) = PlayerView(context).apply {
 }
 
 @OptIn(UnstableApi::class)
-class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Screen {
+class VideoViewWithControlsInlay(context: Context) : VideoViewWithControlsInlayBase(context), Screen {
     override val picture = controls(context)
     override val view get() = picture
 
     // Media3's settings and captions menus are popups.
-    override val staysInWindow: Boolean get() = true
+    override val staysInActivityWindow: Boolean get() = true
 
-    private var shown: PlayerInlay? = null
+    private var shown: VideoPlayerInlay? = null
     private var full: Full? = null
 
     init {
-        // The poster shows through until there is a picture.
+        // The placeholder shows through until there is a picture.
         picture.setShutterBackgroundColor(Color.TRANSPARENT)
         picture.setFullscreenButtonClickListener { open ->
             val player = shown
@@ -44,7 +44,7 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
         }
     }
 
-    override fun setPlayer(player: PlayerInlay?) {
+    override fun setPlayer(player: VideoPlayerInlay?) {
         full?.dismiss()
         shown?.detach(this)
         shown = player
@@ -58,7 +58,7 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
         picture.resizeMode = RESIZE_MODES.getValue(fit)
     }
 
-    override fun firstFrame() = drawn()
+    override fun firstFrame() = firstFrameDrawn()
 
     override fun changed() {
         picture.keepScreenOn = shown?.player?.isPlaying == true
@@ -68,7 +68,7 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
      * The whole screen, in a window of its own: GPUI's surface is above everything in the Activity's. It takes the
      * picture as one more screen of the player, and the inlay has it back when this goes.
      */
-    private inner class Full(private val player: PlayerInlay) :
+    private inner class Full(private val player: VideoPlayerInlay) :
         Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen), Screen {
         override val picture = controls(context).also {
             it.setFullscreenButtonClickListener { dismiss() }
@@ -80,12 +80,12 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
             setContentView(picture)
             hideStatusBar()
             player.attach(this)
-            emitFullScreen(true)
+            sendFullScreenChangedEvent(true)
             setOnDismissListener {
                 full = null
                 player.detach(this)
-                this@VideoControlsInlay.picture.setFullscreenButtonState(false)
-                emitFullScreen(false)
+                this@VideoViewWithControlsInlay.picture.setFullscreenButtonState(false)
+                sendFullScreenChangedEvent(false)
             }
         }
 
@@ -113,12 +113,12 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
      * Out of sight is back in the pool: an earlier view of the player has the picture again. The next inlay sends its
      * own. The whole screen stays: a turned phone can put the inlay under it out of sight.
      */
-    override fun sight(sight: Sight) {
-        if (sight != Sight.Far) return
+    override fun screenProximityChanged(proximity: ScreenProximity) {
+        if (proximity != ScreenProximity.Far) return
         shown?.detach(this)
         shown = null
         changed()
     }
 
-    override fun disconnect() = setPlayer(null)
+    override fun willBeDestroyed() = setPlayer(null)
 }

@@ -17,7 +17,7 @@ use crate::types::{Literal, SCALARS, Type};
 /// Types several kinds use; not a kind.
 const SHARED: &str = "_shared.toml";
 
-/// `changed` has one bit per prop.
+/// `changed_props_mask` has one bit per prop.
 const MAX_PROPS: usize = 64;
 
 /// A plugin's kinds and the types they use, which are one module in every language, so a kind may use the types of
@@ -41,6 +41,8 @@ pub struct Enum {
 pub struct Record {
     pub doc: String,
     pub fields: Vec<Field>,
+    /// An app makes them, for a prop or a command; the others only come in events.
+    pub built: bool,
 }
 
 /// A prop or a record's field.
@@ -49,7 +51,7 @@ pub struct Field {
     pub name: String,
     pub doc: String,
     pub ty: Type,
-    /// A prop's, unless the constructor must take it. Record fields have none.
+    /// None when the constructor must take it.
     pub default: Option<Literal>,
 }
 
@@ -60,7 +62,7 @@ pub struct Event {
     pub doc: String,
     pub value: Option<Type>,
     /// The prop an event's value updates.
-    pub echoes: Option<String>,
+    pub updates_prop: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -69,10 +71,10 @@ pub struct Kind {
     pub doc: String,
     pub shape: Shape,
     /// The props the constructor takes, in order.
-    pub new: Vec<String>,
-    pub apple: Option<Host>,
+    pub constructor_props: Vec<String>,
+    pub apple: Option<SwiftBaseClass>,
     pub android: bool,
-    pub rust: Vec<RustTarget>,
+    pub rust_targets: Vec<RustTarget>,
     pub props: Vec<Field>,
     pub events: Vec<Event>,
     pub commands: Vec<Event>,
@@ -87,17 +89,20 @@ pub enum Shape {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
-    pub input: Input,
-    pub layer: Layer,
-    pub intrinsic: bool,
-    pub keep: Keep,
-    pub first_frame: bool,
+    pub pointer_input: PointerInput,
+    pub stacking: Stacking,
+    pub sized_by_native_view: bool,
+    pub off_screen_policy: OffScreenPolicy,
+    pub reports_first_frame: bool,
+    /// The plugin draws the kind itself (`crate::fallback::<kind>`) where the target has no view.
+    pub parallax_fallback: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Input {
-    Os { claims: Vec<Axis> },
-    App,
+pub enum PointerInput {
+    PageOnly,
+    SharedWithPage { drags_kept_by_view: Vec<Axis> },
+    ViewOnly,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -108,25 +113,25 @@ pub enum Axis {
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum Layer {
+#[serde(rename_all = "snake_case")]
+pub enum Stacking {
     #[default]
-    Under,
-    Over,
+    BelowGpuiContent,
+    AboveGpuiContent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Keep {
-    Pool { warm: usize },
-    Asleep { live: usize },
+pub enum OffScreenPolicy {
+    ReturnToPool { views_made_ahead: usize },
+    KeepState { max_live_views: usize },
 }
 
 /// The runtime class a kind's generated Swift base extends.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Host {
+pub enum SwiftBaseClass {
     /// `InlayView`, or an object's `InlayObject`.
     Plain,
-    /// `SwiftUIInlay`. (Compose needs no such choice: `ComposeInlay` is a view a kind holds.)
+    /// `SwiftUIInlayView`. (Compose needs no such choice: `ComposeInlayView` is a view a kind holds.)
     SwiftUi,
 }
 
@@ -145,28 +150,29 @@ struct KindFile {
     kind: String,
     doc: String,
     #[serde(default)]
-    object: bool,
+    native_object: bool,
     #[serde(default)]
-    new: Vec<String>,
-    input: Option<InputKey>,
-    claims: Option<Vec<Axis>>,
-    layer: Option<Layer>,
-    intrinsic: Option<bool>,
-    pool: Option<usize>,
-    asleep: Option<usize>,
-    first_frame: Option<bool>,
+    constructor_props: Vec<String>,
+    pointer_input: Option<PointerInputKey>,
+    drags_kept_by_view: Option<Vec<Axis>>,
+    stacking: Option<Stacking>,
+    sized_by_native_view: Option<bool>,
+    pooled_views_made_ahead: Option<usize>,
+    max_live_views: Option<usize>,
+    reports_first_frame: Option<bool>,
+    parallax_fallback: Option<bool>,
     #[serde(default)]
     apple: AppleKey,
     #[serde(default)]
     android: bool,
     #[serde(default)]
-    rust: Vec<RustTarget>,
+    rust_targets: Vec<RustTarget>,
     #[serde(default)]
     props: IndexMap<String, PropKey>,
     #[serde(default)]
     enums: IndexMap<String, Vec<String>>,
     #[serde(default)]
-    records: IndexMap<String, IndexMap<String, TypeKey>>,
+    records: IndexMap<String, IndexMap<String, FieldKey>>,
     #[serde(default)]
     events: IndexMap<String, EventKey>,
     #[serde(default)]
@@ -179,14 +185,15 @@ struct SharedFile {
     #[serde(default)]
     enums: IndexMap<String, Vec<String>>,
     #[serde(default)]
-    records: IndexMap<String, IndexMap<String, TypeKey>>,
+    records: IndexMap<String, IndexMap<String, FieldKey>>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum InputKey {
-    Os,
-    App,
+#[serde(rename_all = "snake_case")]
+enum PointerInputKey {
+    PageOnly,
+    SharedWithPage,
+    ViewOnly,
 }
 
 #[derive(Deserialize)]
@@ -208,7 +215,7 @@ impl Default for AppleKey {
     }
 }
 
-/// `"str"`, `"Icon"`, `{ option = … }` or `{ array = … }`.
+/// `"str"`, `"InlayIcon"`, `{ option = … }` or `{ array = … }`.
 #[derive(Deserialize)]
 #[serde(
     untagged,
@@ -226,7 +233,18 @@ enum TypeOf {
     Array(Box<TypeKey>),
 }
 
-/// `{ <type> = <default> }`, one type; `default` goes with `enum`.
+/// A record's field: a type its constructor takes, or as a prop.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "expected a type's name, or a field as a prop, e.g. { bool = true }"
+)]
+enum FieldKey {
+    Type(String),
+    Prop(Box<PropKey>),
+}
+
+/// `{ <type> = <default> }`, one type; `default` goes with `enum`, and with a record's `array`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, expecting = "a prop, e.g. { bool = false }")]
 struct PropKey {
@@ -235,12 +253,11 @@ struct PropKey {
     f64: Option<f64>,
     str: Option<String>,
     color: Option<String>,
-    point: Option<[f64; 2]>,
     insets: Option<[f64; 4]>,
     r#enum: Option<String>,
-    default: Option<String>,
+    default: Option<DefaultKey>,
     record: Option<String>,
-    object: Option<String>,
+    native_object: Option<String>,
     option: Option<TypeKey>,
     array: Option<TypeKey>,
 }
@@ -248,17 +265,24 @@ struct PropKey {
 #[derive(Deserialize)]
 #[serde(
     deny_unknown_fields,
-    expecting = "an event, {} or { value = <type>, echoes = <prop> }"
+    expecting = "an event, {} or { value = <type>, updates_prop = <prop> }"
 )]
 struct EventKey {
     value: Option<TypeKey>,
-    echoes: Option<String>,
+    updates_prop: Option<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, expecting = "a command, {} or { value = <type> }")]
 struct CommandKey {
     value: Option<TypeKey>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "expected a variant, or [] for an array")]
+enum DefaultKey {
+    Variant(String),
+    Empty([(); 0]),
 }
 
 /// One file being read: where its errors point, and its comments.
@@ -269,28 +293,28 @@ struct Source {
 
 impl Source {
     fn read(file: PathBuf) -> Result<(Self, String), Error> {
-        let text = std::fs::read_to_string(&file).map_err(|source| Error::Read {
+        let text = std::fs::read_to_string(&file).map_err(|source| Error::CannotReadSpecs {
             path: file.clone(),
             source,
         })?;
-        let document = text
-            .parse()
-            .map_err(|e: toml_edit::TomlError| Error::Syntax {
-                file: file.clone(),
-                reason: e.to_string().trim_end().to_owned(),
-            })?;
+        let document =
+            text.parse()
+                .map_err(|e: toml_edit::TomlError| Error::InvalidSpecSyntax {
+                    file: file.clone(),
+                    reason: e.to_string().trim_end().to_owned(),
+                })?;
         Ok((Self { file, document }, text))
     }
 
     fn keys<T: for<'de> Deserialize<'de>>(&self, text: &str) -> Result<T, Error> {
-        toml_edit::de::from_str(text).map_err(|e| Error::Syntax {
+        toml_edit::de::from_str(text).map_err(|e| Error::InvalidSpecSyntax {
             file: self.file.clone(),
             reason: e.to_string().trim_end().to_owned(),
         })
     }
 
     fn error(&self, key: impl Into<String>, reason: impl Into<String>) -> Error {
-        Error::Spec {
+        Error::InvalidSpecValue {
             file: self.file.clone(),
             key: key.into(),
             reason: reason.into(),
@@ -350,7 +374,7 @@ const NOT_SNAKE: &str = "names are lower-case words joined by `_`, each starting
 impl Model {
     /// Every `.toml` in `specs`.
     pub fn read(specs: &Path) -> Result<Self, Error> {
-        let unreadable = |source| Error::Read {
+        let unreadable = |source| Error::CannotReadSpecs {
             path: specs.to_owned(),
             source,
         };
@@ -362,7 +386,7 @@ impl Model {
         files.retain(|file| file.extension().is_some_and(|e| e == "toml"));
         files.sort();
         if files.is_empty() {
-            return Err(Error::NoSpecs(specs.to_owned()));
+            return Err(Error::NoSpecsInDirectory(specs.to_owned()));
         }
 
         let mut model = Self::default();
@@ -405,6 +429,7 @@ impl Model {
                     Record {
                         doc: source.doc(&["records", name]),
                         fields: Vec::new(),
+                        built: false,
                     },
                 );
             }
@@ -421,12 +446,17 @@ impl Model {
                 }
                 let fields = fields
                     .iter()
-                    .map(|(field, ty)| {
+                    .map(|(field, given)| {
+                        let key = format!("{table}.{field}");
+                        let (ty, default) = match given {
+                            FieldKey::Type(ty) => (model.named(source, &key, ty)?, None),
+                            FieldKey::Prop(prop) => model.prop(source, &key, prop)?,
+                        };
                         Ok(Field {
                             name: field.clone(),
                             doc: source.doc(&["records", name, field]),
-                            ty: model.resolve(source, &format!("{table}.{field}"), ty)?,
-                            default: None,
+                            ty,
+                            default,
                         })
                     })
                     .collect::<Result<_, Error>>()?;
@@ -450,7 +480,26 @@ impl Model {
         for ((source, _), kind) in kinds.iter().zip(&model.kinds) {
             model.check_objects(source, kind)?;
         }
+        model.mark_built();
         Ok(model)
+    }
+
+    fn mark_built(&mut self) {
+        let props = self.kinds.iter().flat_map(|kind| &kind.props);
+        let commands = self.kinds.iter().flat_map(|kind| &kind.commands);
+        let mut given: Vec<Type> = props
+            .map(|prop| prop.ty.clone())
+            .chain(commands.filter_map(|command| command.value.clone()))
+            .collect();
+        while let Some(ty) = given.pop() {
+            given.extend(ty.inner().cloned());
+            if let Type::Record(name) = ty {
+                let record = &mut self.records[&name];
+                if !std::mem::replace(&mut record.built, true) {
+                    given.extend(record.fields.iter().map(|field| field.ty.clone()));
+                }
+            }
+        }
     }
 
     /// The value of a type with no default given: the first variant, zero, empty.
@@ -461,35 +510,38 @@ impl Model {
             Type::F64 => Literal::F64(0.),
             Type::Str => Literal::Str(String::new()),
             Type::Color => Literal::Color([0; 4]),
-            Type::Point => Literal::Floats(vec![0.; 2]),
             Type::Insets => Literal::Floats(vec![0.; 4]),
             Type::Enum(name) => Literal::Variant(self.enums[name].variants[0].clone()),
-            Type::Record(_) | Type::Object(_) | Type::Option(_) | Type::Array(_) => Literal::Empty,
+            Type::Icon | Type::Record(_) | Type::Object(_) | Type::Option(_) | Type::Array(_) => {
+                Literal::Empty
+            }
         }
     }
 
     fn resolve(&self, source: &Source, key: &str, ty: &TypeKey) -> Result<Type, Error> {
-        let name = match ty {
-            TypeKey::Name(name) => name,
-            TypeKey::Of(TypeOf::Option(inner)) => {
-                return self.option_of(source, key, inner);
-            }
+        match ty {
+            TypeKey::Name(name) => self.named(source, key, name),
+            TypeKey::Of(TypeOf::Option(inner)) => self.option_of(source, key, inner),
             TypeKey::Of(TypeOf::Array(inner)) => {
-                return Ok(Type::Array(Box::new(self.resolve(source, key, inner)?)));
+                Ok(Type::Array(Box::new(self.resolve(source, key, inner)?)))
             }
-        };
+        }
+    }
+
+    /// The type a word names.
+    fn named(&self, source: &Source, key: &str, name: &str) -> Result<Type, Error> {
         let scalar = SCALARS
             .iter()
-            .find(|(scalar, _)| scalar == name)
+            .find(|(scalar, _)| *scalar == name)
             .map(|(_, ty)| ty.clone());
         scalar
             .or_else(|| {
                 let named = self.enums.contains_key(name);
-                named.then(|| Type::Enum(name.clone()))
+                named.then(|| Type::Enum(name.to_owned()))
             })
             .or_else(|| {
                 let named = self.records.contains_key(name);
-                named.then(|| Type::Record(name.clone()))
+                named.then(|| Type::Record(name.to_owned()))
             })
             .ok_or_else(|| {
                 let scalars = SCALARS.map(|(name, _)| name).join(", ");
@@ -526,7 +578,7 @@ impl Model {
 
     fn kind(&self, source: &Source, file: &KindFile) -> Result<Kind, Error> {
         source.names("props", file.props.keys(), TAKEN_PROPS)?;
-        if !file.object {
+        if !file.native_object {
             source.names("props", file.props.keys(), TAKEN_VIEW_PROPS)?;
         }
         source.names("events", file.events.keys(), TAKEN_EVENTS)?;
@@ -539,6 +591,9 @@ impl Model {
             .iter()
             .map(|(name, prop)| {
                 let (ty, default) = self.prop(source, &format!("props.{name}"), prop)?;
+                // A list a kind shows is empty unless `new` takes it.
+                let default =
+                    default.or_else(|| matches!(ty, Type::Array(_)).then_some(Literal::Empty));
                 Ok(Field {
                     name: name.clone(),
                     doc: source.doc(&["props", name]),
@@ -547,20 +602,24 @@ impl Model {
                 })
             })
             .collect::<Result<Vec<Field>, Error>>()?;
-        let distinct: BTreeSet<&String> = file.new.iter().collect();
-        if distinct.len() != file.new.len() {
-            return Err(source.error("new", "names a prop twice"));
+        let distinct: BTreeSet<&String> = file.constructor_props.iter().collect();
+        if distinct.len() != file.constructor_props.len() {
+            return Err(source.error("constructor_props", "names a prop twice"));
         }
-        if let Some(name) = file.new.iter().find(|n| !file.props.contains_key(*n)) {
-            return Err(source.error("new", format!("no prop `{name}`")));
+        if let Some(name) = file
+            .constructor_props
+            .iter()
+            .find(|n| !file.props.contains_key(*n))
+        {
+            return Err(source.error("constructor_props", format!("no prop `{name}`")));
         }
         if let Some(prop) = props
             .iter()
-            .find(|prop| prop.default.is_none() && !file.new.contains(&prop.name))
+            .find(|prop| prop.default.is_none() && !file.constructor_props.contains(&prop.name))
         {
             return Err(source.error(
                 format!("props.{}", prop.name),
-                "has no default, so `new` must name it",
+                "has no default, so `constructor_props` must name it",
             ));
         }
         let value = |key: String, ty: &Option<TypeKey>| {
@@ -574,12 +633,12 @@ impl Model {
             .map(|(name, event)| {
                 let key = format!("events.{name}");
                 let value = value(key.clone(), &event.value)?;
-                if let Some(echoes) = &event.echoes {
-                    let prop = props.iter().find(|prop| prop.name == *echoes);
+                if let Some(updates_prop) = &event.updates_prop {
+                    let prop = props.iter().find(|prop| prop.name == *updates_prop);
                     if prop.map(|prop| &prop.ty) != value.as_ref() || prop.is_none() {
                         return Err(source.error(
-                            format!("{key}.echoes"),
-                            format!("`{echoes}` is not a prop of the event value's type"),
+                            format!("{key}.updates_prop"),
+                            format!("`{updates_prop}` is not a prop of the event value's type"),
                         ));
                     }
                 }
@@ -587,7 +646,7 @@ impl Model {
                     name: name.clone(),
                     doc: source.doc(&["events", name]),
                     value,
-                    echoes: event.echoes.clone(),
+                    updates_prop: event.updates_prop.clone(),
                 })
             })
             .collect::<Result<_, Error>>()?;
@@ -599,7 +658,7 @@ impl Model {
                     name: name.clone(),
                     doc: source.doc(&["commands", name]),
                     value: value(format!("commands.{name}"), &command.value)?,
-                    echoes: None,
+                    updates_prop: None,
                 })
             })
             .collect::<Result<_, Error>>()?;
@@ -607,18 +666,18 @@ impl Model {
             name: file.kind.clone(),
             doc: file.doc.clone(),
             shape: shape(source, file)?,
-            new: file.new.clone(),
+            constructor_props: file.constructor_props.clone(),
             apple: match file.apple {
-                AppleKey::Class(class) => class.then_some(Host::Plain),
-                AppleKey::Named(SwiftUi::SwiftUi) => Some(Host::SwiftUi),
+                AppleKey::Class(class) => class.then_some(SwiftBaseClass::Plain),
+                AppleKey::Named(SwiftUi::SwiftUi) => Some(SwiftBaseClass::SwiftUi),
             },
             android: file.android,
-            rust: file.rust.clone(),
+            rust_targets: file.rust_targets.clone(),
             props,
             events,
             commands,
         };
-        if kind.shape == Shape::Object && kind.apple == Some(Host::SwiftUi) {
+        if kind.shape == Shape::Object && kind.apple == Some(SwiftBaseClass::SwiftUi) {
             return Err(source.error("apple", "an object has no view, so it is true or false"));
         }
         Ok(kind)
@@ -634,13 +693,6 @@ impl Model {
             color(text)
                 .ok_or_else(|| source.error(key, format!("{text:?} is not #rrggbb or #rrggbbaa")))
         };
-        let named = |name: &String, want: fn(String) -> Type, what: &str| {
-            let ty = want(name.clone());
-            match self.resolve(source, key, &TypeKey::Name(name.clone()))? == ty {
-                true => Ok(ty),
-                false => Err(source.error(key, format!("`{name}` is not {what}"))),
-            }
-        };
         // One entry per key a prop can have; the table must hold exactly one.
         let given = [
             prop.bool.map(|v| Ok((Type::Bool, Some(Literal::Bool(v))))),
@@ -652,25 +704,31 @@ impl Model {
             prop.color
                 .as_ref()
                 .map(|v| Ok((Type::Color, Some(Literal::Color(color(v)?))))),
-            prop.point
-                .map(|v| Ok((Type::Point, Some(Literal::Floats(v.to_vec()))))),
             prop.insets
                 .map(|v| Ok((Type::Insets, Some(Literal::Floats(v.to_vec()))))),
             prop.r#enum.as_ref().map(|name| {
-                let ty = named(name, Type::Enum, "an enum")?;
-                let unknown = prop
-                    .default
-                    .as_ref()
-                    .filter(|default| !self.enums[name].variants.contains(default));
-                match unknown {
-                    Some(default) => Err(source.error(key, format!("{name} has no `{default}`"))),
-                    None => Ok((ty, prop.default.clone().map(Literal::Variant))),
+                let ty @ Type::Enum(_) = self.named(source, key, name)? else {
+                    return Err(source.error(key, format!("`{name}` is not an enum")));
+                };
+                match &prop.default {
+                    Some(DefaultKey::Variant(default))
+                        if !self.enums[name].variants.contains(default) =>
+                    {
+                        Err(source.error(key, format!("{name} has no `{default}`")))
+                    }
+                    Some(DefaultKey::Variant(default)) => {
+                        Ok((ty, Some(Literal::Variant(default.clone()))))
+                    }
+                    Some(DefaultKey::Empty(_)) | None => Ok((ty, None)),
                 }
             }),
             prop.record
                 .as_ref()
-                .map(|name| Ok((named(name, Type::Record, "a record")?, Some(Literal::Empty)))),
-            prop.object
+                .map(|name| match self.named(source, key, name)? {
+                    ty @ (Type::Record(_) | Type::Icon) => Ok((ty, Some(Literal::Empty))),
+                    _ => Err(source.error(key, format!("`{name}` is not a record"))),
+                }),
+            prop.native_object
                 .as_ref()
                 .map(|name| Ok((Type::Object(name.clone()), None))),
             prop.option
@@ -679,16 +737,21 @@ impl Model {
             prop.array.as_ref().map(|ty| {
                 Ok((
                     Type::Array(Box::new(self.resolve(source, key, ty)?)),
-                    Some(Literal::Empty),
+                    prop.default.as_ref().map(|_| Literal::Empty),
                 ))
             }),
         ];
+        let fits = match prop.default {
+            None => true,
+            Some(DefaultKey::Variant(_)) => prop.r#enum.is_some(),
+            Some(DefaultKey::Empty(_)) => prop.array.is_some(),
+        };
         let mut given = given.into_iter().flatten();
         match (given.next(), given.next()) {
-            (Some(one), None) if prop.default.is_none() || prop.r#enum.is_some() => one,
+            (Some(one), None) if fits => one,
             _ => Err(source.error(
                 key,
-                "a prop is one type and its default, e.g. { bool = false }, { option = \"color\" } or { enum = \"Size\", default = \"regular\" }",
+                "it is one type and its default, e.g. { bool = false }, { option = \"color\" } or { enum = \"Size\", default = \"regular\" }",
             )),
         }
     }
@@ -709,7 +772,7 @@ impl Model {
                 return Err(source.error(
                     format!("props.{}", prop.name),
                     format!(
-                        "no kind `{name}` with `object = true` on every side this kind is on (apple, android)"
+                        "no kind `{name}` with `native_object = true` on every side this kind is on (apple, android)"
                     ),
                 ));
             }
@@ -720,43 +783,60 @@ impl Model {
 
 fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
     let view_keys = [
-        ("input", file.input.is_some()),
-        ("claims", file.claims.is_some()),
-        ("layer", file.layer.is_some()),
-        ("intrinsic", file.intrinsic.is_some()),
-        ("pool", file.pool.is_some()),
-        ("asleep", file.asleep.is_some()),
-        ("first_frame", file.first_frame.is_some()),
+        ("pointer_input", file.pointer_input.is_some()),
+        ("drags_kept_by_view", file.drags_kept_by_view.is_some()),
+        ("stacking", file.stacking.is_some()),
+        ("sized_by_native_view", file.sized_by_native_view.is_some()),
+        (
+            "pooled_views_made_ahead",
+            file.pooled_views_made_ahead.is_some(),
+        ),
+        ("max_live_views", file.max_live_views.is_some()),
+        ("reports_first_frame", file.reports_first_frame.is_some()),
+        ("parallax_fallback", file.parallax_fallback.is_some()),
     ];
-    if file.object {
+    if file.native_object {
         return match view_keys.iter().find(|(_, given)| *given) {
             Some((key, _)) => Err(source.error(*key, "an object has no view to say this of")),
             None => Ok(Shape::Object),
         };
     }
-    let input = match (file.input, &file.claims) {
-        (Some(InputKey::Os), claims) => Input::Os {
-            claims: claims.clone().unwrap_or_default(),
+    let pointer_input = match (file.pointer_input, &file.drags_kept_by_view) {
+        (Some(PointerInputKey::PageOnly), None) => PointerInput::PageOnly,
+        (Some(PointerInputKey::SharedWithPage), drags) => PointerInput::SharedWithPage {
+            drags_kept_by_view: drags.clone().unwrap_or_default(),
         },
-        (Some(InputKey::App), None) => Input::App,
-        (Some(InputKey::App), Some(_)) => {
-            return Err(source.error("claims", "goes with input = \"os\""));
+        (Some(PointerInputKey::ViewOnly), None) => PointerInput::ViewOnly,
+        (Some(PointerInputKey::PageOnly | PointerInputKey::ViewOnly), Some(_)) => {
+            return Err(source.error(
+                "drags_kept_by_view",
+                "goes with pointer_input = \"shared_with_page\"",
+            ));
         }
-        (None, _) => return Err(source.error("input", "a view needs \"os\" or \"app\"")),
+        (None, _) => {
+            return Err(source.error(
+                "pointer_input",
+                "a view needs \"page_only\", \"shared_with_page\" or \"view_only\"",
+            ));
+        }
     };
-    let keep = match (file.pool, file.asleep) {
-        (Some(warm), None) => Keep::Pool { warm },
-        (None, Some(live)) => Keep::Asleep { live },
+    let off_screen_policy = match (file.pooled_views_made_ahead, file.max_live_views) {
+        (Some(views_made_ahead), None) => OffScreenPolicy::ReturnToPool { views_made_ahead },
+        (None, Some(max_live_views)) => OffScreenPolicy::KeepState { max_live_views },
         (Some(_), Some(_)) | (None, None) => {
-            return Err(source.error("pool", "a view needs one of `pool` and `asleep`"));
+            return Err(source.error(
+                "pooled_views_made_ahead",
+                "a view needs one of `pooled_views_made_ahead` and `max_live_views`",
+            ));
         }
     };
     Ok(Shape::View(View {
-        input,
-        layer: file.layer.unwrap_or_default(),
-        intrinsic: file.intrinsic.unwrap_or(false),
-        keep,
-        first_frame: file.first_frame.unwrap_or(false),
+        pointer_input,
+        stacking: file.stacking.unwrap_or_default(),
+        sized_by_native_view: file.sized_by_native_view.unwrap_or(false),
+        off_screen_policy,
+        reports_first_frame: file.reports_first_frame.unwrap_or(false),
+        parallax_fallback: file.parallax_fallback.unwrap_or(false),
     }))
 }
 

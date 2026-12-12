@@ -32,7 +32,7 @@ use gpui::{
 use crate::{
     platform::behaviour::device_behaviour,
     visibility_lifecycle::{
-        ScreenProximity as Sight, ViewLifecycleAction as Action, ViewLifecycleEvent as Event,
+        ScreenProximity, ViewLifecycleAction as Action, ViewLifecycleEvent as Event,
         ViewLifecyclePhase as Phase, view_lifecycle_transition as step,
     },
     widgets,
@@ -157,7 +157,7 @@ struct State {
     row: &'static NativeIslandTableRow,
     args: String,
     phase: Cell<Phase>,
-    sight: Cell<Sight>,
+    sight: Cell<ScreenProximity>,
     /// Since when it is not visible; `None` while it is.
     unseen: Cell<Option<Instant>>,
     /// The host view's size, which its window opens at.
@@ -292,7 +292,7 @@ impl Host {
             row,
             args,
             phase: Cell::new(Phase::Asleep),
-            sight: Cell::new(Sight::Far),
+            sight: Cell::new(ScreenProximity::Far),
             unseen: Cell::new(Some(Instant::now())),
             size: Cell::default(),
             mount: Cell::new(0),
@@ -316,23 +316,25 @@ impl Host {
             return;
         };
         let sight = match bounds.is_empty() {
-            true => Sight::Far,
-            false => Sight::of(bounds, seen),
+            true => ScreenProximity::Far,
+            false => ScreenProximity::of(bounds, seen),
         };
         island.size.set(bounds.size);
         if island.sight.replace(sight) == sight {
             return;
         }
         island.unseen.set(match sight {
-            Sight::Visible => None,
-            Sight::Near | Sight::Far => island.unseen.get().or(Some(Instant::now())),
+            ScreenProximity::Visible => None,
+            ScreenProximity::Near | ScreenProximity::Far => {
+                island.unseen.get().or(Some(Instant::now()))
+            }
         });
         let event = match (sight, island.phase.get()) {
-            (Sight::Near | Sight::Visible, _) => Some(Event::Near),
+            (ScreenProximity::Near | ScreenProximity::Visible, _) => Some(Event::Near),
             // Scrolled away: another try when it comes back.
-            (Sight::Far, Phase::Failed) => Some(Event::Far),
+            (ScreenProximity::Far, Phase::Failed) => Some(Event::Far),
             // It rests; the cap closes it.
-            (Sight::Far, Phase::Asleep | Phase::Warming | Phase::Live) => None,
+            (ScreenProximity::Far, Phase::Asleep | Phase::Warming | Phase::Live) => None,
         };
         if let Some(event) = event {
             self.send(&island, event);

@@ -31,13 +31,13 @@ import io.github.xuckless.parallax.ParallaxActivity
 import io.github.xuckless.parallax.ParallaxActivityHost
 import org.json.JSONException
 
-private val TYPES: Map<PayLabel, Int> = mapOf(
-    PayLabel.Plain to ButtonConstants.ButtonType.PLAIN,
-    PayLabel.Buy to ButtonConstants.ButtonType.BUY,
-    PayLabel.Checkout to ButtonConstants.ButtonType.CHECKOUT,
-    PayLabel.Donate to ButtonConstants.ButtonType.DONATE,
-    PayLabel.Subscribe to ButtonConstants.ButtonType.SUBSCRIBE,
-    PayLabel.Book to ButtonConstants.ButtonType.BOOK,
+private val TYPES: Map<PayButtonText, Int> = mapOf(
+    PayButtonText.Plain to ButtonConstants.ButtonType.PLAIN,
+    PayButtonText.Buy to ButtonConstants.ButtonType.BUY,
+    PayButtonText.Checkout to ButtonConstants.ButtonType.CHECKOUT,
+    PayButtonText.Donate to ButtonConstants.ButtonType.DONATE,
+    PayButtonText.Subscribe to ButtonConstants.ButtonType.SUBSCRIBE,
+    PayButtonText.Book to ButtonConstants.ButtonType.BOOK,
 )
 
 /** Ours alone among the request codes an Activity gets back (docs/plugins-android.md). */
@@ -67,7 +67,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
             // Before its first props there is none to draw again.
             if (childCount == 0) return
             redraws = true
-            done()
+            propsChanged()
         }
     }
 
@@ -89,16 +89,16 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
 
     // Props.
 
-    override fun setRequest(request: PayRequest) {
+    override fun setRequest(request: PaymentRequest) {
         redraws = true
         asks = true
     }
 
-    override fun setLabel(label: PayLabel) {
+    override fun setButtonText(buttonText: PayButtonText) {
         redraws = true
     }
 
-    override fun setLook(look: PayLook) {
+    override fun setButtonColor(buttonColor: PayButtonColor) {
         redraws = true
     }
 
@@ -106,7 +106,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         redraws = true
     }
 
-    override fun done() {
+    override fun propsChanged() {
         if (redraws) draw()
         redraws = false
         val button = view.getChildAt(0)
@@ -119,15 +119,15 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
     private fun draw() {
         val resources = context.resources
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val black = when (props.look) {
-            PayLook.Automatic -> !night
-            PayLook.Black -> true
-            PayLook.White -> false
+        val black = when (props.buttonColor) {
+            PayButtonColor.Automatic -> !night
+            PayButtonColor.Black -> true
+            PayButtonColor.White -> false
         }
         val button = PayButton(context)
         button.initialize(
             ButtonOptions.newBuilder()
-                .setButtonType(TYPES.getValue(props.label))
+                .setButtonType(TYPES.getValue(props.buttonText))
                 .setButtonTheme(if (black) ButtonConstants.ButtonTheme.DARK else ButtonConstants.ButtonTheme.LIGHT)
                 .setCornerRadius((props.cornerRadius * resources.displayMetrics.density).toInt())
                 .setAllowedPaymentMethods(allowedPaymentMethods(props.request).toString())
@@ -140,7 +140,10 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
 
     private fun client(): PaymentsClient {
         val environment =
-            if (props.request.test) WalletConstants.ENVIRONMENT_TEST else WalletConstants.ENVIRONMENT_PRODUCTION
+            when (props.request.googlePayTestEnvironment) {
+                true -> WalletConstants.ENVIRONMENT_TEST
+                false -> WalletConstants.ENVIRONMENT_PRODUCTION
+            }
         return Wallet.getPaymentsClient(context, Wallet.WalletOptions.Builder().setEnvironment(environment).build())
     }
 
@@ -151,7 +154,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         client().isReadyToPay(IsReadyToPayRequest.fromJson(isReadyToPayRequest(asked).toString()))
             .addOnCompleteListener { task ->
                 // A failure is a device without Google Play services.
-                if (asked == props.request && !(task.isSuccessful && task.result)) emitUnavailable()
+                if (asked == props.request && !(task.isSuccessful && task.result)) sendWalletUnavailableEvent()
             }
     }
 
@@ -164,7 +167,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         val request = try {
             PaymentDataRequest.fromJson(paymentDataRequest(props.request).toString())
         } catch (error: JSONException) {
-            return emitFailed("google_gateway is not JSON: ${error.message}")
+            return sendPaymentFailedEvent("google_pay_gateway_parameters_json is not JSON: ${error.message}")
         }
         sheet = Sheet.Open
         paying = this
@@ -187,10 +190,10 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
     /** [PayCallbacks]'s, on the main thread. */
     internal fun authorized(data: PaymentData, answer: OnCompleteListener<PaymentAuthorizationResult>) {
         sheet = Sheet.Authorized(answer)
-        emitAuthorized(data.toJson())
+        sendPaymentAuthorizedEvent(data.toJson())
     }
 
-    override fun complete(value: Boolean) {
+    override fun finishPayment(value: Boolean) {
         val authorized = sheet as? Sheet.Authorized ?: return
         // After a refusal the sheet stays, for another card.
         sheet = if (value) Sheet.Paid else Sheet.Open
@@ -210,13 +213,13 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         // Told already, through [authorized], unless this Play services does not wait for an answer.
         val untold = sheet == Sheet.Open
         close()
-        if (untold && data != null) emitAuthorized(data.toJson())
+        if (untold && data != null) sendPaymentAuthorizedEvent(data.toJson())
     }
 
     private fun failed(status: Status) {
         close()
-        if (status.isCanceled) return emitCancelled()
-        emitFailed("Google Pay error ${status.statusCode}: ${status.statusMessage}")
+        if (status.isCanceled) return sendPaymentCancelledEvent()
+        sendPaymentFailedEvent("Google Pay error ${status.statusCode}: ${status.statusMessage}")
     }
 
     private fun close() {
@@ -227,14 +230,14 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         activityHost.removeActivityResultListener(this)
     }
 
-    override fun renew() {
+    override fun resetForNextInlay() {
         close()
         // This inlay has not heard whether the device can pay.
         asks = true
         if (view.isAttachedToWindow) ask()
     }
 
-    override fun disconnect() = close()
+    override fun willBeDestroyed() = close()
 
     internal companion object {
         /**

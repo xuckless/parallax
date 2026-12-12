@@ -3,30 +3,31 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 /// A PDF document the person scrolls, zooms and selects in.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PdfView {
-    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
-    pub path: gpui::SharedString,
+    /// A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's.
+    pub document_address: gpui::SharedString,
     pub password: Option<gpui::SharedString>,
     /// From 0.
-    pub page: i32,
+    pub page_index: i32,
 }
 
 impl PdfView {
-    pub fn new(path: impl Into<gpui::SharedString>) -> Self {
+    pub fn new(document_address: impl Into<gpui::SharedString>) -> Self {
         Self {
-            path: path.into(),
+            document_address: document_address.into(),
             password: None,
-            page: 0,
+            page_index: 0,
         }
     }
 
-    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
-    pub fn path(mut self, path: impl Into<gpui::SharedString>) -> Self {
-        self.path = path.into();
+    /// A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's.
+    pub fn document_address(mut self, document_address: impl Into<gpui::SharedString>) -> Self {
+        self.document_address = document_address.into();
         self
     }
     pub fn password(mut self, password: impl Into<Option<gpui::SharedString>>) -> Self {
@@ -34,8 +35,8 @@ impl PdfView {
         self
     }
     /// From 0.
-    pub fn page(mut self, page: i32) -> Self {
-        self.page = page;
+    pub fn page_index(mut self, page_index: i32) -> Self {
+        self.page_index = page_index;
         self
     }
 }
@@ -43,152 +44,227 @@ impl PdfView {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for PdfView {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PdfViewEvent {
     /// Opened: how many pages.
-    Opened(i32),
-    Page(i32),
-    Link(gpui::SharedString),
-    Failed(gpui::SharedString),
+    DocumentOpened(i32),
+    PageIndexChanged(i32),
+    LinkTapped(gpui::SharedString),
+    LoadingFailed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PdfViewCommand {}
 
-impl inlay::Kind for PdfView {
+impl inlay::InlayKind for PdfView {
     type Event = PdfViewEvent;
     type Command = PdfViewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "pdf_view",
-        apple: Some(c"PLXMake_pdf_view"),
-        android: Some("io.github.xuckless.parallax.pdf.PdfViewInlay"),
-        rust: cfg_select! {
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("pdf_view")
+        .apple_factory_class(c"PLXMake_pdf_view")
+        .android_class("io.github.xuckless.parallax.pdf.PdfViewInlay")
+        .rust_constructor(cfg_select! {
             target_os = "windows" => { Some(crate::windows::pdf_view) }
             target_os = "linux" => { Some(crate::linux::pdf_view) }
             target_family = "wasm" => { Some(crate::web::pdf_view) }
             _ => { None }
-        },
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: true,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Asleep { live: 2 },
-        first_frame: true,
-    };
+        });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.path, &previous.path)) << 0
-            | u64::from(!same(&self.password, &previous.password)) << 1
-            | u64::from(!same(&self.page, &previous.page)) << 2
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(
+            &self.document_address,
+            &previous.document_address,
+        )) << 0
+            | u64::from(!same_on_the_wire(&self.password, &previous.password)) << 1
+            | u64::from(!same_on_the_wire(&self.page_index, &previous.page_index)) << 2
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.path, out);
+            WireValue::write_to(&self.document_address, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.password, out);
+            WireValue::write_to(&self.password, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.page, out);
+            WireValue::write_to(&self.page_index, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(PdfViewEvent::Opened(Value::take(from)?)),
-            1 => Some(PdfViewEvent::Page(Value::take(from)?)),
-            2 => Some(PdfViewEvent::Link(Value::take(from)?)),
-            3 => Some(PdfViewEvent::Failed(Value::take(from)?)),
+            0 => Some(PdfViewEvent::DocumentOpened(WireValue::read_from(from)?)),
+            1 => Some(PdfViewEvent::PageIndexChanged(WireValue::read_from(from)?)),
+            2 => Some(PdfViewEvent::LinkTapped(WireValue::read_from(from)?)),
+            3 => Some(PdfViewEvent::LoadingFailed(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            PdfViewEvent::Opened(ref value) => false,
-            PdfViewEvent::Page(ref value) => {
-                let changed = !same(&self.page, value);
-                self.page = value.clone();
+            PdfViewEvent::DocumentOpened(ref value) => false,
+            PdfViewEvent::PageIndexChanged(ref value) => {
+                let changed = !same_on_the_wire(&self.page_index, value);
+                self.page_index = value.clone();
                 changed
             }
-            PdfViewEvent::Link(ref value) => false,
-            PdfViewEvent::Failed(ref value) => false,
+            PdfViewEvent::LinkTapped(ref value) => false,
+            PdfViewEvent::LoadingFailed(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
-    }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::pdf_view(self, label, emit, window, cx)
     }
 }
 
-/// [`PdfView`]'s events, by name.
+impl inlay::InlayViewKind for PdfView {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::KeepState { max_live_views: 2 },
+    )
+    .reports_first_frame();
+}
+
+/// [`PdfView`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait PdfViewInlayExt: Sized {
     /// Opened: how many pages.
-    fn on_opened(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self;
-    fn on_page(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self;
-    fn on_link(
+    fn on_document_opened(
+        self,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
+    fn on_page_index_changed(
+        self,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
+    fn on_link_tapped(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
-    fn on_failed(
+    fn on_loading_failed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl PdfViewInlayExt for inlay::Inlay<PdfView> {
-    fn on_opened(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self {
-        self.on_event(move |event, window, cx| {
-            if let PdfViewEvent::Opened(ref value) = *event {
-                handler(*value, window, cx);
-            }
-        })
-    }
-    fn on_page(self, handler: impl Fn(i32, &mut gpui::Window, &mut gpui::App) + 'static) -> Self {
-        self.on_event(move |event, window, cx| {
-            if let PdfViewEvent::Page(ref value) = *event {
-                handler(*value, window, cx);
-            }
-        })
-    }
-    fn on_link(
+    fn on_document_opened(
         self,
-        handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let PdfViewEvent::Link(ref value) = *event {
+            if let PdfViewEvent::DocumentOpened(ref value) = *event {
                 handler(value, window, cx);
             }
         })
     }
-    fn on_failed(
+    fn on_page_index_changed(
+        self,
+        handler: impl Fn(&i32, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
+        self.on_event(move |event, window, cx| {
+            if let PdfViewEvent::PageIndexChanged(ref value) = *event {
+                handler(value, window, cx);
+            }
+        })
+    }
+    fn on_link_tapped(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let PdfViewEvent::Failed(ref value) = *event {
+            if let PdfViewEvent::LinkTapped(ref value) = *event {
                 handler(value, window, cx);
             }
         })
+    }
+    fn on_loading_failed(
+        self,
+        handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
+        self.on_event(move |event, window, cx| {
+            if let PdfViewEvent::LoadingFailed(ref value) = *event {
+                handler(value, window, cx);
+            }
+        })
+    }
+}
+
+/// The props [`PdfView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct PdfViewProps {
+    /// A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's.
+    pub document_address: gpui::SharedString,
+    pub password: Option<gpui::SharedString>,
+    /// From 0.
+    pub page_index: i32,
+}
+
+impl PdfViewProps {
+    pub const DOCUMENT_ADDRESS: u64 = 1 << 0;
+    pub const PASSWORD: u64 = 1 << 1;
+    pub const PAGE_INDEX: u64 = 1 << 2;
+
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
+        if mask & Self::DOCUMENT_ADDRESS != 0 {
+            self.document_address = WireValue::read_from(from)?;
+        }
+        if mask & Self::PASSWORD != 0 {
+            self.password = WireValue::read_from(from)?;
+        }
+        if mask & Self::PAGE_INDEX != 0 {
+            self.page_index = WireValue::read_from(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for PdfViewProps {
+    fn default() -> Self {
+        Self {
+            document_address: "".into(),
+            password: None,
+            page_index: 0,
+        }
+    }
+}
+
+impl PdfViewEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
+        let mut out = Vec::new();
+        let index = match *self {
+            PdfViewEvent::DocumentOpened(ref value) => {
+                WireValue::write_to(value, &mut out);
+                0
+            }
+            PdfViewEvent::PageIndexChanged(ref value) => {
+                WireValue::write_to(value, &mut out);
+                1
+            }
+            PdfViewEvent::LinkTapped(ref value) => {
+                WireValue::write_to(value, &mut out);
+                2
+            }
+            PdfViewEvent::LoadingFailed(ref value) => {
+                WireValue::write_to(value, &mut out);
+                3
+            }
+        };
+        sender.send_event(index, out);
     }
 }

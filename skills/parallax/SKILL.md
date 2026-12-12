@@ -118,22 +118,23 @@ use parallax_inlay::Inlay;                                        // parallax-in
 use parallax_inlay_controls::{Switch, SwitchInlayExt as _};       // each kind's `on_…` methods are in its trait
 
 Inlay::new("wifi", Switch::new(self.wifi))
-    .label("Wi-Fi")                                               // always
-    .background(cx.theme().colors.background)                     // the colour it sits on: its corners are see-through
-    .on_changed(cx.processor(|this, on, _, cx| { this.wifi = on; cx.notify() }))
+    .accessibility_label("Wi-Fi")                                 // always
+    .background_color(cx.theme().colors.background)               // the colour it sits on: its corners are see-through
+    .on_toggled(cx.listener(|this, on: &bool, _, cx| { this.wifi = *on; cx.notify() }))
 ```
 
 | Crate | Kinds |
 |---|---|
-| `parallax-inlay-controls` | `Switch`, `Slider`, `Stepper`, `Segmented`, `Button`, `MenuButton`, `DatePicker`, `ColorWell` |
-| `parallax-inlay-chrome` | `TabBar`, `Toolbar`, `FloatingButton` |
-| `parallax-inlay-web`, `-video`, `-camera` | `WebView` of a `WebSession`; `Video`, `VideoControls` of a `Player`; `CameraPreview` of a `Camera` |
+| `parallax-inlay-controls` | `Switch`, `Slider`, `Stepper`, `SegmentedControl`, `Button`, `MenuButton`, `DatePicker`, `ColorPickerButton` |
+| `parallax-inlay-chrome` | `TabBar`, `Toolbar`, `FloatingActionButton` |
+| `parallax-inlay-web`, `-video`, `-camera` | `WebView` of a `WebSession`; `VideoView`, `VideoViewWithControls` of a `VideoPlayer`; `CameraPreview` of a `CameraSession` |
 | `parallax-inlay-map`, `-pdf`, `-pay` | `MapView`; `PdfView`; `PayButton` |
 
-- Session-like things are **objects** that outlive their view: `let player = Object::new(Player::new(url), window, cx)?`
-  once, kept in your view; `Inlay::new("v", Video::new(player.clone()))` where it shows; `player.send(..)`, `.update(..)`.
-- Maps, video, pages need a size and a `.poster(..)`; controls size themselves. A scrolling page with many inlays goes
-  in `InlayGroup::new(id, scroller)`.
+- Session-like things are **objects** that outlive their view: `let player = NativeObject::new(VideoPlayer::new(url), window,
+  cx)?` once, kept in your view; `Inlay::new("v", VideoView::new(player.clone()))` where it shows;
+  `player.send_command(..)`, `.update_props(..)`.
+- Maps, video, pages need a size and a `.placeholder(..)`; controls size themselves. A scrolling page with many inlays goes
+  in `InlayScrollGroup::new(id, scroller)`.
 - What each OS needs (keys, permissions, merchant ID): the crate's README. Full table per OS:
   [inlays](../../guide/inlays.md).
 
@@ -144,16 +145,16 @@ An app crate can hold it; no plugin crate needed. Keep this structure ([worked e
 
 | # | File | What |
 |---|---|---|
-| 1 | `inlays/<kind>.toml` | you write: `kind`, `new`, `[props]` in, `[events]` out, `claims` (drag axes it keeps), `apple = "swiftui"` or `true`, `android = true` |
+| 1 | `inlays/<kind>.toml` | you write: `kind`, `constructor_props`, `[props]` in, `[events]` out, `drags_kept_by_view` (axes), `sized_by_native_view`, `parallax_fallback = true`, `apple = "swiftui"` or `true`, `android = true` |
 | 2 | `src/generated.rs`, `apple/Generated.swift`, `android/kotlin/<pkg>/Generated.kt` | `cargo parallax inlays` writes them; commit, never edit |
-| 3 | `apple/<Kind>.swift` | you write: `final class WheelInlay: WheelInlayBase`, SwiftUI `body` or `view` plus `set<Prop>`; call `emit<Event>` |
-| 3 | `android/kotlin/<pkg>/<Kind>Inlay.kt` | you write: `class WheelInlay(context: Context) : WheelInlayBase(context)`, `override val view`, `set<Prop>`, `emit<Event>` |
-| 4 | `src/fallback.rs` | you write: `pub fn wheel(props, label, emit, window, cx) -> Option<AnyElement>`, a Parallax widget for everywhere else |
-| 5 | `src/lib.rs` | `mod fallback; mod generated;`, then `Inlay::new("id", Wheel::new(..)).on_changed(..)` |
+| 3 | `apple/<Kind>.swift` | you write: `final class WheelInlay: WheelInlayBase`, SwiftUI `body` or `view` plus `set<Prop>`; call `send<Event>Event` |
+| 3 | `android/kotlin/<pkg>/<Kind>Inlay.kt` | you write: `class WheelInlay(context: Context) : WheelInlayBase(context)`, `override val view`, `set<Prop>`, `send<Event>Event` |
+| 4 | `src/fallback.rs` | you write: `pub(crate) fn wheel(props, accessibility_label, send_event, window, cx) -> Option<AnyElement>`, a Parallax widget for everywhere else |
+| 5 | `src/lib.rs` | `mod fallback; mod generated;`, then `Inlay::new("id", Wheel::new(..)).on_selected_index_changed(..)` |
 
 Cargo.toml: `[package.metadata.parallax.apple] sources = "apple"`, `[package.metadata.parallax.android] kotlin =
 "android/kotlin"`, `[package.metadata.parallax.inlays] android_package = "com.example.wheel"`. Run with `cargo parallax
-run ios`: plain `cargo run` builds no Swift and shows the fallback. Never block or call GPUI from an OS callback; emit.
+run ios`: plain `cargo run` builds no Swift and shows the fallback. Never block or call GPUI from an OS callback; send an event.
 
 ## Which way round: native code and Parallax
 
@@ -528,7 +529,7 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | `cargo-parallax` | Core | the CLI |
 | `parallax-widgets`, `parallax-motion`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; Lucide icons (all via the facade) |
 | `parallax-looks` (was `parallax-presets`) | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
-| `parallax-inlay` | Plugin | `Inlay`, `Object`, `InlayGroup`: OS views as elements (own dependency) |
+| `parallax-inlay` | Plugin | `Inlay`, `NativeObject`, `InlayScrollGroup`: OS views as elements (own dependency) |
 | `parallax-inlay-controls`, `-chrome`, `-web`, `-video`, `-map`, `-camera`, `-pdf`, `-pay` | Plugin | the ready-made inlays (each its own dependency) |
 | `parallax-system` (was `parallax-native-ui`) | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
 | `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |

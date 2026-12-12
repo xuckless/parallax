@@ -17,9 +17,9 @@
 
 use parallax::gpui::{
     AnyElement, AnyView, App, AppContext as _, Entity, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
-    relative,
+    InteractiveElement as _, IntoElement as _, NativeViewStacking, ParentElement as _, Pixels,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 use parallax::icons::icon;
 use parallax::motion::navigator;
@@ -29,7 +29,7 @@ use parallax::widgets::{
     Modals, NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart, Placement,
     ShellNavigation, SizeClass, TabBar, TabBarItem, TabBarPart, Text,
 };
-use parallax_inlay::{Inlay, Layer as InlayLayer, icon_path};
+use parallax_inlay::{Inlay, InlayIcon};
 use parallax_inlay_chrome as chrome;
 
 use crate::data::{ChatId, PostId, SpaceId, UserId};
@@ -558,30 +558,29 @@ fn os_tab_bar(
     let minimized = glass.update(cx, |glass, _| glass.follow(offset)) && floats;
     let state = app.read(cx);
     let items = PLACES.iter().filter_map(|r| {
-        Some(chrome::BarItem {
-            id: r.name.into(),
-            title: r.label.into(),
-            icon: Some(chrome::Icon {
-                symbol: r.phone_tab?.into(),
-                path: icon_path(r.icon),
-            }),
-            badge: badge(unread(r.place, state)),
-            enabled: true,
-        })
+        let item = chrome::BarItem::new(r.name, r.label)
+            .icon(InlayIcon::new(r.phone_tab?, r.icon))
+            .badge_text(badge(unread(r.place, state)));
+        Some(item)
     });
-    let props = chrome::TabBar::new(items.collect::<Vec<_>>(), PLACES[state.place as usize].name)
-        .tint(Palette::of(cx).accent)
+    let props = chrome::TabBar::new(items, PLACES[state.place as usize].name)
+        .tint_color(Palette::of(cx).accent)
         .minimized(minimized)
         .bottom_inset(f64::from(window.insets().safe_area.bottom));
     let app = app.clone();
     Inlay::new("tabs", props)
-        .label("Places")
+        .accessibility_label("Places")
         // The bar is over GPUI's content, which a page coming over the window has to cover.
-        .when(covered, |bar| bar.layer(InlayLayer::Under))
+        .when(covered, |bar| {
+            bar.stacking(NativeViewStacking::BelowGpuiContent)
+        })
         // The selected tab again goes to its place's root page, and makes a small bar whole.
         .on_event(move |event, window, cx| {
-            let (chrome::TabBarEvent::Selected(name) | chrome::TabBarEvent::Reselected(name)) =
-                event;
+            let (chrome::TabBarEvent::ItemSelected(name)
+            | chrome::TabBarEvent::SelectedItemPressedAgain(name)) = event
+            else {
+                return;
+            };
             glass.update(cx, |glass, _| glass.minimized = false);
             if let Some(row) = PLACES.iter().find(|r| r.name == name.as_ref()) {
                 app.update(cx, |app, cx| app.select(row.place, window, cx));

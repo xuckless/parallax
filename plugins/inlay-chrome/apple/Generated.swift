@@ -7,89 +7,68 @@ import UIKit
 import AppKit
 #endif
 
-/// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-public struct Icon: Equatable {
-  public var symbol: String
-  public var path: String
-
-  public init(symbol: String = "", path: String = "") {
-    self.symbol = symbol
-    self.path = path
-  }
-
-  init(from reader: inout Reader) {
-    self.symbol = reader.string()
-    self.path = reader.string()
-  }
-
-  func put(into writer: inout Writer) {
-    writer.string(self.symbol)
-    writer.string(self.path)
-  }
-}
-
 public struct BarItem: Equatable {
   /// What the bar's event carries.
   public var id: String
   public var title: String
-  public var icon: Icon?
-  public var badge: String?
+  public var icon: InlayIcon?
+  public var badgeText: String?
   public var enabled: Bool
 
-  public init(id: String = "", title: String = "", icon: Icon? = nil, badge: String? = nil, enabled: Bool = false) {
+  public init(id: String = "", title: String = "", icon: InlayIcon? = nil, badgeText: String? = nil, enabled: Bool = true) {
     self.id = id
     self.title = title
     self.icon = icon
-    self.badge = badge
+    self.badgeText = badgeText
     self.enabled = enabled
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.id = reader.string()
     self.title = reader.string()
-    self.icon = reader.option { Icon(from: &$0) }
-    self.badge = reader.option { $0.string() }
+    self.icon = reader.option { InlayIcon(from: &$0) }
+    self.badgeText = reader.option { $0.string() }
     self.enabled = reader.bool()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.id)
     writer.string(self.title)
-    writer.option(self.icon) { $1.put(into: &$0) }
-    writer.option(self.badge) { $0.string($1) }
+    writer.option(self.icon) { $1.write(to: &$0) }
+    writer.option(self.badgeText) { $0.string($1) }
     writer.bool(self.enabled)
   }
 }
 
-public struct BarGroup: Equatable {
+public struct BarItemGroup: Equatable {
   /// One capsule.
   public var items: [BarItem]
   /// The accent-filled one (Done, Send).
-  public var prominent: Bool
+  public var accentFilled: Bool
 
-  public init(items: [BarItem] = [], prominent: Bool = false) {
+  public init(items: [BarItem] = [], accentFilled: Bool = false) {
     self.items = items
-    self.prominent = prominent
+    self.accentFilled = accentFilled
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.items = reader.array { BarItem(from: &$0) }
-    self.prominent = reader.bool()
+    self.accentFilled = reader.bool()
   }
 
-  func put(into writer: inout Writer) {
-    writer.array(self.items) { $1.put(into: &$0) }
-    writer.bool(self.prominent)
+  func write(to writer: inout WireWriter) {
+    writer.array(self.items) { $1.write(to: &$0) }
+    writer.bool(self.accentFilled)
   }
 }
 
 /// The screen's main action, floating: a glass button on Apple, Material's FAB on Android.
-public struct FloatingButtonProps {
-  public var icon: Icon = Icon()
-  /// Empty: a round button, which then needs `label`.
+public struct FloatingActionButtonProps {
+  public var icon: InlayIcon = InlayIcon()
+  /// Empty: a round button, which then needs `accessibility_label`.
   public var title: String = ""
-  public var label: String = ""
-  public var tint: PlatformColor? = nil
+  public var accessibilityLabel: String = ""
+  public var tintColor: PlatformColor? = nil
   public var enabled: Bool = true
 
   public init() {}
@@ -97,55 +76,55 @@ public struct FloatingButtonProps {
 
 /// The screen's main action, floating: a glass button on Apple, Material's FAB on Android.
 ///
-/// Your `FloatingButtonInlay` extends it and overrides what it needs.
-open class FloatingButtonInlayBase: InlayView {
-  public private(set) var props = FloatingButtonProps()
+/// Your `FloatingActionButtonInlay` extends it and overrides what it needs.
+open class FloatingActionButtonInlayBase: InlayView {
+  public private(set) var props = FloatingActionButtonProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setIcon(_ icon: Icon) {}
-  /// Empty: a round button, which then needs `label`.
+  open func setIcon(_ icon: InlayIcon) {}
+  /// Empty: a round button, which then needs `accessibility_label`.
   open func setTitle(_ title: String) {}
-  open func setLabel(_ label: String) {}
-  open func setTint(_ tint: PlatformColor?) {}
+  open func setAccessibilityLabel(_ accessibilityLabel: String) {}
+  open func setTintColor(_ tintColor: PlatformColor?) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitPressed() { emit(0) }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendPressedEvent() { sendEvent(0) }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.icon = Icon(from: &reader) }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.icon = InlayIcon(from: &reader) }
     if mask & (1 << 1) != 0 { props.title = reader.string() }
-    if mask & (1 << 2) != 0 { props.label = reader.string() }
-    if mask & (1 << 3) != 0 { props.tint = reader.option { $0.color() } }
+    if mask & (1 << 2) != 0 { props.accessibilityLabel = reader.string() }
+    if mask & (1 << 3) != 0 { props.tintColor = reader.option { $0.color() } }
     if mask & (1 << 4) != 0 { props.enabled = reader.bool() }
     if mask & (1 << 0) != 0 { setIcon(props.icon) }
     if mask & (1 << 1) != 0 { setTitle(props.title) }
-    if mask & (1 << 2) != 0 { setLabel(props.label) }
-    if mask & (1 << 3) != 0 { setTint(props.tint) }
+    if mask & (1 << 2) != 0 { setAccessibilityLabel(props.accessibilityLabel) }
+    if mask & (1 << 3) != 0 { setTintColor(props.tintColor) }
     if mask & (1 << 4) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
   }
 }
 
-@objc(PLXMake_floating_button)
-final class FloatingButtonInlayFactory: NSObject, InlayFactory {
-  static func make() -> InlayObject { FloatingButtonInlay() }
+@objc(PLXMake_floating_action_button)
+final class FloatingActionButtonInlayFactory: NSObject, InlayFactory {
+  static func make() -> InlayObject { FloatingActionButtonInlay() }
 }
 
 /// The app's tabs at the bottom: Liquid Glass on Apple's 26 and later, Material's navigation bar on Android.
 public struct TabBarProps {
   public var items: [BarItem] = []
   /// An item's id.
-  public var selected: String = ""
-  public var tint: PlatformColor? = nil
+  public var selectedItemId: String = ""
+  public var tintColor: PlatformColor? = nil
   /// Shrinks to its selected item, as iOS does while the content scrolls down.
   public var minimized: Bool = false
   /// The room under it the OS keeps for its home indicator or gesture bar.
@@ -163,35 +142,35 @@ open class TabBarInlayBase: InlayView {
   // Props: called for each one that changed, once `props` holds them all.
   open func setItems(_ items: [BarItem]) {}
   /// An item's id.
-  open func setSelected(_ selected: String) {}
-  open func setTint(_ tint: PlatformColor?) {}
+  open func setSelectedItemId(_ selectedItemId: String) {}
+  open func setTintColor(_ tintColor: PlatformColor?) {}
   /// Shrinks to its selected item, as iOS does while the content scrolls down.
   open func setMinimized(_ minimized: Bool) {}
   /// The room under it the OS keeps for its home indicator or gesture bar.
   open func setBottomInset(_ bottomInset: Double) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitSelected(_ value: String) { props.selected = value; emit(0) { $0.string(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendItemSelectedEvent(_ value: String) { props.selectedItemId = value; sendEvent(0) { $0.string(value) } }
   /// The selected tab again: scroll to the top.
-  nonisolated public func emitReselected(_ value: String) { emit(1) { $0.string(value) } }
+  nonisolated public func sendSelectedItemPressedAgainEvent(_ value: String) { sendEvent(1) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.items = reader.array { BarItem(from: &$0) } }
-    if mask & (1 << 1) != 0 { props.selected = reader.string() }
-    if mask & (1 << 2) != 0 { props.tint = reader.option { $0.color() } }
+    if mask & (1 << 1) != 0 { props.selectedItemId = reader.string() }
+    if mask & (1 << 2) != 0 { props.tintColor = reader.option { $0.color() } }
     if mask & (1 << 3) != 0 { props.minimized = reader.bool() }
     if mask & (1 << 4) != 0 { props.bottomInset = reader.f64() }
     if mask & (1 << 0) != 0 { setItems(props.items) }
-    if mask & (1 << 1) != 0 { setSelected(props.selected) }
-    if mask & (1 << 2) != 0 { setTint(props.tint) }
+    if mask & (1 << 1) != 0 { setSelectedItemId(props.selectedItemId) }
+    if mask & (1 << 2) != 0 { setTintColor(props.tintColor) }
     if mask & (1 << 3) != 0 { setMinimized(props.minimized) }
     if mask & (1 << 4) != 0 { setBottomInset(props.bottomInset) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
@@ -205,8 +184,8 @@ final class TabBarInlayFactory: NSObject, InlayFactory {
 
 /// A bar of grouped buttons: glass capsules on Apple's 26 and later, Material's floating toolbar on Android.
 public struct ToolbarProps {
-  public var groups: [BarGroup] = []
-  public var tint: PlatformColor? = nil
+  public var itemGroups: [BarItemGroup] = []
+  public var tintColor: PlatformColor? = nil
 
   public init() {}
 }
@@ -218,23 +197,23 @@ open class ToolbarInlayBase: InlayView {
   public private(set) var props = ToolbarProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setGroups(_ groups: [BarGroup]) {}
-  open func setTint(_ tint: PlatformColor?) {}
+  open func setItemGroups(_ itemGroups: [BarItemGroup]) {}
+  open func setTintColor(_ tintColor: PlatformColor?) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitPressed(_ value: String) { emit(0) { $0.string(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendItemPressedEvent(_ value: String) { sendEvent(0) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.groups = reader.array { BarGroup(from: &$0) } }
-    if mask & (1 << 1) != 0 { props.tint = reader.option { $0.color() } }
-    if mask & (1 << 0) != 0 { setGroups(props.groups) }
-    if mask & (1 << 1) != 0 { setTint(props.tint) }
-    done()
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.itemGroups = reader.array { BarItemGroup(from: &$0) } }
+    if mask & (1 << 1) != 0 { props.tintColor = reader.option { $0.color() } }
+    if mask & (1 << 0) != 0 { setItemGroups(props.itemGroups) }
+    if mask & (1 << 1) != 0 { setTintColor(props.tintColor) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }

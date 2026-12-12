@@ -33,9 +33,9 @@ use parallax_inlay::Inlay;
 use parallax_inlay_controls::{Switch, SwitchInlayExt as _};
 
 Inlay::new("wifi", Switch::new(self.wifi))          // an id, and what to show
-    .label("Wi-Fi")                                 // what a screen reader says
-    .background(cx.theme().colors.background)       // the colour it sits on
-    .on_changed(cx.processor(|this, on, _, cx| { this.wifi = on; cx.notify() }))
+    .accessibility_label("Wi-Fi")                   // what a screen reader says
+    .background_color(cx.theme().colors.background) // the colour it sits on
+    .on_toggled(cx.listener(|this, on: &bool, _, cx| { this.wifi = *on; cx.notify() }))
 ```
 
 You keep the value, as with every Parallax widget. If you don't store the change, the switch goes back. Give a map or
@@ -45,14 +45,14 @@ a video a size like any element (`.w_full().h(px(240.))`); a switch or a button 
 
 | Crate | Shows | Apple | Android | Windows, Linux | Web |
 |---|---|---|---|---|---|
-| `parallax-inlay-controls` | `Switch`, `Slider`, `Stepper`, `Segmented`, `Button`, `MenuButton`, `DatePicker`, `ColorWell` | UIKit, AppKit | Material | our widget | our widget |
-| `parallax-inlay-chrome` | `TabBar`, `Toolbar`, `FloatingButton` | Liquid Glass from OS 26 | Material | our widget | our widget |
+| `parallax-inlay-controls` | `Switch`, `Slider`, `Stepper`, `SegmentedControl`, `Button`, `MenuButton`, `DatePicker`, `ColorPickerButton` | UIKit, AppKit | Material | our widget | our widget |
+| `parallax-inlay-chrome` | `TabBar`, `Toolbar`, `FloatingActionButton` | Liquid Glass from OS 26 | Material | our widget | our widget |
 | `parallax-inlay-web` | `WebView` of a `WebSession` | WKWebView | WebView | WebView2, WPE WebKit | `iframe` |
-| `parallax-inlay-video` | `Video`, `VideoControls` of a `Player` | AVPlayer | Media3 | Media Foundation, GStreamer | `<video>` |
+| `parallax-inlay-video` | `VideoView`, `VideoViewWithControls` of a `VideoPlayer` | AVPlayer | Media3 | Media Foundation, GStreamer | `<video>` |
 | `parallax-inlay-map` | `MapView` | MapKit | Google Maps | MapLibre | MapLibre |
-| `parallax-inlay-camera` | `CameraPreview` of a `Camera` | AVFoundation | CameraX | Media Foundation, the desktop portal | the browser's |
+| `parallax-inlay-camera` | `CameraPreview` of a `CameraSession` | AVFoundation | CameraX | Media Foundation, the desktop portal | the browser's |
 | `parallax-inlay-pdf` | `PdfView` | PDFKit | the OS's renderer | PDFium | the browser's |
-| `parallax-inlay-pay` | `PayButton` | Apple Pay | Google Pay | your poster | your poster |
+| `parallax-inlay-pay` | `PayButton` | Apple Pay | Google Pay | your placeholder | your placeholder |
 
 Some need a word from you first: a camera sentence for iOS, a Google Maps key, a merchant ID. Each crate's README says
 which. On Linux inlays need Wayland. On Windows they compile but have not been run on a real PC yet. None of these
@@ -60,34 +60,35 @@ fit? [Make your own](make-an-inlay.md).
 
 ## Things that outlive their view
 
-Scroll a playing video off the screen and it shouldn't die. So the *player* and the *picture of it* are two things: an
-`Object` you keep, and an inlay that shows it.
+Scroll a playing video off the screen and it shouldn't die. So the *player* and the *picture of it* are two things: a
+`NativeObject` you keep, and an inlay that shows it.
 
 ```rust
-use parallax_inlay::Object;
+use parallax_inlay::NativeObject;
 use parallax_inlay_web::{WebSession, WebSessionCommand, WebView};
 
-let page = Object::new(WebSession::new("https://example.com"), window, cx)?;   // once; keep it in your view
-page.send(WebSessionCommand::Reload, cx);                                      // tell it to do something
+let page = NativeObject::new(WebSession::new("https://example.com"), window, cx)?;   // once; keep it in your view
+page.send_command(WebSessionCommand::Reload, cx);                                    // tell it to do something
 
-Inlay::new("page", WebView::new(page.clone())).poster(loading()).size_full()   // wherever it shows
+Inlay::new("page", WebView::new(page.clone())).placeholder(loading()).size_full()    // wherever it shows
 ```
 
-`Player` with `Video`, and `Camera` with `CameraPreview`, work the same way.
+`VideoPlayer` with `VideoView`, and `CameraSession` with `CameraPreview`, work the same way.
 
 ## The rest of the controls
 
 | Call | For |
 |---|---|
-| `.poster(element)` | what shows until the view is ready, and where a system has none |
-| `.corners(px(16.))`, `.corner_shape(..)` | the shape of the window it shows through |
+| `.placeholder(element)` | what shows until the view is ready, and where a system has none |
+| `.corner_radii(px(16.))`, `.corner_shape(..)` | the shape of the window it shows through |
 | `.on_event(\|event, window, cx\| ..)` | every event of the kind, as an enum to match |
-| `InlayGroup::new(id, list)` | around a scrolling page with many inlays: they move as one with the scroll |
-| `.layer(Layer::Over)` | above your app's pixels, for glass bars. Bars do this by themselves |
+| `InlayScrollGroup::new(id, list)` | around a scrolling page with many inlays: they move as one with the scroll |
+| `.pointer_input(NativeViewPointerInput::PageOnly)` | who gets a finger, in place of the kind's own choice: here the page alone, for a map that is only a picture |
+| `.stacking(NativeViewStacking::AboveGpuiContent)` | above your app's pixels, for glass bars. Bars do this by themselves |
 
 ## Good to know
 
-- **Set `.background(..)`** to the colour around it. A switch has see-through corners, and without it you would see
+- **Set `.background_color(..)`** to the colour around it. A switch has see-through corners, and without it you would see
   through to the window.
 - **Your own glass can't blur an inlay behind it**: Parallax doesn't have its pixels. Plain elements on top are fine.
 - **Who gets a finger?** The inlay has taps and the drags it needs (a map both ways, a slider sideways); your page

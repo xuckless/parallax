@@ -13,29 +13,30 @@ use ashpd::desktop::location::{Accuracy, CreateSessionOptions, LocationProxy};
 use futures::StreamExt as _;
 use futures::future::{Either, select};
 use parallax::gpui::{App, BackgroundExecutor, NativeView, Pixels, PlatformInput, Size, Window};
+use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told, Worker};
-use parallax_inlay::value::{Reader, Value as _};
-use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 
 use crate::hand;
 use crate::map::{self, Order};
 use crate::screen::Screen;
-use crate::{MapCamera, MapView, Place};
+use crate::{MapCoordinate, MapViewCommand, MapViewProps};
 
 pub fn map_view(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let (tell, told) = async_channel::unbounded();
     // One is enough: the map waits for the last picture's.
     let (next, ready) = mpsc::sync_channel(1);
     let refused = Arc::<AtomicBool>::default();
     let shown = {
-        let (emitter, tell, refused) = (emitter.clone(), tell.clone(), refused.clone());
+        let (event_sender, tell, refused) = (event_sender.clone(), tell.clone(), refused.clone());
         linux::View::new(window, cx, move |told| match told {
-            Told::Drawn => emitter.emit(event::DRAWN, Vec::new()),
+            Told::Drawn => event_sender.first_frame_drawn(),
             Told::Next => {
                 next.try_send(()).ok();
             }
@@ -46,18 +47,18 @@ pub fn map_view(
                 }
             }
         })
-        .map_err(Error::Attach)?
+        .map_err(Error::WindowRefusedView)?
     };
     let formats = linux::gpu(window, cx).map_or_else(Vec::new, |gpu| gpu.formats);
     let screen = Screen::new(shown.frames(), &formats, ready, refused);
     let map = Worker::new("parallax-map", cx, move |orders, to| {
-        map::run(emitter, screen, to, &orders);
+        map::run(event_sender, screen, to, &orders);
     });
     let view = Rc::new(View {
         shown,
-        map: map.map_err(|error| Error::Create("map_view", error))?,
+        map: map.map_err(|error| Error::CreationFailed("map_view", error))?,
         tell,
-        props: RefCell::new(MapView::new(MapCamera::default())),
+        props: RefCell::default(),
         place: RefCell::default(),
         background: cx.background_executor().clone(),
     });
@@ -79,7 +80,7 @@ struct View {
     map: Worker<Order>,
     /// What other threads and tasks have for the map.
     tell: async_channel::Sender<Order>,
-    props: RefCell<MapView>,
+    props: RefCell<MapViewProps>,
     /// Where the person is, while the app wants it shown: the portal's session ends once this goes.
     place: RefCell<Option<async_channel::Sender<()>>>,
     background: BackgroundExecutor,
@@ -87,7 +88,7 @@ struct View {
 
 impl View {
     fn locate(&self) {
-        let wanted = self.props.borrow().user_location;
+        let wanted = self.props.borrow().show_user_location;
         let mut place = self.place.borrow_mut();
         match (wanted, place.is_some()) {
             (true, false) => {
@@ -110,63 +111,41 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         Some(self.shown.proxy())
     }
 
-    fn attached(&self, view: &NativeView) {
-        self.shown.attached(view);
+    fn native_view_attached(&self, view: &NativeView) {
+        self.shown.native_view_attached(view);
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                camera,
-                style,
-                markers,
-                lines,
-                areas,
-                user_location,
-                scroll,
-                zoom,
-                rotate,
-                pitch,
-                insets,
-                maplibre_style,
-            ]
-        )
-        .is_none()
-        {
-            return log::error!("inlay-map: map_view's props do not decode");
-        }
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         self.map.send(Order::Props(mask, props));
         self.locate();
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        // `fly_to`, the only one.
-        match (index, MapCamera::take(from)) {
-            (0, Some(camera)) => self.map.send(Order::FlyTo(camera)),
-            _ => log::error!("inlay-map: map_view's command {index} does not decode"),
-        }
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let MapViewCommand::AnimateCameraTo(camera) = MapViewCommand::read_from(index, from)?;
+        self.map.send(Order::AnimateCameraTo(camera));
+        Some(())
     }
 
-    fn sight(&self, sight: Sight) {
-        self.shown.sight(sight);
-        self.map.send(Order::Seen(sight != Sight::Far));
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        self.shown.screen_proximity_changed(proximity);
+        self.map
+            .send(Order::Seen(proximity != ScreenProximity::Far));
     }
 
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         let size = [size.width, size.height].map(|length| f32::from(length).round() as u32);
         self.map.send(Order::Size(size, f64::from(scale)));
     }
 
-    fn input(&self, input: &PlatformInput) -> bool {
+    fn handle_input(&self, input: &PlatformInput) -> bool {
         let order = hand::order(input, &self.props.borrow());
         let used = order.is_some();
         if let Some(order) = order {
@@ -199,7 +178,7 @@ async fn locate(
         let Either::Left((Some(at), _)) = select(places.next(), dropped).await else {
             break;
         };
-        let here = Place {
+        let here = MapCoordinate {
             latitude: at.latitude(),
             longitude: at.longitude(),
         };
