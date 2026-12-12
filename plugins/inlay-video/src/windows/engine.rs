@@ -294,15 +294,9 @@ impl Thread {
         self.notices.try_send(Notice::Playing(playing)).ok();
     }
 
-    /// The engine paused. The app's and the person's own pauses are known by now, and so is a play after them.
-    fn paused(&mut self) {
-        // SAFETY: plain getters on a live engine.
-        let itself = unsafe {
-            self.engine.IsPaused().as_bool()
-                && !self.engine.IsEnded().as_bool()
-                && self.engine.GetError().is_err()
-        };
-        if itself && self.props.playing && !self.props.source.is_empty() {
+    /// It ended, failed or paused by itself. The app hears that it no longer plays, so that its `playing` starts it again.
+    fn stopped(&mut self) {
+        if self.props.playing && !self.props.source.is_empty() {
             self.turned(false);
         }
     }
@@ -391,9 +385,11 @@ impl Thread {
             MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY => {
                 self.notices.try_send(Notice::Drawn).ok();
             }
-            MF_MEDIA_ENGINE_EVENT_DURATIONCHANGE
-            | MF_MEDIA_ENGINE_EVENT_SEEKED
-            | MF_MEDIA_ENGINE_EVENT_ENDED => self.tell_time(),
+            MF_MEDIA_ENGINE_EVENT_DURATIONCHANGE | MF_MEDIA_ENGINE_EVENT_SEEKED => self.tell_time(),
+            MF_MEDIA_ENGINE_EVENT_ENDED => {
+                self.tell_time();
+                self.stopped();
+            }
             MF_MEDIA_ENGINE_EVENT_ERROR => {
                 // `MF_MEDIA_ENGINE_ERR`, then the HRESULT behind it.
                 const WHY: [&str; 6] = [
@@ -406,8 +402,13 @@ impl Thread {
                 ];
                 let why = WHY.get(code).unwrap_or(&WHY[0]);
                 self.fail(format!("{why} (0x{result:08x})"));
+                self.stopped();
             }
-            MF_MEDIA_ENGINE_EVENT_PAUSE => self.paused(),
+            // The app's and the person's own pauses are known by now, and so is a play after them.
+            // SAFETY: plain getter on a live engine.
+            MF_MEDIA_ENGINE_EVENT_PAUSE if unsafe { self.engine.IsPaused() }.as_bool() => {
+                self.stopped();
+            }
             MF_MEDIA_ENGINE_EVENT_RESOURCELOST => self.recover()?,
             _ => {}
         }
