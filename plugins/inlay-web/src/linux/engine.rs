@@ -329,6 +329,8 @@ impl Page {
 #[derive(Clone, Copy, PartialEq)]
 enum Load {
     Going,
+    /// Once more, because the page's process ended: if it ends again there is no third.
+    Again,
     Done,
 }
 
@@ -902,7 +904,7 @@ fn tell_state(id: u32) {
             title: text((api.webkit_web_view_get_title)(web)).into(),
             can_go_back: (api.webkit_web_view_can_go_back)(web) != 0,
             can_go_forward: (api.webkit_web_view_can_go_forward)(web) != 0,
-            loading: load == Load::Going,
+            loading: load != Load::Done,
         }
     };
     // WebKit says one change in several ways.
@@ -918,9 +920,10 @@ fn tell_state(id: u32) {
 unsafe extern "C" fn load_changed(web: Ptr, event: u32, data: Ptr) {
     let id = data as usize as u32;
     let waiting = page(id, |page| {
-        page.load = match event {
-            api::WEBKIT_LOAD_FINISHED => Load::Done,
-            _ => Load::Going,
+        page.load = match (event, page.load) {
+            (api::WEBKIT_LOAD_FINISHED, _) => Load::Done,
+            (_, Load::Again) => Load::Again,
+            (_, Load::Going | Load::Done) => Load::Going,
         };
         match event {
             api::WEBKIT_LOAD_COMMITTED => std::mem::replace(&mut page.content, Content::Page),
@@ -992,21 +995,24 @@ unsafe extern "C" fn load_failed(
         ]
     };
     if !replaced.contains(&failure) {
-        let id = data as usize as u32;
-        let why = SharedString::from(format!("{url}: {why}"));
-        let waiting = page(id, |page| match &mut page.content {
-            Content::Blank(waiting) => std::mem::take(waiting),
-            Content::Page => Vec::new(),
-        });
-        tell(id, |emitter| {
-            emitter.say(say::FAILED, &why);
-            for WebScript { id, .. } in waiting.unwrap_or_default() {
-                let (value, ok) = (why.clone(), false);
-                emitter.say(say::EVALUATED, &WebResult { id, value, ok });
-            }
-        });
+        give_up(data as usize as u32, format!("{url}: {why}").into());
     }
     0
+}
+
+/// No page comes: the scripts that waited for it hear so too.
+fn give_up(id: u32, why: SharedString) {
+    let waiting = page(id, |page| match &mut page.content {
+        Content::Blank(waiting) => std::mem::take(waiting),
+        Content::Page => Vec::new(),
+    });
+    tell(id, |emitter| {
+        emitter.say(say::FAILED, &why);
+        for WebScript { id, .. } in waiting.unwrap_or_default() {
+            let (value, ok) = (why.clone(), false);
+            emitter.say(say::EVALUATED, &WebResult { id, value, ok });
+        }
+    });
 }
 
 /// What the page sent with `window.parallax.postMessage`.
@@ -1089,30 +1095,49 @@ unsafe extern "C" fn no_menu(_: Ptr, _: Ptr, _: Ptr, _: Ptr) -> c_int {
     1
 }
 
-/// The page's process ended. Before its first page it never started, which no page survives.
+/// The page's process ended: the page is loaded again, once. Before its first page it never started, which no page
+/// survives.
 unsafe extern "C" fn terminated(web: Ptr, reason: u32, data: Ptr) {
     let id = data as usize as u32;
-    // Its view, when it had no page yet.
-    let blank = page(id, |page| match page.content {
-        Content::Blank(_) => Some(page.screen()),
-        Content::Page => None,
-    });
-    let Some(screen) = blank.flatten() else {
-        say_text(
-            id,
-            say::FAILED,
-            "the page's process ended; it is loaded again".into(),
-        );
-        // SAFETY: the web view whose signal this is.
-        unsafe { (api().webkit_web_view_reload)(web) };
+    let Some((load, blank, screen)) = page(id, |page| {
+        let blank = matches!(page.content, Content::Blank(_));
+        (page.load, blank, page.screen())
+    }) else {
         return;
     };
-    let why = format!("the page's process did not start (reason {reason})");
-    if let Some(screen) = screen {
-        let why = SharedString::from(why.clone());
-        screen.emitter.say(event::BROKE, &why);
-    }
-    say_text(id, say::FAILED, why);
+    let why = match (load, blank) {
+        (Load::Going | Load::Done, false) => {
+            let own = page(id, |page| {
+                (page.content, page.load) = (Content::Blank(Vec::new()), Load::Again);
+                page.props.html.is_some() && page.state.url == "about:blank"
+            });
+            let why = "the page's process ended; it is loaded again".into();
+            say_text(id, say::FAILED, why);
+            return match own {
+                // The app's `html` has no address to load again.
+                Some(true) => self::load(id),
+                // SAFETY: the web view whose signal this is.
+                _ => unsafe { (api().webkit_web_view_reload)(web) },
+            };
+        }
+        (Load::Again, _) => SharedString::from("the page's process ended again"),
+        (Load::Going | Load::Done, true) => {
+            let why = format!("the page's process did not start (reason {reason})").into();
+            if let Some(screen) = screen {
+                screen.emitter.say(event::BROKE, &why);
+            }
+            why
+        }
+    };
+    give_up(id, why);
+    page(id, |page| {
+        page.load = Load::Done;
+        // It had a page: the app may load another.
+        if load == Load::Again {
+            page.content = Content::Page;
+        }
+    });
+    tell_state(id);
 }
 
 /// The page takes its view's look.
