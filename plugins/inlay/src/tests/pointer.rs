@@ -62,6 +62,7 @@ fn a_scroll_goes_where_the_policy_says(cx: &mut TestAppContext) {
         ("the view's", NativeViewPointerInput::ViewOnly, plain, true, &[VIEW]),
         ("the view's, though it does nothing by it", NativeViewPointerInput::ViewOnly, plain, false, &[VIEW]),
         ("with Ctrl, what is under the pointer zooms", shared, ctrl, true, &[VIEW]),
+        ("the view has no zoom: the page hears it too, each once", shared, ctrl, false, &[VIEW, PAGE]),
     ];
     for (name, policy, modifiers, uses, heard) in rows {
         let (log, kind) = match uses {

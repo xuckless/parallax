@@ -25,8 +25,9 @@ reaches its edge keeps the scroll it has, and the page gets the next one. Whethe
   put beside the block's;
 - without either, no.
 
-On Windows and Wayland the element's `on_scroll` passes a scroll to the view and stops it when `view.owns_current_scroll(window)`,
-and leaves it alone otherwise ([hear.rs](../plugins/inlay/src/hear.rs)).
+On Windows and Wayland the element's `on_scroll` passes a scroll to the view and stops it when
+`view.owns_current_scroll(window)`, and leaves it alone otherwise ([hear.rs](../plugins/inlay/src/hear.rs)). A scroll
+that starts with Ctrl held is the view's there, for it to zoom.
 
 Limits: an iPad trackpad's scroll is UIKit's to give before it moves, so a view with any room or a kept axis has it. A
 web page's answer comes from a script ([ScrollableEdgesScript.swift](../plugins/inlay-web-view/apple/ScrollableEdgesScript.swift)):

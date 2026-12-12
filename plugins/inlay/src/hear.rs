@@ -236,8 +236,8 @@ impl RenderOnce for Heard {
                 }
             })
             .on_scroll(move |event: &ScrollEvent, window, cx| {
-                // GPUI says once per scroll whose it is. With Ctrl held it zooms what is under the pointer.
-                let passed = (view.owns_current_scroll(window) || event.modifiers.control)
+                // GPUI says once per scroll whose it is.
+                let passed = view.owns_current_scroll(window)
                     && scrolling.pass(PlatformInput::Scroll(event.clone()));
                 if passed || alone {
                     cx.stop_propagation();

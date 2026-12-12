@@ -10,6 +10,7 @@ What (gpui core): new file `window/native_view_scroll.rs`.
   moves, and `WheelScrollDecision` (patch 0196) holds the answer to its end, momentum included. Platforms that can give
   a scroll to either side ask through `PlatformWindow::on_native_view_having_scroll`; where the view's element passes
   its input on (Windows, Wayland), GPUI decides as it dispatches and the element reads `NativeView::owns_current_scroll`.
+  There a scroll with Ctrl held is the view's from its first step, for it to zoom.
 - `HitboxBehavior::BlockMouseExceptScrollOfAncestors`, for such a view where the platform gives it its clicks (macOS,
   the web): what scrolls around it hears the scrolls and touches left to it, and nothing around it clicks.
 
@@ -409,10 +410,10 @@ index 6f4f1a5..971ef60 100644
                  HitboxBehavior::Normal
 diff --git a/gpui/src/window/native_view_scroll.rs b/gpui/src/window/native_view_scroll.rs
 new file mode 100644
-index 0000000..a65e7fb
+index 0000000..5d419ee
 --- /dev/null
 +++ b/gpui/src/window/native_view_scroll.rs
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,197 @@
 +//! A scroll that starts over a native view: the view's while it can still scroll that way, else the page's around it,
 +//! or, where nothing in the page moves by it either, the view's after all (a web page's own map, which zooms). It stays
 +//! its owner's to the end.
@@ -521,11 +522,14 @@ index 0000000..a65e7fb
 +    /// The native view that has a wheel's or trackpad's scroll, decided by its first step that moves and held to its
 +    /// end, momentum included. `None`: the window has it.
 +    pub(super) fn native_view_having_scroll(&mut self, step: &WheelScrollStep) -> Option<NativeViewId> {
++        // With Ctrl held a wheel zooms what is under the pointer. Elsewhere the platform settles that itself.
++        let zooms = step.modifiers.control
++            && self.platform_window.native_view_input_support() == NativeViewInputSupport::ForwardedByApp;
 +        let mut decision = mem::take(&mut self.wheel_scroll.decision);
 +        let view = decision
 +            .decide_once_per_scroll(step, || {
 +                let id = self.hit_test_native_view(step.position)?;
-+                self.native_view_scrolls(id, step.position, step.delta).then_some(id)
++                (zooms || self.native_view_scrolls(id, step.position, step.delta)).then_some(id)
 +            })
 +            .flatten();
 +        if view.is_some() {
@@ -609,10 +613,10 @@ index 0000000..a65e7fb
 +mod tests;
 diff --git a/gpui/src/window/native_view_scroll/tests.rs b/gpui/src/window/native_view_scroll/tests.rs
 new file mode 100644
-index 0000000..57431e2
+index 0000000..be6f672
 --- /dev/null
 +++ b/gpui/src/window/native_view_scroll/tests.rs
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,194 @@
 +use super::*;
 +use crate::{
 +    Context, DragAxes, InputEvent as _, NativeViewStyle, Render, ScrollDelta, ScrollHandle, TestAppContext,
@@ -692,13 +696,14 @@ index 0000000..57431e2
 +    // far each of its three steps goes, how far the page is scrolled at first, who has the last step). To add a case,
 +    // add its row.
 +    type Edges = &'static [ScrollTowards];
-+    let rows: [(&str, NativeViewPointerInput, [Edges; 2], (f32, f32), f32, Had); 10] = [
++    let rows: [(&str, NativeViewPointerInput, [Edges; 2], (f32, f32), f32, Had); 11] = [
 +        ("the view can follow it", shared(false, false), [&[Bottom]; 2], UP, 30., Had::View),
 +        ("the view is at that end", shared(false, false), [&[Top]; 2], UP, 30., Had::Page),
 +        ("and can follow the other way", shared(false, false), [&[Top]; 2], DOWN, 30., Had::View),
 +        ("it reaches its end on the way: still its scroll", shared(false, false), [&[Bottom], &[]], UP, 30., Had::View),
 +        ("it could follow only later: still the page's", shared(false, false), [&[], &[Bottom]], UP, 30., Had::Page),
 +        ("neither can: the view's, for a map that zooms", shared(false, false), [&[]; 2], DOWN, 0., Had::View),
++        ("sideways, which neither can: the page stays put", shared(false, false), [&[]; 2], (20., 0.), 30., Had::View),
 +        ("along an axis it keeps", shared(false, true), [&[]; 2], UP, 30., Had::View),
 +        ("across the axis it keeps", shared(true, false), [&[]; 2], UP, 30., Had::Page),
 +        ("the page's alone", PageOnly, [&[Bottom]; 2], UP, 30., Had::Page),
