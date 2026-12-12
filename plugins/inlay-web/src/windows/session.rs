@@ -18,7 +18,7 @@ use webview2_com::{
     CoreWebView2EnvironmentOptions, CreateCoreWebView2CompositionControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, CursorChangedEventHandler,
     DOMContentLoadedEventHandler, DocumentTitleChangedEventHandler, ExecuteScriptCompletedHandler,
-    ExecuteScriptWithResultCompletedHandler, HistoryChangedEventHandler,
+    ExecuteScriptWithResultCompletedHandler, FocusChangedEventHandler, HistoryChangedEventHandler,
     MoveFocusRequestedEventHandler, NavigationCompletedEventHandler,
     NavigationStartingEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler,
     SourceChangedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
@@ -55,8 +55,12 @@ pub struct Session {
     refused: Cell<bool>,
     /// The pointer is over the page: its cursor is the one to show.
     over: Cell<bool>,
+    /// The page has the window's keyboard.
+    focused: Cell<bool>,
     /// The ids of the scripts run in every page.
     scripts: RefCell<Vec<HSTRING>>,
+    /// WebView2's own user agent, kept once the app sets another: WebView2 takes an empty one for no change.
+    agent: RefCell<Option<HSTRING>>,
 }
 
 /// The session's first page.
@@ -72,6 +76,9 @@ enum Life {
     New,
     /// WebView2 is on its way; commands wait for it.
     Starting(Vec<WebSessionCommand>),
+    /// The page is there, and its first load waits for the scripts that run in it. Commands wait for that load, which
+    /// would undo theirs.
+    Opening(Page, Vec<WebSessionCommand>),
     Ready(Page),
     /// WebView2 could not start (no runtime); `failed` said why.
     Failed,
@@ -97,7 +104,9 @@ impl Session {
             first: RefCell::new(First::Coming(Vec::new())),
             refused: Cell::new(false),
             over: Cell::new(false),
+            focused: Cell::new(false),
             scripts: RefCell::default(),
+            agent: RefCell::default(),
         })
     }
 
@@ -109,7 +118,7 @@ impl Session {
     fn page(&self, call: impl FnOnce(&Page) -> Result<()>) {
         let page = match &*self.life.borrow() {
             // Cloned out: a call may come back through a handler.
-            Life::Ready(page) => page.clone(),
+            Life::Opening(page, _) | Life::Ready(page) => page.clone(),
             Life::New | Life::Starting(_) | Life::Failed => return,
         };
         if let Err(error) = call(&page) {
@@ -119,6 +128,8 @@ impl Session {
 
     fn start(&self) {
         self.life.replace(Life::Starting(Vec::new()));
+        // Of a page whose browser ended: the next one knows none of them.
+        self.scripts.take();
         let this = self.this.clone();
         let made = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
             move |result, environment| {
@@ -214,7 +225,7 @@ impl Session {
     }
 
     fn give_up(&self, error: &Error) {
-        if let Life::Starting(waited) = self.life.replace(Life::Failed) {
+        if let Life::Starting(waited) | Life::Opening(_, waited) = self.life.replace(Life::Failed) {
             for command in waited {
                 if let WebSessionCommand::Evaluate(script) = command {
                     self.hold(script);
@@ -228,20 +239,29 @@ impl Session {
         });
     }
 
-    /// The page is there: everything that waited for it.
+    /// The page is there: its view, its scripts, then its first load.
     fn open(&self, page: Page) -> Result<()> {
         self.listen(&page)?;
         self.set(&page)?;
-        let waited = match self.life.replace(Life::Ready(page.clone())) {
+        let waited = match self.life.replace(Life::New) {
             Life::Starting(waited) => waited,
-            Life::New | Life::Ready(_) | Life::Failed => Vec::new(),
+            Life::New | Life::Opening(..) | Life::Ready(_) | Life::Failed => Vec::new(),
         };
+        self.life.replace(Life::Opening(page.clone(), waited));
         self.with_view(|view| self.show(view));
-        self.add_scripts(&page, true)?;
+        self.add_scripts(&page, true)
+    }
+
+    /// The first load has begun: everything that waited for it.
+    fn opened(&self) {
+        let (page, waited) = match &mut *self.life.borrow_mut() {
+            Life::Opening(page, waited) => (page.clone(), std::mem::take(waited)),
+            Life::New | Life::Starting(_) | Life::Ready(_) | Life::Failed => return,
+        };
+        self.life.replace(Life::Ready(page));
         for command in waited {
-            self.run(&page, command)?;
+            self.page(|page| self.run(page, command));
         }
-        Ok(())
     }
 
     /// As wry's `set_webview_settings`.
@@ -253,10 +273,22 @@ impl Session {
             settings.SetIsStatusBarEnabled(false)?;
             settings.SetAreDevToolsEnabled(props.inspectable)?;
             settings.SetIsScriptEnabled(props.javascript)?;
-            if let Some(user_agent) = &props.user_agent
-                && let Ok(settings) = settings.cast::<ICoreWebView2Settings2>()
-            {
-                settings.SetUserAgent(&HSTRING::from(user_agent.as_ref()))?;
+            if let Ok(settings) = settings.cast::<ICoreWebView2Settings2>() {
+                let mut own = self.agent.borrow_mut();
+                match &props.user_agent {
+                    Some(user_agent) => {
+                        if own.is_none() {
+                            *own = Some(read(|out| settings.UserAgent(out))?.into());
+                        }
+                        settings.SetUserAgent(&HSTRING::from(user_agent.as_ref()))?;
+                    }
+                    // Not touched when the app never did: setting it takes the client hints away.
+                    None => {
+                        if let Some(own) = own.take() {
+                            settings.SetUserAgent(&own)?;
+                        }
+                    }
+                }
             }
             if let Ok(settings) = settings.cast::<ICoreWebView2Settings6>() {
                 settings.SetIsSwipeNavigationEnabled(props.swipe_navigation)?;
@@ -291,6 +323,7 @@ impl Session {
                     }
                     if load && index == last {
                         session.load();
+                        session.opened();
                     }
                     Ok(())
                 },
@@ -607,6 +640,16 @@ impl Session {
                 }),
                 &mut token,
             )?;
+            for focused in [true, false] {
+                let turned = on!(FocusChangedEventHandler, |session, _args| {
+                    session.focused.set(focused);
+                    Ok(())
+                });
+                match focused {
+                    true => controller.add_GotFocus(&turned, &mut token),
+                    false => controller.add_LostFocus(&turned, &mut token),
+                }?;
+            }
             controller.add_MoveFocusRequested(
                 &on!(MoveFocusRequestedEventHandler, |session, args| {
                     let Some(args) = args else { return Ok(()) };
@@ -703,6 +746,12 @@ impl Session {
         self.forget(view);
         if !had {
             return;
+        }
+        // WebView2 does not say it gives the keyboard back when it is hidden, and GPUI takes it only when its window is
+        // activated.
+        if self.focused.get() {
+            // SAFETY: GPUI's own window, on its thread. A closed one is refused, and needs no keyboard.
+            unsafe { SetFocus(Some(view.hwnd)) }.ok();
         }
         let before = self.shown.borrow().last().and_then(Weak::upgrade);
         if let Some(before) = before {
@@ -844,8 +893,15 @@ impl RustInlay for Session {
 
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
         let command = WebSessionCommand::take(index, from)?;
-        if let Life::Starting(waiting) = &mut *self.life.borrow_mut() {
+        if let Life::Starting(waiting) | Life::Opening(_, waiting) = &mut *self.life.borrow_mut() {
             waiting.push(command);
+            return Some(());
+        }
+        if matches!(*self.life.borrow(), Life::Failed)
+            && let WebSessionCommand::Evaluate(script) = command
+        {
+            self.hold(script);
+            self.refuse_scripts("WebView2 is not running");
             return Some(());
         }
         self.page(|page| self.run(page, command));

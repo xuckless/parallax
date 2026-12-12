@@ -43,6 +43,8 @@ pub enum Ask {
     /// The changed props' bits, and all of them.
     Props(u64, Box<WebSessionProps>),
     Command(WebSessionCommand),
+    /// The session's `evaluate`, and who hears its answer when there is no page to give one.
+    Evaluate(Emitter, WebScript),
     /// This view shows it from here on, whichever did before.
     Show(Screen, Look),
     /// The view that shows it has another look.
@@ -215,6 +217,10 @@ fn refuse(order: Order, why: &str) {
     match order {
         Order::Page(_, Ask::Open(emitter, _)) => WebSessionEvent::Failed(said).say(&emitter),
         Order::Page(_, Ask::Show(screen, _)) => screen.emitter.broke(said),
+        Order::Page(_, Ask::Evaluate(emitter, WebScript { id, .. })) => {
+            let (value, ok) = (said, false);
+            WebSessionEvent::Evaluated(WebResult { id, value, ok }).say(&emitter);
+        }
         Order::Page(_, _) | Order::Free(..) | Order::Clipboard(_) | Order::Quit => {}
     }
 }
@@ -471,6 +477,9 @@ fn answer(id: u32, ask: Ask) {
         return open_page(id, emitter, *props);
     }
     let Some((web, view)) = page(id, |page| (page.web, page.view)) else {
+        if matches!(ask, Ask::Evaluate(..)) {
+            refuse(Order::Page(id, ask), "there is no page");
+        }
         return;
     };
     let api = api();
@@ -490,6 +499,7 @@ fn answer(id: u32, ask: Ask) {
             }
         }
         Ask::Command(command) => run_command(id, web, command),
+        Ask::Evaluate(_, script) => run_command(id, web, WebSessionCommand::Evaluate(script)),
         Ask::Show(screen, look) => {
             let latest = page(id, |page| {
                 page.screen = Some(screen.clone());

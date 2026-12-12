@@ -8,7 +8,7 @@
 
 use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parallax_inlay::Emitter;
 use parallax_inlay::windows::{MediaFoundation, direct3d_device};
@@ -97,16 +97,27 @@ fn run(
 ) -> Result<()> {
     let _media_foundation = MediaFoundation::start()?;
     let mut thread = Thread::new(emitter, notices, callbacks)?;
+    // When the next `time` is due: kept over the changes that come before it, the engine's own many events among them.
+    let mut due: Option<Instant> = None;
     loop {
         let change = match thread.tick() {
-            Some(every) => match changes.recv_timeout(every) {
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    thread.tell_time();
-                    continue;
+            Some(every) => {
+                let now = Instant::now();
+                let at = due.map_or(now + every, |at| at.min(now + every));
+                due = Some(at);
+                match changes.recv_timeout(at - now) {
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        thread.tell_time();
+                        due = None;
+                        continue;
+                    }
+                    change => change.ok(),
                 }
-                change => change.ok(),
-            },
-            None => changes.recv().ok(),
+            }
+            None => {
+                due = None;
+                changes.recv().ok()
+            }
         };
         let done = match change {
             None | Some(Change::End) => break,
@@ -133,7 +144,7 @@ struct Thread {
     token: u32,
     props: PlayerProps,
     size: [u32; 2],
-    /// Where to go on once the media has loaded again, after a lost GPU or a failure.
+    /// Where to go once the media has loaded: the app's seek before that, or where a lost GPU or a failure stopped it.
     resume: Option<f64>,
 }
 
@@ -283,9 +294,15 @@ impl Thread {
         }
     }
 
-    fn seek(&self, at: f64) -> Result<()> {
-        // SAFETY: plain call on a live engine.
-        unsafe { self.engine.SetCurrentTime(at) }?;
+    fn seek(&mut self, at: f64) -> Result<()> {
+        // SAFETY: plain calls on a live engine.
+        unsafe {
+            if self.engine.GetReadyState() as i32 == MF_MEDIA_ENGINE_READY_HAVE_NOTHING.0 {
+                self.resume = Some(at);
+                return Ok(());
+            }
+            self.engine.SetCurrentTime(at)
+        }?;
         self.tell_time();
         Ok(())
     }
@@ -318,10 +335,9 @@ impl Thread {
                 && !self.engine.IsEnded().as_bool()
                 && self.engine.GetReadyState() as i32 > MF_MEDIA_ENGINE_READY_HAVE_CURRENT_DATA.0
         };
-        // A frame at the least; `try_from` also refuses a NaN.
+        // A frame at the least, and a day at the most, which an `Instant` has room for. NaN is not above 0.
         (moving && self.props.time_every > 0.)
-            .then(|| Duration::try_from_secs_f64(self.props.time_every.max(1. / 60.)).ok())
-            .flatten()
+            .then(|| Duration::from_secs_f64(self.props.time_every.clamp(1. / 60., 86_400.)))
     }
 
     fn tell_time(&self) {
@@ -348,7 +364,7 @@ impl Thread {
 
     fn happened(&mut self, event: MF_MEDIA_ENGINE_EVENT, code: usize, result: u32) -> Result<()> {
         // What the app is told, where that is all there is to do. To add one: its row.
-        const STATUSES: [(MF_MEDIA_ENGINE_EVENT, PlayerStatus); 6] = [
+        const STATUSES: [(MF_MEDIA_ENGINE_EVENT, PlayerStatus); 7] = [
             (MF_MEDIA_ENGINE_EVENT_LOADSTART, PlayerStatus::Loading),
             (MF_MEDIA_ENGINE_EVENT_CANPLAY, PlayerStatus::Ready),
             (MF_MEDIA_ENGINE_EVENT_PLAYING, PlayerStatus::Ready),
@@ -357,6 +373,7 @@ impl Thread {
                 MF_MEDIA_ENGINE_EVENT_BUFFERINGSTARTED,
                 PlayerStatus::Buffering,
             ),
+            (MF_MEDIA_ENGINE_EVENT_BUFFERINGENDED, PlayerStatus::Ready),
             (MF_MEDIA_ENGINE_EVENT_ENDED, PlayerStatus::Ended),
         ];
         if let Some((_, status)) = STATUSES.iter().find(|(on, _)| *on == event) {

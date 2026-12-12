@@ -38,7 +38,8 @@ pub fn web_session(
     engine::start(linux::gpu(window, cx), cx);
     Ok(Rc::new(Session {
         page: PAGES.fetch_add(1, Ordering::Relaxed),
-        life: RefCell::new(Life::New(emitter)),
+        life: RefCell::new(Life::New(emitter.clone())),
+        emitter,
         props: RefCell::default(),
     }))
 }
@@ -148,6 +149,7 @@ const CURSORS: [(&str, CursorStyle); 25] = [
 /// The main thread's end of a page.
 struct Session {
     page: u32,
+    emitter: Emitter,
     life: RefCell<Life>,
     props: RefCell<WebSessionProps>,
 }
@@ -171,8 +173,11 @@ impl RustInlay for Session {
     }
 
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        let command = WebSessionCommand::take(index, from)?;
-        engine::ask(self.page, Ask::Command(command));
+        let ask = match WebSessionCommand::take(index, from)? {
+            WebSessionCommand::Evaluate(script) => Ask::Evaluate(self.emitter.clone(), script),
+            command => Ask::Command(command),
+        };
+        engine::ask(self.page, ask);
         Some(())
     }
 }

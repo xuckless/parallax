@@ -6,6 +6,7 @@ mod controls;
 mod engine;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::os::windows::io::{AsRawHandle as _, OwnedHandle};
 use std::ptr::NonNull;
@@ -13,13 +14,20 @@ use std::rc::{Rc, Weak};
 
 use ::windows::Win32::Foundation::{HANDLE, HWND};
 use ::windows::core::Result as Com;
-use parallax::gpui::{App, Pixels, Size, Window};
+use parallax::gpui::{App, Global, Pixels, Size, Window};
 use parallax_inlay::value::Reader;
 use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, windows};
 
 use crate::{PlayerCommand, PlayerProps, VideoFit, VideoProps};
 use controls::Controls;
 use engine::{Change, Engine, Notice};
+
+/// The player that has a window's media controls, by its `HWND`. A GPUI global because Windows has one set of controls a
+/// window and tells every listener of them, so the players of a window must know of each other. Set by the first player.
+#[derive(Clone, Default)]
+struct Owners(Rc<RefCell<HashMap<usize, Weak<Player>>>>);
+
+impl Global for Owners {}
 
 pub fn player(
     emitter: Emitter,
@@ -30,13 +38,16 @@ pub fn player(
     let (notices, noticed) = async_channel::unbounded();
     let engine = Engine::start(emitter, notices)
         .map_err(|error| Error::Create("player", error.to_string()))?;
-    let player = Rc::new(Player {
+    let owners = cx.default_global::<Owners>().clone();
+    let player = Rc::new_cyclic(|this| Player {
+        this: this.clone(),
+        owners,
         hwnd,
         engine,
         props: RefCell::default(),
         picture: RefCell::default(),
         drawn: Cell::new(false),
-        shown: RefCell::default(),
+        views: RefCell::default(),
         controls: RefCell::default(),
     });
     let alive = Rc::downgrade(&player);
@@ -71,14 +82,17 @@ pub fn video(
 
 /// The main thread's end of a player.
 struct Player {
+    this: Weak<Player>,
+    owners: Owners,
     hwnd: HWND,
     engine: Engine,
     props: RefCell<PlayerProps>,
     picture: RefCell<Option<Picture>>,
     /// The engine has put a frame in the swap chain, so a view that shows it has a first frame.
     drawn: Cell<bool>,
-    /// The view that shows it: the last one made.
-    shown: RefCell<Weak<View>>,
+    /// The views that show it. The last one has the picture; the one before gets it back.
+    views: RefCell<Vec<Weak<View>>>,
+    /// While it is the window's owner of them.
     controls: RefCell<Option<Controls>>,
 }
 
@@ -101,41 +115,47 @@ impl Player {
             }
             Notice::Playing(playing) => {
                 self.props.borrow_mut().playing = playing;
-                self.name();
+                self.name(playing);
             }
         }
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
-        let view = self.shown.borrow().upgrade();
-        // It may show another player by now.
-        if let Some(view) = view
-            && view
-                .player
-                .borrow()
-                .as_deref()
-                .is_some_and(|player| std::ptr::eq(player, self))
-        {
+        let view = self.views.borrow().last().and_then(Weak::upgrade);
+        if let Some(view) = view {
             tell(&view);
         }
     }
 
-    /// What Windows' media overlay shows, once the app names what plays.
-    fn name(&self) {
-        if let Err(error) = self.try_name() {
+    /// What Windows' media overlay shows, once the app names what plays. Of the players with a name, the one that `began`
+    /// to play last has it.
+    fn name(&self, began: bool) {
+        if let Err(error) = self.try_name(began) {
             log::warn!("inlay-video: no media controls: {error}");
         }
     }
 
-    fn try_name(&self) -> Com<()> {
+    fn try_name(&self, began: bool) -> Com<()> {
         let props = self.props.borrow();
-        let mut controls = self.controls.borrow_mut();
-        if props.title.is_empty() && props.artist.is_empty() && controls.is_none() {
-            return Ok(());
+        if self.controls.borrow().is_none() {
+            if props.title.is_empty() && props.artist.is_empty() {
+                return Ok(());
+            }
+            let mut owners = self.owners.0.borrow_mut();
+            let owner = owners.entry(self.hwnd.0 as usize).or_default();
+            if let Some(past) = owner.upgrade() {
+                if !began {
+                    return Ok(());
+                }
+                past.controls.take();
+            }
+            let controls = Controls::new(self.hwnd, &self.engine)?;
+            self.controls.replace(Some(controls));
+            *owner = self.this.clone();
         }
-        let controls = match &mut *controls {
-            Some(controls) => controls,
-            none => none.insert(Controls::new(self.hwnd, &self.engine)?),
+        let controls = self.controls.borrow();
+        let Some(controls) = &*controls else {
+            return Ok(());
         };
         controls.set(&props.title, &props.artist, props.playing)
     }
@@ -150,7 +170,9 @@ impl RustInlay for Player {
         }
         self.engine
             .tell(Change::Props(mask, Box::new(self.props.borrow().clone())));
-        self.name();
+        // Another name on one that plays is another start: the next title of a list.
+        let named = PlayerProps::PLAYING | PlayerProps::TITLE | PlayerProps::ARTIST;
+        self.name(mask & named != 0 && self.props.borrow().playing);
         Some(())
     }
 
@@ -175,10 +197,43 @@ struct View {
 }
 
 impl View {
-    /// `player` shows here from now on.
-    fn attach(&self, player: &Player) {
-        player.shown.replace(self.this.clone());
-        self.show(player);
+    /// `player` shows here from now on, and no more where it did.
+    fn take(&self, player: Rc<Player>) {
+        player.with_view(View::clear);
+        player.views.borrow_mut().push(self.this.clone());
+        self.show(&player);
+        self.player.replace(Some(player));
+    }
+
+    /// Lets its player go: a view in the pool must not keep one playing.
+    fn let_go(&self) {
+        let Some(player) = self.player.take() else {
+            return;
+        };
+        let had = self.has(&player);
+        player
+            .views
+            .borrow_mut()
+            .retain(|view| !view.ptr_eq(&self.this));
+        self.clear();
+        if had {
+            player.with_view(|view| {
+                view.show(&player);
+                view.tell_drawn(&player);
+            });
+        }
+    }
+
+    /// Not in another view made later.
+    fn has(&self, player: &Player) -> bool {
+        let views = player.views.borrow();
+        views.last().is_some_and(|last| last.ptr_eq(&self.this))
+    }
+
+    fn clear(&self) {
+        if let Err(error) = self.shown.show(None).and_then(|()| self.shown.commit()) {
+            log::error!("inlay-video: {error}");
+        }
     }
 
     /// Shows `player`'s swap chain, once it has one.
@@ -222,35 +277,34 @@ impl RustInlay for View {
     fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
         self.props.borrow_mut().take(mask, from)?;
         if mask & VideoProps::PLAYER != 0 {
-            let next = peers.get::<Player>(self.props.borrow().player);
-            self.player.replace(next);
-            // Not the last player's picture while this one loads.
-            if let Err(error) = self.shown.show(None) {
-                log::error!("inlay-video: {error}");
+            self.let_go();
+            if let Some(next) = peers.get::<Player>(self.props.borrow().player) {
+                self.take(next);
             }
+            return Some(());
         }
         let player = self.player.borrow().clone();
-        if let Some(player) = player {
-            self.attach(&player);
+        if let Some(player) = player.filter(|player| self.has(player)) {
+            self.show(&player);
         }
         Some(())
+    }
+
+    fn leave(&self) {
+        self.let_go();
     }
 
     fn renew(&self) {
         self.told.set(false);
     }
 
-    /// Follows the props in a frame's changes, and comes without any when a pooled view is shown as it was.
+    /// Follows the props in a frame's changes. Far: it goes to the pool, and its next inlay sends all of its props.
     fn sight(&self, sight: Sight) {
+        if sight == Sight::Far {
+            return self.let_go();
+        }
         let player = self.player.borrow().clone();
-        if let Some(player) = player
-            && sight != Sight::Far
-        {
-            // Another view may have had the player while this one was in the pool. Not in `renew`: the next inlay's
-            // player is not known there, and the last one's may show elsewhere.
-            if !self.told.get() {
-                self.attach(&player);
-            }
+        if let Some(player) = player.filter(|player| self.has(player)) {
             self.tell_drawn(&player);
         }
     }
@@ -266,7 +320,7 @@ impl RustInlay for View {
             .set([size.width, size.height].map(|length| f64::from(f32::from(length) * scale)));
         let player = self.player.borrow().clone();
         // Not committed here: GPUI commits this frame's new place and clip with it.
-        if let Some(player) = player
+        if let Some(player) = player.filter(|player| self.has(player))
             && let Some(picture) = &*player.picture.borrow()
             && let Err(error) = self.place(&player, picture)
         {

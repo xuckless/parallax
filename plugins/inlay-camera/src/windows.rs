@@ -70,7 +70,14 @@ struct Camera {
 impl Camera {
     fn with_view(&self, tell: impl FnOnce(&View, &Camera)) {
         let view = self.shown.borrow().upgrade();
-        if let Some(view) = view {
+        // It may show another camera by now.
+        if let Some(view) = view
+            && view
+                .camera
+                .borrow()
+                .as_deref()
+                .is_some_and(|camera| std::ptr::eq(camera, self))
+        {
             tell(&view, self);
         }
     }

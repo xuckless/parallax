@@ -121,6 +121,7 @@ impl Thread {
                 Err(TryRecvError::Empty) => {
                     if let Err(error) = self.frame() {
                         self.camera = None;
+                        self.photo = false;
                         fail(&self.emitter, format!("the camera stopped: {error}"));
                     }
                 }
@@ -141,6 +142,13 @@ impl Thread {
         self.props = props;
         if turned || !self.props.active {
             self.camera = None;
+            // Not of whatever the camera sees when it starts again.
+            if std::mem::take(&mut self.photo) {
+                fail(
+                    &self.emitter,
+                    "the camera stopped before the photo was taken".into(),
+                );
+            }
         }
         if self.props.active && self.camera.is_none() {
             // Before the new camera's first picture: another size is another swap chain to the view.

@@ -32,7 +32,8 @@ controls were considered and dropped (owner, 2026-12-11).
 
 - Media Foundation's Media Engine: what Windows has codecs for, and HLS. No `drm` (`failed`), no `headers` (a warning).
 - No picture in picture. `background` does nothing: a desktop app plays on.
-- `title` or `artist` puts the player in Windows' media overlay, with play and pause.
+- `title` or `artist` puts the player in Windows' media overlay, with play and pause. A window has one: of its titled
+  players, the one that began to play last has it.
 
 ## Camera: [capture.rs](../plugins/inlay-camera/src/windows/capture.rs)
 
@@ -58,7 +59,7 @@ controls were considered and dropped (owner, 2026-12-11).
   the poster stays.
 - Markers are dots without their `title`. `user_location` follows Windows' location setting.
 - Right drag, or Ctrl and drag, turns and tilts. Wheel, keys and double click are MapLibre GL JS'. Tiles are kept in
-  memory only.
+  memory only. With `scroll` or `zoom` off, the wheel and pinches it may not use go to the page around it.
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
