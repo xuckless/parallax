@@ -760,8 +760,7 @@ impl inlay::InlayViewKind for VideoView {
             views_made_ahead: 2,
         },
     )
-    .reports_first_frame()
-    .has_native_object_props();
+    .reports_first_frame();
 }
 
 /// [`VideoView`]'s events, by name. A handler takes what `cx.listener` makes.
@@ -951,8 +950,7 @@ impl inlay::InlayViewKind for VideoViewWithControls {
             views_made_ahead: 1,
         },
     )
-    .reports_first_frame()
-    .has_native_object_props();
+    .reports_first_frame();
 }
 
 /// [`VideoViewWithControls`]'s events, by name. A handler takes what `cx.listener` makes.

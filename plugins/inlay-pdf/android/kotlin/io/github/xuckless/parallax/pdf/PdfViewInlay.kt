@@ -94,7 +94,10 @@ class PdfViewInlay(context: Context) : PdfViewInlayBase(context), Reading {
     private companion object {
         val main = Handler(Looper.getMainLooper())
 
-        /** Files open one after another; each then has a thread of its own. */
+        /**
+         * Files open one after another, whichever view asks; each then has a thread of its own. A static because the
+         * queue is all the app's views' and none of them owns it: its one thread idles between files.
+         */
         val opener = Executors.newSingleThreadExecutor()
     }
 }

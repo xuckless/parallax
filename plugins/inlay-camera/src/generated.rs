@@ -166,8 +166,7 @@ impl inlay::InlayViewKind for CameraPreview {
         gpui::NativeViewPointerInput::PageOnly,
         inlay::OffScreenPolicy::KeepState { max_live_views: 1 },
     )
-    .reports_first_frame()
-    .has_native_object_props();
+    .reports_first_frame();
 }
 
 /// The props [`CameraPreview`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.

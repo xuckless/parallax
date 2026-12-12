@@ -32,8 +32,9 @@ is in [inlay-media.md](inlay-media.md); this is what differs here. Controls and 
 
 - One WebKit per process on one thread; pages are drawn into dmabufs of the compositor's formats.
 - Cookies and storage are in `$XDG_DATA_HOME/<executable>/webkit`. WebKit's sandbox must work, or the session fails.
-- Keys, clipboard, wheel, cursor and IME reach the page. While it has the focus the app's shortcuts are not heard, and
-  Tab does not leave it. A finger is a mouse.
+- Keys, clipboard, wheel, cursor and IME reach the page. While it has the focus the app's shortcuts are not heard.
+  WebKit doesn't say that Tab went past the last field, so the page is one Tab stop: the app's next Tab leaves it, and a
+  click goes to a field. A finger is a mouse.
 - A page whose process ends is loaded again; one that ends while it loads again has `loading_failed`.
 - No downloads, dialogs, file pickers, context menu or `swipe_navigation_enabled`. Permissions are denied.
 

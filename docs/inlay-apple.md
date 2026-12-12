@@ -36,7 +36,7 @@ Subclass the generated base, override `view` and the setters, and use these (bey
 | `listen(to:_:)` (`for:` on UIKit) | Target and action on a control, released by `willBeDestroyed`. `stopListening(to:)` releases one early |
 | `isVisible` | Pass it as `animated:`. A pooled view takes its next inlay's props while out of sight, so only a change the person sees moves |
 | `measure` | The default is the intrinsic size within the limits; an axis without one takes what it is offered (a slider's width) |
-| `resetForNextInlay` | The default drops focus and highlights: call `super`, then clear what else the kind keeps. `props` stay, and the next inlay sends only what differs from them |
+| `resetForNextInlay` | The default drops focus and highlights: call `super`, then clear what else the kind keeps. `props` stay until the next inlay sends all of its own, right after this |
 
 - Set a control only when it shows something else. The base keeps `props` in step with the events that update them, so
   compare with `props`.

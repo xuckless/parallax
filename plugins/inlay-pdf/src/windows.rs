@@ -9,7 +9,9 @@ use std::sync::mpsc;
 
 use ::windows::Win32::Graphics::Dxgi::IDXGISwapChain1;
 use ::windows::core::Interface as _;
-use parallax::gpui::{App, ClipboardItem, Pixels, PlatformInput, ScrollTowards, Size, Window};
+use parallax::gpui::{
+    App, ClipboardItem, NativeViewTabStops, Pixels, PlatformInput, ScrollTowards, Size, Window,
+};
 use parallax_inlay::WireReader;
 use parallax_inlay::{
     Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScrollableEdges, windows,
@@ -136,6 +138,10 @@ impl InlayImplementedInRust for View {
 
     fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
         self.scrollable.contains(towards)
+    }
+
+    fn tab_stops(&self) -> NativeViewTabStops {
+        NativeViewTabStops::OneTabStop
     }
 
     fn handle_input(&self, input: &PlatformInput) -> bool {

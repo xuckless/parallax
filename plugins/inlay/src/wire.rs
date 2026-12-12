@@ -93,4 +93,7 @@ pub mod event {
     pub const FAILED: u16 = 0xff02;
     /// What the view is composited with is gone (a lost GPU device): make it again. No bytes.
     pub const GRAPHICS_DEVICE_LOST: u16 = 0xff03;
+    /// Tab went past one of the view's ends, which a view with `NativeViewTabStops::PartsAreTabStops` says. A `bool`:
+    /// whether past its last part, else before its first.
+    pub const TAB_WENT_PAST_END: u16 = 0xff04;
 }

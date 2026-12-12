@@ -178,7 +178,7 @@ Run it with `cargo parallax run ios`. A plain `cargo run` builds no Swift, so it
 |---|---|
 | the fallback on a Mac or a phone | the Swift or Kotlin wasn't built in: run with `cargo parallax`, check `sources` and `kotlin` in Cargo.toml |
 | the page scrolls when you drag the view | the axis is missing from `drags_kept_by_view` |
-| a dark or see-through edge | no `.background_color(..)` |
+| an edge in another colour | the inlay sits on something else than the theme's background: set `.background_color(..)`. Black: the app has no theme |
 | an old view's text flashes in a new one | a pooled view is reused: reset what isn't a prop in `resetForNextInlay` |
 | the app hangs | an OS callback waited for Rust. Send an event and return |
 

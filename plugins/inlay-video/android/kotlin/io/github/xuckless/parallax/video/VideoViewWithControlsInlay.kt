@@ -33,24 +33,30 @@ class VideoViewWithControlsInlay(context: Context) : VideoViewWithControlsInlayB
     override val staysInActivityWindow: Boolean get() = true
 
     private var shown: VideoPlayerInlay? = null
-    private var full: Full? = null
+
+    /** The whole screen this view opened last, which must not outlive the Activity. */
+    private var opened: FullScreen? = null
 
     init {
         // The placeholder shows through until there is a picture.
         picture.setShutterBackgroundColor(Color.TRANSPARENT)
         picture.setFullscreenButtonClickListener { open ->
             val player = shown
-            if (open && player != null) full = Full(player).also(Dialog::show) else full?.dismiss()
+            if (open && player != null) opened = FullScreen(player).also(Dialog::show) else mine()?.dismiss()
         }
     }
 
+    /** The player's whole screen, where this inlay is the one that hears of it. */
+    private fun mine() = shown?.fullScreen?.takeIf { it.inlay === this }
+
     override fun setPlayer(player: VideoPlayerInlay?) {
-        full?.dismiss()
+        mine()?.dismiss()
         shown?.detach(this)
         shown = player
         val castable = player?.castable() == true
         picture.setMediaRouteButtonViewProvider(if (castable) CastButtons else null)
         player?.attach(this)
+        player?.fullScreen?.takeIf { it.inlay == null }?.comeTo(this)
         changed()
     }
 
@@ -66,9 +72,10 @@ class VideoViewWithControlsInlay(context: Context) : VideoViewWithControlsInlayB
 
     /**
      * The whole screen, in a window of its own: GPUI's surface is above everything in the Activity's. It takes the
-     * picture as one more screen of the player, and the inlay has it back when this goes.
+     * picture as one more screen of the player, and the inlay has it back when this goes. It is the player's: the next
+     * inlay of it hears of this one when the one that opened it went out of sight.
      */
-    private inner class Full(private val player: VideoPlayerInlay) :
+    internal inner class FullScreen(private val player: VideoPlayerInlay) :
         Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen), Screen {
         override val picture = controls(context).also {
             it.setFullscreenButtonClickListener { dismiss() }
@@ -76,17 +83,33 @@ class VideoViewWithControlsInlay(context: Context) : VideoViewWithControlsInlayB
             it.keepScreenOn = true
         }
 
+        /** Who hears that it closes; null while no inlay of the player has a view. */
+        var inlay: VideoViewWithControlsInlay? = this@VideoViewWithControlsInlay
+
         init {
             setContentView(picture)
             hideStatusBar()
             player.attach(this)
+            player.fullScreen = this
             sendFullScreenChangedEvent(true)
             setOnDismissListener {
-                full = null
                 player.detach(this)
-                this@VideoViewWithControlsInlay.picture.setFullscreenButtonState(false)
-                sendFullScreenChangedEvent(false)
+                inlay?.let(::closed)
             }
+        }
+
+        /** To an inlay that has just got the picture: back here while this is open, else news that it closed. */
+        fun comeTo(next: VideoViewWithControlsInlay) {
+            if (!isShowing) return closed(next)
+            inlay = next
+            player.detach(this)
+            player.attach(this)
+        }
+
+        private fun closed(inlay: VideoViewWithControlsInlay) {
+            player.fullScreen = null
+            inlay.picture.setFullscreenButtonState(false)
+            inlay.sendFullScreenChangedEvent(false)
         }
 
         override fun gone() = dismiss()
@@ -115,10 +138,15 @@ class VideoViewWithControlsInlay(context: Context) : VideoViewWithControlsInlayB
      */
     override fun screenProximityChanged(proximity: ScreenProximity) {
         if (proximity != ScreenProximity.Far) return
+        mine()?.inlay = null
+        picture.setFullscreenButtonState(false)
         shown?.detach(this)
         shown = null
         changed()
     }
 
-    override fun willBeDestroyed() = setPlayer(null)
+    override fun willBeDestroyed() {
+        setPlayer(null)
+        opened?.dismiss()
+    }
 }

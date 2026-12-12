@@ -20,7 +20,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use parallax::gpui::{
-    App, Bounds, FocusHandle, NativeView, Pixels, Point, ScrollTowards, SharedString, Size, Window,
+    App, Bounds, FocusHandle, NativeView, NativeViewFocusExit, NativeViewTabStops, Pixels, Point,
+    ScrollTowards, SharedString, Size, Window,
 };
 
 use crate::life::ScreenProximity;
@@ -72,6 +73,11 @@ impl InlayEventSender {
         self.generation.store(generation, Ordering::Relaxed);
     }
 
+    /// The view's or object's number, never used again: what a kind whose own thread serves many names it by. Not 0.
+    pub fn inlay_id(&self) -> InlayId {
+        self.id
+    }
+
     pub fn first_frame_drawn(&self) {
         self.send_event(event::FIRST_FRAME_DRAWN, Vec::new());
     }
@@ -86,6 +92,14 @@ impl InlayEventSender {
         let mut bytes = Vec::new();
         why.into().write_to(&mut bytes);
         self.send_event(event::FAILED, bytes);
+    }
+
+    /// Tab went past this end of a view whose parts are Tab stops
+    /// ([`tab_stops`](InlayImplementedInRust::tab_stops)): the keyboard goes on to the window's next or previous stop.
+    pub fn tab_went_past_end(&self, end: NativeViewFocusExit) {
+        let mut bytes = Vec::new();
+        (end == NativeViewFocusExit::PastLastPart).write_to(&mut bytes);
+        self.send_event(event::TAB_WENT_PAST_END, bytes);
     }
 
     /// Event `index`, its values already put in `bytes`: what a kind's generated `…Event::send_to_app` calls.
@@ -142,10 +156,17 @@ pub trait InlayImplementedInRust: Any {
     fn view_resized(&self, _: Size<Pixels>, _scale: f32) {}
     /// Its top left in the window, for the popups it opens itself. Called as [`view_resized`](Self::view_resized) is.
     fn view_moved(&self, _: Point<Pixels>, _scale: f32) {}
+    /// How Tab treats the view where the app forwards its keys (Windows, Wayland; docs/native-view-focus.md), asked once.
+    /// The default goes past it. `OneTabStop` for a view that takes keys, and `PartsAreTabStops` for one that moves Tab
+    /// among its own parts and says when it passed an end
+    /// ([`InlayEventSender::tab_went_past_end`]).
+    fn tab_stops(&self) -> NativeViewTabStops {
+        NativeViewTabStops::FoundByPlatform
+    }
     /// The view has the window's keyboard, or lost it.
     fn keyboard_focus_changed(&self, _: bool) {}
-    /// The element of a view whose policy is not `PageOnly` is painted: the cursor over it and the input handler for
-    /// its keyboard `focus` go to GPUI here, each frame. Refresh the window when they change.
+    /// Its element is painted: the cursor over it, while the pointer is the view's, and the input handler for its
+    /// keyboard `focus` go to GPUI here, each frame. Refresh the window when they change.
     fn set_cursor_and_text_input(&self, _focus: &FocusHandle, _: &mut Window, _: &mut App) {}
     /// Whether what the view shows can still scroll towards an edge. Asked as a scroll over a `SharedWithPage` view
     /// starts, along an axis not in its `drags_kept_by_view`: the view has the whole scroll if it can, else the page
@@ -153,10 +174,10 @@ pub trait InlayImplementedInRust: Any {
     fn can_scroll_towards(&self, _: ScrollTowards) -> bool {
         false
     }
-    /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), its scrolls, pinch and
-    /// key events over or in such a view, positions relative to it. True when the view used it: what is around the
-    /// view, key bindings included, then doesn't hear it. Around a `ViewOnly` view nothing hears a press, scroll or
-    /// pinch either way.
+    /// Key events while the view has the keyboard focus, and unless its policy is `PageOnly` the pointer's: mouse (a
+    /// button pressed on the view keeps it until the release, wherever the pointer goes), scrolls and pinches, their
+    /// positions relative to the view. True when the view used it: what is around the view, key bindings included, then
+    /// doesn't hear it. Around a `ViewOnly` view nothing hears a press, scroll or pinch either way.
     fn handle_input(&self, _: &parallax::gpui::PlatformInput) -> bool {
         false
     }
