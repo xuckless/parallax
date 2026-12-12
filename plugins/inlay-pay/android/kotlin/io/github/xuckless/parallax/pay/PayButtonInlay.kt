@@ -76,7 +76,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
     private var sheet: Sheet = Sheet.Closed
 
     /** Where the sheet's result comes back: the Activity may be another app's. */
-    private val host by lazy { ParallaxActivityHost.of(context as Activity) }
+    private val activityHost by lazy { ParallaxActivityHost.of(context as Activity) }
 
     init {
         // A prototype only measures: it is never attached, so it never asks Google anything.
@@ -168,14 +168,14 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         }
         sheet = Sheet.Open
         paying = this
-        host.addActivityResultListener(this)
+        activityHost.addActivityResultListener(this)
         client().loadPaymentData(request).addOnCompleteListener { task ->
             if (paying != this) return@addOnCompleteListener
             when (val error = task.exception) {
                 null -> paid(task.result)
                 // The sheet itself, an Activity of Google's.
                 is ResolvableApiException -> try {
-                    host.startIntentSenderForResult(error.resolution.intentSender, PAY)
+                    activityHost.startIntentSenderForResult(error.resolution.intentSender, PAY)
                 } catch (gone: IntentSender.SendIntentException) {
                     failed(Status(CommonStatusCodes.INTERNAL_ERROR, gone.message))
                 }
@@ -224,7 +224,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         (sheet as? Sheet.Authorized)?.answer?.answer(false)
         sheet = Sheet.Closed
         paying = null
-        host.removeActivityResultListener(this)
+        activityHost.removeActivityResultListener(this)
     }
 
     override fun renew() {
