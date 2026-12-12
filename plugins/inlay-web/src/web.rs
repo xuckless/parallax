@@ -12,7 +12,7 @@ use parallax_inlay::value::{Reader, Value as _};
 use parallax_inlay::wire::{Id, event};
 use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
 use wasm_bindgen::prelude::*;
-use web_sys::{Document, Event, HtmlElement, HtmlIFrameElement, MessageEvent};
+use web_sys::{Document, Event, HtmlElement, HtmlIFrameElement, MessageEvent, Url};
 
 use crate::{WebResult, WebScript, WebState};
 use parallax_inlay::web::{self as dom, Listener};
@@ -193,13 +193,37 @@ impl Session {
                 let html = format!("<script>{script}</script>{html}");
                 self.url.take();
                 self.frame.set_srcdoc(&html);
+                self.start();
             }
-            None => {
-                self.url.replace(props.url.clone());
-                self.open();
-            }
+            None => self.visit(props.url.clone()),
         }
-        self.start();
+    }
+
+    fn visit(&self, url: SharedString) {
+        let within = self.within(&url);
+        self.url.replace(url);
+        self.open();
+        if within {
+            self.tell();
+        } else {
+            self.start();
+        }
+    }
+
+    /// Whether `url` is a `#fragment` of the page that shows: the browser scrolls there, and says no `load`. Where
+    /// another site's page went since is not known; a wrong yes only misses that load's start.
+    fn within(&self, url: &str) -> bool {
+        let here = self
+            .document()
+            .and_then(|document| document.url().ok())
+            .unwrap_or_else(|| self.url.borrow().to_string());
+        let page = |url: &str| {
+            let base = dom::document()?.base_uri().ok()??;
+            let url = Url::new_with_base(url, &base).ok()?;
+            url.set_hash("");
+            Some(url.href())
+        };
+        self.page.get() == Page::Shown && url.contains('#') && page(url) == page(&here)
     }
 
     /// Loads `url`.
@@ -373,8 +397,12 @@ impl Session {
         self.begin(Turn::Again);
         match self.window() {
             Some(window) => drop(window.location().reload()),
-            // Another site's: what the app asked for, again.
-            None => self.open(),
+            // Another site's: what the app asked for, again, but for its `#fragment`, with which nothing would load.
+            None => {
+                let url = self.url.borrow();
+                self.frame
+                    .set_src(url.split('#').next().unwrap_or_default());
+            }
         }
     }
 
@@ -453,9 +481,7 @@ impl RustInlay for Session {
                 let Some(url) = SharedString::take(from) else {
                     return log::error!("inlay-web: `load` does not decode");
                 };
-                self.url.replace(url);
-                self.open();
-                self.start();
+                self.visit(url);
             }
             1 => self.step(Turn::Back),
             2 => self.step(Turn::Forward),
