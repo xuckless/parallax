@@ -30,9 +30,9 @@ extern "C" {
     #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "Map")]
     fn new(options: &JsValue) -> Result<GlMap, JsValue>;
 
-    #[wasm_bindgen(js_namespace = maplibregl, js_name = MapMarker)]
+    #[wasm_bindgen(js_namespace = maplibregl, js_name = Marker)]
     type GlMarker;
-    #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "MapMarker")]
+    #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "Marker")]
     fn new(options: &JsValue) -> Result<GlMarker, JsValue>;
 }
 
