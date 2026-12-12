@@ -2,6 +2,7 @@
 package io.github.xuckless.parallax;
 
 import android.content.Context;
+import android.view.FocusFinder;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,9 +17,17 @@ class NativeViewSlots extends FrameLayout {
   /** A view won the current drag, and says so as every Android scroller does to its parents. */
   private final Runnable viewTakesDrag;
 
-  NativeViewSlots(Context context, Runnable viewTakesDrag) {
+  /** Tab went past one of a view's ends. */
+  interface FocusLeavesView {
+    void leave(View view, boolean pastLastPart);
+  }
+
+  private final FocusLeavesView focusLeavesView;
+
+  NativeViewSlots(Context context, Runnable viewTakesDrag, FocusLeavesView focusLeavesView) {
     super(context);
     this.viewTakesDrag = viewTakesDrag;
+    this.focusLeavesView = focusLeavesView;
     // Insets are GPUI's: without this, a view that fits system windows could consume them before
     // GPUI's view, the next sibling, sees them (API 28-29 stop at the first consumer).
     setOnApplyWindowInsetsListener((view, insets) -> insets);
@@ -53,6 +62,38 @@ class NativeViewSlots extends FrameLayout {
     if (view.getParent() != null) {
       ((ViewGroup) view.getParent()).removeView(view);
     }
+  }
+
+  /**
+   * Where a focus key goes from `focused`, asked up the parents from it (a WebView past its last link,
+   * ViewRootImpl for any other View). Focus stays in the view: the next one over is GPUI's to choose,
+   * and every key but Tab stops at its edge. `focused` itself is "nowhere".
+   */
+  @Override
+  public View focusSearch(View focused, int direction) {
+    View view = focused;
+    while (view.getParent() != this) {
+      if (!(view.getParent() instanceof View)) {
+        return super.focusSearch(focused, direction);
+      }
+      view = (View) view.getParent();
+    }
+    if (direction != FOCUS_FORWARD && direction != FOCUS_BACKWARD) {
+      View next =
+          view instanceof ViewGroup
+              ? FocusFinder.getInstance().findNextFocus((ViewGroup) view, focused, direction)
+              : null;
+      return next == null ? focused : next;
+    }
+    // The order requestFocus(direction) enters the view in.
+    ArrayList<View> parts = view.getFocusables(direction);
+    boolean forward = direction == FOCUS_FORWARD;
+    int next = parts.indexOf(focused) + (forward ? 1 : -1);
+    if (next >= 0 && next < parts.size()) {
+      return parts.get(next);
+    }
+    focusLeavesView.leave(view, forward);
+    return focused;
   }
 
   @Override

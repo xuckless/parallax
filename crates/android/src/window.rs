@@ -6,7 +6,8 @@ use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Rc, sync::Arc};
 use futures::channel::oneshot;
 use gpui::{
     A11yCallbacks, Bounds, Capslock, DispatchEventResult, GpuSpecs, Haptic, Modifiers,
-    NativeViewId, NativeViewInputSupport, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
+    NativeViewFocusAnswer, NativeViewFocusEntry, NativeViewFocusExit, NativeViewId,
+    NativeViewInputSupport, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
     PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
     Scene, Size, TextInputConfiguration, TextInputStateChange, WindowAppearance,
     WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
@@ -170,10 +171,7 @@ impl PlatformWindow for AndroidWindow {
     }
 
     fn is_active(&self) -> bool {
-        self.shell
-            .lifecycle
-            .borrow()
-            .is_active(self.window.activity)
+        self.shell.is_active(&self.window)
     }
 
     fn visibility(&self) -> WindowVisibility {
@@ -280,8 +278,11 @@ impl PlatformWindow for AndroidWindow {
         NativeViewInputSupport::TouchesHandedOverByWindow
     }
 
-    fn set_focused_native_view(&self, id: Option<NativeViewId>) {
-        self.window.native_views.focus(id);
+    fn set_focused_native_view(
+        &self,
+        view: Option<(NativeViewId, NativeViewFocusEntry)>,
+    ) -> NativeViewFocusAnswer {
+        self.window.native_views.focus(view)
     }
 
     fn on_hit_test_native_view(
@@ -293,6 +294,13 @@ impl PlatformWindow for AndroidWindow {
 
     fn on_native_view_focused(&self, callback: Box<dyn FnMut(NativeViewId)>) {
         self.window.callbacks.native_view_focused.set(callback);
+    }
+
+    fn on_native_view_focus_left(
+        &self,
+        callback: Box<dyn FnMut(NativeViewId, NativeViewFocusExit)>,
+    ) {
+        self.window.callbacks.native_view_focus_left.set(callback);
     }
 
     fn draw(&self, scene: &Scene) {

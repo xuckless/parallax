@@ -68,6 +68,7 @@ For app developers, start here:
 | [plugins-apple.md](plugins-apple.md) | How plugins' Swift and Objective-C are built for iOS and macOS, and how one plugin's Swift imports another's |
 | [plugins-android.md](plugins-android.md) | Android plugin Java: `ParallaxActivity` result and destroy listeners (Flutter's `ActivityPluginBinding` shape), request codes |
 | [plugins.md](plugins.md) | Writing a plugin: depend on `parallax` only, `cargo parallax new --plugin`, `[package.metadata.parallax]` native code (Java, Swift, manifest and Info.plist), the sample plugin's results |
+| [plugins-pilot.md](plugins-pilot.md) | The sample plugin's check on each target and its results |
 | [api-stability.md](api-stability.md) | From 0.4.0: Tier A (Parallax's API) and Tier B (GPUI), semver per line, what counts as breaking, deprecation over two lines, `release/0.N` branches |
 | [compatibility.md](compatibility.md) | Each line's fork version, upstream commit, Rust toolchain and minimum iOS and Android |
 | [migration-template.md](migration-template.md) | The template every breaking line's `docs/migrations/0.N.md` starts from |
@@ -120,6 +121,7 @@ How the code works:
 | [native-view-gate.md](native-view-gate.md) | The NativeView gate (0.1.10): every target's acceptance rows from issue #1, the check that proves each with its measured numbers, what the owner still owes, the verdict |
 | [native-view-placement.md](native-view-placement.md) | Patch 0050's `native_view_placement`: the one copy of what every backend shows of a painted view (visible part, rounding for a coarser grid, hole inset, background colour) and what shows when no view asks for a colour |
 | [native-view-style.md](native-view-style.md) | Patches 0180-0187: a native view's shape, its side of GPUI's content, who wins a touch on it, scroll groups |
+| [native-view-focus.md](native-view-focus.md) | Keyboard focus between GPUI and native views, one text input owner, views under a modal, the first press |
 | [native-view-wayland.md](native-view-wayland.md) | Patches 0053–0055: the app's `wl_surface` as a subsurface below the window (Chromium's port), every buffer committed through `NativeViewBuffers` (one lock with GPUI's crop), the underlay colour, stacking in paint order, sync only for placement frames, clipped views cropped |
 | [native-view-wayland-results.md](native-view-wayland-results.md) | What patches 0053–0055 was measured on: setups (GNOME/NVIDIA, headless mutter, Mesa), alpha modes, and its cost |
 | [native-view-web.md](native-view-web.md) | Patches 0066–0069: NativeView on the web, a DOM element (iframe, video, canvas) under GPUI's canvas, Flutter's slot lifecycle, the `pointer-events` toggle and shields, placement from the core, focus |
@@ -225,6 +227,7 @@ How the code works:
 | [examples-widgets.md](examples-widgets.md) | The `widgets` example: a screen per widget group on parallax-widgets, the theme switch, stable node ids, the `// batch 2:` spots and stand-ins, adding a screen |
 | [examples-demo.md](examples-demo.md) | The `demo` example, Paraphrase: a fake X-style app using nearly every Parallax feature; its modules, the shell per window width, how screens, routes and data extend |
 | [examples-demo-frame-rate.md](examples-demo-frame-rate.md) | Paraphrase's frame rate: why Home's feed is a `VirtualList`, and `--autoscroll` to measure frames |
+| [examples-demo-media.md](examples-demo-media.md) | Paraphrase's pictures and video: the generator tool, renditions per drawn width, BlurHash placeholders, HDR, the HLS ladder |
 | [examples-run.md](examples-run.md) | Running hello on desktop, web, Android and iOS (CI build only) |
 | [android-tests.md](android-tests.md) | JVM tests of the ported Android Java: Robolectric project, native shadow, Parallax's own tests |
 | [android-tests-porting.md](android-tests-porting.md) | The JVM test stack's versions, porting the next Flutter test, the tests ported so far |
@@ -291,11 +294,13 @@ How the code works:
 | [widgets-form.md](widgets-form.md) | `Form` / `FormRow`: labels in a measured, capped column beside the controls or above them by the form's own size class (gpui-kit Form, SwiftUI `LabeledContent`), label centred on the control's first row, React Spectrum's help/error rule, label and message as `labelled_by` / `described_by` relations, `FormControl` |
 | [widgets-space.md](widgets-space.md) | Spacing tokens: `Space::{Inline … Page}` (T over powers of φ on the u grid), density from the behaviour row (Flutter's `VisualDensity`), proximity by construction, overriding |
 | [widgets-scaffold.md](widgets-scaffold.md) | The page shell: ground and base text, slots (app bar, body, bottom bar, drawer), safe-area and keyboard insets, tap outside to blur, the drawer's edge swipe (Flutter `DrawerController`), the desktop title bar (gpui-kit `TitleBar`), `ScaffoldTokens` |
+| [widgets-scaffold-chrome.md](widgets-scaffold-chrome.md) | The Scaffold's desktop title bar, GNOME header-bar look and client-side window frame |
 | [widgets-navigation-shell.md](widgets-navigation-shell.md) | `NavigationShell`: one destination list shown as a bottom tab bar, a rail or a permanent sidebar by size class (Flutter `AdaptiveScaffold`), on a fixed-body Scaffold, value in / closure out |
 | [widgets-surface.md](widgets-surface.md) | Surface depth: `SurfaceTier` passed down by value, `Theme::colors_on` / `material_on`, Material 3's surface-container tone steps, muted text held at 4.5:1 |
 | [widgets-styling.md](widgets-styling.md) | The styling and motion contract every widget follows: root `Styled`, `<Widget>Part` × `State` styles (`StyleSheet`), the theme sheet (`theme.styles`), `<Widget>Motion` overrides, slots, layering order, how to write a widget to it |
 | [widgets-parts.md](widgets-parts.md) | Shared parts a look can add (ink, press morph, thumb, track, floating label, ring, arrow, pill, `Stroke`, `SideBorders`): tokens in `Theme::parts`, part names, which are wired |
 | [widgets-calendar.md](widgets-calendar.md) | `Calendar`: values, bounds and matchers, the WAI-ARIA grid keys, screen-reader grid with full-date names, parts and page motion, the day slot, parity |
+| [widgets-calendar-parity.md](widgets-calendar-parity.md) | `Calendar` against gpui-kit, Flutter and React Aria, feature by feature |
 | [widgets-date-picker.md](widgets-date-picker.md) | `DatePicker`: committed value vs the calendar's draft, date and time (granularity), popover or bottom sheet by a table, clear, presets, typed entry, bounds, screen readers, parts and motion, parity |
 | [widgets-time-field.md](widgets-time-field.md) | `TimeField` and `DateField`: segmented entry, the key table (React Aria's page/home/end), spin button segments, touch keyboard, parts, parity |
 | [widgets-time-dial.md](widgets-time-dial.md) | `TimeDial` (Flutter's M3 time picker dial: tap and drag maths, 24-hour inner ring, five-minute tap rounding, hour then minutes, toggles and AM/PM, keys, slider node), parts, parity |

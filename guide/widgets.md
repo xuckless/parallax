@@ -2,13 +2,16 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-`parallax::widgets`: behaviour-only widgets, every look from a [theme](theming.md) given as data. Keyboard follows
-WAI-ARIA, touch works through GPUI's touch-to-mouse, screen readers read the [accessibility tree](accessibility.md),
-every open and close runs on [motion](motion.md).
+**In short:** the everyday controls, ready to use, and made of the same parts [you get to build your own](make-a-widget.md).
+Take them as they are, [restyle them](widgets-hackable.md), or use them as examples.
+
+They hold behaviour only; every look comes from a [theme](theming.md) given as data. Keyboard follows WAI-ARIA, touch
+works through GPUI's touch-to-mouse, screen readers read the [accessibility tree](accessibility.md), and every open and
+close runs on [motion](motion.md).
 
 The pages show the generic widgets: `ElasticSlider`, `ElasticSwitch` and the rest, or a widget's `elastic` module
 (`calendar::elastic`). Every number they draw with is a field you can change, app-wide in `theme.parts` or per
-instance with `.metrics(..)` and `.tuning(..)` ([hackable widgets](widgets-hackable.md)). The OS
+instance with `.metrics(..)` and `.tuning(..)` ([restyle ours](widgets-hackable.md)). The OS
 [looks](looks.md) dress the older styled widgets (`Button`, `Switch`, `Slider`, …).
 
 ## Start-up, once per process
@@ -54,5 +57,5 @@ API: [docs.rs/parallax-widgets](https://docs.rs/parallax-widgets), [api/parallax
 Next: [Theming](theming.md), [Buttons](widgets-buttons.md).
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -60,6 +60,11 @@ The `native-view` example shows an OS-native view through GPUI's hole, one crate
 The `motion` example is the motion library's demo and Gate 7's no-idle-frames app:
 [examples-motion.md](examples-motion.md).
 
+## Inlay wheel
+
+[examples/inlay-wheel](../examples/inlay-wheel/): an app with an inlay of its own, the OS's wheel picker, from the spec
+to the SwiftUI, Kotlin and fallback. The guide walks through it: [make-an-inlay.md](../guide/make-an-inlay.md).
+
 ## Islands
 
 The `island` example is a Parallax app shown inside a SwiftUI and a Compose app:

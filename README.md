@@ -7,7 +7,23 @@
 <p align="center"><sub>Apple, Android, Windows, Linux and WebAssembly marks belong to their owners; shown to name the platforms Parallax runs on; no affiliation or endorsement.</sub></p>
 
 **One GPUI app. Android, iOS, web, macOS, Windows, Linux.** Parallax takes [GPUI](https://gpui.rs) everywhere, with
-each platform's touch, scroll and text-input feel.
+each platform's touch, scroll and text-input feel. Make the widgets your product needs, and set the operating system's own
+views into your pages where nothing else will do.
+
+## Make it yours
+
+Parallax is a kit for making interface, not a box of finished parts. Ask in this order:
+
+1. **Does a ready-made widget fit?** Use it ([widgets](guide/widgets.md)).
+2. **Only the look is wrong?** Restyle it: every size, colour and spring is a field ([restyle](guide/widgets-hackable.md)).
+3. **Your product's own idea?** Build it from the same parts ours are made of: state, theme, springs, your own WGSL
+   shader, touch and screen-reader support ([make a widget](guide/make-a-widget.md)).
+4. **Must it be the OS's own?** Set the real thing into your page as an **inlay**: a map, a web page, video, camera,
+   Apple Pay, a SwiftUI or Compose view of yours ([inlays](guide/inlays.md), [make one](guide/make-an-inlay.md)).
+
+It works the other way round too: show a Parallax view inside a Swift or Kotlin app
+([native islands](guide/native-islands.md)) or a website ([web islands](guide/islands.md)).
+[Which way round?](guide/which-way-round.md)
 
 ## What you get
 
@@ -26,10 +42,8 @@ same app to more places and adds what a full app needs:
 - **CSS-style styling.** Transitions, Tailwind-style variants, shared-element morphs and scroll-driven animation
   ([`parallax-style`](plugins/style/README.md)).
 - **Graphics extras.** Glass and blur materials, your own WGSL shaders, HDR and a 3D viewport.
-- **Native where it counts.** The OS's own alerts, menus, date pickers and share sheets. Native views (a web view, a
-  video player) sit under your GPUI UI through cutouts.
-- **Fits an app you already have.** Put Parallax views in the pages of a SwiftUI, UIKit or Android app
-  ([native islands](docs/native-islands.md)).
+- **Native where it counts.** The OS's own alerts, menus, pickers and share sheets ([system UI](guide/system.md)), and
+  its maps, players, pages and controls as [inlays](guide/inlays.md).
 - **Accessible.** Screen readers work on every target.
 - **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop.
 - **Under the hood.** 150+ small patches to GPUI fix bugs and add hooks: touch on every desktop OS, mobile text input,
@@ -43,8 +57,8 @@ same app to more places and adds what a full app needs:
 ## Quick start
 
 ```sh
-cargo install cargo-parallax --version "^0.8"
-cargo new --lib myapp && cd myapp   # then: parallax = "0.8" in Cargo.toml, a parallax.toml
+cargo install cargo-parallax --version "^0.9"
+cargo new --lib myapp && cd myapp   # then: parallax = "0.9" in Cargo.toml, a parallax.toml
 cargo parallax run                  # this desktop; add android, ios or web
 ```
 
@@ -74,7 +88,7 @@ Android and the web start the same view with `parallax::android_app!` and from `
 - **Docs site:** https://xuckless.github.io/parallax/ and the [guide](guide/README.md): short pages, live demos
 - **For AI agents:** [SKILL.md](skills/parallax/SKILL.md), [llms.txt](guide/llms.txt)
 - **API:** [docs.rs/parallax](https://docs.rs/parallax), [api/](api/) snapshots
-- [Install and first app](guide/install.md), [Widgets](guide/widgets.md), [Looks](guide/looks.md), [Motion](guide/motion.md)
+- [Install and first app](guide/install.md), [Make a widget](guide/make-a-widget.md), [Inlays](guide/inlays.md), [Motion](guide/motion.md), [Moving to 0.9](docs/migrations/0.9.md)
 - [Changelog](CHANGELOG.md), [Roadmap](ROADMAP.md), [Internals](docs/README.md), [Contributing rules](AGENTS.md)
 
 ## Status

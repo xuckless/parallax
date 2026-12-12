@@ -7,10 +7,10 @@ motion, the platform tables and the backends. Why, and what stays stable within 
 
 ```toml
 [dependencies]
-parallax = "0.8"
+parallax = "0.9"
 
 [dev-dependencies]
-parallax = { version = "0.8", features = ["test-support"] } # GPUI's test platform, `#[parallax::gpui::test]`
+parallax = { version = "0.9", features = ["test-support"] } # GPUI's test platform, `#[parallax::gpui::test]`
 ```
 
 ## What it holds

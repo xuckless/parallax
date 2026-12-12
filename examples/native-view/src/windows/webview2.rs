@@ -6,7 +6,10 @@
 
 use std::{cell::Cell, ptr::NonNull, rc::Rc};
 
-use parallax::gpui::{App, Context, Modifiers, MouseButton, NativeView, ScrollDelta, Window};
+use parallax::gpui::{
+    App, Context, Modifiers, MouseButton, NativeView, NativeViewFocusEntry, NativeViewTabStops,
+    ScrollDelta, Window,
+};
 use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_MOUSE_EVENT_KIND, COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE,
@@ -19,7 +22,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON,
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON,
     COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON,
-    COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT,
+    COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT, COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT,
+    COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC,
 };
 use windows::{
     Win32::{Foundation::HWND, UI::Input::KeyboardAndMouse::SetFocus},
@@ -124,9 +128,38 @@ fn attach(
     // SAFETY: `raw` is a live IDCompositionVisual on GPUI's device; GPUI takes a reference of its own.
     let view = unsafe { NativeView::new(raw, window, cx) }.map_err(|error| format!("{error:#}"))?;
     view.set_accessibility_label("WebView2 page");
-    let page =
-        Page::start(hwnd, device, visual, frames.clone()).map_err(|error| error.to_string())?;
-    let mut shown = Shown::new("view", view, ());
+    // WebView2 asks from the message loop; GPUI's focus moves on the app's next turn.
+    let (async_cx, gpui_window) = (cx.to_async(), Window::window_handle(window));
+    // Weak: the view's Tab stops hold the page, which holds this.
+    let view = Rc::new(view);
+    let left = Rc::downgrade(&view);
+    let leave = Rc::new(move |exit| {
+        let left = left.clone();
+        async_cx
+            .spawn(async move |cx| {
+                gpui_window.update(cx, |_, window, cx| {
+                    if let Some(view) = left.upgrade() {
+                        view.leave_focus(exit, window, cx);
+                    }
+                })
+            })
+            .detach();
+    });
+    let page = Page::start(hwnd, device, visual, frames.clone(), leave)
+        .map_err(|error| error.to_string())?;
+    let entered = page.clone();
+    view.set_tab_stops(NativeViewTabStops::PartsAreTabStops(Rc::new(
+        move |entry, _, _| {
+            entered.focus(match entry {
+                NativeViewFocusEntry::AtPartFocusedBefore => {
+                    COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC
+                }
+                NativeViewFocusEntry::AtFirstPart => COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT,
+                NativeViewFocusEntry::AtLastPart => COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS,
+            })
+        },
+    )));
+    let mut shown = Shown::new("view", (*view).clone(), view);
     let placed = page.clone();
     shown.place = Some(Rc::new(move |edges| placed.place(edges)));
     shown.forward = Some(Rc::new(move |forwarded: Forwarded| {
@@ -146,7 +179,7 @@ fn attach(
                     page.mouse(*down, virtual_keys(modifiers, Some(button)), 0, at);
                 }
                 // The page takes the keys.
-                page.focus();
+                page.focus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
             }
             Pointer::Up(button) => {
                 if let Some((_, _, up, _)) = row(button) {

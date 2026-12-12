@@ -2,8 +2,31 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-`parallax::motion`, built on GPUI's own animation element and springs. Nothing animating means no frames, and reduce
-motion is obeyed from the OS.
+**In short:** you say where a thing should be, and Parallax moves it there like a real object would. You never write
+frames, and nothing runs while nothing moves.
+
+## The story
+
+Push a drawer and it doesn't teleport. It starts, speeds up, settles. Push it back halfway and it turns around from
+where it is, with the speed it has. Our eyes have watched real things do this all our lives, so an app that jumps, or
+that finishes an old animation before listening to you, feels broken even when nobody can say why.
+
+Most animation code describes a film: start here, end there, 300 milliseconds. Interrupt the film and it jumps. So
+Parallax describes a *place* instead. "The panel belongs at 300 px." Change your mind mid-way and the same spring
+carries on to the new place. That one idea covers a button press, a list making room for a new row, a finger letting
+go of a card, and a whole page sliding in.
+
+For the people using your app: they can always interrupt, nothing feels stuck, and if they asked their phone for less
+motion, they get it without you writing a line.
+
+| You want | Use |
+|---|---|
+| one number, size or colour to follow your state | `window.animated` (next) |
+| an element's whole style to ease when it changes | `.transition(..)` from `parallax-style` ([below](#styles-that-ease)) |
+| neighbours to move aside | `.animated_layout` |
+| a little scene, step by step | a chain, `.animate(id)` |
+| one page to become the next | a `Navigator` |
+| a finger to hold it | `Motion<T>` with `track` and `release` |
 
 ## A value that follows its target
 
@@ -26,6 +49,21 @@ fn demo_animated(window: &mut Window, cx: &mut App) -> impl IntoElement {
 A transition is `Spring::GENTLE` (also `WIGGLY`, `SNAPPY`) or `Timing::new(duration, Curves::EASE_IN_OUT)`. Every
 Flutter curve is a constant on `Curves`. `Motion<T>` is the same thing as a field, with `track` and `release` for
 gestures.
+
+## Styles that ease
+
+If you know CSS, this is `transition`. Write how the element looks now; when that changes, it eases. From the
+`parallax-style` crate (`parallax-style = "0.9"`):
+
+```rust
+use parallax_style::transition::{Props, TransitionExt};
+
+div().id("card").bg(if on { accent } else { surface }).scale(if pressed { 0.95 } else { 1. })
+    .transition(Props::COLORS | Props::TRANSFORM, Spring::SNAPPY)   // last in the chain
+```
+
+The crate also has Tailwind's variants and named animations, shared elements that morph, stagger and scroll-driven
+motion: [styles](../docs/plugin-style.md), [morphs and stagger](../docs/plugin-style-motion.md).
 
 ## Siblings that move
 
@@ -75,7 +113,7 @@ fn demo_chain(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
 }
 ```
 
-Entering and exiting presets (`FadeIn`, `SlideInUp`, `ZoomIn`, `BounceIn`, …) work with `Presence`, which keeps a
+Presets for entering and exiting (`FadeIn`, `SlideInUp`, `ZoomIn`, `BounceIn`, …) work with `Presence`, which keeps a
 removed child while it leaves. `AnimateList` staggers children.
 
 ## Pages
@@ -90,18 +128,14 @@ nav.update(cx, |nav, cx| drop(nav.push::<()>(Route::new(|_, _, _| detail().into_
 The transition per target (Android predictive back, iOS Cupertino, Windows and Linux zoom) comes from the behaviour
 table; `Route::page_transition` overrides it. Heroes fly shared elements between routes.
 
-## Arrive
-
-`Arrive` makes glass materialise by its optics instead of fading: `Arrive::new(BackdropMaterial::glass(), 0.22)`,
-then `arrive.frame(k, origin)` for a `k` from any driver ([Glass](glass.md)).
+Glass can *arrive* by its optics instead of fading in: `Arrive` ([arrive](../docs/motion-arrive.md)).
 
 Reference: [motion](../docs/motion.md), [values](../docs/motion-values.md), [navigator](../docs/motion-navigator.md),
-[page transitions](../docs/motion-page-transitions.md), [arrive](../docs/motion-arrive.md).
-
+[page transitions](../docs/motion-page-transitions.md).
 API: [docs.rs/parallax-motion](https://docs.rs/parallax-motion), [api/parallax-motion.txt](../api/parallax-motion.txt).
 
 Next: [Glass](glass.md). Up: [Guide](README.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

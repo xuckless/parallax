@@ -1,0 +1,35 @@
+[package]
+name = "inlay-wheel"
+description = "Parallax example: an app's own inlay, the OS's wheel picker, in SwiftUI and Kotlin (guide/make-an-inlay.md)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+# Examples are never published.
+publish = false
+
+[lints]
+workspace = true
+
+# cdylib: the Android .so (android_app!) and the web .wasm. rlib: for the desktop bin in main.rs.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log = "0.4"
+parallax = { path = "../../crates/parallax" }
+parallax-inlay = { path = "../../plugins/inlay" }
+
+# The #[wasm_bindgen(start)] attribute that starts the app in the browser.
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2.120"
+
+# Where this app keeps its Swift and Kotlin; cargo parallax builds them in. An app needs no plugin crate for that.
+[package.metadata.parallax.apple]
+sources = "apple"
+
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+
+[package.metadata.parallax.inlays]
+android_package = "com.example.wheel"

@@ -70,7 +70,7 @@ public class NativeViewsTest {
       },
       {
         "GPUI focusing the view's handle gives it focus",
-        (Steps) (nativeViews, view) -> nativeViews.focus(HANDLE),
+        (Steps) (nativeViews, view) -> nativeViews.focus(HANDLE, 0),
         "view",
         ViewGroup.FOCUS_AFTER_DESCENDANTS,
       },
@@ -78,8 +78,8 @@ public class NativeViewsTest {
         "GPUI focusing its own content takes focus back (keys and Back are GPUI's)",
         (Steps)
             (nativeViews, view) -> {
-              nativeViews.focus(HANDLE);
-              nativeViews.focus(-1);
+              nativeViews.focus(HANDLE, 0);
+              nativeViews.focus(-1, 0);
             },
         "gpui",
         ViewGroup.FOCUS_BLOCK_DESCENDANTS,
@@ -88,8 +88,8 @@ public class NativeViewsTest {
         "after that the view cannot take focus itself",
         (Steps)
             (nativeViews, view) -> {
-              nativeViews.focus(HANDLE);
-              nativeViews.focus(-1);
+              nativeViews.focus(HANDLE, 0);
+              nativeViews.focus(-1, 0);
               view.requestFocus();
             },
         "gpui",
@@ -97,7 +97,7 @@ public class NativeViewsTest {
       },
       {
         "a handle not attached keeps focus with GPUI",
-        (Steps) (nativeViews, view) -> nativeViews.focus(99),
+        (Steps) (nativeViews, view) -> nativeViews.focus(99, 0),
         "gpui",
         ViewGroup.FOCUS_BLOCK_DESCENDANTS,
       },

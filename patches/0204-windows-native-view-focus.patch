@@ -1,0 +1,36 @@
+Windows: GPUI's window takes the keyboard back from a native view's own window.
+
+What (gpui_platform_windows): `set_focused_native_view(None)` gives the window Win32 focus if a child window has it.
+
+Why: a view whose input goes through a window of its own (WebView2) kept the keys after GPUI's focus moved to GPUI's
+content. Only the backend hears GPUI's focus leave the view, whatever moved it.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index d3e9533..1158ca2 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -1097,6 +1097,22 @@ impl PlatformWindow for WindowsWindow {
+         NativeViewInputSupport::ForwardedByApp
+     }
+ 
++    /// The app gives its view the keyboard (`NativeViewTabStops::PartsAreTabStops`); one that has a window of its own
++    /// for it, as WebView2 does, gives it back here.
++    fn set_focused_native_view(
++        &self,
++        view: Option<(NativeViewId, gpui::NativeViewFocusEntry)>,
++    ) -> gpui::NativeViewFocusAnswer {
++        let hwnd = self.hwnd;
++        // SAFETY: this window is live, and this is its thread; `GetFocus` gives null or a window of this thread.
++        unsafe {
++            if view.is_none() && IsChild(hwnd, GetFocus()).as_bool() {
++                SetFocus(Some(hwnd)).log_err();
++            }
++        }
++        gpui::NativeViewFocusAnswer::TookFocus
++    }
++
+     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
+         self.inner
+             .state
