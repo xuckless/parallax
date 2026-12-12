@@ -6,6 +6,7 @@ mod controls;
 mod engine;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::os::windows::io::{AsRawHandle as _, OwnedHandle};
 use std::ptr::NonNull;
@@ -13,7 +14,7 @@ use std::rc::{Rc, Weak};
 
 use ::windows::Win32::Foundation::{HANDLE, HWND};
 use ::windows::core::Result as Com;
-use parallax::gpui::{App, Pixels, Size, Window};
+use parallax::gpui::{App, Global, Pixels, Size, Window};
 use parallax_inlay::value::{Reader, Value as _};
 use parallax_inlay::wire::{Id, event};
 use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props, windows};
@@ -21,6 +22,13 @@ use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props, window
 use crate::VideoFit;
 use controls::Controls;
 use engine::{Change, Engine, Notice};
+
+/// The player that has a window's media controls, by its `HWND`. A GPUI global because Windows has one set of controls a
+/// window and tells every listener of them, so the players of a window must know of each other. Set by the first player.
+#[derive(Clone, Default)]
+struct Owners(Rc<RefCell<HashMap<usize, Weak<Player>>>>);
+
+impl Global for Owners {}
 
 pub fn player(
     emitter: Emitter,
@@ -31,7 +39,10 @@ pub fn player(
     let (notices, noticed) = async_channel::unbounded();
     let engine = Engine::start(emitter, notices)
         .map_err(|error| Error::Create("player", error.to_string()))?;
-    let player = Rc::new(Player {
+    let owners = cx.default_global::<Owners>().clone();
+    let player = Rc::new_cyclic(|this| Player {
+        this: this.clone(),
+        owners,
         hwnd,
         engine,
         props: RefCell::new(crate::Player::new("")),
@@ -72,6 +83,8 @@ pub fn video(
 
 /// The main thread's end of a player.
 struct Player {
+    this: Weak<Player>,
+    owners: Owners,
     hwnd: HWND,
     engine: Engine,
     props: RefCell<crate::Player>,
@@ -80,6 +93,7 @@ struct Player {
     drawn: Cell<bool>,
     /// The views that show it. The last one has the picture; the one before gets it back.
     views: RefCell<Vec<Weak<View>>>,
+    /// While it is the window's owner of them.
     controls: RefCell<Option<Controls>>,
 }
 
@@ -102,7 +116,7 @@ impl Player {
             }
             Notice::Playing(playing) => {
                 self.props.borrow_mut().playing = playing;
-                self.name();
+                self.name(playing);
             }
         }
     }
@@ -114,22 +128,35 @@ impl Player {
         }
     }
 
-    /// What Windows' media overlay shows, once the app names what plays.
-    fn name(&self) {
-        if let Err(error) = self.try_name() {
+    /// What Windows' media overlay shows, once the app names what plays. Of the players with a name, the one that `began`
+    /// to play last has it.
+    fn name(&self, began: bool) {
+        if let Err(error) = self.try_name(began) {
             log::warn!("inlay-video: no media controls: {error}");
         }
     }
 
-    fn try_name(&self) -> Com<()> {
+    fn try_name(&self, began: bool) -> Com<()> {
         let props = self.props.borrow();
-        let mut controls = self.controls.borrow_mut();
-        if props.title.is_empty() && props.artist.is_empty() && controls.is_none() {
-            return Ok(());
+        if self.controls.borrow().is_none() {
+            if props.title.is_empty() && props.artist.is_empty() {
+                return Ok(());
+            }
+            let mut owners = self.owners.0.borrow_mut();
+            let owner = owners.entry(self.hwnd.0 as usize).or_default();
+            if let Some(past) = owner.upgrade() {
+                if !began {
+                    return Ok(());
+                }
+                past.controls.take();
+            }
+            let controls = Controls::new(self.hwnd, &self.engine)?;
+            self.controls.replace(Some(controls));
+            *owner = self.this.clone();
         }
-        let controls = match &mut *controls {
-            Some(controls) => controls,
-            none => none.insert(Controls::new(self.hwnd, &self.engine)?),
+        let controls = self.controls.borrow();
+        let Some(controls) = &*controls else {
+            return Ok(());
         };
         controls.set(&props.title, &props.artist, props.playing)
     }
@@ -161,7 +188,9 @@ impl RustInlay for Player {
         }
         self.engine
             .tell(Change::Props(mask, Box::new(self.props.borrow().clone())));
-        self.name();
+        // Another name on one that plays is another start: the next title of a list.
+        let began = mask & (1 << 1 | 1 << 9 | 1 << 10) != 0 && self.props.borrow().playing;
+        self.name(began);
     }
 
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
