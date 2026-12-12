@@ -1,7 +1,6 @@
 package io.github.xuckless.parallax.pdf
 
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Size
@@ -38,11 +37,11 @@ class PdfViewInlay(context: Context) : PdfViewInlayBase(context), Reading {
         close()
         if (props.path.isEmpty()) return
         val asked = asked
-        val path = Uri.parse(props.path).takeIf { it.scheme == "file" }?.path ?: props.path
+        val path = props.path
         val password = props.password
         opener.execute {
             val opened = runCatching {
-                val document = open(path, password)
+                val document = open(context.file(path), password)
                 try {
                     require(document.count > 0) { "it has no pages" }
                     Desk(document) to List(document.count, document::size)
