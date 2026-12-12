@@ -15,7 +15,7 @@ use parallax::gpui::{
 
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
-use crate::group::Place;
+use crate::group::Stand;
 use crate::kind::{Emit, Keep, Kind, KindSpec, Layer};
 use crate::life::{Action, Event, Phase, Sight, step};
 use crate::paint;
@@ -91,8 +91,8 @@ struct Lease {
     /// The engine's clock when it went out of sight; `None` in sight.
     unseen: Cell<Option<u64>>,
     measured: RefCell<Option<Measured>>,
-    /// Where it is in its scroll group's content.
-    place: Cell<Option<Place>>,
+    /// Where it stood in its scroll group.
+    stand: Cell<Option<Stand>>,
     track: RefCell<Option<Rc<Cell<Option<u32>>>>>,
 }
 
@@ -106,7 +106,7 @@ impl Lease {
             view: RefCell::default(),
             unseen: Cell::new(None),
             measured: RefCell::default(),
-            place: Cell::new(None),
+            stand: Cell::new(None),
             track: RefCell::default(),
         }
     }
@@ -486,11 +486,10 @@ impl<K: Kind> Element for Inlay<K> {
             Keep::Pool { .. } => lease.engine.groups.borrow().last().cloned(),
             Keep::Asleep { .. } => None,
         };
-        let group = group.map(|group| {
-            let (place, placed) = group.place(lease.place.get(), bounds.origin);
-            lease.place.set(Some(place));
-            placed
-        });
+        if let Some(group) = group {
+            let stand = group.stand(lease.stand.get(), bounds.origin);
+            lease.stand.set(Some(stand));
+        }
         let held = lease.view.borrow();
         let view = held.as_ref().map(|view| {
             let shape = paint::Shape {
@@ -498,7 +497,6 @@ impl<K: Kind> Element for Inlay<K> {
                 corner_shape: self.corner_shape,
                 layer: self.layer,
                 input: K::SPEC.input,
-                group,
             };
             paint::element(&view.view, shape, lease.engine.inlay(view.id))
         });
@@ -532,7 +530,12 @@ impl<K: Kind> Element for Inlay<K> {
     ) {
         match (shown, content) {
             (Shown::Fallback(fallback), _) => fallback.paint(window, cx),
-            (Shown::Os(_), Some(content)) => content.paint(window, cx),
+            (Shown::Os(_), Some(content)) => match K::SPEC.keep {
+                Keep::Pool { .. } => content.paint(window, cx),
+                Keep::Asleep { .. } => {
+                    window.with_native_view_group(None, |window| content.paint(window, cx))
+                }
+            },
             (Shown::Os(_), None) => {}
         }
     }

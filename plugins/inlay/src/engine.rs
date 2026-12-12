@@ -35,6 +35,8 @@ pub(crate) struct Engine {
     clock: Cell<u64>,
     next: Cell<Id>,
     events: async_channel::Sender<Message>,
+    /// A handler may hold the last handle of an object, whose drop comes back here: handlers are only ever dropped
+    /// once they are out and the table is free.
     routes: RefCell<HashMap<Id, Route>>,
     pools: RefCell<HashMap<(WindowId, &'static str), Vec<OsView>>>,
     /// Kept-alive views on loan, for the cap.
@@ -238,8 +240,8 @@ impl Engine {
 
     /// Routes `view`'s events to `hear` from here on; events of its earlier lives are dropped.
     pub fn route(&self, id: Id, hear: Hear) {
-        let mut routes = self.routes.borrow_mut();
-        let generation = match routes.remove(&id) {
+        let past = self.routes.borrow_mut().remove(&id);
+        let generation = match &past {
             Some(past) => {
                 let next = past.generation + 1;
                 self.batch.borrow_mut().renew(id, next);
@@ -247,14 +249,19 @@ impl Engine {
             }
             None => 0,
         };
-        routes.insert(id, Route { generation, hear });
+        self.routes
+            .borrow_mut()
+            .insert(id, Route { generation, hear });
     }
 
     /// The same inlay's handlers, as its element was rendered this frame.
     pub fn rehear(&self, id: Id, hear: Hear) {
-        if let Some(route) = self.routes.borrow_mut().get_mut(&id) {
-            route.hear = hear;
-        }
+        let past = self
+            .routes
+            .borrow_mut()
+            .get_mut(&id)
+            .map(|route| std::mem::replace(&mut route.hear, hear));
+        drop(past);
     }
 
     /// The Rust implementation behind `id`, where kinds are Rust.
@@ -273,9 +280,7 @@ impl Engine {
         match spec.keep {
             Keep::Pool { .. } => {
                 // The route stays for its generation, its holder does not.
-                if let Some(route) = self.routes.borrow_mut().get_mut(&view.id) {
-                    route.hear = Rc::new(|_, _, _| {});
-                }
+                self.rehear(view.id, Rc::new(|_, _, _| {}));
                 view.sight = Sight::Far;
                 self.batch.borrow_mut().sight(view.id, Sight::Far);
                 self.pools
@@ -290,16 +295,17 @@ impl Engine {
     }
 
     fn destroy(&self, view: OsView) {
-        self.routes.borrow_mut().remove(&view.id);
         let id = view.id;
-        drop(view);
+        let route = self.routes.borrow_mut().remove(&id);
+        drop((view, route));
         self.batch.borrow_mut().destroy(id);
         self.flush_soon();
     }
 
     /// An object (no view) goes.
     pub fn destroy_object(&self, id: Id) {
-        self.routes.borrow_mut().remove(&id);
+        let route = self.routes.borrow_mut().remove(&id);
+        drop(route);
         self.batch.borrow_mut().destroy(id);
         self.flush_soon();
     }
