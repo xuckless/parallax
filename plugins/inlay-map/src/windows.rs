@@ -5,7 +5,7 @@
 //! 7f8c5489e12a60171e63d2b6e505aec03a39c355. Copyright (c) 2023, MapLibre contributors; (c) 2020, Mapbox.
 //! BSD-3-Clause, see third_party/maplibre-gl-js/LICENSE.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
@@ -48,7 +48,6 @@ pub fn map_view(
         shown,
         orders,
         props: RefCell::new(MapView::new(MapCamera::default())),
-        origin: Cell::default(),
         place: RefCell::default(),
     });
     let alive = Rc::downgrade(&view);
@@ -69,8 +68,6 @@ struct View {
     shown: windows::View,
     orders: mpsc::Sender<Order>,
     props: RefCell<MapView>,
-    /// The view's top left in the window.
-    origin: Cell<Point<Pixels>>,
     /// Where the person is, while the app wants it shown.
     place: RefCell<Option<Located>>,
 }
@@ -92,10 +89,8 @@ impl View {
         }
     }
 
-    /// A place in the window, in the view.
     fn at(&self, position: Point<Pixels>) -> [f64; 2] {
-        let at = position - self.origin.get();
-        [at.x, at.y].map(|length| f64::from(f32::from(length)))
+        [position.x, position.y].map(|length| f64::from(f32::from(length)))
     }
 
     fn locate(&self) {
@@ -170,10 +165,6 @@ impl RustInlay for View {
     fn resize(&self, size: Size<Pixels>, scale: f32) {
         let size = [size.width, size.height].map(|length| f32::from(length).round() as u32);
         self.tell(Order::Size(size, f64::from(scale)));
-    }
-
-    fn moved(&self, origin: Point<Pixels>, _: f32) {
-        self.origin.set(origin);
     }
 
     fn input(&self, input: &PlatformInput) -> bool {

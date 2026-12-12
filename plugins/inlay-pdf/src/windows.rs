@@ -63,7 +63,6 @@ pub fn pdf_view(
         shown,
         orders,
         props: RefCell::new(crate::PdfView::new("")),
-        origin: Cell::default(),
         scale: Cell::new(1.),
     });
     let alive = Rc::downgrade(&view);
@@ -91,8 +90,6 @@ struct View {
     shown: windows::View,
     orders: mpsc::Sender<Order>,
     props: RefCell<crate::PdfView>,
-    /// The view's top left in the window.
-    origin: Cell<Point<Pixels>>,
     scale: Cell<f32>,
 }
 
@@ -117,10 +114,8 @@ impl View {
         f64::from(f32::from(length) * self.scale.get())
     }
 
-    /// A place in the window, in the view.
     fn at(&self, position: Point<Pixels>) -> [f64; 2] {
-        let at = position - self.origin.get();
-        [at.x, at.y].map(|length| self.device_px(length))
+        [position.x, position.y].map(|length| self.device_px(length))
     }
 }
 
@@ -149,11 +144,6 @@ impl RustInlay for View {
         self.scale.set(scale);
         let size = [size.width, size.height].map(|length| self.device_px(length).round() as u32);
         self.tell(Order::Size(size, f64::from(scale)));
-    }
-
-    fn moved(&self, origin: Point<Pixels>, scale: f32) {
-        self.origin.set(origin);
-        self.scale.set(scale);
     }
 
     fn input(&self, input: &PlatformInput) -> bool {
