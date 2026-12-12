@@ -1,6 +1,6 @@
 # Inlay specs: one file per kind, generated code
 
-A kind is one TOML file in its plugin's `inlays/` directory. `cargo parallax inlays` ([cli-inlays.md](cli-inlays.md))
+A kind is one TOML file in the `inlays/` directory of its crate, a plugin or the app itself. `cargo parallax inlays` ([cli-inlays.md](cli-inlays.md))
 writes the generated ends, which are checked in. The engine: [inlay.md](inlay.md).
 
 ```toml
@@ -49,7 +49,7 @@ fields, variants, events and commands are `snake_case` words a letter starts (`e
 
 | File | Holds |
 |---|---|
-| `src/generated.rs` | per kind: props struct `Switch` (public fields, `new`, one builder method per prop), `SwitchEvent::Changed(bool)`, `SwitchCommand`, `impl Kind`, and the trait `SwitchInlayExt` on `Inlay<Switch>` with `on_changed(…)`, whose handler takes a `Copy` value itself and any other by reference. `impl Kind::fallback` calls `crate::fallback::switch(&props, emit, window, cx)`. An object's is empty, and it has no such trait: `Object::on_event` |
+| `src/generated.rs` | per kind: props struct `Switch` (public fields, `new`, one builder method per prop), `SwitchEvent::Changed(bool)`, `SwitchCommand`, `impl Kind`, and the trait `SwitchInlayExt` on `Inlay<Switch>` with `on_changed(…)`, whose handler takes a `Copy` value itself and any other by reference. `impl Kind::fallback` calls `crate::fallback::switch(&props, label, emit, window, cx)`, which answers `Option<AnyElement>` (`None`: the poster). An object's is empty, and it has no such trait: `Object::on_event` |
 | `apple/Generated.swift` | `SwitchProps`, enums, records, `open class SwitchInlayBase: InlayView`, and `@objc(PLXMake_switch) final class` whose `make()` returns your `SwitchInlay()` |
 | `android/kotlin/<package>/Generated.kt` | the same: `abstract class SwitchInlayBase(context: Context) : InlayView(context)`; your `class SwitchInlay(context: Context)`. Variants are `Size.Regular` |
 

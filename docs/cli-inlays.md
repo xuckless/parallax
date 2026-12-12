@@ -10,7 +10,8 @@ cargo parallax inlays           # writes the files that differ, and names them
 cargo parallax inlays --check   # writes nothing; fails naming the stale files (CI)
 ```
 
-It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.toml` in the specs directory is read:
+It runs in the crate's directory, a plugin's or an app's own ([examples/inlay-wheel](../examples/inlay-wheel/)), and
+needs no `parallax.toml`. Every `.toml` in the specs directory is read:
 
 | File | Written when |
 |---|---|
@@ -28,7 +29,7 @@ Commit the files: an app that depends on the plugin builds them as they are. Nev
 the command again. The crate brings the rest:
 
 ```rust
-mod fallback;                                   // pub fn switch(props, emit, window, cx) -> AnyElement, one per view kind
+mod fallback;                                   // pub fn switch(props, label, emit, window, cx) -> Option<AnyElement>, one per view kind
 mod generated;
 #[cfg(target_os = "windows")] mod windows;      // pub fn switch(emitter, window, cx), for a kind with rust = ["windows"]
 pub use generated::*;

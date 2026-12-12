@@ -1,0 +1,14 @@
+kind = "wheel"
+doc = "The OS's spinning wheel: one choice of a list."
+new = ["items", "selected"]      # what Wheel::new takes
+input = "os"                     # a finger on it is the OS view's
+claims = ["vertical"]            # so is a vertical drag, which the page would otherwise scroll by
+intrinsic = true                 # the OS view says how big it is
+pool = 1                         # one is made ahead, so the first doesn't wait
+apple = "swiftui"
+android = true
+[props]
+items = { array = "str" }
+selected = { i32 = 0 }
+[events]
+changed = { value = "i32", echoes = "selected" }

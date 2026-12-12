@@ -2503,6 +2503,7 @@ dependencies = [
  "parallax",
  "parallax-3d",
  "parallax-looks",
+ "parallax-style",
  "serde_json",
  "wasm-bindgen",
  "web-sys",
@@ -3150,6 +3151,16 @@ dependencies = [
  "wasm-bindgen",
  "web-sys",
  "web-time",
+]
+
+[[package]]
+name = "inlay-wheel"
+version = "0.8.0"
+dependencies = [
+ "log",
+ "parallax",
+ "parallax-inlay",
+ "wasm-bindgen",
 ]
 
 [[package]]
