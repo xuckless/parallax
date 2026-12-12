@@ -4707,11 +4707,16 @@ name = "parallax-inlay"
 version = "0.8.0"
 dependencies = [
  "async-channel",
+ "libc",
  "log",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "parallax",
+ "raw-window-handle",
  "thiserror 2.0.21",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

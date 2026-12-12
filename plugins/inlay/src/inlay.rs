@@ -344,7 +344,9 @@ impl<K: Kind> Inlay<K> {
                 .props(view.id, mask, |mask, out| self.props.put(mask, out));
             view.shows = Some(Box::new(self.props.clone()));
         }
-        if view.sight != sight {
+        // A view the last frame left out (its page was not painted) lost its picture: it hears that it shows again.
+        let back = sight == Sight::Visible && view.view.bounds(window).is_none();
+        if view.sight != sight || back {
             view.sight = sight;
             engine.batch.borrow_mut().sight(view.id, sight);
         }

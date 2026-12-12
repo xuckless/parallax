@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use parallax::gpui::{Pixels, Point, Size};
+use parallax::gpui::{NativeView, Pixels, Point, Size};
 
 use crate::life::Sight;
 use crate::value::Reader;
@@ -85,9 +85,12 @@ impl Emitter {
 pub trait RustInlay: Any {
     /// What `NativeView::new` takes on this target; `None` for an object.
     fn view(&self) -> Option<NonNull<c_void>>;
+    /// GPUI took the view: on Wayland, where its buffers go. The handle is the engine's, so keep no clone.
+    fn attached(&self, _: &NativeView) {}
     /// The set bits' values follow in `props`, in the spec's order; read exactly those.
     fn apply(&self, mask: u64, props: &mut Reader, peers: &Peers);
     fn command(&self, index: u16, arguments: &mut Reader, peers: &Peers);
+    /// `Visible` comes again when GPUI shows a view it had left out of a frame.
     fn sight(&self, _: Sight) {}
     /// Forget what the last inlay left: scroll, focus, highlights.
     fn renew(&self) {}

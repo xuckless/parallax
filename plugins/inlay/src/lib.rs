@@ -14,6 +14,8 @@ mod icon;
 mod inlay;
 mod kind;
 mod life;
+#[cfg(target_os = "linux")]
+pub mod linux;
 mod object;
 mod paint;
 pub mod value;
