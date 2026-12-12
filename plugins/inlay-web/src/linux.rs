@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use parallax::gpui::{
     App, Bounds, ClipboardItem, CursorStyle, FocusHandle, InputHandler, Keystroke, Modifiers,
-    MouseButton, NativeView, NavigationDirection, Pixels, PlatformInput, Point, ScrollDelta,
-    ScrollTowards, Size, UTF16Selection, Window, bounds, point, px, size,
+    MouseButton, NativeView, NativeViewTabStops, NavigationDirection, Pixels, PlatformInput, Point,
+    ScrollDelta, ScrollTowards, Size, UTF16Selection, Window, bounds, point, px, size,
 };
 use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told};
@@ -392,6 +392,11 @@ impl InlayImplementedInRust for View {
 
     fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
         self.scrollable.borrow().contains(towards)
+    }
+
+    /// WebKit doesn't say that Tab went past the page's last field.
+    fn tab_stops(&self) -> NativeViewTabStops {
+        NativeViewTabStops::OneTabStop
     }
 
     fn handle_input(&self, input: &PlatformInput) -> bool {

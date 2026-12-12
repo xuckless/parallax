@@ -8,9 +8,10 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     AnyElement, App, AvailableSpace, Bounds, CornerShape, Corners, Element, ElementId,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, NativeViewPointerInput,
-    NativeViewStacking, NativeViewStyle, ParentElement, Pixels, Refineable, SharedString, Size,
-    Style, StyleRefinement, Styled, Window, WindowId, div, px, size, transparent_black,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, NativeViewFocusExit,
+    NativeViewPointerInput, NativeViewStacking, NativeViewStyle, ParentElement, Pixels, Refineable,
+    SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px, size,
+    transparent_black,
 };
 use parallax::widgets::{ActiveTheme as _, Root, Theme};
 
@@ -312,6 +313,17 @@ impl<K: InlayViewKind> Inlay<K> {
                                 .resized(key, size(px(width as f32), px(height as f32)))
                         {
                             window.refresh();
+                        }
+                    }
+                    event::TAB_WENT_PAST_END => {
+                        let end = match bool::read_from(&mut from) {
+                            Some(false) => NativeViewFocusExit::BeforeFirstPart,
+                            Some(true) | None => NativeViewFocusExit::PastLastPart,
+                        };
+                        // Cloned out: moving the focus runs the app's handlers.
+                        let view = lease.view.borrow().as_ref().map(|view| view.view.clone());
+                        if let Some(view) = view {
+                            view.leave_focus(end, window, cx);
                         }
                     }
                     _ => match K::read_event(index, &mut from) {

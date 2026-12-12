@@ -26,7 +26,8 @@ widgets: WinUI controls were considered and dropped (owner, 2026-12-11).
 - Cookies and caches are in `%LOCALAPPDATA%\<executable>\WebView2`.
 - `loading_progress_changed` is 0.1, 0.5 and 1. `html` can be 2 MB. `content_insets` are padding on the page, set by a
   script.
-- The page has the keyboard while it has the focus: the app's shortcuts are not heard then. Tab leaves at its ends.
+- The page has the keyboard while it has the focus: the app's shortcuts are not heard then. Tab enters the page at its
+  first or last field and leaves at its ends ([native-view-focus.md](native-view-focus.md)).
 - A finger is a mouse to the page. Screen readers don't find the page in the app's tree.
 
 ## Video: [engine.rs](../plugins/inlay-video/src/windows/engine.rs)

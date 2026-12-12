@@ -11,8 +11,9 @@ use std::rc::{Rc, Weak};
 
 use ::windows::Win32::Foundation::{HWND, RECT};
 use parallax::gpui::{
-    App, Edges, Modifiers, MouseButton, NavigationDirection, Pixels, PlatformInput, Point,
-    ScrollDelta, ScrollTowards, Size, Window,
+    App, Edges, Modifiers, MouseButton, NativeViewFocusAnswer, NativeViewFocusEntry,
+    NativeViewTabStops, NavigationDirection, Pixels, PlatformInput, Point, ScrollDelta,
+    ScrollTowards, Size, Window,
 };
 use parallax_inlay::WireReader;
 use parallax_inlay::{
@@ -164,8 +165,23 @@ impl InlayImplementedInRust for View {
         });
     }
 
-    fn keyboard_focus_changed(&self, focused: bool) {
-        self.with_session(|session| session.focus(self, focused));
+    /// GPUI gives the page the keyboard with this, however the focus came to it, and its window takes it back.
+    fn tab_stops(&self) -> NativeViewTabStops {
+        let this = self.this.clone();
+        NativeViewTabStops::PartsAreTabStops(Rc::new(move |entry, _, _| {
+            let reason = match entry {
+                NativeViewFocusEntry::AtPartFocusedBefore => {
+                    COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC
+                }
+                NativeViewFocusEntry::AtFirstPart => COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT,
+                NativeViewFocusEntry::AtLastPart => COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS,
+            };
+            let took = this.upgrade().and_then(|view| {
+                let session = view.session.borrow().clone()?;
+                Some(session.focus(&view, reason))
+            });
+            took.unwrap_or(NativeViewFocusAnswer::NothingToFocus)
+        }))
     }
 
     fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
@@ -196,7 +212,7 @@ impl InlayImplementedInRust for View {
                 let keys = virtual_keys(event.modifiers, Some(event.button));
                 send(kind, keys, button.data, event.position);
                 // Also when it is GPUI's focused view already: the window may have been left and come back to.
-                session.focus(self, true);
+                session.focus(self, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                 true
             }
             PlatformInput::MouseUp(event) => {
@@ -243,10 +259,10 @@ impl InlayImplementedInRust for View {
                 true
             }
             // A key here means GPUI's window has the keyboard while its focus is on the page: the page gets the next
-            // ones. Tab is the page's own way out (`Session::leave_by_tab`).
+            // ones. Not for Tab, which is on its way out.
             PlatformInput::KeyDown(event) => {
                 if event.keystroke.key != "tab" {
-                    session.focus(self, true);
+                    session.focus(self, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                 }
                 false
             }

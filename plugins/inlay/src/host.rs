@@ -20,7 +20,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use parallax::gpui::{
-    App, Bounds, FocusHandle, NativeView, Pixels, Point, ScrollTowards, SharedString, Size, Window,
+    App, Bounds, FocusHandle, NativeView, NativeViewFocusExit, NativeViewTabStops, Pixels, Point,
+    ScrollTowards, SharedString, Size, Window,
 };
 
 use crate::life::ScreenProximity;
@@ -88,6 +89,14 @@ impl InlayEventSender {
         self.send_event(event::FAILED, bytes);
     }
 
+    /// Tab went past this end of a view whose parts are Tab stops
+    /// ([`tab_stops`](InlayImplementedInRust::tab_stops)): the keyboard goes on to the window's next or previous stop.
+    pub fn tab_went_past_end(&self, end: NativeViewFocusExit) {
+        let mut bytes = Vec::new();
+        (end == NativeViewFocusExit::PastLastPart).write_to(&mut bytes);
+        self.send_event(event::TAB_WENT_PAST_END, bytes);
+    }
+
     /// Event `index`, its values already put in `bytes`: what a kind's generated `…Event::send_to_app` calls.
     #[doc(hidden)]
     pub fn send_event(&self, index: u16, bytes: Vec<u8>) {
@@ -142,6 +151,13 @@ pub trait InlayImplementedInRust: Any {
     fn view_resized(&self, _: Size<Pixels>, _scale: f32) {}
     /// Its top left in the window, for the popups it opens itself. Called as [`view_resized`](Self::view_resized) is.
     fn view_moved(&self, _: Point<Pixels>, _scale: f32) {}
+    /// How Tab treats the view where the app forwards its keys (Windows, Wayland; docs/native-view-focus.md), asked once.
+    /// The default goes past it. `OneTabStop` for a view that takes keys, and `PartsAreTabStops` for one that moves Tab
+    /// among its own parts and says when it passed an end
+    /// ([`InlayEventSender::tab_went_past_end`]).
+    fn tab_stops(&self) -> NativeViewTabStops {
+        NativeViewTabStops::FoundByPlatform
+    }
     /// The view has the window's keyboard, or lost it.
     fn keyboard_focus_changed(&self, _: bool) {}
     /// Its element is painted: the cursor over it, while the pointer is the view's, and the input handler for its

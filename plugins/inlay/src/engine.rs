@@ -247,6 +247,7 @@ impl Engine {
         })?;
         if let Some(rust) = self.inlay(id) {
             rust.native_view_attached(&view);
+            view.set_tab_stops(rust.tab_stops());
             let rust = Rc::downgrade(&rust);
             view.set_can_scroll_towards(move |towards| {
                 rust.upgrade()

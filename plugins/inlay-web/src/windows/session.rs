@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
-use parallax::gpui::SharedString;
+use parallax::gpui::{NativeViewFocusAnswer, NativeViewFocusExit, SharedString};
 use parallax_inlay::WireReader;
 use parallax_inlay::{InlayEventSender, InlayImplementedInRust, LiveInlays, ScrollableEdges};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -23,9 +23,9 @@ use webview2_com::{
     NavigationStartingEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler,
     SourceChangedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
 };
-use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, POINT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_TAB};
-use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, PostMessageW, SetCursor, WM_KEYDOWN};
+use windows::Win32::Foundation::{E_POINTER, HWND, POINT};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, SetCursor};
 use windows::core::{Error, HSTRING, IUnknown, Interface as _, PWSTR, Result};
 
 use super::View;
@@ -689,8 +689,19 @@ impl Session {
             controller.add_MoveFocusRequested(
                 &on!(MoveFocusRequestedEventHandler, |session, args| {
                     let Some(args) = args else { return Ok(()) };
+                    let mut reason = Default::default();
+                    args.Reason(&mut reason)?;
                     args.SetHandled(true)?;
-                    session.leave_by_tab()
+                    let end = match reason {
+                        COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT => NativeViewFocusExit::PastLastPart,
+                        COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS => {
+                            NativeViewFocusExit::BeforeFirstPart
+                        }
+                        // The page never asks to be focused from code.
+                        _ => return Ok(()),
+                    };
+                    session.with_view(|view| view.event_sender.tab_went_past_end(end));
+                    Ok(())
                 }),
                 &mut token,
             )?;
@@ -703,27 +714,6 @@ impl Session {
             )?;
         }
         Ok(())
-    }
-
-    /// Tab past the page's last field (or Shift+Tab past its first): GPUI's window takes the keyboard back and hears the
-    /// Tab itself, which moves its focus on. Shift, if any, is still held.
-    fn leave_by_tab(&self) -> Result<()> {
-        // SAFETY: GPUI's own window, on its thread.
-        unsafe {
-            SetFocus(Some(self.window()))?;
-            PostMessageW(
-                Some(self.window()),
-                WM_KEYDOWN,
-                WPARAM(VK_TAB.0.into()),
-                LPARAM(0),
-            )
-        }
-    }
-
-    fn window(&self) -> HWND {
-        let mut window = self.hwnd;
-        self.with_view(|view| window = view.hwnd);
-        window
     }
 
     /// The view that shows the session, if any.
@@ -853,22 +843,23 @@ impl Session {
         }
     }
 
-    /// WebView2 takes the window's keyboard focus and reads the keys itself; taking it back is the window's job.
-    pub fn focus(&self, view: &View, focused: bool) {
-        if !self.shows(view) {
-            return;
+    /// Gives the page the keyboard, where `reason` says: WebView2 takes the window's focus and reads the keys itself;
+    /// taking it back is the window's job.
+    pub fn focus(
+        &self,
+        view: &View,
+        reason: COREWEBVIEW2_MOVE_FOCUS_REASON,
+    ) -> NativeViewFocusAnswer {
+        let mut answer = NativeViewFocusAnswer::NothingToFocus;
+        if self.shows(view) {
+            self.page(|page| {
+                // SAFETY: plain call on a live controller.
+                unsafe { page.controller.MoveFocus(reason) }?;
+                answer = NativeViewFocusAnswer::TookFocus;
+                Ok(())
+            });
         }
-        self.page(|page| {
-            // SAFETY: plain call on a live controller, or GPUI's own window, on its thread.
-            unsafe {
-                if focused {
-                    page.controller
-                        .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
-                } else {
-                    SetFocus(Some(view.hwnd)).map(|_| ())
-                }
-            }
-        });
+        answer
     }
 
     /// Sends a mouse event at `at`, device px in the page, as the page's own window would have had it.
