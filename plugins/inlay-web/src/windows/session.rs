@@ -12,7 +12,7 @@ use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
 use parallax::gpui::SharedString;
-use parallax_inlay::value::{Reader, Value};
+use parallax_inlay::value::Reader;
 use parallax_inlay::wire::event;
 use parallax_inlay::{Emitter, Peers, RustInlay, take_props};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -32,23 +32,8 @@ use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, PostMessageW, SetCursor, 
 use windows::core::{Error, HSTRING, IUnknown, Interface as _, PWSTR, Result};
 
 use super::View;
+use crate::session::{self, Command, PAGE, SCRIPTS, SETTINGS, say};
 use crate::{WebResult, WebScript, WebSession, WebState};
-
-/// `web_session`'s events, in the spec's order.
-mod say {
-    pub const STATE: u16 = 0;
-    pub const PROGRESS: u16 = 1;
-    pub const MESSAGE: u16 = 2;
-    pub const OPENED: u16 = 3;
-    pub const EVALUATED: u16 = 4;
-    pub const FAILED: u16 = 5;
-}
-
-/// The bits of `web_session`'s props that load another page: `url`, `html`.
-const PAGE: u64 = 0b11;
-/// `user_agent`, `javascript`, `inspectable`, `swipe_navigation`.
-const SETTINGS: u64 = 0b101_1100;
-const SCRIPTS: u64 = 1 << 7;
 
 /// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
 const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(s) }) });";
@@ -91,30 +76,6 @@ struct Page {
     composition: ICoreWebView2CompositionController,
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
-}
-
-/// `web_session`'s commands, in the spec's order.
-enum Command {
-    Load(SharedString),
-    Back,
-    Forward,
-    Reload,
-    Stop,
-    Evaluate(WebScript),
-}
-
-impl Command {
-    fn take(index: u16, from: &mut Reader) -> Option<Self> {
-        Some(match index {
-            0 => Self::Load(Value::take(from)?),
-            1 => Self::Back,
-            2 => Self::Forward,
-            3 => Self::Reload,
-            4 => Self::Stop,
-            5 => Self::Evaluate(Value::take(from)?),
-            _ => return None,
-        })
-    }
 }
 
 impl Session {
@@ -443,13 +404,7 @@ impl Session {
 
     /// True when the app takes links with `url`'s scheme, and was given this one.
     fn external(&self, url: &str) -> bool {
-        let external = url.split_once(':').is_some_and(|(scheme, _)| {
-            self.props
-                .borrow()
-                .external_schemes
-                .iter()
-                .any(|external| external.eq_ignore_ascii_case(scheme))
-        });
+        let external = session::external(&self.props.borrow().external_schemes, url);
         if external {
             self.emitter
                 .say(say::OPENED, &SharedString::from(url.to_owned()));
@@ -710,15 +665,9 @@ impl Session {
         self.inset(view);
     }
 
-    /// WebView2 has no content insets, so the document gets them as padding.
     fn inset(&self, view: &View) {
         let insets = view.insets();
-        let padding = [insets.top, insets.right, insets.bottom, insets.left]
-            .map(|side| format!("{side}px"))
-            .join(" ");
-        let script = format!(
-            "{{ const s = document.documentElement?.style; if (s) {{ s.padding = s.scrollPadding = '{padding}'; }} }}"
-        );
+        let script = session::inset(insets);
         // Nothing set and nothing to take back: the page keeps its own style.
         if insets == Default::default() && !self.drawn.get() {
             return;
@@ -863,10 +812,8 @@ impl Drop for Session {
 /// executable, is read-only for an installed app.
 fn data_folder() -> HSTRING {
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    let app = std::env::current_exe().ok();
-    let app = app.as_ref().and_then(|path| path.file_stem());
-    match local.zip(app) {
-        Some((local, app)) => HSTRING::from(local.join(app).join("WebView2").as_path()),
+    match session::folder(local) {
+        Some(folder) => HSTRING::from(folder.join("WebView2").as_path()),
         None => HSTRING::new(),
     }
 }

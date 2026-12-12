@@ -5,7 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-# The Apple and Windows sides port wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md).
+# The Apple and Windows sides port wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md), the Linux side Expo Exact's WPE
+# WebKit host (MIT, LICENSE-EXACT, third_party/exact/PORTED.md).
 license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
@@ -39,3 +40,8 @@ windows = { version = "0.62", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# Linux (src/linux.rs): the system's WPE WebKit, opened at run time (docs/inlay-linux.md).
+[target.'cfg(target_os = "linux")'.dependencies]
+async-channel = "2"
+log = "0.4"
