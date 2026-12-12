@@ -133,14 +133,9 @@ impl Session {
         })
     }
 
-    fn say(&self, index: u16, value: &impl Value) {
-        let mut bytes = Vec::new();
-        value.put(&mut bytes);
-        self.emitter.emit(index, bytes);
-    }
-
     fn fail(&self, why: impl ToString) {
-        self.say(say::FAILED, &SharedString::from(why.to_string()));
+        self.emitter
+            .say(say::FAILED, &SharedString::from(why.to_string()));
     }
 
     /// Runs a call on the page, if there is one; what WebView2 refuses is logged.
@@ -242,9 +237,8 @@ impl Session {
         self.life.replace(Life::Failed);
         self.fail(format!("WebView2 cannot start: {error}"));
         self.with_view(|view| {
-            let mut why = Vec::new();
-            SharedString::from(error.to_string()).put(&mut why);
-            view.emitter.emit(event::BROKE, why);
+            view.emitter
+                .say(event::BROKE, &SharedString::from(error.to_string()));
         });
     }
 
@@ -377,7 +371,9 @@ impl Session {
         let answer = move |ok: bool, value: String| {
             if let Some(session) = this.upgrade() {
                 let value = value.into();
-                session.say(say::EVALUATED, &WebResult { id, value, ok });
+                session
+                    .emitter
+                    .say(say::EVALUATED, &WebResult { id, value, ok });
             }
         };
         match page.webview.cast::<ICoreWebView2_21>() {
@@ -425,14 +421,14 @@ impl Session {
                     loading: self.loading.get(),
                 }
             };
-            self.say(say::STATE, &state);
+            self.emitter.say(say::STATE, &state);
             Ok(())
         });
     }
 
     fn loading(&self, loading: bool, progress: f64) {
         self.loading.set(loading);
-        self.say(say::PROGRESS, &progress);
+        self.emitter.say(say::PROGRESS, &progress);
         self.tell_state();
     }
 
@@ -455,7 +451,8 @@ impl Session {
                 .any(|external| external.eq_ignore_ascii_case(scheme))
         });
         if external {
-            self.say(say::OPENED, &SharedString::from(url.to_owned()));
+            self.emitter
+                .say(say::OPENED, &SharedString::from(url.to_owned()));
         }
         external
     }
@@ -560,7 +557,7 @@ impl Session {
                 &on!(WebMessageReceivedEventHandler, |session, args| {
                     let Some(args) = args else { return Ok(()) };
                     let text = read(|out| args.TryGetWebMessageAsString(out))?;
-                    session.say(say::MESSAGE, &SharedString::from(text));
+                    session.emitter.say(say::MESSAGE, &SharedString::from(text));
                     Ok(())
                 }),
                 &mut token,
@@ -570,7 +567,7 @@ impl Session {
                     let Some(args) = args else { return Ok(()) };
                     let url = read(|out| args.Uri(out))?;
                     args.SetHandled(true)?;
-                    session.say(say::OPENED, &SharedString::from(url));
+                    session.emitter.say(say::OPENED, &SharedString::from(url));
                     Ok(())
                 }),
                 &mut token,
@@ -652,11 +649,8 @@ impl Session {
     pub fn show(&self, view: &View) {
         self.shown.replace(view.this.clone());
         if matches!(*self.life.borrow(), Life::Failed) {
-            view.emitter.emit(event::BROKE, {
-                let mut why = Vec::new();
-                SharedString::from("WebView2 is not running").put(&mut why);
-                why
-            });
+            view.emitter
+                .say(event::BROKE, &SharedString::from("WebView2 is not running"));
             return;
         }
         self.dress(view);

@@ -2,6 +2,7 @@
 //! picture, and a swap chain for pictures made on the CPU. For kinds' own crates; apps have no use for it.
 
 use std::ffi::c_void;
+use std::marker::PhantomData;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
@@ -26,6 +27,8 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT,
     IDXGIFactory2, IDXGISwapChain1,
 };
+use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_FULL, MFShutdown, MFStartup};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::core::{Error as ComError, IUnknown, Interface as _, Result};
 use windows_numerics::Matrix3x2;
 
@@ -187,6 +190,32 @@ pub fn direct3d_device() -> Result<ID3D11Device> {
         }
     }
     Err(refused)
+}
+
+/// Media Foundation, started for this thread in a multithreaded apartment of its own, until dropped.
+pub struct MediaFoundation(PhantomData<*const ()>);
+
+impl MediaFoundation {
+    /// # Errors
+    /// COM's or Media Foundation's refusal (Windows N without its media pack).
+    pub fn start() -> Result<Self> {
+        // SAFETY: plain starts, undone by `Drop` on this same thread, which `PhantomData` keeps it on.
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+            MFStartup(MF_VERSION, MFSTARTUP_FULL).inspect_err(|_| CoUninitialize())?;
+        }
+        Ok(Self(PhantomData))
+    }
+}
+
+impl Drop for MediaFoundation {
+    fn drop(&mut self) {
+        // SAFETY: undoes the two starts, in reverse.
+        unsafe {
+            MFShutdown().ok();
+            CoUninitialize();
+        }
+    }
 }
 
 /// A picture made on the CPU: 32-bit BGRA rows, top first, `stride` bytes apart.

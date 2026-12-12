@@ -12,14 +12,11 @@ use std::time::Duration;
 
 use parallax::gpui::SharedString;
 use parallax_inlay::Emitter;
-use parallax_inlay::value::Value;
-use parallax_inlay::windows::direct3d_device;
+use parallax_inlay::windows::{MediaFoundation, direct3d_device};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Media::Audio::AudioCategory_Media;
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::core::{BSTR, Error, Interface as _, Result, implement};
 
 use crate::{PlayerStatus, PlayerTime, VideoSize};
@@ -83,8 +80,7 @@ impl Engine {
             .spawn(move || {
                 let said = emitter.clone();
                 if let Err(error) = run(emitter, notices, callbacks, &changes) {
-                    say(
-                        &said,
+                    said.say(
                         say::FAILED,
                         &SharedString::from(format!("Media Foundation cannot start: {error}")),
                     );
@@ -109,40 +105,13 @@ impl Drop for Engine {
     }
 }
 
-fn say(emitter: &Emitter, index: u16, value: &impl Value) {
-    let mut bytes = Vec::new();
-    value.put(&mut bytes);
-    emitter.emit(index, bytes);
-}
-
 fn run(
     emitter: Emitter,
     notices: async_channel::Sender<Notice>,
     callbacks: mpsc::Sender<Change>,
     changes: &mpsc::Receiver<Change>,
 ) -> Result<()> {
-    /// Undone in reverse when the thread ends, whatever ends it.
-    struct Started(Option<()>);
-    impl Drop for Started {
-        fn drop(&mut self) {
-            // SAFETY: each undoes the matching successful start, on the same thread, after everything made from them.
-            unsafe {
-                if self.0.is_some() {
-                    MFShutdown().ok();
-                }
-                CoUninitialize();
-            }
-        }
-    }
-    // SAFETY: this thread's own apartment and Media Foundation, ended by `Started`.
-    let mut started = unsafe {
-        CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-        Started(None)
-    };
-    // SAFETY: as above.
-    unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }?;
-    started.0 = Some(());
-
+    let _media_foundation = MediaFoundation::start()?;
     let mut thread = Thread::new(emitter, notices, callbacks)?;
     loop {
         let change = match thread.tick() {
@@ -229,12 +198,8 @@ impl Thread {
         }
     }
 
-    fn say(&self, index: u16, value: &impl Value) {
-        say(&self.emitter, index, value);
-    }
-
     fn fail(&self, why: String) {
-        self.say(say::FAILED, &SharedString::from(why));
+        self.emitter.say(say::FAILED, &SharedString::from(why));
     }
 
     fn set(&mut self, mask: u64, props: crate::Player) -> Result<()> {
@@ -284,7 +249,7 @@ impl Thread {
 
     fn person(&mut self, playing: bool) -> Result<()> {
         self.props.playing = playing;
-        self.say(say::PLAYING, &playing);
+        self.emitter.say(say::PLAYING, &playing);
         self.play(playing)
     }
 
@@ -348,7 +313,7 @@ impl Thread {
                 buffered: buffered.unwrap_or(at),
             }
         };
-        self.say(say::TIME, &time);
+        self.emitter.say(say::TIME, &time);
     }
 
     fn happened(&mut self, event: MF_MEDIA_ENGINE_EVENT, code: usize, result: u32) -> Result<()> {
@@ -365,7 +330,7 @@ impl Thread {
             (MF_MEDIA_ENGINE_EVENT_ENDED, PlayerStatus::Ended),
         ];
         if let Some((_, status)) = STATUSES.iter().find(|(on, _)| *on == event) {
-            self.say(say::STATUS, status);
+            self.emitter.say(say::STATUS, status);
         }
         match event {
             MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA => self.loaded()?,
@@ -417,7 +382,7 @@ impl Thread {
                 _ => f64::from(height) * f64::from(across) / f64::from(down),
             };
             let size = [width, f64::from(height)];
-            self.say(
+            self.emitter.say(
                 say::SIZED,
                 &VideoSize {
                     width: size[0],
