@@ -1090,25 +1090,26 @@ impl Shell {
 
     /// Opens the window the app was asked for: the Activity it is for ([`MainThreadHost::request_window`]), the first
     /// asked (GPUI opens windows in the order they were asked for, in turns of their own), else, for an app that takes
-    /// longer, the newest waiting for one. Android opens no window without an Activity.
+    /// longer, the newest waiting for one. Android opens no window without an Activity, and the first asked being gone
+    /// opens none either: the next Activity's window is the next request's.
     pub(crate) fn open_window(
         &self,
         handle: AnyWindowHandle,
         dynamic_range: gpui::DynamicRange,
     ) -> Result<(Rc<ActivityWindow>, Arc<dyn PlatformAtlas>), Error> {
+        // Past those with a window already: their app opened one more than it was asked for.
         let asked = std::iter::from_fn(|| self.asked.borrow_mut().pop_front())
-            .filter_map(|activity| self.window(activity))
-            .find(|window| window.is_requested());
-        let window = asked
-            .or_else(|| {
+            .map(|activity| self.window(activity))
+            .find(|window| window.as_ref().is_none_or(|window| window.is_requested()));
+        let window = match asked {
+            Some(asked) => asked,
+            None => {
                 let windows = self.windows.borrow();
-                windows
-                    .values()
-                    .rev()
-                    .find(|window| window.is_requested())
-                    .cloned()
-            })
-            .ok_or(Error::NoActivityForWindow)?;
+                let waiting = windows.values().rev().find(|window| window.is_requested());
+                waiting.cloned()
+            }
+        }
+        .ok_or(Error::NoActivityForWindow)?;
         let atlas = window.open(handle, dynamic_range)?;
         log::info!("parallax: window opened for Activity {}", window.activity.0);
         Ok((window, atlas))
