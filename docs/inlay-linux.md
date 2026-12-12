@@ -9,11 +9,11 @@ under GPUI's ([native-view-wayland.md](native-view-wayland.md)). What each kind 
 | Kind | Needs | Without it |
 |---|---|---|
 | web | WPE WebKit 2.54 or later (`libWPEWebKit-2.0.so.1`) and bubblewrap | `failed`, with what is missing |
-| video | GStreamer 1.24 or later, and its plugins for the video (Fedora leaves H.264 to others) | `player` is not made; a missing plugin is `failed` |
+| video | GStreamer 1.24 or later, and its plugins for the video (Fedora leaves H.264 to others) | `player` is not made; no plugin for the picture is `failed`, one for the sound alone a warning |
 | camera | GStreamer with its PipeWire plugin, the desktop's camera portal | `camera` is not made, or `failed` |
 | PDF | PDFium, see below | `failed` |
 | map | a GPU with Vulkan (MapLibre itself is in the app) | the view breaks |
-| any view | Wayland | on X11 the view is not made: an error in the log, the poster stays |
+| any view | Wayland | on X11 the view (and a `player`) is not made: an error in the log, the poster stays |
 
 ## How a kind is wired: [linux.rs](../plugins/inlay/src/linux.rs)
 

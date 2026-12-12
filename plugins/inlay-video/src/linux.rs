@@ -28,6 +28,11 @@ pub fn player(
         log::error!("inlay-video: no GStreamer on this system: {missing}");
         Error::Unsupported("player")
     })?;
+    // A player without a picture would go on as if it showed one.
+    linux::shows(window, cx).map_err(|why| {
+        log::error!("inlay-video: {why}");
+        Error::Unsupported("player")
+    })?;
     let stage = Arc::<Stage>::default();
     let engine = {
         let formats = linux::gpu(window, cx).map_or_else(Vec::new, |gpu| gpu.formats);
