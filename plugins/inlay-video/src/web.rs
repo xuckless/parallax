@@ -14,7 +14,7 @@ use js_sys::{Object, Promise};
 use parallax::gpui::{App, SharedString, Window};
 use parallax_inlay::value::{Reader, Value as _};
 use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{HtmlElement, HtmlVideoElement};
@@ -509,11 +509,16 @@ impl RustInlay for View {
         }
     }
 
-    /// The next inlay's changes say nothing of a player that stays the same.
-    fn renew(&self) {
-        let player = self.player.borrow().clone();
-        self.leave();
-        self.take(player);
+    /// Out of sight is back in the pool: the player goes to its other view, or with its last handle. The next inlay
+    /// sends its own.
+    fn sight(&self, sight: Sight) {
+        if sight == Sight::Far {
+            View::leave(self);
+        }
+    }
+
+    fn leave(&self) {
+        View::leave(self);
     }
 
     fn command(&self, index: u16, _: &mut Reader, _: &Peers) {
