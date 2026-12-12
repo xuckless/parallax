@@ -10,7 +10,8 @@ A wheel's or trackpad's scroll, and a drag past the slop, go to whoever can stil
 
 1. the view, along an axis it keeps (`drags_kept_by_view`) or towards an edge its content can still scroll to;
 2. else the page around it;
-3. else, where nothing in the page moves by a wheel either, the view after all: a web page's own map still zooms.
+3. else, where nothing in the page moves by a wheel either, the view after all: a web page's own map still zooms. A container
+   that turns a sideways wheel into its own axis has moved.
 
 The first step that moves decides for the whole scroll, momentum included (`gpui::wheel_scroll_decision`), so a view that
 reaches its edge keeps the scroll it has, and the page gets the next one. Whether the view can scroll is:
@@ -20,7 +21,8 @@ reaches its edge keeps the scroll it has, and the page gets the next one. Whethe
 - else the platform's: the `NSScrollView`s or `UIScrollView`s under the pointer (patch
   [0198](../patches/0198-apple-native-view-scroll.patch)), or an Objective-C `- (BOOL)gpuiCanScrollTowards:(NSInteger)`
   (0 top, 1 bottom, 2 left, 3 right) on a view that scrolls another way; Android's `canScrollVertically` and
-  `canScrollHorizontally`;
+  `canScrollHorizontally`. On iOS a drag on a web page's code block finds the page's own scroller too, which WebKit may
+  put beside the block's;
 - without either, no.
 
 On Windows and Wayland the element's `on_scroll` passes a scroll to the view and stops it when `view.owns_current_scroll(window)`,

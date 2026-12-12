@@ -10,8 +10,11 @@ topmost, so UIKit gives the touch to the view beneath. Its container (patch
 [0187](../patches/0187-ios-native-view-touches.patch), `ios/window/touch_intercepting_view.rs`, ported from Flutter's
 touch interceptor) has a recognizer that gives GPUI the same touch. Once GPUI wins, it recognizes: UIKit cancels the
 view's touch, and the recognizers inside the view are reset. Unlike Flutter's, nothing delays the view's touches. The
-back swipe's recognizer is on the host view, so it starts over native views too; a trackpad's scroll over a view stays
-GPUI's unless the view keeps an axis or has a scroller with room.
+recognizers of a `UIControl` do wait, up to 150 ms, as they do in a `UIScrollView`: a `UISwitch` flips when its recognizer
+is cancelled, so a drag GPUI wins must come before that recognizer begins. A finger held longer before it drags is the
+control's, also as in a `UIScrollView`. The back swipe's recognizer is on the host view, so it
+starts over native views too; a trackpad's scroll over a view stays GPUI's unless the view keeps an axis or has a
+scroller with room.
 
 ## Rotation
 
