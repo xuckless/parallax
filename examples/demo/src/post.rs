@@ -836,7 +836,7 @@ fn cell(
             .child(chip("HDR"))
             .into_any_element(),
         Media::Video(clip) => match fit {
-            Fit::Cover => crate::video::player(id, clip, window, cx),
+            Fit::Cover => crate::video::player(id, clip),
             // The clip's own 4:5 in the middle of the tile, as the viewer holds it.
             Fit::Contain => div()
                 .size_full()
@@ -846,7 +846,7 @@ fn cell(
                     div()
                         .h_full()
                         .aspect_ratio(4. / 5.)
-                        .child(crate::video::player(id, clip, window, cx)),
+                        .child(crate::video::player(id, clip)),
                 )
                 .into_any_element(),
         },
