@@ -3,7 +3,7 @@
 # homepage, docs/, llms.txt, llms-full.txt and skill.md; guide-demos is built for the web (`cargo parallax build web`)
 # and its pkg/ copied to docs/pkg/, where the pages load it.
 # --gallery adds the local-only pages (never deployed, docs/site.md): the bundle gets the gallery feature (the 3D
-# viewport), and "Meet the looks" (site/web/looks.*) and its looks.json join the site (site/web/presets.html, the old address, redirects to it). scripts/gallery-preview.sh
+# viewport), and "Meet the looks" (site/web/looks.*) and its looks.json join the site. scripts/gallery-preview.sh
 # builds and serves that.
 # Usage: scripts/docs-site.sh <site dir> [--release] [--site-url <url>] [--gallery]
 # Needs: build/ (scripts/apply-patches.sh), cargo-parallax and wasm-bindgen-cli on PATH (docs/cli-web.md).
@@ -38,7 +38,7 @@ if ((gallery)); then
   ((${#release[@]})) && profile=release
   wasm-bindgen --target web --no-typescript --out-name guide_demos --out-dir "$site/docs/pkg" \
     "$target/wasm32-unknown-unknown/$profile/guide_demos.wasm"
-  cp site/web/looks.html site/web/looks.js site/web/looks.css site/web/presets.html "$site/"
+  cp site/web/looks.html site/web/looks.js site/web/looks.css "$site/"
   cargo run -q -p guide-demos --example look_tokens > "$site/looks.json"
 else
   (cd guide/demos && cargo parallax build web "${release[@]}")

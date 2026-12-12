@@ -37,7 +37,7 @@ branch) is where merges are decided.
 
 One job per tier, `tier core`, `tier essentials`, `tier plugins`, `tier looks` and `tier docs`, needs every job of its tier and
 passes when each passed or was skipped (tier off), failing when one failed or was cancelled, or when `changes` failed.
-Branch protection names these five; adding a job means adding it to its tier's `needs`.
+Branch protection, when `main` has it (2026-12-11: it has none), should name these five; adding a job means adding it to its tier's `needs`.
 
 ## Plugins
 

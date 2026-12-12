@@ -9,7 +9,7 @@ depth and ghosting.
 | Page | File | What it is |
 |---|---|---|
 | `/` | [home/index.html](../site/home/index.html), [site.tsx](../site/home/src/parallax/site.tsx), [parallax.css](../site/home/src/parallax/parallax.css) | The homepage, built by Vite and prerendered ([prerender.tsx](../site/home/src/parallax/prerender.tsx) writes its markup into `index.html`; the page hydrates it), so a fetch without script (curl, crawlers, AI agents) reads every word: the hero, platforms, how it works, code, features, start, footer |
-| `/looks.html` (`/presets.html` redirects to it) | [web/looks.html](../site/web/looks.html), [looks.js](../site/web/looks.js), [looks.css](../site/web/looks.css) | Meet the looks: one section per look (tokens as HTML, a live island), a compare strip, the 0.6.1 widget gallery. Local preview only, never deployed or linked until the looks reach parity (owner, 2026-12-04) |
+| `/looks.html` | [web/looks.html](../site/web/looks.html), [looks.js](../site/web/looks.js), [looks.css](../site/web/looks.css) | Meet the looks: one section per look (tokens as HTML, a live island), a compare strip, the 0.6.1 widget gallery. Local preview only, never deployed or linked until the looks reach parity (owner, 2026-12-04) |
 
 ## The motion language (the owner's design)
 
