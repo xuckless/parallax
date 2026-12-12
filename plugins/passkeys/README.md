@@ -27,4 +27,5 @@ target's limits are in [docs/passkeys.md](https://github.com/xuckless/parallax/b
 
 | parallax-passkeys | parallax | Rust |
 |---|---|---|
+| 0.9 | 0.9 | the line
 | 0.8 | 0.8 | the line's `rust-toolchain.toml` |

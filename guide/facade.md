@@ -26,7 +26,7 @@ Never name `parallax-gpui*` or a crate behind the door yourself.
 |---|---|---|
 | **Core** | The GPUI fork, the platform backends and tables, extension traits, the facade and the CLI | `parallax`, `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext`, `cargo-parallax` |
 | **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-looks` |
-| **Plugins** | Features added on the facade: OS views, OS dialogs, 3D, CSS-style motion | `parallax-inlay` and `parallax-inlay-*` ([inlays](inlays.md)), `parallax-system` ([system UI](system.md)), `parallax-3d`, `parallax-style` |
+| **Plugins** | Features added on the facade: OS views, OS dialogs, 3D, CSS-style motion | `parallax-inlay` and `parallax-inlay-*` ([inlays](inlays.md)), `parallax-system` ([system UI](system.md)), `parallax-passkeys`, `parallax-3d`, `parallax-style`, `parallax-inlay-code-generator` (the CLI's `inlays`) |
 
 Each crate's exact public API: [docs.rs/parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets),
 [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform),
@@ -46,6 +46,7 @@ re-export it.
 | `parallax::motion` | curves, springs, navigator ([motion.md](motion.md)) |
 | `parallax::platform` | target and behaviour tables ([platforms.md](platforms.md)) |
 | `parallax::ext` | extension traits on GPUI elements |
+| `parallax::icons` | Lucide icons |
 | `parallax::prelude` | GPUI's prelude, common widgets and theme, `run` |
 | `parallax::app`, `run`, `android_app!`, `android_main!`, `set_gesture_tuning`, `Error` | entry points |
 | `parallax::native_islands!`, `parallax::native_island` | your views in a Swift or Kotlin app ([native islands](native-islands.md)) |
@@ -61,5 +62,5 @@ Errors are typed: `parallax::Error` from `run`, one enum per crate, no panics in
 Next: [Widgets](widgets.md), [Stability](stability.md), [Internals](internals.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

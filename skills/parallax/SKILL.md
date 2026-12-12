@@ -119,7 +119,7 @@ use parallax_inlay_controls::{Switch, SwitchInlayExt as _};       // each kind's
 
 Inlay::new("wifi", Switch::new(self.wifi))
     .accessibility_label("Wi-Fi")                                 // always
-    .background_color(cx.theme().colors.background)               // the colour it sits on: its corners are see-through
+    .background_color(cx.theme().colors.background)               // the default; set it where it sits on another colour
     .on_toggled(cx.listener(|this, on: &bool, _, cx| { this.wifi = *on; cx.notify() }))
 ```
 
@@ -182,8 +182,8 @@ A native island in three moves (iOS 17, Android API 28; not macOS yet):
 
 1. **Depend on `parallax` only** (`parallax = "0.9"`). Never add `gpui`, `parallax-gpui*`, `parallax-widgets`,
    `parallax-motion` or `parallax-platform`. GPUI is `parallax::gpui`; most daily names are in `parallax::prelude`.
-   `parallax-looks` (the OS looks) and the plugins (`parallax-inlay*`, `parallax-system`, `parallax-style`,
-   `parallax-3d`) are separate dependencies on the same line. Icons are built in as `parallax::icons`.
+   `parallax-looks` (the OS looks) and the plugins (`parallax-inlay*`, `parallax-system`, `parallax-passkeys`,
+   `parallax-style`, `parallax-3d`) are separate dependencies on the same line. Icons are built in as `parallax::icons`.
 2. **Use the CLI**: `cargo parallax run [android|ios|web|macos|windows|linux]`, `cargo parallax build <target>`,
    `--release`. No target means this machine's desktop. Config is `parallax.toml` next to `Cargo.toml`.
 3. **Start-up, once**: the quickest app is `fn main() -> Result<(), parallax::Error> { parallax::app("Hello",
@@ -527,11 +527,13 @@ Guide pages are at `https://xuckless.github.io/parallax/docs/<page>.html`; in th
 | `parallax` | Core | the facade; entry points `app`, `app_fixed`, `android_app!`, `android_app_fixed!`, `run`, `android_main!`; `parallax::{gpui, widgets, motion, platform, ext, icons, prelude}` |
 | `parallax-gpui*` (our patched [GPUI](https://github.com/zed-industries/gpui)), `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext` | Core | the GPUI fork and backends, behind the facade |
 | `cargo-parallax` | Core | the CLI |
+| `parallax-inlay-code-generator` | Core | inlay TOML specs to Rust, Swift and Kotlin, behind `cargo parallax inlays` |
 | `parallax-widgets`, `parallax-motion`, `parallax-icons` | Essentials | widgets, layout and theme; motion and navigator; Lucide icons (all via the facade) |
 | `parallax-looks` (was `parallax-presets`) | Essentials | `Look` and `LOOKS`: themes as data (own dependency) |
 | `parallax-inlay` | Plugin | `Inlay`, `NativeObject`, `InlayScrollGroup`: OS views as elements (own dependency) |
 | `parallax-inlay-controls`, `-app-bars`, `-web-view`, `-video`, `-map`, `-camera`, `-pdf`, `-pay-button` | Plugin | the ready-made inlays (each its own dependency) |
 | `parallax-system` (was `parallax-native-ui`) | Plugin | `alert`, `action_sheet`, `popup_menu`, `pick_date`, `share`, `pick_files`, `pick_images`, `save_file`, `pick_colour` (own dependency) |
+| `parallax-passkeys` | Plugin | `create_passkey`, `sign_in_with_passkey`, `passkeys_are_supported`: the OS's own passkey sheet ([passkeys](../../docs/passkeys.md); own dependency) |
 | `parallax-3d` | Plugin | `Viewport3d`: your wgpu renderer in a native-view hole, every target but X11 (own dependency) |
 | `parallax-style` | Plugin | CSS `transition`, Tailwind variants and animations, Framer `layoutId`, stagger, keyframes, scroll timelines (own dependency) |
 
@@ -539,5 +541,5 @@ Each guide page that shows a widget has a runnable snippet: a block marked `rust
 `fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement`.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

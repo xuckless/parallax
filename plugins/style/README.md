@@ -25,6 +25,7 @@ Guide: docs/plugin-style.md and docs/plugin-style-motion.md.
 
 | parallax-style | parallax | Rust |
 |---|---|---|
+| 0.9.x | 0.9.x | 1.100.0 |
 | 0.8.x | 0.8.x | 1.100.0 |
 
 ## Licence
