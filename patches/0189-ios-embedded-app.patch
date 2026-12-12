@@ -1,12 +1,12 @@
 iOS: GPUI inside an app someone else wrote.
 
-What: `IosPlatform::embed()`, before `run`, says the host app owns `UIApplicationMain`, its delegates and its windows:
+What: `IosPlatform::set_runs_inside_host_app()`, before `run`, says the host app owns `UIApplicationMain`, its delegates and its windows:
 - `Platform::run` hears the app's phases from UIApplication's notifications, makes a display link of its own, launches
   and returns, the shape `Application::run_embedded` asks for.
 - A window gets no `UIWindow`. Its window handle now gives `ui_view_controller` (in every app), which the host adds as a
   child of its own; UIKit sizes it and gives it safe area, traits and keyboard. It draws its first frame at the bounds
   it is opened with, finds its screen, scene and key state through the view, and leaves the host when it closes.
-- `set_hosted_window_sight` hides a window the host does not show; the link pauses while none could draw.
+- `set_hosted_window_visibility` hides a window the host does not show; the link pauses while none could draw.
 - The hidden status-bar scroll view stays out of the way of the host's own (UIKit scrolls nothing with two).
 New files embedded.rs (Flutter's application lifecycle notifications) and window/hosted.rs; an app of GPUI's own takes
 the same path as before.
@@ -26,7 +26,7 @@ index f3da6a8..c803ed8 100644
 -pub use ios::{A11yHost, A11yHostFactory, A11yHostWindow, IosPlatform, current_platform};
 +pub use ios::{
 +    A11yHost, A11yHostFactory, A11yHostWindow, IosPlatform, current_platform,
-+    set_hosted_window_sight,
++    set_hosted_window_visibility,
 +};
  
  /// The foreground color used by the iOS status bar.
@@ -47,7 +47,7 @@ index b07d89f..713995b 100644
  
  pub use a11y_host::{A11yHost, A11yHostFactory, A11yHostWindow};
  pub(crate) use display::*;
-+pub use embedded::set_hosted_window_sight;
++pub use embedded::set_hosted_window_visibility;
  pub use platform::*;
  pub use window::set_status_bar_style;
  pub(crate) use window::*;
@@ -135,7 +135,7 @@ index 0000000..f4a821b
 +++ b/gpui_platform_ios/src/ios/embedded.rs
 @@ -0,0 +1,195 @@
 +//! GPUI inside an app someone else wrote: the host app owns `UIApplicationMain`, its delegates and its windows, and
-+//! GPUI's windows are views it places (`IosPlatform::embed`). Kept out of upstream's files behind small hooks.
++//! GPUI's windows are views it places (`IosPlatform::set_runs_inside_host_app`). Kept out of upstream's files behind small hooks.
 +//!
 +//! `run` calls the launch callback and returns (`Application::run_embedded`). A window has no `UIWindow` of its own:
 +//! `HasWindowHandle` gives its view controller, which the host adds as a child of its own; UIKit then sizes it, and
@@ -182,14 +182,14 @@ index 0000000..f4a821b
 +impl IosPlatform {
 +    /// The app belongs to someone else: `run` returns at once, and every window is a view controller the host app
 +    /// places (its window handle's `ui_view_controller`). Before `run`.
-+    pub fn embed(&self) {
++    pub fn set_runs_inside_host_app(&self) {
 +        self.0.application.owner.set(Owner::Host);
 +    }
 +}
 +
 +/// Tells the embedded window whose GPUI view is `ui_view` (its window handle's) whether the host shows it: out of
 +/// sight it is hidden and draws no frames. Does nothing for a window that is gone.
-+pub fn set_hosted_window_sight(ui_view: NonNull<c_void>, sight: WindowVisibility) {
++pub fn set_hosted_window_visibility(ui_view: NonNull<c_void>, sight: WindowVisibility) {
 +    let Some(platform) = super::application::current_platform() else {
 +        return;
 +    };

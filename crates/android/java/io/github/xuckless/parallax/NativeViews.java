@@ -520,8 +520,8 @@ final class NativeViews {
    * What shows this Activity's dialogs, links and file prompts; Rust reads its modules
    * (crates/android/src/services.rs).
    */
-  ParallaxHost host() {
-    return ParallaxHost.of((Activity) context());
+  ParallaxActivityHost host() {
+    return ParallaxActivityHost.of((Activity) context());
   }
 
   /** The Activity: the app builds its views with it (parallax_android::with_activity). */

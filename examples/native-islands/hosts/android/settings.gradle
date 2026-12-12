@@ -1,0 +1,18 @@
+// A Compose app that knows nothing of Parallax but its library. First, in examples/native-islands:
+// cargo parallax build android --native-islands-package
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri('../../../../target/parallax/android-native-islands/native-islands-example/repo') }
+    }
+}
+rootProject.name = 'Host'
+include ':app'

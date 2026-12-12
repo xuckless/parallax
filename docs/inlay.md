@@ -13,7 +13,7 @@ Inlay::new("wifi", Switch::new(on)).on_changed(|on, window, cx| …)   // a kind
 
 | Rule | Where |
 |---|---|
-| Pay for what is visible: views exist for inlays in sight or within 120 px of it | [life.rs](../crates/parallax/src/life.rs), the lifecycle table native islands use too |
+| Pay for what is visible: views exist for inlays in sight or within 120 px of it | [visibility_lifecycle.rs](../crates/parallax/src/visibility_lifecycle.rs), the lifecycle table native islands use too |
 | Create before you need: a pool per kind and window, warmed one view per 32 ms after the kind's first frame | `Engine::warm`, `lend`, `take_back` |
 | One crossing per frame: every inlay's changes are one byte batch | [wire.rs](../plugins/inlay/src/wire.rs) |
 | Measure synchronously inside layout, once per kind, props and constraint | `Engine::measure` |

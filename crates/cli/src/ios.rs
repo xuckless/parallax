@@ -219,7 +219,7 @@ pub fn command(
     }
     let args = match verb {
         Verb::Run => parse_run(flags)?,
-        Verb::Build => match Profile::and_library(flags)? {
+        Verb::Build => match Profile::and_native_islands(flags)? {
             (profile, true) => {
                 return apple_library::command(app_dir, config, profile, &library(config)?);
             }
@@ -347,7 +347,7 @@ pub fn command(
     (row.launch)(&target, &app, &config.id, app_args)
 }
 
-/// `build ios --library`: a framework for devices and one for this Mac's simulators.
+/// `build ios --native-islands-package`: a framework for devices and one for this Mac's simulators.
 fn library(config: &Config) -> Result<Library<'_>, CliError> {
     let arch = std::env::consts::ARCH;
     let min_ios = &config.ios.min_ios;
@@ -365,7 +365,7 @@ fn library(config: &Config) -> Result<Library<'_>, CliError> {
         })
         .collect::<Result<_, CliError>>()?;
     Ok(Library {
-        directory: "ios-library",
+        directory: "ios-native-islands",
         os: &plugin::IOS,
         platforms: format!(".iOS(\"{min_ios}\")"),
         minimum_key: "MinimumOSVersion",

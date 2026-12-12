@@ -254,7 +254,7 @@ pub enum CliError {
     )]
     BadBundleId(String),
     #[error(
-        "package {0} cannot be built as a library: its parallax has no island views. --library needs a parallax with `islands!` in [dependencies] (docs/native-islands.md)"
+        "package {0} has no native islands to build: --native-islands-package needs a parallax with `native_islands!` in [dependencies] (docs/native-islands.md)"
     )]
     NoIslands(String),
     #[error("cargo parallax has no iOS Rust target for a {0:?} Mac (RUST_TARGETS in ios.rs)")]

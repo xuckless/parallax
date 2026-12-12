@@ -94,7 +94,8 @@ impl NativeViews {
         }
     }
 
-    /// Runs `f` on the Activity's `ParallaxHost`: itself, or what `ParallaxView` added to someone else's.
+    /// Runs `f` on the Activity's `ParallaxActivityHost`: itself, or what `ParallaxNativeIslandView` added to someone
+    /// else's.
     pub(crate) fn with_parallax_host<R>(
         &self,
         f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<R, jni::errors::Error>,
@@ -105,7 +106,7 @@ impl NativeViews {
                 .call_method(
                     native_views.as_obj(),
                     "host",
-                    "()Lio/github/xuckless/parallax/ParallaxHost;",
+                    "()Lio/github/xuckless/parallax/ParallaxActivityHost;",
                     &[],
                 )?
                 .l()?;
