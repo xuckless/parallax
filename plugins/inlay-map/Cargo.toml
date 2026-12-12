@@ -1,0 +1,24 @@
+[package]
+name = "parallax-inlay-map"
+description = "Maps in a Parallax app: MapKit, Google Maps, MapLibre."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+# Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
+license = "Apache-2.0"
+repository.workspace = true
+readme = "README.md"
+keywords = ["parallax", "gpui", "native", "views"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The facade and the inlay engine only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
+parallax = { path = "../../crates/parallax", version = "0.8.0" }
+parallax-inlay = { path = "../inlay", version = "0.8.0" }
+
+# The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
+[package.metadata.parallax.inlays]
+android_package = "io.github.xuckless.parallax.map"

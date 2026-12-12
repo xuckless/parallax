@@ -1,4 +1,4 @@
-# Native UI checks
+# System UI checks
 
 [plugins/system/example](../plugins/system/example/src/lib.rs) has a button per item and mode; each result
 shows in its live status node `system-status` (and the log) as `system: <item> <result>`. Its table,

@@ -46,7 +46,7 @@ const FEATURES = [
 const BOX = [
   { name: "Five looks", text: "Liquid27, Laptop Liquid27, Doors11, Matter and Donux: each a theme given as data over the same widgets. Change the look, keep the app." },
   { name: "HDR", text: "Opt a window into a float surface and fills can pass SDR white: EDR on Apple, extended sRGB on Vulkan and WebGPU, scRGB on Direct3D 11." },
-  { name: "Native UI", text: "The OS's own alerts, action sheets, menus, date pickers and share sheets: one call each, the same on every OS." },
+  { name: "System UI", text: "The OS's own alerts, action sheets, menus, date pickers and share sheets: one call each, the same on every OS." },
   { name: "Accessibility", text: "A live accessibility tree on every target, and a semantics DOM on the web for apps drawn on a canvas." },
   { name: "One CLI", text: "parallax.toml in; Xcode and Gradle projects, packages and a static web build out. cargo parallax run android, ios, web or your desktop." },
 ];

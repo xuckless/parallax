@@ -1,4 +1,4 @@
-# Native OS UI
+# System UI
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 

@@ -1,0 +1,54 @@
+kind = "player"
+doc = "A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up."
+object = true
+new = ["source"]
+apple = true
+android = true
+rust = ["windows", "linux", "web"]
+[props]
+# A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+source = { str = "" }
+playing = { bool = false }
+muted = { bool = false }
+volume = { f64 = 1.0 }
+rate = { f64 = 1.0 }
+looped = { bool = false }
+# Sound goes on with the app in the background (the app declares the OS's permission for it).
+background = { bool = false }
+headers = { array = "Header" }
+drm = { option = "Drm" }
+# What the lock screen and media controls show.
+title = { str = "" }
+artist = { str = "" }
+# Seconds between `time` events while playing; 0 for none.
+time_every = { f64 = 0.5 }
+[enums]
+PlayerStatus = ["loading", "ready", "buffering", "ended"]
+DrmScheme = ["fair_play", "widevine", "play_ready"]
+[records.Header]
+name = "str"
+value = "str"
+[records.Drm]
+scheme = "DrmScheme"
+license_url = "str"
+# FairPlay's certificate.
+certificate_url = "str"
+headers = { array = "Header" }
+[records.PlayerTime]
+# Seconds; `duration` is 0 for a live stream.
+at = "f64"
+duration = "f64"
+buffered = "f64"
+[records.VideoSize]
+width = "f64"
+height = "f64"
+[events]
+status = { value = "PlayerStatus" }
+time = { value = "PlayerTime" }
+# The person paused or played it from the OS (headphones, the lock screen, picture in picture).
+playing = { value = "bool", echoes = "playing" }
+sized = { value = "VideoSize" }
+failed = { value = "str" }
+[commands]
+# Seconds.
+seek = { value = "f64" }

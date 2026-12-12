@@ -19,7 +19,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 log = "0.4"
 parallax = { path = "../../crates/parallax" }
-# Native UI (alerts, sheets, pickers, share), the 3D stage, the OS looks and the CSS-style motion helpers.
+# System UI (alerts, sheets, pickers, share), the 3D stage, the OS looks and the CSS-style motion helpers.
 parallax-3d = { path = "../../plugins/3d" }
 parallax-system = { path = "../../plugins/system" }
 parallax-looks = { path = "../../plugins/looks" }

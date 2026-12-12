@@ -1,0 +1,16 @@
+kind = "web_view"
+doc = "Shows a `WebSession`. One view at a time shows a session: the last one made."
+new = ["session"]
+input = "os"
+claims = ["horizontal", "vertical"]
+asleep = 4
+first_frame = true
+apple = true
+android = true
+rust = ["windows", "linux", "web"]
+[props]
+session = { object = "web_session" }
+# A clear page background shows `Inlay::background`.
+transparent = { bool = false }
+# Room the app's bars cover, so the page's ends scroll clear of them.
+insets = { insets = [0.0, 0.0, 0.0, 0.0] }

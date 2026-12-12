@@ -1,0 +1,3 @@
+[enums]
+# How the picture fills its element.
+VideoFit = ["contain", "cover", "fill"]

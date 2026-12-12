@@ -1,4 +1,4 @@
-# Native UI routes per target
+# System UI routes per target
 
 [route.rs](../plugins/system/src/route.rs)'s `ROUTES` as it stands; [native.rs](../plugins/system/src/native.rs)
 lists which module shows each `Native` row per target. N = the OS draws it, F = a parallax-widgets fallback, U =

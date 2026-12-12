@@ -1,4 +1,4 @@
-# Native UI on iOS
+# System UI on iOS
 
 How [parallax-system](system.md) shows the OS's own UI on iPhone and iPad. Its iOS code is Swift, Objective-C
 and Objective-C++ in [plugins/system/ios](../plugins/system/ios/), declared in the crate's

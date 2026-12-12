@@ -1,0 +1,11 @@
+kind = "camera_preview"
+doc = "What a `Camera` sees, filling its element."
+new = ["camera"]
+input = "app"
+asleep = 1
+first_frame = true
+apple = true
+android = true
+rust = ["windows", "linux", "web"]
+[props]
+camera = { object = "camera" }

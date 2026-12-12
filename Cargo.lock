@@ -4698,6 +4698,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "parallax-inlay-camera"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
 name = "parallax-inlay-chrome"
 version = "0.8.0"
 dependencies = [
@@ -4721,6 +4729,46 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "toml_edit 0.25.21+spec-1.1.0",
+]
+
+[[package]]
+name = "parallax-inlay-map"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
+name = "parallax-inlay-pay"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
+name = "parallax-inlay-pdf"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
+name = "parallax-inlay-video"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
+]
+
+[[package]]
+name = "parallax-inlay-web"
+version = "0.8.0"
+dependencies = [
+ "parallax",
+ "parallax-inlay",
 ]
 
 [[package]]
