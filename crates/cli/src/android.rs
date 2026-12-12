@@ -1309,12 +1309,7 @@ mod tests {
                 "bundleRelease",
                 "build/outputs/bundle/release/hello-release.aab",
             ),
-            (
-                Profile::Release,
-                Package::NativeIslands,
-                "publish",
-                "repo",
-            ),
+            (Profile::Release, Package::NativeIslands, "publish", "repo"),
         ];
         for (profile, package, task, output) in cases {
             assert_eq!(
