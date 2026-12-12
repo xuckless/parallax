@@ -40,7 +40,8 @@ pub fn web_session(
     engine::start(linux::gpu(window, cx), cx);
     Ok(Rc::new(Session {
         page: PAGES.fetch_add(1, Ordering::Relaxed),
-        life: RefCell::new(Life::New(emitter)),
+        life: RefCell::new(Life::New(emitter.clone())),
+        emitter,
         props: RefCell::new(WebSession::new("")),
     }))
 }
@@ -150,6 +151,7 @@ const CURSORS: [(&str, CursorStyle); 25] = [
 /// The main thread's end of a page.
 struct Session {
     page: u32,
+    emitter: Emitter,
     life: RefCell<Life>,
     props: RefCell<WebSession>,
 }
@@ -196,6 +198,9 @@ impl RustInlay for Session {
 
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
         match Command::take(index, from) {
+            Some(Command::Evaluate(script)) => {
+                engine::ask(self.page, Ask::Evaluate(self.emitter.clone(), script));
+            }
             Some(command) => engine::ask(self.page, Ask::Command(command)),
             None => log::error!("inlay-web: command {index} does not decode"),
         }

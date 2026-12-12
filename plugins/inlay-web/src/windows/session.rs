@@ -896,6 +896,12 @@ impl RustInlay for Session {
         if let Life::Starting(waiting) | Life::Opening(_, waiting) = &mut *self.life.borrow_mut() {
             return waiting.push(command);
         }
+        if matches!(*self.life.borrow(), Life::Failed)
+            && let Command::Evaluate(script) = command
+        {
+            self.hold(script);
+            return self.refuse_scripts("WebView2 is not running");
+        }
         self.page(|page| self.run(page, command));
     }
 }
