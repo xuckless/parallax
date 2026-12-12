@@ -22,7 +22,7 @@ a `mask` layer, and glass under a mask has nothing to sample: avoid both for gla
 
 ## Touches a view shares with GPUI
 
-With `input: View`, the platform gives a touch to the view and to GPUI (`TouchEvent::native_view`), and core decides
+With `input: View`, iOS gives a touch to the view and to GPUI (`TouchEvent::native_view`), and core decides
 (patch [0186](../patches/0186-native-view-touch-arena.patch), `gestures/native_view.rs`):
 
 | The touch | Whose |
@@ -38,8 +38,9 @@ GPUI has won once the dispatch returns `default_prevented`; the platform then ca
 reporting it to GPUI.
 
 - **iOS** (patch [0187](../patches/0187-ios-native-view-touches.patch)): [native-view-apple.md](native-view-apple.md#touches-on-ios).
-- **Android** reads the scene itself: `scene.native_views[i].style` is a public `PaintNativeViewStyle` in device pixels
-  (`corner_radii`, `corner_shape`, `layer`, `input`, `group`).
+- **Android** decides in its own touch dispatcher, by the claims alone ([native-view-android.md](native-view-android.md)).
+- A backend outside the fork reads the scene: `scene.native_views[i].style` is a public `PaintNativeViewStyle` in device
+  pixels (`corner_radii`, `corner_shape`, `layer`, `input`, `group`).
 
 ## Scroll groups
 
