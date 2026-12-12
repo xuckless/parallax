@@ -9,7 +9,8 @@
 //
 // Parallax changes: package; the packet goes to Rust through ParallaxSurfaceView's
 // nativeDispatchPointerDataPacket, tagged with the view's Activity id (the constructor takes it in
-// place of the FlutterRenderer); androidx annotations and
+// place of the FlutterRenderer) and, for onTouchEvent, the native view that has the touches too, its
+// answer returned in place of true; androidx annotations and
 // io.flutter.Build.API_LEVELS dropped (not on Parallax's classpath). Ledger: third_party/flutter/PORTED.md.
 
 package io.github.xuckless.parallax;
@@ -101,7 +102,7 @@ public class AndroidTouchProcessor {
   // Activity's window (and drops them once it is destroyed).
   private final int activity;
 
-  private static final Matrix IDENTITY_TRANSFORM = new Matrix();
+  static final Matrix IDENTITY_TRANSFORM = new Matrix();
 
   private final boolean trackMotionEvents;
 
@@ -124,7 +125,8 @@ public class AndroidTouchProcessor {
   }
 
   public boolean onTouchEvent(MotionEvent event) {
-    return onTouchEvent(event, IDENTITY_TRANSFORM);
+    onTouchEvent(event, IDENTITY_TRANSFORM, /* nativeView= */ -1);
+    return true;
   }
 
   /**
@@ -133,9 +135,10 @@ public class AndroidTouchProcessor {
    * @param event The motion event from the view.
    * @param transformMatrix Applies to the view that originated the event. It's used to transform
    *     the gesture pointers into screen coordinates.
-   * @return True if the event was handled.
+   * @param nativeView The handle of the native view that has the touches too, or -1.
+   * @return True if GPUI has won one of them from it.
    */
-  public boolean onTouchEvent(MotionEvent event, Matrix transformMatrix) {
+  boolean onTouchEvent(MotionEvent event, Matrix transformMatrix, int nativeView) {
     int maskedAction = event.getActionMasked();
     int pointerChange = getPointerChangeForAction(event.getActionMasked());
     boolean updateForSinglePointer =
@@ -208,9 +211,8 @@ public class AndroidTouchProcessor {
     }
 
     // Send the packet to Rust.
-    ParallaxSurfaceView.nativeDispatchPointerDataPacket(activity, packet, packet.position());
-
-    return true;
+    return ParallaxSurfaceView.nativeDispatchPointerDataPacket(
+        activity, packet, packet.position(), nativeView);
   }
 
   /**
@@ -247,7 +249,8 @@ public class AndroidTouchProcessor {
     if (packet.position() % (POINTER_DATA_FIELD_COUNT * BYTES_PER_FIELD) != 0) {
       throw new AssertionError("Packet position is not on field boundary.");
     }
-    ParallaxSurfaceView.nativeDispatchPointerDataPacket(activity, packet, packet.position());
+    ParallaxSurfaceView.nativeDispatchPointerDataPacket(
+        activity, packet, packet.position(), /* nativeView= */ -1);
     return true;
   }
 

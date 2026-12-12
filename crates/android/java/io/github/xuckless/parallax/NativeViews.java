@@ -52,8 +52,9 @@ final class NativeViews {
   static final int TOUCHES_ON = 1;
   static final int TOUCHES_EXCLUSIVE = 2;
 
-  // Or NativeViewTouches::View, as native_view_placement.rs `touches` packs it: the View's, until a
-  // drag along an axis it doesn't claim. The claimed axes are bits beside it.
+  // Or NativeViewTouches::View, as native_view_placement.rs `touches` packs it: the View's, while
+  // GPUI competes for them. The drag axes it claims are bits beside it: GPUI's core knows them for
+  // touches, the touch dispatcher reads them for wheel turns.
   static final int TOUCHES_VIEW = 4;
   static final int CLAIMS_HORIZONTAL = 1;
   static final int CLAIMS_VERTICAL = 2;
@@ -399,7 +400,7 @@ final class NativeViews {
   /** Whether GPUI's surface is translucent and above the window: while any view is attached. */
   private boolean translucent;
 
-  /** A view won the drag it is in; the touch dispatcher's. */
+  /** A view keeps the drag it is in; the touch dispatcher's. */
   private Runnable viewTakesDrag = () -> {};
 
   /**
@@ -697,7 +698,7 @@ final class NativeViews {
     return touches.get(handle, placement == null ? TOUCHES_OFF : placement.touches);
   }
 
-  /** Runs `viewTakesDrag` when a view wins the drag it is in. */
+  /** Runs `viewTakesDrag` when a view asks to keep the drag it is in. */
   void onViewTakesDrag(Runnable viewTakesDrag) {
     this.viewTakesDrag = viewTakesDrag;
   }
