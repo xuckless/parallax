@@ -8,9 +8,10 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     AnyElement, App, AvailableSpace, Bounds, CornerShape, Corners, Element, ElementId,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, NativeViewPointerInput,
-    NativeViewStacking, NativeViewStyle, ParentElement, Pixels, Refineable, SharedString, Size,
-    Style, StyleRefinement, Styled, Window, WindowId, div, px, size, transparent_black,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, NativeViewFocusExit,
+    NativeViewPointerInput, NativeViewStacking, NativeViewStyle, ParentElement, Pixels, Refineable,
+    SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px, size,
+    transparent_black,
 };
 use parallax::widgets::{ActiveTheme as _, Root, Theme};
 
@@ -219,7 +220,9 @@ impl<K: InlayViewKind> Inlay<K> {
 
     /// The colour of what the inlay sits on. The app's own pixels are cut away under a view, so this fills whatever the
     /// view leaves see-through (round a switch, along a slider's track), and the gap while it catches up with its
-    /// place (`NativeView::set_background`).
+    /// place (`NativeView::set_background`). Without one it is the theme's `background`, where the app set a theme; a
+    /// view above GPUI's content (glass, on macOS and iOS) stays see-through. Set it where the inlay sits on another
+    /// colour: a card, a video's black bars.
     pub fn background_color(mut self, color: impl Into<Hsla>) -> Self {
         self.background_color = Some(color.into());
         self
@@ -312,6 +315,17 @@ impl<K: InlayViewKind> Inlay<K> {
                             window.refresh();
                         }
                     }
+                    event::TAB_WENT_PAST_END => {
+                        let end = match bool::read_from(&mut from) {
+                            Some(false) => NativeViewFocusExit::BeforeFirstPart,
+                            Some(true) | None => NativeViewFocusExit::PastLastPart,
+                        };
+                        // Cloned out: moving the focus runs the app's handlers.
+                        let view = lease.view.borrow().as_ref().map(|view| view.view.clone());
+                        if let Some(view) = view {
+                            view.leave_focus(end, window, cx);
+                        }
+                    }
                     _ => match K::read_event(index, &mut from) {
                         Some(event) => {
                             let echoed = lease
@@ -401,15 +415,21 @@ impl<K: InlayViewKind> Inlay<K> {
             engine.batch.borrow_mut().proximity(view.id, proximity);
         }
         engine.rehear(view.id, self.hear(lease, window));
+        let theme = Theme::try_global(cx).ok().map(|_| cx.theme());
+        let theme = theme.map(|theme| (theme.appearance, theme.colors.background));
+        // Nothing is cut away under a view above the content, which shows through it. Only these two have any.
+        let is_above = self.native_view_style.stacking == NativeViewStacking::AboveGpuiContent
+            && cfg!(any(target_os = "macos", target_os = "ios"));
+        let behind = theme.filter(|_| !is_above).map(|(_, color)| color);
         // A view from the pool may have the last inlay's.
-        let background = self.background_color.unwrap_or_else(transparent_black);
+        let background = (self.background_color.or(behind)).unwrap_or_else(transparent_black);
         if view.background != background {
             view.background = background;
             engine.batch.borrow_mut().background(view.id, background);
             view.view.set_background(background, cx);
         }
         // The app's theme, not the OS's setting: a dark app on a light phone has dark controls.
-        let appearance = Theme::try_global(cx).ok().map(|_| cx.theme().appearance);
+        let appearance = theme.map(|(appearance, _)| appearance);
         if let Some(appearance) = appearance.filter(|_| view.appearance != appearance) {
             view.appearance = Some(appearance);
             engine.batch.borrow_mut().appearance(view.id, appearance);

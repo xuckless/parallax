@@ -105,8 +105,7 @@ pub fn run(
         size: [0; 2],
         scale: 1.,
         here: None,
-        seen: true,
-        stale: false,
+        sight: Sight::Seen,
         held: None,
         rest: None,
         live: None,
@@ -139,14 +138,22 @@ struct Thread {
     size: [u32; 2],
     scale: f64,
     here: Option<MapCoordinate>,
-    seen: bool,
-    /// Something new to draw came while nobody could see it.
-    stale: bool,
+    sight: Sight,
     held: Option<Held>,
     /// When to look whether the person's change has come to rest.
     rest: Option<Instant>,
     live: Option<Live>,
     screen: Screen,
+}
+
+/// Whether anyone can see the map.
+#[derive(Clone, Copy)]
+enum Sight {
+    Seen,
+    /// `stale` once something new to draw came meanwhile.
+    Unseen {
+        stale: bool,
+    },
 }
 
 /// The map, once the view has a size. Let go in this order, as MapLibre wants it.
@@ -210,8 +217,12 @@ impl Thread {
                 self.dress(|layer| layer == HERE)?;
             }
             Order::Seen(seen) => {
-                self.seen = seen;
-                if std::mem::take(&mut self.stale) {
+                let stale = matches!(self.sight, Sight::Unseen { stale: true });
+                self.sight = match seen {
+                    true => Sight::Seen,
+                    false => Sight::Unseen { stale },
+                };
+                if seen && stale {
                     self.redraw()?;
                 }
             }
@@ -498,8 +509,8 @@ impl Thread {
         let Some(live) = &self.live else {
             return Ok(());
         };
-        if !self.seen {
-            self.stale = true;
+        if let Sight::Unseen { stale } = &mut self.sight {
+            *stale = true;
             return Ok(());
         }
         // Until the first style is there, the app's placeholder stays up: a map without one is blank.

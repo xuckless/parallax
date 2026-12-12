@@ -30,9 +30,9 @@ extern "C" {
     #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "Map")]
     fn new(options: &JsValue) -> Result<GlMap, JsValue>;
 
-    #[wasm_bindgen(js_namespace = maplibregl, js_name = MapMarker)]
+    #[wasm_bindgen(js_namespace = maplibregl, js_name = Marker)]
     type GlMarker;
-    #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "MapMarker")]
+    #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "Marker")]
     fn new(options: &JsValue) -> Result<GlMarker, JsValue>;
 }
 
@@ -65,7 +65,6 @@ pub fn map_view(
         place,
         props: RefCell::default(),
         map: RefCell::default(),
-        styled: Cell::new(false),
         flying: Cell::new(false),
         markers: RefCell::default(),
         person: RefCell::default(),
@@ -133,10 +132,7 @@ struct View {
     event_sender: InlayEventSender,
     place: HtmlElement,
     props: RefCell<MapViewProps>,
-    /// None until MapLibre is there.
-    map: RefCell<Option<JsValue>>,
-    /// The style has come: the map takes the app's lines and areas.
-    styled: Cell<bool>,
+    map: RefCell<Map>,
     /// On the way to a `fly_to`, with the tilt free until it is there.
     flying: Cell<bool>,
     markers: RefCell<HashMap<SharedString, Pin>>,
@@ -144,6 +140,17 @@ struct View {
     person: RefCell<Option<Person>>,
     /// What the map calls, kept for as long as it may.
     on: RefCell<Vec<Call>>,
+}
+
+#[derive(Default)]
+enum Map {
+    /// Until MapLibre is there.
+    #[default]
+    None,
+    /// Its style is on the way.
+    Loading(JsValue),
+    /// The style has come: the map takes the app's lines and areas.
+    Styled(JsValue),
 }
 
 struct Pin {
@@ -181,7 +188,7 @@ const EVENTS: [(&str, Does); 5] = [
         }
     }),
     ("style.load", |view, _| {
-        view.styled.set(true);
+        view.turn(Map::Styled);
         view.draw();
     }),
     // Everything in sight is there.
@@ -189,7 +196,7 @@ const EVENTS: [(&str, Does); 5] = [
     ("error", |view, event| {
         let why = dom::message(&dom::get(&event, "error"));
         log::warn!("inlay-map: {why}");
-        if view.styled.get() {
+        if view.is_styled() {
             // A tile that did not come: the map shows without, as an OS's map without a network does.
             view.event_sender.first_frame_drawn();
         } else if dom::get(&event, "sourceId").is_undefined() {
@@ -224,15 +231,32 @@ impl View {
             })
             .collect::<Result<_, JsValue>>()?;
         self.on.replace(on);
-        self.map.replace(Some(map));
+        self.map.replace(Map::Loading(map));
         self.set(!MapViewProps::MAPLIBRE_STYLE_URL);
         Ok(())
     }
 
+    fn map(&self) -> Option<JsValue> {
+        match &*self.map.borrow() {
+            Map::None => None,
+            Map::Loading(map) | Map::Styled(map) => Some(map.clone()),
+        }
+    }
+
+    fn is_styled(&self) -> bool {
+        matches!(*self.map.borrow(), Map::Styled(_))
+    }
+
+    /// The map there is, with its style now on the way or come.
+    fn turn(&self, to: fn(JsValue) -> Map) {
+        if let Some(map) = self.map() {
+            self.map.replace(to(map));
+        }
+    }
+
     /// Calls the map's method, once there is a map.
     fn call(&self, name: &str, arguments: &[&JsValue]) -> Option<JsValue> {
-        let map = self.map.borrow().clone()?;
-        dom::call(&map, name, arguments)
+        dom::call(&self.map()?, name, arguments)
             .inspect_err(|error| log::error!("inlay-map: {name}: {}", dom::message(error)))
             .ok()
     }
@@ -241,7 +265,7 @@ impl View {
         let props = self.props.borrow().clone();
         let has = |bits| mask & bits != 0;
         if has(MapViewProps::MAPLIBRE_STYLE_URL) {
-            self.styled.set(false);
+            self.turn(Map::Loading);
             // Made anew: a difference would drop the app's lines and areas and say no `style.load`.
             self.with(&json!({"diff": false}), |options| {
                 self.call(
@@ -295,7 +319,7 @@ impl View {
     }
 
     fn gestures(&self, props: &MapViewProps) {
-        let Some(map) = self.map.borrow().clone() else {
+        let Some(map) = self.map() else {
             return;
         };
         // MapLibre's handler → the prop that has it. Extend with a row per handler.
@@ -368,7 +392,7 @@ impl View {
 
     /// The lines and areas: a source each, styled by what every shape brings.
     fn draw(&self) {
-        if !self.styled.get() {
+        if !self.is_styled() {
             return;
         }
         let props = self.props.borrow().clone();
@@ -431,7 +455,7 @@ impl View {
 
     /// Only the markers that differ are made again.
     fn pin(&self, markers: &[MapMarker]) {
-        let Some(map) = self.map.borrow().clone() else {
+        let Some(map) = self.map() else {
             return;
         };
         let mut pins = self.markers.borrow_mut();
@@ -485,7 +509,7 @@ impl View {
 
     /// A dot at the person's place. MapLibre's own control would take the camera there.
     fn follow(&self) -> Option<Person> {
-        let map = self.map.borrow().clone()?;
+        let map = self.map()?;
         let navigator = web_sys::window()?.navigator();
         // Undefined on a page that did not come over HTTPS.
         let geolocation = Some(dom::get(&navigator, "geolocation")).filter(JsValue::is_object)?;
@@ -582,7 +606,7 @@ impl InlayImplementedInRust for View {
     fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
         self.props.borrow_mut().read_changed(mask, from)?;
         // Until there is a map, its start reads them all.
-        if self.map.borrow().is_some() {
+        if self.map().is_some() {
             self.set(mask);
         }
         Some(())
@@ -594,7 +618,7 @@ impl InlayImplementedInRust for View {
         self.props.borrow_mut().camera = to;
         // Ends the flight before, if any.
         self.call("stop", &[]);
-        self.flying.set(self.map.borrow().is_some());
+        self.flying.set(self.map().is_some());
         self.pitched([0., STEEPEST]);
         self.with(&camera(&to), |to| self.call("flyTo", &[to]));
         Some(())

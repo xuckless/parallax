@@ -621,8 +621,7 @@ impl inlay::InlayViewKind for WebView {
         },
         inlay::OffScreenPolicy::KeepState { max_live_views: 4 },
     )
-    .reports_first_frame()
-    .has_native_object_props();
+    .reports_first_frame();
 }
 
 /// The props [`WebView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.

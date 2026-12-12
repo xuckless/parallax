@@ -153,6 +153,8 @@ fn line() -> MutexGuard<'static, Line> {
     LINE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A static, since WebKit calls back with a page's number alone, from this file's `extern "C"` functions, and [`wake`] runs
+/// on any thread. Set once and never closed: GLib's types can't be unloaded.
 static API: OnceLock<Api> = OnceLock::new();
 
 /// The opened library.

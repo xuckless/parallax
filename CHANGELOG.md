@@ -14,7 +14,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   `-web`, `-video`, `-map`, `-camera`, `-pdf` and `-pay` are the kinds, drawn by Parallax's widgets or a placeholder where an
   OS has none. Swift on iOS and macOS, Kotlin on Android, WebView2, Media Foundation, PDFium and MapLibre on Windows,
   WPE WebKit, GStreamer, PDFium and MapLibre on Linux (Wayland), DOM elements on the web; see
-  [inlay.md](docs/inlay.md).
+  [inlay.md](docs/inlay.md). Without `.background_color` an inlay sits on the theme's background. Tab goes into and out of
+  web page, map and PDF inlays on Windows and Wayland (`InlayImplementedInRust::tab_stops`).
 - GPUI fork (patches 0180-0188): a native view takes a shape (antialiased rounded holes on Metal, Direct3D 11 and
   wgpu), can sit above GPUI's content (macOS, iOS), and takes its own touches while GPUI still wins a drag that scrolls
   (iOS, Android); native views in one scroll container move as one; the iOS back swipe starts over native views too; see

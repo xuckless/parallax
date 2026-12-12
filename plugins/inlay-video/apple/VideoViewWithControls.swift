@@ -201,12 +201,9 @@ final class VideoViewWithControlsInlay: VideoViewWithControlsInlayBase {
     if controls.isOutside { take(Controls()) } else { controls.show(nil) }
   }
 
-  override func resetForNextInlay() {
-    super.resetForNextInlay()
-    leave()
-    // The next inlay's changes say nothing of a player that stays the same.
-    setPlayer(props.player)
-    propsChanged()
+  /// Out of sight is back in the pool, which must not keep a player. The next inlay sends its own.
+  override func screenProximityChanged(_ proximity: ScreenProximity) {
+    if proximity == .far { leave() }
   }
 
   override func willBeDestroyed() {

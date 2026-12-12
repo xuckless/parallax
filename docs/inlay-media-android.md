@@ -31,6 +31,7 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 | `playing` set again | An ended video starts over; a failed one is tried again where it stood. Both said `playing_changed_by_system(false)` first |
 | `plays_in_background` | [PlaybackService.kt](../plugins/inlay-video/android/kotlin/io/github/xuckless/parallax/video/PlaybackService.kt), with the OS's media notification; needs the app's permissions ([README](../plugins/inlay-video/README.md)). Without it the player pauses while the app is off screen |
 | Picture in picture | [PictureInPicture.kt](../plugins/inlay-video/android/kotlin/io/github/xuckless/parallax/video/PictureInPicture.kt). `auto_picture_in_picture` from Android 12; before, when the person goes home |
+| Full screen | A `Dialog` of the player's: it goes on when the view is recycled, and the player's next inlay hears it close |
 | Cast | In `VideoViewWithControls`, for `http` sources: [CastButton.kt](../plugins/inlay-video/android/kotlin/io/github/xuckless/parallax/video/CastButton.kt) |
 
 ## Map

@@ -7,7 +7,7 @@ tab bar) as ordinary elements, on GPUI's [NativeView](native-view.md). Specs and
 ```rust
 Inlay::new("wifi", Switch::new(self.on))                       // a kind and its props
     .accessibility_label("Wi-Fi")                              // for screen readers; a fallback has it too
-    .background_color(theme.card)                              // what it sits on, for the see-through parts
+    .background_color(theme.card)                              // what it sits on; the theme's background without it
     .on_toggled(cx.listener(|this, on, _, cx| { this.on = *on; cx.notify() }))
 ```
 
@@ -55,7 +55,8 @@ Enums, records and events may grow in a patch release: build records with `new` 
   `max_live_views` (a page, a map) keeps its view asleep, and past the cap the one out of sight longest is destroyed.
 - **Generations.** A view that changes hands gets a new generation; events from its past life are dropped.
 - **See-through views.** The app's pixels are cut away under a view, so a switch's corners or a slider's track would
-  show the window: the view paints `.background_color` behind itself, inside `.corner_radii`.
+  show the window, which is black: the view paints `.background_color` behind itself, inside `.corner_radii`. Without one
+  it paints the theme's `background`; only a view above GPUI's content (glass, on macOS and iOS) stays see-through.
 - **Above is above everything.** An inlay `AboveGpuiContent` (a tab bar, a toolbar) covers all of the window's GPUI
   content, so it goes below while `Root` shows an overlay.
 - **Pointer input** is one policy on every target ([native-view-style.md](native-view-style.md#pointer-input)). Videos

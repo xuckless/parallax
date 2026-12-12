@@ -181,11 +181,13 @@ internal class Host(private val engine: Long, private val application: Context) 
         val inlay = make(kind, activity)
         inlay.id = id
         inlay.generation = generation
-        inlays[id] = inlay
-        return (inlay as? InlayView)?.let { shown ->
+        val view = (inlay as? InlayView)?.let { shown ->
             // Any kind's view, whatever its class: NativeViews reads it.
             shown.view.also { it.tag = StaysInWindow { shown.staysInActivityWindow } }
         }
+        // Last: a kind that throws is not made, and Rust, which hears so, never destroys it.
+        inlays[id] = inlay
+        return view
     }
 
     /** One frame's changes (wire.rs). The ids it destroyed, or null for none. */
