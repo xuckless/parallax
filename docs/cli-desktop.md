@@ -15,12 +15,14 @@ windows` on Linux is a `WrongHost` error. Args, `parallax.toml` and errors: [cli
    (`[app.icon]` fills each size: [cli-icon-splash.md](cli-icon-splash.md)). Pure Rust, so tests run on any host.
 2. `cargo metadata`: the app package, its one bin target (none or several is an error: `NoBin`,
    `SeveralBins`), its version and the target directory.
-3. `cargo build --bin <bin> --target <t>…`, one `--target` per `macos.archs` row (`ARCHS`: `arm64` →
-   `aarch64-apple-darwin`, `x86_64` → `x86_64-apple-darwin`).
+3. For each `macos.archs` row (`ARCHS`: `arm64` → `aarch64-apple-darwin`, `x86_64` → `x86_64-apple-darwin`): the
+   plugins' `apple` and `macos` sources compiled ([plugins-apple.md](plugins-apple.md)), then `cargo build
+   --bin <bin> --target <t>` (`cargo rustc` with their objects when a plugin has any), both for macOS 12.0
+   (`MIN_MACOS`, `MACOSX_DEPLOYMENT_TARGET`).
 4. Writes `<target dir>/parallax/macos/<package>/<app.name>.app` from scratch (an `app.name` with `/` or `:`, or a
    leading `.`, is `BadBundleName`, checked before the build): `Contents/Info.plist`,
    `Contents/Resources/AppIcon.icns`, `Contents/MacOS/<bin>` (copied for one arch; `lipo -create` for several, a
-   universal binary).
+   universal binary), and `Contents/Frameworks/` with the Swift libraries macOS 12 lacks, when plugins' Swift needs any.
 5. Signs it: ad-hoc (`codesign --force --sign -`, then `codesign --verify`) by default, a Developer ID with
    `macos.signing_identity`, none with `macos.codesign = false`; `build` then notarizes and packs a dmg when asked.
    Keys, flags and steps: [cli-macos-signing.md](cli-macos-signing.md).
@@ -39,6 +41,7 @@ windows` on Linux is a `WrongHost` error. Args, `parallax.toml` and errors: [cli
 | `LSMinimumSystemVersion` | `12.0`: GPUI's minimum (gpui_platform_apple compiles its Metal shaders for macOS 12) |
 | `NSHighResolutionCapable` | `true` |
 | `NSIsTouchNative` | `macos.touch_native` ([desktop-touch-macos-emulation.md](desktop-touch-macos-emulation.md)) |
+| plugins' keys | `apple.info_plist` and `macos.info_plist` ([plugins.md](plugins.md)) |
 
 `[macos]` keys (defaults: `MACOS_DEFAULTS` in [config.rs](../crates/cli/src/config.rs)):
 
@@ -74,5 +77,5 @@ on macOS to the bundle's executable (`cargo parallax run windows -- --view webvi
   the Windows runner.
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

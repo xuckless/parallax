@@ -249,9 +249,10 @@ pub fn command(
     let (triple, clang_arch) = rust_target(row, arch).ok_or(CliError::UnsupportedIosHost(arch))?;
     // Plugins' Swift and Objective-C, compiled and linked into the app's binary, which is what Xcode bundles.
     let plugins = plugin::plugins(&cargo_app.metadata, &cargo_app.package)?;
-    let native = plugin::ios(&plugins, &plugin::plist_keys(INFO_PLIST))?;
-    let link_args = plugin::link_ios(
+    let native = plugin::apple(&plugins, &plugin::IOS, &plugin::plist_keys(INFO_PLIST))?;
+    let link_args = plugin::link_apple(
         &native,
+        &plugin::IOS,
         row.sdk,
         &format!(
             "{clang_arch}-apple-ios{}{}",
