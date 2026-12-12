@@ -457,11 +457,11 @@ index dac19da..8026601 100644
          }
          if let (Some(background), Some(host)) = (background, &host) {
 diff --git a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
-index e8d4df9..d625e14 100644
+index 1a939b1..eb1b0b3 100644
 --- a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
 +++ b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
-@@ -10,16 +10,18 @@
- //! way). So Flutter's delaying recognizer and its blocking policies have nothing left to do.
+@@ -11,7 +11,7 @@
+ //! late: a control with recognizers of its own (see [`DelayingGestureRecognizer`]).
  
  use super::{IosWindowState, WindowReference, native_views};
 -use gpui::{NativeViewId, TouchPhase};
@@ -469,20 +469,21 @@ index e8d4df9..d625e14 100644
  use objc2::{
      DefinedClass, MainThreadMarker, MainThreadOnly, Message, available, define_class, msg_send,
      rc::{Retained, Weak},
-     runtime::{AnyObject, ProtocolObject},
-+    sel,
- };
+@@ -21,10 +21,11 @@ use objc2::{
  use objc2_core_foundation::CGPoint;
--use objc2_foundation::{NSObjectProtocol, NSOperationQueue, NSSet};
-+use objc2_foundation::{NSArray, NSObjectProtocol, NSOperationQueue, NSSet, NSString};
+ use objc2_foundation::{
+     NSArray, NSObject, NSObjectNSDelayedPerforming, NSObjectProtocol, NSOperationQueue, NSRunLoopCommonModes, NSSet,
++    NSString,
+ };
  use objc2_ui_kit::{
--    UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UITouch, UIView,
-+    UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyCommand,
-+    UIKeyModifierFlags, UITouch, UIView,
+-    UIControl, UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UIScrollView, UITouch,
+-    UIView,
++    UIControl, UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UIKeyCommand,
++    UIKeyModifierFlags, UIScrollView, UITouch, UIView,
  };
  use std::{cell::{Cell, RefCell}, rc::Rc};
  
-@@ -61,10 +63,44 @@ define_class!(
+@@ -66,10 +67,44 @@ define_class!(
                  None::<Retained<UIView>>
              }
          }

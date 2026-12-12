@@ -7,7 +7,9 @@ New file window/touch_intercepting_view.rs, Flutter's FlutterTouchInterceptingVi
 the container's recognizer gives GPUI each of those touches too, with `TouchEvent::also_given_to_native_view` (patch 0186), and
 recognizes once GPUI wins one, so UIKit cancels the view's touch; it also resets the recognizers inside the view, which
 run beside it. A view painted with `NativeViewPointerInput::PageOnly`, the default, keeps today's path: GPUI's view takes it.
-- The view has its touches as they come: no recognizer delays them.
+- The view has its touches as they come. Only the recognizers of a `UIControl` wait, as under a `UIScrollView`, until
+  GPUI wins or 150 ms are over (Flutter's FlutterDelayingGestureRecognizer): a `UISwitch` flips when its recognizer is
+  cancelled, so one GPUI wins from must not have begun. Once one has begun, the touch is the control's.
 - A trackpad's scroll over a `SharedWithPage` view stays GPUI's, unless the view keeps an axis.
 - The edge-swipe recognizer moves from GPUI's view to its host, so a back swipe starts over native views too; when it
   is claimed, GPUI's live touches are cancelled, since UIKit cancels only the ones on the view they started on.
@@ -17,6 +19,18 @@ Why a patch: GPUI's view, its touch methods and the containers are the backend's
 
 Upstream: not filed (patch rule 14).
 
+diff --git a/gpui_platform_ios/Cargo.toml b/gpui_platform_ios/Cargo.toml
+index a201626..59dde62 100644
+--- a/gpui_platform_ios/Cargo.toml
++++ b/gpui_platform_ios/Cargo.toml
+@@ -141,6 +141,7 @@ features = [
+     "UIApplication",
+     "UICommand",
+     "UIContentSizeCategory",
++    "UIControl",
+     "UICornerConfiguration",
+     "UICornerRadius",
+     "UIDevice",
 diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
 index 8eb0d0a..ac47b2c 100644
 --- a/gpui_platform_ios/src/ios/events.rs
@@ -409,12 +423,12 @@ index 33eb6c0..f88a4e9 100644
                      .partition(|(_, layer)| *layer == NativeViewStacking::AboveGpuiContent);
 diff --git a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
 new file mode 100644
-index 0000000..e8d4df9
+index 0000000..1a939b1
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,414 @@
 +// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformViews.mm
-+// (FlutterTouchInterceptingView, ForwardingGestureRecognizer) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
++// (FlutterTouchInterceptingView, FlutterDelayingGestureRecognizer, ForwardingGestureRecognizer) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
 +// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 +//! The clipping container of a native view, which shares the touches that start on the view between it and GPUI.
 +//!
@@ -422,7 +436,8 @@ index 0000000..e8d4df9
 +//! it from the start, as content in a `UIScrollView` with `delaysContentTouches` off does: a switch answers at once.
 +//! GPUI gets the touch too, and runs it against the axes the view keeps (gpui's native_view_touch.rs). Once GPUI wins, the
 +//! forwarding recognizer recognizes, and UIKit cancels the view's touch (`cancelsTouchesInView`, `UIScrollView`'s own
-+//! way). So Flutter's delaying recognizer and its blocking policies have nothing left to do.
++//! way). Of Flutter's delaying recognizer and its blocking policies that leaves the one case where a cancel comes too
++//! late: a control with recognizers of its own (see [`DelayingGestureRecognizer`]).
 +
 +use super::{IosWindowState, WindowReference, native_views};
 +use gpui::{NativeViewId, TouchPhase};
@@ -430,11 +445,15 @@ index 0000000..e8d4df9
 +    DefinedClass, MainThreadMarker, MainThreadOnly, Message, available, define_class, msg_send,
 +    rc::{Retained, Weak},
 +    runtime::{AnyObject, ProtocolObject},
++    sel,
 +};
 +use objc2_core_foundation::CGPoint;
-+use objc2_foundation::{NSObjectProtocol, NSOperationQueue, NSSet};
++use objc2_foundation::{
++    NSArray, NSObject, NSObjectNSDelayedPerforming, NSObjectProtocol, NSOperationQueue, NSRunLoopCommonModes, NSSet,
++};
 +use objc2_ui_kit::{
-+    UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UITouch, UIView,
++    UIControl, UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UIScrollView, UITouch,
++    UIView,
 +};
 +use std::{cell::{Cell, RefCell}, rc::Rc};
 +
@@ -491,9 +510,12 @@ index 0000000..e8d4df9
 +        let this: Retained<Self> = unsafe { msg_send![super(this), init] };
 +        this.setMultipleTouchEnabled(true);
 +        this.setClipsToBounds(true);
++        let delaying = DelayingGestureRecognizer::new(main_thread);
++        this.addGestureRecognizer(&delaying);
 +        this.addGestureRecognizer(&ForwardingGestureRecognizer::new(
 +            Rc::downgrade(window),
 +            id,
++            delaying,
 +            main_thread,
 +        ));
 +        this
@@ -502,6 +524,7 @@ index 0000000..e8d4df9
 +
 +pub(super) struct Forwarding {
 +    to: Intercepted,
++    delaying: Retained<DelayingGestureRecognizer>,
 +    /// Counting the pointers that has started in one touch sequence.
 +    current_touch_pointers_count: Cell<usize>,
 +}
@@ -560,10 +583,12 @@ index 0000000..e8d4df9
 +    fn new(
 +        window: std::rc::Weak<IosWindowState>,
 +        id: NativeViewId,
++        delaying: Retained<DelayingGestureRecognizer>,
 +        main_thread: MainThreadMarker,
 +    ) -> Retained<Self> {
 +        let this = Self::alloc(main_thread).set_ivars(Forwarding {
 +            to: Intercepted::new(window, id),
++            delaying,
 +            current_touch_pointers_count: Cell::new(0),
 +        });
 +        // SAFETY: UIGestureRecognizer's designated initializer, which takes no target and no action.
@@ -577,13 +602,19 @@ index 0000000..e8d4df9
 +    }
 +
 +    fn forward(&self, touches: &NSSet<UITouch>, phase: TouchPhase) {
-+        let Intercepted { window, id } = &self.ivars().to;
++        let Forwarding { to: Intercepted { window, id }, delaying, .. } = self.ivars();
 +        for touch in touches {
++            // As under a `UIScrollView`, whose pan a recognizer that came first prevents: the touch is the control's.
++            let phase = match phase {
++                TouchPhase::Moved if delaying.control_recognized() => TouchPhase::Cancelled,
++                phase => phase,
++            };
 +            let won = window
 +                .with_window(|window| window.handle_touch(&touch, phase, Some(*id)))
 +                .unwrap_or(false);
 +            if won && self.state() == UIGestureRecognizerState::Possible {
-+                self.set_state(UIGestureRecognizerState::Began);
++                set_state(self, UIGestureRecognizerState::Began);
++                delaying.conclude(UIGestureRecognizerState::Ended);
 +                // This recognizes beside every other recognizer, so UIKit leaves the view's own running (a switch's,
 +                // a scroll view's). Disabling one cancels it.
 +                for view in self.view().iter().flat_map(|view| view.subviews()) {
@@ -602,11 +633,13 @@ index 0000000..e8d4df9
 +        if count.get() > 0 {
 +            return;
 +        }
-+        self.set_state(if self.state() == UIGestureRecognizerState::Possible {
++        self.ivars().delaying.ivars().borrow_mut().clear();
++        let state = if self.state() == UIGestureRecognizerState::Possible {
 +            UIGestureRecognizerState::Failed
 +        } else {
 +            UIGestureRecognizerState::Ended
-+        });
++        };
++        set_state(self, state);
 +        self.force_reset_state_if_needed();
 +    }
 +
@@ -631,20 +664,140 @@ index 0000000..e8d4df9
 +            let Some(view) = this.view() else {
 +                return;
 +            };
-+            let Intercepted { window, id } = &this.ivars().to;
++            let Forwarding { to: Intercepted { window, id }, delaying, .. } = this.ivars();
 +            let window = window.0.borrow().clone();
-+            view.addGestureRecognizer(&Self::new(window, *id, this.mtm()));
++            view.addGestureRecognizer(&Self::new(window, *id, delaying.clone(), this.mtm()));
 +            view.removeGestureRecognizer(&this);
 +        });
 +        // SAFETY: the block runs on the main queue, the thread everything it holds belongs to.
 +        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&reset) };
 +    }
++}
 +
-+    fn set_state(&self, state: UIGestureRecognizerState) {
-+        // SAFETY: the setter UIGestureRecognizerSubclass.h gives subclasses, which objc2_ui_kit leaves out; called
-+        // in this recognizer's own touch methods, as UIKit asks.
-+        let _: () = unsafe { msg_send![self, setState: state] };
++fn set_state(recognizer: &UIGestureRecognizer, state: UIGestureRecognizerState) {
++    // SAFETY: the setter UIGestureRecognizerSubclass.h gives subclasses, which objc2_ui_kit leaves out; both subclasses
++    // here call it while they follow a touch.
++    let _: () = unsafe { msg_send![recognizer, setState: state] };
++}
++
++/// How long a `UIScrollView` keeps a touch from its content (`delaysContentTouches`).
++const CONTENT_TOUCH_DELAY: f64 = 0.15;
++
++define_class!(
++    /// Keeps the recognizers of a `UIControl` waiting while GPUI may win the touch at once, as a `UIScrollView`'s own
++    /// delaying recognizer does: a `UISwitch` flips when its recognizer is cancelled, and only one that never began lets
++    /// go of it. Fails, and so lets them go on, after the delay a scroll view has, or as the finger lifts. The control's
++    /// touches are not delayed. Holds the control's views while a finger is down on it: UIKit takes them from the touch
++    /// once a recognizer has it.
++    #[unsafe(super = UIGestureRecognizer)]
++    #[thread_kind = MainThreadOnly]
++    #[name = "GPUIDelayingGestureRecognizer"]
++    #[ivars = RefCell<Vec<Retained<UIView>>>]
++    struct DelayingGestureRecognizer;
++
++    unsafe impl NSObjectProtocol for DelayingGestureRecognizer {}
++
++    impl DelayingGestureRecognizer {
++        #[unsafe(method(touchesBegan:withEvent:))]
++        fn touches_began(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.ivars().borrow_mut().extend(touches.iter().flat_map(|touch| up_to_control(touch.view())));
++            // SAFETY: this class has the method, which takes no argument it reads.
++            unsafe {
++                self.performSelector_withObject_afterDelay_inModes(
++                    sel!(releaseGesture),
++                    None,
++                    CONTENT_TOUCH_DELAY,
++                    &NSArray::from_slice(&[NSRunLoopCommonModes]),
++                );
++            }
++        }
++
++        #[unsafe(method(touchesEnded:withEvent:))]
++        fn touches_ended(&self, _touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.conclude(UIGestureRecognizerState::Failed);
++        }
++
++        #[unsafe(method(touchesCancelled:withEvent:))]
++        fn touches_cancelled(&self, _touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.conclude(UIGestureRecognizerState::Failed);
++        }
++
++        #[unsafe(method(releaseGesture))]
++        fn release_gesture(&self) {
++            self.conclude(UIGestureRecognizerState::Failed);
++        }
++
++        #[unsafe(method(reset))]
++        fn reset(&self) {
++            // SAFETY: UIGestureRecognizer's own method; and the request to drop is this object's.
++            unsafe {
++                let _: () = msg_send![super(self), reset];
++                NSObject::cancelPreviousPerformRequestsWithTarget(self);
++            }
++        }
 +    }
++
++    unsafe impl UIGestureRecognizerDelegate for DelayingGestureRecognizer {
++        #[unsafe(method(gestureRecognizer:shouldReceiveTouch:))]
++        fn should_receive_touch(&self, _recognizer: &UIGestureRecognizer, touch: &UITouch) -> bool {
++            !up_to_control(touch.view()).is_empty()
++        }
++
++        #[unsafe(method(gestureRecognizer:shouldBeRequiredToFailByGestureRecognizer:))]
++        fn should_be_required_to_fail(
++            &self,
++            _recognizer: &UIGestureRecognizer,
++            other: &UIGestureRecognizer,
++        ) -> bool {
++            !up_to_control(other.view()).is_empty()
++        }
++    }
++);
++
++impl DelayingGestureRecognizer {
++    fn new(main_thread: MainThreadMarker) -> Retained<Self> {
++        let this = Self::alloc(main_thread).set_ivars(RefCell::default());
++        // SAFETY: UIGestureRecognizer's designated initializer, which takes no target and no action.
++        let this: Retained<Self> = unsafe {
++            msg_send![super(this), initWithTarget: None::<&AnyObject>, action: None::<objc2::runtime::Sel>]
++        };
++        this.setDelegate(Some(ProtocolObject::from_ref(&*this)));
++        this.setDelaysTouchesEnded(false);
++        this
++    }
++
++    /// Whether a recognizer of the control under the finger has begun. One that still waits may say so too, but has told
++    /// nobody.
++    fn control_recognized(&self) -> bool {
++        self.state() != UIGestureRecognizerState::Possible
++            && (self.ivars().borrow().iter())
++                .flat_map(|view| view.gestureRecognizers().into_iter().flatten())
++                .any(|recognizer| {
++                    matches!(recognizer.state(), UIGestureRecognizerState::Began | UIGestureRecognizerState::Changed)
++                })
++    }
++
++    fn conclude(&self, state: UIGestureRecognizerState) {
++        if self.state() == UIGestureRecognizerState::Possible {
++            set_state(self, state);
++        }
++    }
++}
++
++/// `view` and the views around it up to the control it is part of. Empty without one, or where a scroller is nearer: its
++/// drags are the touch arena's to decide.
++fn up_to_control(view: Option<Retained<UIView>>) -> Vec<Retained<UIView>> {
++    let mut views = Vec::new();
++    let mut next = view;
++    while let Some(view) = next.filter(|view| view.downcast_ref::<UIScrollView>().is_none()) {
++        let is_control = view.downcast_ref::<UIControl>().is_some();
++        next = view.superview();
++        views.push(view);
++        if is_control {
++            return views;
++        }
++    }
++    Vec::new()
 +}
 +
 +/// Flutter's `searchAndFixWebViewGestureRecognzier:`, for every recognizer in the view: we reset it by disabling and
