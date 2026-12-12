@@ -77,5 +77,5 @@ cargo clippy -p parallax-ios --target aarch64-apple-ios-sim --all-targets
 owner's check (Gate 6).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

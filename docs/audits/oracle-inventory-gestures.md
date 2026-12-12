@@ -50,5 +50,5 @@ Not listed (no GPUI equivalent, 0 salvage): `debug`, `events`, `hit_test`, `poin
 Area total: 22 files, 304 cases; EASY 2 files, MAPPED 10, HARD 10; ~75 cases salvageable.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

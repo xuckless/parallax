@@ -62,5 +62,5 @@ window with a real target, Safari's user activation, a real GNOME/KDE portal, Ta
 dialogs) were not run; the builds prepared on pixl-mac were deleted on 2026-12-09 and would be prepared fresh.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -18,5 +18,5 @@ cargo build, once per architecture, for iOS ([cli-ios.md](cli-ios.md)) and macOS
   the bundle's `Frameworks` by `swift-stdlib-tool` when the binary needs them.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -76,5 +76,5 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
 - `color_picker_button` opens an HSV picker, because Android has none.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

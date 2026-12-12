@@ -32,5 +32,5 @@ What the native view patches of the 0.9 line change. Earlier patches: [patch-lis
 | [0209](../patches/0209-repeated-flings-carry-momentum.patch) | iOS: a fling over one that is still moving adds to its speed, Flutter's `carriedMomentum` ([scroll-physics.md](scroll-physics.md)) |
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

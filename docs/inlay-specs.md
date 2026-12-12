@@ -65,5 +65,5 @@ fields, variants, events and commands are `snake_case` words a letter starts (`e
 The Android package is `[package.metadata.parallax.inlays] android_package` in the plugin's Cargo.toml.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

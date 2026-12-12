@@ -71,5 +71,5 @@ maps over an HDR base, gain map metadata only in ISO 21496-1 binary form (no XMP
   `Standard` one, and both look natural.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

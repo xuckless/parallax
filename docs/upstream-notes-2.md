@@ -40,5 +40,5 @@ the upstream commit, when upstream surprises you ([AGENTS.md](../AGENTS.md), Wor
 | 2026-12-11 | gpui `322df1c` | On macOS and iOS the background executor runs tasks on GCD's global queues, whose worker threads have 512 KiB of stack (Linux's std threads 2 MiB, Windows' pool threads 1 MiB): an asset load that recurses deeply overflows there first. rav1d needs about 1.5 MiB in a debug build, so patch 0162 decodes each AVIF on its own 8 MiB thread ([hdr-images.md](hdr-images.md)). |
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

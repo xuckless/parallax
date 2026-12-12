@@ -7,6 +7,18 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+A new line: the OS's own views as elements of a Parallax page (inlays), Parallax inside existing native apps (native
+islands), and passkeys. It breaks who gets the pointer over a native view, and two crates have new names (the old ones
+keep working for this line). GPUI stays at zed-industries/gpui `322df1c`; the 0.7 compatibility patches stay too.
+Migration guide: [docs/migrations/0.9.md](docs/migrations/0.9.md).
+
+Fork `parallax-gpui*` `0.3.1-parallax.0.gpui.20261209.6.g322df1c`.
+
+Run on the iPhone simulator and the Android emulator, and by CI's checks; the inlays have not been run by hand on real
+phones or a Windows PC, nor the passkey sheets against a real website ([known-gaps.md](docs/known-gaps.md)).
+
 ### Added
 
 - Inlays: the OS's own views as elements, in new plugins. `parallax-inlay` is the engine (pools, one batch of changes

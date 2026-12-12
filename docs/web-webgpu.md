@@ -49,5 +49,5 @@ to initialize vulkan surface"), so screenshots there are not usable.
   which should now log the fallback and draw with WebGL2.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -74,5 +74,5 @@ rebase the patches, drop any AccessKit itself now has, and update the ledger's t
 0000-accesskit-0.25 keeps 0.25 for the 0.7 and 0.8 lines, and a later line drops it (owner, 2026-12-10) ([CHANGELOG](../CHANGELOG.md), 0.7.1).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

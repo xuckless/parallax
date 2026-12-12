@@ -51,5 +51,5 @@ hand and the iPad by touch, keyboard and VoiceOver were Gate 8's owner checks; t
 13–21 owner checks on 2026-12-09.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-09 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

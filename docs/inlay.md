@@ -75,5 +75,5 @@ Never: block or call into GPUI from an OS callback (send an event), send one dur
 glass in from opacity 0 (iOS drops the effect for good).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

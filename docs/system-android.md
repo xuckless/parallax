@@ -62,5 +62,5 @@ Device: `scripts/widgets-checks.sh --app system android` runs the table's `andro
 Results per API level: [gate-9.md](gate-9.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-04 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

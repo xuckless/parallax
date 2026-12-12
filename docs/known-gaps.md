@@ -52,6 +52,13 @@ runs by hand are listed in `drafts/owner-checks.md` (git-ignored), not here.
 - No real phones: releases are emulator- and simulator-verified. Gate 1's keyboard runs used `google_apis` images;
   Play images (Gboard as users get it) for API 28, 33 and 35 are still to install.
 
+## Not run by hand yet (0.9.0)
+
+- Inlays and native islands on real phones, and on a Windows PC: CI compiles them there and runs their tests.
+- Passkeys against a real website's server, in the OS's own sheets. On Apple they also need the associated-domains
+  entitlement, which `cargo parallax` doesn't sign in yet ([passkeys.md](passkeys.md)).
+- Android's inlays below API 35, and a Google map with a key.
+
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
