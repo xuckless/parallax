@@ -2,7 +2,7 @@
 
 How a key press becomes a GPUI event in [`parallax-android`](../crates/android/src/lib.rs). The backend around it:
 [android.md](android.md); the touch path it mirrors: [android-touch.md](android-touch.md). Why the Java is Flutter's:
-[AGENTS.md: Flutter is the second source of truth](../AGENTS.md#flutter-is-the-second-source-of-truth); ledger rows in
+[porting rules](rules/porting.md); ledger rows in
 [PORTED.md](../third_party/flutter/PORTED.md).
 
 ## The path

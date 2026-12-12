@@ -1,7 +1,7 @@
 # Android Java tests
 
 The ported Flutter Java in [crates/android/java/](../crates/android/java/) is tested on the JVM with Robolectric, no
-device, by porting Flutter's own tests ([AGENTS.md](../AGENTS.md#flutter-is-the-second-source-of-truth) rule 6:
+device, by porting Flutter's own tests ([porting rules](rules/porting.md) rule 6:
 ported tests are the spec). The Rust side has its own `cargo test` rows; this covers the Java up to the JNI seam.
 
 ## Run

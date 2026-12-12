@@ -2,7 +2,7 @@
 
 Patches to GPUI core: pointer device tags (0003, and 0008 for back gestures), opting an element out of touch →
 mouse, keyboard data for text input, and the app's gesture tuning. Rules:
-[AGENTS.md](../AGENTS.md#upstream-and-patch-rules) ("Touch → mouse" under Decisions); how to write a patch:
+[platform decisions](rules/decisions-platforms.md) ("Touch → mouse"); how to write a patch:
 [patches.md](patches.md); apps get them via [fork crates](gpui-fork-crates.md).
 
 ## 0003: pointer source

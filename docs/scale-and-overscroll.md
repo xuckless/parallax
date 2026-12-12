@@ -4,7 +4,7 @@
 overscroll indicators to GPUI as new files: pure state machines and functions of time (the indicators are driven by
 `div`'s scroll containers since [0017](overscroll.md)). The
 overscroll physics (bounce, springs, clamping boundaries) is GPUI's `ScrollPhysics` ([scroll-physics.md](scroll-physics.md)). Why
-port rather than write: [AGENTS.md](../AGENTS.md#flutter-is-the-second-source-of-truth). What each file leaves out:
+port rather than write: [porting rules](rules/porting.md). What each file leaves out:
 the rows for 0015 in [PORTED.md](../third_party/flutter/PORTED.md). Their tests are Flutter's, run by
 [patch-test.sh](patch-tests.md) (`scripts/patch-test.sh scale`, `scripts/patch-test.sh overscroll`).
 

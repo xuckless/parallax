@@ -41,7 +41,7 @@ The patches (headers say why; ported AccessKit fixes are named "Port AccessKit #
 | 0022 | Linux: range widgets' and combo boxes' string `value` (a role table: slider, spin button, progress, meter, scroll bar, combo box; never buttons or text inputs) (`aria_value`: combobox selection, spin button segment, slider `aria-valuetext`) as the AT-SPI `"valuetext"` object attribute (W3C Core-AAM; Orca's `AXValue.get_current_value_text` and `_get_combo_box_value` read it first), with `object:attributes-changed` (and `Property::Value` when numeric) on change; rows and event test in 0015's test |
 | 0023 | Windows: a clickable node with `has_popup` and no `expanded` state (a dialog opener) has Invoke, as Chromium's; AccessKit left it only a LeafNode ExpandCollapse that cannot press it (upstream #27); rows in 0007's test |
 
-Hooks follow the GPUI rule ([AGENTS.md](../AGENTS.md#upstream-and-patch-rules), patch rule 4): new code in new files
+Hooks follow the GPUI rule ([patch rules](rules/patches.md), patch rule 4): new code in new files
 (`native_views.rs`), small hooks into AccessKit's. Licence: AccessKit's `MIT OR Apache-2.0`, unchanged; each crate
 ships `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium` (AccessKit's node code derives from Chromium's). Ledger:
 [third_party/accesskit/PORTED.md](../third_party/accesskit/PORTED.md).

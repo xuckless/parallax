@@ -2,7 +2,7 @@
 
 [Patch 0016](../patches/0016-touch-pinch.patch) feeds multi-touch `TouchEvent`s to Flutter's scale recognizer
 ([scale-and-overscroll.md](scale-and-overscroll.md), patch 0015) and delivers what it recognizes to `on_pinch`. Only
-the glue is new; the maths is Flutter's ([AGENTS.md](../AGENTS.md#flutter-is-the-second-source-of-truth)).
+the glue is new; the maths is Flutter's ([porting rules](rules/porting.md)).
 
 ## The API
 

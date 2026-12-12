@@ -1,7 +1,7 @@
 # Patches
 
 Parallax changes upstream GPUI only through numbered patches in [`patches/`](../patches/). The rules (when a patch
-is allowed, size, `cfg` gating, header, filing upstream) are in [AGENTS.md, "Upstream and patch rules"](../AGENTS.md#upstream-and-patch-rules).
+is allowed, size, `cfg` gating, header, filing upstream) are in [patch rules](rules/patches.md).
 This page is the how-to.
 
 ## Writing a patch
@@ -41,7 +41,7 @@ Apps don't use that branch; they get every patch through the published `parallax
 
 ## Published crates
 
-Every patch reaches crates.io through our fork crates ([AGENTS.md](../AGENTS.md#upstream-and-patch-rules), patch rule 11):
+Every patch reaches crates.io through our fork crates ([patch rules](rules/patches.md), patch rule 11):
 [`apply-patches.sh`](../scripts/apply-patches.sh) ends by running [`fork-crates.sh`](../scripts/fork-crates.sh), which
 renames the patched crates to `parallax-gpui*` in `build/parallax-gpui/` (its `forks` table), and every Parallax crate depends
 on those. Changing a patch between syncs means bumping [`patches/FORK_REVISION`](../patches/FORK_REVISION) and

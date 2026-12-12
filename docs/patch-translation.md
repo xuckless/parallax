@@ -1,7 +1,7 @@
 # Patch translation
 
 How a patch written against the vendored layout becomes one for the GPUI repository's tree, and back
-([AGENTS.md](../AGENTS.md#upstream-and-patch-rules), patch rule 10). Writing patches: [patches.md](patches.md).
+([patch rules](rules/patches.md), patch rule 10). Writing patches: [patches.md](patches.md).
 
 ## Translating
 

@@ -51,7 +51,7 @@ idb not answering), and the Android sheet row above: [known-flaky.md](known-flak
 ## Owner's runs
 
 Screen readers by ear (TalkBack, VoiceOver, Narrator, Orca) and macOS notarization with the owner's Developer ID:
-not run. Real devices: added once the owner has them ([AGENTS.md](../AGENTS.md#tests)). The Windows
+not run. Real devices: added once the owner has them ([test rules](rules/code-style.md#tests)). The Windows
 toast after a mouse click was fixed in 0.4.1 ([widgets-checks-results.md](widgets-checks-results.md)).
 
 ## Release

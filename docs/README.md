@@ -4,6 +4,21 @@
 
 How Parallax's code works. Using Parallax? Read the [user guide](../guide/README.md). Rules live in [AGENTS.md](../AGENTS.md); open work lives in [ROADMAP.md](../ROADMAP.md), what shipped in [CHANGELOG.md](../CHANGELOG.md). Agents building an app: [SKILL.md](../skills/parallax/SKILL.md).
 
+Rules for changing this repo, linked from AGENTS.md:
+
+| Rule file | Covers |
+|---|---|
+| [rules/gaps.md](rules/gaps.md) | What Parallax adds per area, and what upstream GPUI already has |
+| [rules/porting.md](rules/porting.md) | Porting from Flutter and other sources: what is ported how, porting rules 1–11 |
+| [rules/patches.md](rules/patches.md) | Upstream and patch rules 1–14: `upstream/`, patch size and header, licences, the fork, filing paused |
+| [rules/code-style.md](rules/code-style.md) | Caveman Code, the hard rules and their allowed globals, errors, tests |
+| [rules/decisions-gpui.md](rules/decisions-gpui.md) | Settled: the fork, upstream source and sync, toolchain, renderers, text, releases |
+| [rules/decisions-platforms.md](rules/decisions-platforms.md) | Settled: minimum OS, Android glue, fonts and emoji, iOS text, touch, platform feel |
+| [rules/decisions-product.md](rules/decisions-product.md) | Settled: widgets, motion, accessibility, CLI, new features as plugins |
+| [rules/repo-layout.md](rules/repo-layout.md) | What every directory holds |
+| [rules/writing-docs.md](rules/writing-docs.md) | Length, links, footers, and keeping what agents load small |
+| [rules/workflow.md](rules/workflow.md) | Finishing a change, waves and reviews, releases, the memory budget, the owner's Mac |
+
 For app developers, start here:
 
 | Doc | Covers |

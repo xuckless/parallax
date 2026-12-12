@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The docs tier's checks (docs/ci-tiers.md): every relative link in the repo's own Markdown resolves (file and
-#anchor), every doc in docs/ is listed in docs/README.md, and every doc stays lean (AGENTS.md, Docs).
+#anchor), every doc in docs/ is listed in docs/README.md, and every doc, rule file and skill note stays lean (docs/rules/writing-docs.md).
 
 Usage: scripts/ci-docs-check.py          check the working tree; prints each problem, exits 1 on any
        scripts/ci-docs-check.py --test   run the slug and link-parsing rows below
@@ -17,9 +17,16 @@ ROOT = Path(__file__).resolve().parent.parent
 # Pristine copies of other projects, and templates written into other repositories (`cargo parallax new`): their
 # links point into those repositories. Add a prefix for a new copy or template.
 FOREIGN = ("upstream/", "third_party/accesskit/upstream/", "crates/cli/templates/")
-# docs/*.md longer than this fails (AGENTS.md: aim under 80, split before it grows past). The index is exempt.
-LEAN_LINES = 80
-LEAN_EXEMPT = {"docs/README.md"}
+# Files that stay short, (path pattern, most lines): docs/rules/writing-docs.md says aim under 80 and split before it
+# grows past. Agents load AGENTS.md and SKILL.md whole, so those two hold only links and what every task needs. The
+# first row that matches counts; add a row for another kind.
+LEAN = [
+    (r"docs/README\.md", None),
+    (r"AGENTS\.md", 80),
+    (r"skills/parallax/SKILL\.md", 100),
+    (r"skills/parallax/.+\.md", 80),
+    (r"docs/(rules/)?[^/]+\.md", 80),
+]
 # The footer docs-stamp.sh adds (a blank line, a rule, two lines) is not content.
 FOOTER_LINES = 4
 # guide/*.md (the user guide): lines outside code blocks. A page tells its story and shows its code (guide/README.md).
@@ -68,6 +75,10 @@ def links(text):
         yield from LINK.findall(line)
 
 
+def lean_limit(path):
+    return next((most for pattern, most in LEAN if re.fullmatch(pattern, path)), None)
+
+
 def check(tracked):
     problems = []
     markdown = [p for p in tracked if p.endswith(".md") and not p.startswith(FOREIGN)]
@@ -91,14 +102,15 @@ def check(tracked):
     index = (ROOT / "docs/README.md").read_text(encoding="utf-8")
     listed = {(ROOT / "docs" / t.partition("#")[0]).resolve() for t in links(index)}
     for path in markdown:
-        if not re.fullmatch(r"docs/[^/]+\.md", path) or path in LEAN_EXEMPT:
+        most = lean_limit(path)
+        if most is None:
             continue
-        if (ROOT / path).resolve() not in listed:
+        if path.startswith("docs/") and (ROOT / path).resolve() not in listed:
             problems.append(f"{path}: not listed in docs/README.md")
         text = (ROOT / path).read_text(encoding="utf-8")
         lines = len(text.splitlines()) - (FOOTER_LINES if "\n*Last updated: " in text else 0)
-        if lines > LEAN_LINES:
-            problems.append(f"{path}: {lines} lines, over {LEAN_LINES}: split it (AGENTS.md, Docs)")
+        if lines > most:
+            problems.append(f"{path}: {lines} lines, over {most}: split it (docs/rules/writing-docs.md)")
     for path in markdown:
         if re.fullmatch(r"guide/[^/]+\.md", path):
             text = (ROOT / path).read_text(encoding="utf-8")

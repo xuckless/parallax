@@ -2,7 +2,7 @@
 
 Parallax ports Flutter's platform glue and uses Flutter's tests as an oracle for upstream GPUI.
 Why, and the rules for ported code, are in
-[AGENTS.md: Flutter is the second source of truth](../AGENTS.md#flutter-is-the-second-source-of-truth).
+[porting rules](rules/porting.md).
 Flutter source: [github.com/flutter/flutter](https://github.com/flutter/flutter).
 
 ## Port vs oracle
@@ -36,7 +36,7 @@ Track stable tags only (plain `X.Y.Z`; betas end in `-N.M.pre`). Needs `gh` logg
      add or update the test-table rows (rule 6).
    - `missing at <tag>`: the file moved or was deleted. Find where it went in Flutter's history and update the row's path.
 3. Update the ledger rows' tag column to the new tag, and the pinned tag line at the top of PORTED.md.
-4. Run the workspace checks from [AGENTS.md: Workflow](../AGENTS.md#workflow) and commit one concern per commit.
+4. Run the workspace checks from [Workflow](rules/workflow.md) and commit one concern per commit.
 
 The script fetches each file at both tags through `gh api`. It caches nothing and writes nothing to the repo.
 It stops with an error on a malformed row, a tag that is not a stable Flutter tag, or a file missing at its own row's tag.

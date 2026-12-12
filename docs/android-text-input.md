@@ -2,7 +2,7 @@
 
 How the soft keyboard (IME) edits a GPUI text field in [`parallax-android`](../crates/android/src/lib.rs). The backend
 around it: [android.md](android.md); the key path it joins: [android-keys.md](android-keys.md). The Java is Flutter's,
-ported ([AGENTS.md](../AGENTS.md#flutter-is-the-second-source-of-truth); ledger rows in
+ported ([porting rules](rules/porting.md); ledger rows in
 [PORTED.md](../third_party/flutter/PORTED.md)), so Flutter's IME fixes keep applying.
 
 ## The pieces

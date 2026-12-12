@@ -1,8 +1,7 @@
 # Android touch
 
 How a finger on the screen becomes a GPUI event in [`parallax-android`](../crates/android/src/lib.rs). The backend
-around it: [android.md](android.md). Why the Java is Flutter's: [AGENTS.md: Flutter is the second source of
-truth](../AGENTS.md#flutter-is-the-second-source-of-truth); the ledger rows are in
+around it: [android.md](android.md). Why the Java is Flutter's: [porting rules](rules/porting.md); the ledger rows are in
 [PORTED.md](../third_party/flutter/PORTED.md).
 
 ## The path

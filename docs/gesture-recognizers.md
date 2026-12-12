@@ -1,7 +1,7 @@
 # Gesture recognizer tests and traces
 
 Flutter's recognizer tests (tap, double tap, long press, drag) are the oracle for GPUI's touch recognizer
-(`TouchGestureRecognizer` in `gestures.rs`). Rules: [AGENTS.md](../AGENTS.md#flutter-is-the-second-source-of-truth)
+(`TouchGestureRecognizer` in `gestures.rs`). Rules: [porting rules](rules/porting.md)
 (rule 6, Decisions "Gesture oracle tests" and "Gesture parity"). They ship in
 [patch 0013](../patches/0013-gesture-recognizer-flutter-oracle.patch), with the recognizer fixes they forced.
 

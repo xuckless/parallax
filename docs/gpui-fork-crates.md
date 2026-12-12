@@ -1,7 +1,7 @@
 # GPUI fork crates
 
 Parallax publishes its patched GPUI to crates.io as `parallax-gpui*` crates, and every Parallax crate depends on them,
-so every patch in [`patches/`](../patches/) reaches apps ([AGENTS.md](../AGENTS.md#upstream-and-patch-rules), patch
+so every patch in [`patches/`](../patches/) reaches apps ([patch rules](rules/patches.md), patch
 rule 11). They are built from [`upstream/`](../upstream/) + patches at each sync ([upstream.md](upstream.md)).
 
 ## What they are

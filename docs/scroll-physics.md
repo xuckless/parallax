@@ -56,7 +56,7 @@ same way, at least half as fast, and the finger never stopped for more than 20 m
 
 ## Tests
 
-Flutter's tests are the spec ([AGENTS.md](../AGENTS.md#flutter-is-the-second-source-of-truth), rule 6), one row
+Flutter's tests are the spec ([porting rules](rules/porting.md), rule 6), one row
 per Flutter test with its name: `FRICTION_CASES` and `SPRING_CASES` in physics.rs (friction_simulation_test.dart,
 newton_test.dart), `CLAMPING_CASES` and `BOUNCING_CASES` in scroll_simulation.rs (scroll_simulation_test.dart,
 newton_test.dart), scroll_physics_tests.rs (scroll_physics_test.dart, one time-0 row over both physics) and

@@ -3,7 +3,7 @@
 How fast a finger was moving when it lifted decides whether a touch pan flings, and how far. GPUI's touch recognizer
 in [gestures.rs](../upstream/gpui/src/gestures.rs) estimated that with its own least-squares fit. Patch
 [0011](../patches/0011-flutter-velocity-tracker.patch) replaces it with Flutter's velocity trackers, ported to Rust
-(rules: [AGENTS.md, Flutter](../AGENTS.md#flutter-is-the-second-source-of-truth); ledger rows in
+(rules: [porting rules](rules/porting.md); ledger rows in
 [PORTED.md](../third_party/flutter/PORTED.md)).
 
 ## What came from where
