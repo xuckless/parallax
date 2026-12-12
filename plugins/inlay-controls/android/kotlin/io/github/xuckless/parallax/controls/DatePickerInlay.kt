@@ -94,6 +94,8 @@ class DatePickerInlay(context: Context) : DatePickerInlayBase(context) {
 
     /** The person's pick, kept between `min` and `max`. */
     private fun pick(millis: Long) {
+        // Not a pick: the pickers repeat the value they were given, which may lie outside the limits.
+        if (millis == value) return
         val next = millis.coerceAtMost(max ?: Long.MAX_VALUE).coerceAtLeast(min ?: Long.MIN_VALUE)
         if (next == value) return
         value = next
