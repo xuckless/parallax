@@ -78,6 +78,8 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0189](../patches/0189-ios-embedded-app.patch) | iOS: GPUI inside an app someone else wrote: `IosPlatform::embed`, windows as view controllers the host places ([native-islands.md](native-islands.md)) |
 | [0195](../patches/0195-list-scroll-chain.patch) | A `list` inside a scrolling page: a scroll moves the list, and at its edge the page, as `Div` and `uniform_list` do (patch 0111's chain) |
 | [0196](../patches/0196-wheel-scroll-decision.patch) | `gpui::wheel_scroll_decision`: who a wheel scroll goes to, decided once and held to its end (Chromium's `MouseWheelPhaseHandler`) |
+| [0205](../patches/0205-vertical-drags-content-uses.patch) | A touch's start tells the platform which vertical drags the content uses (`VerticalDragsContentUses`, `PlatformWindow::set_vertical_drags_content_uses`), from the scroll views and drag competitors under it ([web-islands-input.md](web-islands-input.md)) |
+| [0206](../patches/0206-web-gestures-shared-with-page.patch) | Web: a canvas in a page shares the wheel and a finger's drags with the page (`data-gpui-pointer-input`, `gestures_shared_with_page.rs`; needs 0196) ([web-islands-input.md](web-islands-input.md)) |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

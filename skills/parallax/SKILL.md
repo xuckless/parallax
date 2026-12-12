@@ -292,7 +292,8 @@ For a website, write HTML and CSS, and use Parallax only where interaction or re
 </parallax-island>` with `islands.js`. Each island is its own GPUI window on its own canvas, mounted as it nears the
 viewport and asleep out of view; the page keeps its native scroll, SEO and accessibility. Settings:
 `<meta name="parallax-islands" content="margin=120px, live=8">` (most live windows; past it the oldest goes back to its
-poster). `touch="demo"` lets the view keep every touch. Always give the element a height and a poster. A Parallax app
+poster). `pointer-input` says who has the wheel and a finger's drags over the island: `shared-with-page` (default:
+the view while something in it scrolls that way, else the page), `page-only`, `island-only`. Always give the element a height and a poster. A Parallax app
 that is the whole page is the other case: [getting-started-web.md](../../docs/getting-started-web.md). Guide:
 [web-islands-guide.md](../../docs/web-islands-guide.md).
 

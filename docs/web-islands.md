@@ -21,7 +21,7 @@ API, change it only additively:
 |---|---|
 | `demo` | A guide-demos id ([host.rs](../guide/demos/src/host.rs) `DEMOS`); changing it switches the demo in place |
 | `data-look`, `data-appearance` | Read by the demo host off the element; changing either mounts the island again |
-| `touch="demo"` | The demo keeps every touch (it scrolls inside); otherwise a vertical swipe scrolls the page (`pan-y`) |
+| `pointer-input` | Who has the wheel and a finger's drags: `page-only`, `shared-with-page` (default) or `island-only` ([web-islands-input.md](web-islands-input.md)). `touch="demo"` is the old spelling of `island-only`, for fingers only |
 | size | The page's: reserve the height and `display: block` in its own CSS, so nothing shifts when it mounts |
 | children | A poster (wrapped once in a `<span>`), hidden while the island is live |
 | `data-island` | `waiting`, `loading`, `live` or `failed` (no WebGPU or WebGL2, or the demo would not start), for CSS |
@@ -80,5 +80,5 @@ Measured 2026-12-04, headless Chromium 158 (WebGL2), release build without wasm-
 busy (before: the one live spinner kept 60 rAF/s, 3.4 %). wasm +29.9 KB (+0.13 %), gzip +6.7 KB.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

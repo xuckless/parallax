@@ -42,8 +42,8 @@ const DEMO_HEIGHTS: [(&str, u32); 23] = [
 /// Every other demo's height.
 const DEMO_HEIGHT: u32 = 160;
 
-/// Demos that scroll inside, so they keep every touch (`touch="demo"`); a vertical swipe over any other demo scrolls
-/// the page. Add a demo's id when it scrolls.
+/// Demos that keep every touch (`touch="demo"`); over any other, a vertical swipe the demo doesn't use scrolls the
+/// page. Add a demo's id when it scrolls.
 const DEMOS_THAT_SCROLL: [&str; 5] = [
     "virtual_list",
     "app_bar",

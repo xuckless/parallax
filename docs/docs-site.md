@@ -47,9 +47,10 @@ its own GPUI window in one wasm app, mounted as it nears the viewport by [island
 which [docs.js](../site/docs-gen/assets/docs.js) imports. Every demo in view is live; those out of view sleep. Each
 demo's height is reserved in the HTML (`DEMO_HEIGHTS` in markdown.rs, 160 px otherwise), so mounting never shifts
 the page. Every demo but the looks page's (`DEMOS_IN_OS_LOOKS`) carries `data-theme="site"`, so its widgets draw in the docs' own palette, type and square corners
-(the homepage's theme, [site_theme.rs](../guide/demos/src/site_theme.rs): the docs CSS uses the same tokens). Semantics are on, so each demo is in the accessibility tree where it stands. A vertical swipe over a demo
-scrolls the page (islands.js sets `touch-action: pan-y`); taps and sideways drags reach the demo, and demos that
-scroll inside (`DEMOS_THAT_SCROLL` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
+(the homepage's theme, [site_theme.rs](../guide/demos/src/site_theme.rs): the docs CSS uses the same tokens). Semantics are on, so each demo is in the accessibility tree where it stands. A wheel or a vertical
+swipe over a demo scrolls the page, unless something in the demo scrolls that way
+([web-islands-input.md](web-islands-input.md)); taps and sideways drags reach the demo, and demos that scroll inside
+(`DEMOS_THAT_SCROLL` in markdown.rs) get `touch="demo"` and keep the finger. Without WebGPU or WebGL2
 a demo says so in its box. CI's `docs site` job builds the site and runs [islands-check.sh](../scripts/islands-check.sh).
 
 The shell speaks the site's motion language ([site.md](site.md)), quieter: the title strikes once, sections and code
@@ -62,5 +63,5 @@ Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_
 dropped probe device; with a working WebGPU or none at all, a page logs no errors.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
