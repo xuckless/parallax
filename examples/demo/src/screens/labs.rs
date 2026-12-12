@@ -2597,16 +2597,13 @@ impl Render for Labs {
                     .flex_none()
                     .w_full()
                     .overflow_x_scroll()
+                    .flex()
+                    .gap(px(8.))
+                    .px(px(16.))
+                    .py(px(10.))
                     .border_b_1()
                     .border_color(palette.hairline)
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(8.))
-                            .px(px(16.))
-                            .py(px(10.))
-                            .children(chips),
-                    ),
+                    .children(chips),
             )
             .child(div().flex_1().min_h_0().child(InlayGroup::new(
                 "labs-views",
