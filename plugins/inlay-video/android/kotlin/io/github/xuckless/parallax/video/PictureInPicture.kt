@@ -37,8 +37,13 @@ private val TALLEST = Rational(100, 239)
  */
 @OptIn(UnstableApi::class)
 class PictureInPicture : Fragment() {
-    /** In the window: the video it is of, and what was visible in the Activity before. */
-    private class Window(val video: VideoInlay, val screen: Screen, val hidden: Map<View, Int>)
+    /** In the window: the video it is of, the player it had then, and what was visible in the Activity before. */
+    private class Window(
+        val video: VideoInlay,
+        val player: PlayerInlay,
+        val screen: Screen,
+        val hidden: Map<View, Int>,
+    )
 
     private val videos = ArrayList<VideoInlay>()
 
@@ -183,14 +188,14 @@ class PictureInPicture : Fragment() {
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         player.attach(screen)
-        window = Window(video, screen, hidden)
+        window = Window(video, player, screen, hidden)
         video.emitPictureInPicture(true)
     }
 
     private fun leave() {
         val window = this.window ?: return
         this.window = null
-        window.video.shown?.detach(window.screen)
+        window.player.detach(window.screen)
         (window.screen.picture.parent as? ViewGroup)?.removeView(window.screen.picture)
         window.hidden.forEach { (view, visibility) -> view.visibility = visibility }
         window.video.emitPictureInPicture(false)

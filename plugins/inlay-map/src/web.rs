@@ -76,6 +76,7 @@ pub fn map_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn 
         props: RefCell::new(crate::MapView::new(MapCamera::default())),
         map: RefCell::default(),
         styled: Cell::new(false),
+        flying: Cell::new(false),
         markers: RefCell::default(),
         person: RefCell::default(),
         on: RefCell::default(),
@@ -146,6 +147,8 @@ struct View {
     map: RefCell<Option<JsValue>>,
     /// The style has come: the map takes the app's lines and areas.
     styled: Cell<bool>,
+    /// On the way to a `fly_to`, with the tilt free until it is there.
+    flying: Cell<bool>,
     markers: RefCell<HashMap<SharedString, Pin>>,
     /// The person's dot, while the app wants one.
     person: RefCell<Option<Person>>,
@@ -214,6 +217,8 @@ impl View {
         let mut options = camera(&props.camera);
         options["style"] = json!(props.maplibre_style.as_ref());
         options["maxPitch"] = json!(STEEPEST);
+        // After any drag it would turn a map that is nearly north, also one that may not turn.
+        options["bearingSnap"] = json!(0);
         let options = js(&options)?;
         dom::set(&options, "container", &self.place);
         let map: JsValue = GlMap::new(&options)?.into();
@@ -308,12 +313,14 @@ impl View {
         // MapLibre's handler → the prop that has it. Extend with a row per handler.
         let handlers = [
             ("dragPan", props.scroll),
-            ("keyboard", props.scroll),
+            // Its arrows move the map, its + and - zoom.
+            ("keyboard", props.scroll && props.zoom),
             ("scrollZoom", props.zoom),
             ("boxZoom", props.zoom),
             ("doubleClickZoom", props.zoom),
-            ("touchZoomRotate", props.zoom || props.rotate),
-            ("dragRotate", props.rotate || props.pitch),
+            // These turn the map too, or tilt it: what they may not is taken from them below.
+            ("touchZoomRotate", props.zoom),
+            ("dragRotate", props.rotate),
             ("touchPitch", props.pitch),
         ];
         for (handler, on) in handlers {
@@ -325,8 +332,15 @@ impl View {
         } else {
             "disableRotation"
         };
-        dom::call(&dom::get(&map, "touchZoomRotate"), turn, &[]).ok();
-        // A drag with the right button turns and tilts at once: what it may not change is held where the app put it.
+        for handler in ["touchZoomRotate", "keyboard"] {
+            dom::call(&dom::get(&map, handler), turn, &[]).ok();
+        }
+        self.hold(props);
+    }
+
+    /// A drag with the right button turns and tilts at once: a tilt it may not change is held where the app put it.
+    fn hold(&self, props: &crate::MapView) {
+        self.pitched([0., STEEPEST]);
         if !props.pitch {
             self.pitched([props.camera.pitch.clamp(0., STEEPEST); 2]);
         }
@@ -335,6 +349,10 @@ impl View {
     fn moved(&self, event: JsValue) {
         // The app's own moves have none.
         if dom::get(&event, "originalEvent").is_undefined() {
+            if self.flying.replace(false) {
+                let props = self.props.borrow().clone();
+                self.hold(&props);
+            }
             return;
         }
         let number = |name| self.call(name, &[]).and_then(|value| value.as_f64());
@@ -604,7 +622,15 @@ impl RustInlay for View {
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
         // `fly_to`, the only one.
         match (index, MapCamera::take(from)) {
-            (0, Some(to)) => self.with(&camera(&to), |to| self.call("flyTo", &[to])),
+            (0, Some(to)) => {
+                // Until there is a map, its start goes there.
+                self.props.borrow_mut().camera = to;
+                // Ends the flight before, if any.
+                self.call("stop", &[]);
+                self.flying.set(self.map.borrow().is_some());
+                self.pitched([0., STEEPEST]);
+                self.with(&camera(&to), |to| self.call("flyTo", &[to]));
+            }
             _ => log::error!("inlay-map: map_view's command {index} does not decode"),
         }
     }

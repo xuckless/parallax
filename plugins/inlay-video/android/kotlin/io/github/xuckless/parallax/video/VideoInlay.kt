@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import io.github.xuckless.parallax.inlay.Sight
 
 /** How Media3 fits a picture. */
 internal val RESIZE_MODES: Map<VideoFit, Int> = mapOf(
@@ -66,8 +67,10 @@ class VideoInlay(context: Context) : VideoInlayBase(context), Screen {
 
     override fun exitPictureInPicture() = pictureInPicture.exit(this)
 
-    /** The next inlay's changes say nothing of a player that stays the same. */
-    override fun renew() = setPlayer(props.player)
+    /** Out of sight is back in the pool: an earlier view of the player has the picture again. The next inlay sends its own. */
+    override fun sight(sight: Sight) {
+        if (sight == Sight.Far) setPlayer(null)
+    }
 
     override fun disconnect() {
         setPlayer(null)

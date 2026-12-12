@@ -166,6 +166,13 @@ impl Camera {
         }
     }
 
+    /// Safari pauses a video that moves.
+    fn play(&self) {
+        if let Ok(plays) = self.video.play() {
+            spawn_local(async move { drop(JsFuture::from(plays).await) });
+        }
+    }
+
     /// Brings the stream to what `facing` and `active` ask for.
     fn refresh(&self) {
         let turn = self.turn.get() + 1;
@@ -444,10 +451,7 @@ impl View {
     /// The camera's picture comes here.
     fn show(&self, camera: &Camera) {
         dom::adopt(&self.place, &camera.video);
-        // Safari pauses a video that moves.
-        if let Ok(plays) = camera.video.play() {
-            spawn_local(async move { drop(JsFuture::from(plays).await) });
-        }
+        camera.play();
         if camera.video.ready_state() >= HAVE_CURRENT_DATA {
             self.drawn();
         }
@@ -476,7 +480,10 @@ impl View {
         let before = camera.views.borrow().last().and_then(Weak::upgrade);
         match before {
             Some(view) => view.show(&camera),
-            None => drop(dom::park(&camera.video)),
+            None => {
+                dom::park(&camera.video);
+                camera.play();
+            }
         }
     }
 }
@@ -507,6 +514,11 @@ impl RustInlay for View {
     }
 
     fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
+
+    /// While the box is still in the document: a video that leaves it stops, and scanning with it.
+    fn leave(&self) {
+        View::leave(self);
+    }
 }
 
 impl Drop for View {

@@ -58,7 +58,16 @@ private sealed interface Sheet {
 }
 
 class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxActivity.ActivityResultListener {
-    override val view = FrameLayout(context)
+    override val view = object : FrameLayout(context) {
+        /** Dark mode, and the language of the button's words. */
+        override fun onConfigurationChanged(configuration: Configuration) {
+            super.onConfigurationChanged(configuration)
+            // Before its first props there is none to draw again.
+            if (childCount == 0) return
+            redraws = true
+            done()
+        }
+    }
 
     private var redraws = true
     private var asks = true
@@ -144,6 +153,8 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
     // The sheet.
 
     private fun pay() {
+        // Google's button hands the tap to a view inside it, which `isEnabled` doesn't reach.
+        if (!props.enabled) return
         if (sheet != Sheet.Closed || paying != null) return
         val request = try {
             PaymentDataRequest.fromJson(paymentDataRequest(props.request).toString())

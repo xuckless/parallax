@@ -45,7 +45,8 @@ goes to 60°.
 
 ## Camera
 
-getUserMedia: [web.rs](../plugins/inlay-camera/src/web.rs). The page needs HTTPS. Photos are JPEG `blob:` URLs of the video's frame. Scanning needs
+getUserMedia: [web.rs](../plugins/inlay-camera/src/web.rs). The page needs HTTPS. Photos are JPEG `blob:` URLs of the video's frame; the
+browser keeps each until the app gives it back with `URL.revokeObjectURL`. Scanning needs
 `BarcodeDetector` (Chromium on Android and macOS); elsewhere the page may bring one under that name, else `failed`.
 `torch` and `zoom` work where the track has them.
 

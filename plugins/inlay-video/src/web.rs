@@ -14,7 +14,7 @@ use js_sys::{Object, Promise};
 use parallax::gpui::{App, SharedString, Window};
 use parallax_inlay::value::{Reader, Value as _};
 use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{HtmlElement, HtmlVideoElement};
@@ -319,10 +319,16 @@ impl RustInlay for Player {
             self.video.set_current_time(at);
         }
         self.video.set_muted(props.muted);
-        self.video.set_volume(props.volume.clamp(0., 1.));
-        // A load goes back to the default one.
-        self.video.set_default_playback_rate(props.rate);
-        self.video.set_playback_rate(props.rate);
+        // Each throws at a number it can't take (NaN, a rate past the browser's), which web-sys doesn't catch.
+        let numbers = [
+            ("volume", props.volume.clamp(0., 1.)),
+            // A load goes back to the default one.
+            ("defaultPlaybackRate", props.rate),
+            ("playbackRate", props.rate),
+        ];
+        for (name, number) in numbers {
+            dom::set(&self.video, name, &number.into());
+        }
         self.video.set_loop(props.looped);
         if mask & NAMES != 0 && !(props.title.is_empty() && props.artist.is_empty()) {
             self.name(&props);
@@ -336,7 +342,8 @@ impl RustInlay for Player {
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
         // `seek`, the only one.
         match (index, f64::take(from)) {
-            (0, Some(at)) => self.video.set_current_time(at),
+            // As in `apply`: it throws.
+            (0, Some(at)) => dom::set(&self.video, "currentTime", &at.into()),
             _ => log::error!("inlay-video: player's command {index} does not decode"),
         }
     }
@@ -502,11 +509,16 @@ impl RustInlay for View {
         }
     }
 
-    /// The next inlay's changes say nothing of a player that stays the same.
-    fn renew(&self) {
-        let player = self.player.borrow().clone();
-        self.leave();
-        self.take(player);
+    /// Out of sight is back in the pool: the player goes to its other view, or with its last handle. The next inlay
+    /// sends its own.
+    fn sight(&self, sight: Sight) {
+        if sight == Sight::Far {
+            View::leave(self);
+        }
+    }
+
+    fn leave(&self) {
+        View::leave(self);
     }
 
     fn command(&self, index: u16, _: &mut Reader, _: &Peers) {
