@@ -232,8 +232,10 @@ pub fn run(
             None => return,
             Some(Change::Props(mask, props)) => engine.set(mask, *props),
             Some(Change::Seek(at)) => {
-                // Also refuses what is below 0, and NaN.
-                if let Ok(at) = Duration::try_from_secs_f64(at.max(0.)) {
+                // Below 0 is the start. NaN is nowhere (`max` would make it 0), and neither is what `try_from` refuses.
+                if !at.is_nan()
+                    && let Ok(at) = Duration::try_from_secs_f64(at.max(0.))
+                {
                     engine.seek(at);
                 }
             }
