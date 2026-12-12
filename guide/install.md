@@ -2,17 +2,18 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-A new app crate from nothing, on crates.io's `parallax`. Per-target SDKs are on [Platforms](platforms.md).
+**In short:** install Rust and one tool, write three small files, and run the same app on your desktop, a phone or a
+browser. Per-target SDKs are on [Platforms](platforms.md).
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-cargo install cargo-parallax --version "^0.8"
+cargo install cargo-parallax --version "^0.9"
 cargo new --lib myapp && cd myapp
 ```
 
 ## Files
 
-`rust-toolchain.toml` is the line's Rust (1.100.0 on 0.7) plus the mobile and web targets:
+`rust-toolchain.toml` is the line's Rust (1.100.0 on 0.9) plus the mobile and web targets:
 
 ```toml
 [toolchain]
@@ -27,7 +28,7 @@ targets = ["aarch64-linux-android", "x86_64-linux-android", "aarch64-apple-ios",
 crate-type = ["cdylib", "rlib"]   # the Android .so and the web .wasm; rlib for main.rs
 
 [dependencies]
-parallax = "0.8"
+parallax = "0.9"
 log = "0.4"
 ```
 
@@ -66,8 +67,8 @@ The entry points (`launch`, `open_window`, `main.rs`, Android's `android_main!`,
 cargo parallax run            # this machine's desktop; add android, ios or web
 ```
 
-Next: [The facade and its tiers](facade.md), [Widgets](widgets.md), [Platforms](platforms.md).
+Next: [Make your own widget](make-a-widget.md), [Widgets](widgets.md), [Platforms](platforms.md).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

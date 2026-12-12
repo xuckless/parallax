@@ -17,4 +17,4 @@ includes a value the plugin declared for the app's manifest or Info.plist, so on
 | `ios.info_plist` | its key is read back: "… from Info.plist" |
 
 Run: `cd example && cargo parallax run android` (or `ios`, `web`, none for this desktop); the app logs
-`plugin-hello: <greeting>`. The check and its results: [docs/plugins.md](../../docs/plugins.md#pilot).
+`plugin-hello: <greeting>`. The check and its results: [docs/plugins-pilot.md](../../docs/plugins-pilot.md).

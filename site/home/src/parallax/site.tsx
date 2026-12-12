@@ -40,10 +40,14 @@ const MOTION = [
   { name: "Publish", demo: "site_publish", text: "The label crossfades, the arrow becomes a spinner, and the spinner opens into a tick.", hint: "Press Publish, then press it again." },
 ];
 const FEATURES = [
+  { tab: "Yours", demo: "hold_button", note: "A button we don't ship: hold it and it deletes, let go and it drains back. One enum, two springs and a small shader of its own. The docs show all of it." },
   { tab: "Widgets", demo: "site_widgets", note: "A profile screen made of the generic widgets: a text field, a select, a check box, radios and a date picker. All of it is live." },
   { tab: "Glass", demo: "site_glass", note: "Drag the lens over the page, and the clean pane beside it: real refraction, no bezel. Until you take it, the lens wanders." },
 ];
 const BOX = [
+  { name: "Make your own", text: "Springs, theme, touch, shaders and screen readers are parts you get, not secrets of our widgets. Restyle ours by changing numbers, or build the control nobody ships." },
+  { name: "Inlays", text: "The OS's own map, web page, video, camera, switch or pay button, set into your page like any element. None fits? Describe yours in one file and write only the SwiftUI and Kotlin." },
+  { name: "Islands", text: "The other way round: a Parallax view in the Swift or Kotlin app you already have, or on a web page." },
   { name: "Five looks", text: "Liquid27, Laptop Liquid27, Doors11, Matter and Donux: each a theme given as data over the same widgets. Change the look, keep the app." },
   { name: "HDR", text: "Opt a window into a float surface and fills can pass SDR white: EDR on Apple, extended sRGB on Vulkan and WebGPU, scRGB on Direct3D 11." },
   { name: "System UI", text: "The OS's own alerts, action sheets, menus, date pickers and share sheets: one call each, the same on every OS." },
@@ -222,7 +226,7 @@ export function Site({ tube }: { tube: string }) {
                 <span data-tube="">One GPUI app.</span>
                 <span data-tube="" class="px-outline">Every platform.</span>
               </h1>
-              <p class="px-lede" data-tube="">Write it once in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web.</p>
+              <p class="px-lede" data-tube="">Build the interface your product needs, once, in Rust. Ship it to desktop, iOS, Android, touchscreen laptops and the web.</p>
               <div class="px-row">
                 <a class="px-btn px-solid" data-tube="" href="#code" onClick={jump("code")}>Get started &rarr;</a>
                 <a class="px-btn" data-tube="" href={GH}>Star on GitHub</a>
@@ -391,7 +395,7 @@ function Features() {
   return (
     <section class="px-section" id="features">
       <h2 class="px-display px-echo" data-tube="">What's in<br />the box</h2>
-      <p class="px-lede" data-tube="">The generic widgets, each derived and tuned by eye. Try them live.</p>
+      <p class="px-lede" data-tube="">Parts to make your own interface with, and widgets made from them. Try them live.</p>
       <div class="px-code">
         <div class="px-devs" data-tube="">
           <Tabs items={FEATURES.map((x) => x.tab)} value={tab} onChange={setTab} />

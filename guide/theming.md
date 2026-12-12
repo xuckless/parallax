@@ -2,8 +2,25 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-A `Theme` is one plain value: you build it, set it as a global with `theme.set(cx)` (every window redraws), and
-every widget reads it with `cx.theme()`. Nothing picks a theme for you.
+**In short:** every colour, size, corner and speed in your app lives in one plain value called the theme. Change the
+value and the whole app changes, your own widgets included.
+
+## The story
+
+Every app starts with one blue button. A year later there are forty blues, nobody knows which is the real one, and
+"can we have a dark mode?" is a month of work.
+
+The cure is to never write "blue". Write "the main colour", and keep the answer to "which is that?" in one place.
+Widgets don't know colours, they know *jobs*: the surface, the text on it, the thing you press, the thing that
+deletes. A theme says who does each job.
+
+Because it is only data, the same trick gives you light and dark, a dense desktop version, your brand, or a whole
+[OS look](looks.md), without touching one widget. For the people using your app it means everything belongs together,
+it follows their light or dark setting, and it grows with the text size they chose.
+
+## Set one
+
+Build a `Theme`, call `theme.set(cx)`, and every window redraws; read it with `cx.theme()`. Nothing picks one for you.
 
 ```rust
 let mut theme = Theme::neutral(Appearance::Dark, &row);   // the one built-in preset
@@ -22,13 +39,25 @@ theme.set(cx);
 | `size`, `radius`, `shadow` | control sizes, touch target minimum, corner radii, elevations |
 | `motion` | open, close, hover, toggle transitions; timed or spring; `reduce_motion` |
 | `material` (`MaterialTokens`) | what each surface is made of: `Solid` or `Backdrop` ([Glass](glass.md)) |
-| `parts` (`PartTokens`) | optional extras a look adds: ripple, press morph, rings, arrows; every number of the generic widgets (`elastic_slider`, `elastic_switch`, `containers`, `pickers`, …) and the icons (`icons`) ([hackable widgets](widgets-hackable.md)) |
+| `parts` (`PartTokens`) | optional extras a look adds: ripple, press morph, rings, arrows; every number of the generic widgets (`elastic_slider`, `elastic_switch`, `containers`, `pickers`, …) and the icons (`icons`) ([restyle ours](widgets-hackable.md)) |
 | `styles` | the theme sheet: part and state styles per widget |
+
+## In your own widgets
+
+Ask for jobs, never colours, and your widget follows every theme there will ever be
+([make your own](make-a-widget.md)):
+
+```rust
+let theme = cx.theme();
+div().bg(theme.colors.surface).text_color(theme.colors.surface_foreground)
+    .rounded(theme.radius.full).h(theme.size.min_touch_target)
+    .p(Space::Group.px(window, cx))      // spacing by role too: Inline, Tight, Related, Group, Section, Page
+```
 
 ## Restyle one widget
 
 A generic widget (`ElasticSwitch`, `ElasticCard`, …) is restyled by its numbers: `.metrics(..)` and `.tuning(..)` on
-one instance, or its entry in `theme.parts` app-wide ([hackable widgets](widgets-hackable.md)). The styled widgets the
+one instance, or its entry in `theme.parts` app-wide ([restyle ours](widgets-hackable.md)). The styled widgets the
 OS [looks](looks.md) dress take style sheets instead.
 
 Every styled widget has parts and states. `StyleSheet` rows layer in one fixed order: theme, theme sheet, your style on the
@@ -67,5 +96,5 @@ Reference: [theme](../docs/widgets-theme.md), [styling](../docs/widgets-styling.
 Next: [Looks](looks.md). Up: [Widgets](widgets.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -22,8 +22,8 @@ LEAN_LINES = 80
 LEAN_EXEMPT = {"docs/README.md"}
 # The footer docs-stamp.sh adds (a blank line, a rule, two lines) is not content.
 FOOTER_LINES = 4
-# guide/*.md (the user guide): lines outside ```rust demo=<id>``` blocks, which are code the docs site runs.
-GUIDE_LEAN_LINES = 70
+# guide/*.md (the user guide): lines outside code blocks. A page tells its story and shows its code (guide/README.md).
+GUIDE_LEAN_LINES = 80
 
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -48,16 +48,8 @@ def prose(text, blank_code=True):
 
 
 def guide_lines(text):
-    """Lines of a guide page that are not inside a `rust demo=` block."""
-    inside, count = False, 0
-    for line in text.splitlines():
-        if line.startswith("```rust demo="):
-            inside = True
-        elif inside and line == "```":
-            inside = False
-        elif not inside:
-            count += 1
-    return count
+    """Lines of a guide page that are not inside a code block."""
+    return sum(1 for _ in prose(text))
 
 
 def anchors(text):
@@ -112,7 +104,7 @@ def check(tracked):
             text = (ROOT / path).read_text(encoding="utf-8")
             lines = guide_lines(text) - (FOOTER_LINES if "\n*Last updated: " in text else 0)
             if lines > GUIDE_LEAN_LINES:
-                problems.append(f"{path}: {lines} lines outside demo blocks, over {GUIDE_LEAN_LINES}: split it")
+                problems.append(f"{path}: {lines} lines outside code blocks, over {GUIDE_LEAN_LINES}: split it")
     return problems
 
 

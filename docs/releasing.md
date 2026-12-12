@@ -22,7 +22,8 @@ Checks and verdicts: [api-checks.md](api-checks.md).
 2. **Version**: `[workspace.package] version` and the inner crates' `version = "…"` in the root
    [Cargo.toml](../Cargo.toml), and each plugin's `parallax = { …, version = "…" }` (plugins/*/Cargo.toml) to the
    release's version: a plugin needs the APIs the release adds, and `^0.N.x` keeps an app on an older patch
-   otherwise; `api/*.txt` rewritten if the API moved (`scripts/api-snapshot.sh`).
+   otherwise; `api/*.txt` rewritten if the API moved (`scripts/api-snapshot.sh`). A new line also goes into the
+   docs' header (`LINE` in [page.rs](../site/docs-gen/src/page.rs)) and the guide's and skill's `"0.N"` snippets.
 3. **Docs**: a `CHANGELOG.md` entry (Added, Changed, Fixed; a breaking line adds Migration); for a new line, a
    migration guide `docs/migrations/0.N.md` from [migration-template.md](migration-template.md) and a row in
    [compatibility.md](compatibility.md); `NOTICE` and every `third_party/*/PORTED.md` current; the gate doc, if the

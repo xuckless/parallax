@@ -2,7 +2,22 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-A backdrop material draws glass or frost from what is behind an element, like CSS `backdrop-filter`.
+**In short:** a surface that shows what is behind it, blurred, bent or tinted, with one call. And when glass isn't
+enough, you write the surface yourself as a small shader.
+
+## The story
+
+A menu opens over a photo. Make it solid and you lose the photo, and with it your sense of where you are. Make it
+see-through and you can't read the menu. Frosted glass is the old answer to that: the shapes behind stay, the detail
+goes, and your eye knows what is in front.
+
+On a screen this is real work. To draw glass you must first know everything behind it, so it can't be a colour, it has
+to be a *material*. Parallax does that work in GPUI's renderer and hands you one word for it. A shader is the same
+door left open: you get the pixels behind, and decide what your surface does with them. Water, foil, a glow that
+follows a finger.
+
+Nobody is left out. On an old graphics card, or for someone who asked their system for less transparency, the same
+element draws in a solid colour you chose. Same app, still readable.
 
 ```rust demo=glass
 fn demo_glass(_window: &mut Window, _cx: &mut App) -> impl IntoElement {
@@ -53,13 +68,26 @@ The Linux, Windows and web renderers draw all three; Metal reads them in a later
 
 ## Your own shader
 
+A shader is a small program that answers one question, once per pixel: what colour is this spot? You get where the
+spot is, how big the element is, the time and eight values of your own. [Make your own widget](make-a-widget.md) has a
+working one inside a button.
+
 ```rust
 let id = cx.register_material_shader(WGSL)?;                  // once, at startup
 let material = CustomMaterial::new(id, fallback).param(0, top).param(1, bottom).reach(8.);
 Button::new("b").part(ButtonPart::Surface, |style| style.backdrop(material))
 ```
 
-The WGSL defines `fn material(i: MaterialInput) -> vec4<f32>` and may call `backdrop(pos, blur)`.
+```wgsl
+// material prelude 1
+fn material(i: MaterialInput) -> vec4<f32> {
+    let tint = mix(i.params[0], i.params[1], i.local.y / i.size.y);      // your two colours, top to bottom
+    return vec4<f32>(mix(backdrop(i.local, 8.0), tint.rgb, tint.a), 1.0); // over what is behind, blurred by 8 px
+}
+```
+
+Register it once, keep the id, and animate it by changing a `param`. A mistake in the WGSL is an error with its line
+when you register it, not a black square later.
 
 Reference: [material](../docs/material.md), [shaders](../docs/material-shaders.md),
 [widgets glass](../docs/widgets-glass.md).

@@ -20,17 +20,19 @@ pub const AGENT_FILES: [(&str, &str); 3] = [
 ];
 
 /// The release line these docs describe, shown in the header.
-pub const LINE: &str = "0.7";
+pub const LINE: &str = "0.9";
 
 /// Crates with API docs on docs.rs, in nav order. Add a row per published crate.
-pub const CRATES: [&str; 8] = [
+pub const CRATES: [&str; 10] = [
     "parallax",
     "parallax-widgets",
     "parallax-icons",
     "parallax-motion",
     "parallax-platform",
     "parallax-looks",
+    "parallax-inlay",
     "parallax-system",
+    "parallax-style",
     "cargo-parallax",
 ];
 

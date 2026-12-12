@@ -2,7 +2,22 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-A window can opt into a float surface, and a fill can be brighter than SDR white. SDR stays the default.
+**In short:** modern screens can shine brighter than the white of a page. Parallax lets a photo, a glow or a button use
+that light, and tones it down gracefully on screens that can't.
+
+## The story
+
+Photograph a candle and look at it on an ordinary app. The flame is white and the page behind it is white, the very
+same white. Yet a flame should *glow*. Phones and good monitors have had the light to show that for years; apps mostly
+can't reach it, because they paint with "0 to 100 % white" and nothing above.
+
+Turn HDR on for a window and 100 % is no longer the end. Paper stays paper-white, so text doesn't hurt, and the sun in
+a holiday photo is really bright. Used sparingly it feels like a lamp behind the glass: a celebration, a light on a
+record button.
+
+## Turn it on
+
+A window opts in; ordinary (SDR) stays the default.
 
 ```rust
 let options = WindowOptions { dynamic_range: DynamicRange::High, ..Default::default() };
@@ -41,8 +56,8 @@ On an SDR window highlights roll off onto white. Your own pixels: `HdrImage::fro
 
 Reference: [hdr](../docs/hdr.md), [hdr images](../docs/hdr-images.md).
 
-Next: [System UI](system.md). Up: [Glass](glass.md).
+Next: [Motion](motion.md). Up: [Glass](glass.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
