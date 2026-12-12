@@ -268,7 +268,7 @@ internal class PagesView(
                 when (it) {
                     is Link.Out -> reading.link(it.address)
                     is Link.Within -> {
-                        show(it.page)
+                        this@PagesView.show(it.page)
                         reading.page(current)
                     }
                     null -> {}

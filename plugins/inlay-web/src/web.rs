@@ -11,7 +11,7 @@ use parallax::gpui::{App, Edges, SharedString, Window};
 use parallax_inlay::value::Reader;
 use parallax_inlay::{Emitter, Error, Peers, RustInlay};
 use wasm_bindgen::prelude::*;
-use web_sys::{Document, Event, HtmlElement, HtmlIFrameElement, MessageEvent};
+use web_sys::{Document, Event, HtmlElement, HtmlIFrameElement, MessageEvent, Url};
 
 use crate::{
     WebResult, WebScript, WebSessionCommand, WebSessionEvent, WebSessionProps, WebState,
@@ -49,11 +49,14 @@ pub fn web_session(
             })
         };
         Session {
+            this: this.clone(),
             emitter,
             props: RefCell::default(),
             page: Cell::new(Page::None),
             url: RefCell::default(),
             past: Cell::default(),
+            stepped: RefCell::default(),
+            waiting: RefCell::default(),
             views: RefCell::default(),
             _listeners: [
                 on(&frame, "load", |session, _| session.loaded()),
@@ -76,6 +79,7 @@ pub fn web_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn 
 }
 
 struct Session {
+    this: Weak<Session>,
     emitter: Emitter,
     frame: HtmlIFrameElement,
     props: RefCell<WebSessionProps>,
@@ -83,6 +87,10 @@ struct Session {
     /// Last asked for by the app.
     url: RefCell<SharedString>,
     past: Cell<Past>,
+    /// Scripts of the app's that came before the first page.
+    waiting: RefCell<Vec<WebScript>>,
+    /// Hears a step within the page last stepped in.
+    stepped: RefCell<Option<Listener>>,
     /// Its views: the last one made has the frame, and the one before gets it back.
     views: RefCell<Vec<Weak<View>>>,
     _listeners: [Listener; 2],
@@ -177,13 +185,37 @@ impl Session {
                 let html = format!("<script>{script}</script>{html}");
                 self.url.take();
                 self.frame.set_srcdoc(&html);
+                self.start();
             }
-            None => {
-                self.url.replace(props.url.clone());
-                self.open();
-            }
+            None => self.visit(props.url.clone()),
         }
-        self.start();
+    }
+
+    fn visit(&self, url: SharedString) {
+        let within = self.within(&url);
+        self.url.replace(url);
+        self.open();
+        if within {
+            self.tell();
+        } else {
+            self.start();
+        }
+    }
+
+    /// Whether `url` is a `#fragment` of the page that shows: the browser scrolls there, and says no `load`. Where
+    /// another site's page went since is not known; a wrong yes only misses that load's start.
+    fn within(&self, url: &str) -> bool {
+        let here = self
+            .document()
+            .and_then(|document| document.url().ok())
+            .unwrap_or_else(|| self.url.borrow().to_string());
+        let page = |url: &str| {
+            let base = dom::document()?.base_uri().ok()??;
+            let url = Url::new_with_base(url, &base).ok()?;
+            url.set_hash("");
+            Some(url.href())
+        };
+        self.page.get() == Page::Shown && url.contains('#') && page(url) == page(&here)
     }
 
     /// Loads `url`.
@@ -267,6 +299,9 @@ impl Session {
             view.dress(self);
             view.emitter.drawn();
         });
+        for script in self.waiting.take() {
+            self.evaluate(script);
+        }
     }
 
     fn tell(&self) {
@@ -320,8 +355,13 @@ impl Session {
         };
         let name = if forward { "forward" } else { "back" };
         match self.navigation() {
-            // Fails when there is nowhere to go.
-            Some(navigation) => drop(dom::call(&navigation, name, &[])),
+            Some(navigation) => {
+                let can = if forward { "canGoForward" } else { "canGoBack" };
+                if !dom::get(&navigation, can).is_truthy() {
+                    return;
+                }
+                dom::call(&navigation, name, &[]).ok();
+            }
             // The frame's steps are among the app's own page's, so never more of them than were counted.
             None if steps > 0 => {
                 let history = web_sys::window().map(|page| dom::get(&page, "history"));
@@ -330,6 +370,24 @@ impl Session {
             None => return,
         }
         self.page.set(Page::Loading(turn));
+        // A step within the page (`pushState`, a `#fragment`) loads nothing: `popstate` is its end.
+        let this = self.this.clone();
+        self.stepped.replace(self.window().map(|window| {
+            Listener::new(&window, "popstate", move |_| {
+                let Some(session) = this.upgrade() else {
+                    return;
+                };
+                if matches!(
+                    session.page.get(),
+                    Page::Loading(Turn::Back | Turn::Forward)
+                ) {
+                    session.page.set(Page::Shown);
+                    session.tell();
+                    // One made since the step waits for it.
+                    session.with_view(|view| view.emitter.drawn());
+                }
+            })
+        }));
     }
 
     fn reload(&self) {
@@ -339,12 +397,22 @@ impl Session {
         self.begin(Turn::Again);
         match self.window() {
             Some(window) => drop(window.location().reload()),
-            // Another site's: what the app asked for, again.
-            None => self.open(),
+            // Another site's: what the app asked for, again, but for its `#fragment`, with which nothing would load.
+            None => {
+                let url = self.url.borrow();
+                self.frame
+                    .set_src(url.split('#').next().unwrap_or_default());
+            }
         }
     }
 
-    fn evaluate(&self, WebScript { id, source }: WebScript) {
+    fn evaluate(&self, script: WebScript) {
+        // The frame has an empty page until then, which would answer.
+        if matches!(self.page.get(), Page::None | Page::Loading(Turn::First)) {
+            self.waiting.borrow_mut().push(script);
+            return;
+        }
+        let WebScript { id, source } = script;
         let result = match self.window() {
             Some(window) => dom::call(&window, "eval", &[&source.as_ref().into()]),
             None => Err("the browser runs no scripts in another site's page".into()),
@@ -392,9 +460,7 @@ impl RustInlay for Session {
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
         match WebSessionCommand::take(index, from)? {
             WebSessionCommand::Load(url) => {
-                self.url.replace(url);
-                self.open();
-                self.start();
+                self.visit(url);
             }
             WebSessionCommand::Back => self.step(Turn::Back),
             WebSessionCommand::Forward => self.step(Turn::Forward),
@@ -444,7 +510,12 @@ impl View {
                 bottom,
                 left,
             } = props.insets;
-            let padding = format!("{top}px {right}px {bottom}px {left}px");
+            // None leaves the page its own.
+            let padding = if props.insets == Edges::default() {
+                String::new()
+            } else {
+                format!("{top}px {right}px {bottom}px {left}px")
+            };
             root.style().set_property("padding", &padding).ok();
         }
     }
@@ -496,6 +567,10 @@ impl RustInlay for View {
             return Some(());
         }
         self.leave();
+        // Destroyed before this came: the frame would lose its page outside the document.
+        if !self.place.is_connected() {
+            return Some(());
+        }
         let session = peers.get::<Session>(self.props.borrow().session);
         if let Some(session) = session {
             session.views.borrow_mut().push(self.this.clone());
@@ -503,6 +578,11 @@ impl RustInlay for View {
             self.show(&session);
         }
         Some(())
+    }
+
+    /// While the box is still in the document, which its frame must not leave.
+    fn leave(&self) {
+        View::leave(self);
     }
 }
 

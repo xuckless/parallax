@@ -46,6 +46,7 @@ internal class FileChooser {
     private class Open(val activity: ParallaxActivity, val callback: ValueCallback<Array<Uri>>) {
         val captured = ArrayList<File>()
         var listener: ParallaxActivity.ActivityResultListener? = null
+        var gone: ParallaxActivity.OnDestroyListener? = null
     }
 
     private var open: Open? = null
@@ -58,13 +59,15 @@ internal class FileChooser {
         }
         val open = Open(activity, callback)
         this.open = open
+        // The session outlives the Activity; a result for it does not.
+        open.gone = ParallaxActivity.OnDestroyListener { if (this.open === open) cancel() }.also(activity::addOnDestroyListener)
         val captures = Capture.entries.filter { capture -> mimeTypes(params).any { ANY in it || capture.type in it } }
         // Camera intents need no permission, unless the app declares CAMERA in its manifest: then starting them throws a
         // SecurityException until CAMERA is granted.
         if (params.isCaptureEnabled && captures.isNotEmpty() && !cameraOpen(activity)) {
             // Once answered, open the camera app (granted) or the file chooser (denied)
             PermissionFragment.ask(activity, listOf(Manifest.permission.CAMERA)) {
-                if (this.open === open) show(open, params, captures)
+                if (this.open === open && !activity.isDestroyed) show(open, params, captures)
             }
         } else {
             show(open, params, captures)
@@ -127,6 +130,7 @@ internal class FileChooser {
         val open = this.open ?: return
         this.open = null
         open.listener?.let(open.activity::removeActivityResultListener)
+        open.gone?.let(open.activity::removeOnDestroyListener)
         open.captured.filter { it.length() == 0L }.forEach(File::delete)
         open.callback.onReceiveValue(files)
     }

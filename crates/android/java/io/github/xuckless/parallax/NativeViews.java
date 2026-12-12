@@ -15,6 +15,7 @@ package io.github.xuckless.parallax;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Build;
@@ -188,6 +189,9 @@ final class NativeViews {
     /** GPUI's surface is new (or first exists): a child surface moves to it, hidden. */
     void reparent(SurfaceControl.Transaction transaction);
 
+    /** The Activity's configuration changed: for a view in a window of its own, which Android doesn't tell. */
+    default void configurationChanged(Configuration configuration) {}
+
     void detach();
   }
 
@@ -218,7 +222,8 @@ final class NativeViews {
 
     @Override
     public boolean ridesInGroup() {
-      return !(view instanceof StaysInWindow && ((StaysInWindow) view).staysInWindow());
+      Object says = view instanceof StaysInWindow ? view : view.getTag();
+      return !(says instanceof StaysInWindow && ((StaysInWindow) says).staysInWindow());
     }
 
     @Override
@@ -327,6 +332,7 @@ final class NativeViews {
   private final class PackageHosted implements Hosted {
     private final Object source;
     private final SurfaceControlViewHost host;
+    private final SurfaceControlViewHost.SurfacePackage embedded;
     private final ControlHosted control;
     private int width;
     private int height;
@@ -338,9 +344,8 @@ final class NativeViews {
               context(), surfaceView.getDisplay(), surfaceView.getHostToken());
       // A size before the first placement: setView lays the view out at once.
       host.setView(view, 1, 1);
-      control =
-          new ControlHosted(
-              source, host.getSurfacePackage().getSurfaceControl(), /* sizesBuffer= */ false);
+      embedded = host.getSurfacePackage();
+      control = new ControlHosted(source, embedded.getSurfaceControl(), /* sizesBuffer= */ false);
     }
 
     @Override
@@ -377,9 +382,15 @@ final class NativeViews {
     }
 
     @Override
+    public void configurationChanged(Configuration configuration) {
+      embedded.notifyConfigurationChanged(configuration);
+    }
+
+    @Override
     public void detach() {
       control.detach();
       host.release();
+      embedded.release();
     }
   }
 
@@ -680,6 +691,18 @@ final class NativeViews {
       }
     }
     transaction.apply();
+  }
+
+  /** The Activity's configuration changed (dark mode, font scale, density, locale): views in windows of their own follow. */
+  void configurationChanged(Configuration configuration) {
+    for (int i = 0; i < views.size(); i++) {
+      views.valueAt(i).configurationChanged(configuration);
+    }
+    for (int i = 0; i < groups.size(); i++) {
+      if (groups.valueAt(i).container != null) {
+        groups.valueAt(i).container.configurationChanged(configuration);
+      }
+    }
   }
 
   /**

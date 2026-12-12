@@ -6,6 +6,7 @@
 package io.github.xuckless.parallax;
 
 import android.annotation.TargetApi;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.view.AttachedSurfaceControl;
@@ -68,6 +69,9 @@ final class NativeViewGroup {
     /** GPUI's surface is new: a child surface moves to it, hidden. */
     abstract void reparent(SurfaceControl.Transaction transaction);
 
+    /** The Activity's configuration changed. */
+    abstract void configurationChanged(Configuration configuration);
+
     /** Its views have left. */
     abstract void release();
   }
@@ -99,6 +103,9 @@ final class NativeViewGroup {
     void reparent(SurfaceControl.Transaction transaction) {}
 
     @Override
+    void configurationChanged(Configuration configuration) {}
+
+    @Override
     void release() {
       NativeViewSlots.remove(slots);
     }
@@ -118,6 +125,9 @@ final class NativeViewGroup {
 
     private final ParallaxSurfaceView surfaceView;
     private final SurfaceControlViewHost host;
+
+    /** The host's other end: its surface, and the only way to tell its window of a new configuration. */
+    private final SurfaceControlViewHost.SurfacePackage embedded;
 
     /** The content: its origin is the content's, its crop the viewport. Moves with GPUI's buffer. */
     private final SurfaceControl content;
@@ -150,7 +160,8 @@ final class NativeViewGroup {
               slots.getContext(), surfaceView.getDisplay(), surfaceView.getHostToken());
       // A size before the first placement: setView lays the views out at once.
       host.setView(slots, 1, 1);
-      drawn = host.getSurfacePackage().getSurfaceControl();
+      embedded = host.getSurfacePackage();
+      drawn = embedded.getSurfaceControl();
       content = new SurfaceControl.Builder().setName("parallax native view group").build();
       SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
       transaction.reparent(drawn, content).setVisibility(drawn, true);
@@ -215,11 +226,18 @@ final class NativeViewGroup {
       }
     }
 
+    /** Android gives a new configuration to the windows WindowManager knows, and the host's is none of them. */
+    @Override
+    void configurationChanged(Configuration configuration) {
+      embedded.notifyConfigurationChanged(configuration);
+    }
+
     @Override
     void release() {
       new SurfaceControl.Transaction().reparent(content, null).apply();
       host.release();
-      drawn.release();
+      // `drawn` with it.
+      embedded.release();
       content.release();
     }
   }
