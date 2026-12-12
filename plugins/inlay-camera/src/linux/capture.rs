@@ -97,7 +97,11 @@ impl Stage {
     /// Nothing new for a preview that is there.
     pub fn join(&self, screen: &Screen) {
         let mut scene = self.scene();
-        if !scene.screens.iter().any(|there| there.frames == screen.frames) {
+        if !scene
+            .screens
+            .iter()
+            .any(|there| there.frames == screen.frames)
+        {
             scene.screens.push(screen.clone());
             scene.hand_over();
         }
@@ -202,6 +206,8 @@ enum Phase {
     Off,
     /// The portal asks the person.
     Asking,
+    /// Switched off while the portal asks: switched on again, that answer is the one to wait for.
+    Unwanted,
     On {
         _open: Open,
     },
@@ -280,8 +286,11 @@ impl Thread {
         let turned = props.facing != self.props.facing;
         self.props = props;
         self.aim();
-        if !self.props.active || turned && matches!(self.phase, Phase::On { .. }) {
-            self.phase = Phase::Off;
+        match (&self.phase, self.props.active) {
+            (Phase::Asking, false) => self.phase = Phase::Unwanted,
+            (Phase::Unwanted, true) => self.phase = Phase::Asking,
+            (Phase::On { .. }, active) if !active || turned => self.phase = Phase::Off,
+            (Phase::Off | Phase::Asking | Phase::Unwanted | Phase::On { .. }, _) => {}
         }
         if self.props.active && matches!(self.phase, Phase::Off) {
             self.phase = Phase::Asking;
@@ -325,8 +334,8 @@ impl Thread {
     }
 
     fn allowed(&mut self, remotes: Result<Remotes, ashpd::Error>) {
-        // Switched off before the answer came.
-        if !matches!(self.phase, Phase::Asking) {
+        if matches!(self.phase, Phase::Unwanted) {
+            self.phase = Phase::Off;
             return;
         }
         let opened = remotes
