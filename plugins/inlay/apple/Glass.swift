@@ -174,7 +174,10 @@ public final class GlassView: PlatformView {
     if #available(macOS 26.0, *), let style = material.glass {
       let glass = NSGlassEffectView()
       glass.style = style == .clear ? .clear : .regular
+      // Xcode 26's SDK has no such property (Swift 6.4 came with Xcode 27): built there, the glass doesn't react.
+      #if compiler(>=6.4)
       if #available(macOS 27.0, *) { glass.effectIsInteractive = interactive }
+      #endif
       glass.contentView = surface
       effectView = glass
     } else {

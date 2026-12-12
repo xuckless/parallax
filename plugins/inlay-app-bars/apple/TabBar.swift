@@ -86,7 +86,10 @@ final class TabBarInlay: TabBarInlayBase {
     bar.controlSize = .large
     bar.segmentDistribution = .fillEqually
     if #available(macOS 26.0, *) { bar.borderShape = .capsule }
+    // Xcode 26's SDK has no such property (Swift 6.4 came with Xcode 27): built there, the bar keeps the default role.
+    #if compiler(>=6.4)
     if #available(macOS 27.0, *) { bar.role = .tabs }
+    #endif
     listen(to: bar, #selector(chosen))
   }
 
