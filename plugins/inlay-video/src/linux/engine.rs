@@ -302,6 +302,8 @@ impl Engine {
             && let Some(at) = self.position()
         {
             self.seek(at);
+            // To and from 0 is a pause.
+            self.go();
         }
         if mask & bit::PLAYING != 0 {
             match self.phase {
