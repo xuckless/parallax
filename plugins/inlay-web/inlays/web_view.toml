@@ -2,7 +2,6 @@ kind = "web_view"
 doc = "Shows a `WebSession`. One view at a time shows a session: the last one made."
 new = ["session"]
 input = "os"
-claims = ["horizontal", "vertical"]
 asleep = 4
 first_frame = true
 apple = true

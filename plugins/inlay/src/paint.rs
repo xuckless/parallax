@@ -33,10 +33,9 @@ pub(crate) fn element(
             Layer::Under => NativeViewStacking::BelowGpuiContent,
             Layer::Over => NativeViewStacking::AboveGpuiContent,
         },
-        pointer_input: match (shape.input, &rust) {
-            // A Rust-hosted view's input is the window's: its element passes it on (hear.rs).
-            (Input::App, _) | (Input::Os { .. }, Some(_)) => NativeViewPointerInput::PageOnly,
-            (Input::Os { claims }, None) => NativeViewPointerInput::SharedWithPage {
+        pointer_input: match shape.input {
+            Input::App => NativeViewPointerInput::PageOnly,
+            Input::Os { claims } => NativeViewPointerInput::SharedWithPage {
                 drags_kept_by_view: DragAxes {
                     horizontal: claims.horizontal,
                     vertical: claims.vertical,

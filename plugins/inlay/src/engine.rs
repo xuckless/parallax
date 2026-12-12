@@ -247,6 +247,11 @@ impl Engine {
         })?;
         if let Some(rust) = self.inlay(id) {
             rust.attached(&view);
+            let rust = Rc::downgrade(&rust);
+            view.set_can_scroll_towards(move |towards| {
+                rust.upgrade()
+                    .is_some_and(|rust| rust.can_scroll_towards(towards))
+            });
         }
         Ok(OsView {
             id,

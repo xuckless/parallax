@@ -17,6 +17,7 @@ mod kind;
 pub mod linux;
 mod object;
 mod paint;
+mod scroll_room;
 pub mod value;
 #[cfg(target_family = "wasm")]
 pub mod web;
@@ -33,6 +34,7 @@ pub use parallax::life::Sight;
 // The lifecycle table, the facade's: the native islands run on it too.
 pub use object::Object;
 use parallax::life;
+pub use scroll_room::ScrollRoom;
 
 /// What can go wrong making or telling an inlay.
 #[derive(Debug, thiserror::Error)]

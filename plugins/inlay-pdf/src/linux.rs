@@ -6,11 +6,13 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
-use parallax::gpui::{App, ClipboardItem, NativeView, Pixels, PlatformInput, Size, Window, size};
+use parallax::gpui::{
+    App, ClipboardItem, NativeView, Pixels, PlatformInput, ScrollTowards, Size, Window, size,
+};
 use parallax_inlay::linux::{self, Alpha, Told, Worker};
 use parallax_inlay::value::Reader;
 use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, ScrollRoom, Sight, take_props};
 
 use crate::hand;
 use crate::viewer::{self, Order};
@@ -21,6 +23,8 @@ pub fn pdf_view(
     cx: &mut App,
 ) -> Result<Rc<dyn RustInlay>, Error> {
     let says = emitter.clone();
+    let room = ScrollRoom::default();
+    let scrolls = room.clone();
     let shown = linux::View::new(window, cx, move |told| match told {
         Told::Drawn => emitter.emit(event::DRAWN, Vec::new()),
         // It draws when something changes, and never with the GPU.
@@ -40,7 +44,7 @@ pub fn pdf_view(
         let copy = |text| {
             copies.try_send(text).ok();
         };
-        viewer::run(says, &orders, draw, copy);
+        viewer::run(says, &orders, &scrolls, draw, copy);
     });
     let viewer = viewer.map_err(|error| Error::Create("pdf_view", error))?;
     cx.spawn(async move |cx| {
@@ -55,6 +59,7 @@ pub fn pdf_view(
         viewer,
         props: RefCell::new(crate::PdfView::new("")),
         scale: Cell::new(1.),
+        room,
     }))
 }
 
@@ -63,6 +68,7 @@ struct View {
     viewer: Worker<Order>,
     props: RefCell<crate::PdfView>,
     scale: Cell<f32>,
+    room: ScrollRoom,
 }
 
 impl RustInlay for View {
@@ -93,6 +99,10 @@ impl RustInlay for View {
         let size =
             [size.width, size.height].map(|length| (f32::from(length) * scale).round() as u32);
         self.viewer.send(Order::Size(size, f64::from(scale)));
+    }
+
+    fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
+        self.room.has(towards)
     }
 
     fn input(&self, input: &PlatformInput) -> bool {

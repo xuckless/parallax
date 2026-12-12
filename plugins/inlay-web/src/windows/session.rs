@@ -14,7 +14,7 @@ use std::rc::{Rc, Weak};
 use parallax::gpui::SharedString;
 use parallax_inlay::value::Reader;
 use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Peers, RustInlay, take_props};
+use parallax_inlay::{Emitter, Peers, RustInlay, ScrollRoom, take_props};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContentLoadingEventHandler,
@@ -35,8 +35,8 @@ use super::View;
 use crate::session::{self, Command, PAGE, SCRIPTS, SETTINGS, say};
 use crate::{WebResult, WebScript, WebSession, WebState};
 
-/// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
-const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(s) }) });";
+/// `window.parallax.postMessage(text)`, as wry adds `window.ipc`. A string always: numbers are the scroll script's.
+const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(String(s)) }) });";
 
 /// WebView2 says no more of a load's progress than these steps.
 const STARTED: f64 = 0.1;
@@ -64,6 +64,8 @@ pub struct Session {
     scripts: RefCell<Vec<HSTRING>>,
     /// WebView2's own user agent, kept once the app sets another: WebView2 takes an empty one for no change.
     agent: RefCell<Option<HSTRING>>,
+    /// Which ways the page can scroll under the pointer.
+    pub room: ScrollRoom,
 }
 
 /// The session's first page.
@@ -110,6 +112,7 @@ impl Session {
             focused: Cell::new(false),
             scripts: RefCell::default(),
             agent: RefCell::default(),
+            room: ScrollRoom::default(),
         })
     }
 
@@ -307,7 +310,8 @@ impl Session {
     /// a navigation starts.
     fn add_scripts(&self, page: &Page, load: bool) -> Result<()> {
         let past = self.scripts.take();
-        let sources: Vec<HSTRING> = std::iter::once(BRIDGE)
+        let sources: Vec<HSTRING> = [BRIDGE, session::scroll_room_script()]
+            .into_iter()
             .chain(self.props.borrow().scripts.iter().map(AsRef::as_ref))
             .map(HSTRING::from)
             .collect();
@@ -613,6 +617,10 @@ impl Session {
             webview.add_WebMessageReceived(
                 &on!(WebMessageReceivedEventHandler, |session, args| {
                     let Some(args) = args else { return Ok(()) };
+                    if let Ok(edges) = read(|out| args.WebMessageAsJson(out))?.parse() {
+                        session.room.set(edges);
+                        return Ok(());
+                    }
                     let text = read(|out| args.TryGetWebMessageAsString(out))?;
                     session.emitter.say(say::MESSAGE, &SharedString::from(text));
                     Ok(())

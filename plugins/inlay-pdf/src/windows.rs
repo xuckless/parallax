@@ -9,10 +9,10 @@ use std::sync::mpsc;
 
 use ::windows::Win32::Graphics::Dxgi::IDXGISwapChain1;
 use ::windows::core::Interface as _;
-use parallax::gpui::{App, ClipboardItem, Pixels, PlatformInput, Size, Window};
+use parallax::gpui::{App, ClipboardItem, Pixels, PlatformInput, ScrollTowards, Size, Window};
 use parallax_inlay::value::Reader;
 use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props, windows};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, ScrollRoom, take_props, windows};
 
 use crate::hand;
 use crate::viewer::{self, Order};
@@ -32,6 +32,8 @@ pub fn pdf_view(
     let (orders, ordered) = mpsc::channel();
     let (tell, told) = async_channel::unbounded();
     let says = emitter.clone();
+    let room = ScrollRoom::default();
+    let scrolls = room.clone();
     std::thread::Builder::new()
         .name("parallax-pdf".into())
         .spawn(move || {
@@ -54,7 +56,7 @@ pub fn pdf_view(
             let copy = |text| {
                 tell.try_send(Told::Copied(text)).ok();
             };
-            viewer::run(says, &ordered, draw, copy);
+            viewer::run(says, &ordered, &scrolls, draw, copy);
         })
         .map_err(|error| Error::Create("pdf_view", error.to_string()))?;
     let view = Rc::new(View {
@@ -63,6 +65,7 @@ pub fn pdf_view(
         orders,
         props: RefCell::new(crate::PdfView::new("")),
         scale: Cell::new(1.),
+        room,
     });
     let alive = Rc::downgrade(&view);
     cx.spawn(async move |cx| {
@@ -90,6 +93,7 @@ struct View {
     orders: mpsc::Sender<Order>,
     props: RefCell<crate::PdfView>,
     scale: Cell<f32>,
+    room: ScrollRoom,
 }
 
 impl View {
@@ -130,6 +134,10 @@ impl RustInlay for View {
         let size =
             [size.width, size.height].map(|length| (f32::from(length) * scale).round() as u32);
         self.tell(Order::Size(size, f64::from(scale)));
+    }
+
+    fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
+        self.room.has(towards)
     }
 
     fn input(&self, input: &PlatformInput) -> bool {

@@ -2,7 +2,6 @@ kind = "pdf_view"
 doc = "A PDF document the person scrolls, zooms and selects in."
 new = ["path"]
 input = "os"
-claims = ["horizontal", "vertical"]
 asleep = 2
 first_frame = true
 apple = true

@@ -19,7 +19,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use parallax::gpui::{App, Bounds, FocusHandle, NativeView, Pixels, Point, Size, Window};
+use parallax::gpui::{
+    App, Bounds, FocusHandle, NativeView, Pixels, Point, ScrollTowards, Size, Window,
+};
 
 use crate::life::Sight;
 use crate::value::{Reader, Value};
@@ -122,7 +124,13 @@ pub trait RustInlay: Any {
     /// An `input = "os"` view's element is painted: the cursor over it and the input handler for its keyboard `focus`
     /// go to GPUI here, each frame. Refresh the window when they change.
     fn paint(&self, _focus: &FocusHandle, _: &mut Window, _: &mut App) {}
-    /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), scroll, pinch and
+    /// Whether what an `input = "os"` view shows can still scroll towards an edge. Asked as a scroll over the view
+    /// starts, along an axis its `claims` don't keep: the view has the whole scroll if it can, else the page around it.
+    /// Answer from what is known already ([`ScrollRoom`](crate::ScrollRoom)).
+    fn can_scroll_towards(&self, _: ScrollTowards) -> bool {
+        false
+    }
+    /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), its scrolls, pinch and
     /// key events over or in an `input = "os"` view, positions relative to it. True when the view used it: what is
     /// around the view, key bindings included, then doesn't hear it.
     fn input(&self, _: &parallax::gpui::PlatformInput) -> bool {

@@ -48,6 +48,12 @@ impl Command {
     }
 }
 
+/// The page's word on which ways it can still scroll, as `ScrollRoom`'s edges; kept where macOS's Swift has it too.
+pub fn scroll_room_script() -> &'static str {
+    let file = include_str!("../apple/ScrollRoomScript.swift");
+    file.split("\"\"\"").nth(1).unwrap_or_default()
+}
+
 /// Whether the app takes links with `url`'s scheme.
 pub fn external(schemes: &[SharedString], url: &str) -> bool {
     url.split_once(':').is_some_and(|(scheme, _)| {

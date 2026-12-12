@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use std::sync::mpsc::Receiver;
 
 use parallax::gpui::SharedString;
-use parallax_inlay::Emitter;
+use parallax_inlay::{Emitter, ScrollRoom};
 use pdfium_render::prelude::{
     PdfAction, PdfBitmap, PdfBitmapFormat, PdfDocument, PdfPage, PdfPageText, PdfPoints,
     PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
@@ -96,11 +96,12 @@ fn pdfium() -> Result<&'static Pdfium, String> {
         .map_err(Clone::clone)
 }
 
-/// Draws the document into 32-bit BGRA rows of a size with `draw`, and hands text to the clipboard with `copy`, until
-/// `orders` closes.
+/// Draws the document into 32-bit BGRA rows of a size with `draw`, hands text to the clipboard with `copy` and says in
+/// `room` which ways it can scroll, until `orders` closes.
 pub fn run(
     emitter: Emitter,
     orders: &Receiver<Order>,
+    room: &ScrollRoom,
     mut draw: impl FnMut(&[u8], [u32; 2]),
     copy: impl Fn(String),
 ) {
@@ -117,6 +118,7 @@ pub fn run(
         for order in std::iter::once(first).chain(std::iter::from_fn(|| orders.try_recv().ok())) {
             viewer.hear(order);
         }
+        room.set(viewer.open.as_ref().map_or(0, Open::room));
         if let Some(open) = &mut viewer.open
             && viewer.size.iter().all(|length| *length > 0)
         {
@@ -338,6 +340,18 @@ impl Open {
             self.scroll = [0, 1].map(|axis| origin[axis] + points[axis] * self.unit() - at[axis]);
         }
         self.scroll_by([0.; 2]);
+    }
+
+    /// `ScrollRoom`'s edges. Less than a pixel is none.
+    fn room(&self) -> u8 {
+        let content = self.content();
+        let [left, top] = self.scroll;
+        let [right, bottom] =
+            [0, 1].map(|axis| content[axis] - self.view[axis] - self.scroll[axis]);
+        [top, bottom, left, right]
+            .iter()
+            .rev()
+            .fold(0, |edges, room| edges << 1 | u8::from(*room >= 1.))
     }
 
     fn scroll_by(&mut self, by: [f64; 2]) {

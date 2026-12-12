@@ -25,6 +25,9 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
   }
 
   private static let messageHandlerName = "parallax"
+  #if os(macOS)
+  private static let scrollRoomHandlerName = "parallaxScrollRoom"
+  #endif
 
   private var source: Source?
   private var page = Page.none
@@ -46,7 +49,12 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     #endif
     // Only available on macOS 12.3+ and iOS 15.4+
     if #available(macOS 12.3, *) { config.preferences.isElementFullscreenEnabled = true }
+    #if os(macOS)
+    config.userContentController.add(self, name: Self.scrollRoomHandlerName)
+    let web = ScrollingWebView(frame: .zero, configuration: config)
+    #else
     let web = WKWebView(frame: .zero, configuration: config)
+    #endif
     web.navigationDelegate = self
     web.uiDelegate = self
     #if canImport(UIKit)
@@ -103,7 +111,12 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
       Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: function(s) { \
       window.webkit.messageHandlers.\(Self.messageHandlerName).postMessage(String(s)) } }) });
       """
-    for script in [bridge] + scripts {
+    #if os(macOS)
+    let own = [bridge, scrollRoomScript]
+    #else
+    let own = [bridge]
+    #endif
+    for script in own + scripts {
       manager.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
   }
@@ -250,7 +263,14 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
 
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
     // Frames of other sites can call the handler by its WebKit name: only the page itself is heard.
-    if message.frameInfo.isMainFrame, let text = message.body as? String { emitMessage(text) }
+    guard message.frameInfo.isMainFrame, let text = message.body as? String else { return }
+    #if os(macOS)
+    if message.name == Self.scrollRoomHandlerName {
+      (web as? ScrollingWebView)?.scrollRoom = Int(text) ?? 0
+      return
+    }
+    #endif
+    emitMessage(text)
   }
 
   // MARK: - Views
@@ -282,7 +302,22 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     web.pauseAllMediaPlayback()
     // The controller retains its handler, this object.
     web.configuration.userContentController.removeScriptMessageHandler(forName: Self.messageHandlerName)
+    #if os(macOS)
+    web.configuration.userContentController.removeScriptMessageHandler(forName: Self.scrollRoomHandlerName)
+    #endif
     web.configuration.userContentController.removeAllUserScripts()
     web.removeFromSuperview()
   }
 }
+
+#if os(macOS)
+/// Says which ways the page can scroll: WKWebView has no NSScrollView to ask.
+private final class ScrollingWebView: WKWebView {
+  /// The page's last word (`scrollRoomScript`).
+  var scrollRoom = 0
+
+  /// GPUI asks as a scroll over the view starts (gpui_platform_apple/src/native_view_scroll.rs): 0 is towards the top,
+  /// 1 the bottom, 2 the left, 3 the right.
+  @objc(gpuiCanScrollTowards:) func canScroll(towards edge: Int) -> Bool { scrollRoom & (1 << edge) != 0 }
+}
+#endif

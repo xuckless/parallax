@@ -75,8 +75,8 @@ impl inlay::Kind for PdfView {
         },
         input: inlay::Input::Os {
             claims: inlay::Axes {
-                horizontal: true,
-                vertical: true,
+                horizontal: false,
+                vertical: false,
             },
         },
         layer: inlay::Layer::Under,

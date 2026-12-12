@@ -18,12 +18,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use parallax::gpui::{
     App, Bounds, ClipboardItem, CursorStyle, Edges, FocusHandle, InputHandler, Keystroke,
     Modifiers, MouseButton, NativeView, NavigationDirection, Pixels, PlatformInput, Point,
-    ScrollDelta, Size, UTF16Selection, Window, bounds, point, px, size,
+    ScrollDelta, ScrollTowards, Size, UTF16Selection, Window, bounds, point, px, size,
 };
 use parallax_inlay::linux::{self, Told};
 use parallax_inlay::value::Reader;
 use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, ScrollRoom, Sight, take_props};
 
 use crate::WebSession;
 use crate::session::Command;
@@ -43,6 +43,7 @@ pub fn web_session(
         life: RefCell::new(Life::New(emitter.clone())),
         emitter,
         props: RefCell::new(WebSession::new("")),
+        room: ScrollRoom::default(),
     }))
 }
 
@@ -72,6 +73,7 @@ pub fn web_view(
         },
         shown,
         page,
+        room: RefCell::default(),
         props: RefCell::default(),
         look: Cell::default(),
         origin: Cell::default(),
@@ -154,6 +156,7 @@ struct Session {
     emitter: Emitter,
     life: RefCell<Life>,
     props: RefCell<WebSession>,
+    room: ScrollRoom,
 }
 
 enum Life {
@@ -190,7 +193,7 @@ impl RustInlay for Session {
         }
         let props = Box::new(self.props.borrow().clone());
         let ask = match self.life.replace(Life::Open) {
-            Life::New(emitter) => Ask::Open(emitter, props),
+            Life::New(emitter) => Ask::Open(emitter, props, self.room.clone()),
             Life::Open => Ask::Props(mask, props),
         };
         engine::ask(self.page, ask);
@@ -220,6 +223,8 @@ struct View {
     shown: linux::View,
     /// The session's page; 0 for none.
     page: Arc<AtomicU32>,
+    /// Which ways that page can scroll under the pointer.
+    room: RefCell<ScrollRoom>,
     props: RefCell<Props>,
     look: Cell<Look>,
     /// The view's top left in the window.
@@ -362,7 +367,10 @@ impl RustInlay for View {
         };
         if mask & 1 != 0 {
             self.ask(Ask::Leave(self.screen.clone()));
-            let next = peers.get::<Session>(session).map_or(0, |next| next.page);
+            let next = peers.get::<Session>(session);
+            let room = next.as_ref().map(|next| next.room.clone());
+            self.room.replace(room.unwrap_or_default());
+            let next = next.map_or(0, |next| next.page);
             self.page.store(next, Ordering::Relaxed);
             self.ask(Ask::Show(self.screen.clone(), self.look.get()));
         }
@@ -408,6 +416,10 @@ impl RustInlay for View {
         if self.caret.get().is_some() {
             window.handle_input(focus, Field(self.this.clone()), cx);
         }
+    }
+
+    fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
+        self.room.borrow().has(towards)
     }
 
     fn input(&self, input: &PlatformInput) -> bool {
