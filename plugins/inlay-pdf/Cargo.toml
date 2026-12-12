@@ -5,7 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+# The Android side ports Pdf-Viewer (MIT, LICENSE-PDF-VIEWER, third_party/pdf-viewer/PORTED.md).
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]

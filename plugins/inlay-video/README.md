@@ -5,3 +5,6 @@ Video in a Parallax app: AVPlayer, Media3, Media Foundation, GStreamer. On [`par
 Sound that goes on in the background (`background`), and picture in picture, need `UIBackgroundModes` with `audio` in an
 iOS app's Info.plist: `[package.metadata.parallax.ios.info_plist]` in its `Cargo.toml`. The app declares it, not this
 crate, because App Review asks the app why it plays there.
+
+On Android `background` needs three permissions of the app's own, for the same reason: `WAKE_LOCK`, `FOREGROUND_SERVICE` and
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, under `[package.metadata.parallax.android]` `permissions`.

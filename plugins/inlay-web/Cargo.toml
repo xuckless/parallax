@@ -5,7 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-# The Apple and Windows sides port wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md).
+# The Apple, Windows and Android sides port wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md), Apple's and Android's
+# also react-native-webview (MIT, LICENSE-REACT-NATIVE-WEBVIEW, third_party/react-native-webview/PORTED.md).
 license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"

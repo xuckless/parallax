@@ -5,7 +5,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-# The Apple side ports expo-video (MIT, LICENSE-EXPO, third_party/expo/PORTED.md).
+# The Apple, Android and web sides port expo-video (MIT, LICENSE-EXPO, third_party/expo/PORTED.md).
 # The Windows side ports Microsoft's Media Foundation samples and souvlaki (MIT, LICENSE-MEDIA-FOUNDATION,
 # LICENSE-SOUVLAKI; third_party/media-foundation/PORTED.md, third_party/souvlaki/PORTED.md).
 license = "Apache-2.0 AND MIT"
