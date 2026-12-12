@@ -75,6 +75,7 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
             range
                 .map(|row| {
                     div()
+                        .w_full()
                         .h(px(56.))
                         .px(px(16.))
                         .flex()

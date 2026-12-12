@@ -76,6 +76,7 @@ impl Demo {
 
 impl Render for Demo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let safe = window.insets().safe_area;
         let page = (PAGES[self.page].draw)(self, window, cx);
         let theme = cx.theme();
         let tabs = PAGES.iter().enumerate().map(|(index, page)| {
@@ -92,6 +93,10 @@ impl Render for Demo {
         });
         div()
             .size_full()
+            // Below the status bar; a page reaches the bottom edge, under the home indicator.
+            .pt(safe.top)
+            .pl(safe.left)
+            .pr(safe.right)
             .flex()
             .flex_col()
             .bg(theme.colors.background)
