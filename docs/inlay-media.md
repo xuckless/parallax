@@ -58,7 +58,7 @@ The tables are Apple's. Android: [inlay-media-android.md](inlay-media-android.md
 | `zoom`, `torch` | iOS; 1 is the wide lens, also on phones whose camera can go wider. A Mac has neither |
 | `scan` | iOS, macOS 13 and later. A code is told once while it stays in view |
 | `photo` | HEIC where the camera has it, else JPEG, turned upright, a front camera's not mirrored |
-| Permission | The app's to ask for ([README](../plugins/inlay-camera/README.md)); without it, `failed` |
+| Permission | Asked for at the first use, with the app's sentence ([README](../plugins/inlay-camera/README.md)); refused, `failed` |
 
 ## PDF
 

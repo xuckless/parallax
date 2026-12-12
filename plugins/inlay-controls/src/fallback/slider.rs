@@ -1,6 +1,8 @@
 //! `slider`: Parallax's slider, controlled by `value`. It fills its element's width.
 
-use parallax::gpui::{AnyElement, App, IntoElement, SharedString, Styled as _, Window};
+use parallax::gpui::{
+    AnyElement, App, IntoElement, SharedString, Styled as _, Window, prelude::FluentBuilder as _,
+};
 use parallax::widgets as w;
 use parallax_inlay::Emit;
 
@@ -19,10 +21,11 @@ fn translate(event: &w::SliderEvent) -> Option<SliderEvent> {
 
 pub(crate) fn slider(
     props: &Slider,
+    label: Option<&SharedString>,
     emit: Emit<SliderEvent>,
     window: &mut Window,
     cx: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let (min, max, step) = (props.min as f32, props.max as f32, props.step as f32);
     // The widget's range is fixed when its state is made, so a new range is a new state.
     let key = SharedString::from(format!("slider-{min}-{max}-{step}"));
@@ -39,10 +42,13 @@ pub(crate) fn slider(
     if state.read(cx).value().start() != value {
         state.update(cx, |state, cx| state.set_value(value, cx));
     }
-    let mut control = w::Slider::new(&state).disabled(!props.enabled).w_full();
+    let mut control = w::Slider::new(&state)
+        .disabled(!props.enabled)
+        .when_some(label.cloned(), |c, label| c.accessibility_label(label))
+        .w_full();
     if let Some(tint) = props.tint {
         // The thumb keeps the theme's look: the part is the filled track.
         control = control.part(w::SliderPart::Range, |s| s.bg(tint));
     }
-    control.into_any_element()
+    Some(control.into_any_element())
 }

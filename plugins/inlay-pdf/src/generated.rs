@@ -8,7 +8,7 @@ use parallax_inlay::value::{Reader, Value, same};
 /// A PDF document the person scrolls, zooms and selects in.
 #[derive(Clone)]
 pub struct PdfView {
-    /// A file path (a URL on the web).
+    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
     pub path: gpui::SharedString,
     pub password: Option<gpui::SharedString>,
     /// From 0.
@@ -24,7 +24,7 @@ impl PdfView {
         }
     }
 
-    /// A file path (a URL on the web).
+    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
     pub fn path(mut self, path: impl Into<gpui::SharedString>) -> Self {
         self.path = path.into();
         self
@@ -132,11 +132,12 @@ impl inlay::Kind for PdfView {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::pdf_view(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::pdf_view(self, label, emit, window, cx)
     }
 }
 

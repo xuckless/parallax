@@ -2,10 +2,15 @@
 
 A fake social app in the style of X, built on Parallax to show what one Rust codebase does on iOS, Android, the web,
 macOS, Windows and Linux. Everything in it is made up: 40 people, about 90 posts with threads, photos, HDR photos, a
-video and looping motion, trends, chats, a wallet, live audio rooms and an assistant. Nothing goes over the network.
+video and looping motion, trends, chats, a wallet, live audio rooms and an assistant. Nothing goes over the network but Labs's web page and map.
 
 How it is built, module by module, and where each Parallax feature is used: [docs/examples-demo.md](../../docs/examples-demo.md);
 which widget each screen uses: [COVERAGE.md](COVERAGE.md).
+
+The video, switches, sliders, the birthday picker, a phone's tab bar (iOS, Android) and Labs's "The OS's own views"
+cards are the OS's own views, through the [inlay plugins](../../docs/inlay.md). Where a target has none, a Parallax widget
+or a poster stands there. The map on Android needs the app's own Google Maps key
+([docs/inlay-media-android.md](../../docs/inlay-media-android.md)); a build without one says so on the card.
 
 ## Run it
 
@@ -65,7 +70,7 @@ The same options on every target: desktop and iOS take them as arguments, the we
 | `room:N`, `spaces` | live audio room N (its 3D stage); the Spaces list |
 | `ask:N`, `send`, `money`, `bookmarks` | Prism with suggestion N answered; Money's send sheet; Money; Bookmarks |
 | `settings`, `settings:<page>` | Settings, or a page: `display`, `notifications`, `data`, `archive`, `accessibility`, `about` |
-| `labs`, `labs:<section>` | Labs, or a section: `hackable`, `elastic`, `visual`, `feedback`, `inputs`, `layout`, `recipes`, `access` |
+| `labs`, `labs:<section>` | Labs, or a section: `hackable`, `elastic`, `visual`, `inlays`, `feedback`, `inputs`, `layout`, `recipes`, `access` |
 
 ## Screenshots
 

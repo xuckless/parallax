@@ -20,11 +20,14 @@ use parallax::icons::icon;
 use parallax::platform::behaviour::{MaxLengthEnforcement, current_behaviour};
 use parallax::prelude::{AnimateExt as _, Chain as _};
 use parallax::widgets::generic::TextField as Field;
+use parallax::widgets::jiff::{Timestamp, civil, tz::TimeZone};
 use parallax::widgets::text_field::{TextField, TextFieldEvent};
 use parallax::widgets::{
-    ActiveTheme as _, ColorPicker, ColorPickerEvent, ColorPickerState, DateEntry, DatePicker,
-    DatePickerState, Dialog, Form, FormRow, Modals, ScrollView,
+    ActiveTheme as _, Button, ColorPicker, ColorPickerEvent, ColorPickerState, Dialog, Form,
+    FormRow, Modals, ScrollView,
 };
+use parallax_inlay::InlayGroup;
+use parallax_inlay_controls::{DatePicker, DatePickerInlayExt as _};
 use parallax_system::{ImageKinds, ImagePick};
 
 use crate::art::{Art, PHOTO_STYLES, Style};
@@ -42,6 +45,18 @@ fn edited(text: &str) -> TextEditingValue {
         selection: Selection::collapsed(text.len()),
         composing: None,
     }
+}
+
+/// A day as the date picker has it: seconds since 1970, at its start in the person's time zone.
+fn seconds(day: civil::Date) -> Option<f64> {
+    let start = day.to_datetime(civil::Time::midnight());
+    Some(TimeZone::system().to_timestamp(start).ok()?.as_second() as f64)
+}
+
+/// The day the date picker's value is in.
+fn day(seconds: f64) -> Option<civil::Date> {
+    let at = Timestamp::from_second(seconds as i64).ok()?;
+    Some(TimeZone::system().to_datetime(at).date())
 }
 
 /// The accent swatches beside the picker: (colour, name). To add one: a row.
@@ -67,7 +82,7 @@ struct Fields {
     bio: Entity<TextField>,
     location: SharedString,
     website: SharedString,
-    birthday: Entity<DatePickerState>,
+    birthday: Option<civil::Date>,
     accent: Entity<ColorPickerState>,
     /// The accent the person picked, once they touch the picker.
     picked: Option<Hsla>,
@@ -115,15 +130,6 @@ impl EditProfile {
             }
         })
         .detach();
-        let born = self.app.read(cx).birthday;
-        let birthday = cx.new(|cx| {
-            let mut picker = DatePickerState::new(window, cx);
-            picker.set_year_range((1920, 2026), cx);
-            if let Some(born) = born {
-                picker.set_date(born, window, cx);
-            }
-            picker
-        });
         let accent = Palette::of(cx).accent;
         let accent = cx.new(|cx| ColorPickerState::new("edit-accent", cx).default_value(accent));
         cx.subscribe(&accent, |edit, _, event: &ColorPickerEvent, cx| {
@@ -142,7 +148,7 @@ impl EditProfile {
             bio,
             location: me.location.into(),
             website: me.website.into(),
-            birthday,
+            birthday: self.app.read(cx).birthday,
             accent,
             picked: None,
             banner: None,
@@ -190,7 +196,7 @@ impl EditProfile {
             || f.picked.is_some()
             || f.banner.is_some()
             || f.avatar.is_some()
-            || f.birthday.read(cx).date().start() != self.app.read(cx).birthday
+            || f.birthday != self.app.read(cx).birthday
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -214,7 +220,7 @@ impl EditProfile {
             return;
         };
         let (picked, avatar, banner) = (f.picked, f.avatar.clone(), f.banner.clone());
-        let birthday = f.birthday.read(cx).date().start();
+        let birthday = f.birthday;
         self.app.update(cx, |app, cx| {
             app.update_profile(
                 ProfileEdit {
@@ -437,14 +443,39 @@ impl Render for EditProfile {
         }
         form = form.row(FormRow::new("Bio", f.bio.clone()).help(counter(bio_len, LIMITS[1])));
         form = form.rows(rows);
+        let set_birthday = {
+            let edit = cx.entity();
+            move |picked, cx: &mut App| {
+                edit.update(cx, |edit, cx| {
+                    if let Some(fields) = edit.fields.as_mut() {
+                        fields.birthday = picked;
+                    }
+                    cx.notify();
+                })
+            }
+        };
+        // The OS's pickers have no empty value, so a button stands there until there is a birthday.
+        let birthday = match f.birthday.and_then(seconds) {
+            Some(picked) => super::control(
+                "edit-birthday",
+                "Birthday",
+                palette.ground,
+                DatePicker::new(picked)
+                    .min(seconds(civil::date(1920, 1, 1)))
+                    .max(Timestamp::now().as_second() as f64),
+            )
+            .on_changed(move |picked, _, cx| set_birthday(day(picked), cx))
+            .into_any_element(),
+            None => Button::new("edit-birthday-set")
+                .label("Set")
+                .on_click(move |_, _, cx| set_birthday(Some(civil::date(2000, 1, 1)), cx))
+                .into_any_element(),
+        };
         let swatches = SWATCHES.map(|(c, name)| (parallax::gpui::rgb(c), name));
         let form = form
             .row(
-                FormRow::new(
-                    "Birthday",
-                    DatePicker::new("edit-birthday", &f.birthday).entry(DateEntry::Field),
-                )
-                .help("Only you see the year; your followers see the day."),
+                FormRow::new("Birthday", birthday)
+                    .help("Only you see the year; your followers see the day."),
             )
             .row(
                 FormRow::new(
@@ -576,12 +607,13 @@ impl Render for EditProfile {
             .flex_col()
             .bg(palette.ground)
             .child(header)
-            .child(
+            .child(InlayGroup::new(
+                "edit-profile-page",
                 ScrollView::new("edit-profile")
                     .flex_1()
                     .child(pictures)
                     .child(div().px(px(16.)).pt(px(8.)).pb(px(64.)).child(form)),
-            )
+            ))
             .into_any_element()
     }
 }

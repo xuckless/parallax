@@ -227,9 +227,9 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
         )
     });
     let fallback = match &kind.shape {
-        Shape::Object => "gpui::IntoElement::into_any_element(gpui::Empty)".to_owned(),
+        Shape::Object => "None".to_owned(),
         Shape::View(_) => format!(
-            "crate::fallback::{}(self, emit, window, cx)",
+            "crate::fallback::{}(self, label, emit, window, cx)",
             member(RUST, &kind.name)
         ),
     };
@@ -344,10 +344,11 @@ impl inlay::Kind for {name} {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
+    ) -> Option<gpui::AnyElement> {
         {fallback}
     }
 }

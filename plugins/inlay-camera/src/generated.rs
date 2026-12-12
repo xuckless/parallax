@@ -76,7 +76,7 @@ impl Value for Code {
     }
 }
 
-/// A camera session: photos and code scanning. Show it with `CameraPreview`. The app asks for the permission first.
+/// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
 #[derive(Clone)]
 pub struct Camera {
     pub facing: Facing,
@@ -215,11 +215,12 @@ impl inlay::Kind for Camera {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        gpui::IntoElement::into_any_element(gpui::Empty)
+    ) -> Option<gpui::AnyElement> {
+        None
     }
 }
 
@@ -300,10 +301,11 @@ impl inlay::Kind for CameraPreview {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::camera_preview(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::camera_preview(self, label, emit, window, cx)
     }
 }

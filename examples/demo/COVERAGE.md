@@ -2,7 +2,7 @@
 
 Every public Parallax widget and feature, and where the demo uses it. The rows come from the API snapshots
 ([api/](../../api/)): `parallax`, `parallax-widgets`, `parallax-motion`, `parallax-system`, `parallax-looks`,
-`parallax-style`, `parallax-ext`, `parallax-icons`, `parallax-3d`, plus HDR, native views, glass, accessibility and the
+`parallax-style`, `parallax-ext`, `parallax-icons`, `parallax-3d`, the `parallax-inlay` plugins, plus HDR, native views, glass, accessibility and the
 layout inspector. The "where" column comes from a search of `src/` for each feature's names, so a file there uses the
 feature at least once. **gap** marks a feature no screen uses yet. Add a row when a crate gains a public feature;
 re-run the search when a screen changes. Most features without an everyday screen to use them are shown in
@@ -29,9 +29,28 @@ re-run the search when a screen changes. Most features without an everyday scree
 | HDR window (`DynamicRange::High`) | [lib.rs](src/lib.rs) |
 | HDR headroom readout (`hdr_headroom`) | [screens/labs.rs](src/screens/labs.rs) |
 | HDR brightness (`Background::brightness`, `.brightness(`) | [screens/labs.rs](src/screens/labs.rs) |
-| native views (`NativeView`) | [screens/labs.rs](src/screens/labs.rs), [screens/labs/native.rs](src/screens/labs/native.rs), [screens/labs/native/android.rs](src/screens/labs/native/android.rs), [screens/labs/native/apple.rs](src/screens/labs/native/apple.rs), [screens/labs/native/wayland.rs](src/screens/labs/native/wayland.rs), [screens/labs/native/web.rs](src/screens/labs/native/web.rs), [video/android.rs](src/video/android.rs), [video/apple.rs](src/video/apple.rs), [video/mod.rs](src/video/mod.rs), [video/poster.rs](src/video/poster.rs), [video/web.rs](src/video/web.rs) |
+| native views (`NativeView`) | every inlay below is one (its plugin makes it); by hand: [examples/native-view](../native-view/) |
 | window title | [lib.rs](src/lib.rs) |
 | keyboard shortcuts (`KeyBinding`, actions) | [commands.rs](src/commands.rs) |
+
+## Inlays (the OS's own views)
+
+| Feature | Where the demo uses it |
+|---|---|
+| `InlayGroup` | [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/labs.rs](src/screens/labs.rs), [screens/labs/inlays.rs](src/screens/labs/inlays.rs), [screens/money.rs](src/screens/money.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| video: `Player`, `Video` | [video/mod.rs](src/video/mod.rs) |
+| controls: `Switch` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs), [screens/money.rs](src/screens/money.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| controls: `Slider` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| controls: `DatePicker` | [screens/edit_profile.rs](src/screens/edit_profile.rs) |
+| controls: `Button`, `MenuButton`, `Segmented`, `Stepper`, `ColorWell` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| chrome: `TabBar` | [nav.rs](src/nav.rs) (phones: iOS and Android) |
+| chrome: `Toolbar`, `FloatingButton` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| web: `WebSession`, `WebView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| map: `MapView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| camera: `Camera`, `CameraPreview` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| pdf: `PdfView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| video: `VideoControls` | **gap**: the app draws its own controls |
+| pay: `PayButton` | **gap**: needs a merchant account with Apple and Google |
 
 ## Shell
 
@@ -108,19 +127,19 @@ re-run the search when a screen changes. Most features without an everyday scree
 | `Button` / `ButtonVariant` | [data.rs](src/data.rs), [post.rs](src/post.rs), [screens/chat.rs](src/screens/chat.rs), [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs), [screens/prism.rs](src/screens/prism.rs), [screens/profile.rs](src/screens/profile.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
 | `ButtonGroup` | [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs) |
 | `SplitButton` | [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs) |
-| `Switch` | [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| `Switch` | [screens/labs.rs](src/screens/labs.rs) |
 | `Checkbox` | [screens/labs.rs](src/screens/labs.rs), [screens/settings.rs](src/screens/settings.rs) |
 | `Radio` / `RadioGroup` | [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs) |
-| `Slider` | [screens/labs.rs](src/screens/labs.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| `Slider` | [screens/labs.rs](src/screens/labs.rs) |
 | `SegmentedControl` / `Tabs` | [screens/explore.rs](src/screens/explore.rs), [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs), [screens/profile.rs](src/screens/profile.rs), [screens/settings.rs](src/screens/settings.rs) |
 | `SpinButton` | [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs) |
 | `Select` (+ presentations) | [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs), [screens/post_detail.rs](src/screens/post_detail.rs), [screens/prism.rs](src/screens/prism.rs), [screens/settings.rs](src/screens/settings.rs) |
 | `OverlayPresentation` | [screens/labs.rs](src/screens/labs.rs) |
 | `Combobox` | [screens/explore.rs](src/screens/explore.rs), [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs) |
-| `TextField` / `SearchBar` | [commands.rs](src/commands.rs), [screens/chat.rs](src/screens/chat.rs), [screens/compose.rs](src/screens/compose.rs), [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/explore.rs](src/screens/explore.rs), [screens/labs.rs](src/screens/labs.rs), [screens/labs/native.rs](src/screens/labs/native.rs), [screens/labs/native/apple.rs](src/screens/labs/native/apple.rs), [screens/messages.rs](src/screens/messages.rs), [screens/money.rs](src/screens/money.rs), [screens/post_detail.rs](src/screens/post_detail.rs), [screens/prism.rs](src/screens/prism.rs) |
+| `TextField` / `SearchBar` | [commands.rs](src/commands.rs), [screens/chat.rs](src/screens/chat.rs), [screens/compose.rs](src/screens/compose.rs), [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/explore.rs](src/screens/explore.rs), [screens/labs.rs](src/screens/labs.rs), [screens/messages.rs](src/screens/messages.rs), [screens/money.rs](src/screens/money.rs), [screens/post_detail.rs](src/screens/post_detail.rs), [screens/prism.rs](src/screens/prism.rs) |
 | `ColorPicker` | [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/labs.rs](src/screens/labs.rs), [screens/settings.rs](src/screens/settings.rs) |
 | `Calendar` | [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs) |
-| `DatePicker` / `DateRangePreset` | [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/labs.rs](src/screens/labs.rs), [screens/settings.rs](src/screens/settings.rs) |
+| `DatePicker` / `DateRangePreset` | [screens/labs.rs](src/screens/labs.rs), [screens/settings.rs](src/screens/settings.rs) |
 | `DateField` | [screens/labs.rs](src/screens/labs.rs) |
 | `TimeField` | [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs) |
 | `TimeDial` | [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs) |
@@ -162,7 +181,7 @@ re-run the search when a screen changes. Most features without an everyday scree
 | Feature | Where the demo uses it |
 |---|---|
 | `transition` (`Props`) | [aside.rs](src/aside.rs), [nav.rs](src/nav.rs), [screens/chat.rs](src/screens/chat.rs) |
-| keyframes | [data.rs](src/data.rs), [post.rs](src/post.rs), [screens/labs.rs](src/screens/labs.rs), [screens/labs/native.rs](src/screens/labs/native.rs), [screens/money.rs](src/screens/money.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| keyframes | [data.rs](src/data.rs), [post.rs](src/post.rs), [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs), [screens/spaces.rs](src/screens/spaces.rs) |
 | stagger | [screens/labs.rs](src/screens/labs.rs), [screens/notifications.rs](src/screens/notifications.rs) |
 | `layout_id` (shared element) | [aside.rs](src/aside.rs), [screens/home.rs](src/screens/home.rs), [screens/labs.rs](src/screens/labs.rs), [screens/profile.rs](src/screens/profile.rs) |
 | scroll timelines (`scroll_value`) | [screens/home.rs](src/screens/home.rs), [screens/labs.rs](src/screens/labs.rs), [screens/money.rs](src/screens/money.rs), [screens/profile.rs](src/screens/profile.rs) |
@@ -205,7 +224,7 @@ re-run the search when a screen changes. Most features without an everyday scree
 
 | Feature | Where the demo uses it |
 |---|---|
-| labels (`accessibility_label`, `aria_label`) | [aside.rs](src/aside.rs), [nav.rs](src/nav.rs), [post.rs](src/post.rs), [screens/bookmarks.rs](src/screens/bookmarks.rs), [screens/chat.rs](src/screens/chat.rs), [screens/compose.rs](src/screens/compose.rs), [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/explore.rs](src/screens/explore.rs), [screens/home.rs](src/screens/home.rs), [screens/labs.rs](src/screens/labs.rs), [screens/labs/native/android.rs](src/screens/labs/native/android.rs), [screens/labs/native/apple.rs](src/screens/labs/native/apple.rs), [screens/labs/native/wayland.rs](src/screens/labs/native/wayland.rs), [screens/labs/native/web.rs](src/screens/labs/native/web.rs), [screens/media_viewer.rs](src/screens/media_viewer.rs), [screens/messages.rs](src/screens/messages.rs), [screens/mod.rs](src/screens/mod.rs), [screens/money.rs](src/screens/money.rs), [screens/notifications.rs](src/screens/notifications.rs), [screens/post_detail.rs](src/screens/post_detail.rs), [screens/prism.rs](src/screens/prism.rs), [screens/profile.rs](src/screens/profile.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| labels (`accessibility_label`, `aria_label`) | [aside.rs](src/aside.rs), [nav.rs](src/nav.rs), [post.rs](src/post.rs), [screens/bookmarks.rs](src/screens/bookmarks.rs), [screens/chat.rs](src/screens/chat.rs), [screens/compose.rs](src/screens/compose.rs), [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/explore.rs](src/screens/explore.rs), [screens/home.rs](src/screens/home.rs), [screens/labs.rs](src/screens/labs.rs), [screens/media_viewer.rs](src/screens/media_viewer.rs), [screens/messages.rs](src/screens/messages.rs), [screens/mod.rs](src/screens/mod.rs), [screens/money.rs](src/screens/money.rs), [screens/notifications.rs](src/screens/notifications.rs), [screens/post_detail.rs](src/screens/post_detail.rs), [screens/prism.rs](src/screens/prism.rs), [screens/profile.rs](src/screens/profile.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
 | roles (`.role(Role::…)`) | [aside.rs](src/aside.rs), [nav.rs](src/nav.rs), [post.rs](src/post.rs), [screens/bookmarks.rs](src/screens/bookmarks.rs), [screens/chat.rs](src/screens/chat.rs), [screens/compose.rs](src/screens/compose.rs), [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/explore.rs](src/screens/explore.rs), [screens/home.rs](src/screens/home.rs), [screens/labs.rs](src/screens/labs.rs), [screens/media_viewer.rs](src/screens/media_viewer.rs), [screens/messages.rs](src/screens/messages.rs), [screens/mod.rs](src/screens/mod.rs), [screens/money.rs](src/screens/money.rs), [screens/post_detail.rs](src/screens/post_detail.rs), [screens/prism.rs](src/screens/prism.rs), [screens/profile.rs](src/screens/profile.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
 | accessibility ids | [commands.rs](src/commands.rs), [nav.rs](src/nav.rs), [screens/compose.rs](src/screens/compose.rs), [screens/labs.rs](src/screens/labs.rs) |
 
@@ -225,7 +244,7 @@ re-run the search when a screen changes. Most features without an everyday scree
 
 ## Gaps
 
-None: every row above has at least one screen. The newest ones sit in Labs (pointer source, text selection,
+Two inlays, marked above; every other row has at least one screen. The newest ones sit in Labs (pointer source, text selection,
 app bar scroll behaviours, VirtualList, Card, Positioner, AnimationController, Tailwind loops, a hero flight),
 Settings > Accessibility (touch feel through `set_gesture_tuning`), Edit profile (`limit_length`) and the Space
 room's "More" menu (`popup_menu`).

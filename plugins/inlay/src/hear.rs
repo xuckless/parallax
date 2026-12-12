@@ -132,14 +132,15 @@ impl RenderOnce for Heard {
         let focus = self.view.focus_handle(cx);
         ear.focus(focus.is_focused(window), cx);
 
-        let (placing, holding) = (ear.clone(), ear.clone());
+        let (placing, holding, painting) = (ear.clone(), ear.clone(), focus.clone());
         let takes_input = matches!(self.input, Input::Os { .. });
         let place = canvas(
             move |bounds, window, _| placing.place(bounds, window.scale_factor()),
-            move |_, (), window, _| {
+            move |_, (), window, cx| {
                 if !takes_input {
                     return;
                 }
+                holding.rust.paint(&painting, window, cx);
                 // While a button pressed on the view is held: every move and its release, wherever the pointer is,
                 // as the view's own window's mouse capture would give them.
                 let moving = holding.clone();
@@ -156,6 +157,9 @@ impl RenderOnce for Heard {
             },
         )
         .absolute()
+        // Its place in the flow would be after what the view holds.
+        .top_0()
+        .left_0()
         .size_full();
         let element = self.element.id("heard-input").child(place);
         if !takes_input {

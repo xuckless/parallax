@@ -10,6 +10,7 @@ use std::time::Duration;
 use parallax::gpui::{
     App, Global, Hsla, NativeView, Pixels, SharedString, Size, Window, WindowId, transparent_black,
 };
+use parallax::widgets::Appearance;
 
 use crate::Error;
 use crate::group::Group;
@@ -99,6 +100,8 @@ pub(crate) struct OsView {
     pub label: Option<SharedString>,
     /// What it paints behind itself; transparent in a new view.
     pub background: Hsla,
+    /// The app theme's light or dark, last told; `None` follows the OS.
+    pub appearance: Option<Appearance>,
 }
 
 impl Engine {
@@ -242,6 +245,9 @@ impl Engine {
             self.flush_soon();
             Error::Attach(format!("{error:#}"))
         })?;
+        if let Some(rust) = self.inlay(id) {
+            rust.attached(&view);
+        }
         Ok(OsView {
             id,
             view,
@@ -249,6 +255,7 @@ impl Engine {
             sight: Sight::Far,
             label: None,
             background: transparent_black(),
+            appearance: None,
         })
     }
 

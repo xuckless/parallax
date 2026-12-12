@@ -7,8 +7,7 @@ use parallax::gpui::{
     ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, hsla,
     linear_color_stop, linear_gradient, point, px,
 };
-use parallax::icons::lookup;
-use parallax_inlay::Inlay;
+use parallax_inlay::{Inlay, icon_path};
 use parallax_inlay_chrome as chrome;
 
 use crate::Demo;
@@ -26,10 +25,9 @@ pub struct State {
 
 /// A Lucide icon as the chrome kinds take it: `symbol` is Apple's own name, `path` the stroked drawing elsewhere.
 fn icon(name: &str, symbol: &str) -> chrome::Icon {
-    let path = lookup(name).map_or_else(String::new, |icon| icon.paths.join(" "));
     chrome::Icon {
         symbol: symbol.into(),
-        path: path.into(),
+        path: icon_path(name),
     }
 }
 

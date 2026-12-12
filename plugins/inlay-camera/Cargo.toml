@@ -31,7 +31,7 @@ android_package = "io.github.xuckless.parallax.camera"
 [package.metadata.parallax.android]
 kotlin = "android/kotlin"
 proguard = "android/proguard-rules.pro"
-permissions = ["CAMERA"]
+permissions = ["android.permission.CAMERA"]
 # The newest that compile against API 35, as every plugin's here.
 dependencies = [
     "androidx.camera:camera-core:1.5.3",
@@ -71,6 +71,23 @@ windows = { version = "0.62", features = [
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
+] }
+
+# Linux (src/linux.rs): the desktop's camera portal at gpui_linux's ashpd (one ashpd in the build), its pictures from
+# the system's GStreamer (docs/inlay-linux.md); codes read by rxing, photos written by the image crate GPUI uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "camera"] }
+async-channel = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+log = "0.4"
+rxing = { version = "0.9.4", default-features = false, features = [
+    "aztec",
+    "datamatrix",
+    "decoders",
+    "encoding_rs",
+    "oned",
+    "pdf417",
+    "qrcode",
 ] }
 
 # The web (src/web.rs): getUserMedia and BarcodeDetector (docs/inlay-media-web.md).

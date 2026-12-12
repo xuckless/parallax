@@ -10,18 +10,22 @@ package io.github.xuckless.parallax.inlay
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReusableContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.unit.Constraints
@@ -55,6 +59,8 @@ class ComposeInlay(
 ) : AbstractComposeView(inlay.context), StaysInWindow {
     private var revision by mutableIntStateOf(0)
     private var life by mutableIntStateOf(0)
+    /** The app's light or dark, which may not be the phone's; null follows the phone. */
+    internal var dark by mutableStateOf<Boolean?>(null)
     private var lastDispatchedContentSize: IntSize? = null
 
     init {
@@ -86,9 +92,23 @@ class ComposeInlay(
     @Composable
     override fun Content() {
         ReusableContent(life) {
-            CompositionLocalProvider(LocalRevision provides revision) {
+            CompositionLocalProvider(LocalRevision provides revision, LocalConfiguration provides configuration()) {
                 if (wraps) MatchContentsLayout(content) else content()
             }
+        }
+    }
+
+    /** What `isSystemInDarkTheme` reads, for Material's dialogs and pickers as for the kind itself. */
+    @Composable
+    private fun configuration(): Configuration {
+        val phone = LocalConfiguration.current
+        return remember(phone, dark) {
+            val night = when (dark) {
+                null -> return@remember phone
+                true -> Configuration.UI_MODE_NIGHT_YES
+                false -> Configuration.UI_MODE_NIGHT_NO
+            }
+            Configuration(phone).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night }
         }
     }
 

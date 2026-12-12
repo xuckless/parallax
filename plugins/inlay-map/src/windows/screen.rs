@@ -64,6 +64,14 @@ impl Screen {
         Ok(session)
     }
 
+    pub fn resize(
+        &self,
+        session: &RenderSessionHandle,
+        size: LogicalSize,
+    ) -> maplibre_native_ffi::Result<()> {
+        session.discarding().resize(size)
+    }
+
     pub fn has_drawn(&self) -> bool {
         self.shows.is_none()
     }

@@ -6,7 +6,8 @@ authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
 # The Apple, Windows and Android sides port wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md), Apple's and Android's
-# also react-native-webview (MIT, LICENSE-REACT-NATIVE-WEBVIEW, third_party/react-native-webview/PORTED.md).
+# also react-native-webview (MIT, LICENSE-REACT-NATIVE-WEBVIEW, third_party/react-native-webview/PORTED.md), the Linux
+# side Expo Exact's WPE WebKit host (MIT, LICENSE-EXACT, third_party/exact/PORTED.md).
 license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
@@ -31,7 +32,7 @@ kotlin = "android/kotlin"
 resources = "android/res"
 application = "android/application.xml"
 proguard = "android/proguard-rules.pro"
-permissions = ["INTERNET"]
+permissions = ["android.permission.INTERNET"]
 # The newest that compile against API 35, as every plugin's here.
 dependencies = ["androidx.webkit:webkit:1.18.0", "androidx.core:core:1.16.0"]
 
@@ -50,6 +51,11 @@ windows = { version = "0.62", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# Linux (src/linux.rs): the system's WPE WebKit, opened at run time (docs/inlay-linux.md).
+[target.'cfg(target_os = "linux")'.dependencies]
+async-channel = "2"
+log = "0.4"
 
 # The web (src/web.rs): an `<iframe>` (docs/inlay-media-web.md).
 [target.'cfg(target_family = "wasm")'.dependencies]

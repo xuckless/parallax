@@ -2,7 +2,10 @@
 //!
 //! `minimized` is not drawn: the bar has no collapsed form, and the OS look that shrinks it is Apple's.
 
-use parallax::gpui::{AnyElement, App, IntoElement, Styled as _, Window, px};
+use parallax::gpui::{
+    AnyElement, App, IntoElement, SharedString, Styled as _, Window, prelude::FluentBuilder as _,
+    px,
+};
 use parallax::widgets as w;
 use parallax_inlay::{Emit, path_icon};
 
@@ -10,10 +13,11 @@ use crate::generated::{TabBar, TabBarEvent};
 
 pub(crate) fn tab_bar(
     props: &TabBar,
+    label: Option<&SharedString>,
     emit: Emit<TabBarEvent>,
     _: &mut Window,
     _: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let selected = props
         .items
         .iter()
@@ -25,13 +29,14 @@ pub(crate) fn tab_bar(
             tab = tab.icon(path_icon(&icon.path, px(24.)));
         }
         if let Some(badge) = &item.badge {
-            tab = tab.badge_label(badge.clone());
+            tab = tab.badge(badge.clone()).badge_label(badge.clone());
         }
         tab
     });
     let mut bar = w::TabBar::new("tab-bar")
         .items(items)
         .selected(selected)
+        .when_some(label.cloned(), |c, label| c.accessibility_label(label))
         // The bar sits in an element the app placed; the room under it is the app's `bottom_inset`.
         .safe_area(false)
         .pb(px(props.bottom_inset as f32))
@@ -49,5 +54,5 @@ pub(crate) fn tab_bar(
     if let Some(tint) = props.tint {
         bar = bar.part(w::TabBarPart::Indicator, |s| s.bg(tint));
     }
-    bar.into_any_element()
+    Some(bar.into_any_element())
 }

@@ -144,10 +144,9 @@ impl MediaViewer {
         let content = match media {
             Media::Image(picture) => zoomed(picture, Encoding::Avif, window, cx),
             Media::Hdr(picture, encoding) => zoomed(picture, *encoding, window, cx),
-            Media::Video(clip) => framed(
-                4. / 5.,
-                crate::video::viewer(("viewer-video", key), clip, window, cx),
-            ),
+            Media::Video(clip) => {
+                framed(4. / 5., crate::video::viewer(("viewer-video", key), clip))
+            }
             Media::Motion(motion) => framed(16. / 9., art::motion(("viewer-loop", key), *motion)),
         };
         div()
