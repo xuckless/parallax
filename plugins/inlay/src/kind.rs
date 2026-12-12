@@ -79,8 +79,8 @@ pub struct Axes {
 pub enum Layer {
     /// Below GPUI, seen through a hole: whatever is painted later covers it.
     Under,
-    /// Above GPUI, so OS glass samples the app beneath. Only for chrome nothing may cover. On targets whose glass
-    /// samples nothing (every one but Apple's) it is drawn as `Under`.
+    /// Above GPUI, so OS glass samples the app beneath. Only for chrome; drawn as `Under` while a dialog or a menu
+    /// shows. On targets whose glass samples nothing (every one but Apple's) it is drawn as `Under`.
     Over,
 }
 

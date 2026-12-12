@@ -12,6 +12,7 @@ use parallax::gpui::{
     Refineable, SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px,
     size, transparent_black,
 };
+use parallax::widgets::Root;
 
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
@@ -187,7 +188,9 @@ impl<K: Kind> Inlay<K> {
         self
     }
 
-    /// Over the kind's own layer. Fixed for the element's life.
+    /// Over the kind's own layer. An `Over` inlay is drawn `Under` by itself while a dialog, sheet, drawer, popover or
+    /// menu shows, which GPUI could not draw over it otherwise; say `Under` for anything of the app's own that covers
+    /// it (a page sliding over a tab bar).
     pub fn layer(mut self, layer: Layer) -> Self {
         self.layer = layer;
         self
@@ -510,7 +513,10 @@ impl<K: Kind> Element for Inlay<K> {
             let shape = paint::Shape {
                 corners: self.corners,
                 corner_shape: self.corner_shape,
-                layer: self.layer,
+                layer: match self.layer {
+                    Layer::Over if Root::overlay_shown(window, cx) => Layer::Under,
+                    layer => layer,
+                },
                 input: K::SPEC.input,
             };
             paint::element(&view.view, shape, lease.engine.inlay(view.id))
