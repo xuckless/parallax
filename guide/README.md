@@ -20,6 +20,7 @@ iOS, the web, macOS, Windows and Linux.
 | "I have a website" | [Web islands](islands.md) |
 | "Inlay, island, system... which?" | [Which way round?](which-way-round.md) |
 | "Alerts, share sheets, file pickers" | [System UI](system.md) |
+| "Sign in without a password" | [Passkeys](passkeys.md) |
 | "Will it work for everyone, everywhere?" | [Platforms](platforms.md), [Accessibility](accessibility.md) |
 | "What am I depending on?" | [The facade](facade.md), [API stability](stability.md), [Internals](internals.md) |
 
@@ -47,10 +48,11 @@ fn demo_<id>(window: &mut Window, cx: &mut App) -> impl IntoElement
 ## For the site build
 
 `llms.txt` lists the pages; `llms-full.txt` is these pages concatenated in the `llms.txt` order. The site build
-writes it, then copies [../skills/parallax/SKILL.md](../skills/parallax/SKILL.md) to `skill.md`. See [llms.txt](llms.txt).
+writes it, then copies [../skills/parallax/SKILL.md](../skills/parallax/SKILL.md) to `skill.md` and the notes it links to
+to `skill/`. See [llms.txt](llms.txt).
 
 Next: [Install and first app](install.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

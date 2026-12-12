@@ -56,7 +56,7 @@ API: [docs.rs/parallax-system](https://docs.rs/parallax-system), [api/parallax-s
 Reference: [docs/system.md](../docs/system.md), [plugins](../docs/plugins.md).
 Write your own: `cargo parallax new --plugin <name>`.
 
-Next: [3D](3d.md). Up: [Which way round?](which-way-round.md).
+Next: [Passkeys](passkeys.md). Up: [Which way round?](which-way-round.md).
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.9.x*

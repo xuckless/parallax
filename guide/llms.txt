@@ -6,7 +6,7 @@
 
 > **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
 
-- [SKILL.md](https://xuckless.github.io/parallax/skill.md): how to make a widget and an inlay step by step, the rules for building an app, and an index of everything offered
+- [SKILL.md](https://xuckless.github.io/parallax/skill.md): the four ways to get an interface, the rules for every app, and links to short notes (widgets, inlays, motion recipes, islands), one per task
 
 ## Start
 
@@ -32,6 +32,7 @@
 - [Inlays](https://xuckless.github.io/parallax/docs/inlays.html): the OS's own views in your app: maps, video, web pages, camera, controls, pay buttons
 - [Make your own inlay](https://xuckless.github.io/parallax/docs/make-an-inlay.html): a spec, generated Rust, Swift and Kotlin, and the OS view you write
 - [System UI](https://xuckless.github.io/parallax/docs/system.html): alerts, menus, pickers, share
+- [Passkeys](https://xuckless.github.io/parallax/docs/passkeys.html): sign in with the OS's own sheet, WebAuthn JSON in and out
 - [Native islands](https://xuckless.github.io/parallax/docs/native-islands.html): Parallax views inside a SwiftUI, UIKit, Compose or Android app
 - [Web islands](https://xuckless.github.io/parallax/docs/islands.html): live Parallax views inside your own HTML site
 
@@ -65,7 +66,7 @@
 - [api/parallax-icons.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-icons.txt)
 - [api/parallax-looks.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-looks.txt)
 - [api/parallax-system.txt](https://github.com/xuckless/parallax/blob/main/api/parallax-system.txt)
-- [docs.rs: parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets), [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform), [parallax-looks](https://docs.rs/parallax-looks), [parallax-inlay](https://docs.rs/parallax-inlay), [parallax-system](https://docs.rs/parallax-system), [parallax-style](https://docs.rs/parallax-style), [parallax-icons](https://docs.rs/parallax-icons), [parallax-3d](https://docs.rs/parallax-3d), [cargo-parallax](https://docs.rs/cargo-parallax)
+- [docs.rs: parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets), [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform), [parallax-looks](https://docs.rs/parallax-looks), [parallax-inlay](https://docs.rs/parallax-inlay), [parallax-inlay-controls](https://docs.rs/parallax-inlay-controls), [parallax-inlay-app-bars](https://docs.rs/parallax-inlay-app-bars), [parallax-inlay-web-view](https://docs.rs/parallax-inlay-web-view), [parallax-inlay-video](https://docs.rs/parallax-inlay-video), [parallax-inlay-map](https://docs.rs/parallax-inlay-map), [parallax-inlay-camera](https://docs.rs/parallax-inlay-camera), [parallax-inlay-pdf](https://docs.rs/parallax-inlay-pdf), [parallax-inlay-pay-button](https://docs.rs/parallax-inlay-pay-button), [parallax-system](https://docs.rs/parallax-system), [parallax-passkeys](https://docs.rs/parallax-passkeys), [parallax-style](https://docs.rs/parallax-style), [parallax-icons](https://docs.rs/parallax-icons), [parallax-3d](https://docs.rs/parallax-3d), [cargo-parallax](https://docs.rs/cargo-parallax)
 
 ## Optional
 
@@ -75,4 +76,5 @@
 - [llms-full.txt](https://xuckless.github.io/parallax/llms-full.txt): every page above in one file
 
 <!-- For the site build: llms-full.txt is the guide pages concatenated in the order of the lists above, each separated
-     by a line "---". skill.md is skills/parallax/SKILL.md copied as is. -->
+     by a line "---". skill.md is skills/parallax/SKILL.md and
+     skill/ the notes it links to, with their links made absolute. -->

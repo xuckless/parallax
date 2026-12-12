@@ -23,7 +23,7 @@ pub const AGENT_FILES: [(&str, &str); 3] = [
 pub const LINE: &str = "0.9";
 
 /// Crates with API docs on docs.rs, in nav order. Add a row per published crate.
-pub const CRATES: [&str; 10] = [
+pub const CRATES: [&str; 20] = [
     "parallax",
     "parallax-widgets",
     "parallax-icons",
@@ -31,8 +31,18 @@ pub const CRATES: [&str; 10] = [
     "parallax-platform",
     "parallax-looks",
     "parallax-inlay",
+    "parallax-inlay-controls",
+    "parallax-inlay-app-bars",
+    "parallax-inlay-web-view",
+    "parallax-inlay-video",
+    "parallax-inlay-map",
+    "parallax-inlay-camera",
+    "parallax-inlay-pdf",
+    "parallax-inlay-pay-button",
     "parallax-system",
+    "parallax-passkeys",
     "parallax-style",
+    "parallax-3d",
     "cargo-parallax",
 ];
 

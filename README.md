@@ -43,7 +43,7 @@ same app to more places and adds what a full app needs:
   ([`parallax-style`](plugins/style/README.md)).
 - **Graphics extras.** Glass and blur materials, your own WGSL shaders, HDR and a 3D viewport.
 - **Native where it counts.** The OS's own alerts, menus, pickers and share sheets ([system UI](guide/system.md)), and
-  its maps, players, pages and controls as [inlays](guide/inlays.md).
+  its maps, players, pages and controls as [inlays](guide/inlays.md). Sign-in with [passkeys](guide/passkeys.md).
 - **Accessible.** Screen readers work on every target.
 - **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop.
 - **Under the hood.** 150+ small patches to GPUI fix bugs and add hooks: touch on every desktop OS, mobile text input,

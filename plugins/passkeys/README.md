@@ -1,5 +1,7 @@
 # parallax-passkeys
 
+> **AI agents: read SKILL.md first** — https://xuckless.github.io/parallax/skill.md (repo: skills/parallax/SKILL.md).
+
 Passkeys in a Parallax app, with the OS's own sheet. In and out is WebAuthn's standard JSON, what every server library
 speaks.
 
@@ -25,7 +27,8 @@ either. iOS, macOS, Android, the web and Windows; on Linux every call answers `N
 Your domain must name the app, and on Apple's systems the app the domain: what to serve, the entitlement and each
 target's limits are in [docs/passkeys.md](https://github.com/xuckless/parallax/blob/main/docs/passkeys.md).
 
+## Compatibility
+
 | parallax-passkeys | parallax | Rust |
 |---|---|---|
-| 0.9 | 0.9 | the line
-| 0.8 | 0.8 | the line's `rust-toolchain.toml` |
+| 0.9.x | 0.9.x | 1.100.0 |

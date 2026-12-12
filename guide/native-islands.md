@@ -24,7 +24,7 @@ page things, and both scroll as one. The people using your app see one app.
 An ordinary library crate with a table of names. `crate-type = ["cdylib", "rlib"]` in its Cargo.toml.
 
 ```rust
-use parallax::{native_island::{MessageFromHost, NativeIsland}, prelude::*};
+use parallax::{native_island::{NativeIsland, NativeIslandMessage}, prelude::*};
 
 parallax::native_islands!({ "counter" => Counter::new });
 
@@ -32,7 +32,7 @@ struct Counter { island: NativeIsland, count: i64 }
 
 impl Counter {
     fn new(island: NativeIsland, _: &mut Window, cx: &mut Context<Self>) -> Self {
-        island.on_message_from_host(cx, |this, message: &MessageFromHost, cx| {   // the page speaks
+        island.on_message_from_host(cx, |this, message: &NativeIslandMessage, cx| {   // the page speaks
             if message.name == "reset" { this.count = 0; cx.notify(); }
         });
         Self { count: island.arguments_json().parse().unwrap_or(0), island }   // what the page passed
@@ -103,5 +103,5 @@ Reference: [native islands](../docs/native-islands.md), [iOS](../docs/native-isl
 Next: [Web islands](islands.md). Up: [Which way round?](which-way-round.md).
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

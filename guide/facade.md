@@ -26,7 +26,7 @@ Never name `parallax-gpui*` or a crate behind the door yourself.
 |---|---|---|
 | **Core** | The GPUI fork, the platform backends and tables, extension traits, the facade and the CLI | `parallax`, `parallax-gpui*`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-web`, `parallax-ext`, `cargo-parallax` |
 | **Essentials** | Everyday widgets, motion, icons, and the looks as theme data | `parallax-widgets`, `parallax-motion`, `parallax-icons`, `parallax-looks` |
-| **Plugins** | Features added on the facade: OS views, OS dialogs, 3D, CSS-style motion | `parallax-inlay` and `parallax-inlay-*` ([inlays](inlays.md)), `parallax-system` ([system UI](system.md)), `parallax-passkeys`, `parallax-3d`, `parallax-style`, `parallax-inlay-code-generator` (the CLI's `inlays`) |
+| **Plugins** | Features added on the facade: OS views, OS dialogs, 3D, CSS-style motion | `parallax-inlay` and `parallax-inlay-*` ([inlays](inlays.md)), `parallax-system` ([system UI](system.md)), `parallax-passkeys` ([passkeys](passkeys.md)), `parallax-3d`, `parallax-style`, `parallax-inlay-code-generator` (the CLI's `inlays`) |
 
 Each crate's exact public API: [docs.rs/parallax](https://docs.rs/parallax), [parallax-widgets](https://docs.rs/parallax-widgets),
 [parallax-motion](https://docs.rs/parallax-motion), [parallax-platform](https://docs.rs/parallax-platform),
