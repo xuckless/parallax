@@ -277,3 +277,10 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Answer {
         }
     }
 }
+
+/// What the compositor takes as dmabufs, for a producer that starts before its view; empty off Wayland too.
+pub fn formats(window: &Window, cx: &mut App) -> Vec<DmabufFormat> {
+    let wire = Hub::of(window, cx).ok();
+    let direct = wire.as_ref().and_then(|wire| wire.dmabuf.as_ref());
+    direct.map_or_else(Vec::new, |direct| direct.formats.clone())
+}
