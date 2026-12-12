@@ -304,8 +304,9 @@ struct Page {
     content: Content,
     /// What the session was last told.
     state: WebState,
-    /// The view that shows it: the last one to ask.
-    screen: Option<Screen>,
+    /// The views that show it, and how. The last one has the page; the one before gets it back.
+    screens: Vec<(Screen, Look)>,
+    /// The page's now.
     look: Look,
     route: Route,
     /// The last picture, for a view that comes later.
@@ -317,6 +318,12 @@ struct Page {
     caret: [i32; 4],
     /// The input method's text so far, its caret in UTF-16 units.
     composed: (String, u32),
+}
+
+impl Page {
+    fn screen(&self) -> Option<Screen> {
+        self.screens.last().map(|(screen, _)| screen.clone())
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -406,7 +413,7 @@ fn open(gpu: Option<Gpu>, copied: async_channel::Sender<String>) -> Result<(Ptr,
                 pages: BTreeMap::new(),
                 started: Instant::now(),
                 clipboard: String::new(),
-            putting: false,
+                putting: false,
                 copied,
             });
         });
@@ -505,26 +512,41 @@ fn answer(id: u32, ask: Ask) {
         Ask::Command(command) => run_command(id, web, command),
         Ask::Evaluate(_, script) => run_command(id, web, Command::Evaluate(script)),
         Ask::Show(screen, look) => {
-            let latest = page(id, |page| {
-                page.screen = Some(screen.clone());
-                page.latest.clone()
+            let new = page(id, |page| {
+                let new = !page
+                    .screens
+                    .iter()
+                    .any(|(there, _)| there.frames == screen.frames);
+                if new {
+                    page.screens.push((screen, look));
+                }
+                new
             });
-            dress(id, look);
-            if let Some(latest) = latest.flatten() {
-                present(id, &screen, &latest);
+            if new == Some(true) {
+                hand_over(id);
             }
         }
         Ask::Look(screen, look) => {
+            page(id, |page| {
+                for (there, past) in &mut page.screens {
+                    if there.frames == screen.frames {
+                        *past = look;
+                    }
+                }
+            });
             if shows(id, &screen) {
                 dress(id, look);
             }
         }
         Ask::Leave(screen) => {
-            if shows(id, &screen) {
-                page(id, |page| page.screen = None);
-                // SAFETY: the page's own view.
-                unsafe { (api.wpe_view_set_visible)(view, 0) };
-                page(id, |page| page.look.visible = false);
+            let had = shows(id, &screen);
+            page(id, |page| {
+                page.screens
+                    .retain(|(there, _)| there.frames != screen.frames)
+            });
+            if had {
+                hand_over(id);
+                // The picture it did not show any more.
                 next(id, view);
             }
         }
@@ -548,7 +570,7 @@ fn answer(id: u32, ask: Ask) {
             let again = page(id, |page| {
                 let past = std::mem::replace(&mut page.route, Route::Pixels);
                 (past == Route::Direct)
-                    .then(|| page.screen.clone().zip(page.latest.clone()))
+                    .then(|| page.screen().zip(page.latest.clone()))
                     .flatten()
             });
             if let Some((screen, latest)) = again.flatten() {
@@ -567,9 +589,26 @@ fn answer(id: u32, ask: Ask) {
 
 fn shows(id: u32, screen: &Screen) -> bool {
     page(id, |page| {
-        let shown = page.screen.as_ref();
-        shown.is_some_and(|shown| shown.frames == screen.frames)
+        let shown = page.screens.last();
+        shown.is_some_and(|(shown, _)| shown.frames == screen.frames)
     }) == Some(true)
+}
+
+/// The last view has the page from here on; with none it is out of sight.
+fn hand_over(id: u32) {
+    let Some((shown, past, latest)) = page(id, |page| {
+        (page.screens.last().cloned(), page.look, page.latest.clone())
+    }) else {
+        return;
+    };
+    let Some((screen, look)) = shown else {
+        let visible = false;
+        return dress(id, Look { visible, ..past });
+    };
+    dress(id, look);
+    if let Some(latest) = latest {
+        present(id, &screen, &latest);
+    }
 }
 
 /// Where cookies, storage and caches go: the XDG folders, by the app's name.
@@ -684,7 +723,7 @@ fn open_page(id: u32, emitter: Emitter, props: WebSession) {
         load: Load::Done,
         content: Content::Blank(Vec::new()),
         state: WebState::default(),
-        screen: None,
+        screens: Vec::new(),
         look: Look::default(),
         route: Route::Direct,
         latest: None,
@@ -1055,7 +1094,7 @@ unsafe extern "C" fn terminated(web: Ptr, reason: u32, data: Ptr) {
     let id = data as usize as u32;
     // Its view, when it had no page yet.
     let blank = page(id, |page| match page.content {
-        Content::Blank(_) => Some(page.screen.clone()),
+        Content::Blank(_) => Some(page.screen()),
         Content::Page => None,
     });
     let Some(screen) = blank.flatten() else {
@@ -1194,7 +1233,7 @@ pub fn rendered(view: Ptr, buffer: Ptr) {
             return None;
         }
         page.latest = Some(lent.clone());
-        page.screen.clone()
+        page.screen()
     });
     match screen.flatten() {
         Some(screen) => present(id, &screen, &lent),
@@ -1296,7 +1335,7 @@ fn free(id: u32, buffer: Ptr) {
 
 /// Wakes the view that shows the page.
 fn wake_view(id: u32, wake: Wake) {
-    if let Some(screen) = page(id, |page| page.screen.clone()).flatten() {
+    if let Some(screen) = page(id, |page| page.screen()).flatten() {
         screen.wake.try_send(wake).ok();
     }
 }
