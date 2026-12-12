@@ -82,6 +82,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   while it can scroll. `touch="demo"` covers fingers only.
 - Android plugins reach activity results and dialogs through `ParallaxActivityHost.of(activity)`, so they also work in
   another app's Activity. `ParallaxActivity` keeps its methods.
+  `ParallaxActivityHost.startIntentSenderForResult` brings a Play services resolution's result back there, and
+  `parallax::android::gpui_view_position_in_activity_content` says where GPUI's view is in the Activity's content.
 - `cargo-parallax`: a plugin's `ios.sources` compiles its subdirectories' files too, and `android.permissions` must be
   full names (`android.permission.CAMERA`): Android ignores any other without a word.
 - `parallax-native-ui` is now `parallax-system` (plugins/system; paths `parallax_system`, example `system-example`),
@@ -91,6 +93,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- `parallax-widgets`: a text field or combobox whose view moves to another window hears focus and blur there.
 - GPUI fork (patch 0195): a `list` inside a scrolling page no longer moves together with the page: a scroll moves the
   list, and at its edge the page.
 - `parallax-android`: `parallax::android::launch_args()` also passes the `page`, `place`, `route`, `open` and
