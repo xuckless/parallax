@@ -94,7 +94,7 @@ pub struct Measured {
 pub(crate) struct OsView {
     pub id: InlayId,
     pub view: NativeView,
-    /// The props it shows, a `K`: the next inlay to hold it sends only what differs.
+    /// The props it was sent, a `K`, kept up with its events; `None` for a view whose next inlay sends all of its own.
     pub shows: Option<Box<dyn Any>>,
     pub proximity: ScreenProximity,
     pub accessibility_label: Option<SharedString>,
@@ -311,11 +311,10 @@ impl Engine {
                 self.batch
                     .borrow_mut()
                     .proximity(view.id, ScreenProximity::Far);
-                // What the next inlay is compared with, unless it may hold the last handle of an object (a player),
+                // The view may change unheard from here on (a colour panel still open, a slider under a finger), so
+                // the next inlay compares with nothing. They may also hold the last handle of an object (a player),
                 // which must not live on in a pool.
-                if spec.has_native_object_props {
-                    drop(view.shows.take());
-                }
+                drop(view.shows.take());
                 self.pools
                     .borrow_mut()
                     .entry((window, spec.kind.name))
