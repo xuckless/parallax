@@ -60,6 +60,11 @@ The `native-view` example shows an OS-native view through GPUI's hole, one crate
 The `motion` example is the motion library's demo and Gate 7's no-idle-frames app:
 [examples-motion.md](examples-motion.md).
 
+## Islands
+
+The `island` example is a Parallax app shown inside a SwiftUI and a Compose app:
+[native-islands.md](native-islands.md#example).
+
 ## Demo
 
 [examples/demo](../examples/demo/), Paraphrase: a fake X-style social app that uses nearly every Parallax feature in

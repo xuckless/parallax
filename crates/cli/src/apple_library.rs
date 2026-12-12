@@ -1,4 +1,4 @@
-//! `cargo parallax build ios --library` (and macos): the app crate's islands for someone else's app, as a Swift
+//! `cargo parallax build ios --library`: the app crate's islands for someone else's app, as a Swift
 //! package (docs/native-islands.md). The app's `cdylib`, plugins' native code linked in, becomes a framework per SDK;
 //! `xcodebuild` joins them in an XCFramework, beside parallax's Swift views in source, which the host's own Swift
 //! compiles.

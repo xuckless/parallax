@@ -9,9 +9,9 @@ them as the usage text; change both together.
 | Command | What it does | Doc |
 |---|---|---|
 | `run android [--release] [--device <serial>]` | NDK build, generated Gradle project, `adb install`, launch | [cli-android.md](cli-android.md) |
-| `build android [--release] [--apk\|--aab]` | The same, no install; `--release`: a signed App Bundle | [cli-android-release.md](cli-android-release.md) |
+| `build android [--release] [--apk\|--aab\|--library]` | The same, no install; `--release`: a signed App Bundle; `--library`: the app's islands as an AAR for another app | [cli-android-release.md](cli-android-release.md), [native-islands-android.md](native-islands-android.md) |
 | `run ios [--release] [--simulator <name\|udid> \| --device [<name\|udid>]]` | cargo build, generated Xcode project, simulator or device run with its log | [cli-ios.md](cli-ios.md) |
-| `build ios [--release]` | Device build, signed when `ios.team` is set | [cli-ios.md](cli-ios.md) |
+| `build ios [--release] [--library]` | Device build, signed when `ios.team` is set; `--library`: the app's islands as a Swift package for another app | [cli-ios.md](cli-ios.md), [native-islands-ios.md](native-islands-ios.md) |
 | `run web [--release] [--port <n>] [--host <address>] [--open]` | wasm32 build, wasm-bindgen, host page, local server | [cli-web.md](cli-web.md) |
 | `build web [--release]` | The deployable site only; `--release` runs wasm-opt when installed | [cli-web.md](cli-web.md) |
 | `run\|build macos [--release]` | A real `.app` (Info.plist, icon, ad-hoc or Developer ID signature), run from inside the bundle | [cli-desktop.md](cli-desktop.md) |
