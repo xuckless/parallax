@@ -51,6 +51,9 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
   In a scroll group's surface, showing that popup throws. Dialogs are fine.
 - Content that grows by itself resizes its inlay: `ComposeInlay` reports the height, at most once a frame.
 - A view in plain Android widgets overrides `view` with it, and `measure` if its own is not the size to ask for.
+- An `intrinsic` kind is also measured with no width limit (`Constraint.width` null: in a GPUI row). Compose throws for
+  a sideways scroller there, and for a layout that takes the whole width, so such a kind's `measure` puts a limit in:
+  the inline `date_picker` Material's 360 dp, the `tab_bar` its window's width.
 
 ## What to know
 
