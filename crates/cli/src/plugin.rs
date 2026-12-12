@@ -19,7 +19,8 @@ use crate::template::xml_escape;
 const XCODE_FIX: &str = "Install Xcode from the App Store, open it once, then: sudo xcode-select -s /Applications/Xcode.app";
 
 /// The keys that make a `[package.metadata.parallax]` table a plugin's: the name is generic, so a table with none of
-/// them belongs to another tool and declares nothing. To add a platform: a row, and its field in `Declared`.
+/// them belongs to another tool and declares nothing (`inlays` alone declares no native code either, so it is not
+/// here). To add a platform: a row, and its field in `Declared`.
 const PLATFORMS: [&str; 2] = ["android", "ios"];
 
 /// `[package.metadata.parallax]` with a `PLATFORMS` key. Unknown keys are then errors, as in parallax.toml (a
@@ -30,6 +31,18 @@ const PLATFORMS: [&str; 2] = ["android", "ios"];
 pub struct Declared {
     pub android: Option<AndroidDeclared>,
     pub ios: Option<IosDeclared>,
+    /// What `cargo parallax inlays` generates (inlays.rs).
+    pub inlays: Option<InlaysDeclared>,
+}
+
+/// `[package.metadata.parallax.inlays]`.
+#[derive(Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct InlaysDeclared {
+    /// The Kotlin package of the plugin's kinds.
+    pub android_package: Option<String>,
+    /// The spec files' directory; `inlays` when left out.
+    pub specs: Option<PathBuf>,
 }
 
 /// `[package.metadata.parallax.android]`.

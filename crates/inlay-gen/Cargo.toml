@@ -1,0 +1,20 @@
+[package]
+name = "parallax-inlay-gen"
+description = "Generates the Rust, Swift and Kotlin ends of a Parallax inlay kind from its TOML spec (the library behind cargo parallax inlays)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["parallax", "gpui", "codegen", "native"]
+categories = ["development-tools"]
+
+[lints]
+workspace = true
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+thiserror.workspace = true
+# Not `toml`: it drops comments, which are the generated code's docs, and sorts keys, whose order is the wire's.
+toml_edit = { version = "0.25", features = ["serde"] }
