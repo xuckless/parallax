@@ -112,7 +112,7 @@ open class FloatingButtonInlayBase: InlayView {
   open func done() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitPressed() { emit(0) }
+  nonisolated public func emitPressed() { emit(0) }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.icon = Icon(from: &reader) }
@@ -175,7 +175,7 @@ open class TabBarInlayBase: InlayView {
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
   public func emitSelected(_ value: String) { props.selected = value; emit(0) { $0.string(value) } }
   /// The selected tab again: scroll to the top.
-  public func emitReselected(_ value: String) { emit(1) { $0.string(value) } }
+  nonisolated public func emitReselected(_ value: String) { emit(1) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.items = reader.array { BarItem(from: &$0) } }
@@ -224,7 +224,7 @@ open class ToolbarInlayBase: InlayView {
   open func done() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitPressed(_ value: String) { emit(0) { $0.string(value) } }
+  nonisolated public func emitPressed(_ value: String) { emit(0) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.groups = reader.array { BarGroup(from: &$0) } }

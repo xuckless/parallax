@@ -21,7 +21,7 @@ data class WebState(
     }
 
     companion object {
-        fun take(reader: Reader) = WebState(
+        fun take(reader: Reader): WebState = WebState(
             reader.string(),
             reader.string(),
             reader.bool(),
@@ -42,7 +42,7 @@ data class WebScript(
     }
 
     companion object {
-        fun take(reader: Reader) = WebScript(
+        fun take(reader: Reader): WebScript = WebScript(
             reader.i32(),
             reader.string(),
         )
@@ -62,7 +62,7 @@ data class WebResult(
     }
 
     companion object {
-        fun take(reader: Reader) = WebResult(
+        fun take(reader: Reader): WebResult = WebResult(
             reader.i32(),
             reader.string(),
             reader.bool(),

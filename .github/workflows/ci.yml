@@ -240,6 +240,12 @@ jobs:
       # Apps and plugins depend on the facade only, never parallax-gpui* or an inner crate (docs/api-checks.md).
       - if: ${{ !cancelled() }}
         run: scripts/check-facade-deps.sh --test && scripts/check-facade-deps.sh
+      # Every inlay plugin's checked-in Rust, Swift and Kotlin match its specs (docs/cli-inlays.md).
+      - if: ${{ !cancelled() }}
+        run: |
+          for plugin in plugins/inlay-*/; do
+            (cd "$plugin" && cargo run -q -p cargo-parallax --manifest-path ../../Cargo.toml -- parallax inlays --check)
+          done
 
   # JVM tests of the ported Android Java (docs/android-tests.md). No Rust or build/, so a job of its own.
   java-tests:

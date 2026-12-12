@@ -19,7 +19,7 @@ data class Code(
     }
 
     companion object {
-        fun take(reader: Reader) = Code(
+        fun take(reader: Reader): Code = Code(
             CodeFormat.entries.getOrElse(reader.u16()) { CodeFormat.Qr },
             reader.string(),
         )

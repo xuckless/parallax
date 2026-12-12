@@ -279,10 +279,10 @@ impl inlay::Kind for MapView {
         apple: Some(c"PLXMake_map_view"),
         android: Some("io.github.xuckless.parallax.map.MapViewInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::map_view) }
-        target_os = "linux" => { Some(crate::linux::map_view) }
-        target_family = "wasm" => { Some(crate::web::map_view) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::map_view) }
+            target_os = "linux" => { Some(crate::linux::map_view) }
+            target_family = "wasm" => { Some(crate::web::map_view) }
+            _ => { None }
         },
         input: inlay::Input::Os {
             claims: inlay::Axes {

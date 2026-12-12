@@ -68,10 +68,10 @@ impl inlay::Kind for PdfView {
         apple: Some(c"PLXMake_pdf_view"),
         android: Some("io.github.xuckless.parallax.pdf.PdfViewInlay"),
         rust: cfg_select! {
-        target_os = "windows" => { Some(crate::windows::pdf_view) }
-        target_os = "linux" => { Some(crate::linux::pdf_view) }
-        target_family = "wasm" => { Some(crate::web::pdf_view) }
-        _ => { None }
+            target_os = "windows" => { Some(crate::windows::pdf_view) }
+            target_os = "linux" => { Some(crate::linux::pdf_view) }
+            target_family = "wasm" => { Some(crate::web::pdf_view) }
+            _ => { None }
         },
         input: inlay::Input::Os {
             claims: inlay::Axes {

@@ -17,7 +17,7 @@ data class Place(
     }
 
     companion object {
-        fun take(reader: Reader) = Place(
+        fun take(reader: Reader): Place = Place(
             reader.f64(),
             reader.f64(),
         )
@@ -40,7 +40,7 @@ data class MapCamera(
     }
 
     companion object {
-        fun take(reader: Reader) = MapCamera(
+        fun take(reader: Reader): MapCamera = MapCamera(
             Place.take(reader),
             reader.f64(),
             reader.f64(),
@@ -63,7 +63,7 @@ data class Marker(
     }
 
     companion object {
-        fun take(reader: Reader) = Marker(
+        fun take(reader: Reader): Marker = Marker(
             reader.string(),
             Place.take(reader),
             reader.string(),
@@ -86,7 +86,7 @@ data class MapLine(
     }
 
     companion object {
-        fun take(reader: Reader) = MapLine(
+        fun take(reader: Reader): MapLine = MapLine(
             reader.string(),
             reader.array { Place.take(reader) },
             reader.color(),
@@ -111,7 +111,7 @@ data class MapArea(
     }
 
     companion object {
-        fun take(reader: Reader) = MapArea(
+        fun take(reader: Reader): MapArea = MapArea(
             reader.string(),
             reader.array { Place.take(reader) },
             reader.color(),
