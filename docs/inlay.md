@@ -33,6 +33,10 @@ Inlay::new("wifi", Switch::new(on)).on_changed(|on, window, cx| …)   // a kind
 - **Pooled or kept.** A `pool` kind's view goes back the moment its inlay leaves; an `asleep` kind (a page, a map) keeps
   its view asleep, and past the cap the one out of sight longest is destroyed.
 - **Generations.** A view that changes hands gets a new generation; events from its past life are dropped.
+- **See-through views.** The app's pixels are cut away under a view, so a switch's corners or a slider's track would show
+  the window. `.background(color)` is the colour the inlay sits on: the view paints it behind itself, inside `.corners`.
+- **Over is over everything.** An `Over` inlay (a tab bar, a toolbar) is above all of the window's GPUI content, menus
+  and dialogs included: leave it out while one of those is open.
 - **Refused changes.** A switch flips itself before the app hears of it. An event that `echoes` a prop updates the
   engine's copy, so an app that keeps the old value has it sent back.
 - **Fallback.** Where the target has no OS view for a kind, or the binary was built without the plugin's native code,

@@ -34,7 +34,7 @@ public enum DateStyle: UInt16 {
 }
 
 /// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-public struct Icon {
+public struct Icon: Equatable {
   public var symbol: String
   public var path: String
 
@@ -54,7 +54,7 @@ public struct Icon {
   }
 }
 
-public struct MenuItem {
+public struct MenuItem: Equatable {
   /// What `chosen` carries.
   public var id: String
   public var title: String

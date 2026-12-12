@@ -7,6 +7,14 @@ The renderer turns `PrimitiveBatch::NativeViews` into a hole: the view's bounds,
 what was painted beneath with transparent black, in paint order (Chromium's `ReplaceExistingQuadWithHolePunch`,
 Metal's `native_view_fragment`).
 
+A view with rounded corners ([native-view-style.md](native-view-style.md)) gets its own pipeline in each renderer: the
+shape's antialiased coverage scales what is beneath (blend zero, one minus source alpha), so the edge mixes GPUI's
+pixels with the view's. A square hole keeps the path below, pixel for pixel. Which one, and the quad the hole inset
+leaves, are core's `holes` and `hole_quad` ([native-view-placement.md](native-view-placement.md)). Patches
+[0181](../patches/0181-wgpu-rounded-native-view-holes.patch) (wgpu),
+[0182](../patches/0182-metal-rounded-native-view-holes.patch) (Metal),
+[0183](../patches/0183-d3d11-rounded-native-view-holes.patch) (Direct3D 11). A view above GPUI's content has no hole.
+
 - **Metal** (macOS, iOS): upstream's; patch [0060](../patches/0060-apple-native-view-in-step-present.patch) presents in step.
 - **Direct3D 11** (Windows): patch [0056](../patches/0056-windows-native-view-hole.patch)'s `native_view` shader.
 - **wgpu** (Linux, Android, web): patch [0047](../patches/0047-wgpu-native-view-hole.patch), one hole for every wgpu
@@ -30,5 +38,5 @@ Metal's `native_view_fragment`).
   It runs in [scripts/patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

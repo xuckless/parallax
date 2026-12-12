@@ -23,7 +23,7 @@ public enum CodeFormat: UInt16 {
   case dataMatrix
 }
 
-public struct Code {
+public struct Code: Equatable {
   public var format: CodeFormat
   public var text: String
 

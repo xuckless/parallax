@@ -8,7 +8,7 @@ import AppKit
 #endif
 
 /// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-public struct Icon {
+public struct Icon: Equatable {
   public var symbol: String
   public var path: String
 
@@ -28,7 +28,7 @@ public struct Icon {
   }
 }
 
-public struct BarItem {
+public struct BarItem: Equatable {
   /// What the bar's event carries.
   public var id: String
   public var title: String
@@ -61,7 +61,7 @@ public struct BarItem {
   }
 }
 
-public struct BarGroup {
+public struct BarGroup: Equatable {
   /// One capsule.
   public var items: [BarItem]
   /// The accent-filled one (Done, Send).

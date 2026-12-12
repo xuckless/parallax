@@ -12,6 +12,7 @@ private enum Op: UInt8 {
   case command = 3
   case renew = 4
   case destroy = 5
+  case background = 6
 }
 
 @MainActor @objc(PLXInlayHost) public final class InlayHost: NSObject {
@@ -80,6 +81,9 @@ private enum Op: UInt8 {
       inlay.address.route = nil
       inlay.disconnect()
       live[id] = nil
+    case .background:
+      let color = reader.color()
+      (inlay as? InlayView)?.setBackground(color)
     }
     return true
   }

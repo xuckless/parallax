@@ -23,6 +23,9 @@ every target (a clipping container on Apple, a clip visual on Windows, a crop on
 hides. On Wayland the app commits every buffer through `parallax::linux::NativeViewBuffers`, which sets that crop for
 each buffer's size ([native-view-wayland.md](native-view-wayland.md#clipped-views)).
 
+`styled` gives a view a shape, a side of GPUI's content and its own touches, and scroll groups move many views as
+one: [native-view-style.md](native-view-style.md).
+
 ## Placement
 
 What shows of a painted view (its visible part, rounding for a coarser grid, the hole inset, the background colour) is
@@ -43,6 +46,9 @@ every backend, patch [0049](../patches/0049-native-view-input-occlusion.patch)):
 |---|---|---|
 | `View` | macOS, web | the view (AppKit hit-tests it; the browser does, with the canvas's `pointer-events` toggled by GPUI's hit test, patch [0068](../patches/0068-web-native-view-pointer.patch)); the view's element blocks the mouse from everything behind |
 | `Window` | Wayland, Windows, iOS, Android | GPUI: the view's element occludes like a solid element (`HitboxBehavior::BlockMouseExceptAncestors`), so it and its ancestors hear the input, elements painted before it don't, elements painted after it keep theirs |
+
+On iOS and Android a view painted with `NativeViewTouches::View` gets the touches that start on it, and GPUI can win
+them back for a scroll ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)).
 
 With `Window`, add listeners to the view's element (`view.clone().into_element().on_mouse_move(…)`) and subtract
 `view.bounds(window)`'s origin for view-relative positions. The hit test skips every hitbox behind the view whose
@@ -69,5 +75,5 @@ GPUI.
 - Both run in [scripts/patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

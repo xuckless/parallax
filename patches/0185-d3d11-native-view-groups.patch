@@ -1,0 +1,333 @@
+Windows: a scroll group of native views is one DirectComposition visual.
+
+What: each group a frame shows (`Window::with_native_view_group`, patch 0180) is a clip visual of its viewport holding
+one content visual, and its views' visuals go in that, at their places in the content. A scroll step sets the content
+visual's offset, inside the one `Commit` that carries GPUI's frame and its holes. The tree is rebuilt only when the
+views, their order or their groups change, as before.
+
+Why a patch: the visual tree is the renderer's own (patch 0057).
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
+index 50702c1..5790a8b 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
+@@ -12,8 +12,8 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
+ use anyhow::{Context as _, Result};
+ use gpui_util::ResultExt as _;
+ use gpui::{
+-    NativeViewId, Quad, ScaledPixels, Scene, WindowBackgroundAppearance,
+-    native_view_placement::{Hole, hole_quad, holes},
++    Bounds, NativeViewId, Quad, ScaledPixels, Scene, WindowBackgroundAppearance,
++    native_view_placement::{GroupKey, Hole, Stacked, hole_quad, holes},
+ };
+ use windows::{
+     Win32::Graphics::{
+@@ -108,6 +108,8 @@ pub(super) struct NativeViewTree {
+     background_visual: IDCompositionVisual,
+     background: Option<IDXGISwapChain1>,
+     views: Vec<(NativeViewId, ViewVisuals)>,
++    /// The groups the tree shows ([`Frame::groups`]).
++    groups: Vec<(GroupKey, GroupVisuals)>,
+     /// What the tree shows now; a frame that shows the same changes nothing and commits nothing.
+     shown: Frame,
+     /// What GPUI's own visual shows: its swap chain, or while views show, the surface its frames are copied into.
+@@ -124,6 +126,32 @@ struct ViewVisuals {
+     placement: Option<Placement>,
+ }
+ 
++/// The subtree of a scroll group: the viewport's clip on an untransformed visual, and under it the content its views
++/// are in, whose one offset scrolls them all.
++struct GroupVisuals {
++    clip_visual: IDCompositionVisual,
++    clip: IDCompositionRectangleClip,
++    content_visual: IDCompositionVisual,
++}
++
++impl GroupVisuals {
++    fn new(comp_device: &IDCompositionDevice) -> Result<Self> {
++        // SAFETY: the visuals and clip are created on this device.
++        unsafe {
++            let clip_visual = comp_device.CreateVisual()?;
++            let clip = comp_device.CreateRectangleClip()?;
++            let content_visual = comp_device.CreateVisual()?;
++            clip_visual.SetClip(&clip)?;
++            clip_visual.AddVisual(&content_visual, false, None)?;
++            Ok(Self {
++                clip_visual,
++                clip,
++                content_visual,
++            })
++        }
++    }
++}
++
+ impl NativeViewTree {
+     /// Adds the views' visuals to the bottom of `root`, below whatever is added after.
+     pub(super) fn new(comp_device: &IDCompositionDevice, root: &IDCompositionVisual) -> Result<Self> {
+@@ -146,6 +174,7 @@ impl NativeViewTree {
+                 background_visual,
+                 background: None,
+                 views: Vec::new(),
++                groups: Vec::new(),
+                 shown: Frame::default(),
+                 // `DirectComposition::set_swap_chain` shows the swap chain on a new device.
+                 presenting: Presenting::SwapChain,
+@@ -188,11 +217,15 @@ impl NativeViewTree {
+             return Ok(());
+         };
+         let (_, visuals) = self.views.remove(index);
+-        // SAFETY: the visuals belong to this device; a shown view's clip visual is a child of `views_visual`.
++        // SAFETY: the visuals belong to this device; a shown view's clip visual is a child of `views_visual`
++        // or of its group's content, and the next frame drops a group this leaves empty.
+         unsafe {
+-            if self.shown.stacking().any(|shown| shown == id) {
++            let shown = self.shown.members().find(|(shown, _)| *shown == id);
++            if let Some((_, group)) = shown {
+                 self.shown.views.retain(|(view, _)| *view != id);
+-                self.views_visual.RemoveVisual(&visuals.clip_visual)?;
++                let group = (self.groups.iter()).find(|(key, _)| Some(*key) == group);
++                let parent = group.map_or(&self.views_visual, |(_, group)| &group.content_visual);
++                parent.RemoveVisual(&visuals.clip_visual)?;
+             }
+             visuals.content_visual.SetContent(None)?;
+             visuals.content_visual.RemoveAllVisuals()?;
+@@ -204,23 +237,69 @@ impl NativeViewTree {
+     /// Changes the tree to show `frame`, after Chromium's `VisualTree::BuildTree`: restacks only when the views or
+     /// their order change and places only the views that moved. Returns whether the frame places views (moves,
+     /// resizes, shows, hides or restacks one, as macOS's `Layout::places_views`) and so needs a commit.
+-    fn place_views(&mut self, frame: Frame, devices: &DirectXRendererDevices) -> Result<bool> {
++    fn place_views(
++        &mut self,
++        frame: Frame,
++        comp_device: &IDCompositionDevice,
++        devices: &DirectXRendererDevices,
++    ) -> Result<bool> {
+         if frame == self.shown {
+             return Ok(false);
+         }
+         if frame.background != self.shown.background {
+             self.set_background(frame.background, devices)?;
+         }
+-        if !frame.stacking().eq(self.shown.stacking()) {
+-            // SAFETY: the clip visuals belong to this device and are added to `views_visual` once each.
+-            unsafe { self.views_visual.RemoveAllVisuals() }?;
+-            let mut below: Option<&IDCompositionVisual> = None;
+-            for id in frame.stacking() {
+-                let Some((_, visuals)) = self.views.iter().find(|(view, _)| *view == id) else {
+-                    continue;
+-                };
+-                unsafe { self.views_visual.AddVisual(&visuals.clip_visual, true, below) }?;
+-                below = Some(&visuals.clip_visual);
++        if !frame.members().eq(self.shown.members()) {
++            // SAFETY: every visual belongs to this device, and each is taken out of the tree before it is added again.
++            unsafe {
++                self.views_visual.RemoveAllVisuals()?;
++                for (_, group) in &self.groups {
++                    group.content_visual.RemoveAllVisuals()?;
++                }
++            }
++            (self.groups).retain(|(key, _)| frame.groups.iter().any(|group| group.key == *key));
++            for group in &frame.groups {
++                if !self.groups.iter().any(|(key, _)| *key == group.key) {
++                    self.groups.push((group.key, GroupVisuals::new(comp_device)?));
++                }
++            }
++            let clip_of = |id: NativeViewId| {
++                let (_, visuals) = self.views.iter().find(|(view, _)| *view == id)?;
++                Some(&visuals.clip_visual)
++            };
++            let clip_of_group = |key: GroupKey| {
++                let (_, visuals) = self.groups.iter().find(|(group, _)| *group == key)?;
++                Some(&visuals.clip_visual)
++            };
++            let in_window = frame.stacking().into_iter().filter_map(|stacked| match stacked {
++                Stacked::View(id) => clip_of(id),
++                Stacked::Group(key) => clip_of_group(key),
++            });
++            add_back_to_front(&self.views_visual, in_window)?;
++            for (key, group) in &self.groups {
++                let in_group = (frame.members())
++                    .filter(|(_, member_of)| *member_of == Some(*key))
++                    .filter_map(|(id, _)| clip_of(id));
++                add_back_to_front(&group.content_visual, in_group)?;
++            }
++        }
++        for group in &frame.groups {
++            let last = self.shown.groups.iter().find(|last| last.key == group.key);
++            let Some((_, visuals)) = self.groups.iter().find(|(key, _)| *key == group.key) else {
++                continue;
++            };
++            let Bounds { origin, .. } = group.viewport;
++            let corner = group.viewport.bottom_right();
++            // SAFETY: the clip and visual belong to this device.
++            unsafe {
++                if last.is_none_or(|last| last.viewport != group.viewport) {
++                    visuals.clip.SetLeft2(origin.x.0)?;
++                    visuals.clip.SetTop2(origin.y.0)?;
++                    visuals.clip.SetRight2(corner.x.0)?;
++                    visuals.clip.SetBottom2(corner.y.0)?;
++                }
++                visuals.content_visual.SetOffsetX2(origin.x.0 + group.offset.x.0)?;
++                visuals.content_visual.SetOffsetY2(origin.y.0 + group.offset.y.0)?;
+             }
+         }
+         for (id, placement) in &frame.views {
+@@ -276,6 +355,20 @@ impl NativeViewTree {
+     }
+ }
+ 
++/// Stacks `visuals`, in no tree yet, as `parent`'s children, as Chromium's BuildTree does.
++fn add_back_to_front<'a>(
++    parent: &IDCompositionVisual,
++    visuals: impl Iterator<Item = &'a IDCompositionVisual>,
++) -> Result<()> {
++    let mut below: Option<&IDCompositionVisual> = None;
++    for visual in visuals {
++        // SAFETY: both visuals belong to this device, and `visual` is added once.
++        unsafe { parent.AddVisual(visual, true, below) }?;
++        below = Some(visual);
++    }
++    Ok(())
++}
++
+ impl DirectComposition {
+     /// Shows every attached view's content again, on a new device after the old one was lost.
+     pub(super) fn reattach_native_views(&mut self, native_views: &NativeViews) {
+@@ -377,7 +470,9 @@ impl D3D11Renderer {
+             &devices.device_context,
+             [self.width, self.height],
+         )?;
+-        let placed = composition.view_tree.place_views(frame, devices)?;
++        let placed = composition
++            .view_tree
++            .place_views(frame, &composition.comp_device, devices)?;
+         // step → whether it changes what DirectComposition shows. Only a plain present doesn't.
+         let commits = match step {
+             PresentStep::Present => placed,
+diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
+index 456ae76..60d43a0 100644
+--- a/gpui_renderer_d3d11/src/native_views.rs
++++ b/gpui_renderer_d3d11/src/native_views.rs
+@@ -6,12 +6,14 @@
+ 
+ use gpui::{
+     NativeViewId, PaintNativeView, Rgba, WindowBackgroundAppearance,
+-    native_view_placement::{background, visible},
++    native_view_placement::{GroupKey, GroupPlace, Stacked, background, place, stacking},
+ };
+ 
+-/// Where one native view's visuals sit, in whole device pixels from the window's top left.
++/// Where one native view's visuals sit, in whole device pixels from the window's top left, or from its group's content.
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub(crate) struct Placement {
++    /// The group whose visual the view's are in, which a scroll moves instead of them.
++    pub(crate) group: Option<GroupKey>,
+     /// The content visual's offset: the view's top left, so its content shows 1:1 from there.
+     pub(crate) origin: [f32; 2],
+     /// The clip visual's clip, `[left, top, right, bottom]`: the part of the view its content mask leaves.
+@@ -22,11 +24,12 @@ impl Placement {
+     /// `None` when the content mask leaves none of the view. The element's bounds and clip are whole device pixels,
+     /// and the hole is drawn from the same bounds, so the visuals sit exactly where the rasterizer cleared the hole.
+     pub(crate) fn new(view: &PaintNativeView) -> Option<Self> {
+-        let visible = visible(view)?;
+-        let corner = visible.bottom_right();
++        let place = place(view)?;
++        let corner = place.clip.bottom_right();
+         Some(Self {
+-            origin: [view.bounds.origin.x.0, view.bounds.origin.y.0],
+-            clip: [visible.origin.x.0, visible.origin.y.0, corner.x.0, corner.y.0],
++            group: place.group,
++            origin: [place.bounds.origin.x.0, place.bounds.origin.y.0],
++            clip: [place.clip.origin.x.0, place.clip.origin.y.0, corner.x.0, corner.y.0],
+         })
+     }
+ }
+@@ -78,6 +81,8 @@ pub(crate) fn present_step(showing: Showing, shows_views: bool) -> (PresentStep,
+ pub(crate) struct Frame {
+     /// The views shown, back to front, each with its placement.
+     pub(crate) views: Vec<(NativeViewId, Placement)>,
++    /// The groups of those views, each where its visual goes.
++    pub(crate) groups: Vec<GroupPlace>,
+     /// The opaque color under every view, shown where a view's content doesn't reach (its content hasn't caught up
+     /// with a resize yet). `None` for a window whose backdrop is meant to show through, or with no view shown.
+     pub(crate) background: Option<[f32; 3]>,
+@@ -96,11 +101,24 @@ impl Frame {
+             let Rgba { r, g, b, .. } = background(native_views).unwrap_or(Rgba { r: 0., g: 0., b: 0., a: 1. });
+             [r, g, b]
+         });
+-        Self { views, background }
++        let mut groups: Vec<GroupPlace> = Vec::new();
++        for group in native_views.iter().filter_map(GroupPlace::of) {
++            let shown = views.iter().any(|(_, placement)| placement.group == Some(group.key));
++            if shown && !groups.iter().any(|seen| seen.key == group.key) {
++                groups.push(group);
++            }
++        }
++        Self { views, groups, background }
++    }
++
++    /// The views, back to front, each with its group: the shape of the visual tree.
++    pub(crate) fn members(&self) -> impl Iterator<Item = (NativeViewId, Option<GroupKey>)> + '_ {
++        self.views.iter().map(|(id, placement)| (*id, placement.group))
+     }
+ 
+-    pub(crate) fn stacking(&self) -> impl Iterator<Item = NativeViewId> + '_ {
+-        self.views.iter().map(|(id, _)| *id)
++    /// What is right under the views' root visual, back to front.
++    pub(crate) fn stacking(&self) -> Vec<Stacked> {
++        stacking(self.members())
+     }
+ }
+ 
+@@ -124,13 +142,13 @@ mod tests {
+                 "unclipped view shows whole at its origin",
+                 [10., 20., 100., 50.],
+                 [0., 0., 800., 600.],
+-                Some(Placement { origin: [10., 20.], clip: [10., 20., 110., 70.] }),
++                Some(Placement { group: None, origin: [10., 20.], clip: [10., 20., 110., 70.] }),
+             ),
+             (
+                 "content mask clips the view, origin stays",
+                 [10., 20., 100., 50.],
+                 [0., 40., 60., 600.],
+-                Some(Placement { origin: [10., 20.], clip: [10., 40., 60., 70.] }),
++                Some(Placement { group: None, origin: [10., 20.], clip: [10., 40., 60., 70.] }),
+             ),
+             ("clipped away entirely is hidden", [10., 20., 100., 50.], [200., 0., 50., 50.], None),
+         ];
+@@ -179,7 +197,7 @@ mod tests {
+         };
+         let clear = Hsla::transparent_black();
+         let red = hsla(0., 1., 0.5, 1.);
+-        let at = |x: f32| Placement { origin: [x, 0.], clip: [x, 0., x + 10., 10.] };
++        let at = |x: f32| Placement { group: None, origin: [x, 0.], clip: [x, 0., x + 10., 10.] };
+         // (name, scene views, appearance, frame). Extend with a row per stacking or background rule.
+         let rows = [
+             ("no views, no background", vec![], WindowBackgroundAppearance::Opaque, Frame::default()),
+@@ -189,6 +207,7 @@ mod tests {
+                 WindowBackgroundAppearance::Opaque,
+                 Frame {
+                     views: vec![(NativeViewId::for_test(2), at(0.)), (NativeViewId::for_test(1), at(20.))],
++                    groups: vec![],
+                     background: Some([0., 0., 0.]),
+                 },
+             ),
+@@ -198,6 +217,7 @@ mod tests {
+                 WindowBackgroundAppearance::Opaque,
+                 Frame {
+                     views: vec![(NativeViewId::for_test(1), at(0.)), (NativeViewId::for_test(2), at(20.))],
++                    groups: vec![],
+                     background: Some([1., 0., 0.]),
+                 },
+             ),
+@@ -205,7 +225,7 @@ mod tests {
+                 "a transparent window keeps its backdrop",
+                 vec![view(1, 0., red)],
+                 WindowBackgroundAppearance::Transparent,
+-                Frame { views: vec![(NativeViewId::for_test(1), at(0.))], background: None },
++                Frame { views: vec![(NativeViewId::for_test(1), at(0.))], groups: vec![], background: None },
+             ),
+             (
+                 "a clipped-away view is hidden and asks for no background",

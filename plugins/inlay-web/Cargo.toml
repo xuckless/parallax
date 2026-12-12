@@ -5,7 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+# The Apple and Windows sides port wry (MIT, LICENSE-WRY, third_party/wry/PORTED.md).
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -32,3 +33,19 @@ proguard = "android/proguard-rules.pro"
 permissions = ["INTERNET"]
 # The newest that compile against API 35, as every plugin's here.
 dependencies = ["androidx.webkit:webkit:1.18.0", "androidx.core:core:1.16.0"]
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["WebKit"]
+
+# Windows (src/windows.rs): WebView2 in a visual on GPUI's DirectComposition device (docs/inlay-windows.md).
+[target.'cfg(target_os = "windows")'.dependencies]
+log = "0.4"
+# Microsoft's WebView2 COM API and its loader (MIT, as tauri's wry uses it), on the windows crate gpui_windows uses.
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

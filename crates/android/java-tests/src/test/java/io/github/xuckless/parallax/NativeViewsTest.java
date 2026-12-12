@@ -108,7 +108,7 @@ public class NativeViewsTest {
       NativeViews nativeViews = surfaceView.nativeViews;
       View view = focusable(surfaceView);
       nativeViews.attach(HANDLE, view);
-      nativeViews.place(0, new int[] {HANDLE, 1, 0, 0, 300, 200, -1, 0, 0, 300, 200});
+      nativeViews.place(0, new int[0], new int[] {HANDLE, 1, 0, 0, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0});
       ((Steps) row[1]).run(nativeViews, view);
       String focused = view.isFocused() ? "view" : surfaceView.isFocused() ? "gpui" : "none";
       assertEquals(name, row[2], focused);
@@ -122,19 +122,19 @@ public class NativeViewsTest {
     Object[][] rows = {
       {
         "painted first: under the other view",
-        new int[] {HANDLE, 1, 0, 0, 300, 200, -2, 0, 0, 300, 200},
+        new int[] {HANDLE, 1, 0, 0, 300, 200, -2, 0, 0, 300, 200, 0, 0, 0},
         -2f,
         null,
       },
       {
         "painted last: over it",
-        new int[] {HANDLE, 1, 0, 0, 300, 200, -1, 0, 0, 300, 200},
+        new int[] {HANDLE, 1, 0, 0, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0},
         -1f,
         null,
       },
       {
         "clipped by a GPUI content mask: only the visible part draws",
-        new int[] {HANDLE, 1, 0, 0, 300, 200, -1, 0, 50, 300, 200},
+        new int[] {HANDLE, 1, 0, 0, 300, 200, -1, 0, 50, 300, 200, 0, 0, 0},
         -1f,
         new Rect(0, 50, 300, 200),
       },
@@ -147,8 +147,8 @@ public class NativeViewsTest {
       // Attached before view 8, so attach order alone would put it under.
       nativeViews.attach(HANDLE, view);
       nativeViews.attach(8, focusable(surfaceView));
-      nativeViews.place(0, new int[] {8, 1, 100, 100, 300, 200, -1, 0, 0, 300, 200});
-      nativeViews.place(0, (int[]) row[1]);
+      nativeViews.place(0, new int[0], new int[] {8, 1, 100, 100, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0});
+      nativeViews.place(0, new int[0], (int[]) row[1]);
       assertEquals(name, (float) row[2], view.getZ(), 0f);
       assertEquals(name, row[3], view.getClipBounds());
     }

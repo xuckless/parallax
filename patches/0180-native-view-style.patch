@@ -557,10 +557,10 @@ index ff53d78..e8ac0ed 100644
  
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
 new file mode 100644
-index 0000000..66d9ec8
+index 0000000..edc880e
 --- /dev/null
 +++ b/gpui/src/window/native_view_style.rs
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,161 @@
 +//! How one paint of a native view shows it: its shape, its side of the window's content, who hears its touches.
 +//! Plain values the element carries into the scene ([`crate::PaintNativeView::style`]), where every backend reads them.
 +
@@ -602,16 +602,17 @@ index 0000000..66d9ec8
 +/// A scroll container around native views, which the platform moves as one: each view keeps its place in the
 +/// container's content, so a scroll step moves only the content, however many views it holds. Every view of a group is
 +/// painted with the same values ([`Window::with_native_view_group`]), and a view that is showing stays in its group:
-+/// another one gives it another place in the platform's tree. macOS, iOS, Windows and Android have a container per group; elsewhere each view is
-+/// placed on its own, at the same bounds. The holes are still cut per view, from the bounds of the frame.
++/// another one gives it another place in the platform's tree. macOS, iOS, Windows and Android have a container per
++/// group; elsewhere each view is placed on its own, at the same bounds. The holes are still cut per view, from the
++/// bounds of the frame.
 +#[derive(Clone, Copy, Debug, Default, PartialEq)]
 +pub struct NativeViewGroup<P: Copy + Debug + Default + PartialEq = Pixels> {
 +    /// Names the container in its window, and never changes while it shows a view.
 +    pub id: u64,
 +    /// The part of the window its content shows through, which clips the views.
 +    pub viewport: Bounds<P>,
-+    /// How far the content is scrolled, as [`ScrollHandle::offset`](crate::ScrollHandle::offset) has it: at most zero.
-+    /// A view's place in the content is its bounds less the viewport's origin and this.
++    /// How far the content is moved from the viewport's origin. Only how it changes means something: a view's place in
++    /// the content is its bounds less the viewport's origin and this, whatever distance it counts from.
 +    pub offset: Point<P>,
 +}
 +

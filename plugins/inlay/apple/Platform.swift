@@ -54,6 +54,17 @@ extension PlatformImage {
 }
 
 extension PlatformView {
+  /// Adds `child` over all of this view, at any size it takes.
+  public func fill(with child: PlatformView) {
+    child.frame = bounds
+    #if canImport(UIKit)
+    child.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    #else
+    child.autoresizingMask = [.width, .height]
+    #endif
+    addSubview(child)
+  }
+
   /// The size a view laid out with constraints wants, for those whose `intrinsicContentSize` doesn't say.
   public var constrainedSize: CGSize {
     #if canImport(UIKit)
