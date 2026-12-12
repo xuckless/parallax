@@ -19,6 +19,8 @@ never names it, the web's slot is `pointer-events: none`, and the canvas keeps t
 `SharedWithPage` and `ViewOnly` views get it from the platform. `PlatformWindow::native_view_input_support` (was
 `native_view_input`, with `NativeViewInput`) only says what a platform can do, with `ForwardedByApp` for Windows and Wayland, whose views take none of their own: the view's element
 hears it whatever the style says, and the log says so once per view.
+`TestAppContext::test_window` is public, so another crate's tests can set what the test platform can do
+(`TestWindow::set_native_view_input_support`).
 
 A platform says it can put a view above the window's content with
 `PlatformWindow::can_show_native_views_above_gpui_content`; on any other such a view reaches the scene as
@@ -84,6 +86,19 @@ index 3d33e96..3654844 100644
 +                    })),
 +                )
          }
+     }
+ 
+diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
+index 8bd9f23..afb2d86 100644
+--- a/gpui/src/app/test_context.rs
++++ b/gpui/src/app/test_context.rs
+@@ -710,7 +710,7 @@ impl TestAppContext {
+     }
+ 
+     /// Returns the `TestWindow` backing the given handle.
+-    pub(crate) fn test_window(&self, window: AnyWindowHandle) -> TestWindow {
++    pub fn test_window(&self, window: AnyWindowHandle) -> TestWindow {
+         test_window(&self.app, window)
      }
  
 diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
