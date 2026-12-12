@@ -204,6 +204,7 @@ final class ParallaxViewDelegate
 
   void surfaceChanged(int width, int height) {
     nativeSurfaceChanged(activity, width, height, density(), touchSlop());
+    nativeViews.surfaceChanged();
   }
 
   void surfaceDestroyed() {

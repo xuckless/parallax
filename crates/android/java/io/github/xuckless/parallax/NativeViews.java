@@ -750,6 +750,21 @@ final class NativeViews {
     applyWithFrame(transaction);
   }
 
+  /**
+   * GPUI has drawn at its surface's new size. A SurfaceView says that size from inside the window's
+   * layout, which has been at the underlay already, so what GPUI attached and placed is laid out
+   * here: left to Android it costs the whole window a second pass, and a warning per view.
+   */
+  void surfaceChanged() {
+    if (underlay.isInLayout()) {
+      underlay.measure(
+          View.MeasureSpec.makeMeasureSpec(underlay.getWidth(), View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(underlay.getHeight(), View.MeasureSpec.EXACTLY));
+      underlay.layout(
+          underlay.getLeft(), underlay.getTop(), underlay.getRight(), underlay.getBottom());
+    }
+  }
+
   /** The Activity's configuration changed (dark mode, font scale, density, locale): views in windows of their own follow. */
   void configurationChanged(Configuration configuration) {
     for (int i = 0; i < views.size(); i++) {
