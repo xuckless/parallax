@@ -13,6 +13,7 @@
 // (docs/android-a11y.md#native-views). How it fits together: docs/native-view-android.md.
 package io.github.xuckless.parallax;
 
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
@@ -21,9 +22,11 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.util.Log;
 import android.util.LongSparseArray;
 import android.util.SparseArray;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
@@ -320,12 +323,23 @@ final class NativeViews {
   }
 
   /**
+   * A SurfaceControlViewHost of a class of the app's. R8 replaces a `new` of a class the minimum OS has not got by a
+   * call, and leaves an allocation behind that is never constructed: this class's finalize throws on it, into the log.
+   */
+  @TargetApi(30)
+  static final class ViewSurface extends SurfaceControlViewHost {
+    ViewSurface(Context context, Display display, IBinder hostToken) {
+      super(context, display, hostToken);
+    }
+  }
+
+  /**
    * A View drawn by a SurfaceControlViewHost (API 34+: SurfacePackage.getSurfaceControl), its
    * surface placed like a SurfaceControl, so it moves in step with GPUI's frame. It is its own
    * window: its touches and focus are its own, not forwarded from here.
    */
   private final class PackageHosted implements Hosted {
-    private final SurfaceControlViewHost host;
+    private final ViewSurface host;
     private final SurfaceControlViewHost.SurfacePackage embedded;
     private final ControlHosted control;
     private int width;
@@ -333,7 +347,7 @@ final class NativeViews {
 
     PackageHosted(View view) {
       host =
-          new SurfaceControlViewHost(
+          new ViewSurface(
               context(), surface.getDisplay(), surface.getHostToken());
       // A size before the first placement: setView lays the view out at once.
       host.setView(view, 1, 1);
@@ -579,6 +593,16 @@ final class NativeViews {
     textInputPlugin.clearPlatformViewClient(handle);
     dropEmptyGroups();
     view.post(this::followViews);
+  }
+
+  /**
+   * The Activity goes. Rust leaves the views to it, but one drawn in a surface of its own has a
+   * window there, which Android keeps, and the Activity with it, until it is released.
+   */
+  void release() {
+    while (views.size() > 0) {
+      detach(views.keyAt(0));
+    }
   }
 
   /**

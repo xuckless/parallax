@@ -125,7 +125,7 @@ final class NativeViewGroup {
     private static final float MARGIN = 0.25f;
 
     private final SurfaceView surfaceView;
-    private final SurfaceControlViewHost host;
+    private final NativeViews.ViewSurface host;
 
     /** The host's other end: its surface, and the only way to tell its window of a new configuration. */
     private final SurfaceControlViewHost.SurfacePackage embedded;
@@ -158,7 +158,7 @@ final class NativeViewGroup {
             public void onViewDetachedFromWindow(View view) {}
           });
       host =
-          new SurfaceControlViewHost(
+          new NativeViews.ViewSurface(
               slots.getContext(), surfaceView.getDisplay(), surfaceView.getHostToken());
       // A size before the first placement: setView lays the views out at once.
       host.setView(slots, 1, 1);

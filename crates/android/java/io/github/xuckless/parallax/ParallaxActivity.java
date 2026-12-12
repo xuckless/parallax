@@ -176,6 +176,10 @@ public class ParallaxActivity extends Activity
     // plugins before the Activity goes).
     listeners.onDestroy();
     ParallaxSurfaceView.nativeActivityEvent(activity, EVENT_DESTROY, 0);
+    // Made in onCreate, as the view is.
+    if (view != null) {
+      view.nativeViews.release();
+    }
     super.onDestroy();
   }
 
