@@ -260,6 +260,10 @@ impl<K: Kind> Inlay<K> {
                         lease.on(Event::Broke);
                         window.refresh();
                     }
+                    event::LOST => {
+                        lease.on(Event::Lost);
+                        window.refresh();
+                    }
                     event::RESIZED => {
                         let wanted = f64::take(&mut from).zip(f64::take(&mut from));
                         let key = lease.measured.borrow().clone();
