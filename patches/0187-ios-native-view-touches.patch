@@ -1,0 +1,688 @@
+iOS: touches on a native view that takes its own reach the view, and GPUI can win them back.
+
+What: for a view painted with `NativeViewTouches::View` (patch 0180), GPUI's view lets a touch that starts on the
+view's shape fall through to the container beneath it, if the view is the topmost thing there
+(`on_hit_test_native_view`, which iOS did not implement); a container above GPUI's view takes it by the same style.
+New file window/touch_intercepting_view.rs, Flutter's FlutterTouchInterceptingView and ForwardingGestureRecognizer:
+the container's recognizer gives GPUI each of those touches too, with `TouchEvent::native_view` (patch 0186), and
+recognizes once GPUI wins one, so UIKit cancels the view's touch; it also resets the recognizers inside the view, which
+run beside it. A view painted with `NativeViewTouches::Window`, the default, keeps today's path: GPUI's view takes it.
+- A trackpad's scroll over such a view stays GPUI's, unless the view claims an axis.
+- The edge-swipe recognizer moves from GPUI's view to its host, so a back swipe starts over native views too; when it
+  is claimed, GPUI's live touches are cancelled, since UIKit cancels only the ones on the view they started on.
+- A scroll group's clip view (patch 0184) lets touches between its views through.
+
+Why a patch: GPUI's view, its touch methods and the containers are the backend's own.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_ios/src/ios/events.rs b/gpui_platform_ios/src/ios/events.rs
+index 8eb0d0a..ac47b2c 100644
+--- a/gpui_platform_ios/src/ios/events.rs
++++ b/gpui_platform_ios/src/ios/events.rs
+@@ -108,6 +108,11 @@ impl TouchIds {
+         }
+     }
+ 
++    /// Forgets every live touch, so the rest of their samples are dropped, and gives them to cancel.
++    pub fn take(&mut self) -> Vec<TouchId> {
++        self.live.drain(..).map(|(_, id)| id).collect()
++    }
++
+     fn start(&mut self, touch: usize) -> TouchId {
+         let id = TouchId(self.next);
+         self.next = self.next.wrapping_add(1);
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index e058c97..a7b6992 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -15,6 +15,7 @@ mod a11y;
+ mod native_views;
+ mod rotation;
+ mod status_bar;
++mod touch_intercepting_view;
+ use super::keyboard::{KeyResponder, Press, PressPhase, Primary};
+ use super::keyboard_inset::{
+     InsetSample, KeyboardInsetAction, KeyboardInsetManager, KeyboardNotification, KeyboardSpring,
+@@ -259,23 +260,41 @@ define_class!(
+         }
+ 
+         #[unsafe(method(touchesBegan:withEvent:))]
+-        fn touches_began(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+-            self.handle_touches(touches, event);
++        fn touches_began(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.handle_touches(touches);
+         }
+ 
+         #[unsafe(method(touchesMoved:withEvent:))]
+-        fn touches_moved(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+-            self.handle_touches(touches, event);
++        fn touches_moved(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.handle_touches(touches);
+         }
+ 
+         #[unsafe(method(touchesEnded:withEvent:))]
+-        fn touches_ended(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+-            self.handle_touches(touches, event);
++        fn touches_ended(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.handle_touches(touches);
+         }
+ 
+         #[unsafe(method(touchesCancelled:withEvent:))]
+-        fn touches_cancelled(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
+-            self.handle_touches(touches, event);
++        fn touches_cancelled(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.handle_touches(touches);
++        }
++
++        // A touch that starts on a native view beneath this one, and is that view's own, falls through to it.
++        #[unsafe(method_id(hitTest:withEvent:))]
++        fn hit_test(&self, point: CGPoint, event: Option<&UIEvent>) -> Option<Retained<UIView>> {
++            // SAFETY: UIView's own method, with UIKit's arguments.
++            let hit: Option<Retained<UIView>> =
++                unsafe { msg_send![super(self), hitTest: point, withEvent: event] };
++            // Text being edited keeps its touches (text_input.rs).
++            let on_self = (hit.as_ref())
++                .is_some_and(|hit| std::ptr::eq(Retained::as_ptr(hit).cast::<Self>(), self));
++            let beneath = on_self
++                && self
++                    .ivars()
++                    .with_window(|window| native_views::beneath_at(window, point, event))
++                    .flatten()
++                    .is_some();
++            hit.filter(|_| !beneath)
+         }
+ 
+         #[unsafe(method(handleScroll:))]
+@@ -341,10 +360,10 @@ impl MetalView {
+         unsafe { msg_send![super(this), initWithFrame: frame] }
+     }
+ 
+-    fn handle_touches(&self, touches: &NSSet<UITouch>, event: Option<&UIEvent>) {
++    fn handle_touches(&self, touches: &NSSet<UITouch>) {
+         for touch in touches {
+             self.ivars()
+-                .with_window(|window| window.handle_touch(&touch, event));
++                .with_window(|window| window.handle_touch(&touch, touch_phase(&touch), None));
+         }
+     }
+ }
+@@ -399,6 +418,8 @@ pub(crate) struct IosWindowState {
+     should_close_callback: CallbackSlot<Box<dyn FnMut() -> bool>>,
+     /// Callback for hit test
+     hit_test_callback: CallbackSlot<Box<dyn FnMut() -> Option<WindowControlArea>>>,
++    hit_test_native_view_callback:
++        CallbackSlot<Box<dyn FnMut(Point<Pixels>) -> Option<gpui::NativeViewId>>>,
+     /// Callback for close
+     close_callback: CallbackSlot<Box<dyn FnOnce()>>,
+     /// Callback for appearance changes
+@@ -542,11 +563,14 @@ impl IosWindow {
+             },
+         );
+         back_recognizer.setDelegate(Some(ProtocolObject::from_ref(&*view)));
+-        view.addGestureRecognizer(&back_recognizer);
+ 
+         let view_controller = ViewController::new(main_thread);
+         // In a host view, where native views go beneath it (rotation.rs).
+         view_controller.setView(Some(&rotation::nest(&view, metal_frame, main_thread)));
++        if let Some(host) = view.superview() {
++            // On the host, so an edge swipe over a native view goes back too.
++            host.addGestureRecognizer(&back_recognizer);
++        }
+         window.setRootViewController(Some(&view_controller));
+ 
+         // Make the window visible
+@@ -591,6 +615,7 @@ impl IosWindow {
+             moved_callback: CallbackSlot::default(),
+             should_close_callback: CallbackSlot::default(),
+             hit_test_callback: CallbackSlot::default(),
++            hit_test_native_view_callback: CallbackSlot::default(),
+             close_callback: CallbackSlot::default(),
+             appearance_changed_callback: CallbackSlot::default(),
+             insets_changed_callback: CallbackSlot::default(),
+@@ -819,24 +844,40 @@ impl IosWindowState {
+     }
+ 
+     /// Delivers a UIKit touch through GPUI's platform-neutral touch API.
+-    pub fn handle_touch(&self, touch: &UITouch, _event: Option<&UIEvent>) {
++    /// `native_view` is the one that has the touch as well; returns whether GPUI took the touch from it.
++    pub fn handle_touch(
++        &self,
++        touch: &UITouch,
++        phase: TouchPhase,
++        native_view: Option<gpui::NativeViewId>,
++    ) -> bool {
+         // Each touch carries UIKit's own time stamp. UIKit's historical coalesced
+         // samples are not replayed: one sample per touch callback, as Flutter's embedder.
+         let touches = self
+             .touch_ids
+             .borrow_mut()
+-            .track(touch as *const UITouch as usize, touch_phase(touch));
++            .track(touch as *const UITouch as usize, phase);
+         let position = touch_location_in_view(touch, &self.view);
+         self.mouse_position.set(position);
++        let mut won = false;
+         for (id, phase) in touches {
+-            let event = TouchEvent::new(id, phase, position)
+-                .with_force(touch_force(touch))
+-                .with_device(touch_device(touch))
+-                .with_time_stamp(process_info::uptime_instant(touch.timestamp()));
+-            self.handle_keyboard_dismiss_touch(&event);
+-            self.input_callback
+-                .with(|callback| callback(PlatformInput::Touch(event)));
++            won = self.send_touch(
++                TouchEvent::new(id, phase, position)
++                    .with_force(touch_force(touch))
++                    .with_device(touch_device(touch))
++                    .with_time_stamp(process_info::uptime_instant(touch.timestamp()))
++                    .with_native_view(native_view),
++            );
+         }
++        won
++    }
++
++    /// Returns whether GPUI prevented the touch's default.
++    fn send_touch(&self, event: TouchEvent) -> bool {
++        self.handle_keyboard_dismiss_touch(&event);
++        self.input_callback
++            .with(|callback| callback(PlatformInput::Touch(event)))
++            .is_some_and(|result| result.default_prevented)
+     }
+ 
+     /// Delivers a hardware keyboard press as GPUI key events, returning whether UIKit gets it too (`super`, and so
+@@ -957,6 +998,17 @@ impl IosWindowState {
+             .is_some_and(|result| result.default_prevented);
+         self.back_gesture_start
+             .set(claimed.then_some(start_position));
++        if claimed {
++            // UIKit cancels the touches of the view they started on, but not those a native view shares with GPUI.
++            let touches = self.touch_ids.borrow_mut().take();
++            for id in touches {
++                self.send_touch(TouchEvent::new(
++                    id,
++                    TouchPhase::Cancelled,
++                    self.mouse_position.get(),
++                ));
++            }
++        }
+         claimed
+     }
+ 
+@@ -1410,6 +1462,13 @@ impl PlatformWindow for IosWindow {
+         self.hit_test_callback.set(callback);
+     }
+ 
++    fn on_hit_test_native_view(
++        &self,
++        callback: Box<dyn FnMut(Point<Pixels>) -> Option<gpui::NativeViewId>>,
++    ) {
++        self.hit_test_native_view_callback.set(callback);
++    }
++
+     fn on_close(&self, callback: Box<dyn FnOnce()>) {
+         self.close_callback.set(callback);
+     }
+diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
+index b1b2731..1ddc58d 100644
+--- a/gpui_platform_ios/src/ios/window/native_views.rs
++++ b/gpui_platform_ios/src/ios/window/native_views.rs
+@@ -3,9 +3,9 @@
+ //! above it ([`NativeViewLayer::Over`]), with no hole.
+ //!
+ //! Each view sits in a clipping container, a sibling below GPUI's view in its
+-//! host view (window.rs), so GPUI's view stays on top and takes every
+-//! touch ([`gpui::NativeViewInput::Window`]); the app forwards touches into its
+-//! view if it wants them. A scene that moves, resizes, shows or hides a view is
++//! host view (window.rs), so GPUI's view stays on top and takes every touch,
++//! except one that starts on a view painted with [`NativeViewTouches::View`]:
++//! that one the view shares with GPUI (touch_intercepting_view.rs). A scene that moves, resizes, shows or hides a view is
+ //! presented with the Core Animation transaction that places it, so hole and
+ //! view reach the screen together.
+ //!
+@@ -17,15 +17,17 @@
+ //! gpui_apple's native_view_placement.rs.
+ 
+ use gpui::{
+-    NativeViewId, NativeViewLayer, Rgba, Scene,
++    NativeViewId, NativeViewLayer, NativeViewTouches, Point, Rgba, Scene,
+     native_view_placement::{self, GroupKey, GroupOp, GroupPlace, Stacked, background},
++    px,
+ };
+ use objc2::{msg_send, rc::Retained, runtime::AnyObject};
+ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+-use objc2_ui_kit::UIView;
++use objc2_ui_kit::{UIEvent, UIEventType, UIView};
+ use std::{any::Any, ffi::c_void, ptr::NonNull, rc::Weak};
+ 
+ use super::super::native_view_state::KeyboardEvent;
++use super::touch_intercepting_view::{GroupView, TouchInterceptingView};
+ use super::{IosWindow, IosWindowState};
+ use gpui_platform_apple::{
+     native_view_layer,
+@@ -47,28 +49,33 @@ impl NativeViews {
+     /// The clip view of the group, if `key` names one.
+     fn group(&self, key: Option<GroupKey>) -> Option<Retained<UIView>> {
+         let group = self.groups.iter().find(|group| Some(group.place.key) == key)?;
+-        Some(group.clip.clone())
++        Some(group.clip.clone().into_super())
++    }
++
++    /// Where the view attached as `id` is placed, or `None` while it is hidden.
++    fn placement(&self, id: NativeViewId) -> Option<Placement> {
++        self.views.iter().find(|attached| attached.id == id)?.placement
+     }
+ 
+     /// The clipping container of the view attached as `id`: what VoiceOver reads in the view's place (a11y.rs). It
+     /// is hidden while no frame paints the view, so VoiceOver skips it then.
+     pub(super) fn container(&self, id: NativeViewId) -> Option<Retained<UIView>> {
+         let attached = self.views.iter().find(|attached| attached.id == id)?;
+-        Some(attached.container.clone())
++        Some(attached.container.clone().into_super())
+     }
+ }
+ 
+ /// The views of a scroll container (`gpui::NativeViewGroup`) sit in one clip view, beside GPUI's view.
+ struct Group {
+     place: GroupPlace,
+-    clip: Retained<UIView>,
++    clip: Retained<GroupView>,
+ }
+ 
+ struct AttachedView {
+     id: NativeViewId,
+     view: Retained<UIView>,
+     /// The view's superview, which clips it to its element's content mask: beside GPUI's view, or in its group.
+-    container: Retained<UIView>,
++    container: Retained<TouchInterceptingView>,
+     /// Where the view was last placed, or `None` while it is hidden.
+     placement: Option<Placement>,
+ }
+@@ -88,16 +95,11 @@ pub(super) unsafe fn attach(
+     let view = unsafe { Retained::retain(view.as_ptr().cast::<UIView>()) }?;
+     let gpui_view: &UIView = &window.view;
+     let superview = gpui_view.superview()?;
+-    // SAFETY: Plain UIView construction and configuration on the main thread;
+     // GPUI's view is in `superview`, so the container goes directly below it.
+-    let container = unsafe {
+-        let container: Retained<UIView> = msg_send![objc2::class!(UIView), new];
+-        let _: () = msg_send![&*container, setClipsToBounds: true];
+-        container.setHidden(true);
+-        container.addSubview(&view);
+-        let _: () = msg_send![&*superview, insertSubview: &*container, belowSubview: gpui_view];
+-        container
+-    };
++    let container = TouchInterceptingView::new(window, id, objc2::MainThreadMarker::from(gpui_view));
++    container.setHidden(true);
++    container.addSubview(&view);
++    superview.insertSubview_belowSubview(&container, gpui_view);
+     window.native_views.borrow_mut().views.push(AttachedView {
+         id,
+         view,
+@@ -142,6 +144,58 @@ impl Drop for Attachment {
+     }
+ }
+ 
++/// The view beneath GPUI's that a touch at `position` in GPUI's view starts on, if it is the topmost thing there and
++/// takes its own touches: GPUI's view then lets the touch through to it.
++pub(super) fn beneath_at(
++    window: &IosWindowState,
++    position: CGPoint,
++    event: Option<&UIEvent>,
++) -> Option<NativeViewId> {
++    let position = Point::new(px(position.x as f32), px(position.y as f32));
++    let id = (window.hit_test_native_view_callback).with(|callback| callback(position))??;
++    let placement = window.native_views.borrow().placement(id)?;
++    (placement.style.layer == NativeViewLayer::Under && takes_input(&placement, event)).then_some(id)
++}
++
++/// Whether a touch at `point` in the container of the view attached as `id` starts on that view and is its own.
++pub(super) fn takes_touch(
++    window: &IosWindowState,
++    id: NativeViewId,
++    container: &UIView,
++    point: CGPoint,
++    event: Option<&UIEvent>,
++) -> bool {
++    let Some(placement) = window.native_views.borrow().placement(id) else {
++        return false;
++    };
++    let in_view = |view: Option<&UIView>| container.convertPoint_toView(point, view);
++    match placement.style.layer {
++        NativeViewLayer::Under => {
++            beneath_at(window, in_view(Some(&window.view)), event) == Some(id)
++        }
++        NativeViewLayer::Over => {
++            let at = in_view(container.superview().as_deref());
++            takes_input(&placement, event) && placement.contains([at.x, at.y], YAxis::Down)
++        }
++    }
++}
++
++/// Whether the view, rather than the window, gets an event on it. A trackpad's scroll reaches GPUI's recognizer only
++/// on GPUI's view, so it is the window's unless the view claims an axis of it.
++fn takes_input(placement: &Placement, event: Option<&UIEvent>) -> bool {
++    match placement.style.input {
++        NativeViewTouches::Window => false,
++        NativeViewTouches::View {
++            claims_horizontal,
++            claims_vertical,
++        } => {
++            claims_horizontal
++                || claims_vertical
++                || event.is_none_or(|event| event.r#type() != UIEventType::Scroll)
++        }
++    }
++}
++
+ /// Draws a scene: plans its placements, presents it in step with them when it
+ /// places a view, then applies them.
+ pub(super) fn draw(window: &IosWindow, scene: &Scene) {
+@@ -206,8 +260,7 @@ fn apply_layout(
+                     group.clip.clone()
+                 }
+                 None => {
+-                    let clip = UIView::new(mtm);
+-                    clip.setClipsToBounds(true);
++                    let clip = GroupView::new(mtm);
+                     native_views.groups.push(Group {
+                         place,
+                         clip: clip.clone(),
+@@ -241,7 +294,7 @@ fn apply_layout(
+                 .collect();
+             // Inside each group, back to front.
+             let grouped: Vec<_> = (shown.iter())
+-                .filter_map(|(attached, group)| Some((native_views.group(*group)?, attached.container.clone())))
++                .filter_map(|(attached, group)| Some((native_views.group(*group)?, attached.container.clone().into_super())))
+                 .collect();
+             // Beside GPUI's view, back to front: what goes beneath it, then what goes above.
+             let (above, beneath): (Vec<_>, Vec<_>) =
+@@ -251,7 +304,7 @@ fn apply_layout(
+                         Stacked::Group(key) => Some((native_views.group(Some(key))?, key.layer)),
+                         Stacked::View(id) => {
+                             let (attached, _) = shown.iter().find(|(attached, _)| attached.id == id)?;
+-                            Some((attached.container.clone(), layer(attached.placement)))
++                            Some((attached.container.clone().into_super(), layer(attached.placement)))
+                         }
+                     })
+                     .partition(|(_, layer)| *layer == NativeViewLayer::Over);
+diff --git a/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
+new file mode 100644
+index 0000000..29c782b
+--- /dev/null
++++ b/gpui_platform_ios/src/ios/window/touch_intercepting_view.rs
+@@ -0,0 +1,275 @@
++// Ported from flutter/flutter engine/src/flutter/shell/platform/darwin/ios/framework/Source/FlutterPlatformViews.mm
++// (FlutterTouchInterceptingView, ForwardingGestureRecognizer) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7).
++// Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
++//! The clipping container of a native view, which shares the touches that start on the view between it and GPUI.
++//!
++//! Where Flutter's delaying recognizer keeps a touch from the view until the framework has decided, here the view has
++//! it from the start, as content in a `UIScrollView` with `delaysContentTouches` off does: a switch answers at once.
++//! GPUI gets the touch too, and runs it against the view's claims (gpui's native_view_touch.rs). Once GPUI wins, the
++//! forwarding recognizer recognizes, and UIKit cancels the view's touch (`cancelsTouchesInView`, `UIScrollView`'s own
++//! way). So Flutter's delaying recognizer and its blocking policies have nothing left to do.
++
++use super::{IosWindowState, WindowReference, native_views};
++use gpui::{NativeViewId, TouchPhase};
++use objc2::{
++    DefinedClass, MainThreadMarker, MainThreadOnly, Message, available, define_class, msg_send,
++    rc::{Retained, Weak},
++    runtime::{AnyObject, ProtocolObject},
++};
++use objc2_core_foundation::CGPoint;
++use objc2_foundation::{NSObjectProtocol, NSOperationQueue, NSSet};
++use objc2_ui_kit::{
++    UIEvent, UIGestureRecognizer, UIGestureRecognizerDelegate, UIGestureRecognizerState, UITouch, UIView,
++};
++use std::{cell::{Cell, RefCell}, rc::Rc};
++
++/// The native view a container or its recognizer belongs to.
++pub(super) struct Intercepted {
++    window: WindowReference,
++    id: NativeViewId,
++}
++
++impl Intercepted {
++    fn new(window: std::rc::Weak<IosWindowState>, id: NativeViewId) -> Self {
++        Self {
++            window: WindowReference(RefCell::new(window)),
++            id,
++        }
++    }
++}
++
++define_class!(
++    #[unsafe(super = UIView)]
++    #[thread_kind = MainThreadOnly]
++    #[name = "GPUITouchInterceptingView"]
++    #[ivars = Intercepted]
++    pub(super) struct TouchInterceptingView;
++
++    impl TouchInterceptingView {
++        #[unsafe(method_id(hitTest:withEvent:))]
++        fn hit_test(&self, point: CGPoint, event: Option<&UIEvent>) -> Option<Retained<UIView>> {
++            // Consult the framework on if the touch should be handled by the platform view. If not, it falls through
++            // to GPUI's view, which is beside this one.
++            let Intercepted { window, id } = self.ivars();
++            let takes = window
++                .with_window(|window| native_views::takes_touch(window, *id, self, point, event))
++                .unwrap_or(false);
++            if takes {
++                // SAFETY: UIView's own method, with UIKit's arguments.
++                unsafe { msg_send![super(self), hitTest: point, withEvent: event] }
++            } else {
++                None::<Retained<UIView>>
++            }
++        }
++    }
++);
++
++impl TouchInterceptingView {
++    pub(super) fn new(
++        window: &Rc<IosWindowState>,
++        id: NativeViewId,
++        main_thread: MainThreadMarker,
++    ) -> Retained<Self> {
++        let intercepted = Intercepted::new(Rc::downgrade(window), id);
++        let this = Self::alloc(main_thread).set_ivars(intercepted);
++        // SAFETY: UIView's `init`.
++        let this: Retained<Self> = unsafe { msg_send![super(this), init] };
++        this.setMultipleTouchEnabled(true);
++        this.setClipsToBounds(true);
++        this.addGestureRecognizer(&ForwardingGestureRecognizer::new(
++            Rc::downgrade(window),
++            id,
++            main_thread,
++        ));
++        this
++    }
++}
++
++pub(super) struct Forwarding {
++    to: Intercepted,
++    /// Counting the pointers that has started in one touch sequence.
++    current_touch_pointers_count: Cell<usize>,
++}
++
++define_class!(
++    /// Gives GPUI every touch on the view, and recognizes once GPUI wins one.
++    #[unsafe(super = UIGestureRecognizer)]
++    #[thread_kind = MainThreadOnly]
++    #[name = "GPUIForwardingGestureRecognizer"]
++    #[ivars = Forwarding]
++    struct ForwardingGestureRecognizer;
++
++    unsafe impl NSObjectProtocol for ForwardingGestureRecognizer {}
++
++    impl ForwardingGestureRecognizer {
++        #[unsafe(method(touchesBegan:withEvent:))]
++        fn touches_began(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            let count = &self.ivars().current_touch_pointers_count;
++            count.set(count.get() + touches.len());
++            self.forward(touches, TouchPhase::Started);
++        }
++
++        #[unsafe(method(touchesMoved:withEvent:))]
++        fn touches_moved(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.forward(touches, TouchPhase::Moved);
++        }
++
++        #[unsafe(method(touchesEnded:withEvent:))]
++        fn touches_ended(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.forward(touches, TouchPhase::Ended);
++            self.conclude(touches);
++        }
++
++        // In the event of platform view is removed, iOS generates a "stationary" change type instead of "cancelled"
++        // change type. GPUI needs all the cancelled touches to be cancelled, so the touch's own phase isn't read.
++        #[unsafe(method(touchesCancelled:withEvent:))]
++        fn touches_cancelled(&self, touches: &NSSet<UITouch>, _event: Option<&UIEvent>) {
++            self.forward(touches, TouchPhase::Cancelled);
++            self.conclude(touches);
++        }
++    }
++
++    unsafe impl UIGestureRecognizerDelegate for ForwardingGestureRecognizer {
++        #[unsafe(method(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:))]
++        fn should_recognize_simultaneously(
++            &self,
++            _recognizer: &UIGestureRecognizer,
++            _other: &UIGestureRecognizer,
++        ) -> bool {
++            true
++        }
++    }
++);
++
++impl ForwardingGestureRecognizer {
++    fn new(
++        window: std::rc::Weak<IosWindowState>,
++        id: NativeViewId,
++        main_thread: MainThreadMarker,
++    ) -> Retained<Self> {
++        let this = Self::alloc(main_thread).set_ivars(Forwarding {
++            to: Intercepted::new(window, id),
++            current_touch_pointers_count: Cell::new(0),
++        });
++        // SAFETY: UIGestureRecognizer's designated initializer, which takes no target and no action.
++        let this: Retained<Self> = unsafe {
++            msg_send![super(this), initWithTarget: None::<&AnyObject>, action: None::<objc2::runtime::Sel>]
++        };
++        this.setDelegate(Some(ProtocolObject::from_ref(&*this)));
++        // The view has its touches as they come, the end too: GPUI wins by cancelling them.
++        this.setDelaysTouchesEnded(false);
++        this
++    }
++
++    fn forward(&self, touches: &NSSet<UITouch>, phase: TouchPhase) {
++        let Intercepted { window, id } = &self.ivars().to;
++        for touch in touches {
++            let won = window
++                .with_window(|window| window.handle_touch(&touch, phase, Some(*id)))
++                .unwrap_or(false);
++            if won && self.state() == UIGestureRecognizerState::Possible {
++                self.set_state(UIGestureRecognizerState::Began);
++                // This recognizes beside every other recognizer, so UIKit leaves the view's own running (a switch's,
++                // a scroll view's). Disabling one cancels it.
++                for view in self.view().iter().flat_map(|view| view.subviews()) {
++                    reset_recognizers(&view);
++                }
++            }
++        }
++    }
++
++    /// Touches in one touch sequence are sent to the touchesEnded method separately if different fingers stop touching
++    /// the screen at different time. So one touchesEnded method triggering does not necessarially mean the touch
++    /// sequence has ended.
++    fn conclude(&self, touches: &NSSet<UITouch>) {
++        let count = &self.ivars().current_touch_pointers_count;
++        count.set(count.get().saturating_sub(touches.len()));
++        if count.get() > 0 {
++            return;
++        }
++        self.set_state(if self.state() == UIGestureRecognizerState::Possible {
++            UIGestureRecognizerState::Failed
++        } else {
++            UIGestureRecognizerState::Ended
++        });
++        self.force_reset_state_if_needed();
++    }
++
++    /// Apple fixed the bug where the gesture recognizer gets stuck at "failed" state in iOS 26.
++    /// See: <https://github.com/flutter/flutter/issues/179907>
++    ///
++    /// When iPad pencil is involved in a finger touch gesture, the gesture is not reset to "possible" state and is
++    /// stuck on "failed" state, which causes subsequent touches to be blocked. As a workaround, we force reset the
++    /// state by recreating the forwarding gesture recognizer. See: <https://github.com/flutter/flutter/issues/136244>
++    fn force_reset_state_if_needed(&self) {
++        if available!(ios = 26.0) {
++            return;
++        }
++        let this = Weak::from_retained(&self.retain());
++        let reset = block2::RcBlock::new(move || {
++            let Some(this) = this.load() else {
++                return;
++            };
++            if this.state() == UIGestureRecognizerState::Possible {
++                return;
++            }
++            let Some(view) = this.view() else {
++                return;
++            };
++            let Intercepted { window, id } = &this.ivars().to;
++            let window = window.0.borrow().clone();
++            view.addGestureRecognizer(&Self::new(window, *id, this.mtm()));
++            view.removeGestureRecognizer(&this);
++        });
++        // SAFETY: the block runs on the main queue, the thread everything it holds belongs to.
++        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&reset) };
++    }
++
++    fn set_state(&self, state: UIGestureRecognizerState) {
++        // SAFETY: the setter UIGestureRecognizerSubclass.h gives subclasses, which objc2_ui_kit leaves out; called
++        // in this recognizer's own touch methods, as UIKit asks.
++        let _: () = unsafe { msg_send![self, setState: state] };
++    }
++}
++
++/// Flutter's `searchAndFixWebViewGestureRecognzier:`, for every recognizer in the view: we reset it by disabling and
++/// re-enabling it.
++fn reset_recognizers(view: &UIView) {
++    for recognizer in view.gestureRecognizers().iter().flatten() {
++        if recognizer.isEnabled() {
++            recognizer.setEnabled(false);
++            recognizer.setEnabled(true);
++        }
++    }
++    for subview in view.subviews() {
++        reset_recognizers(&subview);
++    }
++}
++
++define_class!(
++    /// The clip view of a scroll container's native views: a touch between them goes on to GPUI's view.
++    #[unsafe(super = UIView)]
++    #[thread_kind = MainThreadOnly]
++    #[name = "GPUINativeViewGroupView"]
++    pub(super) struct GroupView;
++
++    impl GroupView {
++        #[unsafe(method_id(hitTest:withEvent:))]
++        fn hit_test(&self, point: CGPoint, event: Option<&UIEvent>) -> Option<Retained<UIView>> {
++            // SAFETY: UIView's own method, with UIKit's arguments.
++            let hit: Option<Retained<UIView>> =
++                unsafe { msg_send![super(self), hitTest: point, withEvent: event] };
++            hit.filter(|hit| !std::ptr::eq(Retained::as_ptr(hit).cast::<Self>(), self))
++        }
++    }
++);
++
++impl GroupView {
++    pub(super) fn new(main_thread: MainThreadMarker) -> Retained<Self> {
++        let this = Self::alloc(main_thread).set_ivars(());
++        // SAFETY: UIView's `init`.
++        let this: Retained<Self> = unsafe { msg_send![super(this), init] };
++        this.setClipsToBounds(true);
++        this
++    }
++}
