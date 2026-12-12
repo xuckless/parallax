@@ -75,6 +75,8 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0186](../patches/0186-native-view-touch-arena.patch) | Touches shared with a native view (`TouchEvent::native_view`): the view's taps and claimed drags against GPUI's scrolls and touch drags ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)) |
 | [0187](../patches/0187-ios-native-view-touches.patch) | iOS: touches on such a view reach it, Flutter's forwarding recognizer gives them to GPUI too; edge swipe over native views ([native-view-apple.md](native-view-apple.md#touches-on-ios)) |
 | [0188](../patches/0188-wayland-native-view-part.patch) | Wayland: a native view shows a part of its picture (`NativeViewBuffers::set_part`), for a video or camera that fills its place ([inlay-linux.md](inlay-linux.md)) |
+| [0205](../patches/0205-vertical-drags-content-uses.patch) | A touch's start tells the platform which vertical drags the content uses (`VerticalDragsContentUses`, `PlatformWindow::set_vertical_drags_content_uses`), from the scroll views and drag competitors under it ([web-islands-input.md](web-islands-input.md)) |
+| [0206](../patches/0206-web-gestures-shared-with-page.patch) | Web: a canvas in a page shares the wheel and a finger's drags with the page (`data-gpui-pointer-input`, `gestures_shared_with_page.rs`; needs 0196) ([web-islands-input.md](web-islands-input.md)) |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
