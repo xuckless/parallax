@@ -34,6 +34,12 @@ inert: the pointer is the window's (`PageOnly`), it is no Tab stop, the platform
 accessibility tree. A view inside the modal works. `PaintNativeViewStyle::inert` says so to the platform, which only
 ever reads the scene, so a closed modal gives everything back in its next frame. The view stays visible.
 
+## Per platform
+
+| Platform | Tab inside and out | Text input owner | Limits |
+|---|---|---|---|
+| macOS ([0201](../patches/0201-macos-native-view-focus.patch)) | AppKit sends a Tab that leaves a control or a page to the window, which goes through the view's parts in reading order, then out | the first responder is in the focused view, or GPUI's view | a `nextKeyView` order the app set inside its view isn't followed; buttons are parts only with the user's keyboard navigation on (AppKit's rule); a control in the titlebar that takes the keyboard isn't reported to GPUI |
+
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
