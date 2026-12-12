@@ -30,6 +30,10 @@ async-channel = "2"
 objc2 = "0.6"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
 
+[dev-dependencies]
+# GPUI's test platform (`#[parallax::gpui::test]`): the engine with kinds made of Rust (src/tests.rs).
+parallax = { path = "../../crates/parallax", features = ["test-support"] }
+
 # Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
 [package.metadata.parallax.apple]
 sources = "apple"

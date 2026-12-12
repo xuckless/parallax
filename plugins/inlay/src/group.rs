@@ -172,3 +172,49 @@ impl Element for InlayScrollGroup {
         window.with_native_view_scroll_group(placed, |window| self.child.paint(window, cx));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use parallax::gpui::{point, px};
+
+    use super::*;
+
+    /// Frames in order: where the viewport is, and where each inlay laid out this frame stands, down the window.
+    #[test]
+    fn the_offset_is_how_far_the_rows_of_last_frame_moved() {
+        let group = Group {
+            id: 1,
+            viewport: Cell::default(),
+            offset: Cell::new(Offset::Carried(Point::default())),
+            frame: Cell::new(0),
+        };
+        let mut stands = [None; 3];
+        // (frame, the viewport's top, each inlay's top, the offset)
+        #[rustfmt::skip]
+        let frames: [(&str, f32, [Option<f32>; 3], f32); 8] = [
+            ("the first frame counts from nothing", 0., [Some(10.), Some(50.), None], 0.),
+            ("nothing moved", 0., [Some(10.), Some(50.), None], 0.),
+            ("scrolled", 0., [Some(-20.), Some(20.), None], -30.),
+            ("a row that was not there says nothing", 0., [None, Some(10.), Some(50.)], -40.),
+            ("nor does one back after a frame away", 0., [Some(70.), Some(5.), Some(45.)], -45.),
+            ("the first that was there speaks for all", 0., [Some(60.), Some(95.), Some(35.)], -55.),
+            ("the whole container moved", 100., [Some(160.), Some(195.), Some(135.)], -55.),
+            ("no row left to say", 100., [None, None, None], -55.),
+        ];
+        for (frame, top, rows, offset) in frames {
+            let viewport = Bounds {
+                origin: point(px(0.), px(top)),
+                ..Default::default()
+            };
+            group.begin(viewport);
+            for (stand, row) in stands.iter_mut().zip(rows) {
+                if let Some(row) = row {
+                    *stand = Some(group.stand(*stand, point(px(0.), px(row))));
+                }
+            }
+            let placed = group.placed();
+            assert_eq!(placed.offset, point(px(0.), px(offset)), "{frame}");
+            assert_eq!(placed.viewport, viewport, "{frame}");
+        }
+    }
+}
