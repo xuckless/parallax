@@ -98,7 +98,7 @@ enum Content {
 
 /// Files of the generated Gradle project, written fresh every run. `{{key}}` in text files is filled from
 /// `project_vars`. To add a file: put it under `templates/android/` and add a row.
-const PROJECT_FILES: [(&str, Content); 6] = [
+const PROJECT_FILES: [(&str, Content); 7] = [
     (
         "settings.gradle",
         Content::Text(include_str!("../templates/android/settings.gradle")),
@@ -106,6 +106,10 @@ const PROJECT_FILES: [(&str, Content); 6] = [
     (
         "build.gradle",
         Content::Text(include_str!("../templates/android/build.gradle")),
+    ),
+    (
+        "gradle.properties",
+        Content::Text(include_str!("../templates/android/gradle.properties")),
     ),
     (
         "proguard-rules.pro",
@@ -127,6 +131,22 @@ const PROJECT_FILES: [(&str, Content); 6] = [
         Content::Binary(include_bytes!(
             "../templates/android/gradle/wrapper/gradle-wrapper.jar"
         )),
+    ),
+];
+
+/// What Compose adds to build.gradle, only when a plugin asks (`android.compose`): `{{key}}` → lines. The compiler
+/// plugin's version is that of the Kotlin AGP brings (AGP 9.3.1's pom: kotlin-gradle-plugin 2.2.10); the BOM is the
+/// last one that compiles against API 35, the default `target_sdk` (from 2026.08 Compose wants 37). `ui` holds
+/// ComposeView; plugins name other Compose libraries without a version (`androidx.compose.material3:material3`).
+const COMPOSE: [(&str, &str); 3] = [
+    (
+        "compose_plugin",
+        "    id 'org.jetbrains.kotlin.plugin.compose' version '2.2.10'\n",
+    ),
+    ("compose_feature", "    buildFeatures.compose = true\n"),
+    (
+        "compose_dependencies",
+        "    implementation platform('androidx.compose:compose-bom:2026.06.01')\n    implementation 'androidx.compose.ui:ui'\n",
     ),
 ];
 
@@ -731,8 +751,20 @@ fn project_vars(
 ) -> Vec<(&'static str, String)> {
     // Groovy single-quoted strings: forward slashes keep Windows paths free of escapes.
     let groovy_path = |p: &Path| groovy_escape(&p.to_string_lossy().replace('\\', "/"));
+    let groovy_list = |paths: &[PathBuf]| {
+        paths
+            .iter()
+            .map(|p| format!("'{}'", groovy_path(p)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    // Directories beside the source set's own; no line without any.
+    let source_dirs = |kind: &str, paths: &[PathBuf]| match paths {
+        [] => String::new(),
+        _ => format!("            {kind}.srcDirs += [{}]\n", groovy_list(paths)),
+    };
     let release = config.android.release.as_ref();
-    vec![
+    let mut vars = vec![
         ("name", xml_escape(&config.name)),
         (
             "icon",
@@ -768,14 +800,10 @@ fn project_vars(
                 format!("file('{}')", groovy_path(&app_dir.join(&r.keystore)))
             }),
         ),
+        ("java_dirs", groovy_list(&app.native.java)),
         (
-            "java_dirs",
-            app.native
-                .java
-                .iter()
-                .map(|p| format!("'{}'", groovy_path(p)))
-                .collect::<Vec<_>>()
-                .join(", "),
+            "kotlin_and_resources",
+            source_dirs("kotlin", &app.native.kotlin) + &source_dirs("res", &app.native.resources),
         ),
         (
             "plugin_rules",
@@ -810,7 +838,12 @@ fn project_vars(
         ("application", app.native.application.clone()),
         ("ndk_dir", groovy_path(ndk)),
         ("ndk_version", groovy_escape(ndk_version)),
-    ]
+    ];
+    vars.extend(COMPOSE.map(|(key, lines)| {
+        let lines = if app.native.compose { lines } else { "" };
+        (key, lines.to_string())
+    }));
+    vars
 }
 
 /// Text for inside a Groovy single-quoted string (cannot span raw lines).
@@ -985,6 +1018,7 @@ mod tests {
                 application: "        <provider />\n".into(),
                 proguard: vec!["/android/proguard-rules.pro".into()],
                 dependencies: ["org.maplibre.gl:android-sdk:11.8.0".to_string()].into(),
+                ..Default::default()
             },
         }
     }

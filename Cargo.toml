@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 # examples/plugin-hello/example: the sample plugin's app, nested as `cargo parallax new --plugin` lays it out.
-members = ["crates/*", "examples/*", "examples/plugin-hello/example", "plugins/*", "plugins/system/example", "plugins/3d/example", "site/docs-gen", "guide/demos"]
+members = ["crates/*", "examples/*", "examples/plugin-hello/example", "plugins/*", "plugins/system/example", "plugins/3d/example", "plugins/inlay/example", "site/docs-gen", "guide/demos"]
 exclude = ["upstream", "build"]
 
 [workspace.package]

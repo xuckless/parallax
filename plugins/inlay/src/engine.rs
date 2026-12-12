@@ -10,6 +10,7 @@ use std::time::Duration;
 use parallax::gpui::{App, Global, NativeView, Pixels, Size, Window, WindowId};
 
 use crate::Error;
+use crate::group::Group;
 use crate::host::{Constraint, Host, Message, RustInlay};
 use crate::kind::{Keep, Kind, KindSpec};
 use crate::life::Sight;
@@ -39,6 +40,8 @@ pub(crate) struct Engine {
     /// Kept-alive views on loan, for the cap.
     kept: RefCell<Vec<Kept>>,
     sizes: RefCell<HashMap<Measured, Size<Pixels>>>,
+    /// The groups around the element being prepainted, innermost last; empty between frames.
+    pub groups: RefCell<Vec<Rc<Group>>>,
 }
 
 /// Whether this frame's batch already has a flush coming.
@@ -77,6 +80,8 @@ pub struct Measured {
     props: Vec<u8>,
     width: Option<u32>,
     height: Option<u32>,
+    /// The OS sizes a control's text by this, so the same props measure anew when the reader changes it.
+    text_scale: u32,
 }
 
 /// One OS view, in an inlay or in the pool.
@@ -105,8 +110,12 @@ impl Engine {
             pools: RefCell::default(),
             kept: RefCell::default(),
             sizes: RefCell::default(),
+            groups: RefCell::default(),
         });
         cx.set_global(Inlays(engine.clone()));
+        // Sizes depend on it (`Measured::text_scale`), and nothing else may ask for a frame.
+        cx.on_text_scale_factor_change(|cx| cx.refresh_windows())
+            .detach();
         let this = engine.clone();
         cx.spawn(async move |cx| {
             while let Ok(message) = heard.recv().await {
@@ -364,6 +373,7 @@ impl Engine {
         props: &K,
         constraint: Constraint,
         window: &mut Window,
+        cx: &App,
     ) -> Option<(Size<Pixels>, Measured)> {
         let mut bytes = Vec::new();
         props.put(u64::MAX, &mut bytes);
@@ -373,6 +383,7 @@ impl Engine {
             props: bytes,
             width: bits(constraint.width),
             height: bits(constraint.height),
+            text_scale: cx.text_scale_factor().to_bits(),
         };
         if let Some(size) = self.sizes.borrow().get(&key) {
             return Some((*size, key));

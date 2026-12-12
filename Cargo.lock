@@ -2789,6 +2789,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "inlay-example"
+version = "0.8.0"
+dependencies = [
+ "env_logger",
+ "log",
+ "parallax",
+ "parallax-inlay",
+ "parallax-inlay-chrome",
+ "parallax-inlay-controls",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
 name = "inout"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4693,6 +4708,8 @@ version = "0.8.0"
 dependencies = [
  "async-channel",
  "log",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
  "parallax",
  "thiserror 2.0.21",
 ]

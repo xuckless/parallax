@@ -4,7 +4,8 @@
    @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
    third_party/flutter/LICENSE. Parallax changes: no Swift sources, plugins, Flutter framework, Main.storyboard,
    RunnerTests or Profile configuration; the "Run Script" phase copies the app's Rust binary (built by cargo
-   parallax, path in Parallax/Generated.xcconfig) in as the executable; Flutter/ is Parallax/. Ledger:
+   parallax, path in Parallax/Generated.xcconfig) in as the executable; ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES
+   copies in the Swift libraries the plugins' Swift needs and iOS lacks; Flutter/ is Parallax/. Ledger:
    third_party/flutter/PORTED.md. */
 {
 	archiveVersion = 1;
@@ -141,6 +142,7 @@
 			);
 			name = "Run Script";
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -275,6 +277,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
 			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(PARALLAX_BUILD_NUMBER)";
@@ -294,6 +297,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(PARALLAX_BUILD_NUMBER)";
