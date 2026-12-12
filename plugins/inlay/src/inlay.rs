@@ -10,7 +10,7 @@ use parallax::gpui::{
     AnyElement, App, AvailableSpace, Bounds, CornerShape, Corners, Element, ElementId,
     GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels,
     Refineable, SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px,
-    size,
+    size, transparent_black,
 };
 
 use crate::Error;
@@ -115,21 +115,30 @@ impl Lease {
     fn on(&self, event: Event) -> Action {
         let (next, action) = step(self.phase.get(), event);
         self.phase.set(next);
-        if action == Action::Release {
-            self.release();
+        match action {
+            Action::Release => self.release(),
+            Action::Discard => {
+                if let Some(view) = self.take() {
+                    self.engine.destroy(view);
+                }
+            }
+            Action::None | Action::Mount | Action::Unveil => {}
         }
         action
     }
 
     fn release(&self) {
+        if let Some(view) = self.take() {
+            self.engine.take_back(self.spec, self.window, view);
+        }
+    }
+
+    /// Out of the cell before anything happens to it: giving it back may destroy it.
+    fn take(&self) -> Option<OsView> {
         if let Some(track) = self.track.borrow_mut().take() {
             track.set(None);
         }
-        // Out of the cell first: giving it back may destroy it.
-        let view = self.view.borrow_mut().take();
-        if let Some(view) = view {
-            self.engine.take_back(self.spec, self.window, view);
-        }
+        self.view.borrow_mut().take()
     }
 }
 
@@ -184,7 +193,9 @@ impl<K: Kind> Inlay<K> {
         self
     }
 
-    /// Shown where the view has not caught up with its place (`NativeView::set_background`).
+    /// The colour of what the inlay sits on. The app's own pixels are cut away under a view, so this fills whatever the
+    /// view leaves see-through (round a switch, along a slider's track), and the gap while it catches up with its
+    /// place (`NativeView::set_background`).
     pub fn background(mut self, color: impl Into<Hsla>) -> Self {
         self.background = Some(color.into());
         self
@@ -349,6 +360,12 @@ impl<K: Kind> Inlay<K> {
             engine.batch.borrow_mut().sight(view.id, sight);
         }
         engine.rehear(view.id, self.hear(lease, window));
+        // A view from the pool may have the last inlay's.
+        let background = self.background.unwrap_or_else(transparent_black);
+        if view.background != background {
+            view.background = background;
+            engine.batch.borrow_mut().background(view.id, background);
+        }
         if let Some(color) = self.background {
             view.view.set_background(color, cx);
         }

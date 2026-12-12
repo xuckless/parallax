@@ -9,9 +9,12 @@
 //! | 3 | command | id `u32`, index `u16`, its arguments |
 //! | 4 | renew | id `u32`, generation `u32`: from the pool to another inlay; forget scroll, focus, highlights |
 //! | 5 | destroy | id `u32` |
+//! | 6 | background | id `u32`, colour: painted by the view behind itself; transparent is none |
 //!
 //! Props, commands and everything else of one id keep their order. Values are not length-prefixed: the kind's
 //! generated decoder reads exactly its own.
+
+use parallax::gpui::Hsla;
 
 use crate::life::Sight;
 use crate::value::Value;
@@ -54,6 +57,10 @@ impl Batch {
         self.op(5, id);
     }
 
+    pub fn background(&mut self, id: Id, color: Hsla) {
+        color.put(self.op(6, id));
+    }
+
     /// The frame's bytes, or `None` when nothing changed, which costs no crossing.
     pub fn take(&mut self) -> Option<Vec<u8>> {
         (!self.0.is_empty()).then(|| std::mem::take(&mut self.0))
@@ -77,7 +84,6 @@ pub mod event {
     pub const RESIZED: u16 = 0xff01;
     /// The view cannot go on: why, as a string.
     pub const BROKE: u16 = 0xff02;
-    /// What the view is composited with is gone (a lost GPU device): make it again. No bytes. Kept kinds only: a pool
-    /// would hand out the lost ones.
+    /// What the view is composited with is gone (a lost GPU device): make it again. No bytes.
     pub const LOST: u16 = 0xff03;
 }

@@ -41,6 +41,8 @@ For app developers, start here:
 | [inlay-specs.md](inlay-specs.md) | A kind's spec file, what `cargo parallax inlays` generates from it, the Swift and Kotlin base classes |
 | [cli-inlays.md](cli-inlays.md) | `cargo parallax inlays`: the three generated files, `--check` |
 | [inlay-apple.md](inlay-apple.md) | Inlays on iOS and macOS: the Swift host and runtime, SwiftUI hosting, glass, the controls and chrome |
+| [inlay-android.md](inlay-android.md) | Inlays on Android: the Kotlin host and runtime, Compose hosting, the controls and chrome |
+| [native-view-android-groups.md](native-view-android-groups.md) | How Android moves a scroll group of native views with GPUI's own frame, and what older versions and TalkBack get |
 | [plugin-3d.md](plugin-3d.md) | `parallax-3d`, the 3D plugin: `Viewport3d` and the `Renderer` trait, a wgpu surface in a native view per target, the frame loop in GPUI's paint, the limits (nothing blends over the 3D) |
 | [plugin-3d-checks.md](plugin-3d-checks.md) | The 3D checks: `3d-checks.sh wayland` and `web`, what each row reads from screenshots and logs, the results per target |
 | [plugin-style.md](plugin-style.md) | `parallax-style`, CSS and Tailwind ideas on GPUI: `.transition(Props, t)` with `@starting-style`, Tailwind variants (`.data`, `.at`, `.dark`, `.motion_reduce`), the web → Parallax tables |
@@ -107,6 +109,7 @@ How the code works:
 | [native-view-hole.md](native-view-hole.md) | How each renderer (Metal, Direct3D 11, wgpu patch 0047) cuts a native view's hole in paint order, when the surface blends and how the alpha mode is logged, the hole inset, the hole test |
 | [native-view-gate.md](native-view-gate.md) | The NativeView gate (0.1.10): every target's acceptance rows from issue #1, the check that proves each with its measured numbers, what the owner still owes, the verdict |
 | [native-view-placement.md](native-view-placement.md) | Patch 0050's `native_view_placement`: the one copy of what every backend shows of a painted view (visible part, rounding for a coarser grid, hole inset, background colour) and what shows when no view asks for a colour |
+| [native-view-style.md](native-view-style.md) | Patches 0180-0187: a native view's shape, its side of GPUI's content, who wins a touch on it, scroll groups |
 | [native-view-wayland.md](native-view-wayland.md) | Patches 0053–0055: the app's `wl_surface` as a subsurface below the window (Chromium's port), every buffer committed through `NativeViewBuffers` (one lock with GPUI's crop), the underlay colour, stacking in paint order, sync only for placement frames, clipped views cropped |
 | [native-view-wayland-results.md](native-view-wayland-results.md) | What patches 0053–0055 was measured on: setups (GNOME/NVIDIA, headless mutter, Mesa), alpha modes, and its cost |
 | [native-view-web.md](native-view-web.md) | Patches 0066–0069: NativeView on the web, a DOM element (iframe, video, canvas) under GPUI's canvas, Flutter's slot lifecycle, the `pointer-events` toggle and shields, placement from the core, focus |
