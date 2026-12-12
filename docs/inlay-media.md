@@ -8,6 +8,9 @@ views come and go: a list recycles a video's view, and the video plays on. What 
 a wrong password, no permission) is the kind's `failed` event and leaves the inlay's poster up; the app can fix it and
 go on. An inlay breaks for good only when its view can't exist.
 
+The tables are Apple's. Android: [inlay-media-android.md](inlay-media-android.md). The browser:
+[inlay-media-web.md](inlay-media-web.md).
+
 ## Web
 
 | | iOS and macOS |
