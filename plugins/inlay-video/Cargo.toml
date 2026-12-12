@@ -31,6 +31,26 @@ android_package = "io.github.xuckless.parallax.video"
 async-channel = "2"
 log = "0.4"
 
+# The Android side (docs/inlay-media-android.md).
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+application = "android/application.xml"
+proguard = "android/proguard-rules.pro"
+permissions = ["INTERNET", "ACCESS_NETWORK_STATE"]
+# The newest that compile against API 35, as every plugin's here.
+dependencies = [
+    "androidx.media3:media3-exoplayer:1.9.4",
+    "androidx.media3:media3-exoplayer-hls:1.9.4",
+    "androidx.media3:media3-exoplayer-dash:1.9.4",
+    "androidx.media3:media3-session:1.9.4",
+    "androidx.media3:media3-ui:1.9.4",
+    "androidx.media3:media3-cast:1.9.4",
+    "androidx.mediarouter:mediarouter:1.8.1",
+    "androidx.appcompat:appcompat:1.7.1",
+    "androidx.lifecycle:lifecycle-process:2.9.4",
+    "com.google.android.gms:play-services-cast-framework:22.1.0",
+]
+
 # Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
 [package.metadata.parallax.apple]
 sources = "apple"
@@ -55,4 +75,26 @@ windows = { version = "0.62", features = [
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
     "Win32_System_WinRT",
+] }
+
+# The web (src/web.rs): the browser's `<video>` (docs/inlay-media-web.md).
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+log = "0.4"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlElement",
+    "HtmlMediaElement",
+    "HtmlVideoElement",
+    "MediaError",
+    "Navigator",
+    "Node",
+    "TimeRanges",
+    "Window",
 ] }

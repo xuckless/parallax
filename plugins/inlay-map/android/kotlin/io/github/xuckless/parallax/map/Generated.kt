@@ -175,6 +175,8 @@ abstract class MapViewInlayBase(context: Context) : InlayView(context) {
     }
     fun emitTapped(value: Place) = emit(1) { writer -> value.put(writer) }
     fun emitMarker(value: String) = emit(2) { writer -> writer.string(value) }
+    /** The map or its style could not load: no network, a bad style. Google Maps never says so. */
+    fun emitFailed(value: String) = emit(3) { writer -> writer.string(value) }
 
     final override fun apply(mask: Long, reader: Reader) {
         props = MapViewProps(

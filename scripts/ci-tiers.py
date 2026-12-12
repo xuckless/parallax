@@ -24,7 +24,7 @@ WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
 PLUGINS = {
     "3d": "plugins/3d",
     "system": "plugins/system",
-    "presets": "plugins/looks",
+    "looks": "plugins/looks",
 }
 
 # Path → tier, first match wins (fnmatch globs, `*` crosses `/`). Pristine third-party copies come before the docs
@@ -44,7 +44,7 @@ PATHS = [
     ("skills/*", "docs"),
     ("site/docs-gen/*", "docs"),
     ("scripts/docs-site.sh", "docs"),
-    # The homepage and the local presets page (docs/site.md), and the preview script that serves them with the gallery.
+    # The homepage and the local looks page (docs/site.md), and the preview script that serves them with the gallery.
     ("site/web/*", "docs"),
     ("site/home/*", "docs"),
     ("scripts/gallery-preview.sh", "docs"),
@@ -58,9 +58,9 @@ PATHS = [
     # Gate 10's metrics: the goldens test (examples/widgets) uses them.
     ("crates/shot-diff/*", "essentials"),
     # Gate 10's device parity: the reference apps and their driver (docs/looks-checks.md).
-    ("refapps/*", "presets"),
-    ("scripts/presets-checks*", "presets"),
-    ("scripts/gtk-ref*", "presets"),
+    ("refapps/*", "looks"),
+    ("scripts/looks-checks*", "looks"),
+    ("scripts/gtk-ref*", "looks"),
     ("scripts/motion-idle-check*", "essentials"),
     ("scripts/web-back-check.mjs", "essentials"),
     ("scripts/semver-check.sh", "essentials"),
@@ -74,7 +74,7 @@ CASCADE = {
     "core": {"core", "essentials", "plugins"},
     "essentials": {"essentials", "plugins"},
     "docs": {"docs"},
-    "presets": {"presets"},
+    "looks": {"looks"},
 }
 
 # Device job (ci.yml) → the tier that runs it; each job's `if:` reads
@@ -115,9 +115,9 @@ DEVICE_JOBS = {
     "parallax-3d-apple-build": "plugin:3d",
     # Gate 10's reference apps (refapps/, docs/refapps.md), each built on its own OS: their own paths, and every full
     # run (nightly, main, tags), never through the cascade: a reference app's build is slow.
-    "presets-winui": "presets",
-    "presets-swiftui": "presets",
-    "presets-gtk": "presets",
+    "looks-winui": "looks",
+    "looks-swiftui": "looks",
+    "looks-gtk": "looks",
 }
 
 # Refs and events that always run every tier: where merges and releases are decided.
@@ -138,7 +138,7 @@ def tiers(paths, event, ref, everything=False, plugins=PLUGINS):
     full = everything or full_ref or not paths
     hit = {"core"} if full else {tier_of(p, plugins) for p in paths}
     # A full run (nightly, main, tags) adds the tiers no cascade reaches.
-    hit |= {"presets"} if full_ref else set()
+    hit |= {"looks"} if full_ref else set()
     run = set()
     for tier in hit:
         run |= CASCADE.get(tier, {tier})
@@ -190,9 +190,9 @@ EVERY_PLUGIN = sorted(DEMO)
 # Expected device jobs: every one, the ones an essentials change runs (with every plugin's, by the cascade),
 # system's own, none.
 ALL = sorted(DEVICE_JOBS)
-# What a core change runs on a pull request: every device job but the full-run-only presets job.
-CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "presets")
-PRESETS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "presets")
+# What a core change runs on a pull request: every device job but the full-run-only looks job.
+CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "looks")
+LOOKS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "looks")
 SYSTEM_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:system")
 THREE_D = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:3d")
 ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials" or tier.startswith("plugin:"))
@@ -229,10 +229,10 @@ TESTS = [
     ("release branch runs all", ["docs/ci.md"], ("push", "refs/heads/release/0.4"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("tag runs all", [], ("push", "refs/tags/v0.4.0"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("shot-diff is essentials", ["crates/shot-diff/src/lib.rs"], PR, dict(core=False, essentials=True, devices=ESSENTIAL)),
-    ("a reference app runs presets", ["refapps/compose/build.gradle"], PR, dict(core=False, essentials=False, docs=True, devices=PRESETS, plugins=[])),
-    ("the GTK measuring scripts run presets", ["scripts/gtk-ref.sh"], PR, dict(core=False, essentials=False, docs=True, devices=PRESETS, plugins=[])),
-    ("the presets driver runs presets", ["scripts/presets-checks.py"], PR, dict(core=False, essentials=False, devices=PRESETS)),
-    ("a presets push skips devices", ["refapps/compose/build.gradle"], PUSH, dict(core=False, essentials=False, devices=NONE)),
+    ("a reference app runs looks", ["refapps/compose/build.gradle"], PR, dict(core=False, essentials=False, docs=True, devices=LOOKS, plugins=[])),
+    ("the GTK measuring scripts run looks", ["scripts/gtk-ref.sh"], PR, dict(core=False, essentials=False, docs=True, devices=LOOKS, plugins=[])),
+    ("the looks driver runs looks", ["scripts/looks-checks.py"], PR, dict(core=False, essentials=False, devices=LOOKS)),
+    ("a looks push skips devices", ["refapps/compose/build.gradle"], PUSH, dict(core=False, essentials=False, devices=NONE)),
     ("nightly runs all", [], ("schedule", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("manual run runs all", ["docs/ci.md"], ("workflow_dispatch", "refs/heads/x"), dict(core=True, essentials=True, docs=True, devices=ALL)),
     ("no diff runs all", [], PUSH, dict(core=True, essentials=True, docs=True, devices=NONE)),

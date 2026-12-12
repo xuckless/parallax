@@ -1,4 +1,4 @@
-/* Meet the presets (docs/site.md): the homepage's language (home.css) plus the look sections, the compare strip and
+/* Meet the looks (docs/site.md): the homepage's language (home.css) plus the look sections, the compare strip and
    the widget gallery. Local preview only. */
 .intro { padding-top: clamp(64px, 9vw, 140px); }
 .intro h1 { font-size: clamp(40px, 9vw, 132px); }

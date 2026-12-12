@@ -15,10 +15,12 @@
         <meta-data android:name="parallax.lib_name" android:value="{{lib}}" />
         <!-- singleTop as in Flutter's app template: an intent for the shown Activity reuses it, not a second one.
              adjustResize, as in Flutter's app template: before API 30 the keyboard reaches the view's insets
-             (ParallaxSurfaceView.onApplyWindowInsets) only when the window resizes for it. -->
+             (ParallaxSurfaceView.onApplyWindowInsets) only when the window resizes for it.
+             supportsPictureInPicture only allows it: an app goes there when it asks, as the Player inlay does. -->
         <activity
             android:name="io.github.xuckless.parallax.ParallaxActivity"
             android:exported="true"
+            android:supportsPictureInPicture="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:windowSoftInputMode="adjustResize"{{theme}}>

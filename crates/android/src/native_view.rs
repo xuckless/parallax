@@ -225,6 +225,14 @@ impl NativeViews {
             .map_or(-1, |view| view.handle)
     }
 
+    /// The view Java knows by `handle`; -1 is none.
+    pub(crate) fn id(&self, handle: i32) -> Option<NativeViewId> {
+        self.attached()
+            .iter()
+            .find(|view| view.handle == handle)
+            .map(|view| view.id)
+    }
+
     /// `PlatformWindow::a11y_native_views`, before each accessibility tree update: the placeholders that stand for
     /// Views from now on. A View whose placeholder came is made important for accessibility, one whose placeholder
     /// went is hidden again ([`Stitched::importance_changes`]).
@@ -283,7 +291,8 @@ impl NativeViews {
     }
 
     /// `PlatformWindow::set_focused_native_view`: Android focus (keys, Back, the IME) goes into view `id`'s View, or
-    /// back to GPUI's view for `None`. Until GPUI focuses a view, a tap forwarded to it does not take focus.
+    /// back to GPUI's view for `None`. A View that takes it by itself is told to GPUI
+    /// ([`ActivityWindow::focus_native_view`]).
     pub(crate) fn focus(&self, id: Option<NativeViewId>) {
         let Some(host) = self.host.get() else {
             return;

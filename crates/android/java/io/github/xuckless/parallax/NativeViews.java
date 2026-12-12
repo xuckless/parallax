@@ -1,4 +1,10 @@
-// Parallax's own glue (not ported). Lifecycle lessons read from Flutter's
+// Parallax's own glue, but for focus, ported from flutter/flutter
+// engine/src/flutter/shell/platform/android/io/flutter/embedding/engine/mutatorsstack/FlutterMutatorView.java
+// (setOnDescendantFocusChangeListener) and .../plugin/platform/PlatformViewsController2.java (the
+// listener it sets) @ 3.50.1 (ae9b586f34a8443573f82ef57c3bf914a908cbf7). Copyright 2014 The Flutter
+// Authors. BSD-3-Clause, see third_party/flutter/LICENSE. Ledger: third_party/flutter/PORTED.md.
+//
+// Lifecycle lessons read from Flutter's
 // engine/src/flutter/shell/platform/android/io/flutter/plugin/platform/PlatformViewsController2.java
 // @ 3.50.1 as reference: views hidden with GONE, removed from their parent eagerly on dispose; SurfaceControls checked with isValid() and
 // reparented when the host surface is recreated; transactions applied with the frame. Accessibility
@@ -52,8 +58,9 @@ final class NativeViews {
   static final int TOUCHES_ON = 1;
   static final int TOUCHES_EXCLUSIVE = 2;
 
-  // Or NativeViewTouches::View, as native_view_placement.rs `touches` packs it: the View's, until a
-  // drag along an axis it doesn't claim. The claimed axes are bits beside it.
+  // Or NativeViewTouches::View, as native_view_placement.rs `touches` packs it: the View's, while
+  // GPUI competes for them. The drag axes it claims are bits beside it: GPUI's core knows them for
+  // touches, the touch dispatcher reads them for wheel turns.
   static final int TOUCHES_VIEW = 4;
   static final int CLAIMS_HORIZONTAL = 1;
   static final int CLAIMS_VERTICAL = 2;
@@ -379,7 +386,11 @@ final class NativeViews {
   /** The views' parent, the Activity's content view's first child: under GPUI's surface view. */
   final NativeViewSlots underlay;
 
+  private final int activity;
+
   private final ParallaxSurfaceView surfaceView;
+
+  private final TextInputPlugin textInputPlugin;
 
   /** Attached views by the handle Rust gave them. */
   private final SparseArray<Hosted> views = new SparseArray<>();
@@ -399,7 +410,7 @@ final class NativeViews {
   /** Whether GPUI's surface is translucent and above the window: while any view is attached. */
   private boolean translucent;
 
-  /** A view won the drag it is in; the touch dispatcher's. */
+  /** A view keeps the drag it is in; the touch dispatcher's. */
   private Runnable viewTakesDrag = () -> {};
 
   /**
@@ -408,14 +419,16 @@ final class NativeViews {
    */
   static final String READY = "io.github.xuckless.parallax.NATIVE_VIEWS";
 
-  NativeViews(Context context, ParallaxSurfaceView surfaceView) {
+  NativeViews(int activity, ParallaxSurfaceView surfaceView, TextInputPlugin textInputPlugin) {
+    this.activity = activity;
     this.surfaceView = surfaceView;
+    this.textInputPlugin = textInputPlugin;
+    Context context = surfaceView.getContext();
     ready = declaresReady(context);
     underlay =
         new NativeViewSlots(context, this::viewTookDrag) {
           // Back is GPUI's back gesture, not a key for the focused view: it goes to GPUI's view
-          // first even while a native view has focus (GPUI focuses a view's handle when its
-          // element is tapped). Unclaimed, KeyboardManager redispatches it on to the Activity.
+          // first even while a native view has focus. Unclaimed, KeyboardManager redispatches it on to the Activity.
           @Override
           public boolean dispatchKeyEvent(KeyEvent event) {
             if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
@@ -446,6 +459,16 @@ final class NativeViews {
             accessibility.removeAccessibilityStateChangeListener(rehost);
           }
         });
+    Runnable tellGpui = this::tellGpuiFocus;
+    underlay
+        .getViewTreeObserver()
+        .addOnGlobalFocusChangeListener(
+            (oldFocus, newFocus) -> {
+              followFocus();
+              // Later, as Flutter's channel: GPUI moves focus too, in the middle of its own update.
+              surfaceView.removeCallbacks(tellGpui);
+              surfaceView.post(tellGpui);
+            });
     followViews();
   }
 
@@ -510,6 +533,7 @@ final class NativeViews {
     if (hosted != null) {
       hosted.detach();
     }
+    textInputPlugin.clearPlatformViewClient(handle);
     dropEmptyGroups();
     surfaceView.post(this::followViews);
   }
@@ -697,7 +721,7 @@ final class NativeViews {
     return touches.get(handle, placement == null ? TOUCHES_OFF : placement.touches);
   }
 
-  /** Runs `viewTakesDrag` when a view wins the drag it is in. */
+  /** Runs `viewTakesDrag` when a view asks to keep the drag it is in. */
   void onViewTakesDrag(Runnable viewTakesDrag) {
     this.viewTakesDrag = viewTakesDrag;
   }
@@ -711,14 +735,49 @@ final class NativeViews {
    * Back, the IME) follows. A view without a View of its own leaves it with GPUI's view.
    */
   void focus(int handle) {
-    Hosted hosted = views.get(handle);
-    View target = hosted == null ? null : hosted.view();
+    View target = target(handle);
     if (target == null) {
-      underlay.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
       surfaceView.requestFocus();
-    } else {
-      underlay.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    } else if (!target.hasFocus()) {
+      // One that has it keeps it where it is: asking again moves it to the first field.
       target.requestFocus();
+    }
+  }
+
+  /** The view that has Android focus, or a descendant of it has, or -1. */
+  private int focused() {
+    for (int i = 0; i < views.size(); i++) {
+      View view = views.valueAt(i).view();
+      if (view != null && view.hasFocus()) {
+        return views.keyAt(i);
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Android focus moved: the IME is the focused view's, or no longer a view's. At once, before the
+   * view that has it now shows the keyboard.
+   */
+  private void followFocus() {
+    int focused = focused();
+    for (int i = 0; i < views.size(); i++) {
+      if (views.keyAt(i) != focused) {
+        textInputPlugin.clearPlatformViewClient(views.keyAt(i));
+      }
+    }
+    if (focused != -1) {
+      textInputPlugin.setPlatformViewTextInputClient(focused);
+    }
+  }
+
+  private void tellGpuiFocus() {
+    int focused = focused();
+    if (focused != -1) {
+      ParallaxSurfaceView.nativeFocusNativeView(activity, focused);
+    } else if (surfaceView.getRootView().findFocus() == null) {
+      // The focused view was hidden or went. Without focus, keys and Back stop at the DecorView.
+      surfaceView.requestFocus();
     }
   }
 

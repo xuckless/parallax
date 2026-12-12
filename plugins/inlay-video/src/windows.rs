@@ -100,6 +100,10 @@ impl Player {
                 self.drawn.set(true);
                 self.with_view(|view| view.tell_drawn(self));
             }
+            Notice::Playing(playing) => {
+                self.props.borrow_mut().playing = playing;
+                self.name();
+            }
         }
     }
 
@@ -118,7 +122,13 @@ impl Player {
     }
 
     /// What Windows' media overlay shows, once the app names what plays.
-    fn name(&self) -> Com<()> {
+    fn name(&self) {
+        if let Err(error) = self.try_name() {
+            log::warn!("inlay-video: no media controls: {error}");
+        }
+    }
+
+    fn try_name(&self) -> Com<()> {
         let props = self.props.borrow();
         let mut controls = self.controls.borrow_mut();
         if props.title.is_empty() && props.artist.is_empty() && controls.is_none() {
@@ -158,9 +168,7 @@ impl RustInlay for Player {
         }
         self.engine
             .tell(Change::Props(mask, Box::new(self.props.borrow().clone())));
-        if let Err(error) = self.name() {
-            log::warn!("inlay-video: no media controls: {error}");
-        }
+        self.name();
     }
 
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
@@ -194,6 +202,12 @@ struct Props {
 }
 
 impl View {
+    /// `player` shows here from now on.
+    fn attach(&self, player: &Player) {
+        player.shown.replace(self.this.clone());
+        self.show(player);
+    }
+
     /// Shows `player`'s swap chain, once it has one.
     fn show(&self, player: &Player) {
         let shown = (|| {
@@ -254,8 +268,7 @@ impl RustInlay for View {
         }
         let player = self.player.borrow().clone();
         if let Some(player) = player {
-            player.shown.replace(self.this.clone());
-            self.show(&player);
+            self.attach(&player);
         }
     }
 
@@ -269,6 +282,11 @@ impl RustInlay for View {
         if let Some(player) = player
             && sight != Sight::Far
         {
+            // Another view may have had the player while this one was in the pool. Not in `renew`: the next inlay's
+            // player is not known there, and the last one's may show elsewhere.
+            if !self.told.get() {
+                self.attach(&player);
+            }
             self.tell_drawn(&player);
         }
     }

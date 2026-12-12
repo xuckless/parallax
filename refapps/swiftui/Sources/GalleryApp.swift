@@ -1,5 +1,5 @@
 // The SwiftUI reference app's Gallery (docs/refapps.md): SwiftUI's stock widgets in the rows of examples/widgets'
-// Gallery (src/gallery.rs), each under the same id as its accessibilityIdentifier, so scripts/presets-checks.py
+// Gallery (src/gallery.rs), each under the same id as its accessibilityIdentifier, so scripts/looks-checks.py
 // crops both apps the same way. One source for the iOS and macOS targets (the twins for liquid27 and
 // laptop-liquid27). Our own code, Apache-2.0. Light or dark by the launch argument `-appearance dark`
 // (`xcrun simctl launch <udid> <bundle> -appearance dark`; UserDefaults reads it on both systems).

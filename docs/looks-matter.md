@@ -54,7 +54,7 @@ stiffness) fitted by least squares. To retune: `motion()` in [matter.rs](../plug
 
 ## Parity
 
-`scripts/presets-checks.sh android --ref compose --look matter` (API 35 emulator, 65 crops, Compose shown at the
+`scripts/looks-checks.sh android --ref compose --look matter` (API 35 emulator, 65 crops, Compose shown at the
 emulator's 565 depth, [looks-checks.md](looks-checks.md)): 12 pass in light and dark (FAB, range slider, circular
 progress, card, one- and two-line list rows, top and bottom app bars, navigation bar, search bar, menu items).
 
@@ -77,7 +77,7 @@ progress, card, one- and two-line list rows, top and bottom app bars, navigation
 `matter::tests` ([tests.rs](../plugins/looks/src/matter/tests.rs)): WCAG AA ratios of text on its surface in both
 appearances, high contrast raising the pairs, light and dark differing, the baseline colours as measured and an
 accent reseeding, every widget having a sheet row, the part and size rows. The parity run:
-`scripts/presets-checks.sh android --ref compose --look matter [--appearance dark]`.
+`scripts/looks-checks.sh android --ref compose --look matter [--appearance dark]`.
 
 ---
 *Last updated: 2026-12-04 · Audited for Parallax 0.8.x*

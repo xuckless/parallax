@@ -99,6 +99,8 @@ pub(crate) struct Callbacks {
     pub(crate) visibility: Slot<dyn FnMut(WindowVisibility)>,
     /// GPUI's hit test for a native view at a point: which view a touch down there forwards to.
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
+    /// Android focus moved into a native view: GPUI focuses its handle.
+    pub(crate) native_view_focused: Slot<dyn FnMut(NativeViewId)>,
     /// The Activity's light/dark setting changed ([`ActivityWindow::follow_appearance`]).
     pub(crate) appearance_changed: Slot<dyn FnMut()>,
     /// Run once, when the Activity is destroyed: GPUI removes the window.
@@ -334,6 +336,7 @@ impl ActivityWindow {
             active_status,
             visibility,
             hit_test_native_view,
+            native_view_focused,
             appearance_changed,
             close,
         } = &self.callbacks;
@@ -344,6 +347,7 @@ impl ActivityWindow {
         active_status.clear();
         visibility.clear();
         hit_test_native_view.clear();
+        native_view_focused.clear();
         appearance_changed.clear();
         close.borrow_mut().take();
         effect
@@ -483,7 +487,10 @@ impl ActivityWindow {
 
     /// One pointer data packet → GPUI touch, mouse and scroll events, dispatched in packet order. Upstream turns a
     /// tap into a click; a mouse clicks itself. The keyboard is read before GPUI runs (it reads modifiers too).
-    pub(crate) fn pointer(&self, packet: &[u8]) {
+    ///
+    /// `native_view`: Java's handle of the native view that has the packet's touches too, or -1. Returns whether GPUI
+    /// has won one of them: Java then cancels the view's.
+    pub(crate) fn pointer(&self, packet: &[u8], native_view: i32) -> bool {
         let modifiers = self.keyboard.borrow().modifiers();
         let mut uptime = libc::timespec {
             tv_sec: 0,
@@ -509,15 +516,26 @@ impl ActivityWindow {
             ),
             Err(error) => {
                 log::error!("parallax: pointer packet dropped: {error}");
-                return;
+                return false;
             }
         };
+        let native_view = self.native_views.id(native_view);
+        let mut won = false;
         for event in events {
+            let event = match event {
+                PlatformInput::Touch(touch) => {
+                    PlatformInput::Touch(touch.with_native_view(native_view))
+                }
+                event => event,
+            };
             log::debug!("parallax: {event:?}");
-            self.callbacks.input.with(|callback| {
-                callback(event);
-            });
+            won |= self
+                .callbacks
+                .input
+                .with(|callback| callback(event))
+                .is_some_and(|result| result.default_prevented);
         }
+        won
     }
 
     /// A frame is about to show native views: on a backend whose surface has no alpha, the renderer is rebuilt on one
@@ -563,6 +581,15 @@ impl ActivityWindow {
             .with(|hit_test| hit_test(point(px(x / density), px(y / density))))
             .flatten();
         self.native_views.handle(hit)
+    }
+
+    /// Android focus moved into the native view Java knows by `handle`: GPUI's focus follows.
+    pub(crate) fn focus_native_view(&self, handle: i32) {
+        if let Some(id) = self.native_views.id(handle) {
+            self.callbacks
+                .native_view_focused
+                .with(|callback| callback(id));
+        }
     }
 
     /// One key data packet → GPUI; returns whether GPUI handled it. The keyboard is not borrowed while GPUI runs,

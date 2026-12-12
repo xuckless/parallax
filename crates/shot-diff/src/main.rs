@@ -1,4 +1,4 @@
-//! shot-diff's command line (docs/shot-diff.md), for scripts/presets-checks.py and the goldens:
+//! shot-diff's command line (docs/shot-diff.md), for scripts/looks-checks.py and the goldens:
 //!
 //!   shot-diff compare <a.png> <b.png> [--rect x,y,w,h] [--rect-b x,y,w,h] [--mask x,y,w,h]… [--depth r,g,b]
 //!       [--diff <out.png>]

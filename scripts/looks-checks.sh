@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Gate 10's screenshot checks (docs/looks-checks.md).
 #
-# Usage: scripts/presets-checks.sh host [--bless]
+# Usage: scripts/looks-checks.sh host [--bless]
 #          examples/widgets' Gallery rendered headless in every look and appearance against its committed goldens
 #          (src/goldens.rs, level 2); --bless copies the renders over the goldens after a change meant to alter them.
-#        scripts/presets-checks.sh [--device <id>] [--port <base>] [--browser chromium] <target> [option…]
+#        scripts/looks-checks.sh [--device <id>] [--port <base>] [--browser chromium] <target> [option…]
 #          the Gallery on a target (wayland, android, web: widgets-checks.sh sets each up), shot by
-#          examples/widgets/a11y/gallery.json's rows and measured per widget crop (presets-checks.py, level 3).
+#          examples/widgets/a11y/gallery.json's rows and measured per widget crop (looks-checks.py, level 3).
 #          Options: --runs N (noise floor: N shots of each app), --ref compose|swiftui|winui|gtk (also the reference app, refapps/;
 #          Android), --look <name>, --appearance light|dark.
 # Needs: what widgets-checks.sh needs for the target; --ref compose: ANDROID_HOME and Java 17+ (Gradle's wrapper
-#        from crates/cli/templates/android). Output: target/widgets-checks/<target>/presets/ (numbers in
+#        from crates/cli/templates/android). Output: target/widgets-checks/<target>/looks/ (numbers in
 #        report-<appearance>.json; the shots stay there, never committed).
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -19,26 +19,26 @@ cargo build --quiet -p shot-diff
 
 if [[ ${1:-} == host ]]; then
   # A crash before the renders must not bless an earlier run's files: start from none, and bless only what this run wrote.
-  rm -rf target/presets-checks/goldens
+  rm -rf target/looks-checks/goldens
   cargo test --quiet -p widgets --lib goldens -- --ignored ||
     { [[ ${2:-} == --bless ]] || exit 1; }
   if [[ ${2:-} == --bless ]]; then
-    compgen -G 'target/presets-checks/goldens/*.png' >/dev/null || { echo "presets-checks: nothing was rendered" >&2; exit 1; }
+    compgen -G 'target/looks-checks/goldens/*.png' >/dev/null || { echo "looks-checks: nothing was rendered" >&2; exit 1; }
     mkdir -p examples/widgets/goldens
-    cp target/presets-checks/goldens/*.png examples/widgets/goldens/
-    echo "presets-checks: blessed $(ls target/presets-checks/goldens/*.png | wc -l) goldens"
+    cp target/looks-checks/goldens/*.png examples/widgets/goldens/
+    echo "looks-checks: blessed $(ls target/looks-checks/goldens/*.png | wc -l) goldens"
   fi
   exit 0
 fi
 
-# Leading flags go to widgets-checks.sh; after the target, the options go to presets-checks.py.
+# Leading flags go to widgets-checks.sh; after the target, the options go to looks-checks.py.
 flags=()
 while [[ ${1:-} == --* ]]; do flags+=("$1" "${2:?$1 takes a value}"); shift 2; done
-target=${1:?usage: scripts/presets-checks.sh host [--bless] | [flags] <target> [--runs N] [--ref compose|swiftui|winui|gtk]}
+target=${1:?usage: scripts/looks-checks.sh host [--bless] | [flags] <target> [--runs N] [--ref compose|swiftui|winui|gtk]}
 shift
 options=("$@")
 
-# The reference app named by --ref (refapps/, docs/refapps.md), built for the target; presets-checks.py finds it
+# The reference app named by --ref (refapps/, docs/refapps.md), built for the target; looks-checks.py finds it
 # through REFAPP_BIN (a binary it starts) or the app id it installs under. To add one: a case here, a REFAPPS row there.
 ref=''
 for ((i = 0; i < ${#options[@]}; i++)); do [[ ${options[i]} != --ref ]] || ref=${options[i + 1]:-}; done
@@ -63,7 +63,7 @@ case $ref in
           CODE_SIGNING_ALLOWED=NO build -quiet
         export REFAPP_BIN=$repo/target/refapps/swiftui-macos/Build/Products/Debug/Gallery.app/Contents/MacOS/Gallery
         ;;
-      *) echo "presets-checks: --ref swiftui runs on ios or macos, not $target" >&2; exit 2 ;;
+      *) echo "looks-checks: --ref swiftui runs on ios or macos, not $target" >&2; exit 2 ;;
     esac
     ;;
   winui)
@@ -95,8 +95,8 @@ if [[ $ref == compose ]]; then
   source "$repo/scripts/adb-helpers.sh"
   serial=${ANDROID_SERIAL:-}
   for ((i = 0; i < ${#flags[@]}; i += 2)); do [[ ${flags[i]} != --device ]] || serial=${flags[i + 1]}; done
-  [[ -n ${serial:-} ]] || serial=$(only_device presets-checks ANDROID_SERIAL)
+  [[ -n ${serial:-} ]] || serial=$(only_device looks-checks ANDROID_SERIAL)
   "$adb" -s "$serial" install -r "$build/build/outputs/apk/debug/parallax-refapp-compose-debug.apk" >/dev/null
 fi
 
-exec "$repo/scripts/widgets-checks.sh" --driver presets "${flags[@]}" "$target" "${options[@]}"
+exec "$repo/scripts/widgets-checks.sh" --driver looks "${flags[@]}" "$target" "${options[@]}"

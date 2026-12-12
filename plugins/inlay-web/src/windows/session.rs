@@ -50,15 +50,24 @@ pub struct Session {
     hwnd: HWND,
     props: RefCell<WebSession>,
     life: RefCell<Life>,
-    /// The view that shows it: the last one made.
-    shown: RefCell<Weak<View>>,
+    /// The views that show it. The last one has the page; the one before gets it back.
+    shown: RefCell<Vec<Weak<View>>>,
     loading: Cell<bool>,
-    /// The page has content, so a view that shows it has a first frame.
-    drawn: Cell<bool>,
+    first: RefCell<First>,
+    /// What loads is WebView2's page about an error, not the app's.
+    refused: Cell<bool>,
     /// The pointer is over the page: its cursor is the one to show.
     over: Cell<bool>,
     /// The ids of the scripts run in every page.
     scripts: RefCell<Vec<HSTRING>>,
+}
+
+/// The session's first page.
+enum First {
+    /// Not there yet: scripts wait for it.
+    Coming(Vec<WebScript>),
+    /// The page has content, so a view that shows it has a first frame.
+    Shown,
 }
 
 enum Life {
@@ -88,7 +97,8 @@ impl Session {
             life: RefCell::new(Life::New),
             shown: RefCell::default(),
             loading: Cell::new(false),
-            drawn: Cell::new(false),
+            first: RefCell::new(First::Coming(Vec::new())),
+            refused: Cell::new(false),
             over: Cell::new(false),
             scripts: RefCell::default(),
         })
@@ -194,8 +204,29 @@ impl Session {
         }
     }
 
+    /// No first page comes: what waited for it hears so.
+    fn refuse_scripts(&self, why: &str) {
+        let waiting = match &mut *self.first.borrow_mut() {
+            First::Coming(waiting) => std::mem::take(waiting),
+            First::Shown => return,
+        };
+        for WebScript { id, .. } in waiting {
+            let value = SharedString::from(why.to_owned());
+            let ok = false;
+            self.emitter
+                .say(say::EVALUATED, &WebResult { id, value, ok });
+        }
+    }
+
     fn give_up(&self, error: &Error) {
-        self.life.replace(Life::Failed);
+        if let Life::Starting(waited) = self.life.replace(Life::Failed) {
+            for command in waited {
+                if let Command::Evaluate(script) = command {
+                    self.hold(script);
+                }
+            }
+        }
+        self.refuse_scripts("WebView2 is not running");
         self.fail(format!("WebView2 cannot start: {error}"));
         self.with_view(|view| {
             view.emitter
@@ -320,7 +351,10 @@ impl Session {
                 Command::Forward => page.webview.GoForward(),
                 Command::Reload => page.webview.Reload(),
                 Command::Stop => page.webview.Stop(),
-                Command::Evaluate(script) => self.evaluate(page, script),
+                Command::Evaluate(script) => match self.hold(script) {
+                    Some(script) => self.evaluate(page, script),
+                    None => Ok(()),
+                },
             }
         }
     }
@@ -393,13 +427,34 @@ impl Session {
         self.tell_state();
     }
 
-    /// The document has content: its view can drop its poster.
+    /// The document has content: its view can drop its poster, and the scripts that waited for it run.
     fn content(&self) {
-        self.drawn.set(true);
+        let waiting = match self.first.replace(First::Shown) {
+            First::Coming(waiting) => waiting,
+            First::Shown => Vec::new(),
+        };
         self.with_view(|view| {
             self.inset(view);
             view.emitter.emit(event::DRAWN, Vec::new());
         });
+        for script in waiting {
+            self.page(|page| self.evaluate(page, script));
+        }
+    }
+
+    fn is_drawn(&self) -> bool {
+        matches!(*self.first.borrow(), First::Shown)
+    }
+
+    /// Has `script` wait for the first page, or gives it back when that is there.
+    fn hold(&self, script: WebScript) -> Option<WebScript> {
+        match &mut *self.first.borrow_mut() {
+            First::Coming(waiting) => {
+                waiting.push(script);
+                None
+            }
+            First::Shown => Some(script),
+        }
     }
 
     /// True when the app takes links with `url`'s scheme, and was given this one.
@@ -439,7 +494,13 @@ impl Session {
                 let Some(args) = args else { return Ok(()) };
                 // SAFETY: plain calls on the event's live arguments.
                 let url = unsafe { read(|out| args.Uri(out)) }?;
+                if !frame {
+                    session.refused.set(false);
+                }
                 if session.external(&url) {
+                    if !frame {
+                        session.refuse_scripts("opened outside");
+                    }
                     // SAFETY: as above.
                     return unsafe { args.SetCancel(true) };
                 }
@@ -454,7 +515,11 @@ impl Session {
             webview.add_NavigationStarting(&starting(false), &mut token)?;
             webview.add_FrameNavigationStarting(&starting(true), &mut token)?;
             webview.add_ContentLoading(
-                &on!(ContentLoadingEventHandler, |session, _args| {
+                &on!(ContentLoadingEventHandler, |session, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut refused = Default::default();
+                    args.IsErrorPage(&mut refused)?;
+                    session.refused.set(refused.as_bool());
                     session.loading(true, CONTENT);
                     Ok(())
                 }),
@@ -462,7 +527,9 @@ impl Session {
             )?;
             webview.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
                 &on!(DOMContentLoadedEventHandler, |session, _args| {
-                    session.content();
+                    if !session.refused.get() {
+                        session.content();
+                    }
                     Ok(())
                 }),
                 &mut token,
@@ -470,18 +537,17 @@ impl Session {
             webview.add_NavigationCompleted(
                 &on!(NavigationCompletedEventHandler, |session, args| {
                     session.loading(false, COMPLETED);
-                    // Also after a failure, which shows WebView2's error page.
-                    session.content();
                     let Some(args) = args else { return Ok(()) };
                     let (mut ok, mut status) = Default::default();
                     args.IsSuccess(&mut ok)?;
                     args.WebErrorStatus(&mut status)?;
                     // Cancelled: another navigation, `stop` or an external link took over.
-                    if !ok.as_bool() && status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
-                        session.fail(format!(
-                            "the page did not load (WebView2 error {})",
-                            status.0
-                        ));
+                    if ok.as_bool() {
+                        session.content();
+                    } else if status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                        let why = format!("the page did not load (WebView2 error {})", status.0);
+                        session.refuse_scripts(&why);
+                        session.fail(why);
                     }
                     Ok(())
                 }),
@@ -534,7 +600,10 @@ impl Session {
                     args.ProcessFailedKind(&mut kind)?;
                     match kind {
                         COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
-                            session.give_up(&Error::new(E_POINTER, "its browser process exited"));
+                            session.fail("WebView2 ended; it starts again with the session's page");
+                            session.refuse_scripts("the page is gone");
+                            session.first.replace(First::Coming(Vec::new()));
+                            session.start();
                         }
                         COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => {
                             session.fail("the page's process ended; it is loaded again");
@@ -589,7 +658,7 @@ impl Session {
 
     /// The view that shows the session, if any.
     fn with_view(&self, tell: impl FnOnce(&View)) {
-        let view = self.shown.borrow().upgrade();
+        let view = self.shown.borrow().last().and_then(Weak::upgrade);
         if let Some(view) = view {
             tell(&view);
         }
@@ -597,12 +666,16 @@ impl Session {
 
     /// By address: also true of a view that is being dropped.
     fn shows(&self, view: &View) -> bool {
-        std::ptr::eq(self.shown.borrow().as_ptr(), view)
+        let shown = self.shown.borrow();
+        shown
+            .last()
+            .is_some_and(|last| std::ptr::eq(last.as_ptr(), view))
     }
 
     /// `view` shows the page from here on, whichever did before.
     pub fn show(&self, view: &View) {
-        self.shown.replace(view.this.clone());
+        self.forget(view);
+        self.shown.borrow_mut().push(view.this.clone());
         if matches!(*self.life.borrow(), Life::Failed) {
             view.emitter
                 .say(event::BROKE, &SharedString::from("WebView2 is not running"));
@@ -620,19 +693,31 @@ impl Session {
                 view.shown.commit()?;
                 page.controller.SetIsVisible(view.visible.get())?;
             }
-            if self.drawn.get() {
+            if self.is_drawn() {
                 view.emitter.emit(event::DRAWN, Vec::new());
             }
             Ok(())
         });
     }
 
-    /// `view` goes; the page lives on, hidden, unless another view already shows it.
+    /// By address: `view` may be on its way out.
+    fn forget(&self, view: &View) {
+        self.shown
+            .borrow_mut()
+            .retain(|shown| shown.strong_count() > 0 && !std::ptr::eq(shown.as_ptr(), view));
+    }
+
+    /// `view` goes. The page lives on, in the view before it or hidden.
     pub fn leave(&self, view: &View) {
-        if !self.shows(view) {
+        let had = self.shows(view);
+        self.forget(view);
+        if !had {
             return;
         }
-        self.shown.take();
+        let before = self.shown.borrow().last().and_then(Weak::upgrade);
+        if let Some(before) = before {
+            return self.show(&before);
+        }
         self.page(|page| {
             // SAFETY: plain calls on a live page.
             unsafe {
@@ -669,7 +754,7 @@ impl Session {
         let insets = view.insets();
         let script = session::inset(insets);
         // Nothing set and nothing to take back: the page keeps its own style.
-        if insets == Default::default() && !self.drawn.get() {
+        if insets == Default::default() && !self.is_drawn() {
             return;
         }
         self.page(|page| {

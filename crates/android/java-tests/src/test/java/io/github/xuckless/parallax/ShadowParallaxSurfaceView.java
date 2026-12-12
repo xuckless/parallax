@@ -48,9 +48,10 @@ public class ShadowParallaxSurfaceView extends ShadowSurfaceView {
   static Renderer renderer;
 
   @Implementation
-  protected static void nativeDispatchPointerDataPacket(
-      int activity, ByteBuffer buffer, int position) {
+  protected static boolean nativeDispatchPointerDataPacket(
+      int activity, ByteBuffer buffer, int position, int nativeView) {
     renderer.dispatchPointerDataPacket(buffer, position);
+    return false;
   }
 
   @Implementation

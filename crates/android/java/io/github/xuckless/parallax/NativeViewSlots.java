@@ -22,10 +22,6 @@ class NativeViewSlots extends FrameLayout {
     // Insets are GPUI's: without this, a view that fits system windows could consume them before
     // GPUI's view, the next sibling, sees them (API 28-29 stop at the first consumer).
     setOnApplyWindowInsetsListener((view, insets) -> insets);
-    // Keys and Back stay GPUI's: a forwarded tap must not move Android focus into a view (a
-    // WebView takes it on touch). NativeViews.focus() lets it in while GPUI focuses the view's
-    // handle.
-    setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
   }
 
   /** Takes `view` from where it is, without a size yet. Left, or a right-to-left locale starts it at the right. */

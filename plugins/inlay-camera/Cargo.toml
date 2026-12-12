@@ -25,6 +25,27 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.camera"
 
+# The Android side (docs/inlay-media-android.md). `mlkit` is the build with its model inside: scanning needs no Google
+# Play services and no network.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+proguard = "android/proguard-rules.pro"
+permissions = ["CAMERA"]
+# The newest that compile against API 35, as every plugin's here.
+dependencies = [
+    "androidx.camera:camera-core:1.5.3",
+    "androidx.camera:camera-camera2:1.5.3",
+    "androidx.camera:camera-lifecycle:1.5.3",
+    "androidx.camera:camera-view:1.5.3",
+    "androidx.lifecycle:lifecycle-process:2.9.4",
+    "com.google.mlkit:barcode-scanning:17.3.0",
+]
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["AVFoundation"]
+
 # Windows (src/windows.rs): Media Foundation's source reader, drawn into a swap chain in a visual on GPUI's
 # DirectComposition device (docs/inlay-windows.md), on the windows crate gpui_windows uses; codes read by rxing.
 [target.'cfg(target_os = "windows")'.dependencies]

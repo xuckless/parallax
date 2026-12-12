@@ -204,6 +204,9 @@ final class VideoControlsInlay: VideoControlsInlayBase {
   override func renew() {
     super.renew()
     leave()
+    // The next inlay's changes say nothing of a player that stays the same.
+    setPlayer(props.player)
+    done()
   }
 
   override func disconnect() {

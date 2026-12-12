@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="parallax-islands" content="margin=120px, live=3">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Meet the presets · Parallax</title>
+<title>Meet the looks · Parallax</title>
 <meta name="description" content="Five looks over one set of real parallax-widgets: Liquid27, Laptop Liquid27, Doors11, Matter and Donux, live in your browser.">
 <meta name="theme-color" content="#000000">
 <!-- Local preview only (docs/site.md): not deployed and not linked until the looks reach parity. -->
@@ -15,7 +15,7 @@
 <link rel="preload" href="docs/fonts/Geist-ExtraBold.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="docs/docs.css">
 <link rel="stylesheet" href="home.css">
-<link rel="stylesheet" href="presets.css">
+<link rel="stylesheet" href="looks.css">
 <script>
 // The page dims its tubes until script lights them (px-js). If the page's module fails to load or hasn't finished
 // within 2 s, show everything rather than leave the copy dark; the module adds px-ran once it has run.
@@ -26,7 +26,7 @@ addEventListener("error", (e) => e.target.type === "module" && px.classList.remo
 setTimeout(() => px.classList.contains("px-ran") || px.classList.remove("px-js"), 2000);
 }
 </script>
-<script type="module" src="presets.js"></script>
+<script type="module" src="looks.js"></script>
 </head>
 <body class="home-page">
 <a class="skip" href="#content">Skip to content</a>
@@ -54,7 +54,7 @@ setTimeout(() => px.classList.contains("px-ran") || px.classList.remove("px-js")
 <main id="content" class="home">
 <section class="plane px-section intro" id="top">
 <p class="label" data-tube>parallax-looks · 0.6.1 · local preview</p>
-<h1 class="display echo-text" data-tube>Meet the<br>presets</h1>
+<h1 class="display echo-text" data-tube>Meet the<br>looks</h1>
 <p class="lede" data-tube>Five looks over one set of real widgets, each a theme given as data. Change the look, keep the app. Every canvas below is live Parallax.</p>
 <nav class="look-index" aria-label="Looks" data-tube><a class="btn echo" href="#look-liquid27">Liquid27</a><a class="btn echo" href="#look-laptop-liquid27">Laptop Liquid27</a><a class="btn echo" href="#look-doors11">Doors11</a><a class="btn echo" href="#look-matter">Matter</a><a class="btn echo" href="#look-donux">Donux</a><a class="btn echo" href="#look-neutral">Neutral</a></nav>
 </section>
@@ -135,7 +135,7 @@ setTimeout(() => px.classList.contains("px-ran") || px.classList.remove("px-js")
 <section class="plane px-section look" id="look-neutral" data-look-section="neutral">
 <p class="label" data-tube>Everywhere</p>
 <h2 class="display echo-text" data-tube>Neutral</h2>
-<p class="lede" data-tube>The widgets' own theme. Where every look starts: parallax-widgets with no preset.</p>
+<p class="lede" data-tube>The widgets' own theme. Where every look starts: parallax-widgets with no look.</p>
 <div class="look-row">
 <dl class="tokens" data-tube data-tokens="neutral"><dt>Tokens</dt><dd>Built by scripts/gallery-preview.sh (looks.json).</dd></dl>
 <div class="look-live" data-tube>

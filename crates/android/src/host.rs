@@ -45,7 +45,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 29] {
+fn natives() -> [NativeMethod; 30] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -87,7 +87,7 @@ fn natives() -> [NativeMethod; 29] {
         row("nativeInsets", "(IFIIIIIIIII)V", insets as *mut c_void),
         row(
             "nativeDispatchPointerDataPacket",
-            "(ILjava/nio/ByteBuffer;I)V",
+            "(ILjava/nio/ByteBuffer;II)Z",
             dispatch_pointer_data_packet as *mut c_void,
         ),
         row(
@@ -134,6 +134,11 @@ fn natives() -> [NativeMethod; 29] {
             "nativeHitTestNativeView",
             "(IFF)I",
             hit_test_native_view as *mut c_void,
+        ),
+        row(
+            "nativeFocusNativeView",
+            "(II)V",
+            focus_native_view as *mut c_void,
         ),
         row(
             "nativeAccessibilitySettings",
@@ -757,15 +762,28 @@ extern "system" fn hit_test_native_view(
     handle
 }
 
+/// `NativeViews`, after Android focus moved into the native view `native_view` without GPUI asking: GPUI focuses its
+/// handle. From the main looper, never from inside a GPUI update.
+extern "system" fn focus_native_view(
+    _env: JNIEnv,
+    _class: JClass,
+    activity: jint,
+    native_view: jint,
+) {
+    with_window(activity, |_, window| window.focus_native_view(native_view));
+}
+
 /// The ported `AndroidTouchProcessor` hands over Flutter's pointer data packet: the first `position` bytes of
-/// a direct `ByteBuffer`, from `activity`'s view.
+/// a direct `ByteBuffer`, from `activity`'s view. `native_view`: the handle of the native view that has its touches
+/// too, or -1; returns whether GPUI has won one of them.
 extern "system" fn dispatch_pointer_data_packet(
     env: JNIEnv,
     _class: JClass,
     activity: jint,
     buffer: JByteBuffer,
     position: jint,
-) {
+    native_view: jint,
+) -> jboolean {
     let address = env.get_direct_buffer_address(&buffer);
     let capacity = env.get_direct_buffer_capacity(&buffer);
     let (address, length) = match (address, capacity, usize::try_from(position)) {
@@ -776,13 +794,17 @@ extern "system" fn dispatch_pointer_data_packet(
                  address {:?}",
                 address.map(|_| ())
             );
-            return;
+            return JNI_FALSE;
         }
     };
     // SAFETY: `buffer` is a live direct buffer for this call, `length` is within its capacity, and Java does
     // not touch it until this call returns (AndroidTouchProcessor allocates one per event).
     let packet = unsafe { std::slice::from_raw_parts(address.cast_const(), length) };
-    with_window(activity, |_, window| window.pointer(packet));
+    let mut won = false;
+    with_window(activity, |_, window| {
+        won = window.pointer(packet, native_view)
+    });
+    won.into()
 }
 
 /// The ported `KeyEmbedderResponder` hands over one Flutter key data packet from `activity`'s view: the whole

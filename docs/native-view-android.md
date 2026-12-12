@@ -23,14 +23,16 @@ hosted, and what each costs: [native-view-android-hosting.md](native-view-androi
    a WebView scrolls and takes taps. `TouchForwarding::On` gives it to both, so a WebView inside a GPUI scroll
    container scrolls both; `TouchForwarding::Exclusive` gives it to the `View` alone. What the app sets here wins over
    the style.
-   `NativeViewStyle::input` `View { claims… }` gives the gesture to the `View`, tap included, until a finger's drag
-   passes the touch slop along an axis it doesn't claim and hasn't taken itself (`requestDisallowInterceptTouchEvent`,
-   as every Android scroller calls): the `View` then gets `ACTION_CANCEL`, and GPUI the down it missed and the rest
-   (Flutter's arena rule). A wheel turn goes to it along a claimed axis only.
-4. Focus follows GPUI's: Android focus (keys, the IME) moves into the `View` while the view's handle is focused —
-   GPUI focuses it when the view's element is tapped, or `window.focus(&view.focus_handle(cx), cx)` — and back to
-   GPUI's view when anything else is. The `View` never takes focus by itself (a WebView does on touch). Back always
-   goes to GPUI first (`on_back_gesture`); unclaimed, the Activity's back follows.
+   `NativeViewStyle::input` `View { claims… }` shares the gesture: the `View` has it, taps included, while GPUI's core
+   (patch [0186](../patches/0186-native-view-touch-arena.patch)) decides each finger by what the view claims and what
+   scrolls around it. Once GPUI wins one, the `View` gets `ACTION_CANCEL`, for all its fingers, and the rest is GPUI's.
+   A `View` keeps its drag by `requestDisallowInterceptTouchEvent(true)`, as every Android scroller does: GPUI's
+   touches are then cancelled. A mouse's gesture is the `View`'s alone, and a wheel turn is along a claimed axis only.
+4. Android focus (keys, the IME) and GPUI's move together, as Flutter's platform views do. A `View` that takes Android
+   focus by itself (a text field or a page when tapped; not a switch) gets its handle focused, so a GPUI field loses
+   focus. GPUI focusing the handle (a tap it hears on the element, `window.focus(&view.focus_handle(cx), cx)`) gives the
+   `View` Android focus. When GPUI focuses anything else, GPUI's view takes it back and the `View`'s keyboard closes.
+   Back always goes to GPUI first (`on_back_gesture`); unclaimed, the Activity's back follows.
 5. `view.set_background(colour)` paints the underlay: what shows where a view has not caught up with its hole.
 
 [examples/native-view](../examples/native-view/) ([android.rs](../examples/native-view/src/android.rs)) does all of
@@ -43,12 +45,14 @@ this (`--es view control|view|hosted` picks the surface's kind, `--ez animate tr
 |---|---|
 | first `NativeView` attached (or at creation, where the app's manifest has the `<meta-data>` `io.github.xuckless.parallax.NATIVE_VIEWS`) | GPUI's `SurfaceView` goes `setZOrderOnTop(true)` + `TRANSLUCENT` (posted: the format change recreates GPUI's surface, and the renderer re-attaches as after Home); back to opaque and below the window when the last one goes |
 | first frame showing a view on GL (API 30+) | the renderer is rebuilt on Vulkan, keeping its atlas: GL surfaces have no alpha ([hosting](native-view-android-hosting.md#gl-and-vulkan)) |
-| `View` attached | added `GONE` to the underlay, a `FrameLayout` under GPUI's view in the Activity's content, which blocks focus to its children |
+| `View` attached | added `GONE` to the underlay, a `FrameLayout` under GPUI's view in the Activity's content |
 | `SurfaceControl` attached | reparented under GPUI's surface, under GPUI's buffer; again on every new GPUI surface |
 | a frame moves / resizes / restacks / shows / hides views | one JNI call before the renderer draws: `View`s get a translation, Z and clip bounds (and layout only for a new size) or `GONE`; a scroll group moves as one ([groups](native-view-android-groups.md)); `SurfaceControl`s get position, layer, crop (API 33+) and visibility in a transaction applied with GPUI's next buffer (`applyTransactionToFrame`, API 34+; at once on 29–33) and their buffer size at once |
-| GPUI focuses a view's handle, or something else | the underlay lets focus in and the `View` takes it; or blocks it again and GPUI's view takes it back |
+| Android focus moves | `NativeViews.followFocus`: a `View` that has it becomes [TextInputPlugin](../crates/android/java/io/github/xuckless/parallax/TextInputPlugin.java)'s input target (GPUI's view offers the IME nothing, a blurred GPUI field doesn't hide the keyboard), one that lost it stops being it and the keyboard closes; then GPUI hears which (`on_native_view_focused`) |
+| GPUI focuses a view's handle, or something else | the `View` requests focus, or GPUI's view does |
+| the focused `View` is hidden | GPUI's view takes focus, so keys and Back reach GPUI |
 | Back while a `View` has focus | the underlay hands it to GPUI's view first (`KeyboardManager`, as without views) |
-| touch down, wheel turn | `NativeViewTouchDispatcher` (React Native's `JSTouchDispatcher`, ported) asks Rust's hit test (`on_hit_test_native_view`) and the view's touch mode; the gesture goes to that view until up or cancel, besides GPUI or instead of it, or until GPUI wins its drag |
+| touch down, wheel turn | `NativeViewTouchDispatcher` (React Native's `JSTouchDispatcher`, ported) asks Rust's hit test (`on_hit_test_native_view`) and the view's touch mode; the gesture goes to that view until up or cancel, besides GPUI or instead of it, or until GPUI wins it |
 
 Frames that change no placement call nothing, so the view's own frames never wake GPUI.
 

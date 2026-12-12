@@ -367,9 +367,7 @@ impl<K: Kind> Inlay<K> {
         if view.background != background {
             view.background = background;
             engine.batch.borrow_mut().background(view.id, background);
-        }
-        if let Some(color) = self.background {
-            view.view.set_background(color, cx);
+            view.view.set_background(background, cx);
         }
         if let Some(label) = &self.label {
             view.view.set_accessibility_label(label.clone());

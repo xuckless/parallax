@@ -1,5 +1,6 @@
-// Ported from expo/expo packages/expo-video/ios/NowPlayingManager.swift, AudioSessionPolicy.swift and VideoManager.swift @
-// 02524120d4116268ccdc11a55ebe8ca1ca7c4476. Copyright 2024-present 650 Industries. MIT, see third_party/expo/LICENSE.
+// Ported from expo/expo packages/expo-video/ios/NowPlayingManager.swift, AudioSessionPolicy.swift and
+// VideoManager.swift @ 02524120d4116268ccdc11a55ebe8ca1ca7c4476. Copyright 2024-present 650 Industries. MIT, see
+// third_party/expo/LICENSE.
 
 import AVFoundation
 import MediaPlayer

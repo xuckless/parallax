@@ -39,7 +39,9 @@ final class ContentKeys: NSObject, AVContentKeySessionDelegate {
 
   private func provideKey(_ keyRequest: AVContentKeyRequest) {
     do {
-      guard let url = keyRequest.identifier as? String else { throw Failure(errorDescription: "the stream names no key") }
+      guard let url = keyRequest.identifier as? String else {
+        throw Failure(errorDescription: "the stream names no key")
+      }
       let contentId = Data(url.replacingOccurrences(of: "skd://", with: "").utf8)
       let certificate = try Self.fetch(Self.request(drm.certificateUrl), "the FairPlay certificate")
       guard SecCertificateCreateWithData(nil, certificate as CFData) != nil else {

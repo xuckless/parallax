@@ -60,7 +60,7 @@ public struct PayRequest: Equatable {
   /// The last one is the total.
   public var items: [PayItem]
   public var networks: [PayNetwork]
-  /// Google Pay's gateway tokenization, as JSON; unused on Apple.
+  /// The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
   public var googleGateway: String
   /// Google's test environment.
   public var test: Bool

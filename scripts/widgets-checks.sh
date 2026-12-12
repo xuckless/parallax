@@ -17,8 +17,8 @@
 #                              firefox or firefox-touch
 #   check: run only rows whose "widget/input/name" contains one ("popover", "touch").
 #   --ci: a CI runner: the rows widgets-checks.py's CI_ROWS says it cannot reach print skip, with why.
-#   --driver presets: runs scripts/presets-checks.py (Gate 10's screenshots, docs/looks-checks.md) on the target
-#   set up here instead of widgets-checks.py, the check arguments being its options; presets-checks.sh passes it.
+#   --driver looks: runs scripts/looks-checks.py (Gate 10's screenshots, docs/looks-checks.md) on the target
+#   set up here instead of widgets-checks.py, the check arguments being its options; looks-checks.sh passes it.
 #   --port <base> moves the local ports so parallel runs don't collide: web serves on <base> and Chromium's debugging
 #   port is <base>+1 (default 8790 and 9240); ios's idb companion listens on <base> (default 10883).
 # Needs: cargo-parallax on PATH for android, ios and web; wayland, x11: what a11y-checks.sh needs; android:
@@ -39,7 +39,7 @@ while [[ ${1:-} == --* ]]; do
     --port) port_base=${2:?--port takes a base port}; shift 2 ;;
     --device) device=${2:?--device takes a serial, simulator name or udid}; shift 2 ;;
     --browser) browser=${2:?--browser takes chromium, firefox or firefox-touch}; shift 2 ;;
-    --driver) driver=${2:?--driver takes widgets or presets}; shift 2 ;;
+    --driver) driver=${2:?--driver takes widgets or looks}; shift 2 ;;
     --ci) ci=(--ci); shift ;;
     *) echo "widgets-checks: unknown option $1" >&2; exit 2 ;;
   esac
@@ -69,8 +69,8 @@ export SHOT_DIFF=${SHOT_DIFF:-$repo/target/debug/shot-diff}
 # Driver → how it runs: the backend, then the check filters or options. To add a driver: a row.
 case $driver in
   widgets) checks() { "$python" -I "$repo/scripts/widgets-checks.py" --table "$repo/$app_table" "${ci[@]}" "$@"; } ;;
-  presets) checks() { "$python" -I "$repo/scripts/presets-checks.py" "${@:2}" "$1"; } ;;
-  *) echo "widgets-checks: no driver $driver (widgets, presets)" >&2; exit 2 ;;
+  looks) checks() { "$python" -I "$repo/scripts/looks-checks.py" "${@:2}" "$1"; } ;;
+  *) echo "widgets-checks: no driver $driver (widgets, looks)" >&2; exit 2 ;;
 esac
 
 case $target in

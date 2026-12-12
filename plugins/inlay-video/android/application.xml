@@ -1,0 +1,9 @@
+        <!-- parallax-inlay-video: holds the media sessions of players that play in the background (PlaybackService.kt). -->
+        <service
+            android:name="io.github.xuckless.parallax.video.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Google Cast's default receiver, for `VideoControls`' Cast button. -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="androidx.media3.cast.DefaultCastOptionsProvider" />
