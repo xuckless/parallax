@@ -34,6 +34,7 @@ crate::system_library! {
     g_object_class_find_property: unsafe extern "C" fn(Ptr, Text) -> Ptr;
     gst_init_check: unsafe extern "C" fn(*mut c_int, *mut *mut *mut c_char, *mut *mut GError) -> c_int;
     gst_parse_launch: unsafe extern "C" fn(Text, *mut *mut GError) -> Ptr;
+    gst_object_ref_sink: unsafe extern "C" fn(Ptr) -> Ptr;
     gst_object_unref: unsafe extern "C" fn(Ptr);
     gst_bin_get_by_name: unsafe extern "C" fn(Ptr, Text) -> Ptr;
     gst_element_set_state: unsafe extern "C" fn(Ptr, c_int) -> c_int;
@@ -277,7 +278,7 @@ impl Drop for Element {
 
 impl Element {
     /// Starts GStreamer (the first time reads its plugins, which can take a second: never on the main thread) and
-    /// makes the pipeline `description` names, as `gst-launch-1.0` reads it.
+    /// makes the element or pipeline `description` names, as `gst-launch-1.0` reads it.
     pub fn launch(description: &str) -> Result<Self, String> {
         let gst = open()?;
         let mut error = std::ptr::null_mut();
@@ -288,8 +289,14 @@ impl Element {
             return Err(why(error));
         }
         let text = c(description).ok_or("a NUL in the pipeline")?;
-        // SAFETY: a valid string; a pipeline that is not floating, which this owns.
-        let made = unsafe { (gst.gst_parse_launch)(text.as_ptr(), &mut error) };
+        // SAFETY: a valid string; the new element's floating reference becomes this value's.
+        let made = unsafe {
+            let made = (gst.gst_parse_launch)(text.as_ptr(), &mut error);
+            match made.is_null() {
+                true => made,
+                false => (gst.gst_object_ref_sink)(made),
+            }
+        };
         match NonNull::new(made) {
             // A missing plugin gives both: a pipeline without it, and the error.
             Some(made) if !error.is_null() => {
