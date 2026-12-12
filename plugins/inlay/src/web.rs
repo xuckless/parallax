@@ -24,9 +24,9 @@ pub fn element<T: JsCast>(
     tag: &str,
     attributes: &[(&str, &str)],
 ) -> Result<T, Error> {
-    let refused = |error: JsValue| Error::Create(kind, message(&error));
+    let refused = |error: JsValue| Error::CreationFailed(kind, message(&error));
     let element = document()
-        .ok_or_else(|| Error::Create(kind, "no document".into()))?
+        .ok_or_else(|| Error::CreationFailed(kind, "no document".into()))?
         .create_element(tag)
         .map_err(refused)?;
     for (name, value) in attributes {
@@ -34,10 +34,10 @@ pub fn element<T: JsCast>(
     }
     element
         .dyn_into()
-        .map_err(|_| Error::Create(kind, format!("<{tag}> is something else here")))
+        .map_err(|_| Error::CreationFailed(kind, format!("<{tag}> is something else here")))
 }
 
-/// What `RustInlay::view` gives GPUI: the inlay keeps `element` for as long as it lives.
+/// What `InlayImplementedInRust::view` gives GPUI: the inlay keeps `element` for as long as it lives.
 pub fn pointer(element: &HtmlElement) -> Option<NonNull<c_void>> {
     Some(NonNull::from(element).cast())
 }

@@ -7,31 +7,17 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::mpsc::Receiver;
 
-use parallax::gpui::SharedString;
-use parallax_inlay::{Emitter, ScrollRoom};
+use parallax_inlay::{InlayEventSender, ScrollableEdges};
 use pdfium_render::prelude::{
     PdfAction, PdfBitmap, PdfBitmapFormat, PdfDocument, PdfPage, PdfPageText, PdfPoints,
     PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
 };
 
-/// `pdf_view`'s events, in the spec's order.
-mod say {
-    pub const OPENED: u16 = 0;
-    pub const PAGE: u16 = 1;
-    pub const LINK: u16 = 2;
-    pub const FAILED: u16 = 3;
-}
-
-/// `pdf_view`'s props, in the spec's order.
-mod bit {
-    pub const PATH: u64 = 1;
-    pub const PASSWORD: u64 = 1 << 1;
-    pub const PAGE: u64 = 1 << 2;
-}
+use crate::{PdfViewEvent, PdfViewProps};
 
 /// What the viewer hears. Lengths and places are device px from the view's top left.
 pub enum Order {
-    Props(u64, Box<crate::PdfView>),
+    Props(u64, Box<PdfViewProps>),
     /// And the window's scale.
     Size([u32; 2], f64),
     /// By so much, towards the end of the document.
@@ -97,18 +83,18 @@ fn pdfium() -> Result<&'static Pdfium, String> {
 }
 
 /// Draws the document into 32-bit BGRA rows of a size with `draw`, hands text to the clipboard with `copy` and says in
-/// `room` which ways it can scroll, until `orders` closes.
+/// `scrollable` which ways it can scroll, until `orders` closes.
 pub fn run(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     orders: &Receiver<Order>,
-    room: &ScrollRoom,
+    scrollable: &ScrollableEdges,
     mut draw: impl FnMut(&[u8], [u32; 2]),
     copy: impl Fn(String),
 ) {
     let mut viewer = Viewer {
-        emitter,
+        event_sender,
         copy,
-        props: crate::PdfView::new(""),
+        props: PdfViewProps::default(),
         size: [0; 2],
         scale: 1.,
         open: None,
@@ -118,7 +104,7 @@ pub fn run(
         for order in std::iter::once(first).chain(std::iter::from_fn(|| orders.try_recv().ok())) {
             viewer.hear(order);
         }
-        room.set(viewer.open.as_ref().map_or(0, Open::room));
+        scrollable.set_bits(viewer.open.as_ref().map_or(0, Open::scrollable));
         if let Some(open) = &mut viewer.open
             && viewer.size.iter().all(|length| *length > 0)
         {
@@ -131,9 +117,9 @@ pub fn run(
 }
 
 struct Viewer<C> {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     copy: C,
-    props: crate::PdfView,
+    props: PdfViewProps,
     size: [u32; 2],
     scale: f64,
     open: Option<Open>,
@@ -144,12 +130,12 @@ impl<C: Fn(String)> Viewer<C> {
         match order {
             Order::Props(mask, props) => {
                 self.props = *props;
-                if mask & (bit::PATH | bit::PASSWORD) != 0 {
+                if mask & (PdfViewProps::DOCUMENT_ADDRESS | PdfViewProps::PASSWORD) != 0 {
                     self.load();
-                } else if mask & bit::PAGE != 0
+                } else if mask & PdfViewProps::PAGE_INDEX != 0
                     && let Some(open) = &mut self.open
                 {
-                    open.go_to(self.props.page);
+                    open.go_to(self.props.page_index);
                 }
                 return;
             }
@@ -179,7 +165,7 @@ impl<C: Fn(String)> Viewer<C> {
             Order::Drag(at) => open.drag(at),
             Order::Release(at) => open.release(at).map(|link| {
                 if let Some(link) = link {
-                    self.emitter.say(say::LINK, &SharedString::from(link));
+                    PdfViewEvent::LinkTapped(link.into()).send_to_app(&self.event_sender);
                 }
             }),
             Order::Key(Key::Copy) => open.selected().map(|text| {
@@ -194,20 +180,20 @@ impl<C: Fn(String)> Viewer<C> {
             log::warn!("inlay-pdf: {error:?}");
         }
         if open.page != page {
-            self.emitter.say(say::PAGE, &(open.page as i32));
+            PdfViewEvent::PageIndexChanged(open.page as i32).send_to_app(&self.event_sender);
         }
     }
 
     fn load(&mut self) {
         // The last one closes first.
         self.open = None;
-        if self.props.path.is_empty() {
+        if self.props.document_address.is_empty() {
             return;
         }
         let opened = pdfium().and_then(|pdfium| {
             let password = self.props.password.as_deref();
             pdfium
-                .load_pdf_from_file(self.props.path.as_ref(), password)
+                .load_pdf_from_file(self.props.document_address.as_ref(), password)
                 .and_then(Open::new)
                 .map_err(|error| match error {
                     PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
@@ -219,11 +205,12 @@ impl<C: Fn(String)> Viewer<C> {
         match opened {
             Ok(mut open) => {
                 open.fit(self.size, self.scale);
-                open.go_to(self.props.page);
-                self.emitter.say(say::OPENED, &(open.sizes.len() as i32));
+                open.go_to(self.props.page_index);
+                PdfViewEvent::DocumentOpened(open.sizes.len() as i32)
+                    .send_to_app(&self.event_sender);
                 self.open = Some(open);
             }
-            Err(why) => self.emitter.say(say::FAILED, &SharedString::from(why)),
+            Err(why) => PdfViewEvent::LoadingFailed(why.into()).send_to_app(&self.event_sender),
         }
     }
 }
@@ -342,8 +329,8 @@ impl Open {
         self.scroll_by([0.; 2]);
     }
 
-    /// `ScrollRoom`'s edges. Less than a pixel is none.
-    fn room(&self) -> u8 {
+    /// `ScrollableEdges`' bits. Less than a pixel is none.
+    fn scrollable(&self) -> u8 {
         let content = self.content();
         let [left, top] = self.scroll;
         let [right, bottom] =

@@ -12,19 +12,23 @@ use std::rc::{Rc, Weak};
 
 use ::windows::core::Interface as _;
 use parallax::gpui::{App, Pixels, Size, Window};
-use parallax_inlay::value::Reader;
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props, windows};
+use parallax_inlay::WireReader;
+use parallax_inlay::{Error, InlayEventSender, InlayImplementedInRust, LiveInlays, windows};
 
+use crate::{CameraPreviewProps, CameraSessionCommand, CameraSessionProps};
 use capture::{Capture, Order, Picture};
 
-pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn camera_session(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    cx: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let (pictures, pictured) = async_channel::unbounded();
-    let capture = Capture::start(emitter, pictures)
-        .map_err(|error| Error::Create("camera", error.to_string()))?;
+    let capture = Capture::start(event_sender, pictures)
+        .map_err(|error| Error::CreationFailed("camera_session", error.to_string()))?;
     let camera = Rc::new(Camera {
         capture,
-        props: RefCell::new(crate::Camera::new(crate::Facing::default())),
+        props: RefCell::default(),
         picture: RefCell::default(),
         shown: RefCell::default(),
     });
@@ -43,14 +47,14 @@ pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn R
 }
 
 pub fn camera_preview(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
-    let shown = windows::View::new("camera_preview", &emitter, window)?;
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    let shown = windows::View::new("camera_preview", &event_sender, window)?;
     Ok(Rc::new_cyclic(|this| View {
         this: this.clone(),
-        emitter,
+        event_sender,
         shown,
         camera: RefCell::default(),
         size: Cell::default(),
@@ -60,7 +64,7 @@ pub fn camera_preview(
 /// The main thread's end of a camera.
 struct Camera {
     capture: Capture,
-    props: RefCell<crate::Camera>,
+    props: RefCell<CameraSessionProps>,
     /// What it draws into, once it has drawn.
     picture: RefCell<Option<Picture>>,
     /// The preview that shows it: the last one made.
@@ -83,49 +87,31 @@ impl Camera {
     }
 }
 
-impl RustInlay for Camera {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [facing, active, torch, zoom, scan]
-        )
-        .is_none()
-        {
-            log::error!("inlay-camera: camera's props do not decode");
-            return;
-        }
+impl InlayImplementedInRust for Camera {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         self.capture
             .tell(Order::Props(Box::new(self.props.borrow().clone())));
         // The zoom is the preview's scale.
         self.with_view(View::replace);
+        Some(())
     }
 
-    /// `capture`, the only one.
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let CameraSessionCommand::CapturePhoto = CameraSessionCommand::read_from(index, from)?;
         self.capture.tell(Order::Photo);
+        Some(())
     }
 }
 
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     /// Holds the camera's swap chain.
     shown: windows::View,
     camera: RefCell<Option<Rc<Camera>>>,
     /// Device px.
     size: Cell<[f64; 2]>,
-}
-
-/// `camera_preview`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    camera: Id,
 }
 
 impl View {
@@ -138,7 +124,7 @@ impl View {
         });
         match shown {
             None => {}
-            Some(Ok(())) => self.emitter.emit(event::DRAWN, Vec::new()),
+            Some(Ok(())) => self.event_sender.first_frame_drawn(),
             Some(Err(error)) => log::error!("inlay-camera: cannot show the camera: {error}"),
         }
     }
@@ -173,28 +159,30 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        let mut props = Props::default();
-        if take_props!(from, mask, props, [camera]).is_none() {
-            log::error!("inlay-camera: camera_preview's props do not decode");
-            return;
-        }
-        let camera = peers.get::<Camera>(props.camera);
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        // Its one prop: a change always has it.
+        let mut props = CameraPreviewProps::default();
+        props.read_changed(mask, from)?;
+        let camera = live_inlays.get::<Camera>(props.session);
         self.camera.replace(camera.clone());
         if let Some(camera) = camera {
             camera.shown.replace(self.this.clone());
             self.show(&camera);
         }
+        Some(())
     }
 
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
-
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         self.size
             .set([size.width, size.height].map(|length| f64::from(f32::from(length) * scale)));
         let camera = self.camera.borrow().clone();

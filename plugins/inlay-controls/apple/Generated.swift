@@ -21,49 +21,28 @@ public enum ButtonRole: UInt16 {
   case destructive
 }
 
-public enum DateMode: UInt16 {
+public enum DatePickerComponents: UInt16 {
   case date
   case time
   case dateAndTime
 }
 
 /// compact: a field that opens the picker; inline: the calendar itself.
-public enum DateStyle: UInt16 {
+public enum DatePickerStyle: UInt16 {
   case compact
   case inline
 }
 
-/// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-public struct Icon: Equatable {
-  public var symbol: String
-  public var path: String
-
-  public init(symbol: String = "", path: String = "") {
-    self.symbol = symbol
-    self.path = path
-  }
-
-  init(from reader: inout Reader) {
-    self.symbol = reader.string()
-    self.path = reader.string()
-  }
-
-  func put(into writer: inout Writer) {
-    writer.string(self.symbol)
-    writer.string(self.path)
-  }
-}
-
 public struct MenuItem: Equatable {
-  /// What `chosen` carries.
+  /// What `item_chosen` carries.
   public var id: String
   public var title: String
-  public var icon: Icon?
+  public var icon: InlayIcon?
   public var checked: Bool
   public var destructive: Bool
   public var enabled: Bool
 
-  public init(id: String = "", title: String = "", icon: Icon? = nil, checked: Bool = false, destructive: Bool = false, enabled: Bool = false) {
+  public init(id: String = "", title: String = "", icon: InlayIcon? = nil, checked: Bool = false, destructive: Bool = false, enabled: Bool = true) {
     self.id = id
     self.title = title
     self.icon = icon
@@ -72,34 +51,56 @@ public struct MenuItem: Equatable {
     self.enabled = enabled
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.id = reader.string()
     self.title = reader.string()
-    self.icon = reader.option { Icon(from: &$0) }
+    self.icon = reader.option { InlayIcon(from: &$0) }
     self.checked = reader.bool()
     self.destructive = reader.bool()
     self.enabled = reader.bool()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.id)
     writer.string(self.title)
-    writer.option(self.icon) { $1.put(into: &$0) }
+    writer.option(self.icon) { $1.write(to: &$0) }
     writer.bool(self.checked)
     writer.bool(self.destructive)
     writer.bool(self.enabled)
   }
 }
 
+/// Its title alone is one: `SegmentedControl::new(["Day", "Week"], 0)`.
+public struct Segment: Equatable {
+  public var title: String
+  /// Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+  public var icon: InlayIcon?
+
+  public init(title: String = "", icon: InlayIcon? = nil) {
+    self.title = title
+    self.icon = icon
+  }
+
+  init(from reader: inout WireReader) {
+    self.title = reader.string()
+    self.icon = reader.option { InlayIcon(from: &$0) }
+  }
+
+  func write(to writer: inout WireWriter) {
+    writer.string(self.title)
+    writer.option(self.icon) { $1.write(to: &$0) }
+  }
+}
+
 /// The OS's push button.
 public struct ButtonProps {
   public var title: String = ""
-  public var icon: Icon? = nil
+  public var icon: InlayIcon? = nil
   public var style: ButtonStyle = ButtonStyle.filled
   public var role: ButtonRole = ButtonRole.normal
-  public var tint: PlatformColor? = nil
+  public var tintColor: PlatformColor? = nil
   public var enabled: Bool = true
-  public var busy: Bool = false
+  public var showSpinner: Bool = false
 
   public init() {}
 }
@@ -112,37 +113,37 @@ open class ButtonInlayBase: InlayView {
 
   // Props: called for each one that changed, once `props` holds them all.
   open func setTitle(_ title: String) {}
-  open func setIcon(_ icon: Icon?) {}
+  open func setIcon(_ icon: InlayIcon?) {}
   open func setStyle(_ style: ButtonStyle) {}
   open func setRole(_ role: ButtonRole) {}
-  open func setTint(_ tint: PlatformColor?) {}
+  open func setTintColor(_ tintColor: PlatformColor?) {}
   open func setEnabled(_ enabled: Bool) {}
-  open func setBusy(_ busy: Bool) {}
+  open func setShowSpinner(_ showSpinner: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitPressed() { emit(0) }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendPressedEvent() { sendEvent(0) }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.title = reader.string() }
-    if mask & (1 << 1) != 0 { props.icon = reader.option { Icon(from: &$0) } }
+    if mask & (1 << 1) != 0 { props.icon = reader.option { InlayIcon(from: &$0) } }
     if mask & (1 << 2) != 0 { props.style = (ButtonStyle(rawValue: reader.u16()) ?? ButtonStyle.filled) }
     if mask & (1 << 3) != 0 { props.role = (ButtonRole(rawValue: reader.u16()) ?? ButtonRole.normal) }
-    if mask & (1 << 4) != 0 { props.tint = reader.option { $0.color() } }
+    if mask & (1 << 4) != 0 { props.tintColor = reader.option { $0.color() } }
     if mask & (1 << 5) != 0 { props.enabled = reader.bool() }
-    if mask & (1 << 6) != 0 { props.busy = reader.bool() }
+    if mask & (1 << 6) != 0 { props.showSpinner = reader.bool() }
     if mask & (1 << 0) != 0 { setTitle(props.title) }
     if mask & (1 << 1) != 0 { setIcon(props.icon) }
     if mask & (1 << 2) != 0 { setStyle(props.style) }
     if mask & (1 << 3) != 0 { setRole(props.role) }
-    if mask & (1 << 4) != 0 { setTint(props.tint) }
+    if mask & (1 << 4) != 0 { setTintColor(props.tintColor) }
     if mask & (1 << 5) != 0 { setEnabled(props.enabled) }
-    if mask & (1 << 6) != 0 { setBusy(props.busy) }
-    done()
+    if mask & (1 << 6) != 0 { setShowSpinner(props.showSpinner) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
@@ -155,9 +156,9 @@ final class ButtonInlayFactory: NSObject, InlayFactory {
 }
 
 /// A swatch that opens the OS's colour picker.
-public struct ColorWellProps {
+public struct ColorPickerButtonProps {
   public var color: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0xff / 255)
-  public var alpha: Bool = true
+  public var allowOpacity: Bool = true
   public var enabled: Bool = true
 
   public init() {}
@@ -165,50 +166,50 @@ public struct ColorWellProps {
 
 /// A swatch that opens the OS's colour picker.
 ///
-/// Your `ColorWellInlay` extends it and overrides what it needs.
-open class ColorWellInlayBase: InlayView {
-  public private(set) var props = ColorWellProps()
+/// Your `ColorPickerButtonInlay` extends it and overrides what it needs.
+open class ColorPickerButtonInlayBase: InlayView {
+  public private(set) var props = ColorPickerButtonProps()
 
   // Props: called for each one that changed, once `props` holds them all.
   open func setColor(_ color: PlatformColor) {}
-  open func setAlpha(_ alpha: Bool) {}
+  open func setAllowOpacity(_ allowOpacity: Bool) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChanged(_ value: PlatformColor) { props.color = value; emit(0) { $0.color(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendColorChangedEvent(_ value: PlatformColor) { props.color = value; sendEvent(0) { $0.color(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.color = reader.color() }
-    if mask & (1 << 1) != 0 { props.alpha = reader.bool() }
+    if mask & (1 << 1) != 0 { props.allowOpacity = reader.bool() }
     if mask & (1 << 2) != 0 { props.enabled = reader.bool() }
     if mask & (1 << 0) != 0 { setColor(props.color) }
-    if mask & (1 << 1) != 0 { setAlpha(props.alpha) }
+    if mask & (1 << 1) != 0 { setAllowOpacity(props.allowOpacity) }
     if mask & (1 << 2) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
   }
 }
 
-@objc(PLXMake_color_well)
-final class ColorWellInlayFactory: NSObject, InlayFactory {
-  static func make() -> InlayObject { ColorWellInlay() }
+@objc(PLXMake_color_picker_button)
+final class ColorPickerButtonInlayFactory: NSObject, InlayFactory {
+  static func make() -> InlayObject { ColorPickerButtonInlay() }
 }
 
 /// The OS's date and time picker, in the person's calendar and time zone.
 public struct DatePickerProps {
   /// Seconds since 1970, UTC.
-  public var value: Double = 0.0
-  public var min: Double? = nil
-  public var max: Double? = nil
-  public var mode: DateMode = DateMode.date
-  public var style: DateStyle = DateStyle.compact
+  public var unixSeconds: Double = 0.0
+  public var minUnixSeconds: Double? = nil
+  public var maxUnixSeconds: Double? = nil
+  public var displayedComponents: DatePickerComponents = DatePickerComponents.date
+  public var style: DatePickerStyle = DatePickerStyle.compact
   public var enabled: Bool = true
 
   public init() {}
@@ -222,35 +223,35 @@ open class DatePickerInlayBase: InlayView {
 
   // Props: called for each one that changed, once `props` holds them all.
   /// Seconds since 1970, UTC.
-  open func setValue(_ value: Double) {}
-  open func setMin(_ min: Double?) {}
-  open func setMax(_ max: Double?) {}
-  open func setMode(_ mode: DateMode) {}
-  open func setStyle(_ style: DateStyle) {}
+  open func setUnixSeconds(_ unixSeconds: Double) {}
+  open func setMinUnixSeconds(_ minUnixSeconds: Double?) {}
+  open func setMaxUnixSeconds(_ maxUnixSeconds: Double?) {}
+  open func setDisplayedComponents(_ displayedComponents: DatePickerComponents) {}
+  open func setStyle(_ style: DatePickerStyle) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChanged(_ value: Double) { props.value = value; emit(0) { $0.f64(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendDateChangedEvent(_ value: Double) { props.unixSeconds = value; sendEvent(0) { $0.f64(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.value = reader.f64() }
-    if mask & (1 << 1) != 0 { props.min = reader.option { $0.f64() } }
-    if mask & (1 << 2) != 0 { props.max = reader.option { $0.f64() } }
-    if mask & (1 << 3) != 0 { props.mode = (DateMode(rawValue: reader.u16()) ?? DateMode.date) }
-    if mask & (1 << 4) != 0 { props.style = (DateStyle(rawValue: reader.u16()) ?? DateStyle.compact) }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.unixSeconds = reader.f64() }
+    if mask & (1 << 1) != 0 { props.minUnixSeconds = reader.option { $0.f64() } }
+    if mask & (1 << 2) != 0 { props.maxUnixSeconds = reader.option { $0.f64() } }
+    if mask & (1 << 3) != 0 { props.displayedComponents = (DatePickerComponents(rawValue: reader.u16()) ?? DatePickerComponents.date) }
+    if mask & (1 << 4) != 0 { props.style = (DatePickerStyle(rawValue: reader.u16()) ?? DatePickerStyle.compact) }
     if mask & (1 << 5) != 0 { props.enabled = reader.bool() }
-    if mask & (1 << 0) != 0 { setValue(props.value) }
-    if mask & (1 << 1) != 0 { setMin(props.min) }
-    if mask & (1 << 2) != 0 { setMax(props.max) }
-    if mask & (1 << 3) != 0 { setMode(props.mode) }
+    if mask & (1 << 0) != 0 { setUnixSeconds(props.unixSeconds) }
+    if mask & (1 << 1) != 0 { setMinUnixSeconds(props.minUnixSeconds) }
+    if mask & (1 << 2) != 0 { setMaxUnixSeconds(props.maxUnixSeconds) }
+    if mask & (1 << 3) != 0 { setDisplayedComponents(props.displayedComponents) }
     if mask & (1 << 4) != 0 { setStyle(props.style) }
     if mask & (1 << 5) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
@@ -265,7 +266,7 @@ final class DatePickerInlayFactory: NSObject, InlayFactory {
 /// A button that opens the OS's menu.
 public struct MenuButtonProps {
   public var title: String = ""
-  public var icon: Icon? = nil
+  public var icon: InlayIcon? = nil
   public var items: [MenuItem] = []
   public var enabled: Bool = true
 
@@ -280,28 +281,28 @@ open class MenuButtonInlayBase: InlayView {
 
   // Props: called for each one that changed, once `props` holds them all.
   open func setTitle(_ title: String) {}
-  open func setIcon(_ icon: Icon?) {}
+  open func setIcon(_ icon: InlayIcon?) {}
   open func setItems(_ items: [MenuItem]) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitChosen(_ value: String) { emit(0) { $0.string(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendItemChosenEvent(_ value: String) { sendEvent(0) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.title = reader.string() }
-    if mask & (1 << 1) != 0 { props.icon = reader.option { Icon(from: &$0) } }
+    if mask & (1 << 1) != 0 { props.icon = reader.option { InlayIcon(from: &$0) } }
     if mask & (1 << 2) != 0 { props.items = reader.array { MenuItem(from: &$0) } }
     if mask & (1 << 3) != 0 { props.enabled = reader.bool() }
     if mask & (1 << 0) != 0 { setTitle(props.title) }
     if mask & (1 << 1) != 0 { setIcon(props.icon) }
     if mask & (1 << 2) != 0 { setItems(props.items) }
     if mask & (1 << 3) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
@@ -314,10 +315,10 @@ final class MenuButtonInlayFactory: NSObject, InlayFactory {
 }
 
 /// One choice of a few, side by side.
-public struct SegmentedProps {
-  public var items: [String] = []
-  public var selected: Int = 0
-  public var tint: PlatformColor? = nil
+public struct SegmentedControlProps {
+  public var segments: [Segment] = []
+  public var selectedIndex: Int = 0
+  public var tintColor: PlatformColor? = nil
   public var enabled: Bool = true
 
   public init() {}
@@ -325,53 +326,53 @@ public struct SegmentedProps {
 
 /// One choice of a few, side by side.
 ///
-/// Your `SegmentedInlay` extends it and overrides what it needs.
-open class SegmentedInlayBase: InlayView {
-  public private(set) var props = SegmentedProps()
+/// Your `SegmentedControlInlay` extends it and overrides what it needs.
+open class SegmentedControlInlayBase: InlayView {
+  public private(set) var props = SegmentedControlProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setItems(_ items: [String]) {}
-  open func setSelected(_ selected: Int) {}
-  open func setTint(_ tint: PlatformColor?) {}
+  open func setSegments(_ segments: [Segment]) {}
+  open func setSelectedIndex(_ selectedIndex: Int) {}
+  open func setTintColor(_ tintColor: PlatformColor?) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChanged(_ value: Int) { props.selected = value; emit(0) { $0.i32(Int32(clamping: value)) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendSelectedIndexChangedEvent(_ value: Int) { props.selectedIndex = value; sendEvent(0) { $0.i32(Int32(clamping: value)) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.items = reader.array { $0.string() } }
-    if mask & (1 << 1) != 0 { props.selected = Int(reader.i32()) }
-    if mask & (1 << 2) != 0 { props.tint = reader.option { $0.color() } }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.segments = reader.array { Segment(from: &$0) } }
+    if mask & (1 << 1) != 0 { props.selectedIndex = Int(reader.i32()) }
+    if mask & (1 << 2) != 0 { props.tintColor = reader.option { $0.color() } }
     if mask & (1 << 3) != 0 { props.enabled = reader.bool() }
-    if mask & (1 << 0) != 0 { setItems(props.items) }
-    if mask & (1 << 1) != 0 { setSelected(props.selected) }
-    if mask & (1 << 2) != 0 { setTint(props.tint) }
+    if mask & (1 << 0) != 0 { setSegments(props.segments) }
+    if mask & (1 << 1) != 0 { setSelectedIndex(props.selectedIndex) }
+    if mask & (1 << 2) != 0 { setTintColor(props.tintColor) }
     if mask & (1 << 3) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
   }
 }
 
-@objc(PLXMake_segmented)
-final class SegmentedInlayFactory: NSObject, InlayFactory {
-  static func make() -> InlayObject { SegmentedInlay() }
+@objc(PLXMake_segmented_control)
+final class SegmentedControlInlayFactory: NSObject, InlayFactory {
+  static func make() -> InlayObject { SegmentedControlInlay() }
 }
 
 /// A value picked by dragging along a track. Fills its element's width.
 public struct SliderProps {
   public var value: Double = 0.0
-  public var min: Double = 0.0
-  public var max: Double = 1.0
+  public var minValue: Double = 0.0
+  public var maxValue: Double = 1.0
   /// 0: continuous.
   public var step: Double = 0.0
-  public var tint: PlatformColor? = nil
+  public var tintColor: PlatformColor? = nil
   public var enabled: Bool = true
 
   public init() {}
@@ -385,37 +386,37 @@ open class SliderInlayBase: InlayView {
 
   // Props: called for each one that changed, once `props` holds them all.
   open func setValue(_ value: Double) {}
-  open func setMin(_ min: Double) {}
-  open func setMax(_ max: Double) {}
+  open func setMinValue(_ minValue: Double) {}
+  open func setMaxValue(_ maxValue: Double) {}
   /// 0: continuous.
   open func setStep(_ step: Double) {}
-  open func setTint(_ tint: PlatformColor?) {}
+  open func setTintColor(_ tintColor: PlatformColor?) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChanged(_ value: Double) { props.value = value; emit(0) { $0.f64(value) } }
-  /// The drag ended: save here, not on every `changed`.
-  public func emitReleased(_ value: Double) { props.value = value; emit(1) { $0.f64(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendValueChangedEvent(_ value: Double) { props.value = value; sendEvent(0) { $0.f64(value) } }
+  /// The drag ended: save here, not on every `value_changed`.
+  public func sendValueChangeFinishedEvent(_ value: Double) { props.value = value; sendEvent(1) { $0.f64(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.value = reader.f64() }
-    if mask & (1 << 1) != 0 { props.min = reader.f64() }
-    if mask & (1 << 2) != 0 { props.max = reader.f64() }
+    if mask & (1 << 1) != 0 { props.minValue = reader.f64() }
+    if mask & (1 << 2) != 0 { props.maxValue = reader.f64() }
     if mask & (1 << 3) != 0 { props.step = reader.f64() }
-    if mask & (1 << 4) != 0 { props.tint = reader.option { $0.color() } }
+    if mask & (1 << 4) != 0 { props.tintColor = reader.option { $0.color() } }
     if mask & (1 << 5) != 0 { props.enabled = reader.bool() }
     if mask & (1 << 0) != 0 { setValue(props.value) }
-    if mask & (1 << 1) != 0 { setMin(props.min) }
-    if mask & (1 << 2) != 0 { setMax(props.max) }
+    if mask & (1 << 1) != 0 { setMinValue(props.minValue) }
+    if mask & (1 << 2) != 0 { setMaxValue(props.maxValue) }
     if mask & (1 << 3) != 0 { setStep(props.step) }
-    if mask & (1 << 4) != 0 { setTint(props.tint) }
+    if mask & (1 << 4) != 0 { setTintColor(props.tintColor) }
     if mask & (1 << 5) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
@@ -430,8 +431,8 @@ final class SliderInlayFactory: NSObject, InlayFactory {
 /// Minus and plus buttons for a number.
 public struct StepperProps {
   public var value: Double = 0.0
-  public var min: Double = 0.0
-  public var max: Double = 100.0
+  public var minValue: Double = 0.0
+  public var maxValue: Double = 100.0
   public var step: Double = 1.0
   public var enabled: Bool = true
 
@@ -446,31 +447,31 @@ open class StepperInlayBase: InlayView {
 
   // Props: called for each one that changed, once `props` holds them all.
   open func setValue(_ value: Double) {}
-  open func setMin(_ min: Double) {}
-  open func setMax(_ max: Double) {}
+  open func setMinValue(_ minValue: Double) {}
+  open func setMaxValue(_ maxValue: Double) {}
   open func setStep(_ step: Double) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChanged(_ value: Double) { props.value = value; emit(0) { $0.f64(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendValueChangedEvent(_ value: Double) { props.value = value; sendEvent(0) { $0.f64(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.value = reader.f64() }
-    if mask & (1 << 1) != 0 { props.min = reader.f64() }
-    if mask & (1 << 2) != 0 { props.max = reader.f64() }
+    if mask & (1 << 1) != 0 { props.minValue = reader.f64() }
+    if mask & (1 << 2) != 0 { props.maxValue = reader.f64() }
     if mask & (1 << 3) != 0 { props.step = reader.f64() }
     if mask & (1 << 4) != 0 { props.enabled = reader.bool() }
     if mask & (1 << 0) != 0 { setValue(props.value) }
-    if mask & (1 << 1) != 0 { setMin(props.min) }
-    if mask & (1 << 2) != 0 { setMax(props.max) }
+    if mask & (1 << 1) != 0 { setMinValue(props.minValue) }
+    if mask & (1 << 2) != 0 { setMaxValue(props.maxValue) }
     if mask & (1 << 3) != 0 { setStep(props.step) }
     if mask & (1 << 4) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
@@ -484,8 +485,8 @@ final class StepperInlayFactory: NSObject, InlayFactory {
 
 /// An on/off switch.
 public struct SwitchProps {
-  public var on: Bool = false
-  public var tint: PlatformColor? = nil
+  public var isOn: Bool = false
+  public var tintColor: PlatformColor? = nil
   public var enabled: Bool = true
 
   public init() {}
@@ -498,26 +499,26 @@ open class SwitchInlayBase: InlayView {
   public private(set) var props = SwitchProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setOn(_ on: Bool) {}
-  open func setTint(_ tint: PlatformColor?) {}
+  open func setIsOn(_ isOn: Bool) {}
+  open func setTintColor(_ tintColor: PlatformColor?) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitChanged(_ value: Bool) { props.on = value; emit(0) { $0.bool(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  public func sendToggledEvent(_ value: Bool) { props.isOn = value; sendEvent(0) { $0.bool(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.on = reader.bool() }
-    if mask & (1 << 1) != 0 { props.tint = reader.option { $0.color() } }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.isOn = reader.bool() }
+    if mask & (1 << 1) != 0 { props.tintColor = reader.option { $0.color() } }
     if mask & (1 << 2) != 0 { props.enabled = reader.bool() }
-    if mask & (1 << 0) != 0 { setOn(props.on) }
-    if mask & (1 << 1) != 0 { setTint(props.tint) }
+    if mask & (1 << 0) != 0 { setIsOn(props.isOn) }
+    if mask & (1 << 1) != 0 { setTintColor(props.tintColor) }
     if mask & (1 << 2) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }

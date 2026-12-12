@@ -3,7 +3,7 @@
 Part of [native-view.md](native-view.md). `view.styled(NativeViewStyle { .. })` paints a native view with a shape, on a
 side of GPUI's content, and says who gets its pointer input (patch [0180](../patches/0180-native-view-style.patch),
 core's `window/native_view_style.rs`). The default, also a plain `NativeView`'s: square, below the content, the page's
-input. Inlays map their own `Shape` to it in [paint.rs](../plugins/inlay/src/paint.rs).
+input. An inlay takes both per kind and per element ([inlay-specs.md](inlay-specs.md)).
 
 | Field | Values | Where it works |
 |---|---|---|
@@ -16,7 +16,7 @@ input. Inlays map their own `Shape` to it in [paint.rs](../plugins/inlay/src/pai
 | `NativeViewPointerInput` | iOS, Android | macOS, web | Windows, Wayland |
 |---|---|---|---|
 | `PageOnly` (default) | the page's | the page's | the page's |
-| `SharedWithPage` | [touches](#touches-a-view-shares-with-gpui) and [scrolls](#scrolls-over-a-shared-view) shared | clicks the view's; macOS: the same sharing; web: scrolls too are the view's | the app's element decides by `has_scroll` |
+| `SharedWithPage` | [touches](#touches-a-view-shares-with-gpui) and [scrolls](#scrolls-over-a-shared-view) shared | clicks the view's; macOS: the same sharing; web: scrolls too are the view's | the app's element decides by `owns_current_scroll` |
 | `ViewOnly` | the view's, never contested | the view's | the page's |
 
 - **The page's**: the view takes nothing. Its element and the ones around it hear the pointer as over a solid element,
@@ -46,11 +46,11 @@ reaches its edge keeps the scroll it has, and the page gets the next one. Whethe
   `canScrollHorizontally`;
 - without either, no.
 
-On Windows and Wayland the element's `on_scroll` passes a scroll to the view and stops it when `view.has_scroll(window)`,
+On Windows and Wayland the element's `on_scroll` passes a scroll to the view and stops it when `view.owns_current_scroll(window)`,
 and leaves it alone otherwise ([hear.rs](../plugins/inlay/src/hear.rs)).
 
 Limits: an iPad trackpad's scroll is UIKit's to give before it moves, so a view with any room or a kept axis has it. A
-web page's answer comes from a script ([ScrollRoomScript.swift](../plugins/inlay-web/apple/ScrollRoomScript.swift)):
+web page's answer comes from a script ([ScrollableEdgesScript.swift](../plugins/inlay-web/apple/ScrollableEdgesScript.swift)):
 frames of another site and pages with JavaScript off don't answer, and the page around has their scrolls. A page keeps
 all of its scrolls with `overscroll-behavior: contain` on its root. Android's `WebView` answers for the document, not for
 a scroller inside it.
@@ -81,7 +81,8 @@ decides (patch [0186](../patches/0186-native-view-touch-arena.patch), `gestures/
 GPUI has won once the dispatch returns `default_prevented`; the platform then cancels the view's touch and goes on
 reporting it to GPUI.
 
-- **iOS** (patch [0187](../patches/0187-ios-native-view-touches.patch)): [native-view-apple.md](native-view-apple.md#touches-on-ios).
+- **iOS** (patch [0187](../patches/0187-ios-native-view-touches.patch)):
+  [native-view-apple.md](native-view-apple.md#touches-on-ios).
 - **macOS 27** (patch [0199](../patches/0199-macos-touches-over-native-views.patch)):
   [desktop-touch-macos.md](desktop-touch-macos.md#the-glue).
 - **Android**: a `View` may also keep the drag itself ([native-view-android.md](native-view-android.md)).
@@ -90,12 +91,12 @@ reporting it to GPUI.
 
 ## Scroll groups
 
-`Window::with_native_view_scroll_group(Some(NativeViewScrollGroup { id, viewport, offset }), f)`, called in paint, makes the views
-painted in `f` move as one. A backend with groups keeps a clip view per group and places each view in its content, so a
-scroll step is one change however many views it holds: macOS and iOS (patch
+`Window::with_native_view_scroll_group(Some(NativeViewScrollGroup { id, viewport, offset }), f)`, called in paint, makes
+the views painted in `f` move as one. A backend with groups keeps a clip view per group and places each view in its
+content, so a scroll step is one change however many views it holds: macOS and iOS (patch
 [0184](../patches/0184-apple-native-views-over-and-in-groups.patch)), Windows (patch
-[0185](../patches/0185-d3d11-native-view-groups.patch)), Android. Elsewhere the views are placed one by one. The
-holes are always cut per view, from the frame's bounds. What to place and what only to scroll is decided once:
+[0185](../patches/0185-d3d11-native-view-groups.patch)), Android. Elsewhere the views are placed one by one. The holes
+are always cut per view, from the frame's bounds. What to place and what only to scroll is decided once:
 [native-view-placement.md](native-view-placement.md).
 
 - On macOS a group's clip view is placed again when the window's height changes, as AppKit counts from the bottom.

@@ -16,7 +16,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import io.github.xuckless.parallax.DialogModule;
 import io.github.xuckless.parallax.ParallaxActivity;
-import io.github.xuckless.parallax.ParallaxHost;
+import io.github.xuckless.parallax.ParallaxActivityHost;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -74,7 +74,7 @@ public final class SystemUi {
       options.putString(DialogModule.KEY_BUTTON_NEGATIVE, cancel);
     }
     options.putBoolean(DialogModule.KEY_CANCELABLE, true);
-    return ParallaxHost.of(activity)
+    return ParallaxActivityHost.of(activity)
         .dialogModule()
         .showAlert(
             options,
@@ -115,7 +115,7 @@ public final class SystemUi {
       later(() -> nativeCancelled(token));
       return true;
     }
-    new Popup(ParallaxHost.of(activity), token, rows, x, y);
+    new Popup(ParallaxActivityHost.of(activity), token, rows, x, y);
     return true;
   }
 
@@ -133,14 +133,14 @@ public final class SystemUi {
       CLOSED
     }
 
-    private final ParallaxHost host;
+    private final ParallaxActivityHost host;
     private final long token;
     private final ViewGroup content;
     private final MenuView anchor;
     private Phase phase = Phase.LAYING_OUT;
     private boolean chosen;
 
-    Popup(ParallaxHost host, long token, JSONArray rows, float x, float y) {
+    Popup(ParallaxActivityHost host, long token, JSONArray rows, float x, float y) {
       this.host = host;
       this.token = token;
       content = host.getActivity().findViewById(android.R.id.content);
@@ -251,7 +251,7 @@ public final class SystemUi {
       args.putLong(RNConstants.ARG_MAXDATE, max);
     }
     args.putInt(RNConstants.ARG_INTERVAL, minuteInterval);
-    ParallaxHost host = ParallaxHost.of(activity);
+    ParallaxActivityHost host = ParallaxActivityHost.of(activity);
     long low = hasMin ? min : Long.MIN_VALUE;
     long high = hasMax ? max : Long.MAX_VALUE;
     DatePickerModule.Promise time =
@@ -306,7 +306,7 @@ public final class SystemUi {
    * dismisses it, which answers a dismissal. The listener is added once the dialog exists.
    */
   private static void showPicker(
-      ParallaxHost host, Picker picker, Bundle args, DatePickerModule.Promise answer) {
+      ParallaxActivityHost host, Picker picker, Bundle args, DatePickerModule.Promise answer) {
     ParallaxActivity.OnDestroyListener[] destroyed = new ParallaxActivity.OnDestroyListener[1];
     Dialog dialog =
         picker.open(
@@ -327,7 +327,7 @@ public final class SystemUi {
       content.putString("message", message);
     }
     content.putStringArray("files", files);
-    new ShareModule(ParallaxHost.of(activity))
+    new ShareModule(ParallaxActivityHost.of(activity))
         .share(
             content,
             null,
@@ -347,7 +347,7 @@ public final class SystemUi {
 
   /** The photo picker: {@code mediaType} "photo", "video" or "mixed"; {@code limit} 0 is none. */
   public static boolean pickImages(Activity activity, long token, String mediaType, int limit) {
-    new ImagePickerModule(ParallaxHost.of(activity))
+    new ImagePickerModule(ParallaxActivityHost.of(activity))
         .launchImageLibrary(
             mediaType,
             limit,

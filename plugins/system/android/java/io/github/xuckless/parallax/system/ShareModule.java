@@ -8,13 +8,13 @@
 // at a time) @ expo-sharing@58.0.24 (e9871f12a66edbf77a7ea798d81903483fc40069). Copyright (c)
 // 2015-present 650 Industries, Inc. (aka Expo). MIT, see third_party/expo/LICENSE.
 //
-// Parallax changes: Kotlin -> Java, package; one module per share, given its ParallaxHost;
+// Parallax changes: Kotlin -> Java, package; one module per share, given its ParallaxActivityHost;
 // the content is a Bundle (RN's ReadableMap keys "title" and "message", plus "files": paths)
 // and the Promise this file's interface. React Native's text share keeps its intent; Expo's file
 // share joins it: each file is copied into FileProvider's root (cache/parallax-share/<uuid>/, by
 // image-picker's copyUri: FileUtils.copy(InputStream, OutputStream) is API 29) and
 // sent as a content URI (several: ACTION_SEND_MULTIPLE), read permission granted to every app
-// the chooser lists. The chooser starts for a result, as Expo's does, through ParallaxHost's
+// the chooser lists. The chooser starts for a result, as Expo's does, through ParallaxActivityHost's
 // ActivityResultListener, and the promise resolves when it closes (the Activity's destruction
 // resolves it too): share_plus's shareWithResult tells the chosen target through
 // SharePlusPendingIntent, the chooser's IntentSender (React Native's sharedAction with the target's
@@ -44,7 +44,7 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import io.github.xuckless.parallax.ParallaxActivity;
-import io.github.xuckless.parallax.ParallaxHost;
+import io.github.xuckless.parallax.ParallaxActivityHost;
 import java.io.File;
 import java.io.IOException;
 import java.net.URLConnection;
@@ -69,11 +69,11 @@ public class ShareModule
   // Expo's request code.
   static final int REQUEST_CODE = 8524;
 
-  private final ParallaxHost host;
+  private final ParallaxActivityHost host;
   private final Activity activity;
   private Promise promise;
 
-  ShareModule(ParallaxHost host) {
+  ShareModule(ParallaxActivityHost host) {
     this.host = host;
     activity = host.getActivity();
   }

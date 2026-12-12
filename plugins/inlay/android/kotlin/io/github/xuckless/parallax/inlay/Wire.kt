@@ -7,20 +7,29 @@ import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** A point in logical pixels. */
-data class Point(val x: Double, val y: Double)
-
 /** The four sides of a box, in logical pixels. */
 data class Insets(val top: Double, val right: Double, val bottom: Double, val left: Double)
+
+/** An icon every target can draw (src/icon.rs): here, `svgPath` ([strokedSvgPath]). */
+data class InlayIcon(val appleSymbol: String = "", val svgPath: String = "") {
+    fun writeTo(writer: WireWriter) {
+        writer.string(appleSymbol)
+        writer.string(svgPath)
+    }
+
+    companion object {
+        fun readFrom(reader: WireReader): InlayIcon = InlayIcon(reader.string(), reader.string())
+    }
+}
 
 /** The bytes are not the values asked for, so where the next ones start is unknown. */
 internal class UndecodableException(why: String) : Exception(why)
 
 /**
- * Reads values off Rust's bytes, in the order they were put. The bytes are Rust's own memory, good only until the call
- * that gave this reader returns: read every value out, keep no reader. Throws only [UndecodableException].
+ * Reads values off Rust's bytes, in the order they were written. The bytes are Rust's own memory, good only until the
+ * call that gave this reader returns: read every value out, keep no reader. Throws only [UndecodableException].
  */
-class Reader(bytes: ByteBuffer) {
+class WireReader(bytes: ByteBuffer) {
     private val bytes: ByteBuffer = bytes.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
 
     internal val isEmpty: Boolean get() = !bytes.hasRemaining()
@@ -58,8 +67,6 @@ class Reader(bytes: ByteBuffer) {
     /** An Android colour int (ARGB); the wire's is 0xRRGGBBAA. */
     fun color(): Int = u32().rotateRight(8)
 
-    fun point(): Point = Point(f64(), f64())
-
     fun insets(): Insets = Insets(f64(), f64(), f64(), f64())
 
     inline fun <T> option(value: () -> T): T? = if (bool()) value() else null
@@ -68,7 +75,7 @@ class Reader(bytes: ByteBuffer) {
 }
 
 /** Writes an event's values in the order Rust takes them. */
-class Writer {
+class WireWriter {
     private val out = ByteArrayOutputStream()
 
     internal fun bytes(): ByteArray = out.toByteArray()
@@ -94,11 +101,6 @@ class Writer {
 
     /** From an Android colour int (ARGB). */
     fun color(value: Int) = u32(value.rotateLeft(8))
-
-    fun point(value: Point) {
-        f64(value.x)
-        f64(value.y)
-    }
 
     fun insets(value: Insets) {
         f64(value.top)

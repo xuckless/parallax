@@ -39,16 +39,16 @@ private val TALLEST = Rational(100, 239)
 class PictureInPicture : Fragment() {
     /** In the window: the video it is of, the player it had then, and what was visible in the Activity before. */
     private class Window(
-        val video: VideoInlay,
-        val player: PlayerInlay,
+        val video: VideoViewInlay,
+        val player: VideoPlayerInlay,
         val screen: Screen,
         val hidden: Map<View, Int>,
     )
 
-    private val videos = ArrayList<VideoInlay>()
+    private val videos = ArrayList<VideoViewInlay>()
 
     /** Asked for by the app, until the Activity is in. */
-    private var asked: VideoInlay? = null
+    private var asked: VideoViewInlay? = null
     private var window: Window? = null
 
     /** What the Activity was last told, which is a call into the system each time. */
@@ -64,11 +64,11 @@ class PictureInPicture : Fragment() {
         if (state != null) fragmentManager.beginTransaction().remove(this).commitAllowingStateLoss()
     }
 
-    internal fun add(video: VideoInlay) {
+    internal fun add(video: VideoViewInlay) {
         videos += video
     }
 
-    internal fun remove(video: VideoInlay) {
+    internal fun remove(video: VideoViewInlay) {
         videos -= video
         if (asked === video) asked = null
         if (window?.video === video) leave()
@@ -76,7 +76,7 @@ class PictureInPicture : Fragment() {
     }
 
     /** The video that goes in by itself: one the person is watching. */
-    private fun candidate(): VideoInlay? =
+    private fun candidate(): VideoViewInlay? =
         videos.lastOrNull { it.props.autoPictureInPicture && it.shown?.player?.isPlaying == true }
 
     /** After anything [params] reads has changed. */
@@ -91,7 +91,7 @@ class PictureInPicture : Fragment() {
         guard { activity.setPictureInPictureParams(params(video)) }
     }
 
-    private fun params(video: VideoInlay?): PictureInPictureParams {
+    private fun params(video: VideoViewInlay?): PictureInPictureParams {
         val params = PictureInPictureParams.Builder()
         video?.let {
             params.setAspectRatio(shape(it))
@@ -112,7 +112,7 @@ class PictureInPicture : Fragment() {
     }
 
     /** The picture's shape: the video's own where all of it shows, else its element's. */
-    private fun shape(video: VideoInlay): Rational? {
+    private fun shape(video: VideoViewInlay): Rational? {
         val size = video.shown?.player?.videoSize
         val ratio = if (video.props.fit == VideoFit.Contain && size != null && size.height > 0) {
             Rational((size.width * size.pixelWidthHeightRatio).toInt(), size.height)
@@ -143,7 +143,7 @@ class PictureInPicture : Fragment() {
             Log.e(TAG, "this Activity's manifest entry lacks android:supportsPictureInPicture=\"true\"", error)
         }
 
-    internal fun enter(video: VideoInlay) {
+    internal fun enter(video: VideoViewInlay) {
         val activity = activity ?: return
         if (!supported || window != null) return
         asked = video
@@ -152,7 +152,7 @@ class PictureInPicture : Fragment() {
     }
 
     /** Android has no way out but the Activity itself coming to the front. */
-    internal fun exit(video: VideoInlay) {
+    internal fun exit(video: VideoViewInlay) {
         if (window?.video !== video) return
         startActivity(Intent(activity, activity.javaClass).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
@@ -189,7 +189,7 @@ class PictureInPicture : Fragment() {
         )
         player.attach(screen)
         window = Window(video, player, screen, hidden)
-        video.emitPictureInPicture(true)
+        video.sendPictureInPictureChangedEvent(true)
     }
 
     private fun leave() {
@@ -198,7 +198,7 @@ class PictureInPicture : Fragment() {
         window.player.detach(window.screen)
         (window.screen.picture.parent as? ViewGroup)?.removeView(window.screen.picture)
         window.hidden.forEach { (view, visibility) -> view.visibility = visibility }
-        window.video.emitPictureInPicture(false)
+        window.video.sendPictureInPictureChangedEvent(false)
         update()
     }
 

@@ -1,15 +1,15 @@
 kind = "web_view"
 doc = "Shows a `WebSession`. One view at a time shows a session: the last one made."
-new = ["session"]
-input = "os"
-asleep = 4
-first_frame = true
+constructor_props = ["session"]
+pointer_input = "shared_with_page"
+max_live_views = 4
+reports_first_frame = true
 apple = true
 android = true
-rust = ["windows", "linux", "web"]
+rust_targets = ["windows", "linux", "web"]
 [props]
-session = { object = "web_session" }
-# A clear page background shows `Inlay::background`.
-transparent = { bool = false }
+session = { native_object = "web_session" }
+# A clear page background shows `Inlay::background_color`.
+transparent_background = { bool = false }
 # Room the app's bars cover, so the page's ends scroll clear of them.
-insets = { insets = [0.0, 0.0, 0.0, 0.0] }
+content_insets = { insets = [0.0, 0.0, 0.0, 0.0] }

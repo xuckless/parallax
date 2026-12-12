@@ -28,9 +28,9 @@ For app developers, start here:
 | [widgets-choice.md](widgets-choice.md) | The generic checkbox, radio group, segmented control, button group, split button and spin button: shared kit, harness subjects |
 | [hackable-widgets.md](hackable-widgets.md) | The generic widgets as a brand baseline: every number a named field with a derived default (base, metrics, tuning), instance over theme over derived, the elastic slider and switch as examples |
 | [web-islands-guide.md](web-islands-guide.md) | Building a website with Parallax: an HTML shell with `<parallax-island>`s, why it beats a Parallax shell, the attributes, page settings, the live-window limit |
-| [native-islands.md](native-islands.md) | Parallax inside an existing app: `parallax::islands!`, `ParallaxIsland` in SwiftUI and Compose, messages, the library builds |
+| [native-islands.md](native-islands.md) | Parallax inside an existing app: `parallax::native_islands!`, `ParallaxNativeIsland` in SwiftUI and Compose, messages, the library builds |
 | [native-islands-ios.md](native-islands-ios.md) | Islands on iOS: the Swift package, how a view hosts a GPUI window, patch 0189 |
-| [native-islands-android.md](native-islands-android.md) | Islands on Android: the AAR, `ParallaxView`, `ParallaxHost` for plugins |
+| [native-islands-android.md](native-islands-android.md) | Islands on Android: the AAR, `ParallaxNativeIslandView`, `ParallaxActivityHost` for plugins |
 | [native-islands-macos.md](native-islands-macos.md) | Why macOS has no islands, and the route for later |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
@@ -42,7 +42,8 @@ For app developers, start here:
 | [looks-doors11.md](looks-doors11.md) | The Doors11 look (Windows 11): sources, token mapping, acrylic and Mica, the wrapper helpers, what is measured. |
 | [looks-donux.md](looks-donux.md) | The Donux look, measured from GNOME 51 (GTK 4.24.2, libadwaita 1.10.0): sizes, colours, corners, type and motion with their sources, the checks, findings and what is not matched yet. |
 | [inlay.md](inlay.md) | `parallax-inlay`: OS views as elements; the engine (lifecycle table, pools, one batch per frame, synchronous measure), objects, hosts, fallbacks |
-| [inlay-specs.md](inlay-specs.md) | A kind's spec file, what `cargo parallax inlays` generates from it, the Swift and Kotlin base classes |
+| [inlay-specs.md](inlay-specs.md) | A kind's spec file: its keys, types and names |
+| [inlay-generated.md](inlay-generated.md) | What `cargo parallax inlays` generates from a spec: the Rust an app and a kind use, the Swift and Kotlin base classes, each type in each language |
 | [cli-inlays.md](cli-inlays.md) | `cargo parallax inlays`: the three generated files, `--check` |
 | [inlay-apple.md](inlay-apple.md) | Inlays on iOS and macOS: the Swift host and runtime, SwiftUI hosting, glass, the controls and chrome |
 | [inlay-media.md](inlay-media.md) | What each OS does behind the web, video, map, camera, PDF and pay inlays |

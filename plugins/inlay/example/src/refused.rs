@@ -6,7 +6,7 @@ use parallax::gpui::{
     AnyElement, Context, IntoElement, ParentElement as _, Styled as _, Window, div, px,
 };
 use parallax_inlay::Inlay;
-use parallax_inlay_controls as c;
+use parallax_inlay_controls::{self as c, SwitchInlayExt as _};
 
 use crate::Demo;
 
@@ -18,26 +18,19 @@ pub struct State {
 }
 
 pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
-    let (refused_by, obeyed_by) = (cx.entity(), cx.entity());
     let state = &demo.refused;
     // The value is always off: the handler only counts the ask.
-    let refusing = Inlay::new("refused", c::Switch::new(false)).on_event(move |event, _, cx| {
-        refused_by.update(cx, |demo, cx| {
-            match event {
-                c::SwitchEvent::Changed(_) => demo.refused.refused += 1,
-            }
+    let refusing =
+        Inlay::new("refused", c::Switch::new(false)).on_toggled(cx.listener(|demo, _, _, cx| {
+            demo.refused.refused += 1;
             cx.notify();
-        });
-    });
-    let obeying =
-        Inlay::new("obeyed", c::Switch::new(state.obeyed)).on_event(move |event, _, cx| {
-            obeyed_by.update(cx, |demo, cx| {
-                match event {
-                    c::SwitchEvent::Changed(on) => demo.refused.obeyed = *on,
-                }
-                cx.notify();
-            });
-        });
+        }));
+    let obeying = Inlay::new("obeyed", c::Switch::new(state.obeyed)).on_toggled(cx.listener(
+        |demo, on, _, cx| {
+            demo.refused.obeyed = *on;
+            cx.notify();
+        },
+    ));
     let line = |label: String, control: Inlay<c::Switch>| {
         div()
             .flex()

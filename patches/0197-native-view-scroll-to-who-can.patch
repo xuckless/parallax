@@ -9,7 +9,7 @@ What (gpui core): new file `window/native_view_scroll.rs`.
 - A touch asks as it passes the slop (patch 0186's contest). A wheel's or trackpad's scroll asks on its first step that
   moves, and `WheelScrollDecision` (patch 0196) holds the answer to its end, momentum included. Platforms that can give
   a scroll to either side ask through `PlatformWindow::on_native_view_having_scroll`; where the view's element passes
-  its input on (Windows, Wayland), GPUI decides as it dispatches and the element reads `NativeView::has_scroll`.
+  its input on (Windows, Wayland), GPUI decides as it dispatches and the element reads `NativeView::owns_current_scroll`.
 - `HitboxBehavior::BlockMouseExceptScrollOfAncestors`, for such a view where the platform gives it its clicks (macOS,
   the web): what scrolls around it hears the scrolls and touches left to it, and nothing around it clicks.
 
@@ -375,7 +375,7 @@ index 6f4f1a5..971ef60 100644
                  HitboxBehavior::Normal
 diff --git a/gpui/src/window/native_view_scroll.rs b/gpui/src/window/native_view_scroll.rs
 new file mode 100644
-index 0000000..f2b4644
+index 0000000..e332100
 --- /dev/null
 +++ b/gpui/src/window/native_view_scroll.rs
 @@ -0,0 +1,179 @@
@@ -476,7 +476,7 @@ index 0000000..f2b4644
 +    /// Whether the scroll being dispatched is the view's, for its element's `on_scroll` where the app passes the
 +    /// view its input on ([`ForwardedByApp`](crate::NativeViewInputSupport::ForwardedByApp)): the listener then gives
 +    /// it to the view and stops it, and otherwise leaves it to the page. Decided once for the whole scroll.
-+    pub fn has_scroll(&self, window: &Window) -> bool {
++    pub fn owns_current_scroll(&self, window: &Window) -> bool {
 +        window.wheel_scroll.view == Some(self.0.id)
 +    }
 +}
@@ -500,7 +500,7 @@ index 0000000..f2b4644
 +    }
 +
 +    pub(super) fn dispatch_scroll(&mut self, event: &ScrollEvent, cx: &mut App) {
-+        // There the view's element passes on what is the view's (`NativeView::has_scroll`). Elsewhere the platform has
++        // There the view's element passes on what is the view's (`NativeView::owns_current_scroll`). Elsewhere the platform has
 +        // asked `native_view_having_scroll` already, and only the page's scrolls come here.
 +        let forwarded =
 +            self.platform_window.native_view_input_support() == NativeViewInputSupport::ForwardedByApp;

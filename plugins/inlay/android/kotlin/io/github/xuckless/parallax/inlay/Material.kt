@@ -29,16 +29,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
- * Material 3 around a kind's content: light or dark as the app's theme (ComposeInlay.dark), the person's own colours on
- * Android 12 and later, `tint` (ARGB) in place of the scheme's accent.
+ * Material 3 around a kind's content: light or dark as the app's theme (ComposeInlayView.dark), the person's own
+ * colours on Android 12 and later, `tintColor` (ARGB) in place of the scheme's accent.
  */
 @Composable
-fun InlayTheme(tint: Int? = null, content: @Composable () -> Unit) {
+fun InlayMaterialTheme(tintColor: Int? = null, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scheme =
-        remember(context, dark, tint) {
+        remember(context, dark, tintColor) {
             val base =
                 when {
                     dynamic && dark -> dynamicDarkColorScheme(context)
@@ -46,7 +46,7 @@ fun InlayTheme(tint: Int? = null, content: @Composable () -> Unit) {
                     dark -> darkColorScheme()
                     else -> lightColorScheme()
                 }
-            tint?.let { base.tinted(Color(it)) } ?: base
+            tintColor?.let { base.tinted(Color(it)) } ?: base
         }
     MaterialTheme(colorScheme = scheme) {
         // Material3's `MaterialTheme` does not provide `LocalContentColor` — only `Surface` does — so without this a
@@ -73,9 +73,9 @@ private fun ColorScheme.tinted(tint: Color): ColorScheme {
     )
 }
 
-/** A spec's `Icon.path`: SVG path data in a 24 × 24 box, stroked 2 wide with round ends (Lucide's form). */
+/** An [InlayIcon]'s `svgPath`: path data in a 24 × 24 box, stroked 2 wide with round ends (Lucide's form). */
 @Composable
-fun inlayIcon(path: String): ImageVector =
+fun strokedSvgPath(path: String): ImageVector =
     remember(path) {
         val nodes =
             try {

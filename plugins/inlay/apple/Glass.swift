@@ -8,14 +8,14 @@ import UIKit
 import AppKit
 #endif
 
-/// A view behind `contentView` drawn in a `Material`: glass where the system has it, its blur elsewhere.
+/// A view behind `contentView` drawn in a `GlassOrBlurMaterial`: glass where the system has it, its blur elsewhere.
 public final class GlassView: PlatformView {
   /// Put subviews here, never on the view itself.
   public var contentView: PlatformView { surface }
 
-  private let material: Material
+  private let material: GlassOrBlurMaterial
   /// Its corners; nil is a capsule.
-  private let radius: CGFloat?
+  private let cornerRadius: CGFloat?
 
   public var glassTintColor: PlatformColor? {
     didSet { if glassTintColor != oldValue { updateEffect() } }
@@ -37,9 +37,9 @@ public final class GlassView: PlatformView {
   private let glassIsInteractive: Bool
   private var surface: UIView { glassEffectView.contentView }
 
-  public init(_ material: Material = .glass, radius: CGFloat? = nil, interactive: Bool = false) {
+  public init(_ material: GlassOrBlurMaterial = .glass, cornerRadius: CGFloat? = nil, interactive: Bool = false) {
     self.material = material
-    self.radius = radius
+    self.cornerRadius = cornerRadius
     glassIsInteractive = interactive
     super.init(frame: .zero)
 
@@ -63,7 +63,7 @@ public final class GlassView: PlatformView {
   public override func layoutSubviews() {
     super.layoutSubviews()
     if !Self.isGlassEffectAvailable {
-      glassEffectView.layer.cornerRadius = radius ?? bounds.height / 2
+      glassEffectView.layer.cornerRadius = cornerRadius ?? bounds.height / 2
       glassEffectView.layer.cornerCurve = .continuous
       glassEffectView.clipsToBounds = true
     }
@@ -158,7 +158,7 @@ public final class GlassView: PlatformView {
       effect.isInteractive = glassIsInteractive
       // we need to set the effect again or it has no effect!
       glassEffectView.effect = effect
-      glassEffectView.cornerConfiguration = radius.map { .corners(radius: .fixed($0)) } ?? .capsule()
+      glassEffectView.cornerConfiguration = cornerRadius.map { .corners(radius: .fixed($0)) } ?? .capsule()
     } else {
       glassEffectView.effect = UIBlurEffect(style: UIBlurEffect.Style(rawValue: material.ios.rawValue) ?? .regular)
       surface.backgroundColor = glassTintColor
@@ -168,9 +168,9 @@ public final class GlassView: PlatformView {
   private let surface = NSView()
   private let effectView: NSView
 
-  public init(_ material: Material = .glass, radius: CGFloat? = nil, interactive: Bool = false) {
+  public init(_ material: GlassOrBlurMaterial = .glass, cornerRadius: CGFloat? = nil, interactive: Bool = false) {
     self.material = material
-    self.radius = radius
+    self.cornerRadius = cornerRadius
     if #available(macOS 26.0, *), let style = material.glass {
       let glass = NSGlassEffectView()
       glass.style = style == .clear ? .clear : .regular
@@ -200,7 +200,7 @@ public final class GlassView: PlatformView {
 
   public override func layout() {
     super.layout()
-    let corner = radius ?? bounds.height / 2
+    let corner = cornerRadius ?? bounds.height / 2
     if #available(macOS 26.0, *), let glass = effectView as? NSGlassEffectView {
       glass.cornerRadius = corner
     } else {

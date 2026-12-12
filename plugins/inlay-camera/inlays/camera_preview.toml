@@ -1,11 +1,11 @@
 kind = "camera_preview"
-doc = "What a `Camera` sees, filling its element."
-new = ["camera"]
-input = "app"
-asleep = 1
-first_frame = true
+doc = "What a `CameraSession` sees, filling its element."
+constructor_props = ["session"]
+pointer_input = "page_only"
+max_live_views = 1
+reports_first_frame = true
 apple = true
 android = true
-rust = ["windows", "linux", "web"]
+rust_targets = ["windows", "linux", "web"]
 [props]
-camera = { object = "camera" }
+session = { native_object = "camera_session" }

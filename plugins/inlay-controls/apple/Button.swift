@@ -26,19 +26,19 @@ final class ButtonInlay: ButtonInlayBase {
   override var view: PlatformView { control }
 
   @objc private func pressed() {
-    if !props.busy { emitPressed() }
+    if !props.showSpinner { sendPressedEvent() }
   }
 
   #if canImport(UIKit)
-  override func done() {
+  override func propsChanged() {
     let look = Self.look(props.style)
     var configuration = look.configuration
     configuration.title = props.title.isEmpty ? nil : props.title
-    configuration.image = props.icon.flatMap { .symbol($0.symbol) }
+    configuration.image = props.icon?.image
     configuration.imagePadding = 6
-    configuration.showsActivityIndicator = props.busy
+    configuration.showsActivityIndicator = props.showSpinner
     // UIKit's own destructive role draws nothing: a filled button takes its colour as the fill, the others as ink.
-    let tint = props.tint ?? (props.role == .destructive ? .systemRed : nil)
+    let tint = props.tintColor ?? (props.role == .destructive ? .systemRed : nil)
     if look.isFilled {
       configuration.baseBackgroundColor = tint
     } else {
@@ -61,10 +61,10 @@ final class ButtonInlay: ButtonInlayBase {
     }
   }
   #else
-  override func done() {
+  override func propsChanged() {
     let look = Self.look(props.style)
     let destructive: NSColor? = props.role == .destructive ? .systemRed : nil
-    let tint = props.tint ?? destructive
+    let tint = props.tintColor ?? destructive
     control.bezelStyle = look.bezel
     control.isBordered = props.style != .plain
     control.bezelColor = tint ?? (look.isFilled ? .controlAccentColor : nil)
@@ -72,7 +72,7 @@ final class ButtonInlay: ButtonInlayBase {
     if #available(macOS 26.0, *) { control.tintProminence = look.isFilled ? .primary : .secondary }
     control.hasDestructiveAction = props.role == .destructive
     control.title = props.title
-    control.show(props.icon.flatMap { .symbol($0.symbol) }, isBusy: props.busy)
+    control.show(props.icon?.image, isBusy: props.showSpinner)
     control.isEnabled = props.enabled
   }
 

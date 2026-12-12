@@ -61,11 +61,14 @@ pub fn draw(demo: &mut Demo, window: &mut Window, _: &mut Context<Demo>) -> AnyE
             .items_center()
             .gap(px(4.))
             .child(
-                Inlay::new(label, c::DatePicker::new(0.).style(c::DateStyle::Inline))
-                    .corners(corners)
-                    .corner_shape(shape)
-                    .w(px(SIDE))
-                    .h(px(SIDE)),
+                Inlay::new(
+                    label,
+                    c::DatePicker::new(0.).style(c::DatePickerStyle::Inline),
+                )
+                .corner_radii(corners)
+                .corner_shape(shape)
+                .w(px(SIDE))
+                .h(px(SIDE)),
             )
             .child(label)
     });

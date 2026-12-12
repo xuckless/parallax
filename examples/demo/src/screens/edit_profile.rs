@@ -26,7 +26,7 @@ use parallax::widgets::{
     ActiveTheme as _, Button, ColorPicker, ColorPickerEvent, ColorPickerState, Dialog, Form,
     FormRow, Modals, ScrollView,
 };
-use parallax_inlay::InlayGroup;
+use parallax_inlay::InlayScrollGroup;
 use parallax_inlay_controls::{DatePicker, DatePickerInlayExt as _};
 use parallax_system::{ImageKinds, ImagePick};
 
@@ -471,10 +471,10 @@ impl Render for EditProfile {
                 "Birthday",
                 palette.ground,
                 DatePicker::new(picked)
-                    .min(seconds(civil::date(1920, 1, 1)))
-                    .max(today_end()),
+                    .min_unix_seconds(seconds(civil::date(1920, 1, 1)))
+                    .max_unix_seconds(today_end()),
             )
-            .on_changed(move |picked, _, cx| set_birthday(day(picked), cx))
+            .on_date_changed(move |picked, _, cx| set_birthday(day(*picked), cx))
             .into_any_element(),
             None => Button::new("edit-birthday-set")
                 .label("Set")
@@ -617,7 +617,7 @@ impl Render for EditProfile {
             .flex_col()
             .bg(palette.ground)
             .child(header)
-            .child(InlayGroup::new(
+            .child(InlayScrollGroup::new(
                 "edit-profile-page",
                 ScrollView::new("edit-profile")
                     .flex_1()

@@ -10,8 +10,8 @@ use parallax::gpui::{
     uniform_list,
 };
 use parallax::widgets::ActiveTheme as _;
-use parallax_inlay::{Inlay, InlayGroup};
-use parallax_inlay_controls as c;
+use parallax_inlay::{Inlay, InlayScrollGroup};
+use parallax_inlay_controls::{self as c, SwitchInlayExt as _};
 use web_time::Instant;
 
 use crate::Demo;
@@ -72,10 +72,8 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "rows",
         ROWS,
         cx.processor(move |demo: &mut Demo, range: Range<usize>, _, cx| {
-            let me = cx.entity();
             range
                 .map(|row| {
-                    let me = me.clone();
                     div()
                         .h(px(56.))
                         .px(px(16.))
@@ -88,15 +86,11 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
                         .child(format!("Row {}", row + 1))
                         .child(
                             Inlay::new(("row", row), c::Switch::new(demo.rows.on[row]))
-                                .background(stripes[row % 2])
-                                .on_event(move |event, _, cx| {
-                                    me.update(cx, |demo, cx| {
-                                        match event {
-                                            c::SwitchEvent::Changed(on) => demo.rows.on[row] = *on,
-                                        }
-                                        cx.notify();
-                                    });
-                                }),
+                                .background_color(stripes[row % 2])
+                                .on_toggled(cx.listener(move |demo, on, _, cx| {
+                                    demo.rows.on[row] = *on;
+                                    cx.notify();
+                                })),
                         )
                 })
                 .collect()
@@ -115,7 +109,7 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
             div()
                 .flex_1()
                 .min_h_0()
-                .child(InlayGroup::new("switches", rows)),
+                .child(InlayScrollGroup::new("switches", rows)),
         )
         .into_any_element()
 }

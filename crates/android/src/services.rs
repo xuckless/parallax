@@ -1,7 +1,7 @@
 //! GPUI's prompt, `open_url` and file prompts on Android: the Rust end of Java's `DialogModule` (React Native's),
-//! `UrlLauncher` (Flutter's) and `FilePicker` (Tauri's and Expo's), which each `ParallaxHost` holds. Answers come
-//! back later, on their own looper turns, through `nativeDialogResult` / `nativePathsResult` with the token the request
-//! was opened under (docs/android-dialogs.md).
+//! `UrlLauncher` (Flutter's) and `FilePicker` (Tauri's and Expo's), which each `ParallaxActivityHost` holds. Answers
+//! come back later, on their own looper turns, through `nativeDialogResult` / `nativePathsResult` with the token the
+//! request was opened under (docs/android-dialogs.md).
 
 use std::{
     cell::{Cell, RefCell},
@@ -59,8 +59,8 @@ impl Requests {
     }
 }
 
-/// Runs `f` on the field `field` (of JNI type `class`) of `window`'s `ParallaxHost` (both its kinds have the same). A
-/// Java exception becomes an error and is cleared.
+/// Runs `f` on the field `field` (of JNI type `class`) of `window`'s `ParallaxActivityHost` (both its kinds have the
+/// same). A Java exception becomes an error and is cleared.
 fn call_module<T>(
     window: &ActivityWindow,
     field: &str,

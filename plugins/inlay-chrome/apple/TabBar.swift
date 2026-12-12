@@ -21,21 +21,21 @@ final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
 
   override var view: PlatformView { bar }
 
-  override func setTint(_ tint: PlatformColor?) { bar.tintColor = tint }
+  override func setTintColor(_ tint: PlatformColor?) { bar.tintColor = tint }
 
   override func setItems(_ items: [BarItem]) {
     // The same tabs keep their items, so a new badge doesn't lay the bar out again.
     if tabs.map(\.id) != items.map(\.id) { tabs = items.map { ($0.id, UITabBarItem()) } }
     for (item, (_, tab)) in zip(items, tabs) {
       tab.title = item.title
-      tab.image = item.icon.flatMap { .symbol($0.symbol) }
-      tab.badgeValue = item.badge
+      tab.image = item.icon?.image
+      tab.badgeValue = item.badgeText
       tab.isEnabled = item.enabled
     }
   }
 
-  override func done() {
-    let selected = tabs.first { $0.id == props.selected }?.tab
+  override func propsChanged() {
+    let selected = tabs.first { $0.id == props.selectedItemId }?.tab
     var wanted = tabs.map(\.tab)
     var current = selected
     if isMinimized, let selected {
@@ -56,22 +56,22 @@ final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
     return false
   }
 
-  override func measure(_ limit: Constraint) -> CGSize {
-    let offered = CGSize(width: limit.width ?? 0, height: limit.height ?? 0)
+  override func measure(_ limits: SizeLimits) -> CGSize {
+    let offered = CGSize(width: limits.width ?? 0, height: limits.height ?? 0)
     let height = bar.sizeThatFits(offered).height
-    return limit.fit(CGSize(width: isMinimized ? height : -1, height: height + props.bottomInset))
+    return limits.sizeWithinLimits(CGSize(width: isMinimized ? height : -1, height: height + props.bottomInset))
   }
 
   // Called for the person's taps only.
   func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-    guard let id = tabs.first(where: { $0.tab === item })?.id, id != props.selected else {
-      return emitReselected(props.selected)
+    guard let id = tabs.first(where: { $0.tab === item })?.id, id != props.selectedItemId else {
+      return sendSelectedItemPressedAgainEvent(props.selectedItemId)
     }
-    emitSelected(id)
+    sendItemSelectedEvent(id)
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     bar.delegate = nil
   }
 }
@@ -92,27 +92,27 @@ final class TabBarInlay: TabBarInlayBase {
 
   override var view: PlatformView { bar }
 
-  override func setTint(_ tint: PlatformColor?) { bar.selectedSegmentBezelColor = tint }
+  override func setTintColor(_ tint: PlatformColor?) { bar.selectedSegmentBezelColor = tint }
 
   override func setItems(_ items: [BarItem]) {
     bar.segmentCount = items.count
     for (index, item) in items.enumerated() {
-      bar.setLabel([item.title, item.badge].compactMap { $0 }.joined(separator: " "), forSegment: index)
-      bar.setImage(item.icon.flatMap { .symbol($0.symbol) }, forSegment: index)
+      bar.setLabel([item.title, item.badgeText].compactMap { $0 }.joined(separator: " "), forSegment: index)
+      bar.setImage(item.icon?.image, forSegment: index)
       bar.setEnabled(item.enabled, forSegment: index)
     }
   }
 
-  override func done() {
-    let index = props.items.firstIndex { $0.id == props.selected } ?? -1
+  override func propsChanged() {
+    let index = props.items.firstIndex { $0.id == props.selectedItemId } ?? -1
     if bar.selectedSegment != index { bar.selectedSegment = index }
   }
 
   @objc private func chosen() {
     guard props.items.indices.contains(bar.selectedSegment) else { return }
     let id = props.items[bar.selectedSegment].id
-    guard id != props.selected else { return emitReselected(id) }
-    emitSelected(id)
+    guard id != props.selectedItemId else { return sendSelectedItemPressedAgainEvent(id) }
+    sendItemSelectedEvent(id)
   }
 }
 #endif

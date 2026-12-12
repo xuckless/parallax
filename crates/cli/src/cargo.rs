@@ -60,11 +60,14 @@ impl Profile {
         }
     }
 
-    /// `build` flags of a target that also builds its islands for a host app: `--library`, and `--release`.
-    pub fn and_library(flags: &[String]) -> Result<(Profile, bool), CliError> {
-        let (library, rest): (Vec<_>, Vec<_>) =
-            flags.iter().cloned().partition(|flag| flag == "--library");
-        Ok((Profile::from_flags(&rest)?, !library.is_empty()))
+    /// `build` flags of a target that can also package the app's native islands for a host app:
+    /// `--native-islands-package`, and `--release`.
+    pub fn and_native_islands(flags: &[String]) -> Result<(Profile, bool), CliError> {
+        let (native_islands, rest): (Vec<_>, Vec<_>) = flags
+            .iter()
+            .cloned()
+            .partition(|flag| flag == "--native-islands-package");
+        Ok((Profile::from_flags(&rest)?, !native_islands.is_empty()))
     }
 
     /// Flags of a command whose only flag is `--release`.

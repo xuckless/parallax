@@ -79,10 +79,10 @@ index 0000000..0e664a5
 +    }
 +}
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index cb3deca..032ed0a 100644
+index 8c87db2..a2d56ec 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
-@@ -1493,6 +1493,15 @@ impl PlatformWindow for IosWindow {
+@@ -1494,6 +1494,15 @@ impl PlatformWindow for IosWindow {
          self.hit_test_callback.set(callback);
      }
  

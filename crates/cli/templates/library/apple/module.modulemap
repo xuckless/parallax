@@ -1,4 +1,4 @@
-framework module ParallaxCore {
-  header "parallax_islands.h"
+framework module ParallaxNativeIslandsRust {
+  header "parallax_native_islands.h"
   export *
 }

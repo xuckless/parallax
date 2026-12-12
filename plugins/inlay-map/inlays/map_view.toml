@@ -1,64 +1,66 @@
 kind = "map_view"
 doc = "The OS's map: MapKit on Apple, Google Maps on Android, MapLibre elsewhere."
-new = ["camera"]
-input = "os"
-claims = ["horizontal", "vertical"]
-asleep = 2
-first_frame = true
+constructor_props = ["camera"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["horizontal", "vertical"]
+max_live_views = 2
+reports_first_frame = true
 apple = true
 android = true
-rust = ["windows", "linux", "web"]
+rust_targets = ["windows", "linux", "web"]
 [props]
+# Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back.
 camera = { record = "MapCamera" }
 style = { enum = "MapStyle", default = "standard" }
-markers = { array = "Marker" }
+markers = { array = "MapMarker" }
 lines = { array = "MapLine" }
 areas = { array = "MapArea" }
 # The person's place, once the app has the OS's location permission.
-user_location = { bool = false }
-scroll = { bool = true }
-zoom = { bool = true }
-rotate = { bool = true }
-pitch = { bool = true }
+show_user_location = { bool = false }
+scroll_gesture_enabled = { bool = true }
+zoom_gesture_enabled = { bool = true }
+rotate_gesture_enabled = { bool = true }
+pitch_gesture_enabled = { bool = true }
 # Room the app's own panels cover: the camera centres in what is left.
-insets = { insets = [0.0, 0.0, 0.0, 0.0] }
+content_insets = { insets = [0.0, 0.0, 0.0, 0.0] }
 # MapLibre's style document, where the map is MapLibre's.
-maplibre_style = { str = "https://demotiles.maplibre.org/style.json" }
+maplibre_style_url = { str = "https://demotiles.maplibre.org/style.json" }
 [enums]
 MapStyle = ["standard", "muted", "satellite", "hybrid"]
-[records.Place]
+[records.MapCoordinate]
 latitude = "f64"
 longitude = "f64"
 [records.MapCamera]
-center = "Place"
+center = "MapCoordinate"
 # Web map zoom: 0 is the world, each level doubles it.
-zoom = "f64"
+zoom_level = "f64"
 # Degrees clockwise from north.
-bearing = "f64"
-pitch = "f64"
-[records.Marker]
+bearing_degrees = { f64 = 0.0 }
+pitch_degrees = { f64 = 0.0 }
+[records.MapMarker]
 id = "str"
-at = "Place"
-title = "str"
+coordinate = "MapCoordinate"
+title = { str = "" }
 color = { option = "color" }
 [records.MapLine]
 id = "str"
-points = { array = "Place" }
+points = { array = "MapCoordinate" }
 color = "color"
-width = "f64"
+width = { f64 = 3.0 }
 [records.MapArea]
 id = "str"
-points = { array = "Place" }
-fill = "color"
-stroke = "color"
-width = "f64"
+points = { array = "MapCoordinate" }
+fill_color = "color"
+stroke_color = { color = "#00000000" }
+stroke_width = { f64 = 1.0 }
 [events]
 # Moved by the person, at rest.
-moved = { value = "MapCamera", echoes = "camera" }
-tapped = { value = "Place" }
-marker = { value = "str" }
+camera_moved_by_user = { value = "MapCamera", updates_prop = "camera" }
+map_tapped = { value = "MapCoordinate" }
+# One of `markers`, by its id.
+marker_tapped = { value = "str" }
 # The map or its style could not load: no network, a bad style. Google Maps never says so.
-failed = { value = "str" }
+loading_failed = { value = "str" }
 [commands]
 # Animated.
-fly_to = { value = "MapCamera" }
+animate_camera_to = { value = "MapCamera" }

@@ -1,15 +1,16 @@
 kind = "switch"
 doc = "An on/off switch."
-new = ["on"]
-input = "os"
-claims = ["horizontal"]
-intrinsic = true
-pool = 12
+constructor_props = ["is_on"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["horizontal"]
+sized_by_native_view = true
+pooled_views_made_ahead = 12
+parallax_fallback = true
 apple = true
 android = true
 [props]
-on = { bool = false }
-tint = { option = "color" }
+is_on = { bool = false }
+tint_color = { option = "color" }
 enabled = { bool = true }
 [events]
-changed = { value = "bool", echoes = "on" }
+toggled = { value = "bool", updates_prop = "is_on" }

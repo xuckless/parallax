@@ -10,7 +10,7 @@ cargo parallax inlays           # writes the files that differ, and names them
 cargo parallax inlays --check   # writes nothing; fails naming the stale files (CI)
 ```
 
-It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.toml` in the specs directory is read:
+It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.toml` in `inlays/` is read:
 
 | File | Written when |
 |---|---|
@@ -21,16 +21,15 @@ It runs in the plugin crate's directory and needs no `parallax.toml`. Every `.to
 ```toml
 [package.metadata.parallax.inlays]
 android_package = "com.example.maps"   # the Kotlin package; needed once a kind has android = true
-specs = "inlays"                       # the default
 ```
 
 Commit the files: an app that depends on the plugin builds them as they are. Never edit them; change the spec and run
 the command again. The crate brings the rest:
 
 ```rust
-mod fallback;                                   // pub fn switch(props, emit, window, cx) -> AnyElement, one per view kind
+mod fallback;      // fn switch(props, accessibility_label, send_event_to_app, window, cx), for parallax_fallback = true
 mod generated;
-#[cfg(target_os = "windows")] mod windows;      // pub fn switch(emitter, window, cx), for a kind with rust = ["windows"]
+#[cfg(target_os = "windows")] mod windows;      // pub fn switch(event_sender, window, cx), for rust_targets = ["windows"]
 pub use generated::*;
 ```
 
@@ -42,9 +41,9 @@ pub use generated::*;
 
 | To add | Change |
 |---|---|
-| a value type | [types.rs](../crates/inlay-gen/src/types.rs): its variant, name and row; then [value.rs](../plugins/inlay/src/value.rs) and the `Reader` and `Writer` of both runtimes |
+| a value type | [types.rs](../crates/inlay-gen/src/types.rs): its variant, name and row; then [value.rs](../plugins/inlay/src/value.rs) and the `WireReader` and `WireWriter` of both runtimes |
 | a spec key | [spec.rs](../crates/inlay-gen/src/spec.rs): the file's struct and the model; then the emitters that use it |
-| a `rust = […]` target | `RustTarget` in spec.rs and its row in `TARGETS`, [rust.rs](../crates/inlay-gen/src/rust.rs) |
+| a `rust_targets = […]` target | `RustTarget` in spec.rs and its row in `TARGETS`, [rust.rs](../crates/inlay-gen/src/rust.rs) |
 | a method to a runtime base class | its name in `TAKEN_COMMANDS`, [names.rs](../crates/inlay-gen/src/names.rs), so no command overrides it |
 | generated code | the templates (`const … = r#"…"#`) in rust.rs, [swift.rs](../crates/inlay-gen/src/swift.rs) and [kotlin.rs](../crates/inlay-gen/src/kotlin.rs); run the command in every plugin again |
 

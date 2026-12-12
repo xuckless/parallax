@@ -171,10 +171,11 @@ pub(crate) struct ActivityWindow {
     views_backend: Cell<ViewsBackend>,
     /// The range GPUI asked for when it opened the window (`WindowOptions::dynamic_range`), for each new surface.
     dynamic_range: Cell<DynamicRange>,
-    /// How an island's window opens instead of by the app's `open_window` ([`crate::embedded::open_with`]); taken as it
-    /// does.
+    /// How an island's window opens instead of by the app's `open_window` ([`crate::embedded::open_window_with`]);
+    /// taken as it does.
     pub(crate) open_with: RefCell<Option<OpenWith>>,
-    /// Whether the page shows an island's view ([`crate::embedded::set_sight`]); a `ParallaxActivity`'s is never hidden.
+    /// Whether the page shows an island's view ([`crate::embedded::set_window_visibility`]); a `ParallaxActivity`'s is
+    /// never hidden.
     pub(crate) sight: Cell<WindowVisibility>,
     /// Accessibility: GPUI's callbacks and, while a service reads it, AccessKit's adapter (docs/android-a11y.md).
     pub(crate) a11y: RefCell<a11y::A11y<GlobalRef>>,

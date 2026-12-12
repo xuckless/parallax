@@ -1,0 +1,15 @@
+kind = "color_picker_button"
+doc = "A swatch that opens the OS's colour picker."
+constructor_props = ["color"]
+pointer_input = "shared_with_page"
+sized_by_native_view = true
+pooled_views_made_ahead = 1
+parallax_fallback = true
+apple = true
+android = true
+[props]
+color = { color = "#000000ff" }
+allow_opacity = { bool = true }
+enabled = { bool = true }
+[events]
+color_changed = { value = "color", updates_prop = "color" }

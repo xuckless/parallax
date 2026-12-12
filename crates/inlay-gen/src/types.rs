@@ -1,9 +1,9 @@
 //! The type table: what each spec type is in each language. To add a type: a [`Type`] variant, its name in [`SCALARS`]
 //! (or its key in spec.rs), its row in [`row`], its impl in parallax-inlay's value.rs, and its reader and writer in
-//! Runtime.swift and Runtime.kt.
+//! Wire.swift and Wire.kt.
 
 use crate::names::{member, upper_camel};
-use crate::spec::Model;
+use crate::spec::{Field, Model};
 use crate::template::fill;
 
 /// A value's type, as a spec states it.
@@ -14,8 +14,9 @@ pub enum Type {
     F64,
     Str,
     Color,
-    Point,
     Insets,
+    /// parallax-inlay's own.
+    Icon,
     Enum(String),
     Record(String),
     /// A handle to the object of this kind.
@@ -31,8 +32,8 @@ pub const SCALARS: [(&str, Type); 7] = [
     ("f64", Type::F64),
     ("str", Type::Str),
     ("color", Type::Color),
-    ("point", Type::Point),
     ("insets", Type::Insets),
+    ("InlayIcon", Type::Icon),
 ];
 
 /// A default's value.
@@ -44,7 +45,7 @@ pub enum Literal {
     Str(String),
     /// Red, green, blue, alpha.
     Color([u8; 4]),
-    /// A point's or insets' numbers, in wire order.
+    /// Insets' numbers, in wire order.
     Floats(Vec<f64>),
     Variant(String),
     /// What the type is without a value: no option, an empty array, a record of zeros.
@@ -82,7 +83,7 @@ struct Row {
     /// Whether the Rust type is `Copy`; an option is what its inner type is, a record what its fields are.
     copy: bool,
     taken: Taken,
-    /// One crossing for every type in Rust: the `Value` trait knows the type.
+    /// One crossing for every type in Rust: the `WireValue` trait knows the type.
     rust: (&'static str, &'static str),
     swift: Words,
     kotlin: Words,
@@ -125,12 +126,6 @@ fn row(ty: &Type) -> &'static Row {
             },
             kotlin: Words { ty: "Int", read: "{r}.color()", write: "{w}.color({v})", literal: "0x{3}{0}{1}{2}L.toInt()" },
         },
-        Type::Point => &Row {
-            copy: true, taken: Taken::AsIs,
-            rust: ("gpui::Point<f64>", "gpui::point({0}, {1})"),
-            swift: Words { ty: "CGPoint", read: "{r}.point()", write: "{w}.point({v})", literal: "CGPoint(x: {0}, y: {1})" },
-            kotlin: Words { ty: "Point", read: "{r}.point()", write: "{w}.point({v})", literal: "Point({0}, {1})" },
-        },
         Type::Insets => &Row {
             copy: true, taken: Taken::AsIs,
             rust: ("gpui::Edges<f64>", "gpui::Edges { top: {0}, right: {1}, bottom: {2}, left: {3} }"),
@@ -139,6 +134,12 @@ fn row(ty: &Type) -> &'static Row {
                 literal: "PlatformInsets(top: {0}, left: {3}, bottom: {2}, right: {1})",
             },
             kotlin: Words { ty: "Insets", read: "{r}.insets()", write: "{w}.insets({v})", literal: "Insets({0}, {1}, {2}, {3})" },
+        },
+        Type::Icon => &Row {
+            copy: false, taken: Taken::AsIs,
+            rust: ("inlay::InlayIcon", "inlay::InlayIcon::default()"),
+            swift: Words { ty: "InlayIcon", read: "InlayIcon(from: &{r})", write: "{v}.write(to: &{w})", literal: "InlayIcon()" },
+            kotlin: Words { ty: "InlayIcon", read: "InlayIcon.readFrom({r})", write: "{v}.writeTo({w})", literal: "InlayIcon()" },
         },
         // A variant the reader does not know (the two sides were generated apart) is the first one.
         Type::Enum(_) => &Row {
@@ -154,15 +155,15 @@ fn row(ty: &Type) -> &'static Row {
         Type::Record(_) => &Row {
             copy: true, taken: Taken::AsIs,
             rust: ("{t}", "{t}::default()"),
-            swift: Words { ty: "{t}", read: "{t}(from: &{r})", write: "{v}.put(into: &{w})", literal: "{t}()" },
-            kotlin: Words { ty: "{t}", read: "{t}.take({r})", write: "{v}.put({w})", literal: "{t}()" },
+            swift: Words { ty: "{t}", read: "{t}(from: &{r})", write: "{v}.write(to: &{w})", literal: "{t}()" },
+            kotlin: Words { ty: "{t}", read: "{t}.readFrom({r})", write: "{v}.writeTo({w})", literal: "{t}()" },
         },
         // Never written: events and commands carry no objects. `{t}` is the kind's hand-written class.
         Type::Object(_) => &Row {
             copy: false, taken: Taken::AsIs,
-            rust: ("inlay::Object<{t}>", ""),
-            swift: Words { ty: "{t}Inlay?", read: "peer({r}.u32()) as? {t}Inlay", write: "", literal: "nil" },
-            kotlin: Words { ty: "{t}Inlay?", read: "peer({r}.u32()) as? {t}Inlay", write: "", literal: "null" },
+            rust: ("inlay::NativeObject<{t}>", ""),
+            swift: Words { ty: "{t}Inlay?", read: "liveInlay({r}.u32()) as? {t}Inlay", write: "", literal: "nil" },
+            kotlin: Words { ty: "{t}Inlay?", read: "liveInlay({r}.u32()) as? {t}Inlay", write: "", literal: "null" },
         },
         Type::Option(_) => &Row {
             copy: true, taken: Taken::Into,
@@ -194,8 +195,8 @@ impl Type {
         match language {
             Language::Rust => Words {
                 ty: row.rust.0,
-                read: "Value::take({r})?",
-                write: "Value::put({v}, {w});",
+                read: "WireValue::read_from({r})?",
+                write: "WireValue::write_to({v}, {w});",
                 literal: row.rust.1,
             },
             Language::Swift => row.swift,
@@ -203,7 +204,7 @@ impl Type {
         }
     }
 
-    fn inner(&self) -> Option<&Type> {
+    pub fn inner(&self) -> Option<&Type> {
         match self {
             Type::Option(inner) | Type::Array(inner) => Some(inner),
             Type::Bool
@@ -211,8 +212,8 @@ impl Type {
             | Type::F64
             | Type::Str
             | Type::Color
-            | Type::Point
             | Type::Insets
+            | Type::Icon
             | Type::Enum(_)
             | Type::Record(_)
             | Type::Object(_) => None,
@@ -308,6 +309,16 @@ impl Type {
     }
 }
 
+impl Field {
+    /// Its value before anything is read: its default, or nothing of its type.
+    pub fn initial(&self, model: &Model, language: Language) -> String {
+        match &self.default {
+            Some(default) => self.ty.literal(language, default),
+            None => self.ty.literal(language, &model.zero(&self.ty)),
+        }
+    }
+}
+
 impl Literal {
     /// Its parts as `language` writes them, for the `{0}`… of a type's literal.
     fn spell(&self, language: Language) -> Vec<String> {
@@ -344,7 +355,7 @@ fn float(language: Language, value: f64) -> String {
         _ if value.is_nan() => nan.to_owned(),
         f64::INFINITY => infinity.to_owned(),
         f64::NEG_INFINITY => format!("-{infinity}"),
-        // `{:?}`: always a point or an exponent, so no language reads an integer.
+        // `{:?}`: always a dot or an exponent, so no language reads an integer.
         _ => format!("{value:?}"),
     }
 }

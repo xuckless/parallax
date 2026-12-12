@@ -14,7 +14,7 @@ public enum VideoFit: UInt16 {
   case fill
 }
 
-public enum PlayerStatus: UInt16 {
+public enum PlaybackStatus: UInt16 {
   case loading
   case ready
   case buffering
@@ -27,7 +27,7 @@ public enum DrmScheme: UInt16 {
   case playReady
 }
 
-public struct Header: Equatable {
+public struct HttpHeader: Equatable {
   public var name: String
   public var value: String
 
@@ -36,68 +36,67 @@ public struct Header: Equatable {
     self.value = value
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.name = reader.string()
     self.value = reader.string()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.name)
     writer.string(self.value)
   }
 }
 
-public struct Drm: Equatable {
+public struct DrmConfiguration: Equatable {
   public var scheme: DrmScheme
   public var licenseUrl: String
-  /// FairPlay's certificate.
-  public var certificateUrl: String
-  public var headers: [Header]
+  public var fairplayCertificateUrl: String
+  public var licenseRequestHeaders: [HttpHeader]
 
-  public init(scheme: DrmScheme = DrmScheme.fairPlay, licenseUrl: String = "", certificateUrl: String = "", headers: [Header] = []) {
+  public init(scheme: DrmScheme = DrmScheme.fairPlay, licenseUrl: String = "", fairplayCertificateUrl: String = "", licenseRequestHeaders: [HttpHeader] = []) {
     self.scheme = scheme
     self.licenseUrl = licenseUrl
-    self.certificateUrl = certificateUrl
-    self.headers = headers
+    self.fairplayCertificateUrl = fairplayCertificateUrl
+    self.licenseRequestHeaders = licenseRequestHeaders
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.scheme = (DrmScheme(rawValue: reader.u16()) ?? DrmScheme.fairPlay)
     self.licenseUrl = reader.string()
-    self.certificateUrl = reader.string()
-    self.headers = reader.array { Header(from: &$0) }
+    self.fairplayCertificateUrl = reader.string()
+    self.licenseRequestHeaders = reader.array { HttpHeader(from: &$0) }
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.u16(self.scheme.rawValue)
     writer.string(self.licenseUrl)
-    writer.string(self.certificateUrl)
-    writer.array(self.headers) { $1.put(into: &$0) }
+    writer.string(self.fairplayCertificateUrl)
+    writer.array(self.licenseRequestHeaders) { $1.write(to: &$0) }
   }
 }
 
-public struct PlayerTime: Equatable {
-  /// Seconds; `duration` is 0 for a live stream.
-  public var at: Double
-  public var duration: Double
-  public var buffered: Double
+public struct PlaybackTime: Equatable {
+  /// `duration_seconds` is 0 for a live stream.
+  public var positionSeconds: Double
+  public var durationSeconds: Double
+  public var bufferedSeconds: Double
 
-  public init(at: Double = 0.0, duration: Double = 0.0, buffered: Double = 0.0) {
-    self.at = at
-    self.duration = duration
-    self.buffered = buffered
+  public init(positionSeconds: Double = 0.0, durationSeconds: Double = 0.0, bufferedSeconds: Double = 0.0) {
+    self.positionSeconds = positionSeconds
+    self.durationSeconds = durationSeconds
+    self.bufferedSeconds = bufferedSeconds
   }
 
-  init(from reader: inout Reader) {
-    self.at = reader.f64()
-    self.duration = reader.f64()
-    self.buffered = reader.f64()
+  init(from reader: inout WireReader) {
+    self.positionSeconds = reader.f64()
+    self.durationSeconds = reader.f64()
+    self.bufferedSeconds = reader.f64()
   }
 
-  func put(into writer: inout Writer) {
-    writer.f64(self.at)
-    writer.f64(self.duration)
-    writer.f64(self.buffered)
+  func write(to writer: inout WireWriter) {
+    writer.f64(self.positionSeconds)
+    writer.f64(self.durationSeconds)
+    writer.f64(self.bufferedSeconds)
   }
 }
 
@@ -110,120 +109,121 @@ public struct VideoSize: Equatable {
     self.height = height
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.width = reader.f64()
     self.height = reader.f64()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.f64(self.width)
     writer.f64(self.height)
   }
 }
 
 /// A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up.
-public struct PlayerProps {
-  /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
-  public var source: String = ""
+public struct VideoPlayerProps {
+  /// A file's path (`parallax_inlay::bundled_asset_address` for a shipped one), or an http(s) URL: a file, or HLS and
+  /// DASH where the OS plays them.
+  public var mediaAddress: String = ""
   public var playing: Bool = false
   public var muted: Bool = false
   public var volume: Double = 1.0
-  public var rate: Double = 1.0
-  public var looped: Bool = false
+  public var playbackRate: Double = 1.0
+  public var looping: Bool = false
   /// Sound goes on with the app in the background (the app declares the OS's permission for it).
-  public var background: Bool = false
-  public var headers: [Header] = []
-  public var drm: Drm? = nil
+  public var playsInBackground: Bool = false
+  public var httpHeaders: [HttpHeader] = []
+  public var drm: DrmConfiguration? = nil
   /// What the lock screen and media controls show.
-  public var title: String = ""
-  public var artist: String = ""
-  /// Seconds between `time` events while playing; 0 for none.
-  public var timeEvery: Double = 0.5
+  public var nowPlayingTitle: String = ""
+  public var nowPlayingArtist: String = ""
+  /// Between `playback_time_updated` events while playing; 0 for none.
+  public var secondsBetweenTimeUpdates: Double = 0.5
 
   public init() {}
 }
 
 /// A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up.
 ///
-/// Your `PlayerInlay` extends it and overrides what it needs.
-open class PlayerInlayBase: InlayObject {
-  public private(set) var props = PlayerProps()
+/// Your `VideoPlayerInlay` extends it and overrides what it needs.
+open class VideoPlayerInlayBase: InlayObject {
+  public private(set) var props = VideoPlayerProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
-  open func setSource(_ source: String) {}
+  /// A file's path (`parallax_inlay::bundled_asset_address` for a shipped one), or an http(s) URL: a file, or HLS and
+  /// DASH where the OS plays them.
+  open func setMediaAddress(_ mediaAddress: String) {}
   open func setPlaying(_ playing: Bool) {}
   open func setMuted(_ muted: Bool) {}
   open func setVolume(_ volume: Double) {}
-  open func setRate(_ rate: Double) {}
-  open func setLooped(_ looped: Bool) {}
+  open func setPlaybackRate(_ playbackRate: Double) {}
+  open func setLooping(_ looping: Bool) {}
   /// Sound goes on with the app in the background (the app declares the OS's permission for it).
-  open func setBackground(_ background: Bool) {}
-  open func setHeaders(_ headers: [Header]) {}
-  open func setDrm(_ drm: Drm?) {}
+  open func setPlaysInBackground(_ playsInBackground: Bool) {}
+  open func setHttpHeaders(_ httpHeaders: [HttpHeader]) {}
+  open func setDrm(_ drm: DrmConfiguration?) {}
   /// What the lock screen and media controls show.
-  open func setTitle(_ title: String) {}
-  open func setArtist(_ artist: String) {}
-  /// Seconds between `time` events while playing; 0 for none.
-  open func setTimeEvery(_ timeEvery: Double) {}
+  open func setNowPlayingTitle(_ nowPlayingTitle: String) {}
+  open func setNowPlayingArtist(_ nowPlayingArtist: String) {}
+  /// Between `playback_time_updated` events while playing; 0 for none.
+  open func setSecondsBetweenTimeUpdates(_ secondsBetweenTimeUpdates: Double) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  /// Seconds.
-  open func seek(_ value: Double) {}
+  open func seekToSeconds(_ value: Double) {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitStatus(_ value: PlayerStatus) { emit(0) { $0.u16(value.rawValue) } }
-  nonisolated public func emitTime(_ value: PlayerTime) { emit(1) { value.put(into: &$0) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendPlaybackStatusChangedEvent(_ value: PlaybackStatus) { sendEvent(0) { $0.u16(value.rawValue) } }
+  nonisolated public func sendPlaybackTimeUpdatedEvent(_ value: PlaybackTime) { sendEvent(1) { value.write(to: &$0) } }
   /// The person paused or played it from the OS (headphones, the lock screen, picture in picture).
-  public func emitPlaying(_ value: Bool) { props.playing = value; emit(2) { $0.bool(value) } }
-  nonisolated public func emitSized(_ value: VideoSize) { emit(3) { value.put(into: &$0) } }
-  nonisolated public func emitFailed(_ value: String) { emit(4) { $0.string(value) } }
+  public func sendPlayingChangedBySystemEvent(_ value: Bool) { props.playing = value; sendEvent(2) { $0.bool(value) } }
+  nonisolated public func sendVideoSizeChangedEvent(_ value: VideoSize) { sendEvent(3) { value.write(to: &$0) } }
+  nonisolated public func sendPlaybackFailedEvent(_ value: String) { sendEvent(4) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.source = reader.string() }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.mediaAddress = reader.string() }
     if mask & (1 << 1) != 0 { props.playing = reader.bool() }
     if mask & (1 << 2) != 0 { props.muted = reader.bool() }
     if mask & (1 << 3) != 0 { props.volume = reader.f64() }
-    if mask & (1 << 4) != 0 { props.rate = reader.f64() }
-    if mask & (1 << 5) != 0 { props.looped = reader.bool() }
-    if mask & (1 << 6) != 0 { props.background = reader.bool() }
-    if mask & (1 << 7) != 0 { props.headers = reader.array { Header(from: &$0) } }
-    if mask & (1 << 8) != 0 { props.drm = reader.option { Drm(from: &$0) } }
-    if mask & (1 << 9) != 0 { props.title = reader.string() }
-    if mask & (1 << 10) != 0 { props.artist = reader.string() }
-    if mask & (1 << 11) != 0 { props.timeEvery = reader.f64() }
-    if mask & (1 << 0) != 0 { setSource(props.source) }
+    if mask & (1 << 4) != 0 { props.playbackRate = reader.f64() }
+    if mask & (1 << 5) != 0 { props.looping = reader.bool() }
+    if mask & (1 << 6) != 0 { props.playsInBackground = reader.bool() }
+    if mask & (1 << 7) != 0 { props.httpHeaders = reader.array { HttpHeader(from: &$0) } }
+    if mask & (1 << 8) != 0 { props.drm = reader.option { DrmConfiguration(from: &$0) } }
+    if mask & (1 << 9) != 0 { props.nowPlayingTitle = reader.string() }
+    if mask & (1 << 10) != 0 { props.nowPlayingArtist = reader.string() }
+    if mask & (1 << 11) != 0 { props.secondsBetweenTimeUpdates = reader.f64() }
+    if mask & (1 << 0) != 0 { setMediaAddress(props.mediaAddress) }
     if mask & (1 << 1) != 0 { setPlaying(props.playing) }
     if mask & (1 << 2) != 0 { setMuted(props.muted) }
     if mask & (1 << 3) != 0 { setVolume(props.volume) }
-    if mask & (1 << 4) != 0 { setRate(props.rate) }
-    if mask & (1 << 5) != 0 { setLooped(props.looped) }
-    if mask & (1 << 6) != 0 { setBackground(props.background) }
-    if mask & (1 << 7) != 0 { setHeaders(props.headers) }
+    if mask & (1 << 4) != 0 { setPlaybackRate(props.playbackRate) }
+    if mask & (1 << 5) != 0 { setLooping(props.looping) }
+    if mask & (1 << 6) != 0 { setPlaysInBackground(props.playsInBackground) }
+    if mask & (1 << 7) != 0 { setHttpHeaders(props.httpHeaders) }
     if mask & (1 << 8) != 0 { setDrm(props.drm) }
-    if mask & (1 << 9) != 0 { setTitle(props.title) }
-    if mask & (1 << 10) != 0 { setArtist(props.artist) }
-    if mask & (1 << 11) != 0 { setTimeEvery(props.timeEvery) }
-    done()
+    if mask & (1 << 9) != 0 { setNowPlayingTitle(props.nowPlayingTitle) }
+    if mask & (1 << 10) != 0 { setNowPlayingArtist(props.nowPlayingArtist) }
+    if mask & (1 << 11) != 0 { setSecondsBetweenTimeUpdates(props.secondsBetweenTimeUpdates) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
-    case 0: seek(reader.f64())
+    case 0: seekToSeconds(reader.f64())
     default: break
     }
   }
 }
 
-@objc(PLXMake_player)
-final class PlayerInlayFactory: NSObject, InlayFactory {
-  static func make() -> InlayObject { PlayerInlay() }
+@objc(PLXMake_video_player)
+final class VideoPlayerInlayFactory: NSObject, InlayFactory {
+  static func make() -> InlayObject { VideoPlayerInlay() }
 }
 
-/// A `Player`'s picture, under the app's own controls.
-public struct VideoProps {
-  var player: PlayerInlay? = nil
+/// A `VideoPlayer`'s picture, under the app's own controls.
+public struct VideoViewProps {
+  var player: VideoPlayerInlay? = nil
   public var fit: VideoFit = VideoFit.contain
   /// Picture in picture starts by itself when the app leaves the screen.
   public var autoPictureInPicture: Bool = false
@@ -231,37 +231,37 @@ public struct VideoProps {
   public init() {}
 }
 
-/// A `Player`'s picture, under the app's own controls.
+/// A `VideoPlayer`'s picture, under the app's own controls.
 ///
-/// Your `VideoInlay` extends it and overrides what it needs.
-open class VideoInlayBase: InlayView {
-  public private(set) var props = VideoProps()
+/// Your `VideoViewInlay` extends it and overrides what it needs.
+open class VideoViewInlayBase: InlayView {
+  public private(set) var props = VideoViewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  func setPlayer(_ player: PlayerInlay?) {}
+  func setPlayer(_ player: VideoPlayerInlay?) {}
   open func setFit(_ fit: VideoFit) {}
   /// Picture in picture starts by itself when the app leaves the screen.
   open func setAutoPictureInPicture(_ autoPictureInPicture: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
   open func enterPictureInPicture() {}
   open func exitPictureInPicture() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitPictureInPicture(_ value: Bool) { emit(0) { $0.bool(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendPictureInPictureChangedEvent(_ value: Bool) { sendEvent(0) { $0.bool(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.player = peer(reader.u32()) as? PlayerInlay }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.player = liveInlay(reader.u32()) as? VideoPlayerInlay }
     if mask & (1 << 1) != 0 { props.fit = (VideoFit(rawValue: reader.u16()) ?? VideoFit.contain) }
     if mask & (1 << 2) != 0 { props.autoPictureInPicture = reader.bool() }
     if mask & (1 << 0) != 0 { setPlayer(props.player) }
     if mask & (1 << 1) != 0 { setFit(props.fit) }
     if mask & (1 << 2) != 0 { setAutoPictureInPicture(props.autoPictureInPicture) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     case 0: enterPictureInPicture()
     case 1: exitPictureInPicture()
@@ -270,50 +270,50 @@ open class VideoInlayBase: InlayView {
   }
 }
 
-@objc(PLXMake_video)
-final class VideoInlayFactory: NSObject, InlayFactory {
-  static func make() -> InlayObject { VideoInlay() }
+@objc(PLXMake_video_view)
+final class VideoViewInlayFactory: NSObject, InlayFactory {
+  static func make() -> InlayObject { VideoViewInlay() }
 }
 
-/// A `Player` with the OS's own controls: AirPlay or Cast, captions, full screen.
-public struct VideoControlsProps {
-  var player: PlayerInlay? = nil
+/// A `VideoPlayer`'s picture with the OS's own controls: AirPlay or Cast, captions, full screen.
+public struct VideoViewWithControlsProps {
+  var player: VideoPlayerInlay? = nil
   public var fit: VideoFit = VideoFit.contain
 
   public init() {}
 }
 
-/// A `Player` with the OS's own controls: AirPlay or Cast, captions, full screen.
+/// A `VideoPlayer`'s picture with the OS's own controls: AirPlay or Cast, captions, full screen.
 ///
-/// Your `VideoControlsInlay` extends it and overrides what it needs.
-open class VideoControlsInlayBase: InlayView {
-  public private(set) var props = VideoControlsProps()
+/// Your `VideoViewWithControlsInlay` extends it and overrides what it needs.
+open class VideoViewWithControlsInlayBase: InlayView {
+  public private(set) var props = VideoViewWithControlsProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  func setPlayer(_ player: PlayerInlay?) {}
+  func setPlayer(_ player: VideoPlayerInlay?) {}
   open func setFit(_ fit: VideoFit) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitFullScreen(_ value: Bool) { emit(0) { $0.bool(value) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendFullScreenChangedEvent(_ value: Bool) { sendEvent(0) { $0.bool(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.player = peer(reader.u32()) as? PlayerInlay }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.player = liveInlay(reader.u32()) as? VideoPlayerInlay }
     if mask & (1 << 1) != 0 { props.fit = (VideoFit(rawValue: reader.u16()) ?? VideoFit.contain) }
     if mask & (1 << 0) != 0 { setPlayer(props.player) }
     if mask & (1 << 1) != 0 { setFit(props.fit) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }
   }
 }
 
-@objc(PLXMake_video_controls)
-final class VideoControlsInlayFactory: NSObject, InlayFactory {
-  static func make() -> InlayObject { VideoControlsInlay() }
+@objc(PLXMake_video_view_with_controls)
+final class VideoViewWithControlsInlayFactory: NSObject, InlayFactory {
+  static func make() -> InlayObject { VideoViewWithControlsInlay() }
 }

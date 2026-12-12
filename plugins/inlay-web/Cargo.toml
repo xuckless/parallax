@@ -51,11 +51,13 @@ windows = { version = "0.62", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+url = "2.5"
 
 # Linux (src/linux.rs): the system's WPE WebKit, opened at run time (docs/inlay-linux.md).
 [target.'cfg(target_os = "linux")'.dependencies]
 async-channel = "2"
 log = "0.4"
+url = "2.5"
 
 # The web (src/web.rs): an `<iframe>` (docs/inlay-media-web.md).
 [target.'cfg(target_family = "wasm")'.dependencies]

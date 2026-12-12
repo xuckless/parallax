@@ -14,7 +14,7 @@ public enum MapStyle: UInt16 {
   case hybrid
 }
 
-public struct Place: Equatable {
+public struct MapCoordinate: Equatable {
   public var latitude: Double
   public var longitude: Double
 
@@ -23,70 +23,70 @@ public struct Place: Equatable {
     self.longitude = longitude
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.latitude = reader.f64()
     self.longitude = reader.f64()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.f64(self.latitude)
     writer.f64(self.longitude)
   }
 }
 
 public struct MapCamera: Equatable {
-  public var center: Place
+  public var center: MapCoordinate
   /// Web map zoom: 0 is the world, each level doubles it.
-  public var zoom: Double
+  public var zoomLevel: Double
   /// Degrees clockwise from north.
-  public var bearing: Double
-  public var pitch: Double
+  public var bearingDegrees: Double
+  public var pitchDegrees: Double
 
-  public init(center: Place = Place(), zoom: Double = 0.0, bearing: Double = 0.0, pitch: Double = 0.0) {
+  public init(center: MapCoordinate = MapCoordinate(), zoomLevel: Double = 0.0, bearingDegrees: Double = 0.0, pitchDegrees: Double = 0.0) {
     self.center = center
-    self.zoom = zoom
-    self.bearing = bearing
-    self.pitch = pitch
+    self.zoomLevel = zoomLevel
+    self.bearingDegrees = bearingDegrees
+    self.pitchDegrees = pitchDegrees
   }
 
-  init(from reader: inout Reader) {
-    self.center = Place(from: &reader)
-    self.zoom = reader.f64()
-    self.bearing = reader.f64()
-    self.pitch = reader.f64()
+  init(from reader: inout WireReader) {
+    self.center = MapCoordinate(from: &reader)
+    self.zoomLevel = reader.f64()
+    self.bearingDegrees = reader.f64()
+    self.pitchDegrees = reader.f64()
   }
 
-  func put(into writer: inout Writer) {
-    self.center.put(into: &writer)
-    writer.f64(self.zoom)
-    writer.f64(self.bearing)
-    writer.f64(self.pitch)
+  func write(to writer: inout WireWriter) {
+    self.center.write(to: &writer)
+    writer.f64(self.zoomLevel)
+    writer.f64(self.bearingDegrees)
+    writer.f64(self.pitchDegrees)
   }
 }
 
-public struct Marker: Equatable {
+public struct MapMarker: Equatable {
   public var id: String
-  public var at: Place
+  public var coordinate: MapCoordinate
   public var title: String
   public var color: PlatformColor?
 
-  public init(id: String = "", at: Place = Place(), title: String = "", color: PlatformColor? = nil) {
+  public init(id: String = "", coordinate: MapCoordinate = MapCoordinate(), title: String = "", color: PlatformColor? = nil) {
     self.id = id
-    self.at = at
+    self.coordinate = coordinate
     self.title = title
     self.color = color
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.id = reader.string()
-    self.at = Place(from: &reader)
+    self.coordinate = MapCoordinate(from: &reader)
     self.title = reader.string()
     self.color = reader.option { $0.color() }
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.id)
-    self.at.put(into: &writer)
+    self.coordinate.write(to: &writer)
     writer.string(self.title)
     writer.option(self.color) { $0.color($1) }
   }
@@ -94,27 +94,27 @@ public struct Marker: Equatable {
 
 public struct MapLine: Equatable {
   public var id: String
-  public var points: [Place]
+  public var points: [MapCoordinate]
   public var color: PlatformColor
   public var width: Double
 
-  public init(id: String = "", points: [Place] = [], color: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), width: Double = 0.0) {
+  public init(id: String = "", points: [MapCoordinate] = [], color: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), width: Double = 3.0) {
     self.id = id
     self.points = points
     self.color = color
     self.width = width
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.id = reader.string()
-    self.points = reader.array { Place(from: &$0) }
+    self.points = reader.array { MapCoordinate(from: &$0) }
     self.color = reader.color()
     self.width = reader.f64()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.id)
-    writer.array(self.points) { $1.put(into: &$0) }
+    writer.array(self.points) { $1.write(to: &$0) }
     writer.color(self.color)
     writer.f64(self.width)
   }
@@ -122,53 +122,54 @@ public struct MapLine: Equatable {
 
 public struct MapArea: Equatable {
   public var id: String
-  public var points: [Place]
-  public var fill: PlatformColor
-  public var stroke: PlatformColor
-  public var width: Double
+  public var points: [MapCoordinate]
+  public var fillColor: PlatformColor
+  public var strokeColor: PlatformColor
+  public var strokeWidth: Double
 
-  public init(id: String = "", points: [Place] = [], fill: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), stroke: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), width: Double = 0.0) {
+  public init(id: String = "", points: [MapCoordinate] = [], fillColor: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), strokeColor: PlatformColor = PlatformColor(red: 0x00 / 255, green: 0x00 / 255, blue: 0x00 / 255, alpha: 0x00 / 255), strokeWidth: Double = 1.0) {
     self.id = id
     self.points = points
-    self.fill = fill
-    self.stroke = stroke
-    self.width = width
+    self.fillColor = fillColor
+    self.strokeColor = strokeColor
+    self.strokeWidth = strokeWidth
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.id = reader.string()
-    self.points = reader.array { Place(from: &$0) }
-    self.fill = reader.color()
-    self.stroke = reader.color()
-    self.width = reader.f64()
+    self.points = reader.array { MapCoordinate(from: &$0) }
+    self.fillColor = reader.color()
+    self.strokeColor = reader.color()
+    self.strokeWidth = reader.f64()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.id)
-    writer.array(self.points) { $1.put(into: &$0) }
-    writer.color(self.fill)
-    writer.color(self.stroke)
-    writer.f64(self.width)
+    writer.array(self.points) { $1.write(to: &$0) }
+    writer.color(self.fillColor)
+    writer.color(self.strokeColor)
+    writer.f64(self.strokeWidth)
   }
 }
 
 /// The OS's map: MapKit on Apple, Google Maps on Android, MapLibre elsewhere.
 public struct MapViewProps {
+  /// Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back.
   public var camera: MapCamera = MapCamera()
   public var style: MapStyle = MapStyle.standard
-  public var markers: [Marker] = []
+  public var markers: [MapMarker] = []
   public var lines: [MapLine] = []
   public var areas: [MapArea] = []
   /// The person's place, once the app has the OS's location permission.
-  public var userLocation: Bool = false
-  public var scroll: Bool = true
-  public var zoom: Bool = true
-  public var rotate: Bool = true
-  public var pitch: Bool = true
+  public var showUserLocation: Bool = false
+  public var scrollGestureEnabled: Bool = true
+  public var zoomGestureEnabled: Bool = true
+  public var rotateGestureEnabled: Bool = true
+  public var pitchGestureEnabled: Bool = true
   /// Room the app's own panels cover: the camera centres in what is left.
-  public var insets: PlatformInsets = PlatformInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0)
+  public var contentInsets: PlatformInsets = PlatformInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0)
   /// MapLibre's style document, where the map is MapLibre's.
-  public var maplibreStyle: String = "https://demotiles.maplibre.org/style.json"
+  public var maplibreStyleUrl: String = "https://demotiles.maplibre.org/style.json"
 
   public init() {}
 }
@@ -180,66 +181,68 @@ open class MapViewInlayBase: InlayView {
   public private(set) var props = MapViewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
+  /// Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back.
   open func setCamera(_ camera: MapCamera) {}
   open func setStyle(_ style: MapStyle) {}
-  open func setMarkers(_ markers: [Marker]) {}
+  open func setMarkers(_ markers: [MapMarker]) {}
   open func setLines(_ lines: [MapLine]) {}
   open func setAreas(_ areas: [MapArea]) {}
   /// The person's place, once the app has the OS's location permission.
-  open func setUserLocation(_ userLocation: Bool) {}
-  open func setScroll(_ scroll: Bool) {}
-  open func setZoom(_ zoom: Bool) {}
-  open func setRotate(_ rotate: Bool) {}
-  open func setPitch(_ pitch: Bool) {}
+  open func setShowUserLocation(_ showUserLocation: Bool) {}
+  open func setScrollGestureEnabled(_ scrollGestureEnabled: Bool) {}
+  open func setZoomGestureEnabled(_ zoomGestureEnabled: Bool) {}
+  open func setRotateGestureEnabled(_ rotateGestureEnabled: Bool) {}
+  open func setPitchGestureEnabled(_ pitchGestureEnabled: Bool) {}
   /// Room the app's own panels cover: the camera centres in what is left.
-  open func setInsets(_ insets: PlatformInsets) {}
+  open func setContentInsets(_ contentInsets: PlatformInsets) {}
   /// MapLibre's style document, where the map is MapLibre's.
-  open func setMaplibreStyle(_ maplibreStyle: String) {}
+  open func setMaplibreStyleUrl(_ maplibreStyleUrl: String) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
   /// Animated.
-  open func flyTo(_ value: MapCamera) {}
+  open func animateCameraTo(_ value: MapCamera) {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
   /// Moved by the person, at rest.
-  public func emitMoved(_ value: MapCamera) { props.camera = value; emit(0) { value.put(into: &$0) } }
-  nonisolated public func emitTapped(_ value: Place) { emit(1) { value.put(into: &$0) } }
-  nonisolated public func emitMarker(_ value: String) { emit(2) { $0.string(value) } }
+  public func sendCameraMovedByUserEvent(_ value: MapCamera) { props.camera = value; sendEvent(0) { value.write(to: &$0) } }
+  nonisolated public func sendMapTappedEvent(_ value: MapCoordinate) { sendEvent(1) { value.write(to: &$0) } }
+  /// One of `markers`, by its id.
+  nonisolated public func sendMarkerTappedEvent(_ value: String) { sendEvent(2) { $0.string(value) } }
   /// The map or its style could not load: no network, a bad style. Google Maps never says so.
-  nonisolated public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
+  nonisolated public func sendLoadingFailedEvent(_ value: String) { sendEvent(3) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.camera = MapCamera(from: &reader) }
     if mask & (1 << 1) != 0 { props.style = (MapStyle(rawValue: reader.u16()) ?? MapStyle.standard) }
-    if mask & (1 << 2) != 0 { props.markers = reader.array { Marker(from: &$0) } }
+    if mask & (1 << 2) != 0 { props.markers = reader.array { MapMarker(from: &$0) } }
     if mask & (1 << 3) != 0 { props.lines = reader.array { MapLine(from: &$0) } }
     if mask & (1 << 4) != 0 { props.areas = reader.array { MapArea(from: &$0) } }
-    if mask & (1 << 5) != 0 { props.userLocation = reader.bool() }
-    if mask & (1 << 6) != 0 { props.scroll = reader.bool() }
-    if mask & (1 << 7) != 0 { props.zoom = reader.bool() }
-    if mask & (1 << 8) != 0 { props.rotate = reader.bool() }
-    if mask & (1 << 9) != 0 { props.pitch = reader.bool() }
-    if mask & (1 << 10) != 0 { props.insets = reader.insets() }
-    if mask & (1 << 11) != 0 { props.maplibreStyle = reader.string() }
+    if mask & (1 << 5) != 0 { props.showUserLocation = reader.bool() }
+    if mask & (1 << 6) != 0 { props.scrollGestureEnabled = reader.bool() }
+    if mask & (1 << 7) != 0 { props.zoomGestureEnabled = reader.bool() }
+    if mask & (1 << 8) != 0 { props.rotateGestureEnabled = reader.bool() }
+    if mask & (1 << 9) != 0 { props.pitchGestureEnabled = reader.bool() }
+    if mask & (1 << 10) != 0 { props.contentInsets = reader.insets() }
+    if mask & (1 << 11) != 0 { props.maplibreStyleUrl = reader.string() }
     if mask & (1 << 0) != 0 { setCamera(props.camera) }
     if mask & (1 << 1) != 0 { setStyle(props.style) }
     if mask & (1 << 2) != 0 { setMarkers(props.markers) }
     if mask & (1 << 3) != 0 { setLines(props.lines) }
     if mask & (1 << 4) != 0 { setAreas(props.areas) }
-    if mask & (1 << 5) != 0 { setUserLocation(props.userLocation) }
-    if mask & (1 << 6) != 0 { setScroll(props.scroll) }
-    if mask & (1 << 7) != 0 { setZoom(props.zoom) }
-    if mask & (1 << 8) != 0 { setRotate(props.rotate) }
-    if mask & (1 << 9) != 0 { setPitch(props.pitch) }
-    if mask & (1 << 10) != 0 { setInsets(props.insets) }
-    if mask & (1 << 11) != 0 { setMaplibreStyle(props.maplibreStyle) }
-    done()
+    if mask & (1 << 5) != 0 { setShowUserLocation(props.showUserLocation) }
+    if mask & (1 << 6) != 0 { setScrollGestureEnabled(props.scrollGestureEnabled) }
+    if mask & (1 << 7) != 0 { setZoomGestureEnabled(props.zoomGestureEnabled) }
+    if mask & (1 << 8) != 0 { setRotateGestureEnabled(props.rotateGestureEnabled) }
+    if mask & (1 << 9) != 0 { setPitchGestureEnabled(props.pitchGestureEnabled) }
+    if mask & (1 << 10) != 0 { setContentInsets(props.contentInsets) }
+    if mask & (1 << 11) != 0 { setMaplibreStyleUrl(props.maplibreStyleUrl) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
-    case 0: flyTo(MapCamera(from: &reader))
+    case 0: animateCameraTo(MapCamera(from: &reader))
     default: break
     }
   }

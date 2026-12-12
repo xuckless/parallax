@@ -4,12 +4,12 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, App, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, hsla, px,
 };
 use parallax::widgets;
 use parallax::widgets::jiff::{Timestamp, tz::TimeZone};
-use parallax_inlay::{Inlay, Kind};
+use parallax_inlay::{Inlay, InlayViewKind};
 use parallax_inlay_controls as c;
 
 use crate::Demo;
@@ -54,20 +54,24 @@ fn local(seconds: f64) -> String {
 }
 
 /// An OS view of `props`, or its Parallax fallback when `forced`. `on` hears the kind's events either way.
-fn show<K: Kind>(
+fn show<K: InlayViewKind>(
     id: &'static str,
     props: K,
     forced: bool,
-    on: impl Fn(&K::Event, &mut Window, &mut App) + 'static,
+    on: impl Fn(&mut State, &K::Event) + 'static,
     window: &mut Window,
-    cx: &mut App,
+    cx: &mut Context<Demo>,
 ) -> AnyElement {
+    let on = cx.listener(move |demo, event, _, cx| {
+        on(&mut demo.controls, event);
+        cx.notify();
+    });
     if !forced {
         return Inlay::new(id, props).on_event(on).into_any_element();
     }
     // The fallback has no id of its own: the inlay's is what keeps two of them apart, so the forced one gets it here.
     window.with_id(id, |window| {
-        let drawn = props.fallback(
+        let drawn = props.parallax_fallback(
             None,
             Rc::new(move |event, window, cx| on(&event, window, cx)),
             window,
@@ -93,31 +97,18 @@ fn line(label: &'static str, control: AnyElement, value: String) -> impl IntoEle
 pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
     let forced = demo.controls.forced;
     let me = cx.entity();
-    // One handler per kind: `$apply` takes the event into the state, and the page asks for a new frame.
-    macro_rules! hear {
-        ($state:ident, $event:ident { $($arm:tt)* }) => {{
-            let me = me.clone();
-            move |$event: &_, _: &mut Window, cx: &mut App| {
-                me.update(cx, |demo, cx| {
-                    let $state = &mut demo.controls;
-                    match $event {
-                        $($arm)*
-                    }
-                    cx.notify();
-                })
-            }
-        }};
-    }
     let state = &demo.controls;
-    let mode = c::DateMode::DateAndTime;
+    let components = c::DatePickerComponents::DateAndTime;
 
     let switch = show(
         "switch",
         c::Switch::new(state.on),
         forced,
-        hear!(state, event {
-            c::SwitchEvent::Changed(on) => state.on = *on,
-        }),
+        |state, event| {
+            if let c::SwitchEvent::Toggled(on) = event {
+                state.on = *on;
+            }
+        },
         window,
         cx,
     );
@@ -125,29 +116,37 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "slider",
         c::Slider::new(state.slider),
         forced,
-        hear!(state, event {
-            c::SliderEvent::Changed(value) | c::SliderEvent::Released(value) => state.slider = *value,
-        }),
+        |state, event| {
+            if let c::SliderEvent::ValueChanged(value)
+            | c::SliderEvent::ValueChangeFinished(value) = event
+            {
+                state.slider = *value;
+            }
+        },
         window,
         cx,
     );
     let stepper = show(
         "stepper",
-        c::Stepper::new(state.stepper).min(0.).max(10.),
+        c::Stepper::new(state.stepper).min_value(0.).max_value(10.),
         forced,
-        hear!(state, event {
-            c::StepperEvent::Changed(value) => state.stepper = *value,
-        }),
+        |state, event| {
+            if let c::StepperEvent::ValueChanged(value) = event {
+                state.stepper = *value;
+            }
+        },
         window,
         cx,
     );
     let segmented = show(
         "segmented",
-        c::Segmented::new(["Day", "Week", "Month"], state.segment),
+        c::SegmentedControl::new(["Day", "Week", "Month"], state.segment),
         forced,
-        hear!(state, event {
-            c::SegmentedEvent::Changed(index) => state.segment = *index,
-        }),
+        |state, event| {
+            if let c::SegmentedControlEvent::SelectedIndexChanged(index) = event {
+                state.segment = *index;
+            }
+        },
         window,
         cx,
     );
@@ -155,47 +154,52 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
         "button",
         c::Button::new("Press"),
         forced,
-        hear!(state, event {
-            c::ButtonEvent::Pressed => state.presses += 1,
-        }),
+        |state, event| {
+            if let c::ButtonEvent::Pressed = event {
+                state.presses += 1;
+            }
+        },
         window,
         cx,
     );
-    let items = ["Open", "Share", "Delete"].map(|title| c::MenuItem {
-        id: title.into(),
-        title: title.into(),
-        icon: None,
-        checked: state.chosen == title,
-        destructive: title == "Delete",
-        enabled: true,
+    let items = ["Open", "Share", "Delete"].map(|title| {
+        c::MenuItem::new(title, title)
+            .checked(state.chosen == title)
+            .destructive(title == "Delete")
     });
     let menu = show(
         "menu",
-        c::MenuButton::new("Menu", items.to_vec()),
+        c::MenuButton::new("Menu", items),
         forced,
-        hear!(state, event {
-            c::MenuButtonEvent::Chosen(id) => state.chosen = id.clone(),
-        }),
+        |state, event| {
+            if let c::MenuButtonEvent::ItemChosen(id) = event {
+                state.chosen = id.clone();
+            }
+        },
         window,
         cx,
     );
     let date = show(
         "date",
-        c::DatePicker::new(state.date).mode(mode),
+        c::DatePicker::new(state.date).displayed_components(components),
         forced,
-        hear!(state, event {
-            c::DatePickerEvent::Changed(seconds) => state.date = *seconds,
-        }),
+        |state, event| {
+            if let c::DatePickerEvent::DateChanged(seconds) = event {
+                state.date = *seconds;
+            }
+        },
         window,
         cx,
     );
     let color = show(
         "color",
-        c::ColorWell::new(state.color),
+        c::ColorPickerButton::new(state.color),
         forced,
-        hear!(state, event {
-            c::ColorWellEvent::Changed(color) => state.color = *color,
-        }),
+        |state, event| {
+            if let c::ColorPickerButtonEvent::ColorChanged(color) = event {
+                state.color = *color;
+            }
+        },
         window,
         cx,
     );

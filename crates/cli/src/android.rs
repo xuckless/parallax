@@ -2,8 +2,8 @@
 //! install and launch (`run`) or the APK / App Bundle alone (`build`, release-signed with `--release`). Step by step in
 //! docs/cli-android.md and docs/cli-android-release.md. Decisions are pure functions over plain values; `command` and
 //! `package` are the thin shell.
-//! `build android --library` makes an AAR of the app's islands instead (docs/native-islands-android.md), as Flutter's
-//! `build aar` does: a Maven repository in a directory, the host app's Gradle takes it from there.
+//! `build android --native-islands-package` makes an AAR of the app's islands instead (docs/native-islands-android.md),
+//! as Flutter's `build aar` does: a Maven repository in a directory, the host app's Gradle takes it from there.
 //! Task naming and the install retry are ported from flutter/flutter packages/flutter_tools/lib/src/android/gradle.dart
 //! and android_device.dart @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
@@ -176,8 +176,8 @@ pub enum Package {
     Apk,
     /// Android App Bundle, what Google Play takes.
     Aab,
-    /// The app's islands for someone else's app: a Maven repository with an AAR.
-    Library,
+    /// The app's native islands for someone else's app: a Maven repository with an AAR.
+    NativeIslands,
 }
 
 /// One `run android` / `build android` invocation, from its flags.
@@ -189,7 +189,7 @@ struct Args {
     device: Option<String>,
 }
 
-/// `run android [--release] [--device <serial>]`, `build android [--release] [--apk|--aab|--library]`.
+/// `run android [--release] [--device <serial>]`, `build android [--release] [--apk|--aab|--native-islands-package]`.
 fn parse_args(verb: Verb, flags: &[String]) -> Result<Args, CliError> {
     let mut profile = Profile::Debug;
     let mut package = None;
@@ -210,13 +210,13 @@ fn parse_args(verb: Verb, flags: &[String]) -> Result<Args, CliError> {
             }
             (Verb::Build, "--apk") => Some(Package::Apk),
             (Verb::Build, "--aab") => Some(Package::Aab),
-            (Verb::Build, "--library") => Some(Package::Library),
+            (Verb::Build, "--native-islands-package") => Some(Package::NativeIslands),
             (_, other) => return Err(CliError::Usage(format!("unknown argument {other:?}"))),
         };
         if let Some(picked) = picked {
             if package.is_some_and(|p| p != picked) {
                 return Err(CliError::Usage(
-                    "pick one of --apk, --aab and --library".into(),
+                    "pick one of --apk, --aab and --native-islands-package".into(),
                 ));
             }
             package = Some(picked);
@@ -510,7 +510,7 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
             config.icon.as_ref(),
             config.splash.as_ref(),
         ),
-        Package::Library => (Signing::Host, None, None),
+        Package::NativeIslands => (Signing::Host, None, None),
     };
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
     let icon_files = match icon {
@@ -527,10 +527,10 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
     let mut app = app_crate(config, &cargo_app)?;
     let (directory, own_files) = match args.package {
         Package::Apk | Package::Aab => ("android", &[][..]),
-        Package::Library => {
+        Package::NativeIslands => {
             app.native.kotlin.push(cargo_app.facade(ISLAND_KOTLIN)?);
             app.native.compose = true;
-            ("android-library", &LIBRARY_FILES[..])
+            ("android-native-islands", &LIBRARY_FILES[..])
         }
     };
 
@@ -633,7 +633,7 @@ fn gradle_task(profile: Profile, package: Package, project: &str) -> (String, St
     let (task, outputs, extension) = match package {
         Package::Apk => ("assemble", "apk", "apk"),
         Package::Aab => ("bundle", "bundle", "aab"),
-        Package::Library => return ("publish".into(), "repo".into()),
+        Package::NativeIslands => return ("publish".into(), "repo".into()),
     };
     let row = profile.row();
     let variant = row.dir;

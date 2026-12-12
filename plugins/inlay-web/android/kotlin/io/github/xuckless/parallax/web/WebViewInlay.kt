@@ -18,15 +18,15 @@ class WebViewInlay(context: Context) : WebViewInlayBase(context) {
         session?.attach(this)
     }
 
-    override fun setTransparent(transparent: Boolean) {
+    override fun setTransparentBackground(transparentBackground: Boolean) {
         session?.style(this)
     }
 
-    override fun setInsets(insets: Insets) {
+    override fun setContentInsets(contentInsets: Insets) {
         session?.style(this)
     }
 
-    override fun renew() = setSession(null)
+    override fun resetForNextInlay() = setSession(null)
 
-    override fun disconnect() = setSession(null)
+    override fun willBeDestroyed() = setSession(null)
 }

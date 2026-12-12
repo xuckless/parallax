@@ -1,12 +1,15 @@
 iOS: GPUI inside an app someone else wrote.
 
-What: `IosPlatform::embed()`, before `run`, says the host app owns `UIApplicationMain`, its delegates and its windows:
+What: `IosPlatform::set_runs_inside_host_app()`, before `run`, says the host app owns `UIApplicationMain`, its delegates and its windows:
 - `Platform::run` hears the app's phases from UIApplication's notifications, makes a display link of its own, launches
   and returns, the shape `Application::run_embedded` asks for.
 - A window gets no `UIWindow`. Its window handle now gives `ui_view_controller` (in every app), which the host adds as a
   child of its own; UIKit sizes it and gives it safe area, traits and keyboard. It draws its first frame at the bounds
   it is opened with, finds its screen, scene and key state through the view, and leaves the host when it closes.
-- `set_hosted_window_sight` hides a window the host does not show; the link pauses while none could draw.
+- `set_hosted_window_visibility` hides a window the host does not show; the link pauses while none could draw.
+- The keyboard's inset follows the page: worked out again each frame while the keyboard is up, as UIKit says nothing
+  when a view moves against it.
+- Quit is heard inside UIKit's notification: the process is gone a turn later.
 - The hidden status-bar scroll view stays out of the way of the host's own (UIKit scrolls nothing with two).
 New files embedded.rs (Flutter's application lifecycle notifications) and window/hosted.rs; an app of GPUI's own takes
 the same path as before.
@@ -16,7 +19,7 @@ Why a patch: the start, the window and its `UIWindow` are the backend's own.
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_platform_ios/src/gpui_platform_ios.rs b/gpui_platform_ios/src/gpui_platform_ios.rs
-index f3da6a8..c803ed8 100644
+index f3da6a8..b880838 100644
 --- a/gpui_platform_ios/src/gpui_platform_ios.rs
 +++ b/gpui_platform_ios/src/gpui_platform_ios.rs
 @@ -7,7 +7,10 @@
@@ -26,13 +29,13 @@ index f3da6a8..c803ed8 100644
 -pub use ios::{A11yHost, A11yHostFactory, A11yHostWindow, IosPlatform, current_platform};
 +pub use ios::{
 +    A11yHost, A11yHostFactory, A11yHostWindow, IosPlatform, current_platform,
-+    set_hosted_window_sight,
++    set_hosted_window_visibility,
 +};
  
  /// The foreground color used by the iOS status bar.
  #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 diff --git a/gpui_platform_ios/src/ios.rs b/gpui_platform_ios/src/ios.rs
-index b07d89f..713995b 100644
+index b07d89f..70cd5ca 100644
 --- a/gpui_platform_ios/src/ios.rs
 +++ b/gpui_platform_ios/src/ios.rs
 @@ -6,6 +6,7 @@ mod app_menu;
@@ -47,7 +50,7 @@ index b07d89f..713995b 100644
  
  pub use a11y_host::{A11yHost, A11yHostFactory, A11yHostWindow};
  pub(crate) use display::*;
-+pub use embedded::set_hosted_window_sight;
++pub use embedded::set_hosted_window_visibility;
  pub use platform::*;
  pub use window::set_status_bar_style;
  pub(crate) use window::*;
@@ -130,12 +133,13 @@ index a2e4f53..4cbd6bc 100644
                  window.notify_visibility_change(WindowVisibility::Visible);
 diff --git a/gpui_platform_ios/src/ios/embedded.rs b/gpui_platform_ios/src/ios/embedded.rs
 new file mode 100644
-index 0000000..f4a821b
+index 0000000..82c6c64
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/embedded.rs
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,211 @@
 +//! GPUI inside an app someone else wrote: the host app owns `UIApplicationMain`, its delegates and its windows, and
-+//! GPUI's windows are views it places (`IosPlatform::embed`). Kept out of upstream's files behind small hooks.
++//! GPUI's windows are views it places (`IosPlatform::set_runs_inside_host_app`). Kept out of upstream's files behind
++//! small hooks.
 +//!
 +//! `run` calls the launch callback and returns (`Application::run_embedded`). A window has no `UIWindow` of its own:
 +//! `HasWindowHandle` gives its view controller, which the host adds as a child of its own; UIKit then sizes it, and
@@ -157,7 +161,7 @@ index 0000000..f4a821b
 +    process_info::{ProcessInfoObserver, observe_notification},
 +};
 +use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained, sel};
-+use objc2_foundation::{NSNotificationCenter, NSObject, NSRunLoop, NSRunLoopCommonModes};
++use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSRunLoop, NSRunLoopCommonModes};
 +use objc2_quartz_core::CADisplayLink;
 +use objc2_ui_kit::{
 +    UIApplication, UIApplicationDidBecomeActiveNotification,
@@ -182,14 +186,14 @@ index 0000000..f4a821b
 +impl IosPlatform {
 +    /// The app belongs to someone else: `run` returns at once, and every window is a view controller the host app
 +    /// places (its window handle's `ui_view_controller`). Before `run`.
-+    pub fn embed(&self) {
++    pub fn set_runs_inside_host_app(&self) {
 +        self.0.application.owner.set(Owner::Host);
 +    }
 +}
 +
 +/// Tells the embedded window whose GPUI view is `ui_view` (its window handle's) whether the host shows it: out of
 +/// sight it is hidden and draws no frames. Does nothing for a window that is gone.
-+pub fn set_hosted_window_sight(ui_view: NonNull<c_void>, sight: WindowVisibility) {
++pub fn set_hosted_window_visibility(ui_view: NonNull<c_void>, sight: WindowVisibility) {
 +    let Some(platform) = super::application::current_platform() else {
 +        return;
 +    };
@@ -236,7 +240,6 @@ index 0000000..f4a821b
 +enum Told {
 +    Phase(AppLifecyclePhase),
 +    MemoryWarning,
-+    Quit,
 +}
 +
 +/// `Platform::run` in a host app: hears the app's notifications, makes the (paused) display link, launches, returns.
@@ -286,7 +289,6 @@ index 0000000..f4a821b
 +                UIApplicationDidReceiveMemoryWarningNotification,
 +                Told::MemoryWarning,
 +            ),
-+            (UIApplicationWillTerminateNotification, Told::Quit),
 +        ]
 +    };
 +    let observers: Vec<ProcessInfoObserver> = rows
@@ -304,17 +306,34 @@ index 0000000..f4a821b
 +                        update_frames(application);
 +                    }
 +                    Told::MemoryWarning => application.notify_memory_warning(),
-+                    Told::Quit => {
-+                        if let Some(mut quit) = application.quit.take() {
-+                            quit();
-+                        }
-+                    }
 +                }
 +            });
 +            observe_notification(NSNotificationCenter::defaultCenter(), name, executor, hear)
 +        })
 +        .collect();
 +    *platform.application.host_observers.borrow_mut() = observers;
++
++    // At once, not a turn later as those above, when the process is gone. UIKit posts it from its run loop, as it calls
++    // an app delegate, so GPUI is not in the middle of anything. Heard to the end, so never taken back.
++    let platform = Rc::downgrade(platform);
++    let quit = block2::RcBlock::new(move |_: NonNull<NSNotification>| {
++        let quit = platform
++            .upgrade()
++            .and_then(|platform| platform.application.quit.take());
++        if let Some(mut quit) = quit {
++            quit();
++        }
++    });
++    // SAFETY: UIKit's notification name, an immutable static; the block holds only a weak platform, and UIKit posts on
++    // the main thread.
++    unsafe {
++        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
++            Some(UIApplicationWillTerminateNotification),
++            None,
++            None,
++            &quit,
++        );
++    }
 +}
 +
 +/// The display link runs while a window in sight could draw. After the windows, their sight or the app's phase change;
@@ -349,7 +368,7 @@ index 449b152..68b08b8 100644
      thermal_observer: RefCell<Option<ProcessInfoObserver>>,
      power_mode_observer: RefCell<Option<ProcessInfoObserver>>,
 diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
-index 551b284..cb3deca 100644
+index 551b284..8c87db2 100644
 --- a/gpui_platform_ios/src/ios/window.rs
 +++ b/gpui_platform_ios/src/ios/window.rs
 @@ -9,13 +9,16 @@
@@ -388,7 +407,7 @@ index 551b284..cb3deca 100644
      /// The UIViewController
      view_controller: Retained<ViewController>,
      /// The Metal-backed UIView
-@@ -472,17 +476,24 @@ impl IosWindow {
+@@ -472,17 +476,23 @@ impl IosWindow {
          // Create UIWindow
          let window_scene = platform.application.window_scene();
          let window_scene = window_scene.as_deref();
@@ -397,9 +416,8 @@ index 551b284..cb3deca 100644
 +            // The size the host gives it, which GPUI draws the first frame at; layout follows the host from there.
 +            let size = params.bounds.size;
 +            let size = CGSize::new(f32::from(size.width) as f64, f32::from(size.height) as f64);
-+            let sight = Cell::new(WindowVisibility::Visible);
 +            let bounds = CGRect::new(CGPoint::ZERO, size);
-+            (Frame::Hosted { sight }, bounds, screen.scale() as f64)
++            (Frame::hosted(), bounds, screen.scale() as f64)
 +        } else if let Some(scene) = window_scene {
              let screen = scene.screen();
              let bounds = screen.bounds();
@@ -416,7 +434,7 @@ index 551b284..cb3deca 100644
          };
  
          let metal_frame = CGRect::new(CGPoint::ZERO, screen_bounds_cg.size);
-@@ -571,10 +582,12 @@ impl IosWindow {
+@@ -571,10 +581,12 @@ impl IosWindow {
              // On the host, so an edge swipe over a native view goes back too.
              host.addGestureRecognizer(&back_recognizer);
          }
@@ -432,7 +450,7 @@ index 551b284..cb3deca 100644
  
          // Create a transparent text input view for keyboard handling.
          // Uses our custom GPUITextInputView which implements UIKeyInput
-@@ -591,17 +604,23 @@ impl IosWindow {
+@@ -591,17 +603,23 @@ impl IosWindow {
          keyboard_animation_view.setHidden(true);
          view.addSubview(&keyboard_animation_view);
          let status_bar = status_bar::StatusBarTap::new(&view, main_thread);
@@ -459,7 +477,7 @@ index 551b284..cb3deca 100644
              scale_factor: Cell::new(scale_factor),
              input_handler: CallbackSlot::default(),
              request_frame_callback: CallbackSlot::default(),
-@@ -658,8 +677,11 @@ impl IosWindow {
+@@ -658,8 +676,11 @@ impl IosWindow {
  
  impl IosWindowState {
      pub(super) fn attach_to_scene(&self, scene: &UIWindowScene) {
@@ -473,6 +491,14 @@ index 551b284..cb3deca 100644
          self.handle_layout_change();
      }
  
+@@ -728,6 +749,7 @@ impl IosWindowState {
+                 is_local: number(UIKeyboardIsLocalUserInfoKey).map(|local| local.boolValue()),
+             }
+         };
++        self.heard_keyboard(&notification);
+         let action = self
+             .keyboard_inset
+             .borrow_mut()
 @@ -749,7 +771,7 @@ impl IosWindowState {
  
      /// Where the view sits on its screen, for the keyboard's frame (which is in the screen's coordinate space).
@@ -482,7 +508,15 @@ index 551b284..cb3deca 100644
          let coordinate_space = screen.coordinateSpace();
          // SAFETY: UICoordinateSpace's `convertRect:toCoordinateSpace:`, which UIView implements.
          let view_in_screen: CGRect = unsafe {
-@@ -1177,6 +1199,7 @@ impl IosWindowState {
+@@ -1072,6 +1094,7 @@ impl IosWindowState {
+ 
+     /// One display-link frame; `target_time` is its vsync target (`CADisplayLink.targetTimestamp`).
+     pub(super) fn request_frame(&self, target_time: f64) {
++        self.follow_page();
+         self.step_keyboard_animation(target_time);
+         self.request_frame_callback.with(|callback| {
+             let force_render = self.force_next_frame.replace(false);
+@@ -1177,6 +1200,7 @@ impl IosWindowState {
      }
  
      pub(crate) fn notify_visibility_change(&self, visibility: WindowVisibility) {
@@ -490,7 +524,7 @@ index 551b284..cb3deca 100644
          if self.visibility.replace(visibility) != visibility {
              self.visibility_callback
                  .with(|callback| callback(visibility));
-@@ -1186,7 +1209,7 @@ impl IosWindowState {
+@@ -1186,7 +1210,7 @@ impl IosWindowState {
      pub fn handle_layout_change(&self) {
          self.follow_root();
          let view_bounds = self.view.bounds();
@@ -499,7 +533,7 @@ index 551b284..cb3deca 100644
          if self.display_id.replace(display.id()) != display.id() {
              self.display_changed_callback.with(|callback| callback());
          }
-@@ -1281,6 +1304,7 @@ impl Drop for IosWindow {
+@@ -1281,6 +1305,7 @@ impl Drop for IosWindow {
          *self.view.ivars().0.borrow_mut() = Weak::new();
          self.text_input_view.set_window(Weak::new());
          self.text_input_view.removeFromSuperview();
@@ -507,7 +541,7 @@ index 551b284..cb3deca 100644
      }
  }
  
-@@ -1291,7 +1315,10 @@ impl HasWindowHandle for IosWindow {
+@@ -1291,7 +1316,10 @@ impl HasWindowHandle for IosWindow {
      {
          let view = NonNull::new(Retained::as_ptr(&self.view).cast_mut().cast::<c_void>())
              .ok_or(raw_window_handle::HandleError::Unavailable)?;
@@ -519,7 +553,7 @@ index 551b284..cb3deca 100644
          Ok(unsafe { raw_window_handle::WindowHandle::borrow_raw(handle.into()) })
      }
  }
-@@ -1339,7 +1366,7 @@ impl PlatformWindow for IosWindow {
+@@ -1339,7 +1367,7 @@ impl PlatformWindow for IosWindow {
      }
  
      fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
@@ -528,7 +562,7 @@ index 551b284..cb3deca 100644
      }
  
      fn on_display_changed(&self, callback: Box<dyn FnMut()>) {
-@@ -1378,15 +1405,19 @@ impl PlatformWindow for IosWindow {
+@@ -1378,15 +1406,19 @@ impl PlatformWindow for IosWindow {
          detail: Option<&str>,
          answers: &[PromptButton],
      ) -> Option<futures::channel::oneshot::Receiver<usize>> {
@@ -551,7 +585,7 @@ index 551b284..cb3deca 100644
      }
  
      fn is_hovered(&self) -> bool {
-@@ -1530,7 +1561,7 @@ impl PlatformWindow for IosWindow {
+@@ -1530,7 +1562,7 @@ impl PlatformWindow for IosWindow {
  
      fn hdr_headroom(&self) -> f32 {
          // Read live: it follows the screen's brightness and the system's EDR budget.
@@ -562,14 +596,20 @@ index 551b284..cb3deca 100644
  
 diff --git a/gpui_platform_ios/src/ios/window/hosted.rs b/gpui_platform_ios/src/ios/window/hosted.rs
 new file mode 100644
-index 0000000..f4f310d
+index 0000000..c9f2598
 --- /dev/null
 +++ b/gpui_platform_ios/src/ios/window/hosted.rs
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,153 @@
 +//! A GPUI window whose view is in the host app's window, not one of its own (embedded.rs): where it finds its window
-+//! and screen, when it draws, and how it leaves. Kept out of upstream's window.rs behind one-line hooks.
++//! and screen, when it draws, what the keyboard covers of it, and how it leaves. Kept out of upstream's window.rs behind one-line hooks.
 +
-+use super::super::embedded::update_frames;
++use super::super::{
++    embedded::update_frames,
++    keyboard_inset::{
++        KeyboardAnimation, KeyboardMode, KeyboardNotification, calculate_keyboard_attach_mode,
++        calculate_keyboard_inset, should_ignore_keyboard_notification,
++    },
++};
 +use super::IosWindowState;
 +use gpui::WindowVisibility;
 +use objc2::{MainThreadMarker, rc::Retained};
@@ -581,7 +621,20 @@ index 0000000..f4f310d
 +    /// A `UIWindow` of its own.
 +    Own(Retained<UIWindow>),
 +    /// The host app's window, wherever the host put the view.
-+    Hosted { sight: Cell<WindowVisibility> },
++    Hosted {
++        sight: Cell<WindowVisibility>,
++        /// What put the docked keyboard up, while it is.
++        keyboard: Cell<Option<KeyboardNotification>>,
++    },
++}
++
++impl Frame {
++    pub(in super::super) fn hosted() -> Self {
++        Self::Hosted {
++            sight: Cell::new(WindowVisibility::Visible),
++            keyboard: Cell::new(None),
++        }
++    }
 +}
 +
 +impl IosWindowState {
@@ -608,7 +661,7 @@ index 0000000..f4f310d
 +        visibility: WindowVisibility,
 +    ) -> WindowVisibility {
 +        match &self.frame {
-+            Frame::Hosted { sight } if sight.get() == WindowVisibility::Hidden => {
++            Frame::Hosted { sight, .. } if sight.get() == WindowVisibility::Hidden => {
 +                WindowVisibility::Hidden
 +            }
 +            Frame::Own(_) | Frame::Hosted { .. } => visibility,
@@ -647,13 +700,54 @@ index 0000000..f4f310d
 +        controller.removeFromParentViewController();
 +    }
 +
++    /// UIKit told the window of the keyboard.
++    pub(super) fn heard_keyboard(&self, notification: &KeyboardNotification) {
++        let Frame::Hosted { keyboard, .. } = &self.frame else {
++            return;
++        };
++        if !should_ignore_keyboard_notification(notification) {
++            let mode = calculate_keyboard_attach_mode(notification, &self.keyboard_geometry());
++            keyboard.set((mode == KeyboardMode::Docked).then_some(*notification));
++        }
++    }
++
++    /// Before a frame, while the keyboard is up: the page may have moved the view against it, of which UIKit says
++    /// nothing. The inset follows at once; a keyboard still on its way up lands on it.
++    pub(super) fn follow_page(&self) {
++        let Frame::Hosted { keyboard, .. } = &self.frame else {
++            return;
++        };
++        let Some(up) = keyboard.get() else {
++            return;
++        };
++        let geometry = self.keyboard_geometry();
++        let mode = calculate_keyboard_attach_mode(&up, &geometry);
++        let covered = calculate_keyboard_inset(&up.end, mode, &geometry);
++        let mut inset = self.keyboard_inset.borrow_mut();
++        if inset.target_view_inset_bottom == covered {
++            return;
++        }
++        inset.target_view_inset_bottom = covered;
++        match &mut inset.animation {
++            KeyboardAnimation::Running { spring, .. } => {
++                if let Some((spring, _)) = spring {
++                    spring.to_value = covered;
++                }
++            }
++            KeyboardAnimation::Idle => {
++                drop(inset);
++                self.set_keyboard_height(covered as f32);
++            }
++        }
++    }
++
 +    pub(in super::super) fn is_view(&self, ui_view: NonNull<c_void>) -> bool {
 +        Retained::as_ptr(&self.view).cast::<c_void>() == ui_view.as_ptr().cast_const()
 +    }
 +
 +    /// The host shows the view, or does not. The app is in front while its views scroll.
 +    pub(in super::super) fn set_sight(&self, sight: WindowVisibility) {
-+        if let Frame::Hosted { sight: current } = &self.frame {
++        if let Frame::Hosted { sight: current, .. } = &self.frame {
 +            current.set(sight);
 +            self.notify_visibility_change(WindowVisibility::Visible);
 +        }

@@ -7,7 +7,7 @@ import UIKit
 import AppKit
 #endif
 
-public enum PayLabel: UInt16 {
+public enum PayButtonText: UInt16 {
   case plain
   case buy
   case checkout
@@ -16,20 +16,20 @@ public enum PayLabel: UInt16 {
   case book
 }
 
-public enum PayLook: UInt16 {
+public enum PayButtonColor: UInt16 {
   case automatic
   case black
   case white
 }
 
-public enum PayNetwork: UInt16 {
+public enum PaymentCardNetwork: UInt16 {
   case visa
   case mastercard
   case amex
   case discover
 }
 
-public struct PayItem: Equatable {
+public struct PaymentLineItem: Equatable {
   public var label: String
   /// A decimal string ("12.50"), never a float.
   public var amount: String
@@ -39,71 +39,71 @@ public struct PayItem: Equatable {
     self.amount = amount
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.label = reader.string()
     self.amount = reader.string()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.label)
     writer.string(self.amount)
   }
 }
 
-public struct PayRequest: Equatable {
+public struct PaymentRequest: Equatable {
   /// Apple's merchant identifier; Google's merchant id.
-  public var merchant: String
+  public var merchantId: String
   public var merchantName: String
   /// ISO 4217 and ISO 3166 codes.
-  public var currency: String
-  public var country: String
+  public var currencyCode: String
+  public var countryCode: String
   /// The last one is the total.
-  public var items: [PayItem]
-  public var networks: [PayNetwork]
+  public var lineItems: [PaymentLineItem]
+  public var cardNetworks: [PaymentCardNetwork]
   /// The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
-  public var googleGateway: String
+  public var googlePayGatewayParametersJson: String
   /// Google's test environment.
-  public var test: Bool
+  public var googlePayTestEnvironment: Bool
 
-  public init(merchant: String = "", merchantName: String = "", currency: String = "", country: String = "", items: [PayItem] = [], networks: [PayNetwork] = [], googleGateway: String = "", test: Bool = false) {
-    self.merchant = merchant
+  public init(merchantId: String = "", merchantName: String = "", currencyCode: String = "", countryCode: String = "", lineItems: [PaymentLineItem] = [], cardNetworks: [PaymentCardNetwork] = [], googlePayGatewayParametersJson: String = "", googlePayTestEnvironment: Bool = false) {
+    self.merchantId = merchantId
     self.merchantName = merchantName
-    self.currency = currency
-    self.country = country
-    self.items = items
-    self.networks = networks
-    self.googleGateway = googleGateway
-    self.test = test
+    self.currencyCode = currencyCode
+    self.countryCode = countryCode
+    self.lineItems = lineItems
+    self.cardNetworks = cardNetworks
+    self.googlePayGatewayParametersJson = googlePayGatewayParametersJson
+    self.googlePayTestEnvironment = googlePayTestEnvironment
   }
 
-  init(from reader: inout Reader) {
-    self.merchant = reader.string()
+  init(from reader: inout WireReader) {
+    self.merchantId = reader.string()
     self.merchantName = reader.string()
-    self.currency = reader.string()
-    self.country = reader.string()
-    self.items = reader.array { PayItem(from: &$0) }
-    self.networks = reader.array { (PayNetwork(rawValue: $0.u16()) ?? PayNetwork.visa) }
-    self.googleGateway = reader.string()
-    self.test = reader.bool()
+    self.currencyCode = reader.string()
+    self.countryCode = reader.string()
+    self.lineItems = reader.array { PaymentLineItem(from: &$0) }
+    self.cardNetworks = reader.array { (PaymentCardNetwork(rawValue: $0.u16()) ?? PaymentCardNetwork.visa) }
+    self.googlePayGatewayParametersJson = reader.string()
+    self.googlePayTestEnvironment = reader.bool()
   }
 
-  func put(into writer: inout Writer) {
-    writer.string(self.merchant)
+  func write(to writer: inout WireWriter) {
+    writer.string(self.merchantId)
     writer.string(self.merchantName)
-    writer.string(self.currency)
-    writer.string(self.country)
-    writer.array(self.items) { $1.put(into: &$0) }
-    writer.array(self.networks) { $0.u16($1.rawValue) }
-    writer.string(self.googleGateway)
-    writer.bool(self.test)
+    writer.string(self.currencyCode)
+    writer.string(self.countryCode)
+    writer.array(self.lineItems) { $1.write(to: &$0) }
+    writer.array(self.cardNetworks) { $0.u16($1.rawValue) }
+    writer.string(self.googlePayGatewayParametersJson)
+    writer.bool(self.googlePayTestEnvironment)
   }
 }
 
 /// The OS wallet's own button, opening its payment sheet. Apple Pay on Apple, Google Pay on Android.
 public struct PayButtonProps {
-  public var request: PayRequest = PayRequest()
-  public var label: PayLabel = PayLabel.plain
-  public var look: PayLook = PayLook.automatic
+  public var request: PaymentRequest = PaymentRequest()
+  public var buttonText: PayButtonText = PayButtonText.plain
+  public var buttonColor: PayButtonColor = PayButtonColor.automatic
   public var cornerRadius: Double = 8.0
   public var enabled: Bool = true
 
@@ -117,42 +117,42 @@ open class PayButtonInlayBase: InlayView {
   public private(set) var props = PayButtonProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setRequest(_ request: PayRequest) {}
-  open func setLabel(_ label: PayLabel) {}
-  open func setLook(_ look: PayLook) {}
+  open func setRequest(_ request: PaymentRequest) {}
+  open func setButtonText(_ buttonText: PayButtonText) {}
+  open func setButtonColor(_ buttonColor: PayButtonColor) {}
   open func setCornerRadius(_ cornerRadius: Double) {}
   open func setEnabled(_ enabled: Bool) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
   /// Whether the server took the payment; closes the sheet.
-  open func complete(_ value: Bool) {}
+  open func finishPayment(_ value: Bool) {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  /// The wallet's payment token, JSON, for the app's server; answer with `complete`.
-  nonisolated public func emitAuthorized(_ value: String) { emit(0) { $0.string(value) } }
-  nonisolated public func emitCancelled() { emit(1) }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  /// The wallet's payment token, JSON, for the app's server; answer with `finish_payment`.
+  nonisolated public func sendPaymentAuthorizedEvent(_ value: String) { sendEvent(0) { $0.string(value) } }
+  nonisolated public func sendPaymentCancelledEvent() { sendEvent(1) }
   /// The device has no wallet or no card: hide the button.
-  nonisolated public func emitUnavailable() { emit(2) }
-  nonisolated public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
+  nonisolated public func sendWalletUnavailableEvent() { sendEvent(2) }
+  nonisolated public func sendPaymentFailedEvent(_ value: String) { sendEvent(3) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.request = PayRequest(from: &reader) }
-    if mask & (1 << 1) != 0 { props.label = (PayLabel(rawValue: reader.u16()) ?? PayLabel.plain) }
-    if mask & (1 << 2) != 0 { props.look = (PayLook(rawValue: reader.u16()) ?? PayLook.automatic) }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.request = PaymentRequest(from: &reader) }
+    if mask & (1 << 1) != 0 { props.buttonText = (PayButtonText(rawValue: reader.u16()) ?? PayButtonText.plain) }
+    if mask & (1 << 2) != 0 { props.buttonColor = (PayButtonColor(rawValue: reader.u16()) ?? PayButtonColor.automatic) }
     if mask & (1 << 3) != 0 { props.cornerRadius = reader.f64() }
     if mask & (1 << 4) != 0 { props.enabled = reader.bool() }
     if mask & (1 << 0) != 0 { setRequest(props.request) }
-    if mask & (1 << 1) != 0 { setLabel(props.label) }
-    if mask & (1 << 2) != 0 { setLook(props.look) }
+    if mask & (1 << 1) != 0 { setButtonText(props.buttonText) }
+    if mask & (1 << 2) != 0 { setButtonColor(props.buttonColor) }
     if mask & (1 << 3) != 0 { setCornerRadius(props.cornerRadius) }
     if mask & (1 << 4) != 0 { setEnabled(props.enabled) }
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
-    case 0: complete(reader.bool())
+    case 0: finishPayment(reader.bool())
     default: break
     }
   }

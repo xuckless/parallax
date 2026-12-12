@@ -1,51 +1,28 @@
-//! The view as GPUI paints it: the hole's shape, its layer and who hears the input, per paint.
+//! The view as GPUI paints it, per paint.
 
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, CornerShape, Corners, DragAxes, IntoElement, NativeView, NativeViewPointerInput,
-    NativeViewStacking, NativeViewStyle, ParentElement as _, Pixels, Size, Styled as _, div,
+    AnyElement, IntoElement, NativeView, NativeViewStyle, ParentElement as _, Pixels, Size,
+    Styled as _, div,
 };
 
 use crate::hear::Heard;
-use crate::host::RustInlay;
-use crate::kind::{Input, Layer};
-
-pub(crate) struct Shape {
-    pub corners: Corners<Pixels>,
-    pub corner_shape: CornerShape,
-    pub layer: Layer,
-    pub input: Input,
-}
+use crate::host::InlayImplementedInRust;
 
 /// `rust`: the implementation to ask for its place in `room`, the inlay's size, and to tell its size, place, focus and
 /// input, where kinds are Rust.
 pub(crate) fn element(
     view: &NativeView,
-    shape: Shape,
+    style: NativeViewStyle,
     room: Size<Pixels>,
-    rust: Option<Rc<dyn RustInlay>>,
+    rust: Option<Rc<dyn InlayImplementedInRust>>,
 ) -> AnyElement {
-    let element = view.styled(NativeViewStyle {
-        corner_radii: shape.corners,
-        corner_shape: shape.corner_shape,
-        stacking: match shape.layer {
-            Layer::Under => NativeViewStacking::BelowGpuiContent,
-            Layer::Over => NativeViewStacking::AboveGpuiContent,
-        },
-        pointer_input: match shape.input {
-            Input::App => NativeViewPointerInput::PageOnly,
-            Input::Os { claims } => NativeViewPointerInput::SharedWithPage {
-                drags_kept_by_view: DragAxes {
-                    horizontal: claims.horizontal,
-                    vertical: claims.vertical,
-                },
-            },
-        },
-    });
+    let pointer_input = style.pointer_input;
+    let element = view.styled(style);
     match rust {
         Some(rust) => {
-            let place = rust.place(room);
+            let place = rust.view_bounds_in_element(room);
             div()
                 .absolute()
                 .left(place.origin.x)
@@ -56,7 +33,7 @@ pub(crate) fn element(
                     element,
                     view: view.clone(),
                     rust,
-                    input: shape.input,
+                    pointer_input,
                 })
                 .into_any_element()
         }

@@ -451,6 +451,7 @@ parallax-widgets' leading trim (Text::cap_trimmed and the generic controls' shar
 trim maths (https://github.com/seek-oss/capsize @ beb400be: packages/core/src/precomputeValues.ts), licensed under the
 MIT License (LICENSE-CAPSIZE in parallax-widgets, third_party/capsize/LICENSE, third_party/capsize/PORTED.md).
 Copyright (c) 2021 SEEK.
+
 parallax-inlay's Apple runtime (plugins/inlay/apple: SwiftUI hosting, glass) includes code ported from Expo
 (https://github.com/expo/expo @ 0252412: SwiftUIHostingView.swift, HostView.swift, GlassView.swift,
 GlassEffectModule.swift), licensed under the MIT License (LICENSE-EXPO in parallax-inlay, third_party/expo/LICENSE,
@@ -458,7 +459,8 @@ third_party/expo/PORTED.md). Copyright (c) 2015-present 650 Industries, Inc. (ak
 (Material.swift) is ported from Expo Exact (https://github.com/expo/exact @ dab9715, kernel/tables/schema.json),
 licensed under the MIT License (LICENSE-EXACT in parallax-inlay, third_party/exact/LICENSE,
 third_party/exact/PORTED.md). Copyright (c) 2026 650 Industries, Inc. (Expo).
-parallax-inlay's Android runtime (plugins/inlay/android: ComposeInlay.kt, Runtime.kt) ports Expo UI's HostView.kt
+
+parallax-inlay's Android runtime (plugins/inlay/android: ComposeInlayView.kt, Runtime.kt) ports Expo UI's HostView.kt
 (https://github.com/expo/expo @ 0252412) and Expo Exact's NativeViewSizing.kt (https://github.com/expo/exact @ dab9715),
 under the same MIT licences and copyrights as its Apple runtime.
 

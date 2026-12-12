@@ -1,5 +1,8 @@
 // What a kind's Kotlin builds on, and the end Rust talks to (plugins/inlay/src/host/android.rs). How it fits together:
 // docs/inlay-android.md.
+// Ported from expo/exact host/android/canvas/src/main/java/dev/exact/canvas/NativeViewSizing.kt
+// @ dab971559dfb6d46160f9fb068a512146c95b8cc (`InlayView.requestSize`). Copyright (c) 2026 650 Industries, Inc. (Expo).
+// MIT, see third_party/exact/LICENSE.
 package io.github.xuckless.parallax.inlay
 
 import android.app.Activity
@@ -14,15 +17,18 @@ import java.nio.ByteBuffer
 
 private const val TAG = "ParallaxInlay"
 
-/** Where an inlay is against the part of the window that can be seen. In the wire's order (parallax::life). */
-enum class Sight { Far, Near, Visible }
+/**
+ * Where an inlay is against the part of the window that can be seen. In the wire's order
+ * (parallax::visibility_lifecycle).
+ */
+enum class ScreenProximity { Far, Near, Visible }
 
 /** The room a view is offered, in device pixels; null is unbounded. */
-class Constraint(val width: Int?, val height: Int?)
+class SizeLimits(val width: Int?, val height: Int?)
 
 /**
  * The Kotlin end of one inlay or object. The generated `…Base` class decodes; a kind's class overrides what it needs.
- * Everything here but [emit] runs on the main thread.
+ * Everything here but [sendEvent] runs on the main thread.
  */
 abstract class InlayObject(val context: Context) {
     /** What Rust knows it by. 0 is a prototype, which only measures. */
@@ -33,26 +39,26 @@ abstract class InlayObject(val context: Context) {
     @Volatile internal var generation = 0
 
     /** Generated: the values whose bits are set follow in the spec's order; reads exactly those. */
-    open fun apply(mask: Long, reader: Reader) {}
+    open fun applyProps(mask: Long, reader: WireReader) {}
 
     /** Generated. */
-    open fun command(index: Int, reader: Reader) {}
+    open fun runCommand(index: Int, reader: WireReader) {}
 
-    open fun sight(sight: Sight) {}
+    open fun screenProximityChanged(proximity: ScreenProximity) {}
 
     /** From the pool to another inlay: forget what the last one left (scroll, focus, highlights). */
-    open fun renew() {}
+    open fun resetForNextInlay() {}
 
     /** It goes: release every listener. */
-    open fun disconnect() {}
+    open fun willBeDestroyed() {}
 
     /** Event `index` of the spec, from any thread. */
-    fun emit(index: Int, write: (Writer) -> Unit = {}) {
-        if (id != 0) host.emit(this, index, Writer().also(write).bytes())
+    fun sendEvent(index: Int, write: (WireWriter) -> Unit = {}) {
+        if (id != 0) host.emit(this, index, WireWriter().also(write).bytes())
     }
 
     /** The live view or object behind a handle prop. */
-    fun peer(id: Int): InlayObject? = host.inlays[id]
+    fun liveInlay(id: Int): InlayObject? = host.inlays[id]
 }
 
 /** An inlay with a view of its own. */
@@ -65,27 +71,27 @@ abstract class InlayView(context: Context) : InlayObject(context) {
      * Activity's window, up to a frame behind its hole, since the surface that moves with GPUI gets no keys and hides
      * its popups under GPUI. Dialogs are the Activity's and need nothing.
      */
-    open val staysInWindow: Boolean get() = false
+    open val staysInActivityWindow: Boolean get() = false
 
-    internal val compose: ComposeInlay? get() = view as? ComposeInlay
+    internal val compose: ComposeInlayView? get() = view as? ComposeInlayView
 
     /** The colour of what the app shows behind it, for whatever the view leaves see-through; transparent is none. */
-    open fun setBackground(color: Int) = view.setBackgroundColor(color)
+    open fun setBackgroundColor(color: Int) = view.setBackgroundColor(color)
 
     /** The size, in device pixels, the view wants with its present props. Synchronous, and it may emit nothing. */
-    open fun measure(limit: Constraint): Size {
+    open fun measure(limits: SizeLimits): Size {
         fun spec(limit: Int?) =
             limit?.let { MeasureSpec.makeMeasureSpec(it, MeasureSpec.AT_MOST) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        view.measure(spec(limit.width), spec(limit.height))
+        view.measure(spec(limits.width), spec(limits.height))
         return Size(view.measuredWidth, view.measuredHeight)
     }
 
-    /** The first frame is on screen (a kind whose spec has `first_frame`): its poster goes. */
-    fun drawn() = emit(DRAWN)
+    /** The first frame is on screen (a kind whose spec has `reports_first_frame`): its placeholder goes. */
+    fun firstFrameDrawn() = sendEvent(FIRST_FRAME_DRAWN)
 
-    /** The view cannot go on; its poster comes back. */
-    fun broke(why: String) = emit(BROKE) { it.string(why) }
+    /** The view cannot go on; its placeholder comes back. */
+    fun viewFailed(why: String) = sendEvent(VIEW_FAILED) { it.string(why) }
 
     private var wanted: Size? = null
 
@@ -93,7 +99,7 @@ abstract class InlayView(context: Context) : InlayObject(context) {
         wanted?.let { size ->
             // Rust's scale factor is this density.
             val density = context.resources.displayMetrics.density.toDouble()
-            emit(RESIZED) {
+            sendEvent(WANTS_SIZE) {
                 it.f64(size.width / density)
                 it.f64(size.height / density)
             }
@@ -104,7 +110,7 @@ abstract class InlayView(context: Context) : InlayObject(context) {
      * The view resized itself and wants these device pixels from now on. One report a frame, the last: never sent from
      * inside a measure, which Compose does not survive when the answer is another measure.
      */
-    fun resized(width: Int, height: Int) {
+    fun requestSize(width: Int, height: Int) {
         val size = Size(width, height)
         if (size == wanted) return
         wanted = size
@@ -114,7 +120,7 @@ abstract class InlayView(context: Context) : InlayObject(context) {
 
     internal fun end() {
         try {
-            disconnect()
+            willBeDestroyed()
         } finally {
             compose?.disposeComposition()
         }
@@ -128,9 +134,9 @@ abstract class InlayView(context: Context) : InlayObject(context) {
 
     private companion object {
         // Every kind's events, above its own (wire.rs `event`).
-        const val DRAWN = 0xff00
-        const val RESIZED = 0xff01
-        const val BROKE = 0xff02
+        const val FIRST_FRAME_DRAWN = 0xff00
+        const val WANTS_SIZE = 0xff01
+        const val VIEW_FAILED = 0xff02
     }
 }
 
@@ -178,13 +184,13 @@ internal class Host(private val engine: Long, private val application: Context) 
         inlays[id] = inlay
         return (inlay as? InlayView)?.let { shown ->
             // Any kind's view, whatever its class: NativeViews reads it.
-            shown.view.also { it.tag = StaysInWindow { shown.staysInWindow } }
+            shown.view.also { it.tag = StaysInWindow { shown.staysInActivityWindow } }
         }
     }
 
     /** One frame's changes (wire.rs). The ids it destroyed, or null for none. */
     fun apply(batch: ByteBuffer): IntArray? {
-        val from = Reader(batch)
+        val from = WireReader(batch)
         val destroyed = ArrayList<Int>()
         try {
             while (!from.isEmpty) change(from, destroyed)
@@ -196,31 +202,31 @@ internal class Host(private val engine: Long, private val application: Context) 
     }
 
     /** The next change. Throws only for one that does not decode: a kind's own failure is its inlay's alone. */
-    private fun change(from: Reader, destroyed: MutableList<Int>) {
+    private fun change(from: WireReader, destroyed: MutableList<Int>) {
         val code = from.u8()
         val id = from.u32()
         val inlay = inlays[id] ?: throw UndecodableException("op $code for no inlay $id")
         try {
             when (code) {
                 1 -> {
-                    inlay.apply(from.u64(), from)
+                    inlay.applyProps(from.u64(), from)
                     (inlay as? InlayView)?.compose?.applied()
                 }
-                2 -> inlay.sight(Sight.entries[from.u8()])
-                3 -> inlay.command(from.u16(), from)
+                2 -> inlay.screenProximityChanged(ScreenProximity.entries[from.u8()])
+                3 -> inlay.runCommand(from.u16(), from)
                 4 -> {
                     inlay.generation = from.u32()
                     (inlay as? InlayView)?.renewed()
-                    inlay.renew()
+                    inlay.resetForNextInlay()
                 }
                 5 -> {
                     inlays.remove(id)
                     destroyed += id
-                    if (inlay is InlayView) inlay.end() else inlay.disconnect()
+                    if (inlay is InlayView) inlay.end() else inlay.willBeDestroyed()
                 }
                 6 -> {
                     val color = from.color()
-                    (inlay as? InlayView)?.setBackground(color)
+                    (inlay as? InlayView)?.setBackgroundColor(color)
                 }
                 7 -> {
                     val dark = from.u8() == 1
@@ -231,9 +237,9 @@ internal class Host(private val engine: Long, private val application: Context) 
         } catch (error: Exception) {
             Log.e(TAG, "${inlay.javaClass.simpleName} failed on op $code", error)
             // A destroyed one is nobody's: nothing to tell.
-            (inlays[id] as? InlayView)?.broke(error.toString())
-            // The generated `apply` and `command` read every value before the kind's code runs, so after any other
-            // failure the next change is where it should be.
+            (inlays[id] as? InlayView)?.viewFailed(error.toString())
+            // The generated `applyProps` and `runCommand` read every value before the kind's code runs, so after any
+            // other failure the next change is where it should be.
             if (error is UndecodableException) throw error
         }
     }
@@ -249,9 +255,9 @@ internal class Host(private val engine: Long, private val application: Context) 
             (make(kind, activity) as InlayView).also { activity.prototypes().add(kind, it) }
         }
         prototype.compose?.disposeComposition()
-        prototype.apply(-1L, Reader(props))
+        prototype.applyProps(-1L, WireReader(props))
         prototype.compose?.applied()
-        val size = prototype.measure(Constraint(width.takeIf { it >= 0 }, height.takeIf { it >= 0 }))
+        val size = prototype.measure(SizeLimits(width.takeIf { it >= 0 }, height.takeIf { it >= 0 }))
         return (size.width.toLong() shl 32) or size.height.toLong()
     }
 }

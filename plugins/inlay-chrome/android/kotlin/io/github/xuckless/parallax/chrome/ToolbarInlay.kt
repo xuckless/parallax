@@ -16,8 +16,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.InlayTheme
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
 
 /**
  * Material's floating toolbar, one per group. Its component (HorizontalFloatingToolbar) is not in the stable Material 3
@@ -25,21 +25,21 @@ import io.github.xuckless.parallax.inlay.InlayTheme
  * surfaceContainer). No shadow: GPUI's hole ends at the view.
  */
 class ToolbarInlay(context: Context) : ToolbarInlayBase(context) {
-    override val view = ComposeInlay(this) {
-        InlayTheme(props.tint) {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme(props.tintColor) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (group in props.groups) {
+                for (group in props.itemGroups) {
                     val scheme = MaterialTheme.colorScheme
                     Surface(
                         shape = CircleShape,
-                        color = if (group.prominent) scheme.primary else scheme.surfaceContainer,
+                        color = if (group.accentFilled) scheme.primary else scheme.surfaceContainer,
                     ) {
                         Row(
                             Modifier.height(64.dp).padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             for (item in group.items) {
-                                val press = { emitPressed(item.id) }
+                                val press = { sendItemPressedEvent(item.id) }
                                 if (item.icon == null) {
                                     val color = LocalContentColor.current
                                     TextButton(

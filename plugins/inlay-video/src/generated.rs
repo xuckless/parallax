@@ -3,10 +3,11 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 /// How the picture fills its element.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum VideoFit {
     #[default]
     Contain,
@@ -14,12 +15,12 @@ pub enum VideoFit {
     Fill,
 }
 
-impl Value for VideoFit {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for VideoFit {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Contain),
             1 => Some(Self::Cover),
             2 => Some(Self::Fill),
@@ -29,7 +30,8 @@ impl Value for VideoFit {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum PlayerStatus {
+#[non_exhaustive]
+pub enum PlaybackStatus {
     #[default]
     Loading,
     Ready,
@@ -37,12 +39,12 @@ pub enum PlayerStatus {
     Ended,
 }
 
-impl Value for PlayerStatus {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for PlaybackStatus {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Loading),
             1 => Some(Self::Ready),
             2 => Some(Self::Buffering),
@@ -53,6 +55,7 @@ impl Value for PlayerStatus {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DrmScheme {
     #[default]
     FairPlay,
@@ -60,12 +63,12 @@ pub enum DrmScheme {
     PlayReady,
 }
 
-impl Value for DrmScheme {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for DrmScheme {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::FairPlay),
             1 => Some(Self::Widevine),
             2 => Some(Self::PlayReady),
@@ -74,135 +77,218 @@ impl Value for DrmScheme {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Header {
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct HttpHeader {
     pub name: gpui::SharedString,
     pub value: gpui::SharedString,
 }
 
-impl Value for Header {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.name, out);
-        Value::put(&self.value, out);
+impl Default for HttpHeader {
+    fn default() -> Self {
+        Self {
+            name: "".into(),
+            value: "".into(),
+        }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+}
+
+impl HttpHeader {
+    pub fn new(name: impl Into<gpui::SharedString>, value: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            name: name.into(),
+            value: value.into(),
+        }
+    }
+}
+
+impl WireValue for HttpHeader {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.name, out);
+        WireValue::write_to(&self.value, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            name: Value::take(from)?,
-            value: Value::take(from)?,
+            name: WireValue::read_from(from)?,
+            value: WireValue::read_from(from)?,
         })
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Drm {
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct DrmConfiguration {
     pub scheme: DrmScheme,
     pub license_url: gpui::SharedString,
-    /// FairPlay's certificate.
-    pub certificate_url: gpui::SharedString,
-    pub headers: Vec<Header>,
+    pub fairplay_certificate_url: gpui::SharedString,
+    pub license_request_headers: Vec<HttpHeader>,
 }
 
-impl Value for Drm {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.scheme, out);
-        Value::put(&self.license_url, out);
-        Value::put(&self.certificate_url, out);
-        Value::put(&self.headers, out);
+impl Default for DrmConfiguration {
+    fn default() -> Self {
+        Self {
+            scheme: DrmScheme::FairPlay,
+            license_url: "".into(),
+            fairplay_certificate_url: "".into(),
+            license_request_headers: Vec::new(),
+        }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+}
+
+impl DrmConfiguration {
+    pub fn new(scheme: DrmScheme, license_url: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            scheme: scheme,
+            license_url: license_url.into(),
+            fairplay_certificate_url: "".into(),
+            license_request_headers: Vec::new(),
+        }
+    }
+
+    pub fn fairplay_certificate_url(
+        mut self,
+        fairplay_certificate_url: impl Into<gpui::SharedString>,
+    ) -> Self {
+        self.fairplay_certificate_url = fairplay_certificate_url.into();
+        self
+    }
+    pub fn license_request_headers(
+        mut self,
+        license_request_headers: impl IntoIterator<Item = impl Into<HttpHeader>>,
+    ) -> Self {
+        self.license_request_headers = license_request_headers
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        self
+    }
+}
+
+impl WireValue for DrmConfiguration {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.scheme, out);
+        WireValue::write_to(&self.license_url, out);
+        WireValue::write_to(&self.fairplay_certificate_url, out);
+        WireValue::write_to(&self.license_request_headers, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            scheme: Value::take(from)?,
-            license_url: Value::take(from)?,
-            certificate_url: Value::take(from)?,
-            headers: Value::take(from)?,
+            scheme: WireValue::read_from(from)?,
+            license_url: WireValue::read_from(from)?,
+            fairplay_certificate_url: WireValue::read_from(from)?,
+            license_request_headers: WireValue::read_from(from)?,
         })
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct PlayerTime {
-    /// Seconds; `duration` is 0 for a live stream.
-    pub at: f64,
-    pub duration: f64,
-    pub buffered: f64,
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PlaybackTime {
+    /// `duration_seconds` is 0 for a live stream.
+    pub position_seconds: f64,
+    pub duration_seconds: f64,
+    pub buffered_seconds: f64,
 }
 
-impl Value for PlayerTime {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.at, out);
-        Value::put(&self.duration, out);
-        Value::put(&self.buffered, out);
+impl Default for PlaybackTime {
+    fn default() -> Self {
+        Self {
+            position_seconds: 0.0,
+            duration_seconds: 0.0,
+            buffered_seconds: 0.0,
+        }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+}
+
+impl WireValue for PlaybackTime {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.position_seconds, out);
+        WireValue::write_to(&self.duration_seconds, out);
+        WireValue::write_to(&self.buffered_seconds, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            at: Value::take(from)?,
-            duration: Value::take(from)?,
-            buffered: Value::take(from)?,
+            position_seconds: WireValue::read_from(from)?,
+            duration_seconds: WireValue::read_from(from)?,
+            buffered_seconds: WireValue::read_from(from)?,
         })
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct VideoSize {
     pub width: f64,
     pub height: f64,
 }
 
-impl Value for VideoSize {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.width, out);
-        Value::put(&self.height, out);
+impl Default for VideoSize {
+    fn default() -> Self {
+        Self {
+            width: 0.0,
+            height: 0.0,
+        }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+}
+
+impl WireValue for VideoSize {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.width, out);
+        WireValue::write_to(&self.height, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            width: Value::take(from)?,
-            height: Value::take(from)?,
+            width: WireValue::read_from(from)?,
+            height: WireValue::read_from(from)?,
         })
     }
 }
 
 /// A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up.
 #[derive(Clone)]
-pub struct Player {
-    /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
-    pub source: gpui::SharedString,
+#[non_exhaustive]
+pub struct VideoPlayer {
+    /// A file's path (`parallax_inlay::bundled_asset_address` for a shipped one), or an http(s) URL: a file, or HLS and
+    /// DASH where the OS plays them.
+    pub media_address: gpui::SharedString,
     pub playing: bool,
     pub muted: bool,
     pub volume: f64,
-    pub rate: f64,
-    pub looped: bool,
+    pub playback_rate: f64,
+    pub looping: bool,
     /// Sound goes on with the app in the background (the app declares the OS's permission for it).
-    pub background: bool,
-    pub headers: Vec<Header>,
-    pub drm: Option<Drm>,
+    pub plays_in_background: bool,
+    pub http_headers: Vec<HttpHeader>,
+    pub drm: Option<DrmConfiguration>,
     /// What the lock screen and media controls show.
-    pub title: gpui::SharedString,
-    pub artist: gpui::SharedString,
-    /// Seconds between `time` events while playing; 0 for none.
-    pub time_every: f64,
+    pub now_playing_title: gpui::SharedString,
+    pub now_playing_artist: gpui::SharedString,
+    /// Between `playback_time_updated` events while playing; 0 for none.
+    pub seconds_between_time_updates: f64,
 }
 
-impl Player {
-    pub fn new(source: impl Into<gpui::SharedString>) -> Self {
+impl VideoPlayer {
+    pub fn new(media_address: impl Into<gpui::SharedString>) -> Self {
         Self {
-            source: source.into(),
+            media_address: media_address.into(),
             playing: false,
             muted: false,
             volume: 1.0,
-            rate: 1.0,
-            looped: false,
-            background: false,
-            headers: Vec::new(),
+            playback_rate: 1.0,
+            looping: false,
+            plays_in_background: false,
+            http_headers: Vec::new(),
             drm: None,
-            title: "".into(),
-            artist: "".into(),
-            time_every: 0.5,
+            now_playing_title: "".into(),
+            now_playing_artist: "".into(),
+            seconds_between_time_updates: 0.5,
         }
     }
 
-    /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
-    pub fn source(mut self, source: impl Into<gpui::SharedString>) -> Self {
-        self.source = source.into();
+    /// A file's path (`parallax_inlay::bundled_asset_address` for a shipped one), or an http(s) URL: a file, or HLS and
+    /// DASH where the OS plays them.
+    pub fn media_address(mut self, media_address: impl Into<gpui::SharedString>) -> Self {
+        self.media_address = media_address.into();
         self
     }
     pub fn playing(mut self, playing: bool) -> Self {
@@ -217,197 +303,355 @@ impl Player {
         self.volume = volume;
         self
     }
-    pub fn rate(mut self, rate: f64) -> Self {
-        self.rate = rate;
+    pub fn playback_rate(mut self, playback_rate: f64) -> Self {
+        self.playback_rate = playback_rate;
         self
     }
-    pub fn looped(mut self, looped: bool) -> Self {
-        self.looped = looped;
+    pub fn looping(mut self, looping: bool) -> Self {
+        self.looping = looping;
         self
     }
     /// Sound goes on with the app in the background (the app declares the OS's permission for it).
-    pub fn background(mut self, background: bool) -> Self {
-        self.background = background;
+    pub fn plays_in_background(mut self, plays_in_background: bool) -> Self {
+        self.plays_in_background = plays_in_background;
         self
     }
-    pub fn headers(mut self, headers: impl IntoIterator<Item = impl Into<Header>>) -> Self {
-        self.headers = headers.into_iter().map(Into::into).collect();
+    pub fn http_headers(
+        mut self,
+        http_headers: impl IntoIterator<Item = impl Into<HttpHeader>>,
+    ) -> Self {
+        self.http_headers = http_headers.into_iter().map(Into::into).collect();
         self
     }
-    pub fn drm(mut self, drm: impl Into<Option<Drm>>) -> Self {
+    pub fn drm(mut self, drm: impl Into<Option<DrmConfiguration>>) -> Self {
         self.drm = drm.into();
         self
     }
     /// What the lock screen and media controls show.
-    pub fn title(mut self, title: impl Into<gpui::SharedString>) -> Self {
-        self.title = title.into();
+    pub fn now_playing_title(mut self, now_playing_title: impl Into<gpui::SharedString>) -> Self {
+        self.now_playing_title = now_playing_title.into();
         self
     }
-    pub fn artist(mut self, artist: impl Into<gpui::SharedString>) -> Self {
-        self.artist = artist.into();
+    pub fn now_playing_artist(mut self, now_playing_artist: impl Into<gpui::SharedString>) -> Self {
+        self.now_playing_artist = now_playing_artist.into();
         self
     }
-    /// Seconds between `time` events while playing; 0 for none.
-    pub fn time_every(mut self, time_every: f64) -> Self {
-        self.time_every = time_every;
+    /// Between `playback_time_updated` events while playing; 0 for none.
+    pub fn seconds_between_time_updates(mut self, seconds_between_time_updates: f64) -> Self {
+        self.seconds_between_time_updates = seconds_between_time_updates;
         self
     }
 }
 
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
-impl PartialEq for Player {
+impl PartialEq for VideoPlayer {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum PlayerEvent {
-    Status(PlayerStatus),
-    Time(PlayerTime),
+#[non_exhaustive]
+pub enum VideoPlayerEvent {
+    PlaybackStatusChanged(PlaybackStatus),
+    PlaybackTimeUpdated(PlaybackTime),
     /// The person paused or played it from the OS (headphones, the lock screen, picture in picture).
-    Playing(bool),
-    Sized(VideoSize),
-    Failed(gpui::SharedString),
+    PlayingChangedBySystem(bool),
+    VideoSizeChanged(VideoSize),
+    PlaybackFailed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum PlayerCommand {
-    /// Seconds.
-    Seek(f64),
+#[non_exhaustive]
+pub enum VideoPlayerCommand {
+    SeekToSeconds(f64),
 }
 
-impl inlay::Kind for Player {
-    type Event = PlayerEvent;
-    type Command = PlayerCommand;
+impl inlay::InlayKind for VideoPlayer {
+    type Event = VideoPlayerEvent;
+    type Command = VideoPlayerCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "player",
-        apple: Some(c"PLXMake_player"),
-        android: Some("io.github.xuckless.parallax.video.PlayerInlay"),
-        rust: cfg_select! {
-            target_os = "windows" => { Some(crate::windows::player) }
-            target_os = "linux" => { Some(crate::linux::player) }
-            target_family = "wasm" => { Some(crate::web::player) }
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("video_player")
+        .apple_factory_class(c"PLXMake_video_player")
+        .android_class("io.github.xuckless.parallax.video.VideoPlayerInlay")
+        .rust_constructor(cfg_select! {
+            target_os = "windows" => { Some(crate::windows::video_player) }
+            target_os = "linux" => { Some(crate::linux::video_player) }
+            target_family = "wasm" => { Some(crate::web::video_player) }
             _ => { None }
-        },
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 0 },
-        first_frame: false,
-    };
+        });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.source, &previous.source)) << 0
-            | u64::from(!same(&self.playing, &previous.playing)) << 1
-            | u64::from(!same(&self.muted, &previous.muted)) << 2
-            | u64::from(!same(&self.volume, &previous.volume)) << 3
-            | u64::from(!same(&self.rate, &previous.rate)) << 4
-            | u64::from(!same(&self.looped, &previous.looped)) << 5
-            | u64::from(!same(&self.background, &previous.background)) << 6
-            | u64::from(!same(&self.headers, &previous.headers)) << 7
-            | u64::from(!same(&self.drm, &previous.drm)) << 8
-            | u64::from(!same(&self.title, &previous.title)) << 9
-            | u64::from(!same(&self.artist, &previous.artist)) << 10
-            | u64::from(!same(&self.time_every, &previous.time_every)) << 11
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(
+            &self.media_address,
+            &previous.media_address,
+        )) << 0
+            | u64::from(!same_on_the_wire(&self.playing, &previous.playing)) << 1
+            | u64::from(!same_on_the_wire(&self.muted, &previous.muted)) << 2
+            | u64::from(!same_on_the_wire(&self.volume, &previous.volume)) << 3
+            | u64::from(!same_on_the_wire(
+                &self.playback_rate,
+                &previous.playback_rate,
+            )) << 4
+            | u64::from(!same_on_the_wire(&self.looping, &previous.looping)) << 5
+            | u64::from(!same_on_the_wire(
+                &self.plays_in_background,
+                &previous.plays_in_background,
+            )) << 6
+            | u64::from(!same_on_the_wire(
+                &self.http_headers,
+                &previous.http_headers,
+            )) << 7
+            | u64::from(!same_on_the_wire(&self.drm, &previous.drm)) << 8
+            | u64::from(!same_on_the_wire(
+                &self.now_playing_title,
+                &previous.now_playing_title,
+            )) << 9
+            | u64::from(!same_on_the_wire(
+                &self.now_playing_artist,
+                &previous.now_playing_artist,
+            )) << 10
+            | u64::from(!same_on_the_wire(
+                &self.seconds_between_time_updates,
+                &previous.seconds_between_time_updates,
+            )) << 11
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.source, out);
+            WireValue::write_to(&self.media_address, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.playing, out);
+            WireValue::write_to(&self.playing, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.muted, out);
+            WireValue::write_to(&self.muted, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.volume, out);
+            WireValue::write_to(&self.volume, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.rate, out);
+            WireValue::write_to(&self.playback_rate, out);
         }
         if mask & 1 << 5 != 0 {
-            Value::put(&self.looped, out);
+            WireValue::write_to(&self.looping, out);
         }
         if mask & 1 << 6 != 0 {
-            Value::put(&self.background, out);
+            WireValue::write_to(&self.plays_in_background, out);
         }
         if mask & 1 << 7 != 0 {
-            Value::put(&self.headers, out);
+            WireValue::write_to(&self.http_headers, out);
         }
         if mask & 1 << 8 != 0 {
-            Value::put(&self.drm, out);
+            WireValue::write_to(&self.drm, out);
         }
         if mask & 1 << 9 != 0 {
-            Value::put(&self.title, out);
+            WireValue::write_to(&self.now_playing_title, out);
         }
         if mask & 1 << 10 != 0 {
-            Value::put(&self.artist, out);
+            WireValue::write_to(&self.now_playing_artist, out);
         }
         if mask & 1 << 11 != 0 {
-            Value::put(&self.time_every, out);
+            WireValue::write_to(&self.seconds_between_time_updates, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(PlayerEvent::Status(Value::take(from)?)),
-            1 => Some(PlayerEvent::Time(Value::take(from)?)),
-            2 => Some(PlayerEvent::Playing(Value::take(from)?)),
-            3 => Some(PlayerEvent::Sized(Value::take(from)?)),
-            4 => Some(PlayerEvent::Failed(Value::take(from)?)),
+            0 => Some(VideoPlayerEvent::PlaybackStatusChanged(
+                WireValue::read_from(from)?,
+            )),
+            1 => Some(VideoPlayerEvent::PlaybackTimeUpdated(WireValue::read_from(
+                from,
+            )?)),
+            2 => Some(VideoPlayerEvent::PlayingChangedBySystem(
+                WireValue::read_from(from)?,
+            )),
+            3 => Some(VideoPlayerEvent::VideoSizeChanged(WireValue::read_from(
+                from,
+            )?)),
+            4 => Some(VideoPlayerEvent::PlaybackFailed(WireValue::read_from(
+                from,
+            )?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            PlayerEvent::Status(ref value) => false,
-            PlayerEvent::Time(ref value) => false,
-            PlayerEvent::Playing(ref value) => {
-                let changed = !same(&self.playing, value);
+            VideoPlayerEvent::PlaybackStatusChanged(ref value) => false,
+            VideoPlayerEvent::PlaybackTimeUpdated(ref value) => false,
+            VideoPlayerEvent::PlayingChangedBySystem(ref value) => {
+                let changed = !same_on_the_wire(&self.playing, value);
                 self.playing = value.clone();
                 changed
             }
-            PlayerEvent::Sized(ref value) => false,
-            PlayerEvent::Failed(ref value) => false,
+            VideoPlayerEvent::VideoSizeChanged(ref value) => false,
+            VideoPlayerEvent::PlaybackFailed(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {
-            PlayerCommand::Seek(ref value) => {
-                Value::put(value, out);
+            VideoPlayerCommand::SeekToSeconds(ref value) => {
+                WireValue::write_to(value, out);
                 0
             }
         }
     }
+}
 
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        None
+impl inlay::InlayObjectKind for VideoPlayer {}
+
+/// The props [`VideoPlayer`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct VideoPlayerProps {
+    /// A file's path (`parallax_inlay::bundled_asset_address` for a shipped one), or an http(s) URL: a file, or HLS and
+    /// DASH where the OS plays them.
+    pub media_address: gpui::SharedString,
+    pub playing: bool,
+    pub muted: bool,
+    pub volume: f64,
+    pub playback_rate: f64,
+    pub looping: bool,
+    /// Sound goes on with the app in the background (the app declares the OS's permission for it).
+    pub plays_in_background: bool,
+    pub http_headers: Vec<HttpHeader>,
+    pub drm: Option<DrmConfiguration>,
+    /// What the lock screen and media controls show.
+    pub now_playing_title: gpui::SharedString,
+    pub now_playing_artist: gpui::SharedString,
+    /// Between `playback_time_updated` events while playing; 0 for none.
+    pub seconds_between_time_updates: f64,
+}
+
+impl VideoPlayerProps {
+    pub const MEDIA_ADDRESS: u64 = 1 << 0;
+    pub const PLAYING: u64 = 1 << 1;
+    pub const MUTED: u64 = 1 << 2;
+    pub const VOLUME: u64 = 1 << 3;
+    pub const PLAYBACK_RATE: u64 = 1 << 4;
+    pub const LOOPING: u64 = 1 << 5;
+    pub const PLAYS_IN_BACKGROUND: u64 = 1 << 6;
+    pub const HTTP_HEADERS: u64 = 1 << 7;
+    pub const DRM: u64 = 1 << 8;
+    pub const NOW_PLAYING_TITLE: u64 = 1 << 9;
+    pub const NOW_PLAYING_ARTIST: u64 = 1 << 10;
+    pub const SECONDS_BETWEEN_TIME_UPDATES: u64 = 1 << 11;
+
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
+        if mask & Self::MEDIA_ADDRESS != 0 {
+            self.media_address = WireValue::read_from(from)?;
+        }
+        if mask & Self::PLAYING != 0 {
+            self.playing = WireValue::read_from(from)?;
+        }
+        if mask & Self::MUTED != 0 {
+            self.muted = WireValue::read_from(from)?;
+        }
+        if mask & Self::VOLUME != 0 {
+            self.volume = WireValue::read_from(from)?;
+        }
+        if mask & Self::PLAYBACK_RATE != 0 {
+            self.playback_rate = WireValue::read_from(from)?;
+        }
+        if mask & Self::LOOPING != 0 {
+            self.looping = WireValue::read_from(from)?;
+        }
+        if mask & Self::PLAYS_IN_BACKGROUND != 0 {
+            self.plays_in_background = WireValue::read_from(from)?;
+        }
+        if mask & Self::HTTP_HEADERS != 0 {
+            self.http_headers = WireValue::read_from(from)?;
+        }
+        if mask & Self::DRM != 0 {
+            self.drm = WireValue::read_from(from)?;
+        }
+        if mask & Self::NOW_PLAYING_TITLE != 0 {
+            self.now_playing_title = WireValue::read_from(from)?;
+        }
+        if mask & Self::NOW_PLAYING_ARTIST != 0 {
+            self.now_playing_artist = WireValue::read_from(from)?;
+        }
+        if mask & Self::SECONDS_BETWEEN_TIME_UPDATES != 0 {
+            self.seconds_between_time_updates = WireValue::read_from(from)?;
+        }
+        Some(())
     }
 }
 
-/// A `Player`'s picture, under the app's own controls.
+impl Default for VideoPlayerProps {
+    fn default() -> Self {
+        Self {
+            media_address: "".into(),
+            playing: false,
+            muted: false,
+            volume: 1.0,
+            playback_rate: 1.0,
+            looping: false,
+            plays_in_background: false,
+            http_headers: Vec::new(),
+            drm: None,
+            now_playing_title: "".into(),
+            now_playing_artist: "".into(),
+            seconds_between_time_updates: 0.5,
+        }
+    }
+}
+
+impl VideoPlayerEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
+        let mut out = Vec::new();
+        let index = match *self {
+            VideoPlayerEvent::PlaybackStatusChanged(ref value) => {
+                WireValue::write_to(value, &mut out);
+                0
+            }
+            VideoPlayerEvent::PlaybackTimeUpdated(ref value) => {
+                WireValue::write_to(value, &mut out);
+                1
+            }
+            VideoPlayerEvent::PlayingChangedBySystem(ref value) => {
+                WireValue::write_to(value, &mut out);
+                2
+            }
+            VideoPlayerEvent::VideoSizeChanged(ref value) => {
+                WireValue::write_to(value, &mut out);
+                3
+            }
+            VideoPlayerEvent::PlaybackFailed(ref value) => {
+                WireValue::write_to(value, &mut out);
+                4
+            }
+        };
+        sender.send_event(index, out);
+    }
+}
+
+impl VideoPlayerCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn read_from(index: u16, from: &mut WireReader) -> Option<Self> {
+        match index {
+            0 => Some(Self::SeekToSeconds(WireValue::read_from(from)?)),
+            _ => None,
+        }
+    }
+}
+
+/// A `VideoPlayer`'s picture, under the app's own controls.
 #[derive(Clone)]
-pub struct Video {
-    pub player: inlay::Object<Player>,
+#[non_exhaustive]
+pub struct VideoView {
+    pub player: inlay::NativeObject<VideoPlayer>,
     pub fit: VideoFit,
     /// Picture in picture starts by itself when the app leaves the screen.
     pub auto_picture_in_picture: bool,
 }
 
-impl Video {
-    pub fn new(player: inlay::Object<Player>) -> Self {
+impl VideoView {
+    pub fn new(player: inlay::NativeObject<VideoPlayer>) -> Self {
         Self {
             player: player,
             fit: VideoFit::Contain,
@@ -415,7 +659,7 @@ impl Video {
         }
     }
 
-    pub fn player(mut self, player: inlay::Object<Player>) -> Self {
+    pub fn player(mut self, player: inlay::NativeObject<VideoPlayer>) -> Self {
         self.player = player;
         self
     }
@@ -431,133 +675,197 @@ impl Video {
 }
 
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
-impl PartialEq for Video {
+impl PartialEq for VideoView {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum VideoEvent {
-    PictureInPicture(bool),
+#[non_exhaustive]
+pub enum VideoViewEvent {
+    PictureInPictureChanged(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum VideoCommand {
+#[non_exhaustive]
+pub enum VideoViewCommand {
     EnterPictureInPicture,
     ExitPictureInPicture,
 }
 
-impl inlay::Kind for Video {
-    type Event = VideoEvent;
-    type Command = VideoCommand;
+impl inlay::InlayKind for VideoView {
+    type Event = VideoViewEvent;
+    type Command = VideoViewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "video",
-        apple: Some(c"PLXMake_video"),
-        android: Some("io.github.xuckless.parallax.video.VideoInlay"),
-        rust: cfg_select! {
-            target_os = "windows" => { Some(crate::windows::video) }
-            target_os = "linux" => { Some(crate::linux::video) }
-            target_family = "wasm" => { Some(crate::web::video) }
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("video_view")
+        .apple_factory_class(c"PLXMake_video_view")
+        .android_class("io.github.xuckless.parallax.video.VideoViewInlay")
+        .rust_constructor(cfg_select! {
+            target_os = "windows" => { Some(crate::windows::video_view) }
+            target_os = "linux" => { Some(crate::linux::video_view) }
+            target_family = "wasm" => { Some(crate::web::video_view) }
             _ => { None }
-        },
-        input: inlay::Input::App,
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 2 },
-        first_frame: true,
-    };
+        });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.player, &previous.player)) << 0
-            | u64::from(!same(&self.fit, &previous.fit)) << 1
-            | u64::from(!same(
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.player, &previous.player)) << 0
+            | u64::from(!same_on_the_wire(&self.fit, &previous.fit)) << 1
+            | u64::from(!same_on_the_wire(
                 &self.auto_picture_in_picture,
                 &previous.auto_picture_in_picture,
             )) << 2
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.player, out);
+            WireValue::write_to(&self.player, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.fit, out);
+            WireValue::write_to(&self.fit, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.auto_picture_in_picture, out);
+            WireValue::write_to(&self.auto_picture_in_picture, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(VideoEvent::PictureInPicture(Value::take(from)?)),
+            0 => Some(VideoViewEvent::PictureInPictureChanged(
+                WireValue::read_from(from)?,
+            )),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            VideoEvent::PictureInPicture(ref value) => false,
+            VideoViewEvent::PictureInPictureChanged(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {
-            VideoCommand::EnterPictureInPicture => 0,
-            VideoCommand::ExitPictureInPicture => 1,
+            VideoViewCommand::EnterPictureInPicture => 0,
+            VideoViewCommand::ExitPictureInPicture => 1,
         }
-    }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::video(self, label, emit, window, cx)
     }
 }
 
-/// [`Video`]'s events, by name.
-pub trait VideoInlayExt: Sized {
-    fn on_picture_in_picture(
+impl inlay::InlayViewKind for VideoView {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::PageOnly,
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 2,
+        },
+    )
+    .reports_first_frame()
+    .has_native_object_props();
+}
+
+/// [`VideoView`]'s events, by name. A handler takes what `cx.listener` makes.
+pub trait VideoViewInlayExt: Sized {
+    fn on_picture_in_picture_changed(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
-impl VideoInlayExt for inlay::Inlay<Video> {
-    fn on_picture_in_picture(
+impl VideoViewInlayExt for inlay::Inlay<VideoView> {
+    fn on_picture_in_picture_changed(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let VideoEvent::PictureInPicture(ref value) = *event {
-                handler(*value, window, cx);
+            if let VideoViewEvent::PictureInPictureChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
     }
 }
 
-/// A `Player` with the OS's own controls: AirPlay or Cast, captions, full screen.
+/// The props [`VideoView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
-pub struct VideoControls {
-    pub player: inlay::Object<Player>,
+pub(crate) struct VideoViewProps {
+    pub player: inlay::InlayId,
+    pub fit: VideoFit,
+    /// Picture in picture starts by itself when the app leaves the screen.
+    pub auto_picture_in_picture: bool,
+}
+
+impl VideoViewProps {
+    pub const PLAYER: u64 = 1 << 0;
+    pub const FIT: u64 = 1 << 1;
+    pub const AUTO_PICTURE_IN_PICTURE: u64 = 1 << 2;
+
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
+        if mask & Self::PLAYER != 0 {
+            self.player = WireValue::read_from(from)?;
+        }
+        if mask & Self::FIT != 0 {
+            self.fit = WireValue::read_from(from)?;
+        }
+        if mask & Self::AUTO_PICTURE_IN_PICTURE != 0 {
+            self.auto_picture_in_picture = WireValue::read_from(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for VideoViewProps {
+    fn default() -> Self {
+        Self {
+            player: 0,
+            fit: VideoFit::Contain,
+            auto_picture_in_picture: false,
+        }
+    }
+}
+
+impl VideoViewEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
+        let mut out = Vec::new();
+        let index = match *self {
+            VideoViewEvent::PictureInPictureChanged(ref value) => {
+                WireValue::write_to(value, &mut out);
+                0
+            }
+        };
+        sender.send_event(index, out);
+    }
+}
+
+impl VideoViewCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn read_from(index: u16, from: &mut WireReader) -> Option<Self> {
+        match index {
+            0 => Some(Self::EnterPictureInPicture),
+            1 => Some(Self::ExitPictureInPicture),
+            _ => None,
+        }
+    }
+}
+
+/// A `VideoPlayer`'s picture with the OS's own controls: AirPlay or Cast, captions, full screen.
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct VideoViewWithControls {
+    pub player: inlay::NativeObject<VideoPlayer>,
     pub fit: VideoFit,
 }
 
-impl VideoControls {
-    pub fn new(player: inlay::Object<Player>) -> Self {
+impl VideoViewWithControls {
+    pub fn new(player: inlay::NativeObject<VideoPlayer>) -> Self {
         Self {
             player: player,
             fit: VideoFit::Contain,
         }
     }
 
-    pub fn player(mut self, player: inlay::Object<Player>) -> Self {
+    pub fn player(mut self, player: inlay::NativeObject<VideoPlayer>) -> Self {
         self.player = player;
         self
     }
@@ -568,103 +876,148 @@ impl VideoControls {
 }
 
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
-impl PartialEq for VideoControls {
+impl PartialEq for VideoViewWithControls {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum VideoControlsEvent {
-    FullScreen(bool),
+#[non_exhaustive]
+pub enum VideoViewWithControlsEvent {
+    FullScreenChanged(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum VideoControlsCommand {}
+#[non_exhaustive]
+pub enum VideoViewWithControlsCommand {}
 
-impl inlay::Kind for VideoControls {
-    type Event = VideoControlsEvent;
-    type Command = VideoControlsCommand;
+impl inlay::InlayKind for VideoViewWithControls {
+    type Event = VideoViewWithControlsEvent;
+    type Command = VideoViewWithControlsCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "video_controls",
-        apple: Some(c"PLXMake_video_controls"),
-        android: Some("io.github.xuckless.parallax.video.VideoControlsInlay"),
-        rust: cfg_select! {
-            target_family = "wasm" => { Some(crate::web::video_controls) }
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("video_view_with_controls")
+        .apple_factory_class(c"PLXMake_video_view_with_controls")
+        .android_class("io.github.xuckless.parallax.video.VideoViewWithControlsInlay")
+        .rust_constructor(cfg_select! {
+            target_family = "wasm" => { Some(crate::web::video_view_with_controls) }
             _ => { None }
-        },
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: false,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: true,
-    };
+        });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.player, &previous.player)) << 0
-            | u64::from(!same(&self.fit, &previous.fit)) << 1
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.player, &previous.player)) << 0
+            | u64::from(!same_on_the_wire(&self.fit, &previous.fit)) << 1
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.player, out);
+            WireValue::write_to(&self.player, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.fit, out);
+            WireValue::write_to(&self.fit, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(VideoControlsEvent::FullScreen(Value::take(from)?)),
+            0 => Some(VideoViewWithControlsEvent::FullScreenChanged(
+                WireValue::read_from(from)?,
+            )),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            VideoControlsEvent::FullScreen(ref value) => false,
+            VideoViewWithControlsEvent::FullScreenChanged(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
-    }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::video_controls(self, label, emit, window, cx)
     }
 }
 
-/// [`VideoControls`]'s events, by name.
-pub trait VideoControlsInlayExt: Sized {
-    fn on_full_screen(
+impl inlay::InlayViewKind for VideoViewWithControls {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: true,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
+    )
+    .reports_first_frame()
+    .has_native_object_props();
+}
+
+/// [`VideoViewWithControls`]'s events, by name. A handler takes what `cx.listener` makes.
+pub trait VideoViewWithControlsInlayExt: Sized {
+    fn on_full_screen_changed(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
-impl VideoControlsInlayExt for inlay::Inlay<VideoControls> {
-    fn on_full_screen(
+impl VideoViewWithControlsInlayExt for inlay::Inlay<VideoViewWithControls> {
+    fn on_full_screen_changed(
         self,
-        handler: impl Fn(bool, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let VideoControlsEvent::FullScreen(ref value) = *event {
-                handler(*value, window, cx);
+            if let VideoViewWithControlsEvent::FullScreenChanged(ref value) = *event {
+                handler(value, window, cx);
             }
         })
+    }
+}
+
+/// The props [`VideoViewWithControls`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct VideoViewWithControlsProps {
+    pub player: inlay::InlayId,
+    pub fit: VideoFit,
+}
+
+impl VideoViewWithControlsProps {
+    pub const PLAYER: u64 = 1 << 0;
+    pub const FIT: u64 = 1 << 1;
+
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
+        if mask & Self::PLAYER != 0 {
+            self.player = WireValue::read_from(from)?;
+        }
+        if mask & Self::FIT != 0 {
+            self.fit = WireValue::read_from(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for VideoViewWithControlsProps {
+    fn default() -> Self {
+        Self {
+            player: 0,
+            fit: VideoFit::Contain,
+        }
+    }
+}
+
+impl VideoViewWithControlsEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
+        let mut out = Vec::new();
+        let index = match *self {
+            VideoViewWithControlsEvent::FullScreenChanged(ref value) => {
+                WireValue::write_to(value, &mut out);
+                0
+            }
+        };
+        sender.send_event(index, out);
     }
 }

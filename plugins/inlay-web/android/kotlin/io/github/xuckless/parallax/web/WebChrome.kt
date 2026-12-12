@@ -23,6 +23,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import io.github.xuckless.parallax.ParallaxActivity
+import io.github.xuckless.parallax.ParallaxActivityHost
 
 /** What a page may ask for → the Android permission behind it. A resource without a row is refused. */
 private val RESOURCES: Map<String, String?> = mapOf(
@@ -45,7 +46,8 @@ internal class WebChrome(private val session: WebSessionInlay) : WebChromeClient
         full?.dismiss()
     }
 
-    override fun onProgressChanged(view: WebView, progress: Int) = session.emitProgress(progress / 100.0)
+    override fun onProgressChanged(view: WebView, progress: Int) =
+        session.sendLoadingProgressChangedEvent(progress / 100.0)
 
     override fun onReceivedTitle(view: WebView, title: String) = session.report()
 
@@ -131,11 +133,10 @@ internal class WebChrome(private val session: WebSessionInlay) : WebChromeClient
             .setOnCancelListener { answer(emptySet()) }
             .show()
         // The session outlives the Activity; its dialogs do not.
-        if (activity is ParallaxActivity) {
-            val gone = ParallaxActivity.OnDestroyListener(dialog::cancel)
-            activity.addOnDestroyListener(gone)
-            dialog.setOnDismissListener { activity.removeOnDestroyListener(gone) }
-        }
+        val host = ParallaxActivityHost.of(activity)
+        val gone = ParallaxActivity.OnDestroyListener(dialog::cancel)
+        host.addOnDestroyListener(gone)
+        dialog.setOnDismissListener { host.removeOnDestroyListener(gone) }
     }
 }
 

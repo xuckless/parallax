@@ -1,19 +1,20 @@
 kind = "button"
 doc = "The OS's push button."
-new = ["title"]
-input = "os"
-intrinsic = true
-pool = 6
+constructor_props = ["title"]
+pointer_input = "shared_with_page"
+sized_by_native_view = true
+pooled_views_made_ahead = 6
+parallax_fallback = true
 apple = true
 android = true
 [props]
 title = { str = "" }
-icon = { option = "Icon" }
+icon = { option = "InlayIcon" }
 style = { enum = "ButtonStyle", default = "filled" }
 role = { enum = "ButtonRole", default = "normal" }
-tint = { option = "color" }
+tint_color = { option = "color" }
 enabled = { bool = true }
-busy = { bool = false }
+show_spinner = { bool = false }
 [enums]
 # `glass` is the OS's glass button on Apple's 26 and later, its tonal one elsewhere.
 ButtonStyle = ["filled", "tonal", "bordered", "plain", "glass"]

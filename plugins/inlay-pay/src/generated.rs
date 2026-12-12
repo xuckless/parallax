@@ -3,10 +3,11 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum PayLabel {
+#[non_exhaustive]
+pub enum PayButtonText {
     #[default]
     Plain,
     Buy,
@@ -16,12 +17,12 @@ pub enum PayLabel {
     Book,
 }
 
-impl Value for PayLabel {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for PayButtonText {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Plain),
             1 => Some(Self::Buy),
             2 => Some(Self::Checkout),
@@ -34,19 +35,20 @@ impl Value for PayLabel {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum PayLook {
+#[non_exhaustive]
+pub enum PayButtonColor {
     #[default]
     Automatic,
     Black,
     White,
 }
 
-impl Value for PayLook {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for PayButtonColor {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Automatic),
             1 => Some(Self::Black),
             2 => Some(Self::White),
@@ -56,7 +58,8 @@ impl Value for PayLook {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum PayNetwork {
+#[non_exhaustive]
+pub enum PaymentCardNetwork {
     #[default]
     Visa,
     Mastercard,
@@ -64,12 +67,12 @@ pub enum PayNetwork {
     Discover,
 }
 
-impl Value for PayNetwork {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for PaymentCardNetwork {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Visa),
             1 => Some(Self::Mastercard),
             2 => Some(Self::Amex),
@@ -79,99 +82,174 @@ impl Value for PayNetwork {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PayItem {
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PaymentLineItem {
     pub label: gpui::SharedString,
     /// A decimal string ("12.50"), never a float.
     pub amount: gpui::SharedString,
 }
 
-impl Value for PayItem {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.label, out);
-        Value::put(&self.amount, out);
+impl Default for PaymentLineItem {
+    fn default() -> Self {
+        Self {
+            label: "".into(),
+            amount: "".into(),
+        }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+}
+
+impl PaymentLineItem {
+    pub fn new(
+        label: impl Into<gpui::SharedString>,
+        amount: impl Into<gpui::SharedString>,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            amount: amount.into(),
+        }
+    }
+}
+
+impl WireValue for PaymentLineItem {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.label, out);
+        WireValue::write_to(&self.amount, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            label: Value::take(from)?,
-            amount: Value::take(from)?,
+            label: WireValue::read_from(from)?,
+            amount: WireValue::read_from(from)?,
         })
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PayRequest {
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PaymentRequest {
     /// Apple's merchant identifier; Google's merchant id.
-    pub merchant: gpui::SharedString,
+    pub merchant_id: gpui::SharedString,
     pub merchant_name: gpui::SharedString,
     /// ISO 4217 and ISO 3166 codes.
-    pub currency: gpui::SharedString,
-    pub country: gpui::SharedString,
+    pub currency_code: gpui::SharedString,
+    pub country_code: gpui::SharedString,
     /// The last one is the total.
-    pub items: Vec<PayItem>,
-    pub networks: Vec<PayNetwork>,
+    pub line_items: Vec<PaymentLineItem>,
+    pub card_networks: Vec<PaymentCardNetwork>,
     /// The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
-    pub google_gateway: gpui::SharedString,
+    pub google_pay_gateway_parameters_json: gpui::SharedString,
     /// Google's test environment.
-    pub test: bool,
+    pub google_pay_test_environment: bool,
 }
 
-impl Value for PayRequest {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.merchant, out);
-        Value::put(&self.merchant_name, out);
-        Value::put(&self.currency, out);
-        Value::put(&self.country, out);
-        Value::put(&self.items, out);
-        Value::put(&self.networks, out);
-        Value::put(&self.google_gateway, out);
-        Value::put(&self.test, out);
+impl Default for PaymentRequest {
+    fn default() -> Self {
+        Self {
+            merchant_id: "".into(),
+            merchant_name: "".into(),
+            currency_code: "".into(),
+            country_code: "".into(),
+            line_items: Vec::new(),
+            card_networks: Vec::new(),
+            google_pay_gateway_parameters_json: "".into(),
+            google_pay_test_environment: false,
+        }
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+}
+
+impl PaymentRequest {
+    pub fn new(
+        merchant_id: impl Into<gpui::SharedString>,
+        merchant_name: impl Into<gpui::SharedString>,
+        currency_code: impl Into<gpui::SharedString>,
+        country_code: impl Into<gpui::SharedString>,
+        line_items: impl IntoIterator<Item = impl Into<PaymentLineItem>>,
+        card_networks: impl IntoIterator<Item = impl Into<PaymentCardNetwork>>,
+    ) -> Self {
+        Self {
+            merchant_id: merchant_id.into(),
+            merchant_name: merchant_name.into(),
+            currency_code: currency_code.into(),
+            country_code: country_code.into(),
+            line_items: line_items.into_iter().map(Into::into).collect(),
+            card_networks: card_networks.into_iter().map(Into::into).collect(),
+            google_pay_gateway_parameters_json: "".into(),
+            google_pay_test_environment: false,
+        }
+    }
+
+    /// The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
+    pub fn google_pay_gateway_parameters_json(
+        mut self,
+        google_pay_gateway_parameters_json: impl Into<gpui::SharedString>,
+    ) -> Self {
+        self.google_pay_gateway_parameters_json = google_pay_gateway_parameters_json.into();
+        self
+    }
+    /// Google's test environment.
+    pub fn google_pay_test_environment(mut self, google_pay_test_environment: bool) -> Self {
+        self.google_pay_test_environment = google_pay_test_environment;
+        self
+    }
+}
+
+impl WireValue for PaymentRequest {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.merchant_id, out);
+        WireValue::write_to(&self.merchant_name, out);
+        WireValue::write_to(&self.currency_code, out);
+        WireValue::write_to(&self.country_code, out);
+        WireValue::write_to(&self.line_items, out);
+        WireValue::write_to(&self.card_networks, out);
+        WireValue::write_to(&self.google_pay_gateway_parameters_json, out);
+        WireValue::write_to(&self.google_pay_test_environment, out);
+    }
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            merchant: Value::take(from)?,
-            merchant_name: Value::take(from)?,
-            currency: Value::take(from)?,
-            country: Value::take(from)?,
-            items: Value::take(from)?,
-            networks: Value::take(from)?,
-            google_gateway: Value::take(from)?,
-            test: Value::take(from)?,
+            merchant_id: WireValue::read_from(from)?,
+            merchant_name: WireValue::read_from(from)?,
+            currency_code: WireValue::read_from(from)?,
+            country_code: WireValue::read_from(from)?,
+            line_items: WireValue::read_from(from)?,
+            card_networks: WireValue::read_from(from)?,
+            google_pay_gateway_parameters_json: WireValue::read_from(from)?,
+            google_pay_test_environment: WireValue::read_from(from)?,
         })
     }
 }
 
 /// The OS wallet's own button, opening its payment sheet. Apple Pay on Apple, Google Pay on Android.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PayButton {
-    pub request: PayRequest,
-    pub label: PayLabel,
-    pub look: PayLook,
+    pub request: PaymentRequest,
+    pub button_text: PayButtonText,
+    pub button_color: PayButtonColor,
     pub corner_radius: f64,
     pub enabled: bool,
 }
 
 impl PayButton {
-    pub fn new(request: PayRequest) -> Self {
+    pub fn new(request: PaymentRequest) -> Self {
         Self {
             request: request,
-            label: PayLabel::Plain,
-            look: PayLook::Automatic,
+            button_text: PayButtonText::Plain,
+            button_color: PayButtonColor::Automatic,
             corner_radius: 8.0,
             enabled: true,
         }
     }
 
-    pub fn request(mut self, request: PayRequest) -> Self {
+    pub fn request(mut self, request: PaymentRequest) -> Self {
         self.request = request;
         self
     }
-    pub fn label(mut self, label: PayLabel) -> Self {
-        self.label = label;
+    pub fn button_text(mut self, button_text: PayButtonText) -> Self {
+        self.button_text = button_text;
         self
     }
-    pub fn look(mut self, look: PayLook) -> Self {
-        self.look = look;
+    pub fn button_color(mut self, button_color: PayButtonColor) -> Self {
+        self.button_color = button_color;
         self
     }
     pub fn corner_radius(mut self, corner_radius: f64) -> Self {
@@ -187,159 +265,174 @@ impl PayButton {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for PayButton {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PayButtonEvent {
-    /// The wallet's payment token, JSON, for the app's server; answer with `complete`.
-    Authorized(gpui::SharedString),
-    Cancelled,
+    /// The wallet's payment token, JSON, for the app's server; answer with `finish_payment`.
+    PaymentAuthorized(gpui::SharedString),
+    PaymentCancelled,
     /// The device has no wallet or no card: hide the button.
-    Unavailable,
-    Failed(gpui::SharedString),
+    WalletUnavailable,
+    PaymentFailed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum PayButtonCommand {
     /// Whether the server took the payment; closes the sheet.
-    Complete(bool),
+    FinishPayment(bool),
 }
 
-impl inlay::Kind for PayButton {
+impl inlay::InlayKind for PayButton {
     type Event = PayButtonEvent;
     type Command = PayButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec {
-        name: "pay_button",
-        apple: Some(c"PLXMake_pay_button"),
-        android: Some("io.github.xuckless.parallax.pay.PayButtonInlay"),
-        rust: None,
-        input: inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: false,
-                vertical: false,
-            },
-        },
-        layer: inlay::Layer::Under,
-        intrinsic: true,
-        keep: inlay::Keep::Pool { warm: 1 },
-        first_frame: false,
-    };
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("pay_button")
+        .apple_factory_class(c"PLXMake_pay_button")
+        .android_class("io.github.xuckless.parallax.pay.PayButtonInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.request, &previous.request)) << 0
-            | u64::from(!same(&self.label, &previous.label)) << 1
-            | u64::from(!same(&self.look, &previous.look)) << 2
-            | u64::from(!same(&self.corner_radius, &previous.corner_radius)) << 3
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 4
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.request, &previous.request)) << 0
+            | u64::from(!same_on_the_wire(&self.button_text, &previous.button_text)) << 1
+            | u64::from(!same_on_the_wire(
+                &self.button_color,
+                &previous.button_color,
+            )) << 2
+            | u64::from(!same_on_the_wire(
+                &self.corner_radius,
+                &previous.corner_radius,
+            )) << 3
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 4
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.request, out);
+            WireValue::write_to(&self.request, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.label, out);
+            WireValue::write_to(&self.button_text, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.look, out);
+            WireValue::write_to(&self.button_color, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.corner_radius, out);
+            WireValue::write_to(&self.corner_radius, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(PayButtonEvent::Authorized(Value::take(from)?)),
-            1 => Some(PayButtonEvent::Cancelled),
-            2 => Some(PayButtonEvent::Unavailable),
-            3 => Some(PayButtonEvent::Failed(Value::take(from)?)),
+            0 => Some(PayButtonEvent::PaymentAuthorized(WireValue::read_from(
+                from,
+            )?)),
+            1 => Some(PayButtonEvent::PaymentCancelled),
+            2 => Some(PayButtonEvent::WalletUnavailable),
+            3 => Some(PayButtonEvent::PaymentFailed(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            PayButtonEvent::Authorized(ref value) => false,
-            PayButtonEvent::Cancelled => false,
-            PayButtonEvent::Unavailable => false,
-            PayButtonEvent::Failed(ref value) => false,
+            PayButtonEvent::PaymentAuthorized(ref value) => false,
+            PayButtonEvent::PaymentCancelled => false,
+            PayButtonEvent::WalletUnavailable => false,
+            PayButtonEvent::PaymentFailed(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {
-            PayButtonCommand::Complete(ref value) => {
-                Value::put(value, out);
+            PayButtonCommand::FinishPayment(ref value) => {
+                WireValue::write_to(value, out);
                 0
             }
         }
     }
-
-    fn fallback(
-        &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
-        window: &mut gpui::Window,
-        cx: &mut gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        crate::fallback::pay_button(self, label, emit, window, cx)
-    }
 }
 
-/// [`PayButton`]'s events, by name.
+impl inlay::InlayViewKind for PayButton {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: false,
+            },
+        },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
+    )
+    .sized_by_native_view();
+}
+
+/// [`PayButton`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait PayButtonInlayExt: Sized {
-    /// The wallet's payment token, JSON, for the app's server; answer with `complete`.
-    fn on_authorized(
+    /// The wallet's payment token, JSON, for the app's server; answer with `finish_payment`.
+    fn on_payment_authorized(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
-    fn on_cancelled(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self;
+    fn on_payment_cancelled(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
     /// The device has no wallet or no card: hide the button.
-    fn on_unavailable(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self;
-    fn on_failed(
+    fn on_wallet_unavailable(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
+    fn on_payment_failed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl PayButtonInlayExt for inlay::Inlay<PayButton> {
-    fn on_authorized(
+    fn on_payment_authorized(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let PayButtonEvent::Authorized(ref value) = *event {
+            if let PayButtonEvent::PaymentAuthorized(ref value) = *event {
                 handler(value, window, cx);
             }
         })
     }
-    fn on_cancelled(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_payment_cancelled(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let PayButtonEvent::Cancelled = *event {
-                handler(window, cx);
+            if let PayButtonEvent::PaymentCancelled = *event {
+                handler(&(), window, cx);
             }
         })
     }
-    fn on_unavailable(self, handler: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> Self {
+    fn on_wallet_unavailable(
+        self,
+        handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let PayButtonEvent::Unavailable = *event {
-                handler(window, cx);
+            if let PayButtonEvent::WalletUnavailable = *event {
+                handler(&(), window, cx);
             }
         })
     }
-    fn on_failed(
+    fn on_payment_failed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let PayButtonEvent::Failed(ref value) = *event {
+            if let PayButtonEvent::PaymentFailed(ref value) = *event {
                 handler(value, window, cx);
             }
         })

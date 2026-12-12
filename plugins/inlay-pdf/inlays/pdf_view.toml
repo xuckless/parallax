@@ -1,21 +1,21 @@
 kind = "pdf_view"
 doc = "A PDF document the person scrolls, zooms and selects in."
-new = ["path"]
-input = "os"
-asleep = 2
-first_frame = true
+constructor_props = ["document_address"]
+pointer_input = "shared_with_page"
+max_live_views = 2
+reports_first_frame = true
 apple = true
 android = true
-rust = ["windows", "linux", "web"]
+rust_targets = ["windows", "linux", "web"]
 [props]
-# A file path; a URL on the web; `asset:///…` for a file in an APK.
-path = { str = "" }
+# A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's.
+document_address = { str = "" }
 password = { option = "str" }
 # From 0.
-page = { i32 = 0 }
+page_index = { i32 = 0 }
 [events]
 # Opened: how many pages.
-opened = { value = "i32" }
-page = { value = "i32", echoes = "page" }
-link = { value = "str" }
-failed = { value = "str" }
+document_opened = { value = "i32" }
+page_index_changed = { value = "i32", updates_prop = "page_index" }
+link_tapped = { value = "str" }
+loading_failed = { value = "str" }

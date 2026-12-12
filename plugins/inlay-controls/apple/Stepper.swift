@@ -24,14 +24,14 @@ final class StepperInlay: StepperInlayBase {
 
   override var view: PlatformView { control }
 
-  override func done() {
+  override func propsChanged() {
     // UIKit throws when the minimum reaches the maximum, so an empty range only disables the control, and the old
     // maximum makes way before the new minimum comes.
-    let isRange = props.min < props.max
+    let isRange = props.minValue < props.maxValue
     if isRange {
       control.maximumValue = .greatestFiniteMagnitude
-      control.minimumValue = props.min
-      control.maximumValue = props.max
+      control.minimumValue = props.minValue
+      control.maximumValue = props.maxValue
     }
     // UIKit throws on a step that isn't positive.
     control.stepValue = props.step > 0 ? props.step : 1
@@ -40,7 +40,7 @@ final class StepperInlay: StepperInlayBase {
   }
 
   @objc private func changed() {
-    if control.value != props.value { emitChanged(control.value) }
+    if control.value != props.value { sendValueChangedEvent(control.value) }
   }
 }
 

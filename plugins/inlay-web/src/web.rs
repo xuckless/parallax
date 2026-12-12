@@ -8,13 +8,15 @@ use std::rc::{Rc, Weak};
 
 use js_sys::JSON;
 use parallax::gpui::{App, Edges, SharedString, Window};
-use parallax_inlay::value::{Reader, Value as _};
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
+use parallax_inlay::WireReader;
+use parallax_inlay::{Error, InlayEventSender, InlayImplementedInRust, LiveInlays};
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Event, HtmlElement, HtmlIFrameElement, MessageEvent, Url};
 
-use crate::{WebResult, WebScript, WebState};
+use crate::{
+    JavascriptResult, JavascriptToEvaluate, WebPageState, WebSessionCommand, WebSessionEvent,
+    WebSessionProps, WebViewProps,
+};
 use parallax_inlay::web::{self as dom, Listener};
 
 /// Runs in every page we may reach, before the app's scripts and, for a page given as text, before its own. A page of
@@ -29,27 +31,15 @@ const ALLOWED: &str = "allow-same-origin allow-forms allow-popups allow-popups-t
 /// browser would not ask the person again for a page inside an app that has them.
 const DELEGATED: &str = "autoplay; encrypted-media; fullscreen; picture-in-picture";
 
-/// The bits of the props a page is loaded for.
-const PAGE: u64 = 0b11;
-
-/// `web_session`'s events, as its spec numbers them.
-mod says {
-    pub const STATE: u16 = 0;
-    pub const PROGRESS: u16 = 1;
-    pub const MESSAGE: u16 = 2;
-    pub const OPENED: u16 = 3;
-    pub const EVALUATED: u16 = 4;
-    pub const FAILED: u16 = 5;
-}
-
 pub fn web_session(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     _: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let attributes = [("style", dom::FILL), ("allow", DELEGATED)];
     let frame: HtmlIFrameElement = dom::element("web_session", "iframe", &attributes)?;
-    let page = web_sys::window().ok_or_else(|| Error::Create("web_session", "no window".into()))?;
+    let page = web_sys::window()
+        .ok_or_else(|| Error::CreationFailed("web_session", "no window".into()))?;
     Ok(Rc::new_cyclic(|this: &Weak<Session>| {
         let on = |target: &web_sys::EventTarget, event, does: fn(&Session, Event)| {
             let this = this.clone();
@@ -61,8 +51,8 @@ pub fn web_session(
         };
         Session {
             this: this.clone(),
-            emitter,
-            props: RefCell::new(crate::WebSession::new("")),
+            event_sender,
+            props: RefCell::default(),
             page: Cell::new(Page::None),
             url: RefCell::default(),
             past: Cell::default(),
@@ -78,11 +68,15 @@ pub fn web_session(
     }))
 }
 
-pub fn web_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn web_view(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    _: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let place = dom::element("web_view", "div", &[("style", dom::FILL)])?;
     Ok(Rc::new_cyclic(|this| View {
         this: this.clone(),
-        emitter,
+        event_sender,
         place,
         props: RefCell::default(),
         session: RefCell::default(),
@@ -91,15 +85,15 @@ pub fn web_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn 
 
 struct Session {
     this: Weak<Session>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     frame: HtmlIFrameElement,
-    props: RefCell<crate::WebSession>,
+    props: RefCell<WebSessionProps>,
     page: Cell<Page>,
     /// Last asked for by the app.
     url: RefCell<SharedString>,
     past: Cell<Past>,
     /// Scripts of the app's that came before the first page.
-    waiting: RefCell<Vec<WebScript>>,
+    waiting: RefCell<Vec<JavascriptToEvaluate>>,
     /// Hears a step within the page last stepped in.
     stepped: RefCell<Option<Listener>>,
     /// Its views: the last one made has the frame, and the one before gets it back.
@@ -175,18 +169,22 @@ impl Session {
     /// The app's page, from the props.
     fn go(&self) {
         let props = self.props.borrow();
-        if props.private && dom::get(&self.frame, "credentialless").is_undefined() {
+        if props.private_browsing && dom::get(&self.frame, "credentialless").is_undefined() {
             drop(props);
             // Shown all the same it would not be private.
             return self.fail("this browser has no private frames");
         }
         // Read when a page starts.
         let mut sandbox = ALLOWED.to_owned();
-        if props.javascript {
+        if props.javascript_enabled {
             sandbox.push_str(" allow-scripts");
         }
         self.frame.set_attribute("sandbox", &sandbox).ok();
-        dom::set(&self.frame, "credentialless", &props.private.into());
+        dom::set(
+            &self.frame,
+            "credentialless",
+            &props.private_browsing.into(),
+        );
         if props.user_agent.is_some() {
             log::warn!("inlay-web: a page in a browser has the browser's user agent");
         }
@@ -261,24 +259,24 @@ impl Session {
 
     fn begin(&self, turn: Turn) {
         self.page.set(Page::Loading(turn));
-        self.emitter.say(says::PROGRESS, &0.);
+        WebSessionEvent::LoadingProgressChanged(0.).send_to_app(&self.event_sender);
         self.tell();
     }
 
     fn fail(&self, why: &str) {
-        self.emitter.say(says::FAILED, &SharedString::new(why));
+        WebSessionEvent::LoadingFailed(why.to_owned().into()).send_to_app(&self.event_sender);
     }
 
     fn script(&self) -> String {
         let props = self.props.borrow();
         let schemes: js_sys::Array = props
-            .external_schemes
+            .url_schemes_sent_to_app
             .iter()
             .map(|scheme| JsValue::from_str(&scheme.to_lowercase()))
             .collect();
         let schemes = JSON::stringify(&schemes).map_or_else(|_| "[]".into(), String::from);
         let mut script = BRIDGE.replace("SCHEMES", &schemes);
-        for own in &props.scripts {
+        for own in &props.scripts_run_before_page {
             script.push('\n');
             script.push_str(own);
         }
@@ -298,17 +296,17 @@ impl Session {
         self.page.set(Page::Shown);
         // A page given as text has it already.
         if self.frame.srcdoc().is_empty()
-            && self.props.borrow().javascript
+            && self.props.borrow().javascript_enabled
             && let Some(window) = self.window()
             && let Err(error) = dom::call(&window, "eval", &[&self.script().into()])
         {
             log::error!("inlay-web: the app's scripts: {}", dom::message(&error));
         }
-        self.emitter.say(says::PROGRESS, &1.);
+        WebSessionEvent::LoadingProgressChanged(1.).send_to_app(&self.event_sender);
         self.tell();
         self.with_view(|view| {
             view.dress(self);
-            view.emitter.emit(event::DRAWN, Vec::new());
+            view.event_sender.first_frame_drawn();
         });
         for script in self.waiting.take() {
             self.evaluate(script);
@@ -323,7 +321,7 @@ impl Session {
                 .map(|side| dom::get(&navigation, side).as_bool().unwrap_or_default()),
             None => [past.behind > 0, past.ahead > 0],
         };
-        let state = WebState {
+        let state = WebPageState {
             // Another site's page: what the app asked for, wherever its links led since.
             url: document
                 .as_ref()
@@ -332,9 +330,9 @@ impl Session {
             title: document.map_or_else(SharedString::default, |document| document.title().into()),
             can_go_back,
             can_go_forward,
-            loading: matches!(self.page.get(), Page::Loading(_)),
+            is_loading: matches!(self.page.get(), Page::Loading(_)),
         };
-        self.emitter.say(says::STATE, &state);
+        WebSessionEvent::PageStateChanged(state).send_to_app(&self.event_sender);
     }
 
     /// web/bridge.js's messages.
@@ -347,9 +345,14 @@ impl Session {
             return;
         }
         let said = dom::get(&event.data(), "parallax");
-        for (what, index) in [("message", says::MESSAGE), ("opened", says::OPENED)] {
+        type Says = fn(SharedString) -> WebSessionEvent;
+        let tells: [(&str, Says); 2] = [
+            ("message", WebSessionEvent::PageMessageReceived),
+            ("opened", WebSessionEvent::LinkSentToApp),
+        ];
+        for (what, event) in tells {
             if let Some(text) = dom::get(&said, what).as_string() {
-                self.emitter.say(index, &SharedString::from(text));
+                event(text.into()).send_to_app(&self.event_sender);
             }
         }
     }
@@ -390,7 +393,7 @@ impl Session {
                     session.page.set(Page::Shown);
                     session.tell();
                     // One made since the step waits for it.
-                    session.with_view(|view| view.emitter.emit(event::DRAWN, Vec::new()));
+                    session.with_view(|view| view.event_sender.first_frame_drawn());
                 }
             })
         }));
@@ -412,13 +415,13 @@ impl Session {
         }
     }
 
-    fn evaluate(&self, script: WebScript) {
+    fn evaluate(&self, script: JavascriptToEvaluate) {
         // The frame has an empty page until then, which would answer.
         if matches!(self.page.get(), Page::None | Page::Loading(Turn::First)) {
             self.waiting.borrow_mut().push(script);
             return;
         }
-        let WebScript { id, source } = script;
+        let JavascriptToEvaluate { id, source } = script;
         let result = match self.window() {
             Some(window) => dom::call(&window, "eval", &[&source.as_ref().into()]),
             None => Err("the browser runs no scripts in another site's page".into()),
@@ -435,8 +438,12 @@ impl Session {
             Err(error) => (false, dom::message(error)),
         };
         let value = value.into();
-        self.emitter
-            .say(says::EVALUATED, &WebResult { id, value, ok });
+        WebSessionEvent::JavascriptEvaluated(JavascriptResult {
+            id,
+            json_or_error_message: value,
+            succeeded: ok,
+        })
+        .send_to_app(&self.event_sender);
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
@@ -455,60 +462,32 @@ impl Session {
     }
 }
 
-impl RustInlay for Session {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                url,
-                html,
-                user_agent,
-                javascript,
-                inspectable,
-                private,
-                swipe_navigation,
-                scripts,
-                external_schemes,
-            ]
-        )
-        .is_none()
-        {
-            log::error!("inlay-web: web_session's props do not decode");
-            return;
-        }
-        if mask & PAGE != 0 {
+impl InlayImplementedInRust for Session {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
+        if mask & (WebSessionProps::URL | WebSessionProps::HTML) != 0 {
             self.go();
         }
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        match index {
-            0 => {
-                let Some(url) = SharedString::take(from) else {
-                    return log::error!("inlay-web: `load` does not decode");
-                };
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        match WebSessionCommand::read_from(index, from)? {
+            WebSessionCommand::LoadUrl(url) => {
                 self.visit(url);
             }
-            1 => self.step(Turn::Back),
-            2 => self.step(Turn::Forward),
-            3 => self.reload(),
-            4 => {
+            WebSessionCommand::GoBack => self.step(Turn::Back),
+            WebSessionCommand::GoForward => self.step(Turn::Forward),
+            WebSessionCommand::Reload => self.reload(),
+            WebSessionCommand::StopLoading => {
                 // Another site's page cannot be stopped.
                 if let Some(window) = self.window() {
                     window.stop().ok();
                 }
             }
-            _ => match WebScript::take(from) {
-                Some(script) => self.evaluate(script),
-                None => log::error!("inlay-web: `evaluate` does not decode"),
-            },
+            WebSessionCommand::EvaluateJavascript(script) => self.evaluate(script),
         }
+        Some(())
     }
 }
 
@@ -521,26 +500,22 @@ impl Drop for Session {
 /// Where a session's page shows.
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     /// The box; the session's frame is its one child while this view has it.
     place: HtmlElement,
-    props: RefCell<Props>,
+    props: RefCell<WebViewProps>,
     session: RefCell<Option<Rc<Session>>>,
-}
-
-/// `web_view`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    session: Id,
-    transparent: bool,
-    insets: Edges<f64>,
 }
 
 impl View {
     fn dress(&self, session: &Session) {
         let props = self.props.borrow();
         // A browser shows what is behind a frame through a page without a background; alone in a tab it would be white.
-        let behind = if props.transparent { "" } else { "white" };
+        let behind = if props.transparent_background {
+            ""
+        } else {
+            "white"
+        };
         self.place.style().set_property("background", behind).ok();
         let page = session
             .document()
@@ -552,9 +527,9 @@ impl View {
                 right,
                 bottom,
                 left,
-            } = props.insets;
+            } = props.content_insets;
             // None leaves the page its own.
-            let padding = if props.insets == Edges::default() {
+            let padding = if props.content_insets == Edges::default() {
                 String::new()
             } else {
                 format!("{top}px {right}px {bottom}px {left}px")
@@ -568,7 +543,7 @@ impl View {
         session.moved(dom::adopt(&self.place, &session.frame));
         self.dress(session);
         if session.page.get() == Page::Shown {
-            self.emitter.emit(event::DRAWN, Vec::new());
+            self.event_sender.first_frame_drawn();
         }
     }
 
@@ -596,46 +571,40 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         dom::pointer(&self.place)
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [session, transparent, insets]
-        )
-        .is_none()
-        {
-            log::error!("inlay-web: web_view's props do not decode");
-            return;
-        }
-        if mask & 1 == 0 {
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
+        if mask & WebViewProps::SESSION == 0 {
             if let Some(session) = &*self.session.borrow() {
                 self.dress(session);
             }
-            return;
+            return Some(());
         }
         self.leave();
         // Destroyed before this came: the frame would lose its page outside the document.
         if !self.place.is_connected() {
-            return;
+            return Some(());
         }
-        let Some(session) = peers.get::<Session>(self.props.borrow().session) else {
-            return;
-        };
-        session.views.borrow_mut().push(self.this.clone());
-        self.session.replace(Some(session.clone()));
-        self.show(&session);
+        let session = live_inlays.get::<Session>(self.props.borrow().session);
+        if let Some(session) = session {
+            session.views.borrow_mut().push(self.this.clone());
+            self.session.replace(Some(session.clone()));
+            self.show(&session);
+        }
+        Some(())
     }
 
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
-
     /// While the box is still in the document, which its frame must not leave.
-    fn leave(&self) {
+    fn before_view_removed(&self) {
         View::leave(self);
     }
 }

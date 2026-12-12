@@ -48,7 +48,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** GPUI's file prompts through the storage access framework, for one {@link ParallaxHost}. */
+/** GPUI's file prompts through the storage access framework, for one {@link ParallaxActivityHost}. */
 final class FilePicker
     implements ParallaxActivity.ActivityResultListener, ParallaxActivity.OnDestroyListener {
   private static final String TAG = "parallax";
@@ -68,7 +68,7 @@ final class FilePicker
     }
   }
 
-  private final ParallaxHost host;
+  private final ParallaxActivityHost host;
   private final Activity activity;
   private Pending pending;
 
@@ -78,7 +78,7 @@ final class FilePicker
    */
   final Map<String, WriteBack> saves = new HashMap<>();
 
-  FilePicker(ParallaxHost host) {
+  FilePicker(ParallaxActivityHost host) {
     this.host = host;
     activity = host.getActivity();
     host.addActivityResultListener(this);

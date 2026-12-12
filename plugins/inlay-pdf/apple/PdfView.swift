@@ -37,32 +37,32 @@ final class PdfViewInlay: PdfViewInlayBase {
     }
   }
 
-  override func setPath(_ path: String) { isStale = true }
+  override func setDocumentAddress(_ path: String) { isStale = true }
   override func setPassword(_ password: String?) { isStale = true }
-  override func setPage(_ page: Int) { if !isStale { turn() } }
+  override func setPageIndex(_ page: Int) { if !isStale { turn() } }
 
-  override func done() {
+  override func propsChanged() {
     guard isStale else { return }
     isStale = false
     shown = nil
     pdf.document = nil
-    guard !props.path.isEmpty else { return }
-    guard let document = PDFDocument(url: URL(fileURLWithPath: props.path)) else {
-      return emitFailed("there is no PDF at \(props.path)")
+    guard !props.documentAddress.isEmpty else { return }
+    guard let document = PDFDocument(url: URL(fileURLWithPath: props.documentAddress)) else {
+      return sendLoadingFailedEvent("there is no PDF at \(props.documentAddress)")
     }
     guard !document.isLocked || document.unlock(withPassword: props.password ?? "") else {
-      return emitFailed("the PDF wants \(props.password == nil ? "a" : "another") password")
+      return sendLoadingFailedEvent("the PDF wants \(props.password == nil ? "a" : "another") password")
     }
     pdf.document = document
     turn()
-    emitOpened(document.pageCount)
-    drawn()
+    sendDocumentOpenedEvent(document.pageCount)
+    firstFrameDrawn()
   }
 
   /// To the app's page.
   private func turn() {
     guard pdf.bounds.width > 0, let document = pdf.document, document.pageCount > 0 else { return }
-    guard let page = document.page(at: min(max(props.page, 0), document.pageCount - 1)) else { return }
+    guard let page = document.page(at: min(max(props.pageIndex, 0), document.pageCount - 1)) else { return }
     // Until it is there, a page PDFKit passes is not the person's.
     shown = nil
     pdf.go(to: page)
@@ -75,11 +75,11 @@ final class PdfViewInlay: PdfViewInlayBase {
     // Near the end the app's page may not reach the top, and another one counts as the current: not the person's doing.
     guard shown != nil, let current, current != shown else { return }
     shown = current
-    if current != props.page { emitPage(current) }
+    if current != props.pageIndex { sendPageIndexChangedEvent(current) }
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     if let pageObserver { NotificationCenter.default.removeObserver(pageObserver) }
     pdf.laidOut = {}
     pdf.delegate = nil
@@ -89,5 +89,5 @@ final class PdfViewInlay: PdfViewInlayBase {
 
 extension PdfViewInlay: PDFViewDelegate {
   /// PDFKit opens nothing itself once this is here.
-  func pdfViewWillClick(onLink sender: PDFView, with url: URL) { emitLink(url.absoluteString) }
+  func pdfViewWillClick(onLink sender: PDFView, with url: URL) { sendLinkTappedEvent(url.absoluteString) }
 }

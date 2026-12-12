@@ -10,8 +10,7 @@ use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use parallax::gpui::SharedString;
-use parallax_inlay::Emitter;
+use parallax_inlay::InlayEventSender;
 use parallax_inlay::windows::{MediaFoundation, direct3d_device};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Media::Audio::AudioCategory_Media;
@@ -19,30 +18,17 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::core::{BSTR, Error, Interface as _, Result, implement};
 
-use crate::{PlayerStatus, PlayerTime, VideoSize};
+use crate::{PlaybackStatus, PlaybackTime, VideoPlayerEvent, VideoPlayerProps, VideoSize};
 
-/// `player`'s events, in the spec's order.
-mod say {
-    pub const STATUS: u16 = 0;
-    pub const TIME: u16 = 1;
-    pub const PLAYING: u16 = 2;
-    pub const SIZED: u16 = 3;
-    pub const FAILED: u16 = 4;
-}
-
-/// `player`'s props, in the spec's order.
-mod bit {
-    pub const SOURCE: u64 = 1;
-    pub const PLAYING: u64 = 1 << 1;
-    pub const HEADERS: u64 = 1 << 7;
-    pub const DRM: u64 = 1 << 8;
-    /// Muted, volume, rate, looped.
-    pub const SOUND: u64 = 0b11_1100;
-}
+/// The props that are settings of the engine's, not of its source.
+const SOUND: u64 = VideoPlayerProps::MUTED
+    | VideoPlayerProps::VOLUME
+    | VideoPlayerProps::PLAYBACK_RATE
+    | VideoPlayerProps::LOOPING;
 
 /// What the engine's thread hears.
 pub enum Change {
-    Props(u64, Box<crate::Player>),
+    Props(u64, Box<VideoPlayerProps>),
     /// Seconds.
     Seek(f64),
     /// The picture's size, in device px.
@@ -72,7 +58,7 @@ pub struct Engine(mpsc::Sender<Change>);
 
 impl Engine {
     pub fn start(
-        emitter: Emitter,
+        event_sender: InlayEventSender,
         notices: async_channel::Sender<Notice>,
     ) -> std::io::Result<Self> {
         let (to, changes) = mpsc::channel();
@@ -80,12 +66,10 @@ impl Engine {
         std::thread::Builder::new()
             .name("parallax-video".into())
             .spawn(move || {
-                let said = emitter.clone();
-                if let Err(error) = run(emitter, notices, callbacks, &changes) {
-                    said.say(
-                        say::FAILED,
-                        &SharedString::from(format!("Media Foundation cannot start: {error}")),
-                    );
+                let said = event_sender.clone();
+                if let Err(error) = run(event_sender, notices, callbacks, &changes) {
+                    let why = format!("Media Foundation cannot start: {error}");
+                    VideoPlayerEvent::PlaybackFailed(why.into()).send_to_app(&said);
                 }
             })?;
         Ok(Self(to))
@@ -108,13 +92,13 @@ impl Drop for Engine {
 }
 
 fn run(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     notices: async_channel::Sender<Notice>,
     callbacks: mpsc::Sender<Change>,
     changes: &mpsc::Receiver<Change>,
 ) -> Result<()> {
     let _media_foundation = MediaFoundation::start()?;
-    let mut thread = Thread::new(emitter, notices, callbacks)?;
+    let mut thread = Thread::new(event_sender, notices, callbacks)?;
     // When the next `time` is due: kept over the changes that come before it, the engine's own many events among them.
     let mut due: Option<Instant> = None;
     loop {
@@ -154,13 +138,13 @@ fn run(
 }
 
 struct Thread {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     notices: async_channel::Sender<Notice>,
     engine: IMFMediaEngineEx,
     /// The engine's way to the GPU, and the token that lets this thread change it.
     devices: IMFDXGIDeviceManager,
     token: u32,
-    props: crate::Player,
+    props: VideoPlayerProps,
     size: [u32; 2],
     /// Where to go once the media has loaded: the app's seek before that, or where a lost GPU or a failure stopped it.
     resume: Option<f64>,
@@ -170,7 +154,7 @@ impl Thread {
     /// As the sample's `InitializeVideo` and `CreateMediaEngine`, with a device manager of the player's own (the sample
     /// shares the process's) and no media extension: the engine opens URLs and paths by itself.
     fn new(
-        emitter: Emitter,
+        event_sender: InlayEventSender,
         notices: async_channel::Sender<Notice>,
         callbacks: mpsc::Sender<Change>,
     ) -> Result<Self> {
@@ -199,12 +183,12 @@ impl Thread {
                 CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
             let engine = factory.CreateInstance(0, &attributes)?.cast()?;
             Ok(Self {
-                emitter,
+                event_sender,
                 notices,
                 engine,
                 devices,
                 token,
-                props: crate::Player::new(""),
+                props: VideoPlayerProps::default(),
                 size: [640, 480],
                 resume: None,
             })
@@ -212,43 +196,44 @@ impl Thread {
     }
 
     fn fail(&self, why: String) {
-        self.emitter.say(say::FAILED, &SharedString::from(why));
+        VideoPlayerEvent::PlaybackFailed(why.into()).send_to_app(&self.event_sender);
     }
 
-    fn set(&mut self, mask: u64, mut props: crate::Player) -> Result<()> {
+    fn set(&mut self, mask: u64, mut props: VideoPlayerProps) -> Result<()> {
         // The person may have changed it since these were sent.
-        if mask & bit::PLAYING == 0 {
+        if mask & VideoPlayerProps::PLAYING == 0 {
             props.playing = self.props.playing;
         }
         self.props = props;
         let props = &self.props;
-        if mask & bit::DRM != 0 && props.drm.is_some() {
+        if mask & VideoPlayerProps::DRM != 0 && props.drm.is_some() {
             self.fail("protected video is not supported on Windows yet".into());
         }
-        if mask & bit::HEADERS != 0 && !props.headers.is_empty() {
+        if mask & VideoPlayerProps::HTTP_HEADERS != 0 && !props.http_headers.is_empty() {
             log::warn!("inlay-video: Media Foundation's engine sends no headers of the app's");
         }
         // SAFETY: plain calls on a live engine.
         unsafe {
-            if mask & bit::SOUND != 0 {
+            if mask & SOUND != 0 {
                 self.engine.SetMuted(props.muted)?;
                 self.engine.SetVolume(props.volume.clamp(0., 1.))?;
-                self.engine.SetLoop(props.looped)?;
+                self.engine.SetLoop(props.looping)?;
                 // A load starts again at the default rate.
-                self.engine.SetDefaultPlaybackRate(props.rate)?;
-                self.engine.SetPlaybackRate(props.rate)?;
+                self.engine.SetDefaultPlaybackRate(props.playback_rate)?;
+                self.engine.SetPlaybackRate(props.playback_rate)?;
             }
-            if mask & bit::SOURCE != 0 {
-                if props.source.is_empty() {
+            if mask & VideoPlayerProps::MEDIA_ADDRESS != 0 {
+                if props.media_address.is_empty() {
                     return self.engine.Pause();
                 }
                 self.resume = None;
-                self.engine.SetSource(&BSTR::from(props.source.as_ref()))?;
+                self.engine
+                    .SetSource(&BSTR::from(props.media_address.as_ref()))?;
             }
         }
-        match mask & (bit::SOURCE | bit::PLAYING) {
+        match mask & (VideoPlayerProps::MEDIA_ADDRESS | VideoPlayerProps::PLAYING) {
             0 => Ok(()),
-            bit::PLAYING if self.props.playing => self.restart(),
+            VideoPlayerProps::PLAYING if self.props.playing => self.restart(),
             _ => self.play(self.props.playing),
         }
     }
@@ -258,7 +243,7 @@ impl Thread {
     fn restart(&mut self) -> Result<()> {
         // SAFETY: plain calls on a live engine.
         unsafe {
-            if !self.props.source.is_empty() && self.engine.GetError().is_ok() {
+            if !self.props.media_address.is_empty() && self.engine.GetError().is_ok() {
                 return self.reload();
             }
             if self.engine.IsEnded().as_bool() {
@@ -284,7 +269,7 @@ impl Thread {
         unsafe {
             match playing {
                 // Before the media has loaded too: it starts when it can.
-                true if !self.props.source.is_empty() => self.engine.Play(),
+                true if !self.props.media_address.is_empty() => self.engine.Play(),
                 true => Ok(()),
                 false => self.engine.Pause(),
             }
@@ -301,13 +286,13 @@ impl Thread {
 
     fn turned(&mut self, playing: bool) {
         self.props.playing = playing;
-        self.emitter.say(say::PLAYING, &playing);
+        VideoPlayerEvent::PlayingChangedBySystem(playing).send_to_app(&self.event_sender);
         self.notices.try_send(Notice::Playing(playing)).ok();
     }
 
     /// It ended, failed or paused by itself. The app hears that it no longer plays, so that its `playing` starts it again.
     fn stopped(&mut self) {
-        if self.props.playing && !self.props.source.is_empty() {
+        if self.props.playing && !self.props.media_address.is_empty() {
             self.turned(false);
         }
     }
@@ -354,8 +339,13 @@ impl Thread {
                 && self.engine.GetReadyState() as i32 > MF_MEDIA_ENGINE_READY_HAVE_CURRENT_DATA.0
         };
         // A frame at the least, and a day at the most, which an `Instant` has room for. NaN is not above 0.
-        (moving && self.props.time_every > 0.)
-            .then(|| Duration::from_secs_f64(self.props.time_every.clamp(1. / 60., 86_400.)))
+        (moving && self.props.seconds_between_time_updates > 0.).then(|| {
+            Duration::from_secs_f64(
+                self.props
+                    .seconds_between_time_updates
+                    .clamp(1. / 60., 86_400.),
+            )
+        })
     }
 
     fn tell_time(&self) {
@@ -370,32 +360,32 @@ impl Thread {
                     (start <= at && at <= end).then_some(end)
                 })
             });
-            PlayerTime {
-                at,
+            PlaybackTime {
+                position_seconds: at,
                 // Infinite for a live stream, NaN before the media has loaded.
-                duration: if duration.is_finite() { duration } else { 0. },
-                buffered: buffered.unwrap_or(at),
+                duration_seconds: if duration.is_finite() { duration } else { 0. },
+                buffered_seconds: buffered.unwrap_or(at),
             }
         };
-        self.emitter.say(say::TIME, &time);
+        VideoPlayerEvent::PlaybackTimeUpdated(time).send_to_app(&self.event_sender);
     }
 
     fn happened(&mut self, event: MF_MEDIA_ENGINE_EVENT, code: usize, result: u32) -> Result<()> {
         // What the app is told, where that is all there is to do. To add one: its row.
-        const STATUSES: [(MF_MEDIA_ENGINE_EVENT, PlayerStatus); 7] = [
-            (MF_MEDIA_ENGINE_EVENT_LOADSTART, PlayerStatus::Loading),
-            (MF_MEDIA_ENGINE_EVENT_CANPLAY, PlayerStatus::Ready),
-            (MF_MEDIA_ENGINE_EVENT_PLAYING, PlayerStatus::Ready),
-            (MF_MEDIA_ENGINE_EVENT_WAITING, PlayerStatus::Buffering),
+        const STATUSES: [(MF_MEDIA_ENGINE_EVENT, PlaybackStatus); 7] = [
+            (MF_MEDIA_ENGINE_EVENT_LOADSTART, PlaybackStatus::Loading),
+            (MF_MEDIA_ENGINE_EVENT_CANPLAY, PlaybackStatus::Ready),
+            (MF_MEDIA_ENGINE_EVENT_PLAYING, PlaybackStatus::Ready),
+            (MF_MEDIA_ENGINE_EVENT_WAITING, PlaybackStatus::Buffering),
             (
                 MF_MEDIA_ENGINE_EVENT_BUFFERINGSTARTED,
-                PlayerStatus::Buffering,
+                PlaybackStatus::Buffering,
             ),
-            (MF_MEDIA_ENGINE_EVENT_BUFFERINGENDED, PlayerStatus::Ready),
-            (MF_MEDIA_ENGINE_EVENT_ENDED, PlayerStatus::Ended),
+            (MF_MEDIA_ENGINE_EVENT_BUFFERINGENDED, PlaybackStatus::Ready),
+            (MF_MEDIA_ENGINE_EVENT_ENDED, PlaybackStatus::Ended),
         ];
         if let Some((_, status)) = STATUSES.iter().find(|(on, _)| *on == event) {
-            self.emitter.say(say::STATUS, status);
+            VideoPlayerEvent::PlaybackStatusChanged(*status).send_to_app(&self.event_sender);
         }
         match event {
             MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA => self.loaded()?,
@@ -455,13 +445,11 @@ impl Thread {
                 _ => f64::from(height) * f64::from(across) / f64::from(down),
             };
             let size = [width, f64::from(height)];
-            self.emitter.say(
-                say::SIZED,
-                &VideoSize {
-                    width: size[0],
-                    height: size[1],
-                },
-            );
+            VideoPlayerEvent::VideoSizeChanged(VideoSize {
+                width: size[0],
+                height: size[1],
+            })
+            .send_to_app(&self.event_sender);
             self.engine.EnableWindowlessSwapchainMode(true)?;
             self.update_stream()?;
             let swap_chain = self.engine.GetVideoSwapchainHandle()?;

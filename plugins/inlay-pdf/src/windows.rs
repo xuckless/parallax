@@ -10,10 +10,12 @@ use std::sync::mpsc;
 use ::windows::Win32::Graphics::Dxgi::IDXGISwapChain1;
 use ::windows::core::Interface as _;
 use parallax::gpui::{App, ClipboardItem, Pixels, PlatformInput, ScrollTowards, Size, Window};
-use parallax_inlay::value::Reader;
-use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, ScrollRoom, take_props, windows};
+use parallax_inlay::WireReader;
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScrollableEdges, windows,
+};
 
+use crate::PdfViewProps;
 use crate::hand;
 use crate::viewer::{self, Order};
 
@@ -24,16 +26,16 @@ enum Told {
 }
 
 pub fn pdf_view(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
-    let shown = windows::View::new("pdf_view", &emitter, window)?;
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    let shown = windows::View::new("pdf_view", &event_sender, window)?;
     let (orders, ordered) = mpsc::channel();
     let (tell, told) = async_channel::unbounded();
-    let says = emitter.clone();
-    let room = ScrollRoom::default();
-    let scrolls = room.clone();
+    let says = event_sender.clone();
+    let scrollable = ScrollableEdges::default();
+    let scrolls = scrollable.clone();
     std::thread::Builder::new()
         .name("parallax-pdf".into())
         .spawn(move || {
@@ -58,14 +60,14 @@ pub fn pdf_view(
             };
             viewer::run(says, &ordered, &scrolls, draw, copy);
         })
-        .map_err(|error| Error::Create("pdf_view", error.to_string()))?;
+        .map_err(|error| Error::CreationFailed("pdf_view", error.to_string()))?;
     let view = Rc::new(View {
-        emitter,
+        event_sender,
         shown,
         orders,
-        props: RefCell::new(crate::PdfView::new("")),
+        props: RefCell::default(),
         scale: Cell::new(1.),
-        room,
+        scrollable,
     });
     let alive = Rc::downgrade(&view);
     cx.spawn(async move |cx| {
@@ -88,12 +90,12 @@ pub fn pdf_view(
 }
 
 struct View {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     shown: windows::View,
     orders: mpsc::Sender<Order>,
-    props: RefCell<crate::PdfView>,
+    props: RefCell<PdfViewProps>,
     scale: Cell<f32>,
-    room: ScrollRoom,
+    scrollable: ScrollableEdges,
 }
 
 impl View {
@@ -108,28 +110,24 @@ impl View {
             .and_then(|content| self.shown.show(Some(&content)))
             .and_then(|()| self.shown.commit());
         match shown {
-            Ok(()) => self.emitter.emit(event::DRAWN, Vec::new()),
+            Ok(()) => self.event_sender.first_frame_drawn(),
             Err(error) => log::error!("inlay-pdf: cannot show the document: {error}"),
         }
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(from, mask, self.props.borrow_mut(), [path, password, page]).is_none() {
-            log::error!("inlay-pdf: pdf_view's props do not decode");
-            return;
-        }
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         self.tell(Order::Props(mask, Box::new(self.props.borrow().clone())));
+        Some(())
     }
 
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
-
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         self.scale.set(scale);
         let size =
             [size.width, size.height].map(|length| (f32::from(length) * scale).round() as u32);
@@ -137,10 +135,10 @@ impl RustInlay for View {
     }
 
     fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
-        self.room.has(towards)
+        self.scrollable.contains(towards)
     }
 
-    fn input(&self, input: &PlatformInput) -> bool {
+    fn handle_input(&self, input: &PlatformInput) -> bool {
         let order = hand::order(input, self.scale.get());
         let used = order.is_some();
         if let Some(order) = order {

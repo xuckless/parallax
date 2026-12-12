@@ -5,7 +5,11 @@
 //!
 //! Kinds come from plugins on this crate (`parallax-inlay-controls`, …), each one spec file from which `cargo
 //! parallax inlays` generates the Rust, Swift and Kotlin ends (docs/inlay-specs.md).
+//!
+//! `windows`, `linux` and `web` are what Parallax's own kinds share there: hidden, and outside the API's promise
+//! (docs/api-stability.md).
 
+mod asset;
 mod engine;
 mod group;
 mod hear;
@@ -14,40 +18,56 @@ mod icon;
 mod inlay;
 mod kind;
 #[cfg(target_os = "linux")]
+#[doc(hidden)]
 pub mod linux;
 mod object;
 mod paint;
-mod scroll_room;
-pub mod value;
+mod scrollable_edges;
+mod value;
 #[cfg(target_family = "wasm")]
+#[doc(hidden)]
 pub mod web;
 #[cfg(target_os = "windows")]
+#[doc(hidden)]
 pub mod windows;
-pub mod wire;
+mod wire;
 
-pub use group::InlayGroup;
-pub use host::{Emitter, Peers, RustInlay};
-pub use icon::{icon_path, path_icon};
-pub use inlay::{Inlay, InlayRef};
-pub use kind::{Axes, Emit, Input, Keep, Kind, KindSpec, Layer, RustFactory};
-pub use parallax::life::Sight;
-// The lifecycle table, the facade's: the native islands run on it too.
-pub use object::Object;
-use parallax::life;
-pub use scroll_room::ScrollRoom;
+pub use asset::bundled_asset_address;
+pub use group::InlayScrollGroup;
+pub use host::{InlayEventSender, InlayImplementedInRust, LiveInlays};
+pub use icon::InlayIcon;
+pub use inlay::{Inlay, InlayCommandSender};
+pub use kind::{
+    InlayKind, InlayKindSpec, InlayObjectKind, InlayViewKind, InlayViewSpec, OffScreenPolicy,
+    RustConstructor, SendEventToApp,
+};
+pub use object::NativeObject;
+pub use parallax::visibility_lifecycle::ScreenProximity;
+pub use scrollable_edges::ScrollableEdges;
+// What a kind's generated codec is written with.
+pub use value::WireReader;
+#[doc(hidden)]
+pub use value::{WireValue, same_on_the_wire};
+pub use wire::InlayId;
+
+/// The lifecycle table, the facade's: the native islands run on it too.
+mod life {
+    pub use parallax::visibility_lifecycle::{
+        ScreenProximity, ViewLifecycleAction as Action, ViewLifecycleEvent as Event,
+        ViewLifecyclePhase as Phase, view_lifecycle_transition as step,
+    };
+}
 
 /// What can go wrong making or telling an inlay.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     #[error("this target has no OS view for `{0}`")]
-    Unsupported(&'static str),
+    NotSupportedOnThisTarget(&'static str),
     #[error("the OS could not make a `{0}`: {1}")]
-    Create(&'static str, String),
-    #[error("`{0}` is an object, not a view")]
-    NoView(&'static str),
+    CreationFailed(&'static str, String),
     #[error("the window cannot show the view: {0}")]
-    Attach(String),
+    WindowRefusedView(String),
     #[error("the `{0}` inlay has no view now")]
-    NotLive(&'static str),
+    NoLiveView(&'static str),
 }

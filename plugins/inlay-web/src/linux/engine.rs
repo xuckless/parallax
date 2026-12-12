@@ -16,14 +16,16 @@ use std::time::Instant;
 
 use parallax::gpui::{App, ClipboardItem, Edges, SharedString, Size, size};
 use parallax_inlay::linux::{Alpha, Dmabuf, DmabufFormat, Frames, Gpu, Plane};
-use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, ScrollRoom};
+use parallax_inlay::{InlayEventSender, ScrollableEdges};
 
 use super::Wake;
 use super::api::{self, Api, GError, Ptr, WebKitColor, c, text};
 use super::platform;
-use crate::session::{self, Command, PAGE, SCRIPTS, SETTINGS, say};
-use crate::{WebResult, WebScript, WebSession, WebState};
+use crate::session::{self, PAGE, SETTINGS};
+use crate::{
+    JavascriptResult, JavascriptToEvaluate, WebPageState, WebSessionCommand, WebSessionEvent,
+    WebSessionProps,
+};
 
 /// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
 const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.webkit.messageHandlers.parallax.postMessage(s) }) });";
@@ -40,13 +42,13 @@ pub enum Order {
 
 /// What a page is asked, by its session or the view that shows it.
 pub enum Ask {
-    /// Its scrolls' room is told from here too.
-    Open(Emitter, Box<WebSession>, ScrollRoom),
+    /// Where it can scroll is told from here too.
+    Open(InlayEventSender, Box<WebSessionProps>, ScrollableEdges),
     /// The changed props' bits, and all of them.
-    Props(u64, Box<WebSession>),
-    Command(Command),
+    Props(u64, Box<WebSessionProps>),
+    Command(WebSessionCommand),
     /// The session's `evaluate`, and who hears its answer when there is no page to give one.
-    Evaluate(Emitter, WebScript),
+    Evaluate(InlayEventSender, JavascriptToEvaluate),
     /// This view shows it from here on, whichever did before.
     Show(Screen, Look),
     /// The view that shows it has another look.
@@ -69,7 +71,7 @@ pub enum Ask {
 #[derive(Clone)]
 pub struct Screen {
     pub frames: Frames,
-    pub emitter: Emitter,
+    pub event_sender: InlayEventSender,
     pub wake: async_channel::Sender<Wake>,
 }
 
@@ -217,11 +219,18 @@ pub fn ask(page: u32, ask: Ask) {
 fn refuse(order: Order, why: &str) {
     let said = SharedString::from(why.to_owned());
     match order {
-        Order::Page(_, Ask::Open(emitter, ..)) => emitter.say(say::FAILED, &said),
-        Order::Page(_, Ask::Show(screen, _)) => screen.emitter.say(event::BROKE, &said),
-        Order::Page(_, Ask::Evaluate(emitter, WebScript { id, .. })) => {
+        Order::Page(_, Ask::Open(event_sender, ..)) => {
+            WebSessionEvent::LoadingFailed(said).send_to_app(&event_sender)
+        }
+        Order::Page(_, Ask::Show(screen, _)) => screen.event_sender.view_failed(said),
+        Order::Page(_, Ask::Evaluate(event_sender, JavascriptToEvaluate { id, .. })) => {
             let (value, ok) = (said, false);
-            emitter.say(say::EVALUATED, &WebResult { id, value, ok });
+            WebSessionEvent::JavascriptEvaluated(JavascriptResult {
+                id,
+                json_or_error_message: value,
+                succeeded: ok,
+            })
+            .send_to_app(&event_sender);
         }
         Order::Page(_, _) | Order::Free(..) | Order::Clipboard(_) | Order::Quit => {}
     }
@@ -299,13 +308,13 @@ struct Page {
     web: Ptr,
     view: Ptr,
     toplevel: Ptr,
-    emitter: Emitter,
-    room: ScrollRoom,
-    props: WebSession,
+    event_sender: InlayEventSender,
+    scrollable: ScrollableEdges,
+    props: WebSessionProps,
     load: Load,
     content: Content,
     /// What the session was last told.
-    state: WebState,
+    state: WebPageState,
     /// The views that show it, and how. The last one has the page; the one before gets it back.
     screens: Vec<(Screen, Look)>,
     /// The page's now.
@@ -338,7 +347,7 @@ enum Load {
 
 enum Content {
     /// No page has come yet: what WebKit draws is blank, and scripts wait.
-    Blank(Vec<WebScript>),
+    Blank(Vec<JavascriptToEvaluate>),
     Page,
 }
 
@@ -488,8 +497,8 @@ unsafe fn connect(instance: Ptr, signal: &CStr, handler: *const c_void, id: u32)
 }
 
 fn answer(id: u32, ask: Ask) {
-    if let Ask::Open(emitter, props, room) = ask {
-        return open_page(id, emitter, *props, room);
+    if let Ask::Open(event_sender, props, scrollable) = ask {
+        return open_page(id, event_sender, *props, scrollable);
     }
     let Some((web, view)) = page(id, |page| (page.web, page.view)) else {
         if matches!(ask, Ask::Evaluate(..)) {
@@ -506,7 +515,7 @@ fn answer(id: u32, ask: Ask) {
             if mask & SETTINGS != 0 {
                 set(id);
             }
-            if mask & SCRIPTS != 0 {
+            if mask & WebSessionProps::SCRIPTS_RUN_BEFORE_PAGE != 0 {
                 add_scripts(id);
             }
             if mask & PAGE != 0 {
@@ -514,7 +523,9 @@ fn answer(id: u32, ask: Ask) {
             }
         }
         Ask::Command(command) => run_command(id, web, command),
-        Ask::Evaluate(_, script) => run_command(id, web, Command::Evaluate(script)),
+        Ask::Evaluate(_, script) => {
+            run_command(id, web, WebSessionCommand::EvaluateJavascript(script))
+        }
         Ask::Show(screen, look) => {
             let new = page(id, |page| {
                 let new = !page
@@ -634,14 +645,19 @@ fn kept(api: &Api) -> Ptr {
     }
 }
 
-fn open_page(id: u32, emitter: Emitter, props: WebSession, room: ScrollRoom) {
+fn open_page(
+    id: u32,
+    event_sender: InlayEventSender,
+    props: WebSessionProps,
+    scrollable: ScrollableEdges,
+) {
     let Some((display, context, session)) =
         engine(|engine| (engine.display, engine.context, engine.session))
     else {
         return;
     };
     let api = api();
-    let (private, session) = match (props.private, session) {
+    let (private, session) = match (props.private_browsing, session) {
         // SAFETY: a new session, whose reference the page takes over below.
         (true, _) => (true, unsafe {
             (api.webkit_network_session_new_ephemeral)()
@@ -670,7 +686,8 @@ fn open_page(id: u32, emitter: Emitter, props: WebSession, room: ScrollRoom) {
             (api.g_object_unref)(session);
         }
         if web.is_null() {
-            return emitter.say(say::FAILED, &SharedString::from("WPE WebKit made no page"));
+            return WebSessionEvent::LoadingFailed("WPE WebKit made no page".into())
+                .send_to_app(&event_sender);
         }
         let content = (api.webkit_web_view_get_user_content_manager)(web);
         let history = (api.webkit_web_view_get_back_forward_list)(web);
@@ -682,8 +699,8 @@ fn open_page(id: u32, emitter: Emitter, props: WebSession, room: ScrollRoom) {
             ),
             (
                 content,
-                c"script-message-received::parallaxScrollRoom",
-                scroll_room as *const c_void,
+                c"script-message-received::parallaxScrollableEdges",
+                scrollable_edges as *const c_void,
             ),
             (web, c"load-changed", load_changed as *const c_void),
             (web, c"load-failed", load_failed as *const c_void),
@@ -708,7 +725,7 @@ fn open_page(id: u32, emitter: Emitter, props: WebSession, room: ScrollRoom) {
         for (instance, signal, handler) in signals {
             connect(instance, signal, handler, id);
         }
-        for channel in [c"parallax", c"parallaxScrollRoom"] {
+        for channel in [c"parallax", c"parallaxScrollableEdges"] {
             (api.webkit_user_content_manager_register_script_message_handler)(
                 content,
                 channel.as_ptr(),
@@ -729,12 +746,12 @@ fn open_page(id: u32, emitter: Emitter, props: WebSession, room: ScrollRoom) {
         web,
         view,
         toplevel,
-        emitter,
-        room,
+        event_sender,
+        scrollable,
         props,
         load: Load::Done,
         content: Content::Blank(Vec::new()),
-        state: WebState::default(),
+        state: WebPageState::default(),
         screens: Vec::new(),
         look: Look::default(),
         route: Route::Direct,
@@ -766,14 +783,19 @@ fn set(id: u32) {
                 .as_ref()
                 .map_or(std::ptr::null(), |agent| agent.as_ptr()),
         );
-        (api.webkit_settings_set_enable_javascript)(settings, props.javascript.into());
-        (api.webkit_settings_set_enable_developer_extras)(settings, props.inspectable.into());
+        (api.webkit_settings_set_enable_javascript)(settings, props.javascript_enabled.into());
+        (api.webkit_settings_set_enable_developer_extras)(
+            settings,
+            props.developer_tools_enabled.into(),
+        );
     }
 }
 
 /// Replaces the scripts run in every page from its next load on.
 fn add_scripts(id: u32) {
-    let Some((web, scripts)) = page(id, |page| (page.web, page.props.scripts.clone())) else {
+    let Some((web, scripts)) = page(id, |page| {
+        (page.web, page.props.scripts_run_before_page.clone())
+    }) else {
         return;
     };
     let api = api();
@@ -781,7 +803,7 @@ fn add_scripts(id: u32) {
     unsafe {
         let content = (api.webkit_web_view_get_user_content_manager)(web);
         (api.webkit_user_content_manager_remove_all_scripts)(content);
-        let own = [BRIDGE, session::scroll_room_script()];
+        let own = [BRIDGE, session::scrollable_edges_script()];
         for source in own.into_iter().chain(scripts.iter().map(AsRef::as_ref)) {
             let source = c(source);
             let script = (api.webkit_user_script_new)(
@@ -812,22 +834,24 @@ fn load(id: u32) {
                 (api.webkit_web_view_load_html)(web, c(&html).as_ptr(), std::ptr::null());
             }
             None if url.is_empty() => {}
-            None => (api.webkit_web_view_load_uri)(web, c(&url).as_ptr()),
+            None => (api.webkit_web_view_load_uri)(web, c(&session::address(&url)).as_ptr()),
         }
     }
 }
 
-fn run_command(id: u32, web: Ptr, command: Command) {
+fn run_command(id: u32, web: Ptr, command: WebSessionCommand) {
     let api = api();
     // SAFETY: a live web view, and strings WebKit copies.
     unsafe {
         match command {
-            Command::Load(url) => (api.webkit_web_view_load_uri)(web, c(&url).as_ptr()),
-            Command::Back => (api.webkit_web_view_go_back)(web),
-            Command::Forward => (api.webkit_web_view_go_forward)(web),
-            Command::Reload => (api.webkit_web_view_reload)(web),
-            Command::Stop => (api.webkit_web_view_stop_loading)(web),
-            Command::Evaluate(script) => {
+            WebSessionCommand::LoadUrl(url) => {
+                (api.webkit_web_view_load_uri)(web, c(&session::address(&url)).as_ptr())
+            }
+            WebSessionCommand::GoBack => (api.webkit_web_view_go_back)(web),
+            WebSessionCommand::GoForward => (api.webkit_web_view_go_forward)(web),
+            WebSessionCommand::Reload => (api.webkit_web_view_reload)(web),
+            WebSessionCommand::StopLoading => (api.webkit_web_view_stop_loading)(web),
+            WebSessionCommand::EvaluateJavascript(script) => {
                 let now = page(id, |page| match &mut page.content {
                     Content::Blank(waiting) => {
                         waiting.push(script);
@@ -835,7 +859,7 @@ fn run_command(id: u32, web: Ptr, command: Command) {
                     }
                     Content::Page => Some(script),
                 });
-                if let Some(WebScript { id: script, source }) = now.flatten() {
+                if let Some(JavascriptToEvaluate { id: script, source }) = now.flatten() {
                     let asked = Box::into_raw(Box::new((id, script)));
                     evaluate(web, &source, Some(evaluated), asked.cast());
                 }
@@ -887,20 +911,21 @@ unsafe extern "C" fn evaluated(web: Ptr, result: Ptr, data: Ptr) {
         }
     };
     let value = value.into();
-    tell(page_id, |emitter| {
-        emitter.say(say::EVALUATED, &WebResult { id, value, ok });
-    });
+    tell(
+        page_id,
+        &WebSessionEvent::JavascriptEvaluated(JavascriptResult {
+            id,
+            json_or_error_message: value,
+            succeeded: ok,
+        }),
+    );
 }
 
 /// Says something of a page to its session.
-fn tell(id: u32, say: impl FnOnce(&Emitter)) {
-    if let Some(emitter) = page(id, |page| page.emitter.clone()) {
-        say(&emitter);
+fn tell(id: u32, event: &WebSessionEvent) {
+    if let Some(event_sender) = page(id, |page| page.event_sender.clone()) {
+        event.send_to_app(&event_sender);
     }
-}
-
-fn say_text(id: u32, index: u16, text: String) {
-    tell(id, |emitter| emitter.say(index, &SharedString::from(text)));
 }
 
 fn tell_state(id: u32) {
@@ -910,12 +935,12 @@ fn tell_state(id: u32) {
     let api = api();
     // SAFETY: plain getters on a live web view; the strings are copied.
     let state = unsafe {
-        WebState {
+        WebPageState {
             url: text((api.webkit_web_view_get_uri)(web)).into(),
             title: text((api.webkit_web_view_get_title)(web)).into(),
             can_go_back: (api.webkit_web_view_can_go_back)(web) != 0,
             can_go_forward: (api.webkit_web_view_can_go_forward)(web) != 0,
-            loading: load != Load::Done,
+            is_loading: load != Load::Done,
         }
     };
     // WebKit says one change in several ways.
@@ -924,7 +949,7 @@ fn tell_state(id: u32) {
         past != state
     });
     if news == Some(true) {
-        tell(id, |emitter| emitter.say(say::STATE, &state));
+        tell(id, &WebSessionEvent::PageStateChanged(state));
     }
 }
 
@@ -949,7 +974,7 @@ unsafe extern "C" fn load_changed(web: Ptr, event: u32, data: Ptr) {
     }
     if let Some(Content::Blank(scripts)) = waiting {
         for script in scripts {
-            run_command(id, web, Command::Evaluate(script));
+            run_command(id, web, WebSessionCommand::EvaluateJavascript(script));
         }
     }
     tell_state(id);
@@ -958,9 +983,10 @@ unsafe extern "C" fn load_changed(web: Ptr, event: u32, data: Ptr) {
 unsafe extern "C" fn progressed(web: Ptr, _: Ptr, data: Ptr) {
     // SAFETY: the web view whose signal this is.
     let progress = unsafe { (api().webkit_web_view_get_estimated_load_progress)(web) };
-    tell(data as usize as u32, |emitter| {
-        emitter.say(say::PROGRESS, &progress);
-    });
+    tell(
+        data as usize as u32,
+        &WebSessionEvent::LoadingProgressChanged(progress),
+    );
 }
 
 /// The title or the URL is another.
@@ -1017,13 +1043,15 @@ fn give_up(id: u32, why: SharedString) {
         Content::Blank(waiting) => std::mem::take(waiting),
         Content::Page => Vec::new(),
     });
-    tell(id, |emitter| {
-        emitter.say(say::FAILED, &why);
-        for WebScript { id, .. } in waiting.unwrap_or_default() {
-            let (value, ok) = (why.clone(), false);
-            emitter.say(say::EVALUATED, &WebResult { id, value, ok });
-        }
-    });
+    tell(id, &WebSessionEvent::LoadingFailed(why.clone()));
+    for JavascriptToEvaluate { id: script, .. } in waiting.unwrap_or_default() {
+        let refused = JavascriptResult {
+            id: script,
+            json_or_error_message: why.clone(),
+            succeeded: false,
+        };
+        tell(id, &WebSessionEvent::JavascriptEvaluated(refused));
+    }
 }
 
 /// What the page sent with `window.parallax.postMessage`.
@@ -1031,16 +1059,19 @@ unsafe extern "C" fn heard(_: Ptr, value: Ptr, data: Ptr) {
     let api = api();
     // SAFETY: the message's value; its string is this function's to free.
     let text = unsafe { api.taken((api.jsc_value_to_string)(value)) };
-    say_text(data as usize as u32, say::MESSAGE, text);
+    tell(
+        data as usize as u32,
+        &WebSessionEvent::PageMessageReceived(text.into()),
+    );
 }
 
-/// Which ways the page can scroll under the pointer, from `session::scroll_room_script`.
-unsafe extern "C" fn scroll_room(_: Ptr, value: Ptr, data: Ptr) {
+/// Which ways the page can scroll under the pointer, from `session::scrollable_edges_script`.
+unsafe extern "C" fn scrollable_edges(_: Ptr, value: Ptr, data: Ptr) {
     let api = api();
     // SAFETY: the message's value; its string is this function's to free.
     let edges = unsafe { api.taken((api.jsc_value_to_string)(value)) };
     page(data as usize as u32, |page| {
-        page.room.set(edges.parse().unwrap_or_default());
+        page.scrollable.set_bits(edges.parse().unwrap_or_default());
     });
 }
 
@@ -1061,7 +1092,10 @@ unsafe fn target(action: Ptr) -> String {
 unsafe extern "C" fn new_window(_: Ptr, action: Ptr, data: Ptr) -> Ptr {
     // SAFETY: the signal's action.
     let url = unsafe { target(action) };
-    say_text(data as usize as u32, say::OPENED, url);
+    tell(
+        data as usize as u32,
+        &WebSessionEvent::LinkSentToApp(url.into()),
+    );
     std::ptr::null_mut()
 }
 
@@ -1088,10 +1122,10 @@ unsafe extern "C" fn decide_policy(_: Ptr, decision: Ptr, kind: u32, data: Ptr) 
                 ));
                 let external = kind == api::WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION
                     || page(id, |page| {
-                        session::external(&page.props.external_schemes, &url)
+                        session::external(&page.props.url_schemes_sent_to_app, &url)
                     }) == Some(true);
                 if external {
-                    say_text(id, say::OPENED, url);
+                    tell(id, &WebSessionEvent::LinkSentToApp(url.into()));
                 }
                 external
             }
@@ -1133,7 +1167,7 @@ unsafe extern "C" fn terminated(web: Ptr, reason: u32, data: Ptr) {
                 page.props.html.is_some() && page.state.url == "about:blank"
             });
             let why = "the page's process ended; it is loaded again".into();
-            say_text(id, say::FAILED, why);
+            tell(id, &WebSessionEvent::LoadingFailed(why));
             return match own {
                 // The app's `html` has no address to load again.
                 Some(true) => self::load(id),
@@ -1143,11 +1177,11 @@ unsafe extern "C" fn terminated(web: Ptr, reason: u32, data: Ptr) {
         }
         (Load::Again, _) => SharedString::from("the page's process ended again"),
         (Load::Going | Load::Done, true) => {
-            let why = format!("the page's process did not start (reason {reason})").into();
+            let why = format!("the page's process did not start (reason {reason})");
             if let Some(screen) = screen {
-                screen.emitter.say(event::BROKE, &why);
+                screen.event_sender.view_failed(why.clone());
             }
-            why
+            why.into()
         }
     };
     give_up(id, why);

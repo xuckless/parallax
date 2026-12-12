@@ -11,36 +11,30 @@ use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
 use js_sys::{Object, Promise};
-use parallax::gpui::{App, SharedString, Window};
-use parallax_inlay::value::{Reader, Value as _};
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props};
+use parallax::gpui::{App, Window};
+use parallax_inlay::WireReader;
+use parallax_inlay::{
+    Error, InlayEventSender, InlayId, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{HtmlElement, HtmlVideoElement};
 
-use crate::{PlayerStatus, PlayerTime, VideoFit, VideoSize};
+use crate::{
+    PlaybackStatus, PlaybackTime, VideoFit, VideoPlayerCommand, VideoPlayerEvent, VideoPlayerProps,
+    VideoSize, VideoViewCommand, VideoViewEvent, VideoViewProps, VideoViewWithControlsEvent,
+    VideoViewWithControlsProps,
+};
 use parallax_inlay::web::{self as dom, Listener};
 
 /// `readyState` from which the frame at the current time is there.
 const HAVE_CURRENT_DATA: u16 = 2;
 
-/// Bits of `player`'s props.
-const SOURCE: u64 = 1;
-const PLAYING: u64 = 1 << 1;
-const NAMES: u64 = 1 << 9 | 1 << 10;
-const TIME_EVERY: u64 = 1 << 11;
-
-/// `player`'s events, as its spec numbers them.
-mod says {
-    pub const STATUS: u16 = 0;
-    pub const TIME: u16 = 1;
-    pub const PLAYING: u16 = 2;
-    pub const SIZED: u16 = 3;
-    pub const FAILED: u16 = 4;
-}
-
-pub fn player(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn video_player(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    _: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let attributes = [
         // No full screen of iOS's own on play.
         ("playsinline", ""),
@@ -51,8 +45,8 @@ pub fn player(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn Ru
     dom::park(&video);
     let player = Rc::new_cyclic(|this: &Weak<Player>| Player {
         this: this.clone(),
-        emitter,
-        props: RefCell::new(crate::Player::new("")),
+        event_sender,
+        props: RefCell::default(),
         status: Cell::new(None),
         views: RefCell::default(),
         ticks: Cell::new(0),
@@ -62,25 +56,37 @@ pub fn player(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn Ru
     Ok(player)
 }
 
-pub fn video(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
-    View::make("video", emitter, Shape::Picture)
-}
-
-pub fn video_controls(
-    emitter: Emitter,
+pub fn video_view(
+    event_sender: InlayEventSender,
     _: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
-    View::make("video_controls", emitter, Shape::Controls)
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    View::make(
+        "video",
+        event_sender,
+        Props::Picture(VideoViewProps::default()),
+    )
+}
+
+pub fn video_view_with_controls(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    _: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    View::make(
+        "video_controls",
+        event_sender,
+        Props::Controls(VideoViewWithControlsProps::default()),
+    )
 }
 
 struct Player {
     this: Weak<Player>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     video: HtmlVideoElement,
-    props: RefCell<crate::Player>,
+    props: RefCell<VideoPlayerProps>,
     /// The last one told; none of this source yet.
-    status: Cell<Option<PlayerStatus>>,
+    status: Cell<Option<PlaybackStatus>>,
     /// Its views: the last one made has the element, and the one before gets it back.
     views: RefCell<Vec<Weak<View>>>,
     /// Counts the `time` loops: an older one ends.
@@ -92,21 +98,19 @@ type Does = fn(&Player);
 
 /// What the element's events do. Extend with a row per event.
 const EVENTS: [(&str, Does); 17] = [
-    ("loadstart", |player| player.is(PlayerStatus::Loading)),
+    ("loadstart", |player| player.is(PlaybackStatus::Loading)),
     ("loadedmetadata", |player| {
-        player.emitter.say(
-            says::SIZED,
-            &VideoSize {
-                width: player.video.video_width().into(),
-                height: player.video.video_height().into(),
-            },
-        );
+        VideoPlayerEvent::VideoSizeChanged(VideoSize {
+            width: player.video.video_width().into(),
+            height: player.video.video_height().into(),
+        })
+        .send_to_app(&player.event_sender);
     }),
     ("loadeddata", |player| player.with_view(View::drawn)),
-    ("canplay", |player| player.is(PlayerStatus::Ready)),
-    ("playing", |player| player.is(PlayerStatus::Ready)),
-    ("waiting", |player| player.is(PlayerStatus::Buffering)),
-    ("ended", |player| player.is(PlayerStatus::Ended)),
+    ("canplay", |player| player.is(PlaybackStatus::Ready)),
+    ("playing", |player| player.is(PlaybackStatus::Ready)),
+    ("waiting", |player| player.is(PlaybackStatus::Buffering)),
+    ("ended", |player| player.is(PlaybackStatus::Ended)),
     ("play", Player::turned),
     ("pause", Player::turned),
     ("seeked", Player::tell_time),
@@ -159,14 +163,14 @@ impl Player {
             .collect()
     }
 
-    fn is(&self, status: PlayerStatus) {
+    fn is(&self, status: PlaybackStatus) {
         if self.status.replace(Some(status)) != Some(status) {
-            self.emitter.say(says::STATUS, &status);
+            VideoPlayerEvent::PlaybackStatusChanged(status).send_to_app(&self.event_sender);
         }
     }
 
     fn fail(&self, why: &str) {
-        self.emitter.say(says::FAILED, &SharedString::new(why));
+        VideoPlayerEvent::PlaybackFailed(why.to_owned().into()).send_to_app(&self.event_sender);
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
@@ -180,7 +184,7 @@ impl Player {
     fn wanted(&self) -> bool {
         let props = self.props.borrow();
         let hidden = dom::document().is_some_and(|document| document.hidden());
-        props.playing && (props.background || !hidden)
+        props.playing && (props.plays_in_background || !hidden)
     }
 
     /// Brings the element to [`wanted`](Self::wanted).
@@ -214,7 +218,7 @@ impl Player {
             return;
         }
         self.props.borrow_mut().playing = plays;
-        self.emitter.say(says::PLAYING, &plays);
+        VideoPlayerEvent::PlayingChangedBySystem(plays).send_to_app(&self.event_sender);
     }
 
     fn tell_time(&self) {
@@ -225,19 +229,19 @@ impl Player {
             .filter_map(|range| Some((ranges.start(range).ok()?, ranges.end(range).ok()?)))
             .find(|(start, end)| *start <= at && at <= *end)
             .map_or(0., |(_, end)| end);
-        let time = PlayerTime {
-            at,
+        let time = PlaybackTime {
+            position_seconds: at,
             // Infinite for a live stream, NaN before it is known.
-            duration: if duration.is_finite() { duration } else { 0. },
-            buffered,
+            duration_seconds: if duration.is_finite() { duration } else { 0. },
+            buffered_seconds: buffered,
         };
-        self.emitter.say(says::TIME, &time);
+        VideoPlayerEvent::PlaybackTimeUpdated(time).send_to_app(&self.event_sender);
     }
 
     fn tick(&self) {
         let turn = self.ticks.get() + 1;
         self.ticks.set(turn);
-        let every = self.props.borrow().time_every * 1000.;
+        let every = self.props.borrow().seconds_between_time_updates * 1000.;
         if every <= 0. {
             return;
         }
@@ -256,21 +260,21 @@ impl Player {
         });
     }
 
-    fn load(&self, props: &crate::Player) {
+    fn load(&self, props: &VideoPlayerProps) {
         self.status.set(None);
-        if props.source.is_empty() {
+        if props.media_address.is_empty() {
             self.video.remove_attribute("src").ok();
         } else {
-            self.video.set_src(&props.source);
+            self.video.set_src(&props.media_address);
         }
         self.video.load();
-        if !props.headers.is_empty() {
+        if !props.http_headers.is_empty() {
             log::warn!("inlay-video: a browser sends no headers of the app's with a video");
         }
     }
 
     /// What the browser's media controls show.
-    fn name(&self, props: &crate::Player) {
+    fn name(&self, props: &VideoPlayerProps) {
         let Some(session) =
             web_sys::window().map(|page| dom::get(&page.navigator(), "mediaSession"))
         else {
@@ -281,38 +285,24 @@ impl Player {
             return;
         };
         let names = Object::new();
-        dom::set(&names, "title", &props.title.as_ref().into());
-        dom::set(&names, "artist", &props.artist.as_ref().into());
+        dom::set(&names, "title", &props.now_playing_title.as_ref().into());
+        dom::set(&names, "artist", &props.now_playing_artist.as_ref().into());
         if let Ok(named) = js_sys::Reflect::construct(&metadata, &js_sys::Array::of1(&names)) {
             dom::set(&session, "metadata", &named);
         }
     }
 }
 
-impl RustInlay for Player {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                source, playing, muted, volume, rate, looped, background, headers, drm, title,
-                artist, time_every,
-            ]
-        )
-        .is_none()
-        {
-            log::error!("inlay-video: player's props do not decode");
-            return;
-        }
+impl InlayImplementedInRust for Player {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = self.props.borrow().clone();
-        if mask & SOURCE != 0 {
+        if mask & VideoPlayerProps::MEDIA_ADDRESS != 0 {
             self.load(&props);
-        } else if mask & PLAYING != 0 && props.playing && self.video.error().is_some() {
+        } else if mask & VideoPlayerProps::PLAYING != 0
+            && props.playing
+            && self.video.error().is_some()
+        {
             // Failed: again, from where it stood. One that ended starts over by itself.
             let at = self.video.current_time();
             self.load(&props);
@@ -323,29 +313,30 @@ impl RustInlay for Player {
         let numbers = [
             ("volume", props.volume.clamp(0., 1.)),
             // A load goes back to the default one.
-            ("defaultPlaybackRate", props.rate),
-            ("playbackRate", props.rate),
+            ("defaultPlaybackRate", props.playback_rate),
+            ("playbackRate", props.playback_rate),
         ];
         for (name, number) in numbers {
             dom::set(&self.video, name, &number.into());
         }
-        self.video.set_loop(props.looped);
-        if mask & NAMES != 0 && !(props.title.is_empty() && props.artist.is_empty()) {
+        self.video.set_loop(props.looping);
+        if mask & (VideoPlayerProps::NOW_PLAYING_TITLE | VideoPlayerProps::NOW_PLAYING_ARTIST) != 0
+            && !(props.now_playing_title.is_empty() && props.now_playing_artist.is_empty())
+        {
             self.name(&props);
         }
-        if mask & TIME_EVERY != 0 {
+        if mask & VideoPlayerProps::SECONDS_BETWEEN_TIME_UPDATES != 0 {
             self.tick();
         }
         self.play();
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        // `seek`, the only one.
-        match (index, f64::take(from)) {
-            // As in `apply`: it throws.
-            (0, Some(at)) => dom::set(&self.video, "currentTime", &at.into()),
-            _ => log::error!("inlay-video: player's command {index} does not decode"),
-        }
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let VideoPlayerCommand::SeekToSeconds(at) = VideoPlayerCommand::read_from(index, from)?;
+        // As in `apply`: it throws.
+        dom::set(&self.video, "currentTime", &at.into());
+        Some(())
     }
 }
 
@@ -359,45 +350,58 @@ impl Drop for Player {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Shape {
+/// A view's kind, with its props.
+enum Props {
     /// `video`: under the app's own controls.
-    Picture,
+    Picture(VideoViewProps),
     /// `video_controls`: with the browser's.
-    Controls,
+    Controls(VideoViewWithControlsProps),
+}
+
+impl Props {
+    /// Whether the change names a player. `None` when it does not decode.
+    fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<bool> {
+        Some(match self {
+            Self::Picture(props) => {
+                props.read_changed(mask, from)?;
+                mask & VideoViewProps::PLAYER != 0
+            }
+            Self::Controls(props) => {
+                props.read_changed(mask, from)?;
+                mask & VideoViewWithControlsProps::PLAYER != 0
+            }
+        })
+    }
+
+    fn player(&self) -> InlayId {
+        match self {
+            Self::Picture(props) => props.player,
+            Self::Controls(props) => props.player,
+        }
+    }
 }
 
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
-    shape: Shape,
+    event_sender: InlayEventSender,
     /// The box; the player's element is its one child while this view has it.
     place: HtmlElement,
     props: RefCell<Props>,
     player: RefCell<Option<Rc<Player>>>,
 }
 
-/// `video`'s props, in the spec's order; `video_controls`' are the first two.
-#[derive(Default)]
-struct Props {
-    player: Id,
-    fit: VideoFit,
-    auto_picture_in_picture: bool,
-}
-
 impl View {
     fn make(
         kind: &'static str,
-        emitter: Emitter,
-        shape: Shape,
-    ) -> Result<Rc<dyn RustInlay>, Error> {
+        event_sender: InlayEventSender,
+        props: Props,
+    ) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
         let place = dom::element(kind, "div", &[("style", dom::FILL)])?;
         Ok(Rc::new_cyclic(|this| Self {
             this: this.clone(),
-            emitter,
-            shape,
+            event_sender,
             place,
-            props: RefCell::default(),
+            props: RefCell::new(props),
             player: RefCell::default(),
         }))
     }
@@ -415,7 +419,8 @@ impl View {
         let player = self.player.borrow().clone();
         let Some(player) = player else { return };
         dom::adopt(&self.place, &player.video);
-        player.video.set_controls(self.shape == Shape::Controls);
+        let controls = matches!(*self.props.borrow(), Props::Controls(_));
+        player.video.set_controls(controls);
         self.dress(&player);
         // Safari pauses a video that moves.
         player.play();
@@ -425,15 +430,17 @@ impl View {
     }
 
     fn dress(&self, player: &Player) {
-        let props = self.props.borrow();
-        let fit = match props.fit {
+        let (fit, auto) = match &*self.props.borrow() {
+            Props::Picture(props) => (props.fit, props.auto_picture_in_picture),
+            Props::Controls(props) => (props.fit, false),
+        };
+        let fit = match fit {
             VideoFit::Contain => "contain",
             VideoFit::Cover => "cover",
             VideoFit::Fill => "fill",
         };
         player.video.style().set_property("object-fit", fit).ok();
         // Safari's; other browsers have nothing that starts it without the person.
-        let auto = props.auto_picture_in_picture;
         dom::set(&player.video, "autoPictureInPicture", &auto.into());
     }
 
@@ -461,75 +468,70 @@ impl View {
     }
 
     fn drawn(&self) {
-        self.emitter.emit(event::DRAWN, Vec::new());
+        self.event_sender.first_frame_drawn();
     }
 
-    /// `video`'s one event.
     fn picture_in_picture(&self, on: bool) {
-        if self.shape == Shape::Picture {
-            self.emitter.say(0, &on);
+        if let Props::Picture(_) = &*self.props.borrow() {
+            VideoViewEvent::PictureInPictureChanged(on).send_to_app(&self.event_sender);
         }
     }
 
-    /// `video_controls`' one event.
     fn full_screen(&self, on: bool) {
-        if self.shape == Shape::Controls {
-            self.emitter.say(0, &on);
+        if let Props::Controls(_) = &*self.props.borrow() {
+            VideoViewWithControlsEvent::FullScreenChanged(on).send_to_app(&self.event_sender);
         }
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         dom::pointer(&self.place)
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        let mask = match self.shape {
-            Shape::Picture => mask,
-            // Every bit is set at first, those past the last prop too.
-            Shape::Controls => mask & 0b11,
-        };
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [player, fit, auto_picture_in_picture]
-        )
-        .is_none()
-        {
-            log::error!("inlay-video: a view's props do not decode");
-            return;
-        }
-        if mask & 1 != 0 {
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        let another = self.props.borrow_mut().read_changed(mask, from)?;
+        if another {
             self.leave();
-            self.take(peers.get(self.props.borrow().player));
+            let player = live_inlays.get(self.props.borrow().player());
+            self.take(player);
         } else if let Some(player) = &*self.player.borrow() {
             self.dress(player);
         }
+        Some(())
     }
 
     /// Out of sight is back in the pool: the player goes to its other view, or with its last handle. The next inlay
     /// sends its own.
-    fn sight(&self, sight: Sight) {
-        if sight == Sight::Far {
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        if proximity == ScreenProximity::Far {
             View::leave(self);
         }
     }
 
-    fn leave(&self) {
+    fn before_view_removed(&self) {
         View::leave(self);
     }
 
-    fn command(&self, index: u16, _: &mut Reader, _: &Peers) {
+    /// `video_view`'s: `video_view_with_controls` has none.
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let command = VideoViewCommand::read_from(index, from)?;
         let Some(player) = self.player.borrow().clone() else {
-            return;
+            return Some(());
         };
-        let asked = match index {
-            0 => dom::call(&player.video, "requestPictureInPicture", &[]),
-            _ => dom::document().map_or(Ok(JsValue::UNDEFINED), |document| {
-                dom::call(&document, "exitPictureInPicture", &[])
-            }),
+        let asked = match command {
+            VideoViewCommand::EnterPictureInPicture => {
+                dom::call(&player.video, "requestPictureInPicture", &[])
+            }
+            VideoViewCommand::ExitPictureInPicture => dom::document()
+                .map_or(Ok(JsValue::UNDEFINED), |document| {
+                    dom::call(&document, "exitPictureInPicture", &[])
+                }),
         };
         spawn_local(async move {
             let done = match asked.map(JsValue::dyn_into::<Promise>) {
@@ -542,6 +544,7 @@ impl RustInlay for View {
                 log::warn!("inlay-video: picture in picture: {}", dom::message(&error));
             }
         });
+        Some(())
     }
 }
 

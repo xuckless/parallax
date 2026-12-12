@@ -1,56 +1,29 @@
-//! What a `web_session` is on the targets whose native code is Rust: its events, the props that matter together, its
-//! commands.
+//! What a `web_session` is on the targets whose native code is Rust: the props that matter together, its page's links,
+//! padding and folder.
 
 use std::path::PathBuf;
 
 use parallax::gpui::{Edges, SharedString};
-use parallax_inlay::value::{Reader, Value};
+use url::Url;
 
-use crate::WebScript;
+use crate::WebSessionProps;
 
-/// `web_session`'s events, in the spec's order.
-pub mod say {
-    pub const STATE: u16 = 0;
-    pub const PROGRESS: u16 = 1;
-    pub const MESSAGE: u16 = 2;
-    pub const OPENED: u16 = 3;
-    pub const EVALUATED: u16 = 4;
-    pub const FAILED: u16 = 5;
+/// The props that load another page.
+pub const PAGE: u64 = WebSessionProps::URL | WebSessionProps::HTML;
+/// The props that are the engine's settings.
+pub const SETTINGS: u64 = WebSessionProps::USER_AGENT
+    | WebSessionProps::JAVASCRIPT_ENABLED
+    | WebSessionProps::DEVELOPER_TOOLS_ENABLED
+    | WebSessionProps::SWIPE_NAVIGATION_ENABLED;
+
+/// `url` as the engines take it: a file's path (`parallax_inlay::bundled_asset_address`) as a `file:` URL.
+pub fn address(url: &str) -> String {
+    Url::from_file_path(url).map_or_else(|()| url.to_owned(), String::from)
 }
 
-/// The bits of `web_session`'s props that load another page: `url`, `html`.
-pub const PAGE: u64 = 0b11;
-/// `user_agent`, `javascript`, `inspectable`, `swipe_navigation`.
-pub const SETTINGS: u64 = 0b101_1100;
-pub const SCRIPTS: u64 = 1 << 7;
-
-/// `web_session`'s commands, in the spec's order.
-pub enum Command {
-    Load(SharedString),
-    Back,
-    Forward,
-    Reload,
-    Stop,
-    Evaluate(WebScript),
-}
-
-impl Command {
-    pub fn take(index: u16, from: &mut Reader) -> Option<Self> {
-        Some(match index {
-            0 => Self::Load(Value::take(from)?),
-            1 => Self::Back,
-            2 => Self::Forward,
-            3 => Self::Reload,
-            4 => Self::Stop,
-            5 => Self::Evaluate(Value::take(from)?),
-            _ => return None,
-        })
-    }
-}
-
-/// The page's word on which ways it can still scroll, as `ScrollRoom`'s edges; kept where macOS's Swift has it too.
-pub fn scroll_room_script() -> &'static str {
-    let file = include_str!("../apple/ScrollRoomScript.swift");
+/// The page's word on which ways it can still scroll, as `ScrollableEdges`'s edges; kept where macOS's Swift has it too.
+pub fn scrollable_edges_script() -> &'static str {
+    let file = include_str!("../apple/ScrollableEdgesScript.swift");
     file.split("\"\"\"").nth(1).unwrap_or_default()
 }
 

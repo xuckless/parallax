@@ -12,15 +12,14 @@ use std::rc::{Rc, Weak};
 
 use js_sys::{JSON, Promise};
 use parallax::gpui::{App, Edges, Hsla, Rgba, SharedString, Window};
-use parallax_inlay::value::{Reader, Value as _};
-use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
+use parallax_inlay::WireReader;
+use parallax_inlay::{Error, InlayEventSender, InlayImplementedInRust, LiveInlays};
 use serde_json::{Value as Json, json};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Event, HtmlElement};
 
-use crate::{MapCamera, Marker, Place};
+use crate::{MapCamera, MapCoordinate, MapMarker, MapViewCommand, MapViewEvent, MapViewProps};
 use parallax_inlay::web::{self as dom, Listener};
 
 #[wasm_bindgen]
@@ -31,9 +30,9 @@ extern "C" {
     #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "Map")]
     fn new(options: &JsValue) -> Result<GlMap, JsValue>;
 
-    #[wasm_bindgen(js_namespace = maplibregl, js_name = Marker)]
+    #[wasm_bindgen(js_namespace = maplibregl, js_name = MapMarker)]
     type GlMarker;
-    #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "Marker")]
+    #[wasm_bindgen(constructor, catch, js_namespace = maplibregl, js_class = "MapMarker")]
     fn new(options: &JsValue) -> Result<GlMarker, JsValue>;
 }
 
@@ -48,32 +47,23 @@ const ZOOM: f64 = 1.;
 /// How far MapLibre tilts by itself, in degrees.
 const STEEPEST: f64 = 60.;
 
-/// `map_view`'s events, as its spec numbers them.
-mod says {
-    pub const MOVED: u16 = 0;
-    pub const TAPPED: u16 = 1;
-    pub const MARKER: u16 = 2;
-    pub const FAILED: u16 = 3;
-}
+/// The props MapLibre's handlers are turned on and off by.
+const GESTURES: u64 = MapViewProps::SCROLL_GESTURE_ENABLED
+    | MapViewProps::ZOOM_GESTURE_ENABLED
+    | MapViewProps::ROTATE_GESTURE_ENABLED
+    | MapViewProps::PITCH_GESTURE_ENABLED;
 
-/// Bits of `map_view`'s props.
-mod bit {
-    pub const CAMERA: u64 = 1;
-    pub const MARKERS: u64 = 1 << 2;
-    pub const SHAPES: u64 = 1 << 3 | 1 << 4;
-    pub const USER_LOCATION: u64 = 1 << 5;
-    pub const GESTURES: u64 = 1 << 6 | 1 << 7 | 1 << 8 | 1 << 9;
-    pub const INSETS: u64 = 1 << 10;
-    pub const MAPLIBRE_STYLE: u64 = 1 << 11;
-}
-
-pub fn map_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn map_view(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    _: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let place = dom::element("map_view", "div", &[("style", dom::FILL)])?;
     let view = Rc::new_cyclic(|this| View {
         this: this.clone(),
-        emitter,
+        event_sender,
         place,
-        props: RefCell::new(crate::MapView::new(MapCamera::default())),
+        props: RefCell::default(),
         map: RefCell::default(),
         styled: Cell::new(false),
         flying: Cell::new(false),
@@ -91,7 +81,7 @@ pub fn map_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn 
                 dom::message(&error)
             );
             log::error!("inlay-map: {why}");
-            view.emitter.say(event::BROKE, &SharedString::from(why));
+            view.event_sender.view_failed(why);
         }
     });
     Ok(view)
@@ -140,9 +130,9 @@ async fn library() -> Result<(), JsValue> {
 
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     place: HtmlElement,
-    props: RefCell<crate::MapView>,
+    props: RefCell<MapViewProps>,
     /// None until MapLibre is there.
     map: RefCell<Option<JsValue>>,
     /// The style has come: the map takes the app's lines and areas.
@@ -157,7 +147,7 @@ struct View {
 }
 
 struct Pin {
-    marker: Marker,
+    marker: MapMarker,
     shown: JsValue,
     _tapped: Listener,
 }
@@ -187,7 +177,7 @@ const EVENTS: [(&str, Does); 5] = [
     ("moveend", View::moved),
     ("click", |view, event| {
         if let Some(at) = place(&dom::get(&event, "lngLat")) {
-            view.emitter.say(says::TAPPED, &at);
+            MapViewEvent::MapTapped(at).send_to_app(&view.event_sender);
         }
     }),
     ("style.load", |view, _| {
@@ -195,18 +185,16 @@ const EVENTS: [(&str, Does); 5] = [
         view.draw();
     }),
     // Everything in sight is there.
-    ("load", |view, _| {
-        view.emitter.emit(event::DRAWN, Vec::new())
-    }),
+    ("load", |view, _| view.event_sender.first_frame_drawn()),
     ("error", |view, event| {
         let why = dom::message(&dom::get(&event, "error"));
         log::warn!("inlay-map: {why}");
         if view.styled.get() {
             // A tile that did not come: the map shows without, as an OS's map without a network does.
-            view.emitter.emit(event::DRAWN, Vec::new());
+            view.event_sender.first_frame_drawn();
         } else if dom::get(&event, "sourceId").is_undefined() {
             // The style; only a tile of the style before has a source.
-            view.emitter.say(says::FAILED, &SharedString::from(why));
+            MapViewEvent::LoadingFailed(why.into()).send_to_app(&view.event_sender);
         }
     }),
 ];
@@ -215,7 +203,7 @@ impl View {
     fn start(&self) -> Result<(), JsValue> {
         let props = self.props.borrow().clone();
         let mut options = camera(&props.camera);
-        options["style"] = json!(props.maplibre_style.as_ref());
+        options["style"] = json!(props.maplibre_style_url.as_ref());
         options["maxPitch"] = json!(STEEPEST);
         // After any drag it would turn a map that is nearly north, also one that may not turn.
         options["bearingSnap"] = json!(0);
@@ -237,7 +225,7 @@ impl View {
             .collect::<Result<_, JsValue>>()?;
         self.on.replace(on);
         self.map.replace(Some(map));
-        self.set(!bit::MAPLIBRE_STYLE);
+        self.set(!MapViewProps::MAPLIBRE_STYLE_URL);
         Ok(())
     }
 
@@ -252,44 +240,44 @@ impl View {
     fn set(&self, mask: u64) {
         let props = self.props.borrow().clone();
         let has = |bits| mask & bits != 0;
-        if has(bit::MAPLIBRE_STYLE) {
+        if has(MapViewProps::MAPLIBRE_STYLE_URL) {
             self.styled.set(false);
             // Made anew: a difference would drop the app's lines and areas and say no `style.load`.
             self.with(&json!({"diff": false}), |options| {
                 self.call(
                     "setStyle",
-                    &[&props.maplibre_style.as_ref().into(), options],
+                    &[&props.maplibre_style_url.as_ref().into(), options],
                 )
             });
         }
-        if has(bit::INSETS) {
+        if has(MapViewProps::CONTENT_INSETS) {
             let Edges {
                 top,
                 right,
                 bottom,
                 left,
-            } = props.insets;
+            } = props.content_insets;
             let padding = json!({"top": top, "right": right, "bottom": bottom, "left": left});
             self.with(&padding, |padding| self.call("setPadding", &[padding]));
         }
         // After the padding, which moves the centre.
-        if has(bit::CAMERA | bit::INSETS) {
+        if has(MapViewProps::CAMERA | MapViewProps::CONTENT_INSETS) {
             // Free to tilt for the app's move.
             self.pitched([0., STEEPEST]);
             self.with(&camera(&props.camera), |to| self.call("jumpTo", &[to]));
         }
-        if has(bit::GESTURES | bit::CAMERA | bit::INSETS) {
+        if has(GESTURES | MapViewProps::CAMERA | MapViewProps::CONTENT_INSETS) {
             self.gestures(&props);
         }
-        if has(bit::SHAPES) {
+        if has(MapViewProps::LINES | MapViewProps::AREAS) {
             self.draw();
         }
-        if has(bit::MARKERS) {
+        if has(MapViewProps::MARKERS) {
             self.pin(&props.markers);
         }
-        if has(bit::USER_LOCATION) {
+        if has(MapViewProps::SHOW_USER_LOCATION) {
             self.person.take();
-            if props.user_location {
+            if props.show_user_location {
                 self.person.replace(self.follow());
             }
         }
@@ -306,28 +294,31 @@ impl View {
         self.call("setMaxPitch", &[&most.into()]);
     }
 
-    fn gestures(&self, props: &crate::MapView) {
+    fn gestures(&self, props: &MapViewProps) {
         let Some(map) = self.map.borrow().clone() else {
             return;
         };
         // MapLibre's handler → the prop that has it. Extend with a row per handler.
         let handlers = [
-            ("dragPan", props.scroll),
+            ("dragPan", props.scroll_gesture_enabled),
             // Its arrows move the map, its + and - zoom.
-            ("keyboard", props.scroll && props.zoom),
-            ("scrollZoom", props.zoom),
-            ("boxZoom", props.zoom),
-            ("doubleClickZoom", props.zoom),
+            (
+                "keyboard",
+                props.scroll_gesture_enabled && props.zoom_gesture_enabled,
+            ),
+            ("scrollZoom", props.zoom_gesture_enabled),
+            ("boxZoom", props.zoom_gesture_enabled),
+            ("doubleClickZoom", props.zoom_gesture_enabled),
             // These turn the map too, or tilt it: what they may not is taken from them below.
-            ("touchZoomRotate", props.zoom),
-            ("dragRotate", props.rotate),
-            ("touchPitch", props.pitch),
+            ("touchZoomRotate", props.zoom_gesture_enabled),
+            ("dragRotate", props.rotate_gesture_enabled),
+            ("touchPitch", props.pitch_gesture_enabled),
         ];
         for (handler, on) in handlers {
             let ask = if on { "enable" } else { "disable" };
             dom::call(&dom::get(&map, handler), ask, &[]).ok();
         }
-        let turn = if props.rotate {
+        let turn = if props.rotate_gesture_enabled {
             "enableRotation"
         } else {
             "disableRotation"
@@ -339,10 +330,10 @@ impl View {
     }
 
     /// A drag with the right button turns and tilts at once: a tilt it may not change is held where the app put it.
-    fn hold(&self, props: &crate::MapView) {
+    fn hold(&self, props: &MapViewProps) {
         self.pitched([0., STEEPEST]);
-        if !props.pitch {
-            self.pitched([props.camera.pitch.clamp(0., STEEPEST); 2]);
+        if !props.pitch_gesture_enabled {
+            self.pitched([props.camera.pitch_degrees.clamp(0., STEEPEST); 2]);
         }
     }
 
@@ -367,12 +358,12 @@ impl View {
         };
         let camera = MapCamera {
             center,
-            zoom: zoom + ZOOM,
-            bearing,
-            pitch,
+            zoom_level: zoom + ZOOM,
+            bearing_degrees: bearing,
+            pitch_degrees: pitch,
         };
         self.props.borrow_mut().camera = camera;
-        self.emitter.say(says::MOVED, &camera);
+        MapViewEvent::CameraMovedByUser(camera).send_to_app(&self.event_sender);
     }
 
     /// The lines and areas: a source each, styled by what every shape brings.
@@ -387,7 +378,7 @@ impl View {
             ring.extend(ring.first().cloned());
             feature(
                 json!({"type": "Polygon", "coordinates": [ring]}),
-                json!({"fill": css(area.fill), "stroke": css(area.stroke), "width": area.width}),
+                json!({"fill": css(area.fill_color), "stroke": css(area.stroke_color), "width": area.stroke_width}),
             )
         });
         let lines = props.lines.iter().map(|line| {
@@ -439,7 +430,7 @@ impl View {
     }
 
     /// Only the markers that differ are made again.
-    fn pin(&self, markers: &[Marker]) {
+    fn pin(&self, markers: &[MapMarker]) {
         let Some(map) = self.map.borrow().clone() else {
             return;
         };
@@ -464,13 +455,13 @@ impl View {
         }
     }
 
-    fn make(&self, map: &JsValue, marker: &Marker) -> Result<Pin, JsValue> {
+    fn make(&self, map: &JsValue, marker: &MapMarker) -> Result<Pin, JsValue> {
         let options = match marker.color {
             Some(color) => json!({"color": css(color)}),
             None => json!({}),
         };
         let shown: JsValue = GlMarker::new(&js(&options)?)?.into();
-        dom::call(&shown, "setLngLat", &[&js(&lng_lat(&marker.at))?])?;
+        dom::call(&shown, "setLngLat", &[&js(&lng_lat(&marker.coordinate))?])?;
         dom::call(&shown, "addTo", &[map])?;
         let element: HtmlElement = dom::call(&shown, "getElement", &[])?.dyn_into()?;
         element.set_attribute("role", "button")?;
@@ -482,7 +473,7 @@ impl View {
             // Not a tap on the map under it.
             event.stop_propagation();
             if let Some(view) = this.upgrade() {
-                view.emitter.say(says::MARKER, &id);
+                MapViewEvent::MarkerTapped(id.clone()).send_to_app(&view.event_sender);
             }
         });
         Ok(Pin {
@@ -506,7 +497,7 @@ impl View {
             let (Some(latitude), Some(longitude)) = (side("latitude"), side("longitude")) else {
                 return;
             };
-            let at = lng_lat(&Place {
+            let at = lng_lat(&MapCoordinate {
                 latitude,
                 longitude,
             });
@@ -553,25 +544,25 @@ fn js(value: &Json) -> Result<JsValue, JsValue> {
 fn camera(camera: &MapCamera) -> Json {
     json!({
         "center": lng_lat(&camera.center),
-        "zoom": camera.zoom - ZOOM,
-        "bearing": camera.bearing,
-        "pitch": camera.pitch.clamp(0., STEEPEST),
+        "zoom": camera.zoom_level - ZOOM,
+        "bearing": camera.bearing_degrees,
+        "pitch": camera.pitch_degrees.clamp(0., STEEPEST),
     })
 }
 
 /// MapLibre's order, as GeoJSON's.
-fn lng_lat(place: &Place) -> Json {
+fn lng_lat(place: &MapCoordinate) -> Json {
     json!([place.longitude, place.latitude])
 }
 
-fn place(lng_lat: &JsValue) -> Option<Place> {
-    Some(Place {
+fn place(lng_lat: &JsValue) -> Option<MapCoordinate> {
+    Some(MapCoordinate {
         latitude: dom::get(lng_lat, "lat").as_f64()?,
         longitude: dom::get(lng_lat, "lng").as_f64()?,
     })
 }
 
-fn points(places: &[Place]) -> Vec<Json> {
+fn points(places: &[MapCoordinate]) -> Vec<Json> {
     places.iter().map(lng_lat).collect()
 }
 
@@ -583,56 +574,30 @@ fn css(color: Hsla) -> String {
     format!("#{:08x}", u32::from(Rgba::from(color)))
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         dom::pointer(&self.place)
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                camera,
-                style,
-                markers,
-                lines,
-                areas,
-                user_location,
-                scroll,
-                zoom,
-                rotate,
-                pitch,
-                insets,
-                maplibre_style,
-            ]
-        )
-        .is_none()
-        {
-            log::error!("inlay-map: map_view's props do not decode");
-            return;
-        }
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         // Until there is a map, its start reads them all.
         if self.map.borrow().is_some() {
             self.set(mask);
         }
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        // `fly_to`, the only one.
-        match (index, MapCamera::take(from)) {
-            (0, Some(to)) => {
-                // Until there is a map, its start goes there.
-                self.props.borrow_mut().camera = to;
-                // Ends the flight before, if any.
-                self.call("stop", &[]);
-                self.flying.set(self.map.borrow().is_some());
-                self.pitched([0., STEEPEST]);
-                self.with(&camera(&to), |to| self.call("flyTo", &[to]));
-            }
-            _ => log::error!("inlay-map: map_view's command {index} does not decode"),
-        }
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let MapViewCommand::AnimateCameraTo(to) = MapViewCommand::read_from(index, from)?;
+        // Until there is a map, its start goes there.
+        self.props.borrow_mut().camera = to;
+        // Ends the flight before, if any.
+        self.call("stop", &[]);
+        self.flying.set(self.map.borrow().is_some());
+        self.pitched([0., STEEPEST]);
+        self.with(&camera(&to), |to| self.call("flyTo", &[to]));
+        Some(())
     }
 }
 

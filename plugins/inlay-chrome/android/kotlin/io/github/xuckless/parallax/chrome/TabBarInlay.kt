@@ -14,16 +14,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.Constraint
-import io.github.xuckless.parallax.inlay.InlayTheme
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.SizeLimits
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
 
 class TabBarInlay(context: Context) : TabBarInlayBase(context) {
     /** The selected item's id. */
     private var shown by mutableStateOf("")
 
-    override val view = ComposeInlay(this) {
-        InlayTheme(props.tint) {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme(props.tintColor) {
             val insets = WindowInsets(bottom = props.bottomInset.dp)
             val current = props.items.find { it.id == shown }
             if (props.minimized && current != null) {
@@ -48,18 +48,18 @@ class TabBarInlay(context: Context) : TabBarInlayBase(context) {
 
     private fun tap(item: BarItem) {
         if (item.id == shown) {
-            emitReselected(item.id)
+            sendSelectedItemPressedAgainEvent(item.id)
         } else {
             shown = item.id
-            emitSelected(item.id)
+            sendItemSelectedEvent(item.id)
         }
     }
 
-    override fun setSelected(selected: String) {
-        shown = selected
+    override fun setSelectedItemId(selectedItemId: String) {
+        shown = selectedItemId
     }
 
     /** Material's bar takes all the width it may, and Compose throws for one without end (in a GPUI row). */
-    override fun measure(limit: Constraint): Size =
-        super.measure(Constraint(limit.width ?: context.resources.displayMetrics.widthPixels, limit.height))
+    override fun measure(limits: SizeLimits): Size =
+        super.measure(SizeLimits(limits.width ?: context.resources.displayMetrics.widthPixels, limits.height))
 }

@@ -11,9 +11,9 @@ use objc2_core_foundation::CGSize;
 use parallax::gpui::{App, Pixels, Size, Window, px, size};
 
 use crate::Error;
-use crate::host::{Constraint, Message};
-use crate::kind::KindSpec;
-use crate::wire::{Id, Sent};
+use crate::host::{Message, SizeLimits};
+use crate::kind::InlayKindSpec;
+use crate::wire::{InlayId, Sent};
 
 type Events = async_channel::Sender<Message>;
 
@@ -23,7 +23,7 @@ pub(crate) struct Host(Option<Retained<AnyObject>>);
 /// apple/Runtime.swift's `Sink.Hear`: an event, from whatever thread it happened on.
 unsafe extern "C" fn hear(
     events: *mut c_void,
-    id: Id,
+    id: InlayId,
     generation: u32,
     index: u16,
     bytes: *const c_void,
@@ -47,8 +47,8 @@ unsafe extern "C" fn hear(
 }
 
 /// The kind's generated Swift factory, when this binary has it.
-fn factory(spec: &KindSpec) -> Option<&'static AnyClass> {
-    spec.apple.and_then(AnyClass::get)
+fn factory(spec: &InlayKindSpec) -> Option<&'static AnyClass> {
+    spec.apple_factory_class.and_then(AnyClass::get)
 }
 
 impl Host {
@@ -57,7 +57,7 @@ impl Host {
             log::info!("inlay: built without the plugins' Swift; every inlay draws its fallback");
             return Self(None);
         };
-        let hear: unsafe extern "C" fn(*mut c_void, Id, u32, u16, *const c_void, usize) = hear;
+        let hear: unsafe extern "C" fn(*mut c_void, InlayId, u32, u16, *const c_void, usize) = hear;
         // Leaked: a view's background work may emit as long as the process runs. One per app.
         let context: *mut c_void = Box::into_raw(Box::new(events)).cast();
         // SAFETY: the class is Host.swift's, whose initialiser takes these two and returns a retained object; GPUI
@@ -69,14 +69,14 @@ impl Host {
         Self(Some(host))
     }
 
-    pub fn supports(&self, spec: &KindSpec) -> bool {
+    pub fn supports(&self, spec: &InlayKindSpec) -> bool {
         self.0.is_some() && factory(spec).is_some()
     }
 
     pub fn create(
         &self,
-        spec: &KindSpec,
-        id: Id,
+        spec: &InlayKindSpec,
+        id: InlayId,
         generation: u32,
         _: &mut Window,
         _: &mut App,
@@ -85,13 +85,13 @@ impl Host {
             .0
             .as_ref()
             .zip(factory(spec))
-            .ok_or(Error::Unsupported(spec.name))?;
+            .ok_or(Error::NotSupportedOnThisTarget(spec.name))?;
         // SAFETY: Host.swift's `create(_:id:generation:)`, on the main thread.
         let made: Bool =
             unsafe { msg_send![host, create: factory, id: id, generation: generation] };
         match made.as_bool() {
             true => Ok(self.raw(id)),
-            false => Err(Error::Create(
+            false => Err(Error::CreationFailed(
                 spec.name,
                 format!("{} makes no inlay", factory.name().to_string_lossy()),
             )),
@@ -108,9 +108,9 @@ impl Host {
 
     pub fn measure(
         &self,
-        spec: &KindSpec,
+        spec: &InlayKindSpec,
         props: &[u8],
-        constraint: Constraint,
+        constraint: SizeLimits,
         window: &mut Window,
     ) -> Option<Size<Pixels>> {
         let (host, factory) = self.0.as_ref().zip(factory(spec))?;
@@ -137,7 +137,7 @@ impl Host {
             .then(|| size(snap(wanted.width, width), snap(wanted.height, height)))
     }
 
-    pub fn raw(&self, id: Id) -> Option<NonNull<c_void>> {
+    pub fn raw(&self, id: InlayId) -> Option<NonNull<c_void>> {
         // SAFETY: Host.swift's `raw(_:)`, on the main thread.
         let view: *mut c_void = unsafe { msg_send![self.0.as_ref()?, raw: id] };
         NonNull::new(view)

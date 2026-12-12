@@ -57,7 +57,7 @@ use parallax::widgets::{
     SplitButton, Status, Text, TimeDial, TimeDialState, TimeField, TimeFieldState, Toast, Toasts,
     Tooltip, VStack, ZoomView, generic,
 };
-use parallax_inlay::InlayGroup;
+use parallax_inlay::InlayScrollGroup;
 use parallax_style::aliases::{BOUNCE, Loop, PING, SpinExt as _};
 use parallax_style::aliases::{EASE_OUT, REST, TailwindAnimateExt as _};
 use parallax_style::choreo::{
@@ -2605,7 +2605,7 @@ impl Render for Labs {
                     .border_color(palette.hairline)
                     .children(chips),
             )
-            .child(div().flex_1().min_h_0().child(InlayGroup::new(
+            .child(div().flex_1().min_h_0().child(InlayScrollGroup::new(
                 "labs-views",
                 ScrollView::new("labs").size_full().child(body),
             )))

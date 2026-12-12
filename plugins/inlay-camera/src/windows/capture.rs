@@ -8,8 +8,7 @@
 
 use std::sync::mpsc::{self, TryRecvError, TrySendError};
 
-use parallax::gpui::SharedString;
-use parallax_inlay::Emitter;
+use parallax_inlay::InlayEventSender;
 use parallax_inlay::windows::{Canvas, MediaFoundation, Pixels};
 use windows::Devices::Enumeration::{DeviceInformation, Panel};
 use windows::Win32::Foundation::E_ACCESSDENIED;
@@ -20,20 +19,13 @@ use windows::core::{Error, HSTRING, Interface as _, PWSTR, Result};
 
 use super::photo;
 use crate::scan::{self, Frame};
-use crate::{CodeFormat, Facing};
-
-/// `camera`'s events, in the spec's order.
-mod say {
-    pub const SCANNED: u16 = 0;
-    pub const PHOTO: u16 = 1;
-    pub const FAILED: u16 = 2;
-}
+use crate::{BarcodeFormat, CameraFacing, CameraSessionEvent, CameraSessionProps};
 
 const STREAM: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 
 /// What the camera's thread hears.
 pub enum Order {
-    Props(Box<crate::Camera>),
+    Props(Box<CameraSessionProps>),
     Photo,
     End,
 }
@@ -50,15 +42,18 @@ pub struct Capture(mpsc::Sender<Order>);
 
 impl Capture {
     pub fn start(
-        emitter: Emitter,
+        event_sender: InlayEventSender,
         pictures: async_channel::Sender<Picture>,
     ) -> std::io::Result<Self> {
         let (to, orders) = mpsc::channel();
         std::thread::Builder::new()
             .name("parallax-camera".into())
             .spawn(move || match MediaFoundation::start() {
-                Ok(_started) => Thread::new(emitter, pictures).run(&orders),
-                Err(error) => fail(&emitter, format!("Media Foundation cannot start: {error}")),
+                Ok(_started) => Thread::new(event_sender, pictures).run(&orders),
+                Err(error) => fail(
+                    &event_sender,
+                    format!("Media Foundation cannot start: {error}"),
+                ),
             })?;
         Ok(Self(to))
     }
@@ -76,24 +71,24 @@ impl Drop for Capture {
 }
 
 /// Windows has no zoom every camera follows, so it is of the picture: the middle of it, closer.
-pub fn zoom(props: &crate::Camera) -> f64 {
+pub fn zoom(props: &CameraSessionProps) -> f64 {
     // NaN is 1 too.
-    props.zoom.max(1.)
+    props.zoom_factor.max(1.)
 }
 
-fn fail(emitter: &Emitter, why: String) {
-    emitter.say(say::FAILED, &SharedString::from(why));
+fn fail(event_sender: &InlayEventSender, why: String) {
+    CameraSessionEvent::CameraFailed(why.into()).send_to_app(event_sender);
 }
 
 struct Thread {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     pictures: async_channel::Sender<Picture>,
-    props: crate::Camera,
+    props: CameraSessionProps,
     camera: Option<Open>,
     canvas: Canvas,
     photo: bool,
     /// The scanner's inbox, which holds one picture: the ones that come while it looks are not scanned.
-    scanner: Option<mpsc::SyncSender<(Frame, Vec<CodeFormat>)>>,
+    scanner: Option<mpsc::SyncSender<(Frame, Vec<BarcodeFormat>)>>,
 }
 
 /// A camera that runs.
@@ -105,11 +100,11 @@ struct Open {
 }
 
 impl Thread {
-    fn new(emitter: Emitter, pictures: async_channel::Sender<Picture>) -> Self {
+    fn new(event_sender: InlayEventSender, pictures: async_channel::Sender<Picture>) -> Self {
         Self {
-            emitter,
+            event_sender,
             pictures,
-            props: crate::Camera::new(Facing::default()),
+            props: CameraSessionProps::default(),
             camera: None,
             canvas: Canvas::default(),
             photo: false,
@@ -130,44 +125,44 @@ impl Thread {
                     if let Err(error) = self.frame() {
                         self.camera = None;
                         self.photo = false;
-                        fail(&self.emitter, format!("the camera stopped: {error}"));
+                        fail(&self.event_sender, format!("the camera stopped: {error}"));
                     }
                 }
                 Ok(Order::Props(props)) => self.set(*props),
                 Ok(Order::Photo) => match &self.camera {
                     Some(_) => self.photo = true,
-                    None => fail(&self.emitter, "the camera is off".into()),
+                    None => fail(&self.event_sender, "the camera is off".into()),
                 },
             }
         }
     }
 
-    fn set(&mut self, props: crate::Camera) {
-        if props.torch && !self.props.torch {
+    fn set(&mut self, props: CameraSessionProps) {
+        if props.torch_on && !self.props.torch_on {
             log::warn!("inlay-camera: Media Foundation has no torch on Windows");
         }
         let turned = props.facing != self.props.facing;
         self.props = props;
-        if turned || !self.props.active {
+        if turned || !self.props.running {
             self.camera = None;
             // Not of whatever the camera sees when it starts again.
             if std::mem::take(&mut self.photo) {
                 fail(
-                    &self.emitter,
+                    &self.event_sender,
                     "the camera stopped before the photo was taken".into(),
                 );
             }
         }
-        if self.props.active && self.camera.is_none() {
+        if self.props.running && self.camera.is_none() {
             // Before the new camera's first picture: another size is another swap chain to the view.
             self.canvas = Canvas::default();
             match Open::new(self.props.facing) {
                 Ok(camera) => self.camera = Some(camera),
                 Err(error) if error.code() == E_ACCESSDENIED => fail(
-                    &self.emitter,
+                    &self.event_sender,
                     "Windows' privacy settings don't let desktop apps use the camera".into(),
                 ),
-                Err(error) => fail(&self.emitter, format!("no camera opens: {error}")),
+                Err(error) => fail(&self.event_sender, format!("no camera opens: {error}")),
             }
         }
     }
@@ -209,31 +204,40 @@ impl Thread {
         let zoomed = crop(pixels, zoom(&self.props));
         if std::mem::take(&mut self.photo) {
             match photo::write(zoomed) {
-                Ok(path) => self.emitter.say(say::PHOTO, &SharedString::from(path)),
-                Err(error) => fail(&self.emitter, format!("cannot write the photo: {error}")),
+                Ok(path) => {
+                    CameraSessionEvent::PhotoCaptured(path.into()).send_to_app(&self.event_sender)
+                }
+                Err(error) => fail(
+                    &self.event_sender,
+                    format!("cannot write the photo: {error}"),
+                ),
             }
         }
-        if !self.props.scan.is_empty() {
+        if !self.props.scanned_barcode_formats.is_empty() {
             self.scan(zoomed);
         }
         Ok(())
     }
 
     fn scan(&mut self, pixels: Pixels) {
-        let emitter = &self.emitter;
+        let event_sender = &self.event_sender;
         let scanner = self.scanner.get_or_insert_with(|| {
             let (to, frames) = mpsc::sync_channel(1);
-            let emitter = emitter.clone();
+            let event_sender = event_sender.clone();
             // Not started: the next picture finds the inbox closed, and tries again.
             std::thread::Builder::new()
                 .name("parallax-scan".into())
-                .spawn(move || scan::run(&frames, |code| emitter.say(say::SCANNED, &code)))
+                .spawn(move || {
+                    scan::run(&frames, |code| {
+                        CameraSessionEvent::BarcodeScanned(code).send_to_app(&event_sender)
+                    })
+                })
                 .ok();
             to
         });
         let sent = scanner.try_send((
             Frame::new(pixels.bytes, pixels.stride, pixels.size),
-            self.props.scan.clone(),
+            self.props.scanned_barcode_formats.clone(),
         ));
         if let Err(TrySendError::Disconnected(_)) = sent {
             self.scanner = None;
@@ -259,7 +263,7 @@ fn crop(pixels: Pixels, zoom: f64) -> Pixels {
 
 impl Open {
     /// As the sample's `SetDevice`, with Media Foundation's own converters in place of the sample's.
-    fn new(facing: Facing) -> Result<Self> {
+    fn new(facing: CameraFacing) -> Result<Self> {
         let (device, mirrored) = find(facing)?;
         // SAFETY: plain calls on live objects; the out pointers outlive theirs.
         unsafe {
@@ -371,10 +375,10 @@ fn pair(packed: u64) -> [u32; 2] {
 
 /// The camera on `facing`'s side, or the first one: a desktop's has no side. And whether it faces the person, as one
 /// without a side does.
-fn find(facing: Facing) -> Result<(IMFActivate, bool)> {
+fn find(facing: CameraFacing) -> Result<(IMFActivate, bool)> {
     let wanted = match facing {
-        Facing::Back => Panel::Back,
-        Facing::Front => Panel::Front,
+        CameraFacing::Back => Panel::Back,
+        CameraFacing::Front => Panel::Front,
     };
     let mut cameras: Vec<(IMFActivate, Panel)> = cameras()?
         .into_iter()

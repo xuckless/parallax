@@ -10,55 +10,56 @@ enum class ButtonStyle { Filled, Tonal, Bordered, Plain, Glass }
 
 enum class ButtonRole { Normal, Destructive }
 
-enum class DateMode { Date, Time, DateAndTime }
+enum class DatePickerComponents { Date, Time, DateAndTime }
 
 /** compact: a field that opens the picker; inline: the calendar itself. */
-enum class DateStyle { Compact, Inline }
-
-/** An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere. */
-data class Icon(
-    val symbol: String = "",
-    val path: String = "",
-) {
-    fun put(writer: Writer) {
-        writer.string(this.symbol)
-        writer.string(this.path)
-    }
-
-    companion object {
-        fun take(reader: Reader): Icon = Icon(
-            reader.string(),
-            reader.string(),
-        )
-    }
-}
+enum class DatePickerStyle { Compact, Inline }
 
 data class MenuItem(
-    /** What `chosen` carries. */
+    /** What `item_chosen` carries. */
     val id: String = "",
     val title: String = "",
-    val icon: Icon? = null,
+    val icon: InlayIcon? = null,
     val checked: Boolean = false,
     val destructive: Boolean = false,
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.string(this.id)
         writer.string(this.title)
-        writer.option(this.icon) { it.put(writer) }
+        writer.option(this.icon) { it.writeTo(writer) }
         writer.bool(this.checked)
         writer.bool(this.destructive)
         writer.bool(this.enabled)
     }
 
     companion object {
-        fun take(reader: Reader): MenuItem = MenuItem(
+        fun readFrom(reader: WireReader): MenuItem = MenuItem(
             reader.string(),
             reader.string(),
-            reader.option { Icon.take(reader) },
+            reader.option { InlayIcon.readFrom(reader) },
             reader.bool(),
             reader.bool(),
             reader.bool(),
+        )
+    }
+}
+
+/** Its title alone is one: `SegmentedControl::new(["Day", "Week"], 0)`. */
+data class Segment(
+    val title: String = "",
+    /** Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title. */
+    val icon: InlayIcon? = null,
+) {
+    fun writeTo(writer: WireWriter) {
+        writer.string(this.title)
+        writer.option(this.icon) { it.writeTo(writer) }
+    }
+
+    companion object {
+        fun readFrom(reader: WireReader): Segment = Segment(
+            reader.string(),
+            reader.option { InlayIcon.readFrom(reader) },
         )
     }
 }
@@ -66,12 +67,12 @@ data class MenuItem(
 /** The OS's push button. */
 data class ButtonProps(
     val title: String = "",
-    val icon: Icon? = null,
+    val icon: InlayIcon? = null,
     val style: ButtonStyle = ButtonStyle.Filled,
     val role: ButtonRole = ButtonRole.Normal,
-    val tint: Int? = null,
+    val tintColor: Int? = null,
     val enabled: Boolean = true,
-    val busy: Boolean = false,
+    val showSpinner: Boolean = false,
 )
 
 /** Your `ButtonInlay(context: Context)` extends it and overrides what it needs. */
@@ -81,82 +82,82 @@ abstract class ButtonInlayBase(context: Context) : InlayView(context) {
 
     // Props: called for each one that changed, once `props` holds them all.
     open fun setTitle(title: String) {}
-    open fun setIcon(icon: Icon?) {}
+    open fun setIcon(icon: InlayIcon?) {}
     open fun setStyle(style: ButtonStyle) {}
     open fun setRole(role: ButtonRole) {}
-    open fun setTint(tint: Int?) {}
+    open fun setTintColor(tintColor: Int?) {}
     open fun setEnabled(enabled: Boolean) {}
-    open fun setBusy(busy: Boolean) {}
+    open fun setShowSpinner(showSpinner: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitPressed() = emit(0) {}
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendPressedEvent() = sendEvent(0) {}
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = ButtonProps(
             title = if (mask and (1L shl 0) != 0L) reader.string() else props.title,
-            icon = if (mask and (1L shl 1) != 0L) reader.option { Icon.take(reader) } else props.icon,
+            icon = if (mask and (1L shl 1) != 0L) reader.option { InlayIcon.readFrom(reader) } else props.icon,
             style = if (mask and (1L shl 2) != 0L) ButtonStyle.entries.getOrElse(reader.u16()) { ButtonStyle.Filled } else props.style,
             role = if (mask and (1L shl 3) != 0L) ButtonRole.entries.getOrElse(reader.u16()) { ButtonRole.Normal } else props.role,
-            tint = if (mask and (1L shl 4) != 0L) reader.option { reader.color() } else props.tint,
+            tintColor = if (mask and (1L shl 4) != 0L) reader.option { reader.color() } else props.tintColor,
             enabled = if (mask and (1L shl 5) != 0L) reader.bool() else props.enabled,
-            busy = if (mask and (1L shl 6) != 0L) reader.bool() else props.busy,
+            showSpinner = if (mask and (1L shl 6) != 0L) reader.bool() else props.showSpinner,
         )
         if (mask and (1L shl 0) != 0L) setTitle(props.title)
         if (mask and (1L shl 1) != 0L) setIcon(props.icon)
         if (mask and (1L shl 2) != 0L) setStyle(props.style)
         if (mask and (1L shl 3) != 0L) setRole(props.role)
-        if (mask and (1L shl 4) != 0L) setTint(props.tint)
+        if (mask and (1L shl 4) != 0L) setTintColor(props.tintColor)
         if (mask and (1L shl 5) != 0L) setEnabled(props.enabled)
-        if (mask and (1L shl 6) != 0L) setBusy(props.busy)
-        done()
+        if (mask and (1L shl 6) != 0L) setShowSpinner(props.showSpinner)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
 }
 
 /** A swatch that opens the OS's colour picker. */
-data class ColorWellProps(
+data class ColorPickerButtonProps(
     val color: Int = 0xff000000L.toInt(),
-    val alpha: Boolean = true,
+    val allowOpacity: Boolean = true,
     val enabled: Boolean = true,
 )
 
-/** Your `ColorWellInlay(context: Context)` extends it and overrides what it needs. */
-abstract class ColorWellInlayBase(context: Context) : InlayView(context) {
-    var props = ColorWellProps()
+/** Your `ColorPickerButtonInlay(context: Context)` extends it and overrides what it needs. */
+abstract class ColorPickerButtonInlayBase(context: Context) : InlayView(context) {
+    var props = ColorPickerButtonProps()
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
     open fun setColor(color: Int) {}
-    open fun setAlpha(alpha: Boolean) {}
+    open fun setAllowOpacity(allowOpacity: Boolean) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChanged(value: Int) {
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendColorChangedEvent(value: Int) {
         props = props.copy(color = value)
-        emit(0) { writer -> writer.color(value) }
+        sendEvent(0) { writer -> writer.color(value) }
     }
 
-    final override fun apply(mask: Long, reader: Reader) {
-        props = ColorWellProps(
+    final override fun applyProps(mask: Long, reader: WireReader) {
+        props = ColorPickerButtonProps(
             color = if (mask and (1L shl 0) != 0L) reader.color() else props.color,
-            alpha = if (mask and (1L shl 1) != 0L) reader.bool() else props.alpha,
+            allowOpacity = if (mask and (1L shl 1) != 0L) reader.bool() else props.allowOpacity,
             enabled = if (mask and (1L shl 2) != 0L) reader.bool() else props.enabled,
         )
         if (mask and (1L shl 0) != 0L) setColor(props.color)
-        if (mask and (1L shl 1) != 0L) setAlpha(props.alpha)
+        if (mask and (1L shl 1) != 0L) setAllowOpacity(props.allowOpacity)
         if (mask and (1L shl 2) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
@@ -165,11 +166,11 @@ abstract class ColorWellInlayBase(context: Context) : InlayView(context) {
 /** The OS's date and time picker, in the person's calendar and time zone. */
 data class DatePickerProps(
     /** Seconds since 1970, UTC. */
-    val value: Double = 0.0,
-    val min: Double? = null,
-    val max: Double? = null,
-    val mode: DateMode = DateMode.Date,
-    val style: DateStyle = DateStyle.Compact,
+    val unixSeconds: Double = 0.0,
+    val minUnixSeconds: Double? = null,
+    val maxUnixSeconds: Double? = null,
+    val displayedComponents: DatePickerComponents = DatePickerComponents.Date,
+    val style: DatePickerStyle = DatePickerStyle.Compact,
     val enabled: Boolean = true,
 )
 
@@ -180,40 +181,40 @@ abstract class DatePickerInlayBase(context: Context) : InlayView(context) {
 
     // Props: called for each one that changed, once `props` holds them all.
     /** Seconds since 1970, UTC. */
-    open fun setValue(value: Double) {}
-    open fun setMin(min: Double?) {}
-    open fun setMax(max: Double?) {}
-    open fun setMode(mode: DateMode) {}
-    open fun setStyle(style: DateStyle) {}
+    open fun setUnixSeconds(unixSeconds: Double) {}
+    open fun setMinUnixSeconds(minUnixSeconds: Double?) {}
+    open fun setMaxUnixSeconds(maxUnixSeconds: Double?) {}
+    open fun setDisplayedComponents(displayedComponents: DatePickerComponents) {}
+    open fun setStyle(style: DatePickerStyle) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChanged(value: Double) {
-        props = props.copy(value = value)
-        emit(0) { writer -> writer.f64(value) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendDateChangedEvent(value: Double) {
+        props = props.copy(unixSeconds = value)
+        sendEvent(0) { writer -> writer.f64(value) }
     }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = DatePickerProps(
-            value = if (mask and (1L shl 0) != 0L) reader.f64() else props.value,
-            min = if (mask and (1L shl 1) != 0L) reader.option { reader.f64() } else props.min,
-            max = if (mask and (1L shl 2) != 0L) reader.option { reader.f64() } else props.max,
-            mode = if (mask and (1L shl 3) != 0L) DateMode.entries.getOrElse(reader.u16()) { DateMode.Date } else props.mode,
-            style = if (mask and (1L shl 4) != 0L) DateStyle.entries.getOrElse(reader.u16()) { DateStyle.Compact } else props.style,
+            unixSeconds = if (mask and (1L shl 0) != 0L) reader.f64() else props.unixSeconds,
+            minUnixSeconds = if (mask and (1L shl 1) != 0L) reader.option { reader.f64() } else props.minUnixSeconds,
+            maxUnixSeconds = if (mask and (1L shl 2) != 0L) reader.option { reader.f64() } else props.maxUnixSeconds,
+            displayedComponents = if (mask and (1L shl 3) != 0L) DatePickerComponents.entries.getOrElse(reader.u16()) { DatePickerComponents.Date } else props.displayedComponents,
+            style = if (mask and (1L shl 4) != 0L) DatePickerStyle.entries.getOrElse(reader.u16()) { DatePickerStyle.Compact } else props.style,
             enabled = if (mask and (1L shl 5) != 0L) reader.bool() else props.enabled,
         )
-        if (mask and (1L shl 0) != 0L) setValue(props.value)
-        if (mask and (1L shl 1) != 0L) setMin(props.min)
-        if (mask and (1L shl 2) != 0L) setMax(props.max)
-        if (mask and (1L shl 3) != 0L) setMode(props.mode)
+        if (mask and (1L shl 0) != 0L) setUnixSeconds(props.unixSeconds)
+        if (mask and (1L shl 1) != 0L) setMinUnixSeconds(props.minUnixSeconds)
+        if (mask and (1L shl 2) != 0L) setMaxUnixSeconds(props.maxUnixSeconds)
+        if (mask and (1L shl 3) != 0L) setDisplayedComponents(props.displayedComponents)
         if (mask and (1L shl 4) != 0L) setStyle(props.style)
         if (mask and (1L shl 5) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
@@ -222,7 +223,7 @@ abstract class DatePickerInlayBase(context: Context) : InlayView(context) {
 /** A button that opens the OS's menu. */
 data class MenuButtonProps(
     val title: String = "",
-    val icon: Icon? = null,
+    val icon: InlayIcon? = null,
     val items: List<MenuItem> = emptyList(),
     val enabled: Boolean = true,
 )
@@ -234,77 +235,77 @@ abstract class MenuButtonInlayBase(context: Context) : InlayView(context) {
 
     // Props: called for each one that changed, once `props` holds them all.
     open fun setTitle(title: String) {}
-    open fun setIcon(icon: Icon?) {}
+    open fun setIcon(icon: InlayIcon?) {}
     open fun setItems(items: List<MenuItem>) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChosen(value: String) = emit(0) { writer -> writer.string(value) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendItemChosenEvent(value: String) = sendEvent(0) { writer -> writer.string(value) }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = MenuButtonProps(
             title = if (mask and (1L shl 0) != 0L) reader.string() else props.title,
-            icon = if (mask and (1L shl 1) != 0L) reader.option { Icon.take(reader) } else props.icon,
-            items = if (mask and (1L shl 2) != 0L) reader.array { MenuItem.take(reader) } else props.items,
+            icon = if (mask and (1L shl 1) != 0L) reader.option { InlayIcon.readFrom(reader) } else props.icon,
+            items = if (mask and (1L shl 2) != 0L) reader.array { MenuItem.readFrom(reader) } else props.items,
             enabled = if (mask and (1L shl 3) != 0L) reader.bool() else props.enabled,
         )
         if (mask and (1L shl 0) != 0L) setTitle(props.title)
         if (mask and (1L shl 1) != 0L) setIcon(props.icon)
         if (mask and (1L shl 2) != 0L) setItems(props.items)
         if (mask and (1L shl 3) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
 }
 
 /** One choice of a few, side by side. */
-data class SegmentedProps(
-    val items: List<String> = emptyList(),
-    val selected: Int = 0,
-    val tint: Int? = null,
+data class SegmentedControlProps(
+    val segments: List<Segment> = emptyList(),
+    val selectedIndex: Int = 0,
+    val tintColor: Int? = null,
     val enabled: Boolean = true,
 )
 
-/** Your `SegmentedInlay(context: Context)` extends it and overrides what it needs. */
-abstract class SegmentedInlayBase(context: Context) : InlayView(context) {
-    var props = SegmentedProps()
+/** Your `SegmentedControlInlay(context: Context)` extends it and overrides what it needs. */
+abstract class SegmentedControlInlayBase(context: Context) : InlayView(context) {
+    var props = SegmentedControlProps()
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    open fun setItems(items: List<String>) {}
-    open fun setSelected(selected: Int) {}
-    open fun setTint(tint: Int?) {}
+    open fun setSegments(segments: List<Segment>) {}
+    open fun setSelectedIndex(selectedIndex: Int) {}
+    open fun setTintColor(tintColor: Int?) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChanged(value: Int) {
-        props = props.copy(selected = value)
-        emit(0) { writer -> writer.i32(value) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendSelectedIndexChangedEvent(value: Int) {
+        props = props.copy(selectedIndex = value)
+        sendEvent(0) { writer -> writer.i32(value) }
     }
 
-    final override fun apply(mask: Long, reader: Reader) {
-        props = SegmentedProps(
-            items = if (mask and (1L shl 0) != 0L) reader.array { reader.string() } else props.items,
-            selected = if (mask and (1L shl 1) != 0L) reader.i32() else props.selected,
-            tint = if (mask and (1L shl 2) != 0L) reader.option { reader.color() } else props.tint,
+    final override fun applyProps(mask: Long, reader: WireReader) {
+        props = SegmentedControlProps(
+            segments = if (mask and (1L shl 0) != 0L) reader.array { Segment.readFrom(reader) } else props.segments,
+            selectedIndex = if (mask and (1L shl 1) != 0L) reader.i32() else props.selectedIndex,
+            tintColor = if (mask and (1L shl 2) != 0L) reader.option { reader.color() } else props.tintColor,
             enabled = if (mask and (1L shl 3) != 0L) reader.bool() else props.enabled,
         )
-        if (mask and (1L shl 0) != 0L) setItems(props.items)
-        if (mask and (1L shl 1) != 0L) setSelected(props.selected)
-        if (mask and (1L shl 2) != 0L) setTint(props.tint)
+        if (mask and (1L shl 0) != 0L) setSegments(props.segments)
+        if (mask and (1L shl 1) != 0L) setSelectedIndex(props.selectedIndex)
+        if (mask and (1L shl 2) != 0L) setTintColor(props.tintColor)
         if (mask and (1L shl 3) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
@@ -313,11 +314,11 @@ abstract class SegmentedInlayBase(context: Context) : InlayView(context) {
 /** A value picked by dragging along a track. Fills its element's width. */
 data class SliderProps(
     val value: Double = 0.0,
-    val min: Double = 0.0,
-    val max: Double = 1.0,
+    val minValue: Double = 0.0,
+    val maxValue: Double = 1.0,
     /** 0: continuous. */
     val step: Double = 0.0,
-    val tint: Int? = null,
+    val tintColor: Int? = null,
     val enabled: Boolean = true,
 )
 
@@ -328,45 +329,45 @@ abstract class SliderInlayBase(context: Context) : InlayView(context) {
 
     // Props: called for each one that changed, once `props` holds them all.
     open fun setValue(value: Double) {}
-    open fun setMin(min: Double) {}
-    open fun setMax(max: Double) {}
+    open fun setMinValue(minValue: Double) {}
+    open fun setMaxValue(maxValue: Double) {}
     /** 0: continuous. */
     open fun setStep(step: Double) {}
-    open fun setTint(tint: Int?) {}
+    open fun setTintColor(tintColor: Int?) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChanged(value: Double) {
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendValueChangedEvent(value: Double) {
         props = props.copy(value = value)
-        emit(0) { writer -> writer.f64(value) }
+        sendEvent(0) { writer -> writer.f64(value) }
     }
-    /** The drag ended: save here, not on every `changed`. */
-    fun emitReleased(value: Double) {
+    /** The drag ended: save here, not on every `value_changed`. */
+    fun sendValueChangeFinishedEvent(value: Double) {
         props = props.copy(value = value)
-        emit(1) { writer -> writer.f64(value) }
+        sendEvent(1) { writer -> writer.f64(value) }
     }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = SliderProps(
             value = if (mask and (1L shl 0) != 0L) reader.f64() else props.value,
-            min = if (mask and (1L shl 1) != 0L) reader.f64() else props.min,
-            max = if (mask and (1L shl 2) != 0L) reader.f64() else props.max,
+            minValue = if (mask and (1L shl 1) != 0L) reader.f64() else props.minValue,
+            maxValue = if (mask and (1L shl 2) != 0L) reader.f64() else props.maxValue,
             step = if (mask and (1L shl 3) != 0L) reader.f64() else props.step,
-            tint = if (mask and (1L shl 4) != 0L) reader.option { reader.color() } else props.tint,
+            tintColor = if (mask and (1L shl 4) != 0L) reader.option { reader.color() } else props.tintColor,
             enabled = if (mask and (1L shl 5) != 0L) reader.bool() else props.enabled,
         )
         if (mask and (1L shl 0) != 0L) setValue(props.value)
-        if (mask and (1L shl 1) != 0L) setMin(props.min)
-        if (mask and (1L shl 2) != 0L) setMax(props.max)
+        if (mask and (1L shl 1) != 0L) setMinValue(props.minValue)
+        if (mask and (1L shl 2) != 0L) setMaxValue(props.maxValue)
         if (mask and (1L shl 3) != 0L) setStep(props.step)
-        if (mask and (1L shl 4) != 0L) setTint(props.tint)
+        if (mask and (1L shl 4) != 0L) setTintColor(props.tintColor)
         if (mask and (1L shl 5) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
@@ -375,8 +376,8 @@ abstract class SliderInlayBase(context: Context) : InlayView(context) {
 /** Minus and plus buttons for a number. */
 data class StepperProps(
     val value: Double = 0.0,
-    val min: Double = 0.0,
-    val max: Double = 100.0,
+    val minValue: Double = 0.0,
+    val maxValue: Double = 100.0,
     val step: Double = 1.0,
     val enabled: Boolean = true,
 )
@@ -388,36 +389,36 @@ abstract class StepperInlayBase(context: Context) : InlayView(context) {
 
     // Props: called for each one that changed, once `props` holds them all.
     open fun setValue(value: Double) {}
-    open fun setMin(min: Double) {}
-    open fun setMax(max: Double) {}
+    open fun setMinValue(minValue: Double) {}
+    open fun setMaxValue(maxValue: Double) {}
     open fun setStep(step: Double) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChanged(value: Double) {
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendValueChangedEvent(value: Double) {
         props = props.copy(value = value)
-        emit(0) { writer -> writer.f64(value) }
+        sendEvent(0) { writer -> writer.f64(value) }
     }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = StepperProps(
             value = if (mask and (1L shl 0) != 0L) reader.f64() else props.value,
-            min = if (mask and (1L shl 1) != 0L) reader.f64() else props.min,
-            max = if (mask and (1L shl 2) != 0L) reader.f64() else props.max,
+            minValue = if (mask and (1L shl 1) != 0L) reader.f64() else props.minValue,
+            maxValue = if (mask and (1L shl 2) != 0L) reader.f64() else props.maxValue,
             step = if (mask and (1L shl 3) != 0L) reader.f64() else props.step,
             enabled = if (mask and (1L shl 4) != 0L) reader.bool() else props.enabled,
         )
         if (mask and (1L shl 0) != 0L) setValue(props.value)
-        if (mask and (1L shl 1) != 0L) setMin(props.min)
-        if (mask and (1L shl 2) != 0L) setMax(props.max)
+        if (mask and (1L shl 1) != 0L) setMinValue(props.minValue)
+        if (mask and (1L shl 2) != 0L) setMaxValue(props.maxValue)
         if (mask and (1L shl 3) != 0L) setStep(props.step)
         if (mask and (1L shl 4) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
@@ -425,8 +426,8 @@ abstract class StepperInlayBase(context: Context) : InlayView(context) {
 
 /** An on/off switch. */
 data class SwitchProps(
-    val on: Boolean = false,
-    val tint: Int? = null,
+    val isOn: Boolean = false,
+    val tintColor: Int? = null,
     val enabled: Boolean = true,
 )
 
@@ -436,31 +437,31 @@ abstract class SwitchInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    open fun setOn(on: Boolean) {}
-    open fun setTint(tint: Int?) {}
+    open fun setIsOn(isOn: Boolean) {}
+    open fun setTintColor(tintColor: Int?) {}
     open fun setEnabled(enabled: Boolean) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitChanged(value: Boolean) {
-        props = props.copy(on = value)
-        emit(0) { writer -> writer.bool(value) }
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendToggledEvent(value: Boolean) {
+        props = props.copy(isOn = value)
+        sendEvent(0) { writer -> writer.bool(value) }
     }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = SwitchProps(
-            on = if (mask and (1L shl 0) != 0L) reader.bool() else props.on,
-            tint = if (mask and (1L shl 1) != 0L) reader.option { reader.color() } else props.tint,
+            isOn = if (mask and (1L shl 0) != 0L) reader.bool() else props.isOn,
+            tintColor = if (mask and (1L shl 1) != 0L) reader.option { reader.color() } else props.tintColor,
             enabled = if (mask and (1L shl 2) != 0L) reader.bool() else props.enabled,
         )
-        if (mask and (1L shl 0) != 0L) setOn(props.on)
-        if (mask and (1L shl 1) != 0L) setTint(props.tint)
+        if (mask and (1L shl 0) != 0L) setIsOn(props.isOn)
+        if (mask and (1L shl 1) != 0L) setTintColor(props.tintColor)
         if (mask and (1L shl 2) != 0L) setEnabled(props.enabled)
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
         }
     }
