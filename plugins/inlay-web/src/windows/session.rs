@@ -1,0 +1,906 @@
+//! The page behind a `web_session`: its environment and composition controller, made asynchronously on the main thread,
+//! its settings, scripts and events. WebView2's handlers run from GPUI's own message loop, so they only emit.
+//!
+//! Ported from tauri-apps/wry src/webview2/mod.rs @ eb9c719f957bb43c5d5507647ee56ebde6d76801 (settings, scripts, IPC,
+//! page load, navigation and new-window handlers, script results). Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme
+//! within The Commons Conservancy. MIT, see third_party/wry/LICENSE.
+
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::path::PathBuf;
+use std::ptr::NonNull;
+use std::rc::{Rc, Weak};
+
+use parallax::gpui::SharedString;
+use parallax_inlay::value::{Reader, Value};
+use parallax_inlay::wire::event;
+use parallax_inlay::{Emitter, Peers, RustInlay, take_props};
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use webview2_com::{
+    AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContentLoadingEventHandler,
+    CoreWebView2EnvironmentOptions, CreateCoreWebView2CompositionControllerCompletedHandler,
+    CreateCoreWebView2EnvironmentCompletedHandler, CursorChangedEventHandler,
+    DOMContentLoadedEventHandler, DocumentTitleChangedEventHandler, ExecuteScriptCompletedHandler,
+    ExecuteScriptWithResultCompletedHandler, HistoryChangedEventHandler,
+    MoveFocusRequestedEventHandler, NavigationCompletedEventHandler,
+    NavigationStartingEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler,
+    SourceChangedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
+};
+use windows::Win32::Foundation::{E_POINTER, HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_TAB};
+use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, PostMessageW, SetCursor, WM_KEYDOWN};
+use windows::core::{Error, HSTRING, IUnknown, Interface as _, PWSTR, Result};
+
+use super::View;
+use crate::{WebResult, WebScript, WebSession, WebState};
+
+/// `web_session`'s events, in the spec's order.
+mod say {
+    pub const STATE: u16 = 0;
+    pub const PROGRESS: u16 = 1;
+    pub const MESSAGE: u16 = 2;
+    pub const OPENED: u16 = 3;
+    pub const EVALUATED: u16 = 4;
+    pub const FAILED: u16 = 5;
+}
+
+/// The bits of `web_session`'s props that load another page: `url`, `html`.
+const PAGE: u64 = 0b11;
+/// `user_agent`, `javascript`, `inspectable`, `swipe_navigation`.
+const SETTINGS: u64 = 0b101_1100;
+const SCRIPTS: u64 = 1 << 7;
+
+/// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
+const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(s) }) });";
+
+/// WebView2 says no more of a load's progress than these steps.
+const STARTED: f64 = 0.1;
+const CONTENT: f64 = 0.5;
+const COMPLETED: f64 = 1.0;
+
+pub struct Session {
+    this: Weak<Session>,
+    emitter: Emitter,
+    /// The window it was made in, WebView2's parent until a view in another shows it.
+    hwnd: HWND,
+    props: RefCell<WebSession>,
+    life: RefCell<Life>,
+    /// The view that shows it: the last one made.
+    shown: RefCell<Weak<View>>,
+    loading: Cell<bool>,
+    /// The page has content, so a view that shows it has a first frame.
+    drawn: Cell<bool>,
+    /// The pointer is over the page: its cursor is the one to show.
+    over: Cell<bool>,
+    /// The ids of the scripts run in every page.
+    scripts: RefCell<Vec<HSTRING>>,
+}
+
+enum Life {
+    /// Waits for its first props: `private` is read when the page is made.
+    New,
+    /// WebView2 is on its way; commands wait for it.
+    Starting(Vec<Command>),
+    Ready(Page),
+    /// WebView2 could not start (no runtime); `failed` said why.
+    Failed,
+}
+
+#[derive(Clone)]
+struct Page {
+    composition: ICoreWebView2CompositionController,
+    controller: ICoreWebView2Controller,
+    webview: ICoreWebView2,
+}
+
+/// `web_session`'s commands, in the spec's order.
+enum Command {
+    Load(SharedString),
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    Evaluate(WebScript),
+}
+
+impl Command {
+    fn take(index: u16, from: &mut Reader) -> Option<Self> {
+        Some(match index {
+            0 => Self::Load(Value::take(from)?),
+            1 => Self::Back,
+            2 => Self::Forward,
+            3 => Self::Reload,
+            4 => Self::Stop,
+            5 => Self::Evaluate(Value::take(from)?),
+            _ => return None,
+        })
+    }
+}
+
+impl Session {
+    pub fn new(emitter: Emitter, hwnd: HWND) -> Rc<Self> {
+        Rc::new_cyclic(|this| Self {
+            this: this.clone(),
+            emitter,
+            hwnd,
+            props: RefCell::new(WebSession::new("")),
+            life: RefCell::new(Life::New),
+            shown: RefCell::default(),
+            loading: Cell::new(false),
+            drawn: Cell::new(false),
+            over: Cell::new(false),
+            scripts: RefCell::default(),
+        })
+    }
+
+    fn say(&self, index: u16, value: &impl Value) {
+        let mut bytes = Vec::new();
+        value.put(&mut bytes);
+        self.emitter.emit(index, bytes);
+    }
+
+    fn fail(&self, why: impl ToString) {
+        self.say(say::FAILED, &SharedString::from(why.to_string()));
+    }
+
+    /// Runs a call on the page, if there is one; what WebView2 refuses is logged.
+    fn page(&self, call: impl FnOnce(&Page) -> Result<()>) {
+        let page = match &*self.life.borrow() {
+            // Cloned out: a call may come back through a handler.
+            Life::Ready(page) => page.clone(),
+            Life::New | Life::Starting(_) | Life::Failed => return,
+        };
+        if let Err(error) = call(&page) {
+            log::error!("inlay-web: {error}");
+        }
+    }
+
+    fn start(&self) {
+        self.life.replace(Life::Starting(Vec::new()));
+        let this = self.this.clone();
+        let made = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
+            move |result, environment| {
+                let Some(session) = this.upgrade() else {
+                    return Ok(());
+                };
+                let made = result
+                    .and_then(|()| environment.ok_or_else(|| Error::from(E_POINTER)))
+                    .and_then(|environment| session.make_page(&environment));
+                if let Err(error) = made {
+                    session.give_up(&error);
+                }
+                Ok(())
+            },
+        ));
+        let options = CoreWebView2EnvironmentOptions::default();
+        // SAFETY: the options are this function's own until they become a COM object; the default (null) browser folder
+        // is the installed runtime.
+        let started = unsafe {
+            // Removes the "mini menu": https://github.com/tauri-apps/wry/issues/535
+            options.set_additional_browser_arguments(
+                "--disable-features=msWebOOUI,msPdfOOUI".to_owned(),
+            );
+            CreateCoreWebView2EnvironmentWithOptions(
+                windows::core::PCWSTR::null(),
+                &data_folder(),
+                &ICoreWebView2EnvironmentOptions::from(options),
+                &made,
+            )
+        };
+        if let Err(error) = started {
+            self.give_up(&error);
+        }
+    }
+
+    /// As wry's `create_controller`, with visual hosting's controller.
+    fn make_page(&self, environment: &ICoreWebView2Environment) -> Result<()> {
+        let this = self.this.clone();
+        let made = CreateCoreWebView2CompositionControllerCompletedHandler::create(Box::new(
+            move |result, composition| {
+                let composition =
+                    match result.and_then(|()| composition.ok_or_else(|| Error::from(E_POINTER))) {
+                        Ok(composition) => composition,
+                        Err(error) => {
+                            if let Some(session) = this.upgrade() {
+                                session.give_up(&error);
+                            }
+                            return Ok(());
+                        }
+                    };
+                let controller: ICoreWebView2Controller = composition.cast()?;
+                let Some(session) = this.upgrade() else {
+                    // Dropped while its page was being made.
+                    // SAFETY: plain call on a live controller.
+                    return unsafe { controller.Close() };
+                };
+                // SAFETY: plain call on a live controller.
+                let ready = unsafe { controller.CoreWebView2() }.and_then(|webview| {
+                    session.open(Page {
+                        composition,
+                        controller,
+                        webview,
+                    })
+                });
+                if let Err(error) = ready {
+                    session.give_up(&error);
+                }
+                Ok(())
+            },
+        ));
+        // SAFETY: `hwnd` is GPUI's window, which outlives the app's use of it on this thread; WebView2 refuses a closed
+        // one.
+        unsafe {
+            let environment: ICoreWebView2Environment10 = environment.cast()?;
+            let options = environment.CreateCoreWebView2ControllerOptions()?;
+            options.SetIsInPrivateModeEnabled(self.props.borrow().private)?;
+            environment
+                .CreateCoreWebView2CompositionControllerWithOptions(self.hwnd, &options, &made)
+        }
+    }
+
+    fn give_up(&self, error: &Error) {
+        self.life.replace(Life::Failed);
+        self.fail(format!("WebView2 cannot start: {error}"));
+        self.with_view(|view| {
+            let mut why = Vec::new();
+            SharedString::from(error.to_string()).put(&mut why);
+            view.emitter.emit(event::BROKE, why);
+        });
+    }
+
+    /// The page is there: everything that waited for it.
+    fn open(&self, page: Page) -> Result<()> {
+        self.listen(&page)?;
+        self.set(&page)?;
+        let waited = match self.life.replace(Life::Ready(page.clone())) {
+            Life::Starting(waited) => waited,
+            Life::New | Life::Ready(_) | Life::Failed => Vec::new(),
+        };
+        self.with_view(|view| self.show(view));
+        self.add_scripts(&page, true)?;
+        for command in waited {
+            self.run(&page, command)?;
+        }
+        Ok(())
+    }
+
+    /// As wry's `set_webview_settings`.
+    fn set(&self, page: &Page) -> Result<()> {
+        let props = self.props.borrow();
+        // SAFETY: plain calls on the live page's settings. The casts fail on a runtime older than the setting.
+        unsafe {
+            let settings = page.webview.Settings()?;
+            settings.SetIsStatusBarEnabled(false)?;
+            settings.SetAreDevToolsEnabled(props.inspectable)?;
+            settings.SetIsScriptEnabled(props.javascript)?;
+            if let Some(user_agent) = &props.user_agent
+                && let Ok(settings) = settings.cast::<ICoreWebView2Settings2>()
+            {
+                settings.SetUserAgent(&HSTRING::from(user_agent.as_ref()))?;
+            }
+            if let Ok(settings) = settings.cast::<ICoreWebView2Settings6>() {
+                settings.SetIsSwipeNavigationEnabled(props.swipe_navigation)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Replaces the scripts run in every page, then loads the page when `load`: WebView2 runs only scripts added before
+    /// a navigation starts.
+    fn add_scripts(&self, page: &Page, load: bool) -> Result<()> {
+        let past = self.scripts.take();
+        let sources: Vec<HSTRING> = std::iter::once(BRIDGE)
+            .chain(self.props.borrow().scripts.iter().map(AsRef::as_ref))
+            .map(HSTRING::from)
+            .collect();
+        for id in past {
+            // SAFETY: plain call on a live webview.
+            unsafe { page.webview.RemoveScriptToExecuteOnDocumentCreated(&id) }?;
+        }
+        let last = sources.len() - 1;
+        for (index, source) in sources.iter().enumerate() {
+            let this = self.this.clone();
+            let added = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
+                move |result, id| {
+                    let Some(session) = this.upgrade() else {
+                        return Ok(());
+                    };
+                    match result {
+                        Ok(()) => session.scripts.borrow_mut().push(HSTRING::from(id)),
+                        Err(error) => session.fail(format!("a script was refused: {error}")),
+                    }
+                    if load && index == last {
+                        session.load();
+                    }
+                    Ok(())
+                },
+            ));
+            // SAFETY: plain call on a live webview.
+            unsafe {
+                page.webview
+                    .AddScriptToExecuteOnDocumentCreated(source, &added)
+            }?;
+        }
+        Ok(())
+    }
+
+    /// The page the props name.
+    fn load(&self) {
+        let (url, html) = {
+            let props = self.props.borrow();
+            (props.url.clone(), props.html.clone())
+        };
+        self.page(|page| {
+            match html {
+                // SAFETY: plain call on a live webview.
+                Some(html) => {
+                    let html = HSTRING::from(html.as_ref());
+                    if let Err(error) = unsafe { page.webview.NavigateToString(&html) } {
+                        self.fail(format!("the page's text was refused: {error}"));
+                    }
+                }
+                None if url.is_empty() => {}
+                None => self.navigate(page, &url),
+            }
+            Ok(())
+        });
+    }
+
+    fn navigate(&self, page: &Page, url: &str) {
+        // SAFETY: plain call on a live webview. A string that is no URL is refused.
+        if let Err(error) = unsafe { page.webview.Navigate(&HSTRING::from(url)) } {
+            self.fail(format!("{url}: {error}"));
+        }
+    }
+
+    fn run(&self, page: &Page, command: Command) -> Result<()> {
+        // SAFETY: plain calls on a live webview.
+        unsafe {
+            match command {
+                Command::Load(url) => {
+                    self.navigate(page, &url);
+                    Ok(())
+                }
+                Command::Back => page.webview.GoBack(),
+                Command::Forward => page.webview.GoForward(),
+                Command::Reload => page.webview.Reload(),
+                Command::Stop => page.webview.Stop(),
+                Command::Evaluate(script) => self.evaluate(page, script),
+            }
+        }
+    }
+
+    /// As wry's `execute_script`.
+    fn evaluate(&self, page: &Page, WebScript { id, source }: WebScript) -> Result<()> {
+        let source = HSTRING::from(source.as_ref());
+        let this = self.this.clone();
+        let answer = move |ok: bool, value: String| {
+            if let Some(session) = this.upgrade() {
+                let value = value.into();
+                session.say(say::EVALUATED, &WebResult { id, value, ok });
+            }
+        };
+        match page.webview.cast::<ICoreWebView2_21>() {
+            Ok(webview) => {
+                let done = ExecuteScriptWithResultCompletedHandler::create(Box::new(
+                    move |error, result| {
+                        let (ok, value) = match error.and_then(|()| read_result(result)) {
+                            Ok(answer) => answer,
+                            Err(error) => (false, error.to_string()),
+                        };
+                        answer(ok, value);
+                        Ok(())
+                    },
+                ));
+                // SAFETY: plain call on a live webview.
+                unsafe { webview.ExecuteScriptWithResult(&source, &done) }
+            }
+            // An older runtime answers "null" for a script that threw.
+            Err(_) => {
+                let done = ExecuteScriptCompletedHandler::create(Box::new(move |error, json| {
+                    match error {
+                        Ok(()) => answer(true, json),
+                        Err(error) => answer(false, error.to_string()),
+                    }
+                    Ok(())
+                }));
+                // SAFETY: plain call on a live webview.
+                unsafe { page.webview.ExecuteScript(&source, &done) }
+            }
+        }
+    }
+
+    fn tell_state(&self) {
+        self.page(|page| {
+            let (mut back, mut forward) = Default::default();
+            // SAFETY: plain getters on a live webview; the out pointers outlive the calls.
+            let state = unsafe {
+                page.webview.CanGoBack(&mut back)?;
+                page.webview.CanGoForward(&mut forward)?;
+                WebState {
+                    url: read(|out| page.webview.Source(out))?.into(),
+                    title: read(|out| page.webview.DocumentTitle(out))?.into(),
+                    can_go_back: back.as_bool(),
+                    can_go_forward: forward.as_bool(),
+                    loading: self.loading.get(),
+                }
+            };
+            self.say(say::STATE, &state);
+            Ok(())
+        });
+    }
+
+    fn loading(&self, loading: bool, progress: f64) {
+        self.loading.set(loading);
+        self.say(say::PROGRESS, &progress);
+        self.tell_state();
+    }
+
+    /// The document has content: its view can drop its poster.
+    fn content(&self) {
+        self.drawn.set(true);
+        self.with_view(|view| {
+            self.inset(view);
+            view.emitter.emit(event::DRAWN, Vec::new());
+        });
+    }
+
+    /// True when the app takes links with `url`'s scheme, and was given this one.
+    fn external(&self, url: &str) -> bool {
+        let external = url.split_once(':').is_some_and(|(scheme, _)| {
+            self.props
+                .borrow()
+                .external_schemes
+                .iter()
+                .any(|external| external.eq_ignore_ascii_case(scheme))
+        });
+        if external {
+            self.say(say::OPENED, &SharedString::from(url.to_owned()));
+        }
+        external
+    }
+
+    /// As wry's `attach_handlers` and `attach_ipc_handler`. The handlers live as long as the page, so their
+    /// registration tokens are dropped.
+    fn listen(&self, page: &Page) -> Result<()> {
+        let Page {
+            composition,
+            controller,
+            webview,
+        } = page;
+        let mut token = 0;
+        // Each handler, its session while that lives.
+        macro_rules! on {
+            ($handler:ident, |$session:ident, $args:ident| $body:expr) => {{
+                let this = self.this.clone();
+                $handler::create(Box::new(move |_, $args| {
+                    let Some($session) = this.upgrade() else {
+                        return Ok(());
+                    };
+                    $body
+                }))
+            }};
+        }
+        // A link with one of the app's schemes, in the page or a frame of it.
+        let starting = |frame: bool| {
+            on!(NavigationStartingEventHandler, |session, args| {
+                let Some(args) = args else { return Ok(()) };
+                // SAFETY: plain calls on the event's live arguments.
+                let url = unsafe { read(|out| args.Uri(out)) }?;
+                if session.external(&url) {
+                    // SAFETY: as above.
+                    return unsafe { args.SetCancel(true) };
+                }
+                if !frame {
+                    session.loading(true, STARTED);
+                }
+                Ok(())
+            })
+        };
+        // SAFETY: plain registrations on the live page; every handler is a COM object WebView2 keeps.
+        unsafe {
+            webview.add_NavigationStarting(&starting(false), &mut token)?;
+            webview.add_FrameNavigationStarting(&starting(true), &mut token)?;
+            webview.add_ContentLoading(
+                &on!(ContentLoadingEventHandler, |session, _args| {
+                    session.loading(true, CONTENT);
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
+                &on!(DOMContentLoadedEventHandler, |session, _args| {
+                    session.content();
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.add_NavigationCompleted(
+                &on!(NavigationCompletedEventHandler, |session, args| {
+                    session.loading(false, COMPLETED);
+                    // Also after a failure, which shows WebView2's error page.
+                    session.content();
+                    let Some(args) = args else { return Ok(()) };
+                    let (mut ok, mut status) = Default::default();
+                    args.IsSuccess(&mut ok)?;
+                    args.WebErrorStatus(&mut status)?;
+                    // Cancelled: another navigation, `stop` or an external link took over.
+                    if !ok.as_bool() && status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                        session.fail(format!(
+                            "the page did not load (WebView2 error {})",
+                            status.0
+                        ));
+                    }
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.add_SourceChanged(
+                &on!(SourceChangedEventHandler, |session, _args| {
+                    session.tell_state();
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.add_HistoryChanged(
+                &on!(HistoryChangedEventHandler, |session, _args| {
+                    session.tell_state();
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.add_DocumentTitleChanged(
+                &on!(DocumentTitleChangedEventHandler, |session, _args| {
+                    session.tell_state();
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.add_WebMessageReceived(
+                &on!(WebMessageReceivedEventHandler, |session, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let text = read(|out| args.TryGetWebMessageAsString(out))?;
+                    session.say(say::MESSAGE, &SharedString::from(text));
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.add_NewWindowRequested(
+                &on!(NewWindowRequestedEventHandler, |session, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let url = read(|out| args.Uri(out))?;
+                    args.SetHandled(true)?;
+                    session.say(say::OPENED, &SharedString::from(url));
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            webview.add_ProcessFailed(
+                &on!(ProcessFailedEventHandler, |session, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut kind = Default::default();
+                    args.ProcessFailedKind(&mut kind)?;
+                    match kind {
+                        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
+                            session.give_up(&Error::new(E_POINTER, "its browser process exited"));
+                        }
+                        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => {
+                            session.fail("the page's process ended; it is loaded again");
+                            session.page(|page| page.webview.Reload());
+                        }
+                        // WebView2 starts its other processes again by itself.
+                        _ => {}
+                    }
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+            controller.add_MoveFocusRequested(
+                &on!(MoveFocusRequestedEventHandler, |session, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    args.SetHandled(true)?;
+                    session.leave_by_tab()
+                }),
+                &mut token,
+            )?;
+            composition.add_CursorChanged(
+                &on!(CursorChangedEventHandler, |session, _args| {
+                    session.show_cursor();
+                    Ok(())
+                }),
+                &mut token,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Tab past the page's last field (or Shift+Tab past its first): GPUI's window takes the keyboard back and hears the
+    /// Tab itself, which moves its focus on. Shift, if any, is still held.
+    fn leave_by_tab(&self) -> Result<()> {
+        // SAFETY: GPUI's own window, on its thread.
+        unsafe {
+            SetFocus(Some(self.window()))?;
+            PostMessageW(
+                Some(self.window()),
+                WM_KEYDOWN,
+                WPARAM(VK_TAB.0.into()),
+                LPARAM(0),
+            )
+        }
+    }
+
+    fn window(&self) -> HWND {
+        let mut window = self.hwnd;
+        self.with_view(|view| window = view.hwnd);
+        window
+    }
+
+    /// The view that shows the session, if any.
+    fn with_view(&self, tell: impl FnOnce(&View)) {
+        let view = self.shown.borrow().upgrade();
+        if let Some(view) = view {
+            tell(&view);
+        }
+    }
+
+    /// By address: also true of a view that is being dropped.
+    fn shows(&self, view: &View) -> bool {
+        std::ptr::eq(self.shown.borrow().as_ptr(), view)
+    }
+
+    /// `view` shows the page from here on, whichever did before.
+    pub fn show(&self, view: &View) {
+        self.shown.replace(view.this.clone());
+        if matches!(*self.life.borrow(), Life::Failed) {
+            view.emitter.emit(event::BROKE, {
+                let mut why = Vec::new();
+                SharedString::from("WebView2 is not running").put(&mut why);
+                why
+            });
+            return;
+        }
+        self.dress(view);
+        self.page(|page| {
+            // SAFETY: plain calls on a live page; the visual is on the device of the tree GPUI put it in. WebView2 adds
+            // its content under the visual, a change that shows only once the device commits, and GPUI commits only for
+            // its own frames.
+            unsafe {
+                page.controller.SetParentWindow(view.hwnd)?;
+                page.controller.SetBounds(view.bounds())?;
+                page.composition.SetRootVisualTarget(&view.visual)?;
+                view.device.Commit()?;
+                page.controller.SetIsVisible(view.visible.get())?;
+            }
+            if self.drawn.get() {
+                view.emitter.emit(event::DRAWN, Vec::new());
+            }
+            Ok(())
+        });
+    }
+
+    /// `view` goes; the page lives on, hidden, unless another view already shows it.
+    pub fn leave(&self, view: &View) {
+        if !self.shows(view) {
+            return;
+        }
+        self.shown.take();
+        self.page(|page| {
+            // SAFETY: plain calls on a live page.
+            unsafe {
+                page.controller.SetIsVisible(false)?;
+                page.composition.SetRootVisualTarget(None::<&IUnknown>)
+            }
+        });
+    }
+
+    /// The view's `transparent` and `insets`.
+    pub fn dress(&self, view: &View) {
+        if !self.shows(view) {
+            return;
+        }
+        self.page(|page| {
+            let alpha = if view.transparent() { 0 } else { 255 };
+            let color = COREWEBVIEW2_COLOR {
+                A: alpha,
+                R: 255,
+                G: 255,
+                B: 255,
+            };
+            // SAFETY: plain call on a live controller.
+            unsafe {
+                page.controller
+                    .cast::<ICoreWebView2Controller2>()?
+                    .SetDefaultBackgroundColor(color)
+            }
+        });
+        self.inset(view);
+    }
+
+    /// WebView2 has no content insets, so the document gets them as padding.
+    fn inset(&self, view: &View) {
+        let insets = view.insets();
+        let padding = [insets.top, insets.right, insets.bottom, insets.left]
+            .map(|side| format!("{side}px"))
+            .join(" ");
+        let script = format!(
+            "{{ const s = document.documentElement?.style; if (s) {{ s.padding = s.scrollPadding = '{padding}'; }} }}"
+        );
+        // Nothing set and nothing to take back: the page keeps its own style.
+        if insets == Default::default() && !self.drawn.get() {
+            return;
+        }
+        self.page(|page| {
+            let done = ExecuteScriptCompletedHandler::create(Box::new(|result, _| result));
+            // SAFETY: plain call on a live webview.
+            unsafe { page.webview.ExecuteScript(&HSTRING::from(script), &done) }
+        });
+    }
+
+    pub fn place(&self, view: &View) {
+        if self.shows(view) {
+            // SAFETY: plain call on a live controller.
+            self.page(|page| unsafe { page.controller.SetBounds(view.bounds()) });
+        }
+    }
+
+    pub fn reveal(&self, view: &View) {
+        if self.shows(view) {
+            // SAFETY: plain call on a live controller.
+            self.page(|page| unsafe { page.controller.SetIsVisible(view.visible.get()) });
+        }
+    }
+
+    /// WebView2 takes the window's keyboard focus and reads the keys itself; taking it back is the window's job.
+    pub fn focus(&self, view: &View, focused: bool) {
+        if !self.shows(view) {
+            return;
+        }
+        self.page(|page| {
+            // SAFETY: plain call on a live controller, or GPUI's own window, on its thread.
+            unsafe {
+                if focused {
+                    page.controller
+                        .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+                } else {
+                    SetFocus(Some(view.hwnd)).map(|_| ())
+                }
+            }
+        });
+    }
+
+    /// Sends a mouse event at `at`, device px in the page, as the page's own window would have had it.
+    pub fn mouse(
+        &self,
+        kind: COREWEBVIEW2_MOUSE_EVENT_KIND,
+        keys: COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS,
+        data: u32,
+        [x, y]: [i32; 2],
+    ) {
+        self.over.set(kind != COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE);
+        // SAFETY: plain call on a live controller.
+        self.page(|page| unsafe {
+            page.composition
+                .SendMouseInput(kind, keys, data, POINT { x, y })
+        });
+    }
+
+    /// The page's cursor, over GPUI's, which GPUI sets on every move.
+    pub fn show_cursor(&self) {
+        if !self.over.get() {
+            return;
+        }
+        self.page(|page| {
+            let mut cursor = HCURSOR::default();
+            // SAFETY: a plain getter and a system call with the cursor WebView2 gave.
+            unsafe {
+                page.composition.Cursor(&mut cursor)?;
+                SetCursor(Some(cursor));
+            }
+            Ok(())
+        });
+    }
+}
+
+impl RustInlay for Session {
+    fn view(&self) -> Option<NonNull<c_void>> {
+        None
+    }
+
+    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
+        if take_props!(
+            from,
+            mask,
+            self.props.borrow_mut(),
+            [
+                url,
+                html,
+                user_agent,
+                javascript,
+                inspectable,
+                private,
+                swipe_navigation,
+                scripts,
+                external_schemes,
+            ]
+        )
+        .is_none()
+        {
+            log::error!("inlay-web: web_session's props do not decode");
+            return;
+        }
+        if matches!(*self.life.borrow(), Life::New) {
+            return self.start();
+        }
+        // While it starts, `open` reads the props when it is ready.
+        self.page(|page| {
+            if mask & SETTINGS != 0 {
+                self.set(page)?;
+            }
+            let load = mask & PAGE != 0;
+            if mask & SCRIPTS != 0 {
+                self.add_scripts(page, load)?;
+            } else if load {
+                self.load();
+            }
+            Ok(())
+        });
+    }
+
+    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
+        let Some(command) = Command::take(index, from) else {
+            return log::error!("inlay-web: command {index} does not decode");
+        };
+        if let Life::Starting(waiting) = &mut *self.life.borrow_mut() {
+            return waiting.push(command);
+        }
+        self.page(|page| self.run(page, command));
+    }
+}
+
+/// Ends the page: WebView2 keeps its processes until then.
+impl Drop for Session {
+    fn drop(&mut self) {
+        // SAFETY: plain call on a live controller.
+        self.page(|page| unsafe { page.controller.Close() });
+    }
+}
+
+/// Where WebView2 keeps cookies and caches: by the app's name in the person's local data. Its default, next to the
+/// executable, is read-only for an installed app.
+fn data_folder() -> HSTRING {
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let app = std::env::current_exe().ok();
+    let app = app.as_ref().and_then(|path| path.file_stem());
+    match local.zip(app) {
+        Some((local, app)) => HSTRING::from(local.join(app).join("WebView2").as_path()),
+        None => HSTRING::new(),
+    }
+}
+
+/// A string WebView2 allocates.
+///
+/// # Safety
+/// `get` fills its argument with a string from the COM allocator, or leaves it null.
+unsafe fn read(get: impl FnOnce(*mut PWSTR) -> Result<()>) -> Result<String> {
+    let mut text = PWSTR::null();
+    get(&mut text)?;
+    Ok(take_pwstr(text))
+}
+
+/// Whether the script ended well, with its value as JSON or its error.
+fn read_result(result: Option<ICoreWebView2ExecuteScriptResult>) -> Result<(bool, String)> {
+    let result = result.ok_or_else(|| Error::from(E_POINTER))?;
+    let mut ok = Default::default();
+    // SAFETY: plain getters on a live result; the out pointers outlive the calls.
+    unsafe {
+        result.Succeeded(&mut ok)?;
+        let value = match ok.as_bool() {
+            true => read(|out| result.ResultAsJson(out))?,
+            false => {
+                let error = result.Exception()?;
+                read(|out| error.Message(out))?
+            }
+        };
+        Ok((ok.as_bool(), value))
+    }
+}

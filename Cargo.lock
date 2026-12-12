@@ -4767,8 +4767,12 @@ dependencies = [
 name = "parallax-inlay-web"
 version = "0.8.0"
 dependencies = [
+ "log",
  "parallax",
  "parallax-inlay",
+ "raw-window-handle",
+ "webview2-com",
+ "windows 0.62.2",
 ]
 
 [[package]]
