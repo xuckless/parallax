@@ -10,8 +10,9 @@ yours; every listener sees every result) and `addOnDestroyListener` / `removeOnD
 Activity's GPUI window closes). Get the Activity with `parallax::android::with_activity` and its host with
 `ParallaxActivityHost.of(activity)`: `ParallaxActivity` is its own, and an Activity of another app that shows [native
 islands](native-islands-android.md) carries one, so never cast to `ParallaxActivity`. `host.startActivityForResult`
-brings the result back to the listeners in both. Pick request codes of your own (parallax-android uses 4137 and 4138).
-Main thread only. Example: [FilePicker.java](../crates/android/java/io/github/xuckless/parallax/FilePicker.java).
+and `host.startIntentSenderForResult` (for a Play services resolution, instead of its `startResolutionForResult`) bring
+the result back to the listeners in both; the Activity's own methods don't in another app's. Pick request codes of your
+own (parallax-android uses 4137 and 4138). Main thread only. Example: [FilePicker.java](../crates/android/java/io/github/xuckless/parallax/FilePicker.java).
 
 A plugin's dialog shows through `ParallaxActivityHost.dialogModule()` (React Native's `DialogModule`, its `KEY_` and
 `ACTION_` constants public), so the Activity has one dialog up at a time: parallax-system's action sheet does
