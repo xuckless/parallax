@@ -10,7 +10,7 @@ frame. The acceptance list: [native-view-gate.md](native-view-gate.md).
 | Code | upstream's [native_views.rs](../upstream/gpui_platform_macos/src/window/native_views.rs) | patch [0062](../patches/0062-ios-native-view.patch): `ios/window/native_views.rs`, `ios/window/rotation.rs`, `ios/native_view_state.rs`, one-line hooks in upstream's files |
 | Where the view goes ([above it if its style asks](native-view-style.md#above-gpuis-content)) | a clipping container below GPUI's `NSView` | a clipping container below GPUI's `UIView`, in a host view inside the view controller's plain root view |
 | Pointer input over it | the page's, or the view's if its style says so (AppKit hit-tests it): `NativeViewInputSupport::DeliveredByPlatform` | GPUI's view stays on top and takes every touch, so the element's listeners hear it: `TouchesHandedOverByWindow`, unless the view [takes its own](#touches-on-ios) |
-| Keyboard | the view takes keys while its focus handle is focused (upstream) | the app makes its view first responder ([below](#keyboard-on-ios)) |
+| Keyboard | the view takes keys while its focus handle is focused (upstream) | the same, GPUI makes the view's part first responder ([below](#keyboard-on-ios)) |
 | Gap colour | `NativeView::set_background` colours the window behind the views | the same, on the host view right behind GPUI's view |
 
 Shared, patches [0059](../patches/0059-apple-native-view-placement.patch)–[0061](../patches/0061-apple-native-view-hole-inset.patch):
@@ -55,12 +55,12 @@ view later would move it, and the text input view that holds the keyboard, betwe
 
 ## Keyboard on iOS
 
-GPUI's view takes every touch, so the app moves keyboard focus itself, from the element's listener: focus the view's
-handle (`window.focus(&native_view.focus_handle(cx), cx)`), then make its `UIView` first responder. While the handle is
-focused GPUI's text input never becomes first responder (`set_focused_native_view`). When GPUI focus moves to a GPUI
-text field, that field takes first responder back (UIKit resigns the app's view); when it moves anywhere else, the app
-resigns its view (e.g. `cx.on_blur` of the handle). Dropping the focused view's last handle gives keyboard input back
-to GPUI too, so a GPUI field focused next takes it (`KeyboardInput`, one transition table in `native_view_state.rs`).
+Focusing the view's handle (`window.focus(&native_view.focus_handle(cx), cx)`) makes the part of it that had the
+keyboard last, else its first, first responder; focusing anything else, dropping the last handle or hiding the view
+takes it back. A view whose own field was tapped gets its handle focused (patch
+[0202](../patches/0202-ios-native-view-focus.patch), [native-view-focus.md](native-view-focus.md)). While the handle is
+focused GPUI's text input never becomes first responder (`KeyboardInput`, one transition table in
+`native_view_state.rs`).
 Keys the app's view leaves come up the responder chain to GPUI.
 
 ## The example

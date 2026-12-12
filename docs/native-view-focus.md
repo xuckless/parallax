@@ -39,6 +39,7 @@ ever reads the scene, so a closed modal gives everything back in its next frame.
 | Platform | Tab inside and out | Text input owner | Limits |
 |---|---|---|---|
 | macOS ([0201](../patches/0201-macos-native-view-focus.patch)) | AppKit sends a Tab that leaves a control or a page to the window, which goes through the view's parts in reading order, then out | the first responder is in the focused view, or GPUI's view | a `nextKeyView` order the app set inside its view isn't followed; buttons are parts only with the user's keyboard navigation on (AppKit's rule); a control in the titlebar that takes the keyboard isn't reported to GPUI |
+| iOS ([0202](../patches/0202-ios-native-view-focus.patch)) | a hardware keyboard's Tab goes through the view's parts in subview order, then out | first responder, looked for after a text field's editing, a keyboard notification and a change of GPUI's text input view. In a native view it focuses the handle; in a host app's field GPUI's window turns inactive (blur, no caret) until the field lets go or `show_soft_keyboard` takes it back | a `WKWebView` keeps Tab among its page's fields and never hands it back; a host view that isn't a text field and takes first responder without the keyboard moving isn't noticed |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
