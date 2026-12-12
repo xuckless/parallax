@@ -1,5 +1,9 @@
 //! A MapLibre Native map, for targets whose OS has none to embed. Knows no OS but its [`Screen`]: [`Order`]s in,
 //! frames and events out. It runs on a thread of its own; MapLibre works on others, and calls back with more orders.
+//!
+//! Ported from maplibre/maplibre-gl-js src/ui/handler/mouse.ts (how a drag turns and tilts) @
+//! 7f8c5489e12a60171e63d2b6e505aec03a39c355. Copyright (c) 2023, MapLibre contributors; (c) 2020, Mapbox.
+//! BSD-3-Clause, see third_party/maplibre-gl-js/LICENSE.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};

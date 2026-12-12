@@ -1,5 +1,9 @@
 //! `map_view` on Windows (docs/inlay-windows.md): MapLibre Native (map.rs) on a thread of its own, its frames shown in a
 //! visual on GPUI's DirectComposition device.
+//!
+//! Ported from maplibre/maplibre-gl-js src/ui/handler (the wheel's zoom, the keys, the double click) @
+//! 7f8c5489e12a60171e63d2b6e505aec03a39c355. Copyright (c) 2023, MapLibre contributors; (c) 2020, Mapbox.
+//! BSD-3-Clause, see third_party/maplibre-gl-js/LICENSE.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -236,7 +240,7 @@ fn closer(turn: f64) -> f64 {
 }
 
 /// MapLibre GL JS' keys, and whether Shift is held with them. To add one: its row.
-const KEYS: [(&str, bool, Key); 12] = [
+const KEYS: [(&str, bool, Key); 14] = [
     ("left", false, Key::Pan([100., 0.])),
     ("right", false, Key::Pan([-100., 0.])),
     ("up", false, Key::Pan([0., 100.])),
@@ -246,9 +250,11 @@ const KEYS: [(&str, bool, Key); 12] = [
     ("up", true, Key::Tilt(10.)),
     ("down", true, Key::Tilt(-10.)),
     ("=", false, Key::Closer(2.)),
-    ("=", true, Key::Closer(2.)),
-    ("+", true, Key::Closer(2.)),
+    ("=", true, Key::Closer(4.)),
+    ("+", false, Key::Closer(2.)),
+    ("+", true, Key::Closer(4.)),
     ("-", false, Key::Closer(0.5)),
+    ("-", true, Key::Closer(0.25)),
 ];
 
 fn key(stroke: &Keystroke) -> Option<Key> {
