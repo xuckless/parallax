@@ -1,0 +1,247 @@
+A touch's start tells the platform which vertical drags of it the window's content uses.
+
+What (gpui core): new file `gestures/vertical_drag_use.rs` with `VerticalDragsContentUses { up, down }`, given to the
+new `PlatformWindow::set_vertical_drags_content_uses` (a no-op by default) once a touch's `Started` was dispatched.
+A drag is the content's where a scroll view under the finger (a `Div`, a `List`) can still move that way, where an
+element competes for vertical drags (patches 0044 and 0170) and where the touch was taken at once (`on_touch`, a claim,
+a caught fling). `TouchDragKind::Pan` doesn't count: it loses to a scroll around it.
+
+Why: a window that sits in something that scrolls too (patch 0206: a canvas in a web page) shares its drags with it,
+and the platform must choose on the finger's first move, before GPUI's own slop is passed. Core alone knows what is
+under the finger. Only vertical: no platform asks about sideways drags.
+
+Hooks: the call in `dispatch_event`, the room noted by the scroll listeners of `Div` and `List`, one field on `Window`.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+index 38a21ea..9c3aa59 100644
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
+@@ -3908,6 +3908,10 @@ impl Interactivity {
+             let current_view = window.current_view();
+             // Its scroll range, for chaining (reveal.rs).
+             let max = super::reveal::scroll_max(self.content_size, hitbox.bounds, style, window);
++            if overflow.y == Overflow::Scroll {
++                let offset = scroll_offset.clone();
++                crate::note_vertical_scroll_room(&hitbox, move || (offset.borrow().y, max.y), window);
++            }
+             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                     let mut scroll_offset = scroll_offset.borrow_mut();
+diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
+index 5266c48..7b4b19b 100644
+--- a/gpui/src/elements/list.rs
++++ b/gpui/src/elements/list.rs
+@@ -1686,6 +1686,15 @@ impl Element for List {
+                 window.scroll_container_under_touch(event.id, false, true);
+             }
+         });
++        let scrolled = self.state.clone();
++        crate::note_vertical_scroll_room(
++            &prepaint.hitbox,
++            move || {
++                let offset = scrolled.scroll_px_offset_for_scrollbar().y;
++                (offset, scrolled.max_offset_for_scrollbar().y)
++            },
++            window,
++        );
+         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
+                 accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
+diff --git a/gpui/src/gestures.rs b/gpui/src/gestures.rs
+index d716bd9..1ce5950 100644
+--- a/gpui/src/gestures.rs
++++ b/gpui/src/gestures.rs
+@@ -43,6 +43,9 @@ pub(crate) use native_view::{Contest, NativeViewTouch};
+ mod pinch;
+ pub mod scale;
+ pub(crate) use pinch::{PinchArena, PinchChange};
++mod vertical_drag_use;
++pub use vertical_drag_use::VerticalDragsContentUses;
++pub(crate) use vertical_drag_use::note_vertical_scroll_room;
+ pub use pinch::TouchPinch;
+ 
+ const SCROLL_EVENT_SEPARATION: Duration = Duration::from_millis(28);
+diff --git a/gpui/src/gestures/drag_arena.rs b/gpui/src/gestures/drag_arena.rs
+index 21cb03a..7c3f81f 100644
+--- a/gpui/src/gestures/drag_arena.rs
++++ b/gpui/src/gestures/drag_arena.rs
+@@ -67,6 +67,11 @@ impl DragArena {
+         self != &DragArena::default()
+     }
+ 
++    /// Whether an element competes with a vertical drag.
++    pub(crate) fn has_vertical(&self) -> bool {
++        self.vertical.is_some()
++    }
++
+     /// One move of the touch by `delta`, `accumulated` from where it went
+     /// down: every competing drag counts it as its kind does, and the kind
+     /// that wins the touch with it, if any accepts.
+diff --git a/gpui/src/gestures/vertical_drag_use.rs b/gpui/src/gestures/vertical_drag_use.rs
+new file mode 100644
+index 0000000..c69c489
+--- /dev/null
++++ b/gpui/src/gestures/vertical_drag_use.rs
+@@ -0,0 +1,112 @@
++//! Which vertical drags of a finger the window's content uses, told to the platform as the finger goes down
++//! (`PlatformWindow::set_vertical_drags_content_uses`). Where the window sits in something that scrolls too, as a
++//! canvas in a web page does, the platform chooses between the two, and has to before GPUI's own slop is passed.
++
++use super::{TouchDragOffer, TouchGestureRecognizer, TouchGestureState};
++use crate::{DispatchPhase, Hitbox, Pixels, Point, TouchEvent, TouchId, TouchPhase, Window, px};
++use std::mem;
++
++/// The directions in which a vertical drag of a finger does something in the window's content.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct VerticalDragsContentUses {
++    /// The finger moves up: a scroll view under it is not at its end, or something there is dragged vertically.
++    pub up: bool,
++    /// The finger moves down: a scroll view under it is not at its start, or something there is dragged vertically.
++    pub down: bool,
++}
++
++impl VerticalDragsContentUses {
++    const NEITHER: Self = Self {
++        up: false,
++        down: false,
++    };
++    const BOTH: Self = Self {
++        up: true,
++        down: true,
++    };
++
++    fn or(self, other: Self) -> Self {
++        Self {
++            up: self.up || other.up,
++            down: self.down || other.down,
++        }
++    }
++
++    /// Whether the content uses a drag that travelled by `travel` so far: no sideways one.
++    pub fn uses(self, travel: Point<Pixels>) -> bool {
++        travel.y.abs() > travel.x.abs()
++            && if travel.y < px(0.) {
++                self.up
++            } else {
++                self.down
++            }
++    }
++}
++
++impl TouchGestureRecognizer {
++    /// The vertical drags of `touch` that are GPUI's whatever the scroll views under it can do: every one of a touch
++    /// it already took (it caught a fling, an element claimed it), or that an element competes for. A drag of
++    /// [`TouchDragKind::Pan`](crate::TouchDragKind::Pan) is not among them: it waits longer than a scroll does, so it
++    /// loses to a scroll view around it, and to the page around the window alike.
++    fn vertical_drags_used(&self, touch: TouchId) -> VerticalDragsContentUses {
++        match &self.state {
++            TouchGestureState::Pending {
++                touch: held,
++                touch_drag: TouchDragOffer::Offered(arena),
++                ..
++            } if held.id == touch && arena.has_vertical() => VerticalDragsContentUses::BOTH,
++            TouchGestureState::Caught(held)
++            | TouchGestureState::LongPressing(held)
++            | TouchGestureState::Panning { touch: held, .. }
++            | TouchGestureState::TouchDragging { touch: held, .. }
++                if held.id == touch =>
++            {
++                VerticalDragsContentUses::BOTH
++            }
++            TouchGestureState::Idle
++            | TouchGestureState::Pending { .. }
++            | TouchGestureState::Caught(_)
++            | TouchGestureState::LongPressing(_)
++            | TouchGestureState::Panning { .. }
++            | TouchGestureState::TouchDragging { .. } => VerticalDragsContentUses::NEITHER,
++        }
++    }
++}
++
++/// Registers the listener of a view that scrolls vertically: as a touch starts on it, it notes which way the view can
++/// still move. `scrolled` gives its offset (zero or negative) and how far it can go.
++pub(crate) fn note_vertical_scroll_room(
++    hitbox: &Hitbox,
++    scrolled: impl Fn() -> (Pixels, Pixels) + 'static,
++    window: &mut Window,
++) {
++    let hitbox = hitbox.clone();
++    window.on_mouse_event(move |event: &TouchEvent, phase, window, _| {
++        if phase == DispatchPhase::Bubble
++            && event.phase == TouchPhase::Started
++            && hitbox.is_hovered(window)
++        {
++            let (offset, max) = scrolled();
++            let room = VerticalDragsContentUses {
++                up: offset > -max,
++                down: offset < px(0.),
++            };
++            window.vertical_scroll_room = window.vertical_scroll_room.or(room);
++        }
++    });
++}
++
++impl Window {
++    /// Tells the platform, once a touch's start was dispatched, which vertical drags of it the content uses.
++    pub(crate) fn tell_platform_vertical_drag_use(&mut self, event: &TouchEvent) {
++        if event.phase != TouchPhase::Started {
++            return;
++        }
++        let scrolls = mem::take(&mut self.vertical_scroll_room);
++        let used = match self.touch_owner(event.id) {
++            Some(_) => VerticalDragsContentUses::BOTH,
++            None => scrolls.or(self.touch_gestures.vertical_drags_used(event.id)),
++        };
++        self.platform_window.set_vertical_drags_content_uses(used);
++    }
++}
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 9d08ae0..0d0d598 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1643,6 +1643,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// follows it.
+     fn set_gesture_tuning(&self, _tuning: crate::GestureTuning) {}
+ 
++    /// Which vertical drags of the touch being dispatched (its start) the
++    /// window's content uses. The default ignores it: only a backend whose
++    /// window can sit in something that scrolls (gpui_web's canvas in a page)
++    /// chooses between the two by it.
++    fn set_vertical_drags_content_uses(&self, _used: crate::VerticalDragsContentUses) {}
++
+     /// Whether the app handles back itself changed
+     /// ([`Window::set_framework_handles_back`](crate::Window::set_framework_handles_back)).
+     /// The default ignores it: platforms without a system back (desktops, iOS,
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index b75e5a0..760d921 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -1698,7 +1698,9 @@ pub struct Window {
+     #[cfg(feature = "profiler")]
+     pub(crate) window_profiler: profiler::WindowProfiler,
+     last_input_modality: InputModality,
+-    touch_gestures: TouchGestureRecognizer,
++    pub(crate) touch_gestures: TouchGestureRecognizer,
++    /// Which way the scroll views under the touch being started can move (`gestures/vertical_drag_use.rs`).
++    pub(crate) vertical_scroll_room: crate::VerticalDragsContentUses,
+     /// Whether the app takes back presses ([`Window::set_framework_handles_back`]).
+     framework_handles_back: FrameworkHandlesBack,
+     touch_prediction_enabled: bool,
+@@ -3013,6 +3015,7 @@ impl Window {
+             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
+             last_input_modality: InputModality::Mouse,
+             touch_gestures: TouchGestureRecognizer::new(gesture_tuning),
++            vertical_scroll_room: Default::default(),
+             framework_handles_back: FrameworkHandlesBack::default(),
+             touch_prediction_enabled: true,
+             pointer_source: None,
+@@ -7461,6 +7464,7 @@ impl Window {
+             self.dispatch_key_event(any_key_event, cx);
+         } else if let Some(touch_event) = event.touch_event() {
+             self.dispatch_platform_touch(touch_event, cx);
++            self.tell_platform_vertical_drag_use(touch_event);
+         }
+         if let PlatformInput::LongPress(long_press) = &event {
+             match long_press.phase {

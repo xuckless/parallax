@@ -13,7 +13,7 @@ use objc2::{
     runtime::{AnyClass, AnyObject, ClassBuilder, Sel},
     sel,
 };
-use parallax::gpui::{Context, NativeView, Window};
+use parallax::gpui::{Context, NativeView, NativeViewPointerInput, Window};
 use std::{ffi::CStr, ptr::NonNull, sync::OnceLock};
 
 use crate::demo::{
@@ -79,13 +79,16 @@ fn make_view(_: &Options, window: &mut Window, cx: &mut Context<Demo>) -> Result
     let native_view = unsafe { NativeView::new(NonNull::from(&*view).cast(), window, cx) }
         .map_err(|error| format!("{error:#}"))?;
     let ticking = view.clone();
+    let mut shown = Shown::new("view", native_view, view);
+    // macOS's view logs its own input; iOS's leaves it to its element.
+    if cfg!(target_os = "macos") {
+        shown.pointer_input = NativeViewPointerInput::ViewOnly;
+    }
     #[cfg_attr(
         not(target_os = "ios"),
         expect(unused_mut, reason = "iOS adds its text fields")
     )]
-    let mut made = Made::new(vec![Shown::new("view", native_view, view)], move || {
-        ticks(&ticking)
-    });
+    let mut made = Made::new(vec![shown], move || ticks(&ticking));
     #[cfg(target_os = "ios")]
     {
         made.extra = Some(Box::new(typing::Typing::new(window, cx)?));

@@ -10,7 +10,7 @@ the versioning rules are in [api-stability.md](api-stability.md).
 |---|---|
 | [`parallax-platform`](../crates/platform/src/lib.rs) | `Target`, `CURRENT_TARGET`, `current_platform`, `Error`, `web_init` (wasm) |
 | [`behaviour`](../crates/platform/src/behaviour.rs) | the behaviour table: `TABLE`, `Behaviour` and its field types, `behaviour`, `web_behaviour`, `current_behaviour`, `device_behaviour`, `DeviceInput` (`device_input`: `probe`, `primary_input`), `Behaviour::gesture_tuning`, the `k*` sizes, `Haptic` and `Overscroll` re-exports |
-| [`parallax-android`](../crates/android/src/lib.rs) | native views (`in_surface`, `with_activity`, `forward_touches`, `TouchForwarding`), `share_text`, `touch_slop`, `jni` (the crate plugins call Java with), `Error` (Android only) |
+| [`parallax-android`](../crates/android/src/lib.rs) | native views (`in_surface`, `with_activity`), `share_text`, `touch_slop`, `jni` (the crate plugins call Java with), `Error` (Android only) |
 | [`parallax-web`](../crates/web/src/lib.rs) | `set_semantics_mode`, `SemanticsMode` |
 | [`parallax-ios`](../crates/ios/src/lib.rs) | `host_factory`, `Error` (iOS only); apps never name it |
 

@@ -33,7 +33,6 @@ pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn R
         capture: capture.map_err(|error| Error::Create("camera", error))?,
         stage,
         props: RefCell::new(crate::Camera::new(crate::Facing::default())),
-        shown: RefCell::default(),
     }))
 }
 
@@ -49,8 +48,7 @@ pub fn camera_preview(
     })
     .map_err(Error::Attach)?;
     let (wake, woken) = async_channel::unbounded();
-    let view = Rc::new_cyclic(|this| View {
-        this: this.clone(),
+    let view = Rc::new(View {
         screen: Screen {
             frames: shown.frames(),
             wake,
@@ -77,8 +75,6 @@ struct Camera {
     capture: Worker<Order>,
     stage: Arc<Stage>,
     props: RefCell<crate::Camera>,
-    /// The preview that shows it: the last one made.
-    shown: RefCell<Weak<View>>,
 }
 
 impl RustInlay for Camera {
@@ -99,11 +95,6 @@ impl RustInlay for Camera {
         }
         let props = Box::new(self.props.borrow().clone());
         self.capture.send(Order::Props(props));
-        // The zoom is the part the preview shows.
-        let view = self.shown.borrow().upgrade();
-        if let Some(view) = view {
-            view.place();
-        }
     }
 
     /// `capture`, the only one.
@@ -113,7 +104,6 @@ impl RustInlay for Camera {
 }
 
 struct View {
-    this: Weak<View>,
     screen: Screen,
     shown: linux::View,
     /// Its object owns it.
@@ -181,16 +171,22 @@ impl RustInlay for View {
             last.stage.leave(&self.screen);
         }
         if let Some(next) = next {
-            next.shown.replace(self.this.clone());
             self.place();
-            next.stage.join(self.screen.clone());
+            next.stage.join(&self.screen);
         }
     }
 
     fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
 
+    /// Out of sight, the preview before this one has the picture; back, this one takes it again.
     fn sight(&self, sight: Sight) {
         self.shown.sight(sight);
+        if let Some(camera) = self.camera.borrow().upgrade() {
+            match sight {
+                Sight::Far => camera.stage.leave(&self.screen),
+                Sight::Near | Sight::Visible => camera.stage.join(&self.screen),
+            }
+        }
     }
 
     fn resize(&self, size: Size<Pixels>, _: f32) {

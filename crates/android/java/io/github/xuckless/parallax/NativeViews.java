@@ -24,7 +24,6 @@ import android.os.Bundle;
 import android.util.Log;
 import android.util.LongSparseArray;
 import android.util.SparseArray;
-import android.util.SparseIntArray;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
@@ -57,18 +56,15 @@ final class NativeViews {
   /** Ints per view in {@link #place}'s array; Placement::record in native_view_placement.rs. */
   static final int RECORD = 14;
 
-  // How a view takes the touches that start on it: TouchForwarding's discriminants in
-  // native_view.rs. GPUI's alone; the View's too; the View's alone.
-  static final int TOUCHES_OFF = 0;
-  static final int TOUCHES_ON = 1;
-  static final int TOUCHES_EXCLUSIVE = 2;
-
-  // Or NativeViewTouches::View, as native_view_placement.rs `touches` packs it: the View's, while
-  // GPUI competes for them. The drag axes it claims are bits beside it: GPUI's core knows them for
-  // touches, the touch dispatcher reads them for wheel turns.
-  static final int TOUCHES_VIEW = 4;
-  static final int CLAIMS_HORIZONTAL = 1;
-  static final int CLAIMS_VERTICAL = 2;
+  // Whose the touches that start on a view are: GPUI's NativeViewPointerInput, as native_view_placement.rs
+  // `touches` packs it. GPUI's alone; the View's alone; the View's, while GPUI competes for them. The
+  // drag axes a shared one keeps are bits beside it: GPUI's core knows them for touches, the touch
+  // dispatcher reads them for wheel turns.
+  static final int TOUCHES_PAGE_ONLY = 0;
+  static final int TOUCHES_VIEW_ONLY = 1;
+  static final int TOUCHES_SHARED_WITH_PAGE = 4;
+  static final int KEEPS_HORIZONTAL_DRAGS = 1;
+  static final int KEEPS_VERTICAL_DRAGS = 2;
 
   /** Where one view is: in GPUI surface pixels, or in its group's content. */
   static final class Placement {
@@ -180,9 +176,6 @@ final class NativeViews {
 
   /** How one attached view is shown. To host another kind, add an implementation and its row in {@link #attach}. */
   interface Hosted {
-    /** What the app passed to attach. */
-    Object source();
-
     /** The View touches, wheel turns and focus go to; null when it takes none from here. */
     View view();
 
@@ -202,22 +195,15 @@ final class NativeViews {
 
   /** An ordinary View, in the underlay (in this vsync's traversal, a frame behind GPUI's) or in its group. */
   private final class ViewHosted implements Hosted {
-    private final Object source;
     private final View view;
 
-    ViewHosted(Object source, View view) {
-      this.source = source;
+    ViewHosted(View view) {
       this.view = view;
       view.setVisibility(View.GONE);
       // As PlatformViewsController2.createFlutterPlatformView: not read until GPUI's tree places it
       // (setImportantForAccessibility below).
       view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
       underlay.add(view);
-    }
-
-    @Override
-    public Object source() {
-      return source;
     }
 
     @Override
@@ -254,22 +240,15 @@ final class NativeViews {
 
   /** A SurfaceControl under GPUI's buffer, moved with GPUI's frame (API 34+). API 29+. */
   private final class ControlHosted implements Hosted {
-    private final Object source;
     private final SurfaceControl control;
 
     /** Whether its buffer size follows the slot: the app's own buffer, not a view host's. */
     private final boolean sizesBuffer;
 
-    ControlHosted(Object source, SurfaceControl control, boolean sizesBuffer) {
-      this.source = source;
+    ControlHosted(SurfaceControl control, boolean sizesBuffer) {
       this.control = control;
       this.sizesBuffer = sizesBuffer;
       reparented(new SurfaceControl.Transaction()).apply();
-    }
-
-    @Override
-    public Object source() {
-      return source;
     }
 
     @Override
@@ -335,27 +314,20 @@ final class NativeViews {
    * window: its touches and focus are its own, not forwarded from here.
    */
   private final class PackageHosted implements Hosted {
-    private final Object source;
     private final SurfaceControlViewHost host;
     private final SurfaceControlViewHost.SurfacePackage embedded;
     private final ControlHosted control;
     private int width;
     private int height;
 
-    PackageHosted(Object source, View view) {
-      this.source = source;
+    PackageHosted(View view) {
       host =
           new SurfaceControlViewHost(
               context(), surface.getDisplay(), surface.getHostToken());
       // A size before the first placement: setView lays the view out at once.
       host.setView(view, 1, 1);
       embedded = host.getSurfacePackage();
-      control = new ControlHosted(source, embedded.getSurfaceControl(), /* sizesBuffer= */ false);
-    }
-
-    @Override
-    public Object source() {
-      return source;
+      control = new ControlHosted(embedded.getSurfaceControl(), /* sizesBuffer= */ false);
     }
 
     @Override
@@ -420,9 +392,6 @@ final class NativeViews {
 
   /** The scroll containers of the last frame, and those earlier ones whose views haven't all gone, by GPUI's id. */
   private final LongSparseArray<NativeViewGroup> groups = new LongSparseArray<>();
-
-  /** TOUCHES_* the app set (forwardTouches) by handle; absent is as the view's element paints it. */
-  private final SparseIntArray touches = new SparseIntArray();
 
   /** Whether GPUI's surface is translucent and above the window from the start ({@link #READY}). */
   private final boolean ready;
@@ -554,16 +523,16 @@ final class NativeViews {
         && ((InSurface) source).view != null
         && ((InSurface) source).view.getParent() == null
         && hostsSurfaces()) {
-      hosted = new PackageHosted(source, ((InSurface) source).view);
+      hosted = new PackageHosted(((InSurface) source).view);
     } else if (source instanceof InSurface
         && ((InSurface) source).view != null
         && ((InSurface) source).view.getParent() == null) {
       Log.w(TAG, "InSurface needs API 34 and GPUI's own surface: hosted as an ordinary View");
-      hosted = new ViewHosted(source, ((InSurface) source).view);
+      hosted = new ViewHosted(((InSurface) source).view);
     } else if (source instanceof View && ((View) source).getParent() == null) {
-      hosted = new ViewHosted(source, (View) source);
+      hosted = new ViewHosted((View) source);
     } else if (Build.VERSION.SDK_INT >= 29 && source instanceof SurfaceControl && surface != null) {
-      hosted = new ControlHosted(source, (SurfaceControl) source, /* sizesBuffer= */ true);
+      hosted = new ControlHosted((SurfaceControl) source, /* sizesBuffer= */ true);
     } else {
       Log.e(TAG, "not a native view here: " + source);
       return false;
@@ -580,7 +549,6 @@ final class NativeViews {
     Hosted hosted = views.get(handle);
     views.remove(handle);
     placements.delete(handle);
-    touches.delete(handle);
     if (hosted != null) {
       hosted.detach();
     }
@@ -743,20 +711,6 @@ final class NativeViews {
   }
 
   /**
-   * Sets how the touches that start on `view` (what the app attached) go: TOUCHES_*. False when
-   * it is not attached here.
-   */
-  boolean forwardTouches(Object view, int mode) {
-    for (int i = 0; i < views.size(); i++) {
-      if (views.valueAt(i).source() == view) {
-        touches.put(views.keyAt(i), mode);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
    * The View accessibility reads in view `handle`'s placeholder's place: null for a SurfaceControl
    * or an InSurface View, which only a graft makes readable.
    */
@@ -775,10 +729,10 @@ final class NativeViews {
     }
   }
 
-  /** How touches starting on view `handle` (-1: none) go: TOUCHES_*. What the app set wins. */
+  /** Whose touches starting on view `handle` (-1: none) are: TOUCHES_*. */
   int touches(int handle) {
     Placement placement = placements.get(handle);
-    return touches.get(handle, placement == null ? TOUCHES_OFF : placement.touches);
+    return placement == null ? TOUCHES_PAGE_ONLY : placement.touches;
   }
 
   /** Runs `viewTakesDrag` when a view asks to keep the drag it is in. */

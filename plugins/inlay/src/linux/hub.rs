@@ -283,6 +283,14 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Answer {
     }
 }
 
+/// Whether `window` can show views, for a kind's object that is nothing without one.
+///
+/// # Errors
+/// Why not: it is not on Wayland.
+pub fn shows(window: &Window, cx: &mut App) -> Result<(), String> {
+    Hub::of(window, cx).map(drop)
+}
+
 /// The compositor's GPU, where it takes dmabufs; `None` off Wayland too.
 pub fn gpu(window: &Window, cx: &mut App) -> Option<Gpu> {
     let wire = Hub::of(window, cx).ok()?;

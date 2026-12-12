@@ -69,8 +69,17 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
   Scaffold draws paints. `parallax-presets`' Donux look sets `Bar`, so a client-decorated GNOME window's title bar is
   libadwaita's header bar colour (`theme.material.bar`), not the window's ground.
 
+- Web islands: `<parallax-island pointer-input>` says who gets the wheel and a finger's drags over an island:
+  `page-only`, `shared-with-page` (the default) or `island-only` ([web-islands-input.md](docs/web-islands-input.md)).
+
 ### Changed
 
+- **Breaking:** who gets the pointer over a native view is its style's choice (`NativeViewStyle::pointer_input`), and
+  the page's by default on every target, so a page scrolls over a video on macOS too. Say `ViewOnly` or
+  `SharedWithPage` for what macOS and the web did before. `parallax::android::forward_touches` is gone. All the names:
+  [migrations/0.9.md](docs/migrations/0.9.md).
+- Web islands: the wheel scrolls the page unless the island's content uses it, and an inner list takes a vertical swipe
+  while it can scroll. `touch="demo"` covers fingers only.
 - Android plugins reach activity results and dialogs through `ParallaxActivityHost.of(activity)`, so they also work in
   another app's Activity. `ParallaxActivity` keeps its methods.
 - `cargo-parallax`: a plugin's `ios.sources` compiles its subdirectories' files too, and `android.permissions` must be
@@ -82,6 +91,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Fixed
 
+- GPUI fork (patch 0195): a `list` inside a scrolling page no longer moves together with the page: a scroll moves the
+  list, and at its edge the page.
 - `parallax-android`: `parallax::android::launch_args()` also passes the `page`, `place`, `route`, `open` and
   `autoscroll` intent extras (`am start --es place explore`), so the widgets example opens a page and the demo a
   place or route on Android, as on the other targets; only `look` and `appearance` reached the app before.

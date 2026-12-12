@@ -11,8 +11,8 @@ mod java;
 use std::{ptr::NonNull, sync::Arc, sync::atomic::Ordering};
 
 use parallax::{
-    android::{self, TouchForwarding, jni::objects::GlobalRef},
-    gpui::{App, Context, NativeView, Window},
+    android::{self, jni::objects::GlobalRef},
+    gpui::{App, Context, DragAxes, NativeView, NativeViewPointerInput, Window},
 };
 
 use crate::demo::{
@@ -135,12 +135,15 @@ fn make_view(
     match views.second {
         Second::Web(web_view) => {
             let view = attach(&web_view, window, cx)?;
-            if let Err(error) =
-                android::forward_touches(window, web_view.as_obj(), TouchForwarding::On)
-            {
-                log::error!("native-view: touches stay GPUI's: {error}");
-            }
-            shown.push(Shown::new("web", view, web_view));
+            let mut web = Shown::new("web", view, web_view);
+            // The page scrolls up and down; a sideways drag is for a GPUI container around it.
+            web.pointer_input = NativeViewPointerInput::SharedWithPage {
+                drags_kept_by_view: DragAxes {
+                    horizontal: false,
+                    vertical: true,
+                },
+            };
+            shown.push(web);
         }
         // In attach order, the yellow one first.
         Second::Tiles(tiles) => {

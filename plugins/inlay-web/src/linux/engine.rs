@@ -277,6 +277,8 @@ struct Engine {
     started: Instant,
     /// The clipboard as a page or the app last left it.
     clipboard: String,
+    /// [`pasting`] is setting the pages' clipboard: not a page's copy.
+    putting: bool,
     copied: async_channel::Sender<String>,
 }
 
@@ -302,8 +304,9 @@ struct Page {
     content: Content,
     /// What the session was last told.
     state: WebState,
-    /// The view that shows it: the last one to ask.
-    screen: Option<Screen>,
+    /// The views that show it, and how. The last one has the page; the one before gets it back.
+    screens: Vec<(Screen, Look)>,
+    /// The page's now.
     look: Look,
     route: Route,
     /// The last picture, for a view that comes later.
@@ -317,9 +320,17 @@ struct Page {
     composed: (String, u32),
 }
 
+impl Page {
+    fn screen(&self) -> Option<Screen> {
+        self.screens.last().map(|(screen, _)| screen.clone())
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Load {
     Going,
+    /// Once more, because the page's process ended: if it ends again there is no third.
+    Again,
     Done,
 }
 
@@ -404,6 +415,7 @@ fn open(gpu: Option<Gpu>, copied: async_channel::Sender<String>) -> Result<(Ptr,
                 pages: BTreeMap::new(),
                 started: Instant::now(),
                 clipboard: String::new(),
+                putting: false,
                 copied,
             });
         });
@@ -502,26 +514,41 @@ fn answer(id: u32, ask: Ask) {
         Ask::Command(command) => run_command(id, web, command),
         Ask::Evaluate(_, script) => run_command(id, web, Command::Evaluate(script)),
         Ask::Show(screen, look) => {
-            let latest = page(id, |page| {
-                page.screen = Some(screen.clone());
-                page.latest.clone()
+            let new = page(id, |page| {
+                let new = !page
+                    .screens
+                    .iter()
+                    .any(|(there, _)| there.frames == screen.frames);
+                if new {
+                    page.screens.push((screen, look));
+                }
+                new
             });
-            dress(id, look);
-            if let Some(latest) = latest.flatten() {
-                present(id, &screen, &latest);
+            if new == Some(true) {
+                hand_over(id);
             }
         }
         Ask::Look(screen, look) => {
+            page(id, |page| {
+                for (there, past) in &mut page.screens {
+                    if there.frames == screen.frames {
+                        *past = look;
+                    }
+                }
+            });
             if shows(id, &screen) {
                 dress(id, look);
             }
         }
         Ask::Leave(screen) => {
-            if shows(id, &screen) {
-                page(id, |page| page.screen = None);
-                // SAFETY: the page's own view.
-                unsafe { (api.wpe_view_set_visible)(view, 0) };
-                page(id, |page| page.look.visible = false);
+            let had = shows(id, &screen);
+            page(id, |page| {
+                page.screens
+                    .retain(|(there, _)| there.frames != screen.frames)
+            });
+            if had {
+                hand_over(id);
+                // The picture it did not show any more.
                 next(id, view);
             }
         }
@@ -545,7 +572,7 @@ fn answer(id: u32, ask: Ask) {
             let again = page(id, |page| {
                 let past = std::mem::replace(&mut page.route, Route::Pixels);
                 (past == Route::Direct)
-                    .then(|| page.screen.clone().zip(page.latest.clone()))
+                    .then(|| page.screen().zip(page.latest.clone()))
                     .flatten()
             });
             if let Some((screen, latest)) = again.flatten() {
@@ -564,9 +591,26 @@ fn answer(id: u32, ask: Ask) {
 
 fn shows(id: u32, screen: &Screen) -> bool {
     page(id, |page| {
-        let shown = page.screen.as_ref();
-        shown.is_some_and(|shown| shown.frames == screen.frames)
+        let shown = page.screens.last();
+        shown.is_some_and(|(shown, _)| shown.frames == screen.frames)
     }) == Some(true)
+}
+
+/// The last view has the page from here on; with none it is out of sight.
+fn hand_over(id: u32) {
+    let Some((shown, past, latest)) = page(id, |page| {
+        (page.screens.last().cloned(), page.look, page.latest.clone())
+    }) else {
+        return;
+    };
+    let Some((screen, look)) = shown else {
+        let visible = false;
+        return dress(id, Look { visible, ..past });
+    };
+    dress(id, look);
+    if let Some(latest) = latest {
+        present(id, &screen, &latest);
+    }
 }
 
 /// Where cookies, storage and caches go: the XDG folders, by the app's name.
@@ -681,7 +725,7 @@ fn open_page(id: u32, emitter: Emitter, props: WebSession) {
         load: Load::Done,
         content: Content::Blank(Vec::new()),
         state: WebState::default(),
-        screen: None,
+        screens: Vec::new(),
         look: Look::default(),
         route: Route::Direct,
         latest: None,
@@ -860,7 +904,7 @@ fn tell_state(id: u32) {
             title: text((api.webkit_web_view_get_title)(web)).into(),
             can_go_back: (api.webkit_web_view_can_go_back)(web) != 0,
             can_go_forward: (api.webkit_web_view_can_go_forward)(web) != 0,
-            loading: load == Load::Going,
+            loading: load != Load::Done,
         }
     };
     // WebKit says one change in several ways.
@@ -876,16 +920,20 @@ fn tell_state(id: u32) {
 unsafe extern "C" fn load_changed(web: Ptr, event: u32, data: Ptr) {
     let id = data as usize as u32;
     let waiting = page(id, |page| {
-        page.load = match event {
-            api::WEBKIT_LOAD_FINISHED => Load::Done,
-            _ => Load::Going,
+        page.load = match (event, page.load) {
+            (api::WEBKIT_LOAD_FINISHED, _) => Load::Done,
+            (_, Load::Again) => Load::Again,
+            (_, Load::Going | Load::Done) => Load::Going,
         };
         match event {
             api::WEBKIT_LOAD_COMMITTED => std::mem::replace(&mut page.content, Content::Page),
             _ => Content::Page,
         }
     });
-    if event == api::WEBKIT_LOAD_COMMITTED {
+    // A new document has none, and may have a style of its own there.
+    if event == api::WEBKIT_LOAD_COMMITTED
+        && page(id, |page| page.look.insets) != Some(Edges::default())
+    {
         inset(id);
     }
     if let Some(Content::Blank(scripts)) = waiting {
@@ -947,21 +995,24 @@ unsafe extern "C" fn load_failed(
         ]
     };
     if !replaced.contains(&failure) {
-        let id = data as usize as u32;
-        let why = SharedString::from(format!("{url}: {why}"));
-        let waiting = page(id, |page| match &mut page.content {
-            Content::Blank(waiting) => std::mem::take(waiting),
-            Content::Page => Vec::new(),
-        });
-        tell(id, |emitter| {
-            emitter.say(say::FAILED, &why);
-            for WebScript { id, .. } in waiting.unwrap_or_default() {
-                let (value, ok) = (why.clone(), false);
-                emitter.say(say::EVALUATED, &WebResult { id, value, ok });
-            }
-        });
+        give_up(data as usize as u32, format!("{url}: {why}").into());
     }
     0
+}
+
+/// No page comes: the scripts that waited for it hear so too.
+fn give_up(id: u32, why: SharedString) {
+    let waiting = page(id, |page| match &mut page.content {
+        Content::Blank(waiting) => std::mem::take(waiting),
+        Content::Page => Vec::new(),
+    });
+    tell(id, |emitter| {
+        emitter.say(say::FAILED, &why);
+        for WebScript { id, .. } in waiting.unwrap_or_default() {
+            let (value, ok) = (why.clone(), false);
+            emitter.say(say::EVALUATED, &WebResult { id, value, ok });
+        }
+    });
 }
 
 /// What the page sent with `window.parallax.postMessage`.
@@ -1044,30 +1095,49 @@ unsafe extern "C" fn no_menu(_: Ptr, _: Ptr, _: Ptr, _: Ptr) -> c_int {
     1
 }
 
-/// The page's process ended. Before its first page it never started, which no page survives.
+/// The page's process ended: the page is loaded again, once. Before its first page it never started, which no page
+/// survives.
 unsafe extern "C" fn terminated(web: Ptr, reason: u32, data: Ptr) {
     let id = data as usize as u32;
-    // Its view, when it had no page yet.
-    let blank = page(id, |page| match page.content {
-        Content::Blank(_) => Some(page.screen.clone()),
-        Content::Page => None,
-    });
-    let Some(screen) = blank.flatten() else {
-        say_text(
-            id,
-            say::FAILED,
-            "the page's process ended; it is loaded again".into(),
-        );
-        // SAFETY: the web view whose signal this is.
-        unsafe { (api().webkit_web_view_reload)(web) };
+    let Some((load, blank, screen)) = page(id, |page| {
+        let blank = matches!(page.content, Content::Blank(_));
+        (page.load, blank, page.screen())
+    }) else {
         return;
     };
-    let why = format!("the page's process did not start (reason {reason})");
-    if let Some(screen) = screen {
-        let why = SharedString::from(why.clone());
-        screen.emitter.say(event::BROKE, &why);
-    }
-    say_text(id, say::FAILED, why);
+    let why = match (load, blank) {
+        (Load::Going | Load::Done, false) => {
+            let own = page(id, |page| {
+                (page.content, page.load) = (Content::Blank(Vec::new()), Load::Again);
+                page.props.html.is_some() && page.state.url == "about:blank"
+            });
+            let why = "the page's process ended; it is loaded again".into();
+            say_text(id, say::FAILED, why);
+            return match own {
+                // The app's `html` has no address to load again.
+                Some(true) => self::load(id),
+                // SAFETY: the web view whose signal this is.
+                _ => unsafe { (api().webkit_web_view_reload)(web) },
+            };
+        }
+        (Load::Again, _) => SharedString::from("the page's process ended again"),
+        (Load::Going | Load::Done, true) => {
+            let why = format!("the page's process did not start (reason {reason})").into();
+            if let Some(screen) = screen {
+                screen.emitter.say(event::BROKE, &why);
+            }
+            why
+        }
+    };
+    give_up(id, why);
+    page(id, |page| {
+        page.load = Load::Done;
+        // It had a page: the app may load another.
+        if load == Load::Again {
+            page.content = Content::Page;
+        }
+    });
+    tell_state(id);
 }
 
 /// The page takes its view's look.
@@ -1188,7 +1258,7 @@ pub fn rendered(view: Ptr, buffer: Ptr) {
             return None;
         }
         page.latest = Some(lent.clone());
-        page.screen.clone()
+        page.screen()
     });
     match screen.flatten() {
         Some(screen) => present(id, &screen, &lent),
@@ -1290,7 +1360,7 @@ fn free(id: u32, buffer: Ptr) {
 
 /// Wakes the view that shows the page.
 fn wake_view(id: u32, wake: Wake) {
-    if let Some(screen) = page(id, |page| page.screen.clone()).flatten() {
+    if let Some(screen) = page(id, |page| page.screen()).flatten() {
         screen.wake.try_send(wake).ok();
     }
 }
@@ -1363,7 +1433,8 @@ unsafe extern "C" fn copied_text(clipboard: Ptr, _: Ptr, _: Ptr) {
         }
     };
     engine(|engine| {
-        if !copied.is_empty() && engine.clipboard != copied {
+        // Also the text it copied last: another app's may have taken its place since.
+        if !copied.is_empty() && !engine.putting {
             engine.copied.try_send(copied.clone()).ok();
             engine.clipboard = copied;
         }
@@ -1386,7 +1457,9 @@ fn pasting(copied: &str) {
     unsafe {
         let content = (api.wpe_clipboard_content_new)();
         (api.wpe_clipboard_content_set_text)(content, c(copied).as_ptr());
+        engine(|engine| engine.putting = true);
         (api.wpe_clipboard_set_content)((api.wpe_display_get_clipboard)(display), content);
+        engine(|engine| engine.putting = false);
         (api.wpe_clipboard_content_unref)(content);
     }
 }

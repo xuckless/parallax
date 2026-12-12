@@ -9,16 +9,17 @@ under GPUI's ([native-view-wayland.md](native-view-wayland.md)). What each kind 
 | Kind | Needs | Without it |
 |---|---|---|
 | web | WPE WebKit 2.54 or later (`libWPEWebKit-2.0.so.1`) and bubblewrap | `failed`, with what is missing |
-| video | GStreamer 1.24 or later, and its plugins for the video (Fedora leaves H.264 to others) | `player` is not made; a missing plugin is `failed` |
+| video | GStreamer 1.24 or later, and its plugins for the video (Fedora leaves H.264 to others) | `player` is not made; no plugin for the picture is `failed`, one for the sound alone a warning |
 | camera | GStreamer with its PipeWire plugin, the desktop's camera portal | `camera` is not made, or `failed` |
 | PDF | PDFium, see below | `failed` |
 | map | a GPU with Vulkan (MapLibre itself is in the app) | the view breaks |
-| any view | Wayland | on X11 the view is not made: an error in the log, the poster stays |
+| any view | Wayland | on X11 the view (and a `player`) is not made: an error in the log, the poster stays |
 
 ## How a kind is wired: [linux.rs](../plugins/inlay/src/linux.rs)
 
 - `View` is the surface, made on the main thread; its `Frames` takes pictures from any thread: `show` a dmabuf without a
   copy, or `draw` pixels. A dmabuf the compositor refuses comes back as `Told::Refused`: send pixels from then on.
+- Of two views of one object the last to come into sight shows it, and the one before gets it back.
 - The last picture is kept and shown again when the view comes back. `Told::Next` paces a kind without a clock.
 - `gpu` has the compositor's GPU and the dmabuf formats it takes from it.
 - `Worker` is the kind's thread: orders in, events out through the `Emitter`. It ends when the view goes, and is joined
@@ -32,6 +33,7 @@ under GPUI's ([native-view-wayland.md](native-view-wayland.md)). What each kind 
 - Cookies and storage are in `$XDG_DATA_HOME/<executable>/webkit`. WebKit's sandbox must work, or the session fails.
 - Keys, clipboard, wheel, cursor and IME reach the page. While it has the focus the app's shortcuts are not heard, and
   Tab does not leave it. A finger is a mouse.
+- A page whose process ends is loaded again; one that ends while it loads again has `failed`.
 - No downloads, dialogs, file pickers, context menu or `swipe_navigation`. Permissions are denied.
 
 ## Video: [engine.rs](../plugins/inlay-video/src/linux/engine.rs)

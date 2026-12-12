@@ -66,16 +66,20 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0177](../patches/0177-styled-css-transform.patch) | CSS transforms on `Styled` (`StyledTransform`: `rotate`, `scale`, `scale_xy`, `skew_x`, `translate_x`, `transform_origin`, `degrees`), painted through 0176 ([paint-transform-affine.md](paint-transform-affine.md)) |
 | [0178](../patches/0178-transform-hit-testing.patch) | Hitboxes follow CSS transforms: `with_element_transformation`, `HitSpace` on each hitbox, the hit test maps the mouse into it ([paint-transform-affine.md](paint-transform-affine.md#clipping-and-hit-testing)) |
 | [0179](../patches/0179-object-fit-copy.patch) | `ObjectFit` derives `Clone`, `Copy`, `Debug`, `PartialEq` and `Eq`, so one value serves several images |
-| [0180](../patches/0180-native-view-style.patch) | `NativeViewStyle`: a native view's corners, its side of the content and who hears its touches, plus scroll groups (`with_native_view_group`) and their pure placement ([native-view-style.md](native-view-style.md)) |
+| [0180](../patches/0180-native-view-style.patch) | `NativeViewStyle`: a native view's corners, its side of the content and who gets its pointer input (the page by default, on every target), plus scroll groups (`with_native_view_scroll_group`) and their pure placement ([native-view-style.md](native-view-style.md)) |
 | [0181](../patches/0181-wgpu-rounded-native-view-holes.patch) | wgpu: antialiased rounded native-view holes ([native-view-hole.md](native-view-hole.md)) |
-| [0182](../patches/0182-metal-rounded-native-view-holes.patch) | Metal: the same; the layer stays opaque while only `Over` views show |
+| [0182](../patches/0182-metal-rounded-native-view-holes.patch) | Metal: the same; the layer stays opaque while only views above the content show |
 | [0183](../patches/0183-d3d11-rounded-native-view-holes.patch) | Direct3D 11: the same |
-| [0184](../patches/0184-apple-native-views-over-and-in-groups.patch) | macOS and iOS: native views above GPUI's, clipped to their shape, and a clip view per scroll group ([native-view-style.md](native-view-style.md#over)) |
+| [0184](../patches/0184-apple-native-views-over-and-in-groups.patch) | macOS and iOS: native views above GPUI's, clipped to their shape, and a clip view per scroll group ([native-view-style.md](native-view-style.md#above-gpuis-content)) |
 | [0185](../patches/0185-d3d11-native-view-groups.patch) | Windows: a visual per scroll group ([native-view-windows.md](native-view-windows.md)) |
-| [0186](../patches/0186-native-view-touch-arena.patch) | Touches shared with a native view (`TouchEvent::native_view`): the view's taps and claimed drags against GPUI's scrolls and touch drags ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)) |
+| [0186](../patches/0186-native-view-touch-arena.patch) | Touches shared with a native view (`TouchEvent::also_given_to_native_view`): the view's taps and the drags it keeps against GPUI's scrolls and touch drags ([native-view-style.md](native-view-style.md#touches-a-view-shares-with-gpui)) |
 | [0187](../patches/0187-ios-native-view-touches.patch) | iOS: touches on such a view reach it, Flutter's forwarding recognizer gives them to GPUI too; edge swipe over native views ([native-view-apple.md](native-view-apple.md#touches-on-ios)) |
 | [0188](../patches/0188-wayland-native-view-part.patch) | Wayland: a native view shows a part of its picture (`NativeViewBuffers::set_part`), for a video or camera that fills its place ([inlay-linux.md](inlay-linux.md)) |
 | [0189](../patches/0189-ios-embedded-app.patch) | iOS: GPUI inside an app someone else wrote: `IosPlatform::set_runs_inside_host_app`, windows as view controllers the host places ([native-islands.md](native-islands.md)) |
+| [0195](../patches/0195-list-scroll-chain.patch) | A `list` inside a scrolling page: a scroll moves the list, and at its edge the page, as `Div` and `uniform_list` do (patch 0111's chain) |
+| [0196](../patches/0196-wheel-scroll-decision.patch) | `gpui::wheel_scroll_decision`: who a wheel scroll goes to, decided once and held to its end (Chromium's `MouseWheelPhaseHandler`) |
+| [0205](../patches/0205-vertical-drags-content-uses.patch) | A touch's start tells the platform which vertical drags the content uses (`VerticalDragsContentUses`, `PlatformWindow::set_vertical_drags_content_uses`), from the scroll views and drag competitors under it ([web-islands-input.md](web-islands-input.md)) |
+| [0206](../patches/0206-web-gestures-shared-with-page.patch) | Web: a canvas in a page shares the wheel and a finger's drags with the page (`data-gpui-pointer-input`, `gestures_shared_with_page.rs`; needs 0196) ([web-islands-input.md](web-islands-input.md)) |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

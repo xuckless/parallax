@@ -1,6 +1,6 @@
 Windows: a scroll group of native views is one DirectComposition visual.
 
-What: each group a frame shows (`Window::with_native_view_group`, patch 0180) is a clip visual of its viewport holding
+What: each group a frame shows (`Window::with_native_view_scroll_group`, patch 0180) is a clip visual of its viewport holding
 one content visual, and its views' visuals go in that, at their places in the content. A scroll step sets the content
 visual's offset, inside the one `Commit` that carries GPUI's frame and its holes. The tree is rebuilt only when the
 views, their order or their groups change, as before.
@@ -10,7 +10,7 @@ Why a patch: the visual tree is the renderer's own (patch 0057).
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
-index 50702c1..5790a8b 100644
+index 17c5f51..c991714 100644
 --- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 +++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
 @@ -12,8 +12,8 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
@@ -18,9 +18,9 @@ index 50702c1..5790a8b 100644
  use gpui_util::ResultExt as _;
  use gpui::{
 -    NativeViewId, Quad, ScaledPixels, Scene, WindowBackgroundAppearance,
--    native_view_placement::{Hole, hole_quad, holes},
+-    native_view_placement::{HoleShape, hole_quad, holes_in_batch},
 +    Bounds, NativeViewId, Quad, ScaledPixels, Scene, WindowBackgroundAppearance,
-+    native_view_placement::{GroupKey, Hole, Stacked, hole_quad, holes},
++    native_view_placement::{ScrollGroupKey, HoleShape, StackedItem, hole_quad, holes_in_batch},
  };
  use windows::{
      Win32::Graphics::{
@@ -29,7 +29,7 @@ index 50702c1..5790a8b 100644
      background: Option<IDXGISwapChain1>,
      views: Vec<(NativeViewId, ViewVisuals)>,
 +    /// The groups the tree shows ([`Frame::groups`]).
-+    groups: Vec<(GroupKey, GroupVisuals)>,
++    groups: Vec<(ScrollGroupKey, GroupVisuals)>,
      /// What the tree shows now; a frame that shows the same changes nothing and commits nothing.
      shown: Frame,
      /// What GPUI's own visual shows: its swap chain, or while views show, the surface its frames are copied into.
@@ -138,13 +138,13 @@ index 50702c1..5790a8b 100644
 +                let (_, visuals) = self.views.iter().find(|(view, _)| *view == id)?;
 +                Some(&visuals.clip_visual)
 +            };
-+            let clip_of_group = |key: GroupKey| {
++            let clip_of_group = |key: ScrollGroupKey| {
 +                let (_, visuals) = self.groups.iter().find(|(group, _)| *group == key)?;
 +                Some(&visuals.clip_visual)
 +            };
 +            let in_window = frame.stacking().into_iter().filter_map(|stacked| match stacked {
-+                Stacked::View(id) => clip_of(id),
-+                Stacked::Group(key) => clip_of_group(key),
++                StackedItem::View(id) => clip_of(id),
++                StackedItem::Group(key) => clip_of_group(key),
 +            });
 +            add_back_to_front(&self.views_visual, in_window)?;
 +            for (key, group) in &self.groups {
@@ -207,7 +207,7 @@ index 50702c1..5790a8b 100644
          let commits = match step {
              PresentStep::Present => placed,
 diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
-index 456ae76..60d43a0 100644
+index 456ae76..d047f67 100644
 --- a/gpui_renderer_d3d11/src/native_views.rs
 +++ b/gpui_renderer_d3d11/src/native_views.rs
 @@ -6,12 +6,14 @@
@@ -215,7 +215,7 @@ index 456ae76..60d43a0 100644
  use gpui::{
      NativeViewId, PaintNativeView, Rgba, WindowBackgroundAppearance,
 -    native_view_placement::{background, visible},
-+    native_view_placement::{GroupKey, GroupPlace, Stacked, background, place, stacking},
++    native_view_placement::{ScrollGroupKey, ScrollGroupPlacement, StackedItem, back_to_front_order, background, view_bounds_and_clip},
  };
  
 -/// Where one native view's visuals sit, in whole device pixels from the window's top left.
@@ -223,7 +223,7 @@ index 456ae76..60d43a0 100644
  #[derive(Clone, Copy, Debug, PartialEq)]
  pub(crate) struct Placement {
 +    /// The group whose visual the view's are in, which a scroll moves instead of them.
-+    pub(crate) group: Option<GroupKey>,
++    pub(crate) group: Option<ScrollGroupKey>,
      /// The content visual's offset: the view's top left, so its content shows 1:1 from there.
      pub(crate) origin: [f32; 2],
      /// The clip visual's clip, `[left, top, right, bottom]`: the part of the view its content mask leaves.
@@ -233,7 +233,7 @@ index 456ae76..60d43a0 100644
      pub(crate) fn new(view: &PaintNativeView) -> Option<Self> {
 -        let visible = visible(view)?;
 -        let corner = visible.bottom_right();
-+        let place = place(view)?;
++        let place = view_bounds_and_clip(view)?;
 +        let corner = place.clip.bottom_right();
          Some(Self {
 -            origin: [view.bounds.origin.x.0, view.bounds.origin.y.0],
@@ -249,7 +249,7 @@ index 456ae76..60d43a0 100644
      /// The views shown, back to front, each with its placement.
      pub(crate) views: Vec<(NativeViewId, Placement)>,
 +    /// The groups of those views, each where its visual goes.
-+    pub(crate) groups: Vec<GroupPlace>,
++    pub(crate) groups: Vec<ScrollGroupPlacement>,
      /// The opaque color under every view, shown where a view's content doesn't reach (its content hasn't caught up
      /// with a resize yet). `None` for a window whose backdrop is meant to show through, or with no view shown.
      pub(crate) background: Option<[f32; 3]>,
@@ -258,8 +258,8 @@ index 456ae76..60d43a0 100644
              [r, g, b]
          });
 -        Self { views, background }
-+        let mut groups: Vec<GroupPlace> = Vec::new();
-+        for group in native_views.iter().filter_map(GroupPlace::of) {
++        let mut groups: Vec<ScrollGroupPlacement> = Vec::new();
++        for group in native_views.iter().filter_map(ScrollGroupPlacement::of) {
 +            let shown = views.iter().any(|(_, placement)| placement.group == Some(group.key));
 +            if shown && !groups.iter().any(|seen| seen.key == group.key) {
 +                groups.push(group);
@@ -269,15 +269,15 @@ index 456ae76..60d43a0 100644
 +    }
 +
 +    /// The views, back to front, each with its group: the shape of the visual tree.
-+    pub(crate) fn members(&self) -> impl Iterator<Item = (NativeViewId, Option<GroupKey>)> + '_ {
++    pub(crate) fn members(&self) -> impl Iterator<Item = (NativeViewId, Option<ScrollGroupKey>)> + '_ {
 +        self.views.iter().map(|(id, placement)| (*id, placement.group))
      }
  
 -    pub(crate) fn stacking(&self) -> impl Iterator<Item = NativeViewId> + '_ {
 -        self.views.iter().map(|(id, _)| *id)
 +    /// What is right under the views' root visual, back to front.
-+    pub(crate) fn stacking(&self) -> Vec<Stacked> {
-+        stacking(self.members())
++    pub(crate) fn stacking(&self) -> Vec<StackedItem> {
++        back_to_front_order(self.members())
      }
  }
  

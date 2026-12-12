@@ -1,33 +1,93 @@
-Native views: rounded corners, a layer above the content, their own touches, scroll groups.
+Native views: rounded corners, a layer above the content, who gets their pointer input, scroll groups.
 
 What: `NativeView::styled(&self, NativeViewStyle)` paints a view with per-paint data (new file
-window/native_view_style.rs): `corner_radii` and `corner_shape`, `layer` (`NativeViewLayer::Under` or `Over`),
-`input` (`NativeViewTouches::Window`, `PassThrough`, or `View` with the drag axes it claims). The default is what a
-view was before, and `impl IntoElement for NativeView` still paints that. `Window::with_native_view_group` paints views in a scroll
-group (`NativeViewGroup`: id, viewport, offset), set in paint because a container's offset is final only once it is
+window/native_view_style.rs): `corner_radii` and `corner_shape`, `stacking` (`NativeViewStacking::BelowGpuiContent` or `AboveGpuiContent`),
+`pointer_input` (`NativeViewPointerInput::PageOnly`, `SharedWithPage` with the axes whose drags it keeps, or
+`ViewOnly`). `impl IntoElement for
+NativeView` paints the default style: square, below the content, `PageOnly`. `Window::with_native_view_scroll_group` paints views in a scroll
+group (`NativeViewScrollGroup`: id, viewport, offset), set in paint because a container's offset is final only once it is
 all prepainted. `PaintNativeView::style` (`PaintNativeViewStyle`) carries both to the backends in device pixels, all
 fields public; a paint transform moves it with the view.
 
-A rounded view's hitbox tests its shape (`NativeViewStyle::contains`: the shaders' `quad_sdf` at most 0, both corner
-shapes), so a pointer in a cut-off corner is the window's. A `PassThrough` view takes no
-pointer input on any platform: its element's hitbox lets its ancestors hear the pointer, GPUI's
-`hit_test_native_view` (macOS, iOS, the web, Android) never names it, and the web's slot is `pointer-events: none`.
-A platform says it can put a view above the window's
-content with `PlatformWindow::shows_native_views_over`; on any other, `Over` reaches the scene as `Under`. An `Over`
-view cuts no hole: it is out of the fallback for glass over a view (`Scene`), the backdrop reuse hash and the
+A rounded view's hitbox tests its shape (`NativeViewStyle::contains_point`: the shaders' `quad_sdf` at most 0, both corner
+shapes), so a pointer in a cut-off corner is the window's.
+
+Who gets a view's pointer input was the platform's choice (the view's on macOS and the web, the window's elsewhere),
+so a page did not scroll over a video on macOS. It is the view's now, the same everywhere. A `PageOnly` view takes none:
+its element's hitbox lets its ancestors hear the pointer, GPUI's `hit_test_native_view` (macOS, iOS, the web, Android)
+never names it, the web's slot is `pointer-events: none`, and the canvas keeps the pointer while only such views show.
+`SharedWithPage` and `ViewOnly` views get it from the platform. `PlatformWindow::native_view_input_support` (was
+`native_view_input`, with `NativeViewInput`) only says what a platform can do, with `ForwardedByApp` for Windows and Wayland, whose views take none of their own: the view's element
+hears it whatever the style says, and the log says so once per view.
+
+A platform says it can put a view above the window's content with
+`PlatformWindow::can_show_native_views_above_gpui_content`; on any other such a view reaches the scene as
+`BelowGpuiContent`. A view above cuts no hole: it is out of the fallback for glass over a view (`Scene`), the backdrop reuse hash and the
 background colour.
 
-native_view_placement gets the pure parts every backend shares: `holes` (a batch as runs of square and rounded holes),
-`hole_quad` (one hole as the `Quad` the shaders read), and for groups `place` (a view's bounds and clip, in its
-group's content), `group_ops` (which containers a scene places or only scrolls, against the last one) and `stacking`.
+native_view_placement gets the pure parts every backend shares: `holes_in_batch` (a batch as runs of square and rounded holes),
+`hole_quad` (one hole as the `Quad` the shaders read), and for groups `view_bounds_and_clip` (a view's bounds and clip, in its
+group's content), `scroll_group_changes` (which containers a scene places or only scrolls, against the last one) and `back_to_front_order`.
 
 Why a patch: the element, its hitbox and the scene's primitive are GPUI's own. New code is in a new file and in our
 native_view_placement.rs; upstream files get small hooks. The renderers and platforms follow in their own patches.
 
 Upstream: not filed (patch rule 14).
 
+diff --git a/gpui/examples/native_view.rs b/gpui/examples/native_view.rs
+index 8cf5b7c..3d00f42 100644
+--- a/gpui/examples/native_view.rs
++++ b/gpui/examples/native_view.rs
+@@ -22,7 +22,7 @@ mod example {
+     use futures::{StreamExt as _, channel::mpsc};
+     use gpui::{
+         App, Context, FocusHandle, KeyBinding, KeyDownEvent, MouseButton, MouseMoveEvent,
+-        NativeView, Pixels, Rgba, Task, TaskExt as _, Window, WindowOptions, actions, anchored,
++        NativeView, NativeViewPointerInput, NativeViewStyle, Pixels, Rgba, Task, TaskExt as _, Window, WindowOptions, actions, anchored,
+         deferred, div, point, prelude::*, px, rgb,
+     };
+     use objc2::{
+@@ -422,7 +422,10 @@ mod example {
+                         .min_w_0()
+                         .h_full()
+                         .when(self.web_view_visible, |this| {
+-                            this.child(self.web_view.clone())
++                            this.child(self.web_view.styled(NativeViewStyle {
++                                pointer_input: NativeViewPointerInput::ViewOnly,
++                                ..Default::default()
++                            }))
+                         }),
+                 )
+                 .when(self.focus_before_palette.is_some(), |this| {
+diff --git a/gpui/examples/native_view_appkit_field.rs b/gpui/examples/native_view_appkit_field.rs
+index 3d33e96..3654844 100644
+--- a/gpui/examples/native_view_appkit_field.rs
++++ b/gpui/examples/native_view_appkit_field.rs
+@@ -14,7 +14,7 @@ mod example_support;
+ #[cfg(target_os = "macos")]
+ mod example {
+     use gpui::{
+-        App, Context, Focusable as _, NativeView, Task, TaskExt as _, Window, WindowOptions, div,
++        App, Context, Focusable as _, NativeView, NativeViewPointerInput, NativeViewStyle, Task, TaskExt as _, Window, WindowOptions, div,
+         prelude::*, px, rgb,
+     };
+     use objc2::{
+@@ -192,7 +192,12 @@ mod example {
+                         .p(px(8.))
+                         .child(format!("Keyboard input is with {keyboard_input}.")),
+                 )
+-                .child(div().flex_1().child(self.web_view.clone()))
++                .child(
++                    div().flex_1().child(self.web_view.styled(NativeViewStyle {
++                        pointer_input: NativeViewPointerInput::ViewOnly,
++                        ..Default::default()
++                    })),
++                )
+         }
+     }
+ 
 diff --git a/gpui/src/backdrop_plan.rs b/gpui/src/backdrop_plan.rs
-index 988ac95..522257b 100644
+index 988ac95..b8e54e5 100644
 --- a/gpui/src/backdrop_plan.rs
 +++ b/gpui/src/backdrop_plan.rs
 @@ -602,8 +602,15 @@ fn walk(
@@ -35,7 +95,7 @@ index 988ac95..522257b 100644
              PrimitiveBatch::NativeViews(range) => {
                  for view in &scene.native_views[range] {
 +                    // Above the window: it cuts no hole.
-+                    if view.style.layer == crate::NativeViewLayer::Over {
++                    if view.style.stacking == crate::NativeViewStacking::AboveGpuiContent {
 +                        continue;
 +                    }
                      let hole = [view.bounds, view.content_mask.bounds];
@@ -48,24 +108,86 @@ index 988ac95..522257b 100644
              }
              PrimitiveBatch::Paths(range) => {
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
-index f603311..dc764b0 100644
+index f603311..9d08ae0 100644
 --- a/gpui/src/platform.rs
 +++ b/gpui/src/platform.rs
-@@ -1454,6 +1454,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
-     fn native_view_input(&self) -> crate::NativeViewInput {
-         crate::NativeViewInput::View
+@@ -1449,10 +1449,16 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     ) -> Option<Box<dyn std::any::Any>> {
+         None
      }
-+    /// Whether the platform can show a native view above the window's content
-+    /// ([`NativeViewLayer::Over`](crate::NativeViewLayer::Over): macOS, iOS).
-+    /// Elsewhere such a view is painted `Under`.
-+    fn shows_native_views_over(&self) -> bool {
-+        false
+-    /// Who gets pointer input over a shown native view: the view itself
+-    /// (macOS), or the window's own content (iOS, Windows, Wayland).
+-    fn native_view_input(&self) -> crate::NativeViewInput {
+-        crate::NativeViewInput::View
++    /// What the platform can do with pointer input over a shown native view;
++    /// who gets it is the view's choice ([`NativeViewPointerInput`](crate::NativeViewPointerInput)).
++    fn native_view_input_support(&self) -> crate::NativeViewInputSupport {
++        crate::NativeViewInputSupport::DeliveredByPlatform
 +    }
++    /// Whether the platform can show a native view above the window's content
++    /// ([`NativeViewStacking::AboveGpuiContent`](crate::NativeViewStacking::AboveGpuiContent): macOS, iOS).
++    /// Elsewhere such a view is painted below it.
++    fn can_show_native_views_above_gpui_content(&self) -> bool {
++        false
+     }
      /// Gives keyboard input to the native view, or back to the window's own
      /// content for `None`.
-     fn set_focused_native_view(&self, _id: Option<crate::NativeViewId>) {}
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
+index 6b8fdfd..e40d00b 100644
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
+@@ -1,6 +1,6 @@
+ use crate::{
+     AnyWindowHandle, Bounds, Decorations, DevicePixels, DispatchEventResult, DisplayId, GpuSpecs,
+-    HeadlessAtlas, KeyDownEvent, NativeViewId, NativeViewInput, Pixels, Platform, PlatformAtlas,
++    HeadlessAtlas, KeyDownEvent, NativeViewId, NativeViewInputSupport, Pixels, Platform, PlatformAtlas,
+     PlatformDisplay, PlatformHeadlessRenderer, PlatformInput, PlatformInputHandler, PlatformWindow,
+     Point, PromptButton, RequestFrameOptions, Scene, Size, TestDisplay, TestPlatform,
+     TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
+@@ -36,7 +36,7 @@ pub(crate) struct TestWindowState {
+     hit_test_window_control_callback: Option<Box<dyn FnMut() -> Option<WindowControlArea>>>,
+     attached_native_views: Rc<Cell<usize>>,
+     focused_native_view: Option<NativeViewId>,
+-    native_view_input: NativeViewInput,
++    native_view_input_support: NativeViewInputSupport,
+     hit_test_native_view_callback: Option<Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>>,
+     native_view_occluders_callback: Option<Box<dyn FnMut() -> Vec<Bounds<Pixels>>>>,
+     native_view_focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
+@@ -166,7 +166,7 @@ impl TestWindow {
+             appearance_change_callback: None,
+             attached_native_views: Rc::new(Cell::new(0)),
+             focused_native_view: None,
+-            native_view_input: NativeViewInput::View,
++            native_view_input_support: NativeViewInputSupport::DeliveredByPlatform,
+             hit_test_native_view_callback: None,
+             native_view_occluders_callback: None,
+             native_view_focused_callback: None,
+@@ -344,9 +344,9 @@ impl TestWindow {
+     }
+ 
+     /// Makes native views attached from now on take pointer input as `input`
+-    /// says, as Wayland's do with [`NativeViewInput::Window`].
+-    pub fn set_native_view_input(&self, input: NativeViewInput) {
+-        self.0.lock().native_view_input = input;
++    /// says, as Wayland's do with [`NativeViewInputSupport::TouchesHandedOverByWindow`].
++    pub fn set_native_view_input_support(&self, input: NativeViewInputSupport) {
++        self.0.lock().native_view_input_support = input;
+     }
+ 
+     /// How many native views are attached to the window.
+@@ -773,8 +773,8 @@ impl PlatformWindow for TestWindow {
+         Some(Box::new(Attachment(attached_native_views)))
+     }
+ 
+-    fn native_view_input(&self) -> NativeViewInput {
+-        self.0.lock().native_view_input
++    fn native_view_input_support(&self) -> NativeViewInputSupport {
++        self.0.lock().native_view_input_support
+     }
+ 
+     fn set_focused_native_view(&self, id: Option<NativeViewId>) {
 diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
-index a68e8a9..136135d 100644
+index a68e8a9..59f32a0 100644
 --- a/gpui/src/scene.rs
 +++ b/gpui/src/scene.rs
 @@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
@@ -73,7 +195,7 @@ index a68e8a9..136135d 100644
  use crate::{
      AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
 -    NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
-+    NativeViewId, NativeViewLayer, PaintNativeViewStyle, Path, PathTiles, Pixels, Point, Radians,
++    NativeViewId, NativeViewStacking, PaintNativeViewStyle, Path, PathTiles, Pixels, Point, Radians,
 +    ScaledPixels, Size, TimedTransformation,
      bounds_tree::BoundsTree, window::DevicePaintTransform,
  };
@@ -83,10 +205,10 @@ index a68e8a9..136135d 100644
          }
          match &primitive {
 -            Primitive::NativeView(_) => self.native_view_bounds.push(clipped_bounds),
-+            Primitive::NativeView(view) => match view.style.layer {
-+                NativeViewLayer::Under => self.native_view_bounds.push(clipped_bounds),
++            Primitive::NativeView(view) => match view.style.stacking {
++                NativeViewStacking::BelowGpuiContent => self.native_view_bounds.push(clipped_bounds),
 +                // Above the window: what is painted over its place reads the window's own content.
-+                NativeViewLayer::Over => {}
++                NativeViewStacking::AboveGpuiContent => {}
 +            },
              Primitive::Backdrop(backdrop) => {
                  let over_native_view = self
@@ -95,8 +217,8 @@ index a68e8a9..136135d 100644
  /// The view sits beneath the window's rendered content, so the renderer
  /// erases everything painted earlier within these bounds, and everything
  /// painted later covers the view. The view is therefore treated as opaque.
-+/// One whose `style.layer` is [`NativeViewLayer::Over`] sits above that content,
-+/// and the renderer draws nothing for it (`native_view_placement::holes`).
++/// One whose `style.stacking` is [`NativeViewStacking::AboveGpuiContent`] sits above that content,
++/// and the renderer draws nothing for it (`native_view_placement::holes_in_batch`).
  #[derive(Clone, Copy, Debug)]
  pub struct PaintNativeView {
      /// The view's position among the scene's other primitives.
@@ -142,19 +264,23 @@ index a68e8a9..136135d 100644
                      Custom(x, shader, reach, tier) => {
                          scene.insert_primitive(custom(x, shader, reach, tier))
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
-index 6e49414..f3d774a 100644
+index 6e49414..d340ef0 100644
 --- a/gpui/src/window.rs
 +++ b/gpui/src/window.rs
-@@ -97,6 +97,8 @@ mod native_view_input;
+@@ -96,7 +96,11 @@ pub use paint_transform::PaintTransform;
+ mod native_view_input;
  pub mod native_view_placement;
  use native_view_input::Occlusion;
- pub use native_view_input::NativeViewInput;
+-pub use native_view_input::NativeViewInput;
++pub use native_view_input::NativeViewInputSupport;
 +mod native_view_style;
-+pub use native_view_style::{NativeViewGroup, NativeViewLayer, NativeViewStyle, NativeViewTouches, PaintNativeViewStyle};
++pub use native_view_style::{
++    DragAxes, NativeViewPointerInput, NativeViewScrollGroup, NativeViewStacking, NativeViewStyle, PaintNativeViewStyle,
++};
  
  use self::a11y::A11y;
  use self::a11y::ROOT_NODE_ID;
-@@ -880,6 +882,8 @@ pub struct Hitbox {
+@@ -880,6 +884,8 @@ pub struct Hitbox {
      pub(crate) dispatch_node: Option<DispatchNodeId>,
      /// Where the hit test takes the mouse before testing `bounds` and `content_mask`.
      pub(crate) space: HitSpace,
@@ -163,7 +289,16 @@ index 6e49414..f3d774a 100644
  }
  
  impl Hitbox {
-@@ -1225,7 +1229,12 @@ impl Frame {
+@@ -986,7 +992,7 @@ pub enum HitboxBehavior {
+     /// Like [`HitboxBehavior::BlockMouse`], except that the hitboxes of the
+     /// element's ancestors still hear the mouse: everything painted behind the
+     /// element that does not contain it is ignored. A native view whose input
+-    /// reaches the window sets this (`NativeViewInput::Window`), so it occludes
++    /// reaches the window sets this (`NativeViewInputSupport::TouchesHandedOverByWindow`), so it occludes
+     /// like a solid element while its element's listeners hear the input.
+     BlockMouseExceptAncestors,
+ }
+@@ -1225,7 +1231,12 @@ impl Frame {
          let mut occlusion = Occlusion::None;
          for hitbox in self.hitboxes.iter().rev() {
              let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
@@ -172,28 +307,28 @@ index 6e49414..f3d774a 100644
 +                bounds.contains(&local)
 +                    && hitbox
 +                        .native_view_style
-+                        .is_none_or(|style| style.contains(hitbox.bounds, local))
++                        .is_none_or(|style| style.contains_point(hitbox.bounds, local))
 +            });
              if hit && !occlusion.hides(hitbox) {
                  occlusion = occlusion.behind(hitbox, &self.dispatch_tree);
                  hit_test.ids.push(hitbox.id);
-@@ -1627,6 +1636,7 @@ pub struct Window {
+@@ -1627,6 +1638,7 @@ pub struct Window {
      pub(crate) rendered_entity_stack: Vec<EntityId>,
      pub(crate) element_offset_stack: Vec<Point<Pixels>>,
      pub(crate) element_opacity: f32,
-+    native_view_group: Option<NativeViewGroup>,
++    native_view_scroll_group: Option<NativeViewScrollGroup>,
      /// The backdrop group that backdrops painted now join (`with_backdrop_group`).
      backdrop_group: BackdropGroup,
      pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
-@@ -2955,6 +2965,7 @@ impl Window {
+@@ -2955,6 +2967,7 @@ impl Window {
              content_mask_stack: Vec::new(),
              element_transformation: TransformationMatrix::unit(),
              element_opacity: 1.0,
-+            native_view_group: None,
++            native_view_scroll_group: None,
              backdrop_group: BackdropGroup::NONE,
              requested_autoscroll: None,
              last_text_input_configuration: None,
-@@ -6979,6 +6990,7 @@ impl Window {
+@@ -6979,6 +6992,7 @@ impl Window {
              behavior,
              dispatch_node: self.next_frame.dispatch_tree.active_node_id(),
              space: self.hit_space(),
@@ -201,8 +336,17 @@ index 6e49414..f3d774a 100644
          };
          self.next_frame.hitboxes.push(hitbox.clone());
          hitbox
+@@ -7940,7 +7954,7 @@ impl Window {
+         // hears each first, as the view itself does on macOS, and key bindings
+         // get what it leaves (`native_view_key_order`).
+         let key_listeners = if event.is::<KeyDownEvent>()
+-            && self.platform_window.native_view_input() == NativeViewInput::Window
++            && self.platform_window.native_view_input_support() != NativeViewInputSupport::DeliveredByPlatform
+             && self.native_view_key_order(&keystroke, cx) == Some(native_view::KeyOrder::ViewFirst)
+         {
+             cx.propagate_event = true;
 diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
-index 864794a..5dc4f98 100644
+index 864794a..fd59f20 100644
 --- a/gpui/src/window/native_view.rs
 +++ b/gpui/src/window/native_view.rs
 @@ -3,7 +3,7 @@ use crate::{
@@ -210,25 +354,77 @@ index 864794a..5dc4f98 100644
      GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
      InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
 -    Style, Styled, Window, div,
-+    Corners, NativeViewInput, NativeViewStyle, NativeViewTouches, Style, Styled, Window, div,
++    Corners, NativeViewInputSupport, NativeViewPointerInput, NativeViewStyle, Style, Styled, Window, div,
  };
  use anyhow::{Context as _, Result};
  
-@@ -70,6 +70,8 @@ impl NativeViewId {
+@@ -50,28 +50,35 @@ impl NativeViewId {
+ /// `View`, and the web a DOM element under the canvas. [`NativeView::new`]
+ /// fails on X11 and wherever the window can't show one.
+ ///
+-/// On a platform whose native views take no input of their own
+-/// ([`crate::NativeViewInput::Window`]: iOS, Windows, Wayland, Android), pointer input
+-/// over the view is hit-tested like any solid element's: listeners added to
++/// Who gets the pointer input over the view is chosen per paint, the same on
++/// every platform: [`NativeViewPointerInput`], in [`NativeView::styled`]'s style. By
++/// default it is the window's ([`NativeViewPointerInput::PageOnly`]), hit-tested like
++/// any solid element's: listeners added to
+ /// the element this handle becomes (`view.into_element().on_mouse_move(…)`)
+ /// and its ancestors hear it, elements painted before the view hear nothing
+ /// over it, elements painted after the view take theirs, and
+-/// [`bounds`](Self::bounds) makes positions view-relative. Keys pressed while
++/// [`bounds`](Self::bounds) makes positions view-relative. On Windows and
++/// Wayland a view takes no pointer input of its own
++/// ([`crate::NativeViewInputSupport::ForwardedByApp`]), so there the app passes on from these
++/// listeners what the view is to have.
++///
++/// Except on macOS and the web ([`crate::NativeViewInputSupport::DeliveredByPlatform`]), keys pressed while
+ /// the view's [`FocusHandle`] is focused reach that element's key listeners
+ /// before key bindings, as they reach the view itself on macOS, so the app
+ /// forwards the ones it wants to the view and stops their propagation; key
+ /// bindings get the rest. Bindings for reserved actions and the rest of a
+ /// pending binding apply first, as described below.
+-/// The rest of this comment describes macOS and the web
+-/// ([`crate::NativeViewInput::View`]), where the browser gives pointer input
+-/// over an uncovered view to its element.
++/// The rest of this comment describes macOS and the web.
+ ///
+ /// The view is composited beneath the window's GPUI content and shows through
  /// wherever this handle is used as an element, so elements painted after it
  /// cover it like they would cover any other element. The view is treated as
  /// opaque, and is not affected by element opacity or transformations.
 +/// [`NativeView::styled`] rounds its corners, puts it above the content instead
-+/// or gives it its own touches, per paint ([`NativeViewStyle`]).
++/// or gives it pointer input of its own, per paint ([`NativeViewStyle`]).
  ///
- /// Mouse input over the view goes to the view, and to nothing behind it,
+-/// Mouse input over the view goes to the view, and to nothing behind it,
++/// Mouse input over a view painted with [`NativeViewPointerInput::SharedWithPage`] or
++/// [`NativeViewPointerInput::ViewOnly`] goes to the view, and to nothing behind it,
  /// wherever the view would be hovered as an element: wherever no element
-@@ -221,6 +223,19 @@ impl NativeView {
+ /// painted after it blocks the mouse, as one that calls
+ /// [`occlude`](InteractiveElement::occlude) or
+@@ -118,6 +125,8 @@ pub(crate) struct NativeViewState {
+     /// The hitbox of the occurrence that shows the view, which is the one
+     /// painted first in a frame that paints the view more than once.
+     shown_hitbox: Cell<Option<HitboxId>>,
++    /// The log was told that this platform gives the view no pointer input of its own.
++    unheard: Cell<bool>,
+     reserved_actions: RefCell<FxHashSet<TypeId>>,
+     /// Its placeholder node and grafted tree (native_view/a11y.rs).
+     a11y: RefCell<a11y::NativeViewA11y>,
+@@ -169,6 +178,7 @@ impl NativeView {
+             focus_handle: cx.focus_handle(),
+             background: Cell::new(Hsla::transparent_black()),
+             shown_hitbox: Cell::new(None),
++            unheard: Cell::new(false),
+             reserved_actions: RefCell::default(),
+             a11y: RefCell::default(),
+             _attachment: attachment,
+@@ -221,6 +231,19 @@ impl NativeView {
          &*self.0._attachment
      }
  
-+    /// The element that shows the view painted by `style`: rounded corners, above the window's content, its touches
-+    /// its own. The handle itself is the element of the default style. Style is part of a paint, so a view can change
++    /// The element that shows the view painted by `style`: rounded corners, above the window's content, its pointer
++    /// input its own. The handle itself is the element of the default style. Style is part of a paint, so a view can change
 +    /// it from one frame to the next.
 +    pub fn styled(&self, style: NativeViewStyle) -> crate::Div {
 +        div()
@@ -243,7 +439,7 @@ index 864794a..5dc4f98 100644
      /// Makes key bindings for `A` apply before the view sees the key.
      ///
      /// The view otherwise sees every key first and can keep any of them, so
-@@ -245,14 +260,14 @@ impl IntoElement for NativeView {
+@@ -245,14 +268,14 @@ impl IntoElement for NativeView {
      type Element = crate::Div;
  
      fn into_element(self) -> Self::Element {
@@ -263,7 +459,7 @@ index 864794a..5dc4f98 100644
  
  impl Element for NativeViewElement {
      type RequestLayoutState = ();
-@@ -261,7 +276,7 @@ impl Element for NativeViewElement {
+@@ -261,7 +284,7 @@ impl Element for NativeViewElement {
  
      // The id makes the element the view's placeholder node in the accessibility tree (native_view/a11y.rs).
      fn id(&self) -> Option<ElementId> {
@@ -272,7 +468,7 @@ index 864794a..5dc4f98 100644
      }
  
      fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
-@@ -269,11 +284,11 @@ impl Element for NativeViewElement {
+@@ -269,11 +292,11 @@ impl Element for NativeViewElement {
      }
  
      fn a11y_role(&self) -> Option<accesskit::Role> {
@@ -286,7 +482,7 @@ index 864794a..5dc4f98 100644
      }
  
      fn request_layout(
-@@ -298,7 +313,7 @@ impl Element for NativeViewElement {
+@@ -298,7 +321,7 @@ impl Element for NativeViewElement {
          window: &mut Window,
          _cx: &mut App,
      ) -> Option<Hitbox> {
@@ -295,7 +491,7 @@ index 864794a..5dc4f98 100644
          if state.window != window.handle {
              return None;
          }
-@@ -316,11 +331,19 @@ impl Element for NativeViewElement {
+@@ -316,11 +339,25 @@ impl Element for NativeViewElement {
                  .any(|hitbox| hitbox.id == shown)
          });
          let shows_view = is_visible && !is_shown_elsewhere;
@@ -303,13 +499,19 @@ index 864794a..5dc4f98 100644
 -            .platform_window
 -            .native_view_input()
 -            .hitbox_behavior(shows_view);
-+        let input = match self.style.input {
-+            NativeViewTouches::PassThrough => NativeViewInput::Window,
-+            NativeViewTouches::Window | NativeViewTouches::View { .. } => {
-+                window.platform_window.native_view_input()
-+            }
-+        };
-+        let behavior = input.hitbox_behavior(shows_view);
++        let platform = window.platform_window.native_view_input_support();
++        if platform == NativeViewInputSupport::ForwardedByApp
++            && self.style.pointer_input != NativeViewPointerInput::PageOnly
++            && !state.unheard.replace(true)
++        {
++            log::warn!(
++                "native view {}: {:?} pointer input, but on this platform a view takes none of its own: its \
++                 element hears it, for the app to pass on",
++                state.id.0,
++                self.style.pointer_input
++            );
++        }
++        let behavior = self.style.pointer_input.hitbox_behavior(platform, shows_view);
          let hitbox = window.insert_hitbox(bounds, behavior);
 +        if self.style.corner_radii != Corners::default()
 +            && let Some(inserted) = window.next_frame.hitboxes.last_mut()
@@ -319,7 +521,7 @@ index 864794a..5dc4f98 100644
          if shows_view {
              state.shown_hitbox.set(Some(hitbox.id));
          }
-@@ -341,16 +364,18 @@ impl Element for NativeViewElement {
+@@ -341,16 +378,18 @@ impl Element for NativeViewElement {
          let Some(hitbox) = hitbox else {
              return;
          };
@@ -340,41 +542,228 @@ index 864794a..5dc4f98 100644
          });
      }
  }
-@@ -450,7 +475,8 @@ impl Window {
+@@ -450,7 +489,8 @@ impl Window {
      }
  
      /// The native view that a mouse event at this position reaches, which is
 -    /// the one whose hitbox is hovered there, as [`Hitbox::is_hovered`] has it.
 +    /// the one whose hitbox is hovered there, as [`Hitbox::is_hovered`] has it,
-+    /// unless it passes its input through to the window.
++    /// unless its input is the window's ([`NativeViewPointerInput::PageOnly`]).
      pub(super) fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
          let hit_test = self.rendered_frame.hit_test(position);
          let hovered = hit_test.ids.get(..hit_test.hover_hitbox_count)?;
-@@ -459,6 +485,7 @@ impl Window {
+@@ -459,6 +499,7 @@ impl Window {
              .native_views
              .iter()
              .find(|native_view| hovered.contains(&native_view.hitbox_id))
-+            .filter(|native_view| native_view.style.input != NativeViewTouches::PassThrough)
++            .filter(|native_view| native_view.style.pointer_input != NativeViewPointerInput::PageOnly)
              .map(|native_view| native_view.id)
      }
  
+@@ -971,6 +1012,7 @@ mod tests {
+             paints_native_view_twice: false,
+             paints_under_view: false,
+             unmark_count: 0,
++            pointer: NativeViewPointerInput::ViewOnly,
+         });
+         cx.run_until_parked();
+ 
+@@ -1009,6 +1051,7 @@ mod tests {
+ 
+     struct TestView {
+         native_view: NativeView,
++        pointer: NativeViewPointerInput,
+         other_focus: FocusHandle,
+         actions: Vec<&'static str>,
+         /// The key presses dispatched to the window's content.
+@@ -1064,8 +1107,10 @@ mod tests {
+                         )
+                         .child(
+                             self.native_view
+-                                .clone()
+-                                .into_element()
++                                .styled(NativeViewStyle {
++                                    pointer_input: self.pointer,
++                                    ..Default::default()
++                                })
+                                 .on_mouse_down(
+                                     MouseButton::Left,
+                                     cx.listener(|this, event: &MouseDownEvent, window, _| {
+@@ -1227,6 +1272,7 @@ mod tests {
+     fn open_window(cx: &mut TestAppContext) -> WindowHandle<TestView> {
+         cx.add_window(|window, cx| TestView {
+             native_view: new_native_view(window, cx),
++            pointer: NativeViewPointerInput::ViewOnly,
+             other_focus: cx.focus_handle(),
+             actions: Vec::new(),
+             keys: Vec::new(),
+diff --git a/gpui/src/window/native_view/tests/window_input.rs b/gpui/src/window/native_view/tests/window_input.rs
+index 5882a72..54d2bdc 100644
+--- a/gpui/src/window/native_view/tests/window_input.rs
++++ b/gpui/src/window/native_view/tests/window_input.rs
+@@ -1,7 +1,8 @@
+-//! Native views whose input reaches the window ([`NativeViewInput::Window`]: iOS, Windows, Wayland, Android).
++//! Native views whose input is the window's ([`NativeViewPointerInput::PageOnly`]), where it reaches the window first
++//! ([`NativeViewInputSupport::TouchesHandedOverByWindow`]: iOS, Android).
+ 
+ use super::*;
+-use crate::{NativeViewInput, ScrollDelta};
++use crate::{NativeViewInputSupport, ScrollDelta};
+ 
+ impl TestView {
+     pub(super) fn view_event(&mut self, kind: &str, position: Point<Pixels>, window: &Window) {
+@@ -30,10 +31,11 @@ fn window_input_over_a_native_view_reaches_its_element(cx: &mut TestAppContext)
+     cx.update(|cx| cx.bind_keys([KeyBinding::new("cmd-r", Reserved, None)]));
+     let window = open_window(cx);
+     cx.test_window(window.into())
+-        .set_native_view_input(NativeViewInput::Window);
++        .set_native_view_input_support(NativeViewInputSupport::TouchesHandedOverByWindow);
+     window
+         .update(cx, |view, window, cx| {
+             view.native_view = new_native_view(window, cx);
++            view.pointer = NativeViewPointerInput::PageOnly;
+             view.native_view.reserve_action::<Reserved>();
+             view.paints_under_view = true;
+             window.focus(&view.native_view.focus_handle(cx), cx);
+@@ -129,10 +131,11 @@ fn window_keys_reach_the_view_element_before_key_bindings(cx: &mut TestAppContex
+     });
+     let window = open_window(cx);
+     cx.test_window(window.into())
+-        .set_native_view_input(NativeViewInput::Window);
++        .set_native_view_input_support(NativeViewInputSupport::TouchesHandedOverByWindow);
+     window
+         .update(cx, |view, window, cx| {
+             view.native_view = new_native_view(window, cx);
++            view.pointer = NativeViewPointerInput::PageOnly;
+             view.native_view.reserve_action::<Reserved>();
+             window.focus(&view.native_view.focus_handle(cx), cx);
+         })
 diff --git a/gpui/src/window/native_view_input.rs b/gpui/src/window/native_view_input.rs
-index 861de8c..913b114 100644
+index 861de8c..6f4f1a5 100644
 --- a/gpui/src/window/native_view_input.rs
 +++ b/gpui/src/window/native_view_input.rs
-@@ -14,7 +14,9 @@ pub enum NativeViewInput {
-     /// takes no input of its own. The view's element occludes like a solid
-     /// element: it and its ancestors hear the input, elements painted behind it
-     /// don't, elements painted after it keep theirs. The view hears nothing
+@@ -1,31 +1,46 @@
+-//! Who gets pointer input over a native view, per platform (`PlatformWindow::native_view_input`),
+-//! and how a view whose input reaches the window occludes what is behind it.
++//! What a platform does with pointer input over a native view (`PlatformWindow::native_view_input_support`),
++//! and how a view occludes what is behind it, by who its input is for ([`NativeViewPointerInput`]).
+ 
+-use crate::{DispatchNodeId, DispatchTree, Hitbox, HitboxBehavior};
++use crate::{DispatchNodeId, DispatchTree, Hitbox, HitboxBehavior, NativeViewPointerInput};
+ use smallvec::SmallVec;
+ 
+-/// Who a platform gives pointer input over a shown native view to.
++/// Where a platform can deliver pointer input over a shown native view, and where it delivers a focused one's keys.
++/// Who gets the pointer input is the view's own choice ([`NativeViewPointerInput`]).
+ #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+-pub enum NativeViewInput {
+-    /// The view itself, as on macOS, where AppKit hit-tests the `NSView`.
+-    /// The view's element blocks the mouse from everything behind it.
+-    View,
+-    /// The window's own content, as on iOS, Windows, Wayland and Android, where the view
+-    /// takes no input of its own. The view's element occludes like a solid
+-    /// element: it and its ancestors hear the input, elements painted behind it
+-    /// don't, elements painted after it keep theirs. The view hears nothing
 -    /// unless the app forwards it.
-+    /// unless the app forwards it, or it is painted with
-+    /// [`NativeViewTouches::View`](crate::NativeViewTouches::View) on a platform
-+    /// that gives it its touches (iOS, Android).
-     Window,
+-    Window,
++pub enum NativeViewInputSupport {
++    /// The platform gives the view its input itself: macOS, where AppKit
++    /// hit-tests the `NSView`, and the web.
++    DeliveredByPlatform,
++    /// The window gets the input, and the platform gives the view the touches
++    /// that are its own or shared: iOS, Android.
++    TouchesHandedOverByWindow,
++    /// The window gets the input, and the view takes none of its own: Windows,
++    /// Wayland. Its element hears it, and the app passes on what the view is to have.
++    ForwardedByApp,
  }
  
+-impl NativeViewInput {
++impl NativeViewPointerInput {
+     /// The hitbox behavior of a native view's element. Only the occurrence that
+     /// shows the view occludes; a later one paints nothing.
+-    pub(super) fn hitbox_behavior(self, shows_view: bool) -> HitboxBehavior {
+-        match (self, shows_view) {
+-            (NativeViewInput::View, true) => HitboxBehavior::BlockMouse,
+-            (NativeViewInput::Window, true) => HitboxBehavior::BlockMouseExceptAncestors,
+-            (NativeViewInput::View | NativeViewInput::Window, false) => HitboxBehavior::Normal,
++    pub(super) fn hitbox_behavior(
++        self,
++        platform: NativeViewInputSupport,
++        shows_view: bool,
++    ) -> HitboxBehavior {
++        match (self, platform, shows_view) {
++            (_, _, false) => HitboxBehavior::Normal,
++            // The element and its ancestors hear the input, as a solid element's;
++            // elements painted behind it don't, elements painted after it keep theirs.
++            (NativeViewPointerInput::PageOnly, _, true)
++            | (NativeViewPointerInput::SharedWithPage { .. }, NativeViewInputSupport::TouchesHandedOverByWindow, true)
++            | (_, NativeViewInputSupport::ForwardedByApp, true) => HitboxBehavior::BlockMouseExceptAncestors,
++            // The view is given the press, and nothing around it clicks.
++            (NativeViewPointerInput::SharedWithPage { .. }, NativeViewInputSupport::DeliveredByPlatform, true)
++            | (
++                NativeViewPointerInput::ViewOnly,
++                NativeViewInputSupport::DeliveredByPlatform | NativeViewInputSupport::TouchesHandedOverByWindow,
++                true,
++            ) => HitboxBehavior::BlockMouse,
+         }
+     }
+ }
+@@ -79,35 +94,43 @@ mod tests {
+ 
+     #[test]
+     fn a_native_view_occludes_only_where_it_shows() {
+-        // (name, input, shows view, behavior)
++        // (name, who its input is for, platform, shows view, behavior)
+         let cases = [
+             (
+                 "macOS, shown",
+-                NativeViewInput::View,
++                NativeViewPointerInput::ViewOnly,
++                NativeViewInputSupport::DeliveredByPlatform,
+                 true,
+                 HitboxBehavior::BlockMouse,
+             ),
+             (
+                 "macOS, shown elsewhere",
+-                NativeViewInput::View,
++                NativeViewPointerInput::ViewOnly,
++                NativeViewInputSupport::DeliveredByPlatform,
+                 false,
+                 HitboxBehavior::Normal,
+             ),
+             (
+-                "iOS, Windows, Wayland, shown",
+-                NativeViewInput::Window,
++                "iOS, Android, shown",
++                NativeViewPointerInput::PageOnly,
++                NativeViewInputSupport::TouchesHandedOverByWindow,
+                 true,
+                 HitboxBehavior::BlockMouseExceptAncestors,
+             ),
+             (
+-                "iOS, Windows, Wayland, shown elsewhere",
+-                NativeViewInput::Window,
++                "iOS, Android, shown elsewhere",
++                NativeViewPointerInput::PageOnly,
++                NativeViewInputSupport::TouchesHandedOverByWindow,
+                 false,
+                 HitboxBehavior::Normal,
+             ),
+         ];
+-        for (name, input, shows_view, behavior) in cases {
+-            assert_eq!(input.hitbox_behavior(shows_view), behavior, "{name}");
++        for (name, pointer, platform, shows_view, behavior) in cases {
++            assert_eq!(
++                pointer.hitbox_behavior(platform, shows_view),
++                behavior,
++                "{name}"
++            );
+         }
+     }
+ }
 diff --git a/gpui/src/window/native_view_placement.rs b/gpui/src/window/native_view_placement.rs
-index ff53d78..e8ac0ed 100644
+index ff53d78..5f29141 100644
 --- a/gpui/src/window/native_view_placement.rs
 +++ b/gpui/src/window/native_view_placement.rs
 @@ -6,7 +6,11 @@
@@ -383,44 +772,44 @@ index ff53d78..e8ac0ed 100644
  
 -use crate::{Bounds, PaintNativeView, Rgba, ScaledPixels, point, size};
 +use crate::{
-+    Bounds, Corners, NativeViewId, NativeViewLayer, PaintNativeView, Point, Quad, Rgba, ScaledPixels, point,
++    Bounds, Corners, NativeViewId, NativeViewStacking, PaintNativeView, Point, Quad, Rgba, ScaledPixels, point,
 +    size,
 +};
 +use std::ops::Range;
  
  /// The part of the view its content mask leaves, in device pixels, or `None` when the mask leaves none of it.
  pub fn visible(view: &PaintNativeView) -> Option<Bounds<ScaledPixels>> {
-@@ -40,14 +44,187 @@ pub fn hole_inset(resamples: bool) -> ScaledPixels {
+@@ -40,14 +44,188 @@ pub fn hole_inset(resamples: bool) -> ScaledPixels {
      }
  }
  
-+/// The platform container of a group's views ([`crate::NativeViewGroup`]) on one side of the window's content.
++/// The platform container of a group's views ([`crate::NativeViewScrollGroup`]) on one side of the window's content.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub struct GroupKey {
++pub struct ScrollGroupKey {
 +    /// The group's id.
 +    pub id: u64,
 +    /// The side its views are on.
-+    pub layer: NativeViewLayer,
++    pub stacking: NativeViewStacking,
 +}
 +
 +/// Where a group's container is, in device pixels.
 +#[derive(Clone, Copy, Debug, PartialEq)]
-+pub struct GroupPlace {
++pub struct ScrollGroupPlacement {
 +    /// Which container.
-+    pub key: GroupKey,
++    pub key: ScrollGroupKey,
 +    /// Its clip, in the window.
 +    pub viewport: Bounds<ScaledPixels>,
 +    /// How far its content is moved from the viewport's origin.
 +    pub offset: Point<ScaledPixels>,
 +}
 +
-+impl GroupPlace {
++impl ScrollGroupPlacement {
 +    /// The place of the group `view` scrolls with, if it has one.
 +    pub fn of(view: &PaintNativeView) -> Option<Self> {
 +        view.style.group.map(|group| Self {
-+            key: GroupKey {
++            key: ScrollGroupKey {
 +                id: group.id,
-+                layer: view.style.layer,
++                stacking: view.style.stacking,
 +            },
 +            viewport: group.viewport,
 +            offset: group.offset,
@@ -430,18 +819,18 @@ index ff53d78..e8ac0ed 100644
 +
 +/// What a scene changes about one group's container.
 +#[derive(Clone, Copy, Debug, PartialEq)]
-+pub enum GroupOp {
++pub enum ScrollGroupChange {
 +    /// It is new, or its viewport moved or changed size: clip it there and move its content.
-+    Place(GroupPlace),
++    ClipAndContent(ScrollGroupPlacement),
 +    /// Only its content moved.
-+    Scroll(GroupPlace),
++    ContentOnly(ScrollGroupPlacement),
 +}
 +
 +/// What the scene's native views change about their groups' containers. `last` is where each existing container was
 +/// last placed. One no painted view is in keeps its place: its views are hidden, and it goes with the last of them.
-+pub fn group_ops(last: &[GroupPlace], views: &[PaintNativeView]) -> Vec<GroupOp> {
-+    let mut groups: Vec<GroupPlace> = Vec::new();
-+    for group in views.iter().filter_map(GroupPlace::of) {
++pub fn scroll_group_changes(last: &[ScrollGroupPlacement], views: &[PaintNativeView]) -> Vec<ScrollGroupChange> {
++    let mut groups: Vec<ScrollGroupPlacement> = Vec::new();
++    for group in views.iter().filter_map(ScrollGroupPlacement::of) {
 +        if !groups.iter().any(|seen| seen.key == group.key) {
 +            groups.push(group);
 +        }
@@ -450,17 +839,17 @@ index ff53d78..e8ac0ed 100644
 +        .into_iter()
 +        .filter_map(|group| match last.iter().find(|last| last.key == group.key) {
 +            Some(last) if *last == group => None,
-+            Some(last) if last.viewport == group.viewport => Some(GroupOp::Scroll(group)),
-+            Some(_) | None => Some(GroupOp::Place(group)),
++            Some(last) if last.viewport == group.viewport => Some(ScrollGroupChange::ContentOnly(group)),
++            Some(_) | None => Some(ScrollGroupChange::ClipAndContent(group)),
 +        })
 +        .collect()
 +}
 +
 +/// Where a platform with a container per group places a view, in device pixels.
 +#[derive(Clone, Copy, Debug, PartialEq)]
-+pub struct ViewPlace {
++pub struct ViewBoundsAndClip {
 +    /// The container it is in, whose content `bounds` and `clip` are in; the window's own for `None`.
-+    pub group: Option<GroupKey>,
++    pub group: Option<ScrollGroupKey>,
 +    /// The whole view.
 +    pub bounds: Bounds<ScaledPixels>,
 +    /// The part of it to show: all of it where only the group's viewport clips it, so scrolling changes nothing here.
@@ -468,10 +857,10 @@ index ff53d78..e8ac0ed 100644
 +}
 +
 +/// Where the view goes, or `None` when its content mask leaves none of it.
-+pub fn place(view: &PaintNativeView) -> Option<ViewPlace> {
++pub fn view_bounds_and_clip(view: &PaintNativeView) -> Option<ViewBoundsAndClip> {
 +    let visible = visible(view)?;
-+    let Some(group) = GroupPlace::of(view) else {
-+        return Some(ViewPlace {
++    let Some(group) = ScrollGroupPlacement::of(view) else {
++        return Some(ViewBoundsAndClip {
 +            group: None,
 +            bounds: view.bounds,
 +            clip: visible,
@@ -495,7 +884,7 @@ index ff53d78..e8ac0ed 100644
 +    ]
 +    .iter()
 +    .any(|cut| cut.0 >= 0.5);
-+    Some(ViewPlace {
++    Some(ViewBoundsAndClip {
 +        group: Some(group.key),
 +        bounds: in_content(view.bounds),
 +        clip: in_content(if cut_by_more { visible } else { view.bounds }),
@@ -504,18 +893,19 @@ index ff53d78..e8ac0ed 100644
 +
 +/// What is stacked in the window: a view of its own, or the container of a group.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub enum Stacked {
++pub enum StackedItem {
 +    /// A view in no group.
 +    View(NativeViewId),
 +    /// A group, at the place of its view painted last; its views are stacked inside it as they are painted.
-+    Group(GroupKey),
++    Group(ScrollGroupKey),
 +}
 +
-+/// What to stack from back to front, for a scene's views in paint order, each with its group ([`ViewPlace::group`]).
-+pub fn stacking(views: impl IntoIterator<Item = (NativeViewId, Option<GroupKey>)>) -> Vec<Stacked> {
++/// What to stack from back to front, for a scene's views in paint order, each with its group
++/// ([`ViewBoundsAndClip::group`]).
++pub fn back_to_front_order(views: impl IntoIterator<Item = (NativeViewId, Option<ScrollGroupKey>)>) -> Vec<StackedItem> {
 +    let mut stacked = Vec::new();
 +    for (id, group) in views {
-+        let next = group.map_or(Stacked::View(id), Stacked::Group);
++        let next = group.map_or(StackedItem::View(id), StackedItem::Group);
 +        stacked.retain(|stacked| *stacked != next);
 +        stacked.push(next);
 +    }
@@ -524,7 +914,7 @@ index ff53d78..e8ac0ed 100644
 +
 +/// How a hole is cut.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub enum Hole {
++pub enum HoleShape {
 +    /// The view's whole bounds, replaced with transparent black without blending.
 +    Square,
 +    /// The view's rounded shape, blended as dst * (1 - coverage) so its corners are antialiased.
@@ -551,11 +941,11 @@ index ff53d78..e8ac0ed 100644
 +
 +/// The holes a batch of the scene's native views (`range`, indices into `views`) cuts, as runs each one draw can
 +/// cover, in paint order. A view above the window's content cuts none.
-+pub fn holes(views: &[PaintNativeView], range: Range<usize>) -> impl Iterator<Item = (Hole, Range<usize>)> {
-+    let hole = |view: &PaintNativeView| match (view.style.layer, view.style.corner_radii != Corners::default()) {
-+        (NativeViewLayer::Over, _) => None,
-+        (NativeViewLayer::Under, false) => Some(Hole::Square),
-+        (NativeViewLayer::Under, true) => Some(Hole::Rounded),
++pub fn holes_in_batch(views: &[PaintNativeView], range: Range<usize>) -> impl Iterator<Item = (HoleShape, Range<usize>)> {
++    let hole = |view: &PaintNativeView| match (view.style.stacking, view.style.corner_radii != Corners::default()) {
++        (NativeViewStacking::AboveGpuiContent, _) => None,
++        (NativeViewStacking::BelowGpuiContent, false) => Some(HoleShape::Square),
++        (NativeViewStacking::BelowGpuiContent, true) => Some(HoleShape::Rounded),
 +    };
 +    let mut start = range.start;
 +    views[range]
@@ -576,11 +966,11 @@ index ff53d78..e8ac0ed 100644
          .iter()
          .rev()
 -        .filter(|view| visible(view).is_some())
-+        .filter(|view| view.style.layer == NativeViewLayer::Under && visible(view).is_some())
++        .filter(|view| view.style.stacking == NativeViewStacking::BelowGpuiContent && visible(view).is_some())
          .map(|view| Rgba::from(view.background))
          .find(|color| color.a > 0.)
  }
-@@ -76,6 +253,7 @@ mod tests {
+@@ -76,6 +254,7 @@ mod tests {
              bounds,
              content_mask: ContentMask { bounds: mask },
              background,
@@ -590,11 +980,11 @@ index ff53d78..e8ac0ed 100644
  
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
 new file mode 100644
-index 0000000..ad6ab9f
+index 0000000..b769f50
 --- /dev/null
 +++ b/gpui/src/window/native_view_style.rs
-@@ -0,0 +1,164 @@
-+//! How one paint of a native view shows it: its shape, its side of the window's content, who hears its touches.
+@@ -0,0 +1,175 @@
++//! How one paint of a native view shows it: its shape, its side of the window's content, who gets its pointer input.
 +//! Plain values the element carries into the scene ([`crate::PaintNativeView::style`]), where every backend reads them.
 +
 +use super::{Window, round_to_device_pixel};
@@ -602,7 +992,7 @@ index 0000000..ad6ab9f
 +use std::fmt::Debug;
 +
 +/// How [`NativeView::styled`](crate::NativeView::styled) paints a view. The default is a square hole in the window's
-+/// content, with the view under it and its input the platform's way ([`crate::NativeViewInput`]).
++/// content, with the view under it and its pointer input the window's.
 +#[derive(Clone, Copy, Debug, Default, PartialEq)]
 +pub struct NativeViewStyle {
 +    /// The radii of the view's corners, at most half its shorter side. A pointer in a cut-off corner is the window's.
@@ -610,9 +1000,9 @@ index 0000000..ad6ab9f
 +    /// How those corners curve.
 +    pub corner_shape: CornerShape,
 +    /// Which side of the window's content the view is on.
-+    pub layer: NativeViewLayer,
-+    /// Who hears a touch on the view.
-+    pub input: NativeViewTouches,
++    pub stacking: NativeViewStacking,
++    /// Who gets the pointer input that starts on the view.
++    pub pointer_input: NativeViewPointerInput,
 +}
 +
 +/// A [`NativeViewStyle`] in the scene ([`crate::PaintNativeView::style`]), in device pixels, with the group the view
@@ -623,23 +1013,23 @@ index 0000000..ad6ab9f
 +    pub corner_radii: Corners<ScaledPixels>,
 +    /// How those corners curve.
 +    pub corner_shape: CornerShape,
-+    /// Which side of the window's content the view is on: `Over` only where the platform has it.
-+    pub layer: NativeViewLayer,
-+    /// Who hears a touch on the view.
-+    pub input: NativeViewTouches,
-+    /// The scroll container the view moves with ([`Window::with_native_view_group`]), or `None` for a view placed on
-+    /// its own. Within a frame, every view of one group id has the same one.
-+    pub group: Option<NativeViewGroup<ScaledPixels>>,
++    /// Which side of the window's content the view is on: `AboveGpuiContent` only where the platform has it.
++    pub stacking: NativeViewStacking,
++    /// Who gets the pointer input that starts on the view.
++    pub pointer_input: NativeViewPointerInput,
++    /// The scroll container the view moves with ([`Window::with_native_view_scroll_group`]), or `None` for a view
++    /// placed on its own. Within a frame, every view of one group id has the same one.
++    pub group: Option<NativeViewScrollGroup<ScaledPixels>>,
 +}
 +
 +/// A scroll container around native views, which the platform moves as one: each view keeps its place in the
 +/// container's content, so a scroll step moves only the content, however many views it holds. Every view of a group is
-+/// painted with the same values ([`Window::with_native_view_group`]), and a view that is showing stays in its group:
-+/// another one gives it another place in the platform's tree. macOS, iOS, Windows and Android have a container per
++/// painted with the same values ([`Window::with_native_view_scroll_group`]), and a view that is showing stays in its
++/// group: another one gives it another place in the platform's tree. macOS, iOS, Windows and Android have a container per
 +/// group; elsewhere each view is placed on its own, at the same bounds. The holes are still cut per view, from the
 +/// bounds of the frame.
 +#[derive(Clone, Copy, Debug, Default, PartialEq)]
-+pub struct NativeViewGroup<P: Copy + Debug + Default + PartialEq = Pixels> {
++pub struct NativeViewScrollGroup<P: Copy + Debug + Default + PartialEq = Pixels> {
 +    /// Names the container in its window, and never changes while it shows a view.
 +    pub id: u64,
 +    /// The part of the window its content shows through, which clips the views.
@@ -651,36 +1041,47 @@ index 0000000..ad6ab9f
 +
 +/// Which side of the window's content a native view is on.
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-+pub enum NativeViewLayer {
++pub enum NativeViewStacking {
 +    /// Beneath it, showing through a hole, so elements painted after the view cover it.
 +    #[default]
-+    Under,
++    BelowGpuiContent,
 +    /// Above all of it, with no hole: for chrome nothing covers, whose own material (UIKit's and AppKit's glass)
 +    /// samples the window beneath. Only macOS and iOS have it
-+    /// ([`PlatformWindow::shows_native_views_over`](crate::PlatformWindow::shows_native_views_over)); everywhere else
-+    /// the view is painted `Under`, and the scene says so.
-+    Over,
++    /// (`PlatformWindow::can_show_native_views_above_gpui_content`); everywhere else
++    /// the view is painted `BelowGpuiContent`, and the scene says so.
++    AboveGpuiContent,
 +}
 +
-+/// Who gets the pointer input that starts on a native view. On Windows and Wayland it is always the window; on macOS
-+/// and the web it is the view's, except for [`PassThrough`](Self::PassThrough).
++/// Who gets the pointer input that starts on a native view, the same on every target. Only where the platform gives a
++/// view none of its own ([`ForwardedByApp`](crate::NativeViewInputSupport::ForwardedByApp): Windows, Wayland) does the
++/// view's element hear it whatever this says, and the log says so once per view.
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-+pub enum NativeViewTouches {
-+    /// The window's touches, as a solid element's: the view's element and its ancestors hear them (iOS, Android).
++pub enum NativeViewPointerInput {
++    /// The window's, as on a solid element: the page around the view scrolls, its element and what is around that hear
++    /// the clicks. The view takes no pointer input at all.
 +    #[default]
-+    Window,
-+    /// The window's on every platform, macOS and the web too: the view takes no pointer input at all. For a view that
-+    /// only shows something (a video, a camera preview), whose clicks are the app's.
-+    PassThrough,
-+    /// The view. The window hears the touch too, but only a drag can take it back, for a scroll container around the
-+    /// view or an element that competes for touch drags, and only along an axis the view doesn't claim; the view's
-+    /// touch is then cancelled. Taps and long presses are the view's alone.
-+    View {
-+        /// Horizontal drags are the view's (a switch, a slider, a map).
-+        claims_horizontal: bool,
-+        /// Vertical drags are the view's (a wheel picker, a map).
-+        claims_vertical: bool,
++    PageOnly,
++    /// The view has the press at once: its taps and long presses are its own, and nothing behind it clicks. A drag is
++    /// the window's once it passes the slop, if a scroll container around the view or an element that competes for
++    /// touch drags can take it and the view doesn't keep that axis; the view's touch is then cancelled. An element that
++    /// claims every touch as it starts (a drag handle around the view) still takes it at once, unless the view keeps
++    /// both axes.
++    SharedWithPage {
++        /// The drags the view keeps from the window, past the slop too.
++        drags_kept_by_view: DragAxes,
 +    },
++    /// The view's alone: the window hears nothing of it.
++    ViewOnly,
++}
++
++/// The axes whose drags a [`NativeViewPointerInput::SharedWithPage`] view keeps. The default is neither: every drag the
++/// window can scroll is the window's.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct DragAxes {
++    /// A switch, a slider, a carousel, a map.
++    pub horizontal: bool,
++    /// A wheel picker, a list, a map.
++    pub vertical: bool,
 +}
 +
 +impl Window {
@@ -690,15 +1091,15 @@ index 0000000..ad6ab9f
 +    /// because a scroll step moves the view and so paints it again.
 +    ///
 +    /// This method should only be called during the paint phase of element drawing.
-+    pub fn with_native_view_group<R>(
++    pub fn with_native_view_scroll_group<R>(
 +        &mut self,
-+        group: Option<NativeViewGroup>,
++        group: Option<NativeViewScrollGroup>,
 +        f: impl FnOnce(&mut Self) -> R,
 +    ) -> R {
 +        self.invalidator.debug_assert_paint();
-+        let outer = std::mem::replace(&mut self.native_view_group, group);
++        let outer = std::mem::replace(&mut self.native_view_scroll_group, group);
 +        let result = f(self);
-+        self.native_view_group = outer;
++        self.native_view_scroll_group = outer;
 +        result
 +    }
 +}
@@ -711,23 +1112,23 @@ index 0000000..ad6ab9f
 +        let snap = |length: Pixels| ScaledPixels(round_to_device_pixel(length.0, scale_factor));
 +        PaintNativeViewStyle {
 +            corner_radii: self.corner_radii.scale(scale_factor).clamp_radii_for_quad_size(size),
-+            group: window.native_view_group.map(|group| NativeViewGroup {
++            group: window.native_view_scroll_group.map(|group| NativeViewScrollGroup {
 +                id: group.id,
 +                viewport: window.snap_bounds(group.viewport),
 +                offset: group.offset.map(snap),
 +            }),
 +            corner_shape: self.corner_shape,
-+            layer: match window.platform_window.shows_native_views_over() {
-+                true => self.layer,
-+                false => NativeViewLayer::Under,
++            stacking: match window.platform_window.can_show_native_views_above_gpui_content() {
++                true => self.stacking,
++                false => NativeViewStacking::BelowGpuiContent,
 +            },
-+            input: self.input,
++            pointer_input: self.pointer_input,
 +        }
 +    }
 +
 +    /// Whether `point`, inside the view's `bounds`, is also inside its rounded corners: the renderers' `quad_sdf` at
 +    /// most 0 (shaders.wgsl, shaders.metal, shaders.hlsl).
-+    pub fn contains(&self, bounds: Bounds<Pixels>, point: Point<Pixels>) -> bool {
++    pub fn contains_point(&self, bounds: Bounds<Pixels>, point: Point<Pixels>) -> bool {
 +        let half_size = bounds.size.map(|length| length / 2.);
 +        let from_center = point - bounds.center();
 +        let radii = self.corner_radii;
@@ -737,7 +1138,7 @@ index 0000000..ad6ab9f
 +            (false, false) => radii.bottom_right,
 +            (true, false) => radii.bottom_left,
 +        };
-+        let (reach, exponent) = self.corner_shape.curve(radius, half_size);
++        let (reach, exponent) = self.corner_shape.curve_reach_and_exponent(radius, half_size);
 +        let into_corner = |from_center: Pixels, half: Pixels| {
 +            f32::from((from_center.abs() - half + reach).max(px(0.)))
 +        };
@@ -750,7 +1151,7 @@ index 0000000..ad6ab9f
 +impl CornerShape {
 +    /// A corner of `radius` in a box of `half_size`: how far it reaches along each edge, and the exponent n of its
 +    /// curve |x|^n + |y|^n = reach^n. The shaders' `corner_extent` and `corner_sdf`; a new shape is an arm here.
-+    pub fn curve(self, radius: Pixels, half_size: Size<Pixels>) -> (Pixels, i32) {
++    pub fn curve_reach_and_exponent(self, radius: Pixels, half_size: Size<Pixels>) -> (Pixels, i32) {
 +        let longest = half_size.width.min(half_size.height);
 +        match self {
 +            CornerShape::Circular => (radius.min(longest), 2),
@@ -794,6 +1195,49 @@ index 16ca7a7..5a5f5bb 100644
          };
          let at = |x: f64| {
              Some(Placement {
+diff --git a/gpui_platform_ios/src/ios/window.rs b/gpui_platform_ios/src/ios/window.rs
+index 75cb68f..2185695 100644
+--- a/gpui_platform_ios/src/ios/window.rs
++++ b/gpui_platform_ios/src/ios/window.rs
+@@ -1432,8 +1432,8 @@ impl PlatformWindow for IosWindow {
+         unsafe { native_views::attach(&self.state, id, view) }
+     }
+ 
+-    fn native_view_input(&self) -> gpui::NativeViewInput {
+-        gpui::NativeViewInput::Window
++    fn native_view_input_support(&self) -> gpui::NativeViewInputSupport {
++        gpui::NativeViewInputSupport::TouchesHandedOverByWindow
+     }
+ 
+     fn set_focused_native_view(&self, id: Option<gpui::NativeViewId>) {
+diff --git a/gpui_platform_ios/src/ios/window/native_views.rs b/gpui_platform_ios/src/ios/window/native_views.rs
+index c725921..0e74139 100644
+--- a/gpui_platform_ios/src/ios/window/native_views.rs
++++ b/gpui_platform_ios/src/ios/window/native_views.rs
+@@ -3,7 +3,7 @@
+ //!
+ //! Each view sits in a clipping container, a sibling below GPUI's view in its
+ //! host view (window.rs), so GPUI's view stays on top and takes every
+-//! touch ([`gpui::NativeViewInput::Window`]); the app forwards touches into its
++//! touch ([`gpui::NativeViewInputSupport::TouchesHandedOverByWindow`]); the app forwards touches into its
+ //! view if it wants them. A scene that moves, resizes, shows or hides a view is
+ //! presented with the Core Animation transaction that places it, so hole and
+ //! view reach the screen together.
+diff --git a/gpui_platform_linux/src/linux/wayland/window.rs b/gpui_platform_linux/src/linux/wayland/window.rs
+index fe108c6..84ed353 100644
+--- a/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -2081,8 +2081,8 @@ impl PlatformWindow for WaylandWindow {
+         unsafe { native_view::attach(&mut self.borrow_mut(), id, view) }
+     }
+ 
+-    fn native_view_input(&self) -> gpui::NativeViewInput {
+-        gpui::NativeViewInput::Window
++    fn native_view_input_support(&self) -> gpui::NativeViewInputSupport {
++        gpui::NativeViewInputSupport::ForwardedByApp
+     }
+ 
+     fn draw(&self, scene: &Scene) {
 diff --git a/gpui_platform_linux/src/linux/wayland/window/native_view.rs b/gpui_platform_linux/src/linux/wayland/window/native_view.rs
 index dfd4ab0..8ccd2d8 100644
 --- a/gpui_platform_linux/src/linux/wayland/window/native_view.rs
@@ -827,15 +1271,24 @@ index 84ffc76..b343d13 100644
      }
  
 diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
-index 9dee4df..0537503 100644
+index 9dee4df..b21e781 100644
 --- a/gpui_platform_web/src/native_views.rs
 +++ b/gpui_platform_web/src/native_views.rs
+@@ -6,7 +6,7 @@
+ 
+ //! Native views on the web: the app's DOM element shown under GPUI's canvas through the renderer's hole
+ //! (gpui_wgpu's `native_view_hole`), placed in the frame that cuts it, with the browser giving pointer input over an
+-//! uncovered view to the element itself ([`gpui::NativeViewInput::View`], as on macOS).
++//! uncovered view to the element itself ([`gpui::NativeViewInputSupport::DeliveredByPlatform`], as on macOS).
+ //!
+ //! DOM, inserted before the canvas, which is raised above it (`position: relative; z-index: 1`) while views exist:
+ //!
 @@ -28,7 +28,8 @@ use crate::events::{EventListenerHandle, Phase};
  use crate::native_view_layout::{self, Hit, Over, Placement, PointerKind, PointerTarget, Send};
  use crate::window::WebWindowInner;
  use gpui::{
 -    Bounds, NativeViewId, Pixels, Point, Rgba, Scene, native_view_placement, point, px, size,
-+    Bounds, NativeViewId, NativeViewTouches, Pixels, Point, Rgba, Scene, native_view_placement,
++    Bounds, NativeViewId, NativeViewPointerInput, Pixels, Point, Rgba, Scene, native_view_placement,
 +    point, px, size,
  };
  use std::{
@@ -846,13 +1299,42 @@ index 9dee4df..0537503 100644
      content: web_sys::HtmlElement,
 -    /// Where it was last placed, its rank in paint order and the CSS colour under it; `None` while hidden.
 -    placed: Option<(Placement, usize, String)>,
-+    /// Where it was last placed, its rank in paint order, the CSS colour under it and its `pointer-events`; `None`
-+    /// while hidden.
-+    placed: Option<(Placement, usize, String, &'static str)>,
++    /// Where it was last placed, its rank in paint order, the CSS colour under it and who its pointer input is for;
++    /// `None` while hidden.
++    placed: Option<(Placement, usize, String, NativeViewPointerInput)>,
  }
  
  /// Removes its view's slot from the document when the last `NativeView` handle goes.
-@@ -460,7 +462,6 @@ impl WebWindowInner {
+@@ -277,11 +279,11 @@ impl NativeViews {
+         self.focused.set(callback);
+     }
+ 
+-    fn shows_views(&self) -> bool {
++    fn shows_pointer_views(&self) -> bool {
+         self.layer
+             .borrow()
+             .as_ref()
+-            .is_some_and(|layer| layer.slots.iter().any(|slot| slot.placed.is_some()))
++            .is_some_and(Layer::shows_pointer_views)
+     }
+ 
+     fn over(&self, position: Point<Pixels>) -> Over {
+@@ -293,6 +295,14 @@ impl NativeViews {
+ }
+ 
+ impl Layer {
++    /// Whether a view shows that takes pointer input. While none does the canvas keeps all of it.
++    fn shows_pointer_views(&self) -> bool {
++        self.slots.iter().any(|slot| {
++            (slot.placed.as_ref())
++                .is_some_and(|(_, _, _, pointer)| *pointer != NativeViewPointerInput::PageOnly)
++        })
++    }
++
+     fn set_target(&mut self, target: PointerTarget, canvas: &web_sys::HtmlCanvasElement) {
+         if std::mem::replace(&mut self.target, target) == target {
+             return;
+@@ -460,7 +470,6 @@ impl WebWindowInner {
          set_styles(
              &slot,
              &[
@@ -860,28 +1342,38 @@ index 9dee4df..0537503 100644
                  ("overflow", "hidden"),
                  ("display", "none"),
              ],
-@@ -621,14 +622,18 @@ impl WebWindowInner {
+@@ -613,7 +622,7 @@ impl WebWindowInner {
+                 format!("rgba({}, {}, {}, {a})", r * 255., g * 255., b * 255.)
+             })
+             .unwrap_or_default();
+-        let showed = layer.slots.iter().any(|slot| slot.placed.is_some());
++        let showed = layer.shows_pointer_views();
+         for slot in layer.slots.iter_mut() {
+             let shown = scene
+                 .native_views
+@@ -621,14 +630,19 @@ impl WebWindowInner {
                  .enumerate()
                  .find(|(_, native_view)| native_view.id == slot.id)
                  .and_then(|(rank, native_view)| {
-+                    let pointer_events = match native_view.style.input {
-+                        NativeViewTouches::Window | NativeViewTouches::View { .. } => "auto",
-+                        NativeViewTouches::PassThrough => "none",
-+                    };
++                    let pointer = native_view.style.pointer_input;
                      native_view_layout::placement(native_view, scale_factor)
 -                        .map(|placement| (placement, rank, background.clone()))
-+                        .map(|placement| (placement, rank, background.clone(), pointer_events))
++                        .map(|placement| (placement, rank, background.clone(), pointer))
                  });
              if shown == slot.placed {
                  continue;
              }
              match &shown {
 -                Some((placement, rank, background)) => {
-+                Some((placement, rank, background, pointer_events)) => {
++                Some((placement, rank, background, pointer)) => {
++                    let pointer_events = match pointer {
++                        NativeViewPointerInput::PageOnly => "none",
++                        NativeViewPointerInput::SharedWithPage { .. } | NativeViewPointerInput::ViewOnly => "auto",
++                    };
                      place(&slot.slot, placement.slot);
                      place(&slot.wrapper, placement.view);
                      set_styles(
-@@ -637,6 +642,7 @@ impl WebWindowInner {
+@@ -637,6 +651,7 @@ impl WebWindowInner {
                              ("display", ""),
                              ("z-index", &rank.to_string()),
                              ("background-color", background),
@@ -889,6 +1381,39 @@ index 9dee4df..0537503 100644
                          ],
                      );
                  }
+@@ -644,7 +659,7 @@ impl WebWindowInner {
+             }
+             slot.placed = shown;
+         }
+-        let shows = layer.slots.iter().any(|slot| slot.placed.is_some());
++        let shows = layer.shows_pointer_views();
+         layer.shields_stale = true;
+         // Views that start to show take the pointer until it is seen over GPUI's content: a touch has no hover
+         // to switch on, so its first tap must find the element. The layer sends anything else back.
+@@ -721,7 +736,7 @@ impl WebWindowInner {
+     /// pointer from now on, and whether this event is GPUI's after all.
+     fn decide_native_view_pointer(&self, event: &web_sys::MouseEvent, kind: PointerKind) {
+         // A copy sent to the canvas comes through here too, already decided.
+-        if !event.is_trusted() || !self.native_views.shows_views() {
++        if !event.is_trusted() || !self.native_views.shows_pointer_views() {
+             return;
+         }
+         let Some(hit) = self
+diff --git a/gpui_platform_windows/src/window.rs b/gpui_platform_windows/src/window.rs
+index 49f8e7d..d3e9533 100644
+--- a/gpui_platform_windows/src/window.rs
++++ b/gpui_platform_windows/src/window.rs
+@@ -1093,8 +1093,8 @@ impl PlatformWindow for WindowsWindow {
+     }
+ 
+     /// A DirectComposition visual takes no input: the window's own messages carry the mouse over it.
+-    fn native_view_input(&self) -> NativeViewInput {
+-        NativeViewInput::Window
++    fn native_view_input_support(&self) -> NativeViewInputSupport {
++        NativeViewInputSupport::ForwardedByApp
+     }
+ 
+     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
 diff --git a/gpui_renderer_d3d11/src/native_views.rs b/gpui_renderer_d3d11/src/native_views.rs
 index 1455dbf..456ae76 100644
 --- a/gpui_renderer_d3d11/src/native_views.rs

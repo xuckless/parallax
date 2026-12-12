@@ -58,7 +58,7 @@ desynchronized otherwise, so the app's commits show at once and never wake GPUI.
 logical pixels (core's `round_outwards`); at a fractional scale the hole is cut one physical pixel inside
 (`hole_inset`), so the window covers the edge ([native-view-placement.md](native-view-placement.md)). An opaque window
 (server decorations, opaque background) keeps its opaque region, minus the shown views. The empty input region sends
-all input to GPUI (`NativeViewInput::Window`). mutter may never release a buffer that was attached when a view hid:
+all input to GPUI (`NativeViewInputSupport::ForwardedByApp`). mutter may never release a buffer that was attached when a view hid:
 treat it as released.
 
 ## Tests
