@@ -162,7 +162,7 @@ struct Thread {
     token: u32,
     props: crate::Player,
     size: [u32; 2],
-    /// Where to go on once the media has loaded again, after a lost GPU or a failure.
+    /// Where to go once the media has loaded: the app's seek before that, or where a lost GPU or a failure stopped it.
     resume: Option<f64>,
 }
 
@@ -312,9 +312,15 @@ impl Thread {
         }
     }
 
-    fn seek(&self, at: f64) -> Result<()> {
-        // SAFETY: plain call on a live engine.
-        unsafe { self.engine.SetCurrentTime(at) }?;
+    fn seek(&mut self, at: f64) -> Result<()> {
+        // SAFETY: plain calls on a live engine.
+        unsafe {
+            if self.engine.GetReadyState() as i32 == MF_MEDIA_ENGINE_READY_HAVE_NOTHING.0 {
+                self.resume = Some(at);
+                return Ok(());
+            }
+            self.engine.SetCurrentTime(at)
+        }?;
         self.tell_time();
         Ok(())
     }
