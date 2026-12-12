@@ -34,6 +34,7 @@ use parallax::platform::behaviour::{
     LongPressSelects, MagnifierKind, TextSelectionControls, current_behaviour,
 };
 use parallax::prelude::AnimateListExt as _;
+use parallax::widgets::actions::{Cancel, Confirm};
 use parallax::widgets::button::elastic::Phase;
 use parallax::widgets::button_group::elastic::Mode;
 use parallax::widgets::jiff::civil;
@@ -1401,6 +1402,25 @@ impl Labs {
                                         .alert()
                                         .title("Delete post?")
                                         .description("This can't be undone.")
+                                        .footer(
+                                            Button::new("labs-alert-cancel")
+                                                .label("Cancel")
+                                                .variant(ButtonVariant::Secondary)
+                                                .on_click(|_, window, cx| {
+                                                    window.dispatch_action(Box::new(Cancel), cx)
+                                                }),
+                                        )
+                                        .footer(
+                                            Button::new("labs-alert-delete")
+                                                .label("Delete")
+                                                .variant(ButtonVariant::Primary)
+                                                .on_click(|_, window, cx| {
+                                                    window.dispatch_action(
+                                                        Box::new(Confirm { secondary: false }),
+                                                        cx,
+                                                    )
+                                                }),
+                                        )
                                         .on_ok(|_, _| true),
                                     Modal::Bottom => dialog
                                         .sheet(Placement::Bottom)
