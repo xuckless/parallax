@@ -1,61 +1,65 @@
-# Native views: shape, layer, touches and scroll groups
+# Native views: shape, stacking, pointer input and scroll groups
 
 Part of [native-view.md](native-view.md). `view.styled(NativeViewStyle { .. })` paints a native view with a shape, on a
-side of GPUI's content, and says who hears its touches (patch [0180](../patches/0180-native-view-style.patch), core's
-`window/native_view_style.rs`). The default is what a plain `NativeView` always was: square, beneath, the window's
-touches. Inlays map their own `Shape` to it in [paint.rs](../plugins/inlay/src/paint.rs).
+side of GPUI's content, and says who gets its pointer input (patch [0180](../patches/0180-native-view-style.patch),
+core's `window/native_view_style.rs`). The default, also a plain `NativeView`'s: square, below the content, the page's
+input. Inlays map their own `Shape` to it in [paint.rs](../plugins/inlay/src/paint.rs).
 
 | Field | Values | Where it works |
 |---|---|---|
 | `corner_radii`, `corner_shape` | per corner, circular or continuous | every target cuts the hole to it ([native-view-hole.md](native-view-hole.md)); the mouse must be inside it too |
-| `layer` | `Under` (the hole), `Over` (above GPUI's content, no hole) | `Over`: macOS, iOS (`PlatformWindow::shows_native_views_over`). Elsewhere it is painted as `Under` |
-| `input` | `Window`, `PassThrough`, or `View { claims_horizontal, claims_vertical }` | [below](#input) |
+| `stacking` | `BelowGpuiContent` (showing through a hole), `AboveGpuiContent` (no hole) | above: macOS, iOS (`PlatformWindow::can_show_native_views_above_gpui_content`). Elsewhere it is painted below |
+| `pointer_input` | `PageOnly`, `SharedWithPage { drags_kept_by_view }`, `ViewOnly` | [below](#pointer-input) |
 
-## Input
+## Pointer input
 
-| `input` | iOS, Android | macOS, web | Windows, Wayland |
+| `NativeViewPointerInput` | iOS, Android | macOS, web | Windows, Wayland |
 |---|---|---|---|
-| `Window` (default) | the window's | the view's | the window's |
-| `PassThrough` | the window's | the window's | the window's |
-| `View` | [shared](#touches-a-view-shares-with-gpui) | the view's | the window's |
+| `PageOnly` (default) | the page's | the page's | the page's |
+| `SharedWithPage` | [shared](#touches-a-view-shares-with-gpui) | the view's, until the wheel is shared there too | the page's |
+| `ViewOnly` | the view's, never contested | the view's | the page's |
 
-`PassThrough` is for a view that only shows something, such as a video or a camera preview: it takes no pointer input
-anywhere, so an `on_click` on its element or around it works on every target. Inlay kinds with `input = "app"` use it.
+- **The page's**: the view takes nothing. Its element and the ones around it hear the pointer as over a solid element,
+  so a page scrolls over a video and an `on_click` around it works.
+- **Windows and Wayland** give a native view no input of its own (`NativeViewInputSupport::ForwardedByApp`): the view's
+  element hears it whatever the style says, and the app passes it on, as inlays do. A style that asks for more is
+  logged once per view.
+- `DragAxes { horizontal, vertical }` names the drags the view keeps: a map both, a list `vertical`, a button none.
 
-## Over
+## Above GPUI's content
 
 The container goes above GPUI's view, clipped to the shape, and is placed in the same Core Animation transaction. With
-only `Over` views GPUI's layer stays opaque. Glass (`UIGlassEffect`) samples what is beneath the container, so the
+only such views GPUI's layer stays opaque. Glass (`UIGlassEffect`) samples what is beneath the container, so the
 container gets the least clip the shape needs (gpui_platform_apple's `native_view_layer.rs`): none for an unclipped
 square, one `cornerRadius` for equal corners. Corners of several radii, or a content mask cutting a rounded view, need
-a `mask` layer, and glass under a mask has nothing to sample: avoid both for glass. GPUI elements painted after an
-`Over` view do not cover it.
+a `mask` layer, and glass under a mask has nothing to sample: avoid both for glass. GPUI elements painted after a
+view above do not cover it.
 
 ## Touches a view shares with GPUI
 
-With `input: View`, iOS gives a touch to the view and to GPUI (`TouchEvent::native_view`), and core decides
-(patch [0186](../patches/0186-native-view-touch-arena.patch), `gestures/native_view.rs`):
+With `SharedWithPage`, iOS gives a touch to the view and to GPUI (`TouchEvent::also_given_to_native_view`), and core
+decides (patch [0186](../patches/0186-native-view-touch-arena.patch), `gestures/native_view.rs`):
 
 | The touch | Whose |
 |---|---|
 | a tap, a long press | the view's; nothing behind it clicks |
-| a drag past the slop, mostly along a claimed axis | the view's, for good |
-| a drag along a free axis, with a scroll container or a competing touch drag there | GPUI's: the view's touch is cancelled |
+| a drag past the slop, mostly along an axis the view keeps | the view's, for good |
+| a drag along another axis, with a scroll container or a competing touch drag there | GPUI's: the view's touch is cancelled |
 | any drag, with nothing around it to move | the view's |
 | it lands on a moving scroller, or an ancestor claims touches as they start | GPUI's at once |
-| anything, with both axes claimed | the view's, except on a moving scroller |
+| anything, with both axes kept | the view's, except on a moving scroller |
 
 GPUI has won once the dispatch returns `default_prevented`; the platform then cancels the view's touch and goes on
 reporting it to GPUI.
 
 - **iOS** (patch [0187](../patches/0187-ios-native-view-touches.patch)): [native-view-apple.md](native-view-apple.md#touches-on-ios).
-- **Android** decides in its own touch dispatcher, by the claims alone ([native-view-android.md](native-view-android.md)).
+- **Android** decides in its own touch dispatcher, by the axes alone ([native-view-android.md](native-view-android.md)).
 - A backend outside the fork reads the scene: `scene.native_views[i].style` is a public `PaintNativeViewStyle` in device
-  pixels (`corner_radii`, `corner_shape`, `layer`, `input`, `group`).
+  pixels (`corner_radii`, `corner_shape`, `stacking`, `pointer_input`, `group`).
 
 ## Scroll groups
 
-`Window::with_native_view_group(Some(NativeViewGroup { id, viewport, offset }), f)`, called in paint, makes the views
+`Window::with_native_view_scroll_group(Some(NativeViewScrollGroup { id, viewport, offset }), f)`, called in paint, makes the views
 painted in `f` move as one. A backend with groups keeps a clip view per group and places each view in its content, so a
 scroll step is one change however many views it holds: macOS and iOS (patch
 [0184](../patches/0184-apple-native-views-over-and-in-groups.patch)), Windows (patch

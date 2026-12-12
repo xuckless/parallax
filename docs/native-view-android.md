@@ -17,17 +17,15 @@ hosted, and what each costs: [native-view-android-hosting.md](native-view-androi
    - any parentless **`View`**: a `WebView`, a `MapView`, an ordinary `SurfaceView` (API 28's surface);
    - a `View` wrapped by **`parallax::android::in_surface(env, &view)`** (API 34+; an ordinary `View` below): drawn in
      a surface of its own that moves in step with GPUI's frame. For views without text input (video, a map).
-3. Touches: GPUI takes them all (`NativeViewInput::Window`) unless the view's style or the app says otherwise: the view's element hears them, positions relative to
-   `view.bounds(window)`. `parallax::android::forward_touches(window, &view, mode)` sends each gesture (and mouse wheel
-   turn) that *starts* on the view, no GPUI element over it there, to the `View` too, offset into its coordinates, so
-   a WebView scrolls and takes taps. `TouchForwarding::On` gives it to both, so a WebView inside a GPUI scroll
-   container scrolls both; `TouchForwarding::Exclusive` gives it to the `View` alone. What the app sets here wins over
-   the style.
-   `NativeViewStyle::input` `View { claims… }` shares the gesture: the `View` has it, taps included, while GPUI's core
-   (patch [0186](../patches/0186-native-view-touch-arena.patch)) decides each finger by what the view claims and what
+3. Touches: the view's style says whose they are ([native-view-style.md](native-view-style.md#pointer-input)). With
+   `PageOnly`, the default, GPUI takes them all: the view's element hears them, positions relative to
+   `view.bounds(window)`. With `ViewOnly` each gesture (and mouse wheel turn) that *starts* on the view, no GPUI element
+   over it there, goes to the `View` alone, offset into its coordinates.
+   `SharedWithPage` shares the gesture: the `View` has it, taps included, while GPUI's core
+   (patch [0186](../patches/0186-native-view-touch-arena.patch)) decides each finger by the axes the view keeps and what
    scrolls around it. Once GPUI wins one, the `View` gets `ACTION_CANCEL`, for all its fingers, and the rest is GPUI's.
    A `View` keeps its drag by `requestDisallowInterceptTouchEvent(true)`, as every Android scroller does: GPUI's
-   touches are then cancelled. A mouse's gesture is the `View`'s alone, and a wheel turn is along a claimed axis only.
+   touches are then cancelled. A mouse's gesture is the `View`'s alone, and a wheel turn is along a kept axis only.
 4. Android focus (keys, the IME) and GPUI's move together, as Flutter's platform views do. A `View` that takes Android
    focus by itself (a text field or a page when tapped; not a switch) gets its handle focused, so a GPUI field loses
    focus. GPUI focusing the handle (a tap it hears on the element, `window.focus(&view.focus_handle(cx), cx)`) gives the
