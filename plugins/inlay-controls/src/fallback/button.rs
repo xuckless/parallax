@@ -5,7 +5,7 @@ use parallax::gpui::{
     px,
 };
 use parallax::widgets as w;
-use parallax_inlay::{Emit, path_icon};
+use parallax_inlay::Emit;
 
 use crate::generated::{Button, ButtonEvent, ButtonRole, ButtonStyle};
 
@@ -38,7 +38,7 @@ pub(crate) fn button(
         .when_some(label.cloned(), |c, label| c.accessibility_label(label))
         .on_click(move |_, window, cx| emit(ButtonEvent::Pressed, window, cx));
     if let Some(icon) = &props.icon {
-        button = button.icon(path_icon(&icon.path, px(18.)));
+        button = button.icon(icon.draw(px(18.)));
     }
     if let Some(tint) = props.tint {
         button = button.part(w::ButtonPart::Surface, |s| s.bg(tint));

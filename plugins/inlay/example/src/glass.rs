@@ -7,7 +7,7 @@ use parallax::gpui::{
     ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, hsla,
     linear_color_stop, linear_gradient, point, px,
 };
-use parallax_inlay::{Inlay, icon_path};
+use parallax_inlay::{Icon, Inlay};
 use parallax_inlay_chrome::{
     self as chrome, FloatingButtonInlayExt as _, TabBarInlayExt as _, ToolbarInlayExt as _,
 };
@@ -25,18 +25,13 @@ pub struct State {
     pressed: SharedString,
 }
 
-/// A Lucide icon as the chrome kinds take it: `symbol` is Apple's own name, `path` the stroked drawing elsewhere.
-fn icon(name: &str, symbol: &'static str) -> chrome::Icon {
-    chrome::Icon::new(symbol, icon_path(name))
-}
-
 fn item(
     id: &'static str,
     title: &'static str,
     name: &str,
     symbol: &'static str,
 ) -> chrome::BarItem {
-    chrome::BarItem::new(id, title).icon(icon(name, symbol))
+    chrome::BarItem::new(id, title).icon(Icon::new(symbol, name))
 }
 
 pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
@@ -115,7 +110,7 @@ pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
     }));
     let button = Inlay::new(
         "glass-fab",
-        chrome::FloatingButton::new(icon("plus", "plus")).label("New"),
+        chrome::FloatingButton::new(Icon::new("plus", "plus")).label("New"),
     )
     .absolute()
     .right(px(16.))

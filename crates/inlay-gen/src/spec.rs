@@ -512,7 +512,9 @@ impl Model {
             Type::Point => Literal::Floats(vec![0.; 2]),
             Type::Insets => Literal::Floats(vec![0.; 4]),
             Type::Enum(name) => Literal::Variant(self.enums[name].variants[0].clone()),
-            Type::Record(_) | Type::Object(_) | Type::Option(_) | Type::Array(_) => Literal::Empty,
+            Type::Icon | Type::Record(_) | Type::Object(_) | Type::Option(_) | Type::Array(_) => {
+                Literal::Empty
+            }
         }
     }
 
@@ -687,13 +689,6 @@ impl Model {
             color(text)
                 .ok_or_else(|| source.error(key, format!("{text:?} is not #rrggbb or #rrggbbaa")))
         };
-        let of = |name: &String, want: fn(String) -> Type, what: &str| {
-            let ty = want(name.clone());
-            match self.named(source, key, name)? == ty {
-                true => Ok(ty),
-                false => Err(source.error(key, format!("`{name}` is not {what}"))),
-            }
-        };
         // One entry per key a prop can have; the table must hold exactly one.
         let given = [
             prop.bool.map(|v| Ok((Type::Bool, Some(Literal::Bool(v))))),
@@ -710,7 +705,9 @@ impl Model {
             prop.insets
                 .map(|v| Ok((Type::Insets, Some(Literal::Floats(v.to_vec()))))),
             prop.r#enum.as_ref().map(|name| {
-                let ty = of(name, Type::Enum, "an enum")?;
+                let ty @ Type::Enum(_) = self.named(source, key, name)? else {
+                    return Err(source.error(key, format!("`{name}` is not an enum")));
+                };
                 match &prop.default {
                     Some(DefaultKey::Variant(default))
                         if !self.enums[name].variants.contains(default) =>
@@ -725,7 +722,10 @@ impl Model {
             }),
             prop.record
                 .as_ref()
-                .map(|name| Ok((of(name, Type::Record, "a record")?, Some(Literal::Empty)))),
+                .map(|name| match self.named(source, key, name)? {
+                    ty @ (Type::Record(_) | Type::Icon) => Ok((ty, Some(Literal::Empty))),
+                    _ => Err(source.error(key, format!("`{name}` is not a record"))),
+                }),
             prop.object
                 .as_ref()
                 .map(|name| Ok((Type::Object(name.clone()), None))),

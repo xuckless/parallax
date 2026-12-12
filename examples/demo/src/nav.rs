@@ -29,7 +29,7 @@ use parallax::widgets::{
     Modals, NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart, Placement,
     ShellNavigation, SizeClass, TabBar, TabBarItem, TabBarPart, Text,
 };
-use parallax_inlay::{Inlay, Layer as InlayLayer, icon_path};
+use parallax_inlay::{Icon, Inlay, Layer as InlayLayer};
 use parallax_inlay_chrome as chrome;
 
 use crate::data::{ChatId, PostId, SpaceId, UserId};
@@ -559,7 +559,7 @@ fn os_tab_bar(
     let state = app.read(cx);
     let items = PLACES.iter().filter_map(|r| {
         let item = chrome::BarItem::new(r.name, r.label)
-            .icon(chrome::Icon::new(r.phone_tab?, icon_path(r.icon)))
+            .icon(Icon::new(r.phone_tab?, r.icon))
             .badge(badge(unread(r.place, state)));
         Some(item)
     });

@@ -108,6 +108,7 @@ const TAKEN_TYPES: &[&str] = &[
     "Fn",
     "From",
     "Hash",
+    "Icon",
     "InlayFactory",
     "InlayObject",
     "InlayView",

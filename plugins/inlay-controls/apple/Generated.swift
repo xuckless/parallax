@@ -33,27 +33,6 @@ public enum DateStyle: UInt16 {
   case inline
 }
 
-/// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-public struct Icon: Equatable {
-  public var symbol: String
-  public var path: String
-
-  public init(symbol: String = "", path: String = "") {
-    self.symbol = symbol
-    self.path = path
-  }
-
-  init(from reader: inout Reader) {
-    self.symbol = reader.string()
-    self.path = reader.string()
-  }
-
-  func put(into writer: inout Writer) {
-    writer.string(self.symbol)
-    writer.string(self.path)
-  }
-}
-
 public struct MenuItem: Equatable {
   /// What `chosen` carries.
   public var id: String
@@ -88,6 +67,28 @@ public struct MenuItem: Equatable {
     writer.bool(self.checked)
     writer.bool(self.destructive)
     writer.bool(self.enabled)
+  }
+}
+
+/// Its title alone is one: `Segmented::new(["Day", "Week"], 0)`.
+public struct Segment: Equatable {
+  public var title: String
+  /// Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+  public var icon: Icon?
+
+  public init(title: String = "", icon: Icon? = nil) {
+    self.title = title
+    self.icon = icon
+  }
+
+  init(from reader: inout Reader) {
+    self.title = reader.string()
+    self.icon = reader.option { Icon(from: &$0) }
+  }
+
+  func put(into writer: inout Writer) {
+    writer.string(self.title)
+    writer.option(self.icon) { $1.put(into: &$0) }
   }
 }
 
@@ -315,7 +316,7 @@ final class MenuButtonInlayFactory: NSObject, InlayFactory {
 
 /// One choice of a few, side by side.
 public struct SegmentedProps {
-  public var items: [String] = []
+  public var items: [Segment] = []
   public var selected: Int = 0
   public var tint: PlatformColor? = nil
   public var enabled: Bool = true
@@ -330,7 +331,7 @@ open class SegmentedInlayBase: InlayView {
   public private(set) var props = SegmentedProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setItems(_ items: [String]) {}
+  open func setItems(_ items: [Segment]) {}
   open func setSelected(_ selected: Int) {}
   open func setTint(_ tint: PlatformColor?) {}
   open func setEnabled(_ enabled: Bool) {}
@@ -341,7 +342,7 @@ open class SegmentedInlayBase: InlayView {
   public func emitChanged(_ value: Int) { props.selected = value; emit(0) { $0.i32(Int32(clamping: value)) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.items = reader.array { $0.string() } }
+    if mask & (1 << 0) != 0 { props.items = reader.array { Segment(from: &$0) } }
     if mask & (1 << 1) != 0 { props.selected = Int(reader.i32()) }
     if mask & (1 << 2) != 0 { props.tint = reader.option { $0.color() } }
     if mask & (1 << 3) != 0 { props.enabled = reader.bool() }

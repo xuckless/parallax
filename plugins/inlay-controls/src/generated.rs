@@ -99,52 +99,13 @@ impl Value for DateStyle {
     }
 }
 
-/// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-#[derive(Clone, Debug, PartialEq)]
-#[non_exhaustive]
-pub struct Icon {
-    pub symbol: gpui::SharedString,
-    pub path: gpui::SharedString,
-}
-
-impl Default for Icon {
-    fn default() -> Self {
-        Self {
-            symbol: "".into(),
-            path: "".into(),
-        }
-    }
-}
-
-impl Icon {
-    pub fn new(symbol: impl Into<gpui::SharedString>, path: impl Into<gpui::SharedString>) -> Self {
-        Self {
-            symbol: symbol.into(),
-            path: path.into(),
-        }
-    }
-}
-
-impl Value for Icon {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.symbol, out);
-        Value::put(&self.path, out);
-    }
-    fn take(from: &mut Reader) -> Option<Self> {
-        Some(Self {
-            symbol: Value::take(from)?,
-            path: Value::take(from)?,
-        })
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct MenuItem {
     /// What `chosen` carries.
     pub id: gpui::SharedString,
     pub title: gpui::SharedString,
-    pub icon: Option<Icon>,
+    pub icon: Option<inlay::Icon>,
     pub checked: bool,
     pub destructive: bool,
     pub enabled: bool,
@@ -175,7 +136,7 @@ impl MenuItem {
         }
     }
 
-    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Option<inlay::Icon>>) -> Self {
         self.icon = icon.into();
         self
     }
@@ -214,12 +175,76 @@ impl Value for MenuItem {
     }
 }
 
+/// Its title alone is one: `Segmented::new(["Day", "Week"], 0)`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Segment {
+    pub title: gpui::SharedString,
+    /// Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+    pub icon: Option<inlay::Icon>,
+}
+
+impl Default for Segment {
+    fn default() -> Self {
+        Self {
+            title: "".into(),
+            icon: None,
+        }
+    }
+}
+
+impl Segment {
+    pub fn new(title: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            icon: None,
+        }
+    }
+
+    /// Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+    pub fn icon(mut self, icon: impl Into<Option<inlay::Icon>>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+}
+
+impl From<&'static str> for Segment {
+    fn from(text: &'static str) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<String> for Segment {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<gpui::SharedString> for Segment {
+    fn from(text: gpui::SharedString) -> Self {
+        Self::new(text)
+    }
+}
+
+impl Value for Segment {
+    fn put(&self, out: &mut Vec<u8>) {
+        Value::put(&self.title, out);
+        Value::put(&self.icon, out);
+    }
+    fn take(from: &mut Reader) -> Option<Self> {
+        Some(Self {
+            title: Value::take(from)?,
+            icon: Value::take(from)?,
+        })
+    }
+}
+
 /// The OS's push button.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct Button {
     pub title: gpui::SharedString,
-    pub icon: Option<Icon>,
+    pub icon: Option<inlay::Icon>,
     pub style: ButtonStyle,
     pub role: ButtonRole,
     pub tint: Option<gpui::Hsla>,
@@ -244,7 +269,7 @@ impl Button {
         self.title = title.into();
         self
     }
-    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Option<inlay::Icon>>) -> Self {
         self.icon = icon.into();
         self
     }
@@ -711,7 +736,7 @@ impl DatePickerInlayExt for inlay::Inlay<DatePicker> {
 #[non_exhaustive]
 pub struct MenuButton {
     pub title: gpui::SharedString,
-    pub icon: Option<Icon>,
+    pub icon: Option<inlay::Icon>,
     pub items: Vec<MenuItem>,
     pub enabled: bool,
 }
@@ -733,7 +758,7 @@ impl MenuButton {
         self.title = title.into();
         self
     }
-    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Option<inlay::Icon>>) -> Self {
         self.icon = icon.into();
         self
     }
@@ -861,17 +886,14 @@ impl MenuButtonInlayExt for inlay::Inlay<MenuButton> {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct Segmented {
-    pub items: Vec<gpui::SharedString>,
+    pub items: Vec<Segment>,
     pub selected: i32,
     pub tint: Option<gpui::Hsla>,
     pub enabled: bool,
 }
 
 impl Segmented {
-    pub fn new(
-        items: impl IntoIterator<Item = impl Into<gpui::SharedString>>,
-        selected: i32,
-    ) -> Self {
+    pub fn new(items: impl IntoIterator<Item = impl Into<Segment>>, selected: i32) -> Self {
         Self {
             items: items.into_iter().map(Into::into).collect(),
             selected: selected,
@@ -880,7 +902,7 @@ impl Segmented {
         }
     }
 
-    pub fn items(mut self, items: impl IntoIterator<Item = impl Into<gpui::SharedString>>) -> Self {
+    pub fn items(mut self, items: impl IntoIterator<Item = impl Into<Segment>>) -> Self {
         self.items = items.into_iter().map(Into::into).collect();
         self
     }

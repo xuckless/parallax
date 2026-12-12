@@ -6,7 +6,7 @@ use parallax::gpui::{
     prelude::FluentBuilder as _, px,
 };
 use parallax::widgets as w;
-use parallax_inlay::{Emit, path_icon};
+use parallax_inlay::Emit;
 
 use crate::generated::{Toolbar, ToolbarEvent};
 
@@ -35,7 +35,7 @@ pub(crate) fn toolbar(
                         emit(ToolbarEvent::Pressed(id.clone()), window, cx);
                     });
                 button = match &item.icon {
-                    Some(icon) => button.icon(path_icon(&icon.path, px(20.))),
+                    Some(icon) => button.icon(icon.draw(px(20.))),
                     None => button.label(item.title.clone()),
                 };
                 if let Some(tint) = props.tint.filter(|_| capsule.prominent) {

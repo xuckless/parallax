@@ -5,7 +5,7 @@ use parallax::gpui::{
 };
 use parallax::widgets as w;
 use parallax::widgets::MenuBuilder as _;
-use parallax_inlay::{Emit, path_icon};
+use parallax_inlay::Emit;
 
 use crate::generated::{MenuButton, MenuButtonEvent};
 
@@ -21,7 +21,7 @@ pub(crate) fn menu_button(
         .when_some(label.cloned(), |c, label| c.accessibility_label(label))
         .disabled(!props.enabled);
     if let Some(icon) = &props.icon {
-        trigger = trigger.icon(path_icon(&icon.path, px(18.)));
+        trigger = trigger.icon(icon.draw(px(18.)));
     }
     let rows = props.items.iter().map(|row| {
         let (id, emit) = (row.id.clone(), emit.clone());
@@ -38,7 +38,7 @@ pub(crate) fn menu_button(
             item = item.danger();
         }
         if let Some(icon) = row.icon.clone() {
-            item = item.leading(move |_, _| path_icon(&icon.path, px(16.)));
+            item = item.leading(move |_, _| icon.draw(px(16.)));
         }
         item
     });

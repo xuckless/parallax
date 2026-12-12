@@ -16,6 +16,8 @@ pub enum Type {
     Color,
     Point,
     Insets,
+    /// parallax-inlay's own.
+    Icon,
     Enum(String),
     Record(String),
     /// A handle to the object of this kind.
@@ -25,7 +27,7 @@ pub enum Type {
 }
 
 /// The types a spec names by a word; any other name is an enum's or a record's.
-pub const SCALARS: [(&str, Type); 7] = [
+pub const SCALARS: [(&str, Type); 8] = [
     ("bool", Type::Bool),
     ("i32", Type::I32),
     ("f64", Type::F64),
@@ -33,6 +35,7 @@ pub const SCALARS: [(&str, Type); 7] = [
     ("color", Type::Color),
     ("point", Type::Point),
     ("insets", Type::Insets),
+    ("Icon", Type::Icon),
 ];
 
 /// A default's value.
@@ -140,6 +143,12 @@ fn row(ty: &Type) -> &'static Row {
             },
             kotlin: Words { ty: "Insets", read: "{r}.insets()", write: "{w}.insets({v})", literal: "Insets({0}, {1}, {2}, {3})" },
         },
+        Type::Icon => &Row {
+            copy: false, taken: Taken::AsIs,
+            rust: ("inlay::Icon", "inlay::Icon::default()"),
+            swift: Words { ty: "Icon", read: "Icon(from: &{r})", write: "{v}.put(into: &{w})", literal: "Icon()" },
+            kotlin: Words { ty: "Icon", read: "Icon.take({r})", write: "{v}.put({w})", literal: "Icon()" },
+        },
         // A variant the reader does not know (the two sides were generated apart) is the first one.
         Type::Enum(_) => &Row {
             copy: true, taken: Taken::AsIs,
@@ -213,6 +222,7 @@ impl Type {
             | Type::Color
             | Type::Point
             | Type::Insets
+            | Type::Icon
             | Type::Enum(_)
             | Type::Record(_)
             | Type::Object(_) => None,

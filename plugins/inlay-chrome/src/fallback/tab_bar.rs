@@ -7,7 +7,7 @@ use parallax::gpui::{
     px,
 };
 use parallax::widgets as w;
-use parallax_inlay::{Emit, path_icon};
+use parallax_inlay::Emit;
 
 use crate::generated::{TabBar, TabBarEvent};
 
@@ -26,7 +26,7 @@ pub(crate) fn tab_bar(
     let items = props.items.iter().map(|item| {
         let mut tab = w::TabBarItem::new(item.title.clone()).disabled(!item.enabled);
         if let Some(icon) = &item.icon {
-            tab = tab.icon(path_icon(&icon.path, px(24.)));
+            tab = tab.icon(icon.draw(px(24.)));
         }
         if let Some(badge) = &item.badge {
             tab = tab.badge(badge.clone()).badge_label(badge.clone());

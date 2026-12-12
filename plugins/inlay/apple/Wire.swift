@@ -113,3 +113,24 @@ public struct Writer {
     for value in values { put(&self, value) }
   }
 }
+
+/// An icon every target can draw (src/icon.rs): here, Apple's system symbol.
+public struct Icon: Equatable {
+  public var symbol: String
+  /// What the other targets draw.
+  public var path: String
+
+  public init(symbol: String = "", path: String = "") {
+    self.symbol = symbol
+    self.path = path
+  }
+
+  public init(from reader: inout Reader) {
+    self.init(symbol: reader.string(), path: reader.string())
+  }
+
+  public func put(into writer: inout Writer) {
+    writer.string(symbol)
+    writer.string(path)
+  }
+}

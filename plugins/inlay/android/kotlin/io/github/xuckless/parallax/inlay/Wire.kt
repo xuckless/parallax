@@ -13,6 +13,18 @@ data class Point(val x: Double, val y: Double)
 /** The four sides of a box, in logical pixels. */
 data class Insets(val top: Double, val right: Double, val bottom: Double, val left: Double)
 
+/** An icon every target can draw (src/icon.rs): here, `path`, SVG path data in a 24 × 24 box ([inlayIcon]). */
+data class Icon(val symbol: String = "", val path: String = "") {
+    fun put(writer: Writer) {
+        writer.string(symbol)
+        writer.string(path)
+    }
+
+    companion object {
+        fun take(reader: Reader): Icon = Icon(reader.string(), reader.string())
+    }
+}
+
 /** The bytes are not the values asked for, so where the next ones start is unknown. */
 internal class UndecodableException(why: String) : Exception(why)
 

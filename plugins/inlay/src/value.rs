@@ -14,6 +14,7 @@
 //! | record | its fields in order |
 //! | point | `x`, `y` as `f64` |
 //! | insets | `top`, `right`, `bottom`, `left` as `f64` |
+//! | `Icon` (icon.rs) | its symbol and its path, strings |
 //! | object (a handle) | `u32` id |
 
 use parallax::gpui::{Edges, Hsla, Point, Rgba, SharedString, point};

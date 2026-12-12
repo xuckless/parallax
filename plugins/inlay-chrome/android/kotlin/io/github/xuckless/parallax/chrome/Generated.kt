@@ -5,24 +5,6 @@ package io.github.xuckless.parallax.chrome
 import android.content.Context
 import io.github.xuckless.parallax.inlay.*
 
-/** An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere. */
-data class Icon(
-    val symbol: String = "",
-    val path: String = "",
-) {
-    fun put(writer: Writer) {
-        writer.string(this.symbol)
-        writer.string(this.path)
-    }
-
-    companion object {
-        fun take(reader: Reader): Icon = Icon(
-            reader.string(),
-            reader.string(),
-        )
-    }
-}
-
 data class BarItem(
     /** What the bar's event carries. */
     val id: String = "",

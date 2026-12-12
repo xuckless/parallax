@@ -42,13 +42,13 @@ extension PlatformColor {
   }
 }
 
-extension PlatformImage {
-  /// A system symbol by name; nil when this OS has none of that name.
-  public static func symbol(_ name: String) -> PlatformImage? {
+extension Icon {
+  /// Its system symbol; nil when this OS has none of that name.
+  public var image: PlatformImage? {
     #if canImport(UIKit)
-    return UIImage(systemName: name)
+    return UIImage(systemName: symbol)
     #else
-    return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    return NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
     #endif
   }
 }

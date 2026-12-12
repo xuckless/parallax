@@ -11,7 +11,7 @@ use parallax::gpui::{
 };
 use parallax::icons::icon;
 use parallax::widgets::{Button, HStack, Space, Spacer, Text, VStack};
-use parallax_inlay::{Error, Inlay, InlayGroup, Object, icon_path};
+use parallax_inlay::{Error, Icon, Inlay, InlayGroup, Object};
 use parallax_inlay_camera::{Camera, CameraEvent, CameraPreview, CodeFormat, Facing};
 use parallax_inlay_chrome::{self as chrome, FloatingButtonInlayExt as _, ToolbarInlayExt as _};
 use parallax_inlay_controls::{self as controls, *};
@@ -326,11 +326,11 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
 pub fn glass(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let groups = GLASS.iter().enumerate().map(|(i, items)| {
         let items = items.iter().map(|(label, symbol, path)| {
-            chrome::BarItem::new(*label, *label).icon(chrome::Icon::new(*symbol, icon_path(path)))
+            chrome::BarItem::new(*label, *label).icon(Icon::new(*symbol, path))
         });
         chrome::BarGroup::new(items).prominent(i + 1 == GLASS.len())
     });
-    let plus = chrome::Icon::new("plus", icon_path("plus"));
+    let plus = Icon::new("plus", "plus");
     VStack::new(Space::Related)
         .child(frame(
             div()

@@ -8,8 +8,13 @@ pool = 2
 fallback = true
 apple = true
 android = true
+# Its title alone is one: `Segmented::new(["Day", "Week"], 0)`.
+[records.Segment]
+title = "str"
+# Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title.
+icon = { option = "Icon" }
 [props]
-items = { array = "str" }
+items = { array = "Segment" }
 selected = { i32 = 0 }
 tint = { option = "color" }
 enabled = { bool = true }

@@ -73,7 +73,7 @@ private fun ColorScheme.tinted(tint: Color): ColorScheme {
     )
 }
 
-/** A spec's `Icon.path`: SVG path data in a 24 × 24 box, stroked 2 wide with round ends (Lucide's form). */
+/** An [Icon]'s `path`: SVG path data in a 24 × 24 box, stroked 2 wide with round ends (Lucide's form). */
 @Composable
 fun inlayIcon(path: String): ImageVector =
     remember(path) {

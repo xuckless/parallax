@@ -109,7 +109,7 @@ private final class BarButton: UIButton {
 
   func show(_ item: BarItem, ink: UIColor) {
     var configuration = UIButton.Configuration.plain()
-    configuration.image = item.icon.flatMap { .symbol($0.symbol) }
+    configuration.image = item.icon?.image
     configuration.title = item.icon == nil ? item.title : nil
     configuration.baseForegroundColor = ink
     if self.configuration != configuration { self.configuration = configuration }
@@ -159,7 +159,7 @@ private final class BarButton: NSButton {
   }
 
   func show(_ item: BarItem, ink: NSColor) {
-    image = item.icon.flatMap { .symbol($0.symbol) }
+    image = item.icon?.image
     title = item.title
     imagePosition = image == nil ? .noImage : .imageOnly
     contentTintColor = ink

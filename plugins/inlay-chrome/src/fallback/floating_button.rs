@@ -2,7 +2,7 @@
 
 use parallax::gpui::{AnyElement, App, IntoElement, SharedString, Styled as _, Window, px};
 use parallax::widgets as w;
-use parallax_inlay::{Emit, path_icon};
+use parallax_inlay::Emit;
 
 use crate::generated::{FloatingButton, FloatingButtonEvent};
 
@@ -21,7 +21,7 @@ pub(crate) fn floating_button(
     };
     let mut button = w::Button::new("floating-button")
         .variant(w::ButtonVariant::Fab)
-        .icon(path_icon(&props.icon.path, px(24.)))
+        .icon(props.icon.draw(px(24.)))
         .accessibility_label(name)
         .disabled(!props.enabled)
         .on_click(move |_, window, cx| emit(FloatingButtonEvent::Pressed, window, cx));

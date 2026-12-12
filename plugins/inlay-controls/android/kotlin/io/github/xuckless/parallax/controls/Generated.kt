@@ -15,24 +15,6 @@ enum class DateMode { Date, Time, DateAndTime }
 /** compact: a field that opens the picker; inline: the calendar itself. */
 enum class DateStyle { Compact, Inline }
 
-/** An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere. */
-data class Icon(
-    val symbol: String = "",
-    val path: String = "",
-) {
-    fun put(writer: Writer) {
-        writer.string(this.symbol)
-        writer.string(this.path)
-    }
-
-    companion object {
-        fun take(reader: Reader): Icon = Icon(
-            reader.string(),
-            reader.string(),
-        )
-    }
-}
-
 data class MenuItem(
     /** What `chosen` carries. */
     val id: String = "",
@@ -59,6 +41,25 @@ data class MenuItem(
             reader.bool(),
             reader.bool(),
             reader.bool(),
+        )
+    }
+}
+
+/** Its title alone is one: `Segmented::new(["Day", "Week"], 0)`. */
+data class Segment(
+    val title: String = "",
+    /** Beside the title. UIKit draws one of the two: the icon, and VoiceOver reads the title. */
+    val icon: Icon? = null,
+) {
+    fun put(writer: Writer) {
+        writer.string(this.title)
+        writer.option(this.icon) { it.put(writer) }
+    }
+
+    companion object {
+        fun take(reader: Reader): Segment = Segment(
+            reader.string(),
+            reader.option { Icon.take(reader) },
         )
     }
 }
@@ -265,7 +266,7 @@ abstract class MenuButtonInlayBase(context: Context) : InlayView(context) {
 
 /** One choice of a few, side by side. */
 data class SegmentedProps(
-    val items: List<String> = emptyList(),
+    val items: List<Segment> = emptyList(),
     val selected: Int = 0,
     val tint: Int? = null,
     val enabled: Boolean = true,
@@ -277,7 +278,7 @@ abstract class SegmentedInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    open fun setItems(items: List<String>) {}
+    open fun setItems(items: List<Segment>) {}
     open fun setSelected(selected: Int) {}
     open fun setTint(tint: Int?) {}
     open fun setEnabled(enabled: Boolean) {}
@@ -292,7 +293,7 @@ abstract class SegmentedInlayBase(context: Context) : InlayView(context) {
 
     final override fun apply(mask: Long, reader: Reader) {
         props = SegmentedProps(
-            items = if (mask and (1L shl 0) != 0L) reader.array { reader.string() } else props.items,
+            items = if (mask and (1L shl 0) != 0L) reader.array { Segment.take(reader) } else props.items,
             selected = if (mask and (1L shl 1) != 0L) reader.i32() else props.selected,
             tint = if (mask and (1L shl 2) != 0L) reader.option { reader.color() } else props.tint,
             enabled = if (mask and (1L shl 3) != 0L) reader.bool() else props.enabled,

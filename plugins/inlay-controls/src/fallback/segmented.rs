@@ -1,7 +1,7 @@
 //! `segmented`: Parallax's segmented control, controlled by `selected`.
 
 use parallax::gpui::{
-    AnyElement, App, IntoElement, SharedString, Window, prelude::FluentBuilder as _,
+    AnyElement, App, IntoElement, SharedString, Window, prelude::FluentBuilder as _, px,
 };
 use parallax::widgets as w;
 use parallax_inlay::Emit;
@@ -17,7 +17,13 @@ pub(crate) fn segmented(
 ) -> Option<AnyElement> {
     // `tint` is the OS control's accent; the widget's selected segment uses the theme's own.
     let control = w::SegmentedControl::new("segmented")
-        .segments(props.items.iter().cloned().map(w::SegmentItem::new))
+        .segments(props.items.iter().map(|segment| {
+            let item = w::SegmentItem::new(segment.title.clone());
+            match &segment.icon {
+                Some(icon) => item.icon(icon.draw(px(16.))),
+                None => item,
+            }
+        }))
         .selected(usize::try_from(props.selected).ok())
         .disabled(!props.enabled)
         .when_some(label.cloned(), |c, label| c.accessibility_label(label))

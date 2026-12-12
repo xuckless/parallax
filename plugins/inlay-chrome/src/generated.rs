@@ -5,52 +5,13 @@ use parallax::gpui;
 use parallax_inlay as inlay;
 use parallax_inlay::value::{Reader, Value, same};
 
-/// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-#[derive(Clone, Debug, PartialEq)]
-#[non_exhaustive]
-pub struct Icon {
-    pub symbol: gpui::SharedString,
-    pub path: gpui::SharedString,
-}
-
-impl Default for Icon {
-    fn default() -> Self {
-        Self {
-            symbol: "".into(),
-            path: "".into(),
-        }
-    }
-}
-
-impl Icon {
-    pub fn new(symbol: impl Into<gpui::SharedString>, path: impl Into<gpui::SharedString>) -> Self {
-        Self {
-            symbol: symbol.into(),
-            path: path.into(),
-        }
-    }
-}
-
-impl Value for Icon {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.symbol, out);
-        Value::put(&self.path, out);
-    }
-    fn take(from: &mut Reader) -> Option<Self> {
-        Some(Self {
-            symbol: Value::take(from)?,
-            path: Value::take(from)?,
-        })
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct BarItem {
     /// What the bar's event carries.
     pub id: gpui::SharedString,
     pub title: gpui::SharedString,
-    pub icon: Option<Icon>,
+    pub icon: Option<inlay::Icon>,
     pub badge: Option<gpui::SharedString>,
     pub enabled: bool,
 }
@@ -78,7 +39,7 @@ impl BarItem {
         }
     }
 
-    pub fn icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Option<inlay::Icon>>) -> Self {
         self.icon = icon.into();
         self
     }
@@ -161,7 +122,7 @@ impl Value for BarGroup {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct FloatingButton {
-    pub icon: Icon,
+    pub icon: inlay::Icon,
     /// Empty: a round button, which then needs `label`.
     pub title: gpui::SharedString,
     pub label: gpui::SharedString,
@@ -170,7 +131,7 @@ pub struct FloatingButton {
 }
 
 impl FloatingButton {
-    pub fn new(icon: Icon) -> Self {
+    pub fn new(icon: inlay::Icon) -> Self {
         Self {
             icon: icon,
             title: "".into(),
@@ -180,7 +141,7 @@ impl FloatingButton {
         }
     }
 
-    pub fn icon(mut self, icon: Icon) -> Self {
+    pub fn icon(mut self, icon: inlay::Icon) -> Self {
         self.icon = icon;
         self
     }

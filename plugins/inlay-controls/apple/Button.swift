@@ -34,7 +34,7 @@ final class ButtonInlay: ButtonInlayBase {
     let look = Self.look(props.style)
     var configuration = look.configuration
     configuration.title = props.title.isEmpty ? nil : props.title
-    configuration.image = props.icon.flatMap { .symbol($0.symbol) }
+    configuration.image = props.icon?.image
     configuration.imagePadding = 6
     configuration.showsActivityIndicator = props.busy
     // UIKit's own destructive role draws nothing: a filled button takes its colour as the fill, the others as ink.
@@ -72,7 +72,7 @@ final class ButtonInlay: ButtonInlayBase {
     if #available(macOS 26.0, *) { control.tintProminence = look.isFilled ? .primary : .secondary }
     control.hasDestructiveAction = props.role == .destructive
     control.title = props.title
-    control.show(props.icon.flatMap { .symbol($0.symbol) }, isBusy: props.busy)
+    control.show(props.icon?.image, isBusy: props.busy)
     control.isEnabled = props.enabled
   }
 

@@ -1,8 +1,3 @@
-# An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-[records.Icon]
-symbol = "str"
-path = "str"
-
 [records.BarItem]
 # What the bar's event carries.
 id = "str"

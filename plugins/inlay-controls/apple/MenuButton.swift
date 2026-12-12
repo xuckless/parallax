@@ -18,7 +18,7 @@ final class MenuButtonInlay: MenuButtonInlayBase {
   }
 
   override func setTitle(_ title: String) { control.configuration?.title = title.isEmpty ? nil : title }
-  override func setIcon(_ icon: Icon?) { control.configuration?.image = icon.flatMap { .symbol($0.symbol) } }
+  override func setIcon(_ icon: Icon?) { control.configuration?.image = icon?.image }
 
   override func setItems(_ items: [MenuItem]) {
     control.menu = UIMenu(
@@ -27,7 +27,7 @@ final class MenuButtonInlay: MenuButtonInlayBase {
         if item.destructive { attributes.insert(.destructive) }
         if !item.enabled { attributes.insert(.disabled) }
         return UIAction(
-          title: item.title, image: item.icon.flatMap { .symbol($0.symbol) }, attributes: attributes,
+          title: item.title, image: item.icon?.image, attributes: attributes,
           state: item.checked ? .on : .off
         ) { [weak self] _ in self?.emitChosen(item.id) }
       })
@@ -54,10 +54,10 @@ final class MenuButtonInlay: MenuButtonInlayBase {
   override func done() {
     // A pull-down shows its first item as itself.
     let face = NSMenuItem(title: props.title, action: nil, keyEquivalent: "")
-    face.image = props.icon.flatMap { .symbol($0.symbol) }
+    face.image = props.icon?.image
     control.menu?.items = [face] + props.items.map { item in
       let row = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-      row.image = item.icon.flatMap { .symbol($0.symbol) }
+      row.image = item.icon?.image
       row.state = item.checked ? .on : .off
       row.isEnabled = item.enabled
       row.representedObject = item.id

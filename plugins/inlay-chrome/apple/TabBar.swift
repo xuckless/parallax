@@ -28,7 +28,7 @@ final class TabBarInlay: TabBarInlayBase, UITabBarDelegate {
     if tabs.map(\.id) != items.map(\.id) { tabs = items.map { ($0.id, UITabBarItem()) } }
     for (item, (_, tab)) in zip(items, tabs) {
       tab.title = item.title
-      tab.image = item.icon.flatMap { .symbol($0.symbol) }
+      tab.image = item.icon?.image
       tab.badgeValue = item.badge
       tab.isEnabled = item.enabled
     }
@@ -98,7 +98,7 @@ final class TabBarInlay: TabBarInlayBase {
     bar.segmentCount = items.count
     for (index, item) in items.enumerated() {
       bar.setLabel([item.title, item.badge].compactMap { $0 }.joined(separator: " "), forSegment: index)
-      bar.setImage(item.icon.flatMap { .symbol($0.symbol) }, forSegment: index)
+      bar.setImage(item.icon?.image, forSegment: index)
       bar.setEnabled(item.enabled, forSegment: index)
     }
   }

@@ -7,27 +7,6 @@ import UIKit
 import AppKit
 #endif
 
-/// An icon every target can draw: Apple's system symbol by name, SVG path data (a 24 × 24 box, stroked) elsewhere.
-public struct Icon: Equatable {
-  public var symbol: String
-  public var path: String
-
-  public init(symbol: String = "", path: String = "") {
-    self.symbol = symbol
-    self.path = path
-  }
-
-  init(from reader: inout Reader) {
-    self.symbol = reader.string()
-    self.path = reader.string()
-  }
-
-  func put(into writer: inout Writer) {
-    writer.string(self.symbol)
-    writer.string(self.path)
-  }
-}
-
 public struct BarItem: Equatable {
   /// What the bar's event carries.
   public var id: String

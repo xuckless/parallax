@@ -21,7 +21,27 @@ final class SegmentedInlay: SegmentedInlayBase {
 
   override var view: PlatformView { control }
 
-  override func setItems(_ items: [String]) { control.setTitles(items) }
+  override func setItems(_ items: [Segment]) {
+    #if canImport(UIKit)
+    control.removeAllSegments()
+    for (index, item) in items.enumerated() {
+      // UIKit's own rule: a title or an image.
+      if let image = item.icon?.image {
+        image.accessibilityLabel = item.title
+        control.insertSegment(with: image, at: index, animated: false)
+      } else {
+        control.insertSegment(withTitle: item.title, at: index, animated: false)
+      }
+    }
+    #else
+    control.segmentCount = items.count
+    for (index, item) in items.enumerated() {
+      control.setLabel(item.title, forSegment: index)
+      control.setImage(item.icon?.image, forSegment: index)
+    }
+    #endif
+  }
+
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
   override func setTint(_ tint: PlatformColor?) {
@@ -43,23 +63,11 @@ final class SegmentedInlay: SegmentedInlayBase {
   }
 }
 
-#if canImport(UIKit)
-extension UISegmentedControl {
-  fileprivate func setTitles(_ titles: [String]) {
-    removeAllSegments()
-    for (index, title) in titles.enumerated() { insertSegment(withTitle: title, at: index, animated: false) }
-  }
-}
-#else
+#if !canImport(UIKit)
 extension NSSegmentedControl {
   fileprivate var selectedSegmentIndex: Int {
     get { selectedSegment }
     set { selectedSegment = newValue }
-  }
-
-  fileprivate func setTitles(_ titles: [String]) {
-    segmentCount = titles.count
-    for (index, title) in titles.enumerated() { setLabel(title, forSegment: index) }
   }
 }
 #endif

@@ -40,7 +40,7 @@ final class FloatingButtonInlay: FloatingButtonInlayBase {
     var configuration: UIButton.Configuration
     if #available(iOS 26.0, *) { configuration = .prominentGlass() } else { configuration = .filled() }
     configuration.title = props.title.isEmpty ? nil : props.title
-    configuration.image = .symbol(props.icon.symbol)
+    configuration.image = props.icon.image
     configuration.imagePadding = 8
     configuration.buttonSize = .large
     configuration.cornerStyle = .capsule
@@ -67,7 +67,7 @@ final class FloatingButtonInlay: FloatingButtonInlayBase {
 
   override func done() {
     control.title = props.title
-    control.image = .symbol(props.icon.symbol)
+    control.image = props.icon.image
     control.imagePosition = props.title.isEmpty ? .imageOnly : .imageLeading
     control.bezelColor = props.tint ?? .controlAccentColor
     if #available(macOS 26.0, *) { control.borderShape = props.title.isEmpty ? .circle : .capsule }
