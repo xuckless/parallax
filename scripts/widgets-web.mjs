@@ -66,7 +66,7 @@ if (browser.startsWith("chromium:")) {
 // answers it as the person would. Chromium gets all three (headless Chromium on Linux has no share); Firefox only
 // showPicker, so its share takes the fallback and its save the `<a download>`.
 const SPIES = (shareToo) => `(() => {
-  const spy = (window.__nativeUi = { calls: [], settle: null });
+  const spy = (window.__systemUi = { calls: [], settle: null });
   const record = (kind, detail) => spy.calls.push({ kind, ...detail,
     active: navigator.userActivation ? navigator.userActivation.isActive : null });
   const abort = () => new DOMException("The person dismissed it", "AbortError");
@@ -129,7 +129,7 @@ const commands = {
     if (kind === "download") return downloads.includes(want);
     if (kind !== "spy") throw new Error(`os: no ${kind} UI on the web`);
     const [call, type] = rest;
-    const calls = await page.evaluate(() => window.__nativeUi?.calls ?? []);
+    const calls = await page.evaluate(() => window.__systemUi?.calls ?? []);
     const made = calls.find((c) => c.kind === call && (type === undefined || c.type === type));
     if (made && made.active === false) throw new Error(`${call} was called without user activation`);
     return made !== undefined;
@@ -144,7 +144,7 @@ const commands = {
       return;
     }
     const value = which === "dismiss" ? null : which;
-    await page.evaluate((value) => window.__nativeUi.settle(value), value);
+    await page.evaluate((value) => window.__systemUi.settle(value), value);
   },
   launch: async (query = "") => {
     logs.length = 0;

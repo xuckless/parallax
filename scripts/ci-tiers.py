@@ -193,7 +193,7 @@ ALL = sorted(DEVICE_JOBS)
 # What a core change runs on a pull request: every device job but the full-run-only presets job.
 CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "presets")
 PRESETS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "presets")
-NATIVE_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:system")
+SYSTEM_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:system")
 THREE_D = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:3d")
 ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials" or tier.startswith("plugin:"))
 NONE = []
@@ -222,7 +222,7 @@ TESTS = [
     ("docs and essentials", ["docs/ci.md", "crates/widgets/src/a.rs"], PUSH, dict(core=False, essentials=True, docs=True, devices=NONE)),
     ("a moved file is classed by both paths", ["scripts/foo.sh", "docs/foo.sh"], PR, dict(core=True, docs=True, devices=CORE)),
     ("plugin's own change", ["plugins/demo/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=["demo"])),
-    ("system's change runs its devices", ["plugins/system/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NATIVE_UI, plugins=["system"])),
+    ("system's change runs its devices", ["plugins/system/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=SYSTEM_UI, plugins=["system"])),
     ("3d's change runs its devices", ["plugins/3d/src/gpu.rs"], PR, dict(core=False, essentials=False, docs=True, devices=THREE_D, plugins=["3d"])),
     ("system's push skips devices", ["plugins/system/example/checks/expected.json"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["system"])),
     ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=EVERY_PLUGIN)),

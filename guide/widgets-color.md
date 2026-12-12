@@ -25,7 +25,7 @@ cx.subscribe(&picker, |this, picker, _: &pickers::Changed, cx| {
 ```
 
 Sizes and feel come from `theme.parts.pickers.colour` (`ColourMetrics`, `ColourTuning`); `Picker::metrics(..)` and
-`.tuning(..)` override one instance. The OS's own picker is `pick_colour` in [Native UI](system.md).
+`.tuning(..)` override one instance. The OS's own picker is `pick_colour` in [System UI](system.md).
 
 Reference: [docs/widgets-color-picker.md](../docs/widgets-color-picker.md).
 

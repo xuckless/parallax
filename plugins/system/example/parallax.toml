@@ -1,6 +1,6 @@
 # cargo parallax reads this on every target (keys: docs/cli.md).
 [app]
-name = "Native UI"
+name = "System UI"
 id = "io.github.xuckless.parallax.system.example"
 icon = "../../../assets/brand/parallax-app-icon.svg"
 
@@ -8,4 +8,4 @@ icon = "../../../assets/brand/parallax-app-icon.svg"
 abis = ["x86_64"]
 
 [web]
-title = "Parallax native UI"
+title = "Parallax system UI"

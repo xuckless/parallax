@@ -1,4 +1,4 @@
-# Native UI on Android
+# System UI on Android
 
 [parallax-system](system.md)'s Android side. GPUI's own hooks (`window.prompt`, the file prompts) are
 parallax-android's ([android-dialogs.md](android-dialogs.md)), so `alert`, `pick_files` and `save_file` go through

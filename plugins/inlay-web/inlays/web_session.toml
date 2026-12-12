@@ -1,0 +1,56 @@
+kind = "web_session"
+doc = "A web page and its history, cookies and scroll position, kept while any clone of it lives. Show it with `WebView`."
+object = true
+new = ["url"]
+apple = true
+android = true
+rust = ["windows", "linux", "web"]
+[props]
+# Loaded when it changes. Empty with `html` set.
+url = { str = "" }
+# A page given as text, loaded instead of `url`.
+html = { option = "str" }
+user_agent = { option = "str" }
+javascript = { bool = true }
+# Lets Safari's, Chrome's or WebView2's developer tools attach.
+inspectable = { bool = false }
+# No cookies or storage kept. Read once, when the session is made.
+private = { bool = false }
+# The OS's swipe back and forward through the page's own history.
+swipe_navigation = { bool = false }
+# JavaScript run in every page before its own.
+scripts = { array = "str" }
+# Links with these schemes reach `opened` instead of loading ("mailto", "tel").
+external_schemes = { array = "str" }
+[records.WebState]
+url = "str"
+title = "str"
+can_go_back = "bool"
+can_go_forward = "bool"
+loading = "bool"
+[records.WebScript]
+# Comes back in `evaluated`.
+id = "i32"
+source = "str"
+[records.WebResult]
+id = "i32"
+# The value as JSON, or the error's message.
+value = "str"
+ok = "bool"
+[events]
+state = { value = "WebState" }
+# 0 to 1.
+progress = { value = "f64" }
+# What the page sent with `window.parallax.postMessage(text)`.
+message = { value = "str" }
+# A link to another window, or with one of `external_schemes`: its URL.
+opened = { value = "str" }
+evaluated = { value = "WebResult" }
+failed = { value = "str" }
+[commands]
+load = { value = "str" }
+back = {}
+forward = {}
+reload = {}
+stop = {}
+evaluate = { value = "WebScript" }

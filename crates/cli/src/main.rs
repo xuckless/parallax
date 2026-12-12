@@ -7,6 +7,7 @@ mod config;
 mod desktop;
 mod error;
 mod icon;
+mod inlays;
 mod ios;
 mod macos;
 mod macos_sign;
@@ -130,10 +131,11 @@ const COMMANDS: [Command; 6] = [
 ];
 
 /// Usage lines that are no single command.
-const USAGE_NOTES: [&str; 5] = [
+const USAGE_NOTES: [&str; 6] = [
     "  cargo parallax run|build [--release]   (no target: this machine's desktop)",
     "  cargo parallax run <target> … -- <app args>   (the app's own arguments)",
     "  cargo parallax new --plugin <name>   (a plugin crate in ./<name>, docs/plugins.md)",
+    "  cargo parallax inlays [--check]   (a plugin's inlay kinds, generated from inlays/*.toml, docs/cli-inlays.md)",
     "  cargo parallax shot [--release] [--out <file.png>] [--wait <ms>] [--crop x,y,w,h] [--size <w>x<h>] [--scale <n>] [--weston <dir>] [-- <app args>]   (Linux, docs/cli-shot.md)",
     "  cargo parallax record [--release] [--frames <n> | --duration <ms>] [--fps <n>] [--out <dir|file.mp4|.webm|.gif>] [--crop x,y,w,h] [--size <w>x<h>] [--scale <n>] [--weston <dir>]",
 ];
@@ -167,6 +169,11 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let app_dir = std::env::current_dir()?;
+    // `inlays` works on a plugin crate, which has no parallax.toml.
+    if let Some(mode) = inlays::parse(&args) {
+        inlays::command(&app_dir, mode?)?;
+        return Ok(());
+    }
     if let Some(parsed) = shot::parse(&args) {
         match parsed? {
             shot::Parsed::Help => println!("usage:\n{}", usage()),

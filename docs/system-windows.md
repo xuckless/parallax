@@ -1,4 +1,4 @@
-# Native UI on Windows
+# System UI on Windows
 
 What [parallax-system](system.md) shows on Windows and how ([win32.rs](../plugins/system/src/win32.rs)).
 Alerts (`TaskDialogIndirect`, also `window.prompt`) and the file dialogs (with patch 0128's filters as the dialog's

@@ -1,0 +1,818 @@
+//! The spec files as one checked [`Model`]: serde reads the keys (an unknown one is an error), `Model::read` then
+//! resolves every name and refuses what would not compile, so an emitter never meets a broken spec.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use indexmap::IndexMap;
+use serde::Deserialize;
+use toml_edit::DocumentMut;
+
+use crate::Error;
+use crate::names::{TAKEN_COMMANDS, TAKEN_EVENTS, TAKEN_PROPS, is_snake, is_type, upper_camel};
+use crate::types::{Literal, SCALARS, Type};
+
+/// Types several kinds use; not a kind.
+const SHARED: &str = "_shared.toml";
+
+/// `changed` has one bit per prop.
+const MAX_PROPS: usize = 64;
+
+/// A plugin's kinds and the types they use, which are one module in every language, so a kind may use the types of
+/// another's file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Model {
+    pub enums: IndexMap<String, Enum>,
+    pub records: IndexMap<String, Record>,
+    /// By file name.
+    pub kinds: Vec<Kind>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Enum {
+    pub doc: String,
+    /// At least one; the first is the type's default.
+    pub variants: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Record {
+    pub doc: String,
+    pub fields: Vec<Field>,
+}
+
+/// A prop or a record's field.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Field {
+    pub name: String,
+    pub doc: String,
+    pub ty: Type,
+    /// A prop's, unless the constructor must take it. Record fields have none.
+    pub default: Option<Literal>,
+}
+
+/// An event or a command.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    pub name: String,
+    pub doc: String,
+    pub value: Option<Type>,
+    /// The prop an event's value updates.
+    pub echoes: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kind {
+    pub name: String,
+    pub doc: String,
+    pub shape: Shape,
+    /// The props the constructor takes, in order.
+    pub new: Vec<String>,
+    pub apple: Option<Host>,
+    pub android: Option<Host>,
+    pub rust: Vec<RustTarget>,
+    pub props: Vec<Field>,
+    pub events: Vec<Event>,
+    pub commands: Vec<Event>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shape {
+    /// OS state without a view.
+    Object,
+    View(View),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    pub input: Input,
+    pub layer: Layer,
+    pub intrinsic: bool,
+    pub keep: Keep,
+    pub first_frame: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    Os { claims: Vec<Axis> },
+    App,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Axis {
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Layer {
+    #[default]
+    Under,
+    Over,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Keep {
+    Pool { warm: usize },
+    Asleep { live: usize },
+}
+
+/// The runtime class a kind's generated base extends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Host {
+    /// `InlayView`, or an object's `InlayObject`.
+    Plain,
+    /// `SwiftUIInlay` on Apple, `ComposeInlay` on Android.
+    Declarative,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum RustTarget {
+    Windows,
+    Linux,
+    Web,
+}
+
+/// A kind's file. Its keys are docs/inlay-specs.md's.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KindFile {
+    kind: String,
+    doc: String,
+    #[serde(default)]
+    object: bool,
+    #[serde(default)]
+    new: Vec<String>,
+    input: Option<InputKey>,
+    claims: Option<Vec<Axis>>,
+    layer: Option<Layer>,
+    intrinsic: Option<bool>,
+    pool: Option<usize>,
+    asleep: Option<usize>,
+    first_frame: Option<bool>,
+    #[serde(default)]
+    apple: AppleKey,
+    #[serde(default)]
+    android: AndroidKey,
+    #[serde(default)]
+    rust: Vec<RustTarget>,
+    #[serde(default)]
+    props: IndexMap<String, PropKey>,
+    #[serde(default)]
+    enums: IndexMap<String, Vec<String>>,
+    #[serde(default)]
+    records: IndexMap<String, IndexMap<String, TypeKey>>,
+    #[serde(default)]
+    events: IndexMap<String, EventKey>,
+    #[serde(default)]
+    commands: IndexMap<String, CommandKey>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SharedFile {
+    #[serde(default)]
+    enums: IndexMap<String, Vec<String>>,
+    #[serde(default)]
+    records: IndexMap<String, IndexMap<String, TypeKey>>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum InputKey {
+    Os,
+    App,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "expected true, false or \"swiftui\"")]
+enum AppleKey {
+    Class(bool),
+    Declarative(SwiftUi),
+}
+
+#[derive(Deserialize)]
+enum SwiftUi {
+    #[serde(rename = "swiftui")]
+    SwiftUi,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "expected true, false or \"compose\"")]
+enum AndroidKey {
+    Class(bool),
+    Declarative(Compose),
+}
+
+#[derive(Deserialize)]
+enum Compose {
+    #[serde(rename = "compose")]
+    Compose,
+}
+
+impl Default for AppleKey {
+    fn default() -> Self {
+        Self::Class(false)
+    }
+}
+
+impl Default for AndroidKey {
+    fn default() -> Self {
+        Self::Class(false)
+    }
+}
+
+/// `"str"`, `"Icon"`, `{ option = … }` or `{ array = … }`.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "expected a type: a name, { option = <type> } or { array = <type> }"
+)]
+enum TypeKey {
+    Name(String),
+    Of(TypeOf),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TypeOf {
+    Option(Box<TypeKey>),
+    Array(Box<TypeKey>),
+}
+
+/// `{ <type> = <default> }`, one type; `default` goes with `enum`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PropKey {
+    bool: Option<bool>,
+    i32: Option<i32>,
+    f64: Option<f64>,
+    str: Option<String>,
+    color: Option<String>,
+    point: Option<[f64; 2]>,
+    insets: Option<[f64; 4]>,
+    r#enum: Option<String>,
+    default: Option<String>,
+    record: Option<String>,
+    object: Option<String>,
+    option: Option<TypeKey>,
+    array: Option<TypeKey>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EventKey {
+    value: Option<TypeKey>,
+    echoes: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CommandKey {
+    value: Option<TypeKey>,
+}
+
+/// One file being read: where its errors point, and its comments.
+struct Source {
+    file: PathBuf,
+    document: DocumentMut,
+}
+
+impl Source {
+    fn read(file: PathBuf) -> Result<(Self, String), Error> {
+        let text = std::fs::read_to_string(&file).map_err(|source| Error::Read {
+            path: file.clone(),
+            source,
+        })?;
+        let document = text
+            .parse()
+            .map_err(|e: toml_edit::TomlError| Error::Syntax {
+                file: file.clone(),
+                reason: e.to_string(),
+            })?;
+        Ok((Self { file, document }, text))
+    }
+
+    fn keys<T: for<'de> Deserialize<'de>>(&self, text: &str) -> Result<T, Error> {
+        toml_edit::de::from_str(text).map_err(|e| Error::Syntax {
+            file: self.file.clone(),
+            reason: e.to_string(),
+        })
+    }
+
+    fn error(&self, key: impl Into<String>, reason: impl Into<String>) -> Error {
+        Error::Spec {
+            file: self.file.clone(),
+            key: key.into(),
+            reason: reason.into(),
+        }
+    }
+
+    /// The comment lines right above a key or a `[table]` header.
+    fn doc(&self, path: &[&str]) -> String {
+        let mut table: &dyn toml_edit::TableLike = self.document.as_table();
+        let mut above = None;
+        for name in path {
+            let Some((key, item)) = table.get_key_value(name) else {
+                return String::new();
+            };
+            above = match item.as_table() {
+                Some(header) if !header.is_dotted() => header.decor().prefix(),
+                _ => key.leaf_decor().prefix(),
+            };
+            match item.as_table_like() {
+                Some(inner) => table = inner,
+                None => break,
+            }
+        }
+        let above = above.and_then(|raw| raw.as_str()).unwrap_or_default();
+        let mut lines: Vec<&str> = above
+            .trim_end_matches([' ', '\t'])
+            .lines()
+            .rev()
+            .map_while(|line| line.trim().strip_prefix('#'))
+            .map(|line| line.strip_prefix(' ').unwrap_or(line))
+            .collect();
+        lines.reverse();
+        lines.join("\n")
+    }
+
+    fn names<'a>(
+        &self,
+        table: &str,
+        names: impl IntoIterator<Item = &'a String>,
+        taken: &[&str],
+    ) -> Result<(), Error> {
+        for name in names {
+            let key = format!("{table}.{name}");
+            if !is_snake(name) {
+                return Err(self.error(key, NOT_SNAKE));
+            }
+            if taken.contains(&name.as_str()) {
+                return Err(self.error(key, "the generated code has its own; pick another name"));
+            }
+        }
+        Ok(())
+    }
+}
+
+const NOT_SNAKE: &str = "names are lower-case words joined by `_`, each starting with a letter (and not self, super or crate)";
+
+impl Model {
+    /// Every `.toml` in `specs`.
+    pub fn read(specs: &Path) -> Result<Self, Error> {
+        let unreadable = |source| Error::Read {
+            path: specs.to_owned(),
+            source,
+        };
+        let mut files = std::fs::read_dir(specs)
+            .map_err(unreadable)?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<Result<Vec<PathBuf>, _>>()
+            .map_err(unreadable)?;
+        files.retain(|file| file.extension().is_some_and(|e| e == "toml"));
+        files.sort();
+        if files.is_empty() {
+            return Err(Error::NoSpecs(specs.to_owned()));
+        }
+
+        let mut model = Self::default();
+        let mut names = BTreeSet::new();
+        let mut kinds = Vec::new();
+        // Every file's types before any type is resolved: files use each other's.
+        let mut records = Vec::new();
+        for file in files {
+            let (source, text) = Source::read(file)?;
+            let (enums, own, kind) = if source.file.ends_with(SHARED) {
+                let shared: SharedFile = source.keys(&text)?;
+                (shared.enums, shared.records, None)
+            } else {
+                let mut kind: KindFile = source.keys(&text)?;
+                let enums = std::mem::take(&mut kind.enums);
+                let records = std::mem::take(&mut kind.records);
+                (enums, records, Some(kind))
+            };
+            if let Some(kind) = &kind {
+                claim_kind(&source, &kind.kind, &mut names)?;
+            }
+            for (name, variants) in enums {
+                claim_type(&source, "enums", &name, &mut names)?;
+                source.names(&format!("enums.{name}"), &variants, &[])?;
+                let distinct: BTreeSet<&String> = variants.iter().collect();
+                if variants.is_empty() || distinct.len() != variants.len() {
+                    return Err(source.error(
+                        format!("enums.{name}"),
+                        "an enum needs at least one variant, each once",
+                    ));
+                }
+                let doc = source.doc(&["enums", &name]);
+                model.enums.insert(name, Enum { doc, variants });
+            }
+            for name in own.keys() {
+                claim_type(&source, "records", name, &mut names)?;
+                // Its fields follow once every record has a name.
+                model.records.insert(
+                    name.clone(),
+                    Record {
+                        doc: source.doc(&["records", name]),
+                        fields: Vec::new(),
+                    },
+                );
+            }
+            let source = std::rc::Rc::new(source);
+            records.push((source.clone(), own));
+            kinds.extend(kind.map(|kind| (source, kind)));
+        }
+        for (source, own) in &records {
+            for (name, fields) in own {
+                let table = format!("records.{name}");
+                source.names(&table, fields.keys(), &[])?;
+                if fields.is_empty() {
+                    return Err(source.error(table, "a record needs at least one field"));
+                }
+                let fields = fields
+                    .iter()
+                    .map(|(field, ty)| {
+                        Ok(Field {
+                            name: field.clone(),
+                            doc: source.doc(&["records", name, field]),
+                            ty: model.resolve(source, &format!("{table}.{field}"), ty)?,
+                            default: None,
+                        })
+                    })
+                    .collect::<Result<_, Error>>()?;
+                model.records[name].fields = fields;
+            }
+        }
+        for (source, own) in &records {
+            for name in own.keys() {
+                if model.holds(name, name, &mut BTreeSet::new()) {
+                    return Err(source.error(
+                        format!("records.{name}"),
+                        "a record can hold itself only in an array",
+                    ));
+                }
+            }
+        }
+        for (source, file) in &kinds {
+            let kind = model.kind(source, file)?;
+            model.kinds.push(kind);
+        }
+        for ((source, _), kind) in kinds.iter().zip(&model.kinds) {
+            model.check_objects(source, kind)?;
+        }
+        Ok(model)
+    }
+
+    /// The value of a type with no default given: the first variant, zero, empty.
+    pub fn zero(&self, ty: &Type) -> Literal {
+        match ty {
+            Type::Bool => Literal::Bool(false),
+            Type::I32 => Literal::I32(0),
+            Type::F64 => Literal::F64(0.),
+            Type::Str => Literal::Str(String::new()),
+            Type::Color => Literal::Color([0; 4]),
+            Type::Point => Literal::Floats(vec![0.; 2]),
+            Type::Insets => Literal::Floats(vec![0.; 4]),
+            Type::Enum(name) => Literal::Variant(self.enums[name].variants[0].clone()),
+            Type::Record(_) | Type::Object(_) | Type::Option(_) | Type::Array(_) => Literal::Empty,
+        }
+    }
+
+    fn resolve(&self, source: &Source, key: &str, ty: &TypeKey) -> Result<Type, Error> {
+        let name = match ty {
+            TypeKey::Name(name) => name,
+            TypeKey::Of(TypeOf::Option(inner)) => {
+                return Ok(Type::Option(Box::new(self.resolve(source, key, inner)?)));
+            }
+            TypeKey::Of(TypeOf::Array(inner)) => {
+                return Ok(Type::Array(Box::new(self.resolve(source, key, inner)?)));
+            }
+        };
+        let scalar = SCALARS
+            .iter()
+            .find(|(scalar, _)| scalar == name)
+            .map(|(_, ty)| ty.clone());
+        scalar
+            .or_else(|| {
+                let named = self.enums.contains_key(name);
+                named.then(|| Type::Enum(name.clone()))
+            })
+            .or_else(|| {
+                let named = self.records.contains_key(name);
+                named.then(|| Type::Record(name.clone()))
+            })
+            .ok_or_else(|| {
+                let scalars = SCALARS.map(|(name, _)| name).join(", ");
+                source.error(
+                    key,
+                    format!("no type `{name}`: {scalars}, or an enum or a record of these specs"),
+                )
+            })
+    }
+
+    /// Whether a record is a part of `name`, arrays (which put their items elsewhere) aside.
+    fn holds(&self, record: &str, name: &str, seen: &mut BTreeSet<String>) -> bool {
+        seen.insert(record.to_owned())
+            && self.records[record].fields.iter().any(|field| {
+                let mut ty = &field.ty;
+                while let Type::Option(inner) = ty {
+                    ty = inner;
+                }
+                match ty {
+                    Type::Record(part) => part == name || self.holds(part, name, seen),
+                    _ => false,
+                }
+            })
+    }
+
+    fn kind(&self, source: &Source, file: &KindFile) -> Result<Kind, Error> {
+        source.names("props", file.props.keys(), TAKEN_PROPS)?;
+        source.names("events", file.events.keys(), TAKEN_EVENTS)?;
+        source.names("commands", file.commands.keys(), TAKEN_COMMANDS)?;
+        if file.props.len() > MAX_PROPS {
+            return Err(source.error("props", format!("a kind has at most {MAX_PROPS} props")));
+        }
+        let props = file
+            .props
+            .iter()
+            .map(|(name, prop)| {
+                let (ty, default) = self.prop(source, &format!("props.{name}"), prop)?;
+                Ok(Field {
+                    name: name.clone(),
+                    doc: source.doc(&["props", name]),
+                    ty,
+                    default,
+                })
+            })
+            .collect::<Result<Vec<Field>, Error>>()?;
+        let distinct: BTreeSet<&String> = file.new.iter().collect();
+        if distinct.len() != file.new.len() {
+            return Err(source.error("new", "names a prop twice"));
+        }
+        if let Some(name) = file.new.iter().find(|n| !file.props.contains_key(*n)) {
+            return Err(source.error("new", format!("no prop `{name}`")));
+        }
+        if let Some(prop) = props
+            .iter()
+            .find(|prop| prop.default.is_none() && !file.new.contains(&prop.name))
+        {
+            return Err(source.error(
+                format!("props.{}", prop.name),
+                "has no default, so `new` must name it",
+            ));
+        }
+        let value = |key: String, ty: &Option<TypeKey>| {
+            ty.as_ref()
+                .map(|ty| self.resolve(source, &format!("{key}.value"), ty))
+                .transpose()
+        };
+        let events = file
+            .events
+            .iter()
+            .map(|(name, event)| {
+                let key = format!("events.{name}");
+                let value = value(key.clone(), &event.value)?;
+                if let Some(echoes) = &event.echoes {
+                    let prop = props.iter().find(|prop| prop.name == *echoes);
+                    if prop.map(|prop| &prop.ty) != value.as_ref() || prop.is_none() {
+                        return Err(source.error(
+                            format!("{key}.echoes"),
+                            format!("`{echoes}` is not a prop of the event value's type"),
+                        ));
+                    }
+                }
+                Ok(Event {
+                    name: name.clone(),
+                    doc: source.doc(&["events", name]),
+                    value,
+                    echoes: event.echoes.clone(),
+                })
+            })
+            .collect::<Result<_, Error>>()?;
+        let commands = file
+            .commands
+            .iter()
+            .map(|(name, command)| {
+                Ok(Event {
+                    name: name.clone(),
+                    doc: source.doc(&["commands", name]),
+                    value: value(format!("commands.{name}"), &command.value)?,
+                    echoes: None,
+                })
+            })
+            .collect::<Result<_, Error>>()?;
+        let kind = Kind {
+            name: file.kind.clone(),
+            doc: file.doc.clone(),
+            shape: shape(source, file)?,
+            new: file.new.clone(),
+            apple: match file.apple {
+                AppleKey::Class(class) => class.then_some(Host::Plain),
+                AppleKey::Declarative(SwiftUi::SwiftUi) => Some(Host::Declarative),
+            },
+            android: match file.android {
+                AndroidKey::Class(class) => class.then_some(Host::Plain),
+                AndroidKey::Declarative(Compose::Compose) => Some(Host::Declarative),
+            },
+            rust: file.rust.clone(),
+            props,
+            events,
+            commands,
+        };
+        for (key, host) in [("apple", kind.apple), ("android", kind.android)] {
+            if kind.shape == Shape::Object && host == Some(Host::Declarative) {
+                return Err(source.error(key, "an object has no view, so it is true or false"));
+            }
+        }
+        Ok(kind)
+    }
+
+    fn prop(
+        &self,
+        source: &Source,
+        key: &str,
+        prop: &PropKey,
+    ) -> Result<(Type, Option<Literal>), Error> {
+        let of = |ty| self.resolve(source, key, ty);
+        let color = |text: &String| {
+            color(text)
+                .ok_or_else(|| source.error(key, format!("{text:?} is not #rrggbb or #rrggbbaa")))
+        };
+        let named = |name: &String, want: fn(String) -> Type, what: &str| {
+            let ty = want(name.clone());
+            match self.resolve(source, key, &TypeKey::Name(name.clone()))? == ty {
+                true => Ok(ty),
+                false => Err(source.error(key, format!("`{name}` is not {what}"))),
+            }
+        };
+        // One entry per key a prop can have; the table must hold exactly one.
+        let given = [
+            prop.bool.map(|v| Ok((Type::Bool, Some(Literal::Bool(v))))),
+            prop.i32.map(|v| Ok((Type::I32, Some(Literal::I32(v))))),
+            prop.f64.map(|v| Ok((Type::F64, Some(Literal::F64(v))))),
+            prop.str
+                .as_ref()
+                .map(|v| Ok((Type::Str, Some(Literal::Str(v.clone()))))),
+            prop.color
+                .as_ref()
+                .map(|v| Ok((Type::Color, Some(Literal::Color(color(v)?))))),
+            prop.point
+                .map(|v| Ok((Type::Point, Some(Literal::Floats(v.to_vec()))))),
+            prop.insets
+                .map(|v| Ok((Type::Insets, Some(Literal::Floats(v.to_vec()))))),
+            prop.r#enum.as_ref().map(|name| {
+                let ty = named(name, Type::Enum, "an enum")?;
+                let unknown = prop
+                    .default
+                    .as_ref()
+                    .filter(|default| !self.enums[name].variants.contains(default));
+                match unknown {
+                    Some(default) => Err(source.error(key, format!("{name} has no `{default}`"))),
+                    None => Ok((ty, prop.default.clone().map(Literal::Variant))),
+                }
+            }),
+            prop.record
+                .as_ref()
+                .map(|name| Ok((named(name, Type::Record, "a record")?, None))),
+            prop.object
+                .as_ref()
+                .map(|name| Ok((Type::Object(name.clone()), None))),
+            prop.option
+                .as_ref()
+                .map(|ty| Ok((Type::Option(Box::new(of(ty)?)), Some(Literal::Empty)))),
+            prop.array
+                .as_ref()
+                .map(|ty| Ok((Type::Array(Box::new(of(ty)?)), Some(Literal::Empty)))),
+        ];
+        let mut given = given.into_iter().flatten();
+        match (given.next(), given.next()) {
+            (Some(one), None) if prop.default.is_none() || prop.r#enum.is_some() => one,
+            _ => Err(source.error(
+                key,
+                "a prop is one type and its default, e.g. { bool = false }, { option = \"color\" } or { enum = \"Size\", default = \"regular\" }",
+            )),
+        }
+    }
+
+    /// Every handle's kind is an object of these specs, on every side the kind with the handle is.
+    fn check_objects(&self, source: &Source, kind: &Kind) -> Result<(), Error> {
+        for prop in &kind.props {
+            let Type::Object(name) = &prop.ty else {
+                continue;
+            };
+            let found = self.kinds.iter().any(|object| {
+                object.name == *name
+                    && object.shape == Shape::Object
+                    && (object.apple.is_some() || kind.apple.is_none())
+                    && (object.android.is_some() || kind.android.is_none())
+            });
+            if !found {
+                return Err(source.error(
+                    format!("props.{}", prop.name),
+                    format!(
+                        "no kind `{name}` with `object = true` on every side this kind is on (apple, android)"
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
+    let view_keys = [
+        ("input", file.input.is_some()),
+        ("claims", file.claims.is_some()),
+        ("layer", file.layer.is_some()),
+        ("intrinsic", file.intrinsic.is_some()),
+        ("pool", file.pool.is_some()),
+        ("asleep", file.asleep.is_some()),
+        ("first_frame", file.first_frame.is_some()),
+    ];
+    if file.object {
+        return match view_keys.iter().find(|(_, given)| *given) {
+            Some((key, _)) => Err(source.error(*key, "an object has no view to say this of")),
+            None => Ok(Shape::Object),
+        };
+    }
+    let input = match (file.input, &file.claims) {
+        (Some(InputKey::Os), claims) => Input::Os {
+            claims: claims.clone().unwrap_or_default(),
+        },
+        (Some(InputKey::App), None) => Input::App,
+        (Some(InputKey::App), Some(_)) => {
+            return Err(source.error("claims", "goes with input = \"os\""));
+        }
+        (None, _) => return Err(source.error("input", "a view needs \"os\" or \"app\"")),
+    };
+    let keep = match (file.pool, file.asleep) {
+        (Some(warm), None) => Keep::Pool { warm },
+        (None, Some(live)) => Keep::Asleep { live },
+        (Some(_), Some(_)) | (None, None) => {
+            return Err(source.error("pool", "a view needs one of `pool` and `asleep`"));
+        }
+    };
+    Ok(Shape::View(View {
+        input,
+        layer: file.layer.unwrap_or_default(),
+        intrinsic: file.intrinsic.unwrap_or(false),
+        keep,
+        first_frame: file.first_frame.unwrap_or(false),
+    }))
+}
+
+/// `#rrggbb` (opaque) or `#rrggbbaa`.
+fn color(text: &str) -> Option<[u8; 4]> {
+    let digits = text.strip_prefix('#')?;
+    let hex = digits.bytes().all(|b| b.is_ascii_hexdigit());
+    match digits.len() {
+        8 if hex => Some(u32::from_str_radix(digits, 16).ok()?.to_be_bytes()),
+        6 if hex => Some((u32::from_str_radix(digits, 16).ok()? << 8 | 0xff).to_be_bytes()),
+        _ => None,
+    }
+}
+
+/// Takes a type's name for the module, where every name is declared once.
+fn claim_type(
+    source: &Source,
+    table: &str,
+    name: &str,
+    names: &mut BTreeSet<String>,
+) -> Result<(), Error> {
+    let reason = if !is_type(name) {
+        "a type's name is one camel-case word the generated code does not use itself"
+    } else if !names.insert(name.to_owned()) {
+        "declared twice, or a kind generates this name"
+    } else {
+        return Ok(());
+    };
+    Err(source.error(format!("{table}.{name}"), reason))
+}
+
+/// Takes every name a kind generates.
+fn claim_kind(source: &Source, name: &str, names: &mut BTreeSet<String>) -> Result<(), Error> {
+    if !is_snake(name) {
+        return Err(source.error("kind", NOT_SNAKE));
+    }
+    let camel = upper_camel(name);
+    for suffix in [
+        "",
+        "Event",
+        "Command",
+        "InlayExt",
+        "Inlay",
+        "InlayBase",
+        "InlayFactory",
+        "Props",
+    ] {
+        let name = format!("{camel}{suffix}");
+        if !is_type(&name) || !names.insert(name.clone()) {
+            return Err(source.error("kind", format!("the name `{name}` is taken")));
+        }
+    }
+    Ok(())
+}

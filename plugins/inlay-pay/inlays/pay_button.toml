@@ -1,0 +1,46 @@
+kind = "pay_button"
+doc = "The OS wallet's own button, opening its payment sheet. Apple Pay on Apple, Google Pay on Android."
+new = ["request"]
+input = "os"
+intrinsic = true
+pool = 1
+apple = true
+android = true
+[props]
+request = { record = "PayRequest" }
+label = { enum = "PayLabel", default = "plain" }
+look = { enum = "PayLook", default = "automatic" }
+corner_radius = { f64 = 8.0 }
+enabled = { bool = true }
+[enums]
+PayLabel = ["plain", "buy", "checkout", "donate", "subscribe", "book"]
+PayLook = ["automatic", "black", "white"]
+PayNetwork = ["visa", "mastercard", "amex", "discover"]
+[records.PayItem]
+label = "str"
+# A decimal string ("12.50"), never a float.
+amount = "str"
+[records.PayRequest]
+# Apple's merchant identifier; Google's merchant id.
+merchant = "str"
+merchant_name = "str"
+# ISO 4217 and ISO 3166 codes.
+currency = "str"
+country = "str"
+# The last one is the total.
+items = { array = "PayItem" }
+networks = { array = "PayNetwork" }
+# Google Pay's gateway tokenization, as JSON; unused on Apple.
+google_gateway = "str"
+# Google's test environment.
+test = "bool"
+[events]
+# The wallet's payment token, JSON, for the app's server; answer with `complete`.
+authorized = { value = "str" }
+cancelled = {}
+# The device has no wallet or no card: hide the button.
+unavailable = {}
+failed = { value = "str" }
+[commands]
+# Whether the server took the payment; closes the sheet.
+complete = { value = "bool" }

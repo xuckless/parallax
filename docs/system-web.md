@@ -1,4 +1,4 @@
-# Native UI on the web
+# System UI on the web
 
 [web.rs](../plugins/system/src/web.rs) is `parallax-system`'s web backend ([system.md](system.md)):
 the browser's own pickers and share sheet, behind the routes of [system-routes.md](system-routes.md).
