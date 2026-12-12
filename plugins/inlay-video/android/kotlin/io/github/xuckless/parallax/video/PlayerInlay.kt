@@ -29,6 +29,7 @@ import androidx.media3.cast.MediaItemConverter
 import androidx.media3.cast.RemoteCastPlayer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -161,6 +162,8 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
     private val app = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
             if (background != null || !player.playWhenReady) return
+            // A Cast device plays on without the app on screen.
+            if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) return
             held = true
             player.pause()
         }
