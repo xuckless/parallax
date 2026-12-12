@@ -126,6 +126,15 @@ open class InlayView: InlayObject {
     #endif
   }
 
+  /// The app's light or dark, which may not be the OS's.
+  final func setAppearance(dark: Bool) {
+    #if canImport(UIKit)
+    view.overrideUserInterfaceStyle = dark ? .dark : .light
+    #else
+    view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    #endif
+  }
+
   /// The size it wants with the props it has, called on an instance that is never shown.
   open func measure(_ limit: Constraint) -> CGSize {
     let intrinsic = view.intrinsicContentSize

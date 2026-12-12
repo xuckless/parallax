@@ -9,7 +9,9 @@ use serde::Deserialize;
 use toml_edit::DocumentMut;
 
 use crate::Error;
-use crate::names::{TAKEN_COMMANDS, TAKEN_EVENTS, TAKEN_PROPS, is_snake, is_type, upper_camel};
+use crate::names::{
+    TAKEN_COMMANDS, TAKEN_EVENTS, TAKEN_PROPS, TAKEN_VIEW_PROPS, is_snake, is_type, upper_camel,
+};
 use crate::types::{Literal, SCALARS, Type};
 
 /// Types several kinds use; not a kind.
@@ -524,6 +526,9 @@ impl Model {
 
     fn kind(&self, source: &Source, file: &KindFile) -> Result<Kind, Error> {
         source.names("props", file.props.keys(), TAKEN_PROPS)?;
+        if !file.object {
+            source.names("props", file.props.keys(), TAKEN_VIEW_PROPS)?;
+        }
         source.names("events", file.events.keys(), TAKEN_EVENTS)?;
         source.names("commands", file.commands.keys(), TAKEN_COMMANDS)?;
         if file.props.len() > MAX_PROPS {

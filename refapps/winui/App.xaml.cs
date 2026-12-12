@@ -9,7 +9,7 @@ public partial class App : Application
 
     public App() => InitializeComponent();
 
-    /// `--appearance light|dark` (as the demo's launch option, scripts/presets-checks.py); none follows the system.
+    /// `--appearance light|dark` (as the demo's launch option, scripts/looks-checks.py); none follows the system.
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var argv = Environment.GetCommandLineArgs();

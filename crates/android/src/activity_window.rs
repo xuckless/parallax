@@ -99,6 +99,8 @@ pub(crate) struct Callbacks {
     pub(crate) visibility: Slot<dyn FnMut(WindowVisibility)>,
     /// GPUI's hit test for a native view at a point: which view a touch down there forwards to.
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
+    /// Android focus moved into a native view: GPUI focuses its handle.
+    pub(crate) native_view_focused: Slot<dyn FnMut(NativeViewId)>,
     /// The Activity's light/dark setting changed ([`ActivityWindow::follow_appearance`]).
     pub(crate) appearance_changed: Slot<dyn FnMut()>,
     /// Run once, when the Activity is destroyed: GPUI removes the window.
@@ -344,6 +346,7 @@ impl ActivityWindow {
             active_status,
             visibility,
             hit_test_native_view,
+            native_view_focused,
             appearance_changed,
             close,
         } = &self.callbacks;
@@ -354,6 +357,7 @@ impl ActivityWindow {
         active_status.clear();
         visibility.clear();
         hit_test_native_view.clear();
+        native_view_focused.clear();
         appearance_changed.clear();
         close.borrow_mut().take();
         effect
@@ -587,6 +591,15 @@ impl ActivityWindow {
             .with(|hit_test| hit_test(point(px(x / density), px(y / density))))
             .flatten();
         self.native_views.handle(hit)
+    }
+
+    /// Android focus moved into the native view Java knows by `handle`: GPUI's focus follows.
+    pub(crate) fn focus_native_view(&self, handle: i32) {
+        if let Some(id) = self.native_views.id(handle) {
+            self.callbacks
+                .native_view_focused
+                .with(|callback| callback(id));
+        }
     }
 
     /// One key data packet → GPUI; returns whether GPUI handled it. The keyboard is not borrowed while GPUI runs,

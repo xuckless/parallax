@@ -11,7 +11,7 @@ views go and who gets their touches: [native-view-android.md](native-view-androi
 | [Wire.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Wire.kt) | `Reader` and `Writer`, byte for byte [value.rs](../plugins/inlay/src/value.rs) |
 | [ComposeInlay.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/ComposeInlay.kt) | The view of a kind written in Compose |
 | [Activities.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Activities.kt) | What an Activity carries: lifecycle and saved-state owners, one recomposer, the prototypes that measure |
-| [Material.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Material.kt) | `InlayTheme(tint)`: dynamic colour on Android 12+, light or dark by the configuration; `inlayIcon(path)` |
+| [Material.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Material.kt) | `InlayTheme(tint)`: dynamic colour on Android 12+, light or dark by the app's theme, as `ComposeInlay` sets the configuration; `inlayIcon(path)` |
 
 The kinds are one file each: [controls](../plugins/inlay-controls/android/kotlin/io/github/xuckless/parallax/controls/),
 [chrome](../plugins/inlay-chrome/android/kotlin/io/github/xuckless/parallax/chrome/).
@@ -48,9 +48,13 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
   `mutableStateOf` the setter sets. Emit only what the person did, and only a value that differs.
 - `remember` is dropped when a pooled view changes hands: an open menu or a scroll position belongs there.
 - **`staysInWindow`**: override it to `true` for a kind that takes text or anchors a popup, menu or tooltip to itself.
-  In a scroll group's surface, showing that popup throws. Dialogs are fine.
+  In a scroll group's surface that popup opens under GPUI's drawing, out of reach
+  ([why](native-view-android-groups.md#input-focus-accessibility)). Dialogs are fine.
 - Content that grows by itself resizes its inlay: `ComposeInlay` reports the height, at most once a frame.
 - A view in plain Android widgets overrides `view` with it, and `measure` if its own is not the size to ask for.
+- An `intrinsic` kind is also measured with no width limit (`Constraint.width` null: in a GPUI row). Compose throws for
+  a sideways scroller there, and for a layout that takes the whole width, so such a kind's `measure` puts a limit in:
+  the inline `date_picker` Material's 360 dp, the `tab_bar` its window's width.
 
 ## What to know
 

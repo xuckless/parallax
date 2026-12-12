@@ -298,11 +298,12 @@ impl inlay::Kind for WebSession {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        gpui::IntoElement::into_any_element(gpui::Empty)
+    ) -> Option<gpui::AnyElement> {
+        None
     }
 }
 
@@ -419,10 +420,11 @@ impl inlay::Kind for WebView {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::web_view(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::web_view(self, label, emit, window, cx)
     }
 }

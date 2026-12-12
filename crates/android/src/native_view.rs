@@ -310,7 +310,8 @@ impl NativeViews {
     }
 
     /// `PlatformWindow::set_focused_native_view`: Android focus (keys, Back, the IME) goes into view `id`'s View, or
-    /// back to GPUI's view for `None`. Until GPUI focuses a view, a tap forwarded to it does not take focus.
+    /// back to GPUI's view for `None`. A View that takes it by itself is told to GPUI
+    /// ([`ActivityWindow::focus_native_view`]).
     pub(crate) fn focus(&self, id: Option<NativeViewId>) {
         let Some(host) = self.host.get() else {
             return;

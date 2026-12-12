@@ -30,7 +30,7 @@ country = "str"
 # The last one is the total.
 items = { array = "PayItem" }
 networks = { array = "PayNetwork" }
-# Google Pay's gateway tokenization, as JSON; unused on Apple.
+# The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
 google_gateway = "str"
 # Google's test environment.
 test = "bool"

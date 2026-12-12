@@ -48,7 +48,7 @@ pub enum Phase {
 pub enum Event {
     /// In sight, or within [`MARGIN`] of it.
     Near,
-    /// Out of sight, for an owner that gives its view back at once (a pooled inlay).
+    /// Out of sight, for an owner that gives its view back at once (a pooled inlay) or whose view failed.
     Far,
     /// Out of sight the longest, past the owner's cap.
     Evict,
@@ -77,11 +77,11 @@ const STEPS: [(Phase, Event, Phase, Action); 11] = [
     (Phase::Warming, Event::Drawn, Phase::Live, Action::Unveil),
     (Phase::Warming, Event::Far, Phase::Asleep, Action::Release),
     (Phase::Warming, Event::Evict, Phase::Asleep, Action::Release),
-    (Phase::Warming, Event::Broke, Phase::Failed, Action::Release),
+    (Phase::Warming, Event::Broke, Phase::Failed, Action::Discard),
     (Phase::Warming, Event::Lost, Phase::Asleep, Action::Discard),
     (Phase::Live, Event::Far, Phase::Asleep, Action::Release),
     (Phase::Live, Event::Evict, Phase::Asleep, Action::Release),
-    (Phase::Live, Event::Broke, Phase::Failed, Action::Release),
+    (Phase::Live, Event::Broke, Phase::Failed, Action::Discard),
     (Phase::Live, Event::Lost, Phase::Asleep, Action::Discard),
     // Scrolled away and back: another try.
     (Phase::Failed, Event::Far, Phase::Asleep, Action::None),

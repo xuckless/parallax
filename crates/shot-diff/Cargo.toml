@@ -7,7 +7,7 @@ edition.workspace = true
 # Ports mapbox/pixelmatch (ISC, LICENSE-PIXELMATCH), scikit-image (BSD-3-Clause, LICENSE-SCIKIT-IMAGE) and Playwright
 # (Apache-2.0, third_party/playwright/LICENSE); see third_party/*/PORTED.md.
 license = "Apache-2.0 AND ISC AND BSD-3-Clause"
-# A test tool for scripts/presets-checks.sh and examples/widgets' goldens; never published.
+# A test tool for scripts/looks-checks.sh and examples/widgets' goldens; never published.
 publish = false
 
 [lints]

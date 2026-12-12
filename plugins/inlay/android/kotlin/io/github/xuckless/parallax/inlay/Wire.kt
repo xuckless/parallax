@@ -3,6 +3,7 @@
 package io.github.xuckless.parallax.inlay
 
 import java.io.ByteArrayOutputStream
+import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -12,35 +13,50 @@ data class Point(val x: Double, val y: Double)
 /** The four sides of a box, in logical pixels. */
 data class Insets(val top: Double, val right: Double, val bottom: Double, val left: Double)
 
+/** The bytes are not the values asked for, so where the next ones start is unknown. */
+internal class UndecodableException(why: String) : Exception(why)
+
 /**
  * Reads values off Rust's bytes, in the order they were put. The bytes are Rust's own memory, good only until the call
- * that gave this reader returns: read every value out, keep no reader.
+ * that gave this reader returns: read every value out, keep no reader. Throws only [UndecodableException].
  */
 class Reader(bytes: ByteBuffer) {
     private val bytes: ByteBuffer = bytes.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
 
     internal val isEmpty: Boolean get() = !bytes.hasRemaining()
 
-    internal fun u8(): Int = bytes.get().toInt() and 0xff
+    private inline fun <T> take(read: ByteBuffer.() -> T): T =
+        try {
+            bytes.read()
+        } catch (_: BufferUnderflowException) {
+            throw UndecodableException("it ends inside a value")
+        }
+
+    internal fun u8(): Int = take { get() }.toInt() and 0xff
 
     /** An enum: its variant's index. */
-    fun u16(): Int = bytes.getShort().toInt() and 0xffff
+    fun u16(): Int = take { getShort() }.toInt() and 0xffff
 
     /** A handle (an object's id), a count, a generation. */
-    fun u32(): Int = bytes.getInt()
+    fun u32(): Int = take { getInt() }
 
-    internal fun u64(): Long = bytes.getLong()
+    internal fun u64(): Long = take { getLong() }
 
     fun bool(): Boolean = u8() != 0
 
-    fun i32(): Int = bytes.getInt()
+    fun i32(): Int = u32()
 
-    fun f64(): Double = bytes.getDouble()
+    fun f64(): Double = take { getDouble() }
 
-    fun string(): String = ByteArray(u32()).also(bytes::get).decodeToString()
+    /** How many bytes or values follow: each is a byte at least, so more than are left is no count. */
+    @PublishedApi
+    internal fun count(): Int =
+        u32().also { if (it !in 0..bytes.remaining()) throw UndecodableException("a count of $it") }
+
+    fun string(): String = ByteArray(count()).also(bytes::get).decodeToString()
 
     /** An Android colour int (ARGB); the wire's is 0xRRGGBBAA. */
-    fun color(): Int = bytes.getInt().rotateRight(8)
+    fun color(): Int = u32().rotateRight(8)
 
     fun point(): Point = Point(f64(), f64())
 
@@ -48,7 +64,7 @@ class Reader(bytes: ByteBuffer) {
 
     inline fun <T> option(value: () -> T): T? = if (bool()) value() else null
 
-    inline fun <T> array(value: () -> T): List<T> = List(u32()) { value() }
+    inline fun <T> array(value: () -> T): List<T> = List(count()) { value() }
 }
 
 /** Writes an event's values in the order Rust takes them. */

@@ -8,8 +8,8 @@ from our own apps ([refapps.md](refapps.md)); no OS screenshot is ever committed
 
 | Level | Command | Where |
 |---|---|---|
-| 2 goldens | `scripts/presets-checks.sh host` ([goldens.rs](../examples/widgets/src/goldens.rs)): the Gallery rendered headless (wgpu, Noto Sans only) per look × appearance against [goldens/](../examples/widgets/goldens/), Playwright's comparator (pixelmatch 0.1, ≤ 0.1 % of pixels); `--bless` takes new renders | CI `essentials-linux` |
-| 3 parity | `scripts/presets-checks.sh [--device id] [--port base] <wayland\|android\|web\|ios\|windows\|macos> [--runs N] [--ref compose\|swiftui\|winui\|gtk] [--look name] [--appearance dark]` ([presets-checks.py](../scripts/presets-checks.py) on widgets-checks.sh's setup and backends): `--runs` gives the noise floor (run 1 against the others), `--ref` ours against the reference app, per crop | local (CI's Android job was removed, [known-flaky.md](known-flaky.md#removed-checks)) |
+| 2 goldens | `scripts/looks-checks.sh host` ([goldens.rs](../examples/widgets/src/goldens.rs)): the Gallery rendered headless (wgpu, Noto Sans only) per look × appearance against [goldens/](../examples/widgets/goldens/), Playwright's comparator (pixelmatch 0.1, ≤ 0.1 % of pixels); `--bless` takes new renders | CI `essentials-linux` |
+| 3 parity | `scripts/looks-checks.sh [--device id] [--port base] <wayland\|android\|web\|ios\|windows\|macos> [--runs N] [--ref compose\|swiftui\|winui\|gtk] [--look name] [--appearance dark]` ([looks-checks.py](../scripts/looks-checks.py) on widgets-checks.sh's setup and backends): `--runs` gives the noise floor (run 1 against the others), `--ref` ours against the reference app, per crop | local (CI's Android job was removed, [known-flaky.md](known-flaky.md#removed-checks)) |
 
 **Catalogue pages.** A shot row with a `page` and `refs` (gallery.json) is one page of examples/widgets' Catalogue
 screen ([material.rs](../examples/widgets/src/material.rs)): ours opens `tab-catalogue` and taps `cat-<page>`, the
@@ -32,8 +32,8 @@ reference app that stands for the look on that backend (`REFAPPS`, [refapps.md](
 **Text masks.** Each parity crop is also measured with the text nodes inside it (`TEXT_ROLES`: the API's role for
 plain text) masked in both shots, b's moved by the crops' centres (shot-diff `--mask`); the report holds both under
 `parity.<crop>` and `.masked`, and the colour and SSIM thresholds below apply to the masked numbers. No text node in
-a crop, no masked row. `presets-checks.py --test` holds the table rows for the scaling, masks and launch arguments
-(CI runs it without a device). Numbers land in `target/widgets-checks/<target>/presets/report-*.json`.
+a crop, no masked row. `looks-checks.py --test` holds the table rows for the scaling, masks and launch arguments
+(CI runs it without a device). Numbers land in `target/widgets-checks/<target>/looks/report-*.json`.
 
 ## Noise floor (Wave 22, 10 runs per target and app, worst crop)
 
@@ -64,7 +64,7 @@ a different look apart (Matter's own run: [looks-matter.md](looks-matter.md#pari
 
 ## Thresholds
 
-`presets-checks.py` applies them (its `LIMITS` and `NOISE` rows) to a look its reference app stands for, and always
+`looks-checks.py` applies them (its `LIMITS` and `NOISE` rows) to a look its reference app stands for, and always
 fails on a crop the reference app lacks. The floor is zero on every target, so thresholds hold only the difference two toolkits may keep, not noise:
 
 - **Level 2**: keep pixelmatch 0.1 and ≤ 0.1 % of pixels (driver change: 0 pixels today; the margin absorbs a Mesa

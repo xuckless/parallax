@@ -7,7 +7,7 @@ writes the generated ends, which are checked in. The engine: [inlay.md](inlay.md
 kind = "switch"                  # unique in an app; names everything below
 doc = "An on/off switch."
 new = ["on"]                     # props the Rust constructor takes, in order
-input = "os"                     # "os": touches inside the shape are the view's; "app": they are the app's
+input = "os"                     # "os": touches inside the shape are the view's; "app": all pointer input is the app's, everywhere
 claims = ["horizontal"]          # drag axes the view keeps from scroll views around it
 layer = "under"                  # or "over"
 intrinsic = true                 # the OS view sizes it

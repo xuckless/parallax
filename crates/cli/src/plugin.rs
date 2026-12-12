@@ -230,7 +230,18 @@ pub fn android(plugins: &[Plugin]) -> Result<Android, CliError> {
                 .push(plugin.path("android.resources", res)?);
         }
         merged.compose |= part.compose;
-        merged.permissions.extend(part.permissions.iter().cloned());
+        for permission in &part.permissions {
+            // Android grants a name it doesn't know to nobody, and says nothing.
+            if !permission.contains('.') {
+                return Err(CliError::PluginMetadata {
+                    plugin: plugin.name.clone(),
+                    reason: format!(
+                        "android.permissions: `{permission}` is not a full name (`android.permission.{permission}`)"
+                    ),
+                });
+            }
+            merged.permissions.insert(permission.clone());
+        }
         for coordinate in &part.dependencies {
             // group:artifact:version[:classifier][@type], nothing that could break out of the Groovy string. Only the
             // Compose BOM supplies a missing version.

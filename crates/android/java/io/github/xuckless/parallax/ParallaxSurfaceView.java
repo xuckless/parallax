@@ -145,6 +145,10 @@ final class ParallaxSurfaceView extends SurfaceView implements SurfaceHolder.Cal
   // topmost there (no GPUI element over it), else -1 (NativeViewTouchDispatcher).
   static native int nativeHitTestNativeView(int activity, float x, float y);
 
+  // A native view took Android focus by itself (a tap on a page's text field): GPUI focuses its
+  // handle, by which NativeViews.focus may be called back. Flutter's PlatformViewsChannel2.invokeViewFocused.
+  static native void nativeFocusNativeView(int activity, int nativeView);
+
   // Accessibility (docs/android-a11y.md): the AccessibilityNodeProvider's calls, answered by
   // AccessKit's ported Android adapter (crates/android/src/a11y/). `host` is this view; the first
   // call after the window opened (or after accessibility went off) activates GPUI's tree.

@@ -2,7 +2,8 @@
 //! ones (and take `tint`); an item with no icon shows its title.
 
 use parallax::gpui::{
-    AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px,
+    AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use parallax::widgets as w;
 use parallax_inlay::{Emit, path_icon};
@@ -11,11 +12,12 @@ use crate::generated::{Toolbar, ToolbarEvent};
 
 pub(crate) fn toolbar(
     props: &Toolbar,
+    label: Option<&SharedString>,
     emit: Emit<ToolbarEvent>,
     _: &mut Window,
     _: &mut App,
-) -> AnyElement {
-    div()
+) -> Option<AnyElement> {
+    let capsules = div()
         .flex()
         .gap(px(8.))
         .children(props.groups.iter().enumerate().map(|(group, capsule)| {
@@ -41,7 +43,9 @@ pub(crate) fn toolbar(
                 }
                 button
             });
-            w::FloatingToolbar::new(SharedString::from(format!("toolbar-{group}"))).buttons(buttons)
-        }))
-        .into_any_element()
+            w::FloatingToolbar::new(SharedString::from(format!("toolbar-{group}")))
+                .buttons(buttons)
+                .when_some(label.cloned(), |c, label| c.accessibility_label(label))
+        }));
+    Some(capsules.into_any_element())
 }

@@ -8,6 +8,7 @@ import android.util.Log
 import android.util.Size
 import android.view.View
 import android.view.View.MeasureSpec
+import io.github.xuckless.parallax.StaysInWindow
 import java.lang.reflect.Constructor
 import java.nio.ByteBuffer
 
@@ -61,8 +62,8 @@ abstract class InlayView(context: Context) : InlayObject(context) {
 
     /**
      * True for a kind that takes text, or anchors a popup or a menu to itself: in a scroll group it stays in the
-     * Activity's window, up to a frame behind its hole, since the surface that moves with GPUI has neither. Dialogs
-     * are the Activity's and need nothing.
+     * Activity's window, up to a frame behind its hole, since the surface that moves with GPUI gets no keys and hides
+     * its popups under GPUI. Dialogs are the Activity's and need nothing.
      */
     open val staysInWindow: Boolean get() = false
 
@@ -112,8 +113,11 @@ abstract class InlayView(context: Context) : InlayObject(context) {
     }
 
     internal fun end() {
-        disconnect()
-        compose?.disposeComposition()
+        try {
+            disconnect()
+        } finally {
+            compose?.disposeComposition()
+        }
     }
 
     /** Another inlay's from here on. */
@@ -172,53 +176,66 @@ internal class Host(private val engine: Long, private val application: Context) 
         inlay.id = id
         inlay.generation = generation
         inlays[id] = inlay
-        return (inlay as? InlayView)?.view
+        return (inlay as? InlayView)?.let { shown ->
+            // Any kind's view, whatever its class: NativeViews reads it.
+            shown.view.also { it.tag = StaysInWindow { shown.staysInWindow } }
+        }
     }
 
     /** One frame's changes (wire.rs). The ids it destroyed, or null for none. */
     fun apply(batch: ByteBuffer): IntArray? {
         val from = Reader(batch)
         val destroyed = ArrayList<Int>()
-        while (!from.isEmpty) {
-            val code = from.u8()
-            val id = from.u32()
-            val inlay = inlays[id]
+        try {
+            while (!from.isEmpty) change(from, destroyed)
+        } catch (error: UndecodableException) {
             // As the Rust host: a kind that read other bytes than it was sent, so nothing after it can be trusted.
-            if (inlay == null) {
-                Log.e(TAG, "a batch that does not decode (op $code, id $id); its remaining changes are lost")
-                break
-            }
-            try {
-                when (code) {
-                    1 -> {
-                        inlay.apply(from.u64(), from)
-                        (inlay as? InlayView)?.compose?.applied()
-                    }
-                    2 -> inlay.sight(Sight.entries[from.u8()])
-                    3 -> inlay.command(from.u16(), from)
-                    4 -> {
-                        inlay.generation = from.u32()
-                        (inlay as? InlayView)?.renewed()
-                        inlay.renew()
-                    }
-                    5 -> {
-                        inlays.remove(id)
-                        destroyed += id
-                        if (inlay is InlayView) inlay.end() else inlay.disconnect()
-                    }
-                    6 -> {
-                        val color = from.color()
-                        (inlay as? InlayView)?.setBackground(color)
-                    }
-                    else -> throw IllegalArgumentException("op $code")
-                }
-            } catch (error: RuntimeException) {
-                Log.e(TAG, "${inlay.javaClass.simpleName} failed on op $code; the batch's remaining changes are lost", error)
-                (inlay as? InlayView)?.broke(error.toString())
-                break
-            }
+            Log.e(TAG, "a batch that does not decode; its remaining changes are lost", error)
         }
         return if (destroyed.isEmpty()) null else destroyed.toIntArray()
+    }
+
+    /** The next change. Throws only for one that does not decode: a kind's own failure is its inlay's alone. */
+    private fun change(from: Reader, destroyed: MutableList<Int>) {
+        val code = from.u8()
+        val id = from.u32()
+        val inlay = inlays[id] ?: throw UndecodableException("op $code for no inlay $id")
+        try {
+            when (code) {
+                1 -> {
+                    inlay.apply(from.u64(), from)
+                    (inlay as? InlayView)?.compose?.applied()
+                }
+                2 -> inlay.sight(Sight.entries[from.u8()])
+                3 -> inlay.command(from.u16(), from)
+                4 -> {
+                    inlay.generation = from.u32()
+                    (inlay as? InlayView)?.renewed()
+                    inlay.renew()
+                }
+                5 -> {
+                    inlays.remove(id)
+                    destroyed += id
+                    if (inlay is InlayView) inlay.end() else inlay.disconnect()
+                }
+                6 -> {
+                    val color = from.color()
+                    (inlay as? InlayView)?.setBackground(color)
+                }
+                7 -> {
+                    val dark = from.u8() == 1
+                    (inlay as? InlayView)?.compose?.dark = dark
+                }
+                else -> throw UndecodableException("op $code")
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "${inlay.javaClass.simpleName} failed on op $code", error)
+            // A destroyed one is nobody's: nothing to tell.
+            (inlays[id] as? InlayView)?.broke(error.toString())
+            // The generated `apply` and `command` read every value before the kind's code runs, so after any other
+            // failure the next change is where it should be.
+            if (error is UndecodableException) throw error
+        }
     }
 
     /**

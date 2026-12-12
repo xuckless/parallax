@@ -35,9 +35,11 @@ open class SwiftUIInlay: InlayView {
     props.objectWillChange.send()
   }
 
+  /// By a controller of its own: what shows in the inlay fills whatever it is offered (`Root`).
   open override func measure(_ limit: Constraint) -> CGSize {
-    limit.fit(
-      hostingView.hostingController.sizeThatFits(
+    let content = body.fixedSize(horizontal: fits.contains(.horizontal), vertical: fits.contains(.vertical))
+    return limit.fit(
+      PlatformHostingController(rootView: content).sizeThatFits(
         in: CGSize(
           width: limit.width ?? .greatestFiniteMagnitude, height: limit.height ?? .greatestFiniteMagnitude)))
   }

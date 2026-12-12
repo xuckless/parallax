@@ -13,7 +13,8 @@
 use std::rc::Rc;
 
 use parallax::gpui::{
-    AnyElement, App, IntoElement, ParentElement as _, Styled as _, Window, div, px,
+    AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use parallax::widgets as w;
 use parallax::widgets::jiff::{
@@ -27,10 +28,12 @@ use parallax_inlay::Emit;
 use super::bound;
 use crate::generated::{DateMode, DatePicker, DatePickerEvent, DateStyle};
 
-/// The value in the person's calendar; the epoch when it is out of range.
+/// The value in the person's calendar, to the minute, as the widgets hold it: a finer one would never compare equal to
+/// theirs. The epoch when it is out of range.
 fn local(seconds: f64) -> DateTime {
     Timestamp::from_second(seconds.floor() as i64)
         .map(|at| TimeZone::system().to_datetime(at))
+        .map(|at| at.date().at(at.hour(), at.minute(), 0, 0))
         .unwrap_or_default()
 }
 
@@ -45,10 +48,11 @@ fn changed(at: DateTime) -> Option<DatePickerEvent> {
 
 pub(crate) fn date_picker(
     props: &DatePicker,
+    label: Option<&SharedString>,
     emit: Emit<DatePickerEvent>,
     window: &mut Window,
     cx: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let value = local(props.value);
     let (day, clock) = (value.date(), value.time());
     let bounds = w::calendar::DateBounds::new(
@@ -83,10 +87,12 @@ pub(crate) fn date_picker(
         if state.read(cx).time(cx) != clock {
             state.update(cx, |state, cx| state.set_time(clock, window, cx));
         }
-        TimeField::new("time-field", &state).disabled(disabled)
+        TimeField::new("time-field", &state)
+            .disabled(disabled)
+            .when_some(label.cloned(), |c, label| c.label(label))
     });
 
-    match (props.mode, props.style) {
+    Some(match (props.mode, props.style) {
         (DateMode::Time, _) => div().children(time_field).into_any_element(),
         (_, DateStyle::Inline) => {
             let on_day: Emit<Date> = {
@@ -150,7 +156,8 @@ pub(crate) fn date_picker(
             }
             w::DatePicker::new("picker", &state)
                 .disabled(disabled)
+                .when_some(label.cloned(), |c, label| c.label(label))
                 .into_any_element()
         }
-    }
+    })
 }

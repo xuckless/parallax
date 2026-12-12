@@ -1,5 +1,5 @@
 // The Compose reference app (docs/refapps.md): Material 3's widgets in the Gallery's rows, for Gate 10's parity runs.
-// Dev-only, never published. scripts/presets-checks.sh builds it in target/refapps/compose/ with the Gradle wrapper of
+// Dev-only, never published. scripts/looks-checks.sh builds it in target/refapps/compose/ with the Gradle wrapper of
 // crates/cli/templates/android/gradle/wrapper/.
 pluginManagement {
     repositories {

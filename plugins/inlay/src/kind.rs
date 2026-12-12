@@ -4,7 +4,7 @@
 use std::ffi::CStr;
 use std::rc::Rc;
 
-use parallax::gpui::{AnyElement, App, Window};
+use parallax::gpui::{AnyElement, App, SharedString, Window};
 
 use crate::Error;
 use crate::host::{Emitter, RustInlay};
@@ -33,8 +33,15 @@ pub trait Kind: Clone + PartialEq + 'static {
     fn absorb(&mut self, event: &Self::Event) -> bool;
     /// The command's arguments into `out`; returns its index.
     fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16;
-    /// The kind drawn by Parallax, where the target has no OS view for it.
-    fn fallback(&self, emit: Emit<Self::Event>, window: &mut Window, cx: &mut App) -> AnyElement;
+    /// The kind drawn by Parallax, where the target has no OS view for it; `None` leaves the inlay its poster. `label`
+    /// is the inlay's own, for assistive technology.
+    fn fallback(
+        &self,
+        label: Option<&SharedString>,
+        emit: Emit<Self::Event>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement>;
 }
 
 /// A kind's constant facts, as its spec states them.
@@ -79,8 +86,8 @@ pub struct Axes {
 pub enum Layer {
     /// Below GPUI, seen through a hole: whatever is painted later covers it.
     Under,
-    /// Above GPUI, so OS glass samples the app beneath. Only for chrome nothing may cover. On targets whose glass
-    /// samples nothing (every one but Apple's) it is drawn as `Under`.
+    /// Above GPUI, so OS glass samples the app beneath. Only for chrome; drawn as `Under` while a dialog or a menu
+    /// shows. On targets whose glass samples nothing (every one but Apple's) it is drawn as `Under`.
     Over,
 }
 

@@ -1,6 +1,7 @@
 package io.github.xuckless.parallax.chrome
 
 import android.content.Context
+import android.util.Size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.FilledTonalIconButton
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xuckless.parallax.inlay.ComposeInlay
+import io.github.xuckless.parallax.inlay.Constraint
 import io.github.xuckless.parallax.inlay.InlayTheme
 
 class TabBarInlay(context: Context) : TabBarInlayBase(context) {
@@ -56,4 +58,8 @@ class TabBarInlay(context: Context) : TabBarInlayBase(context) {
     override fun setSelected(selected: String) {
         shown = selected
     }
+
+    /** Material's bar takes all the width it may, and Compose throws for one without end (in a GPUI row). */
+    override fun measure(limit: Constraint): Size =
+        super.measure(Constraint(limit.width ?: context.resources.displayMetrics.widthPixels, limit.height))
 }

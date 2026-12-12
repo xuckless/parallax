@@ -2,11 +2,15 @@
 
 What each OS does behind the kinds of the media plugins. The props, events and commands are in each plugin's `inlays/`
 specs ([inlay-specs.md](inlay-specs.md)); how the Swift side works is in [inlay-apple.md](inlay-apple.md).
+Windows' own facts are in [inlay-windows.md](inlay-windows.md), Linux's in [inlay-linux.md](inlay-linux.md).
 
 **An object owns the state, a view shows it.** `WebSession`, `Player` and `Camera` live as long as their handle. Their
 views come and go: a list recycles a video's view, and the video plays on. What goes wrong with the content (no network,
 a wrong password, no permission) is the kind's `failed` event and leaves the inlay's poster up; the app can fix it and
 go on. An inlay breaks for good only when its view can't exist.
+
+The tables are Apple's. Android: [inlay-media-android.md](inlay-media-android.md). The browser:
+[inlay-media-web.md](inlay-media-web.md).
 
 ## Web
 
@@ -54,7 +58,7 @@ go on. An inlay breaks for good only when its view can't exist.
 | `zoom`, `torch` | iOS; 1 is the wide lens, also on phones whose camera can go wider. A Mac has neither |
 | `scan` | iOS, macOS 13 and later. A code is told once while it stays in view |
 | `photo` | HEIC where the camera has it, else JPEG, turned upright, a front camera's not mirrored |
-| Permission | The app's to ask for ([README](../plugins/inlay-camera/README.md)); without it, `failed` |
+| Permission | Asked for at the first use, with the app's sentence ([README](../plugins/inlay-camera/README.md)); refused, `failed` |
 
 ## PDF
 

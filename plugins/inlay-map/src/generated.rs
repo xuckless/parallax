@@ -262,6 +262,8 @@ pub enum MapViewEvent {
     Moved(MapCamera),
     Tapped(Place),
     Marker(gpui::SharedString),
+    /// The map or its style could not load: no network, a bad style. Google Maps never says so.
+    Failed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -355,6 +357,7 @@ impl inlay::Kind for MapView {
             0 => Some(MapViewEvent::Moved(Value::take(from)?)),
             1 => Some(MapViewEvent::Tapped(Value::take(from)?)),
             2 => Some(MapViewEvent::Marker(Value::take(from)?)),
+            3 => Some(MapViewEvent::Failed(Value::take(from)?)),
             _ => None,
         }
     }
@@ -368,6 +371,7 @@ impl inlay::Kind for MapView {
             }
             MapViewEvent::Tapped(ref value) => false,
             MapViewEvent::Marker(ref value) => false,
+            MapViewEvent::Failed(ref value) => false,
         }
     }
 
@@ -382,11 +386,12 @@ impl inlay::Kind for MapView {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::map_view(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::map_view(self, label, emit, window, cx)
     }
 }
 
@@ -402,6 +407,11 @@ pub trait MapViewInlayExt: Sized {
         handler: impl Fn(Place, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
     fn on_marker(
+        self,
+        handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self;
+    /// The map or its style could not load: no network, a bad style. Google Maps never says so.
+    fn on_failed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
@@ -434,6 +444,16 @@ impl MapViewInlayExt for inlay::Inlay<MapView> {
     ) -> Self {
         self.on_event(move |event, window, cx| {
             if let MapViewEvent::Marker(ref value) = *event {
+                handler(value, window, cx);
+            }
+        })
+    }
+    fn on_failed(
+        self,
+        handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
+    ) -> Self {
+        self.on_event(move |event, window, cx| {
+            if let MapViewEvent::Failed(ref value) = *event {
                 handler(value, window, cx);
             }
         })

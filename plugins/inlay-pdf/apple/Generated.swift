@@ -9,7 +9,7 @@ import AppKit
 
 /// A PDF document the person scrolls, zooms and selects in.
 public struct PdfViewProps {
-  /// A file path (a URL on the web).
+  /// A file path; a URL on the web; `asset:///…` for a file in an APK.
   public var path: String = ""
   public var password: String? = nil
   /// From 0.
@@ -25,7 +25,7 @@ open class PdfViewInlayBase: InlayView {
   public private(set) var props = PdfViewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  /// A file path (a URL on the web).
+  /// A file path; a URL on the web; `asset:///…` for a file in an APK.
   open func setPath(_ path: String) {}
   open func setPassword(_ password: String?) {}
   /// From 0.

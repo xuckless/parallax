@@ -5,7 +5,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+# The Android side ports Pdf-Viewer (MIT, LICENSE-PDF-VIEWER, third_party/pdf-viewer/PORTED.md).
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -23,7 +24,47 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.pdf"
 
+# Windows (src/windows.rs): PDFium, which the app ships as pdfium.dll beside its executable, drawn into a swap chain in a
+# visual on GPUI's DirectComposition device (docs/inlay-windows.md), on the windows crate gpui_windows uses.
+[target.'cfg(target_os = "windows")'.dependencies]
+async-channel = "2"
+log = "0.4"
+pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi"] }
+
+# Linux (src/linux.rs): PDFium too, which the app ships as libpdfium.so beside its executable or the system has
+# (docs/inlay-linux.md).
+[target.'cfg(target_os = "linux")'.dependencies]
+async-channel = "2"
+log = "0.4"
+pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+
+# The Android side (docs/inlay-media-android.md): the OS's own PDF renderer, so only the list is a library's.
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+proguard = "android/proguard-rules.pro"
+dependencies = [
+    "androidx.recyclerview:recyclerview:1.4.0",
+    "androidx.core:core-ktx:1.16.0",
+]
+
 # Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
 [package.metadata.parallax.apple]
 sources = "apple"
 frameworks = ["PDFKit"]
+
+# The web (src/web.rs): the browser's own PDF viewer in an `<iframe>` (docs/inlay-media-web.md).
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+log = "0.4"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlElement",
+    "HtmlIFrameElement",
+    "Navigator",
+    "Window",
+] }

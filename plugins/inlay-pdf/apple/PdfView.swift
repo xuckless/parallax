@@ -63,6 +63,8 @@ final class PdfViewInlay: PdfViewInlayBase {
   private func turn() {
     guard pdf.bounds.width > 0, let document = pdf.document, document.pageCount > 0 else { return }
     guard let page = document.page(at: min(max(props.page, 0), document.pageCount - 1)) else { return }
+    // Until it is there, a page PDFKit passes is not the person's.
+    shown = nil
     pdf.go(to: page)
     shown = current
   }

@@ -45,7 +45,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 29] {
+fn natives() -> [NativeMethod; 30] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -134,6 +134,11 @@ fn natives() -> [NativeMethod; 29] {
             "nativeHitTestNativeView",
             "(IFF)I",
             hit_test_native_view as *mut c_void,
+        ),
+        row(
+            "nativeFocusNativeView",
+            "(II)V",
+            focus_native_view as *mut c_void,
         ),
         row(
             "nativeAccessibilitySettings",
@@ -773,6 +778,17 @@ extern "system" fn hit_test_native_view(
     let mut handle = -1;
     with_window(activity, |_, window| handle = window.native_view_at(x, y));
     handle
+}
+
+/// `NativeViews`, after Android focus moved into the native view `native_view` without GPUI asking: GPUI focuses its
+/// handle. From the main looper, never from inside a GPUI update.
+extern "system" fn focus_native_view(
+    _env: JNIEnv,
+    _class: JClass,
+    activity: jint,
+    native_view: jint,
+) {
+    with_window(activity, |_, window| window.focus_native_view(native_view));
 }
 
 /// The ported `AndroidTouchProcessor` hands over Flutter's pointer data packet: the first `position` bytes of

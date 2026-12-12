@@ -136,7 +136,7 @@ final class ParallaxViewDelegate
     accessibilityManager = context.getSystemService(AccessibilityManager.class);
     nativeTextScaleFactor(view.getResources().getConfiguration().fontScale);
     nativeColorScheme(activity, SystemColors.isDarkMode(context));
-    nativeViews = new NativeViews(context, view, surface);
+    nativeViews = new NativeViews(activity, view, surface, textInputPlugin);
     nativeViewTouches =
         new NativeViewTouchDispatcher(
             (x, y) -> nativeHitTestNativeView(activity, x, y),
@@ -198,6 +198,7 @@ final class ParallaxViewDelegate
     nativeLocalesChanged(activity, newConfig.getLocales().toLanguageTags());
     nativeTextScaleFactor(newConfig.fontScale);
     nativeColorScheme(activity, SystemColors.isDarkMode(view.getContext()));
+    nativeViews.configurationChanged(newConfig);
   }
 
   void surfaceChanged(int width, int height) {

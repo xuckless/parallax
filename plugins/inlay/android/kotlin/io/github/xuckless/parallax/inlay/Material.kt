@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
- * Material 3 around a kind's content: light or dark as the Activity's configuration, the person's own colours on
+ * Material 3 around a kind's content: light or dark as the app's theme (ComposeInlay.dark), the person's own colours on
  * Android 12 and later, `tint` (ARGB) in place of the scheme's accent.
  */
 @Composable

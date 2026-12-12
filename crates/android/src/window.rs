@@ -291,6 +291,10 @@ impl PlatformWindow for AndroidWindow {
         self.window.callbacks.hit_test_native_view.set(callback);
     }
 
+    fn on_native_view_focused(&self, callback: Box<dyn FnMut(NativeViewId)>) {
+        self.window.callbacks.native_view_focused.set(callback);
+    }
+
     fn draw(&self, scene: &Scene) {
         // Placed before the frame that cuts their holes is drawn, so both reach the screen with this vsync.
         self.window.native_views.place(scene);

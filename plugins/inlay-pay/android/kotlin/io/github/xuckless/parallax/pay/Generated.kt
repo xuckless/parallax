@@ -39,7 +39,7 @@ data class PayRequest(
     /** The last one is the total. */
     val items: List<PayItem> = emptyList(),
     val networks: List<PayNetwork> = emptyList(),
-    /** Google Pay's gateway tokenization, as JSON; unused on Apple. */
+    /** The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple. */
     val googleGateway: String = "",
     /** Google's test environment. */
     val test: Boolean = false,

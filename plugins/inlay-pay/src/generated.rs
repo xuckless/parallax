@@ -110,7 +110,7 @@ pub struct PayRequest {
     /// The last one is the total.
     pub items: Vec<PayItem>,
     pub networks: Vec<PayNetwork>,
-    /// Google Pay's gateway tokenization, as JSON; unused on Apple.
+    /// The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
     pub google_gateway: gpui::SharedString,
     /// Google's test environment.
     pub test: bool,
@@ -284,11 +284,12 @@ impl inlay::Kind for PayButton {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::pay_button(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::pay_button(self, label, emit, window, cx)
     }
 }
 
