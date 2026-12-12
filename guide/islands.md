@@ -29,11 +29,21 @@ nothing, and keeps its state.
 |---|---|
 | `demo` | which view: a name your wasm host registers; changing it switches in place |
 | `data-look`, `data-appearance` | the island's own theme (a look name, light or dark); changing either mounts it again |
-| `touch="demo"` | the view keeps every touch (it scrolls inside); otherwise a vertical swipe scrolls the page |
+| `pointer-input` | who has the wheel and a finger's drags over the island (below) |
 | size | yours: `display: block` and a height in CSS, so nothing shifts when it mounts |
 | children | a poster, shown until the island is live |
 | `data-island` | `waiting`, `loading`, `live` or `failed` (no WebGPU or WebGL2), for your CSS |
 | `margin`, `live` (the meta tag) | how near the viewport an island mounts (default 120px); most live windows (default 8) |
+
+## Scrolling over an island
+
+| `pointer-input` | What happens |
+|---|---|
+| `shared-with-page` | the default: a list in the view scrolls while it can, the page scrolls otherwise. Sideways drags are the view's |
+| `page-only` | the wheel and every drag scroll the page; taps and clicks reach the view |
+| `island-only` | the view has them all: for a drawing, a map, a lens |
+
+Each gesture goes to one of the two and stays there; when a list reaches its end, the page gets the next gesture.
 
 ## Limits
 
@@ -48,5 +58,5 @@ Your own views: build a wasm app that registers them and exports `mount` and `un
 Next: [Platforms](platforms.md). Up: [Guide home](README.md).
 
 ---
-*Last updated: 2026-12-04 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

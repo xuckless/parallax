@@ -24,11 +24,12 @@ which the page shows verbatim, `once::tests::homepage_sample_matches` checks it 
 
 The homepage shows only the generic widgets, neutral, in the site theme ([showcase.rs](../guide/demos/src/showcase.rs)).
 Every homepage island says `touch="demo"`: a finger on an island drives the demo on both axes (the glass lens needs
-them), and the page scrolls from outside the islands. The Motion and viewpoints pickers pick on hover, focus, tap and click.
+them), and the page scrolls from outside the islands. The wheel scrolls the page over them too, unless something in
+the demo scrolls that way ([web-islands-input.md](web-islands-input.md)). The Motion and viewpoints pickers pick on hover, focus, tap and click.
 
 To add an island: a demo row in `SITE_DEMOS` (or `GALLERY`), then the element with its height in the page.
 `every_demo_draws` renders every row of every table. Docs pages mount the guide's demos the same way.
 
 ---
-*Last updated: 2026-12-08 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
