@@ -23,6 +23,8 @@ tint = { option = "color" }      # default None
 size = { enum = "Size", default = "regular" }
 items = { array = "Item" }       # default empty
 player = { object = "player" }   # a handle; no default, so it must be in `new`
+camera = { record = "MapCamera" }                # default: every field's zero value
+insets = { insets = [0.0, 0.0, 0.0, 0.0] }       # top, right, bottom, left; a point is [x, y]
 [enums]
 Size = ["regular", "small"]
 [records.Item]

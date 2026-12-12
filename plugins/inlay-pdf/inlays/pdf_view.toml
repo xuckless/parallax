@@ -1,0 +1,22 @@
+kind = "pdf_view"
+doc = "A PDF document the person scrolls, zooms and selects in."
+new = ["path"]
+input = "os"
+claims = ["horizontal", "vertical"]
+asleep = 2
+first_frame = true
+apple = true
+android = true
+rust = ["windows", "linux", "web"]
+[props]
+# A file path (a URL on the web).
+path = { str = "" }
+password = { option = "str" }
+# From 0.
+page = { i32 = 0 }
+[events]
+# Opened: how many pages.
+opened = { value = "i32" }
+page = { value = "i32", echoes = "page" }
+link = { value = "str" }
+failed = { value = "str" }
