@@ -4,7 +4,7 @@
 //! `nav::push` / `nav::back` / `nav::open`, and shows toasts with `state::toast`. `new` must not read the app (it may
 //! run while the app state is being built); read it in `render`.
 //!
-//! Shared pieces for every screen live here: the page header and the brand mark.
+//! Shared pieces for every screen live here: the page header, the brand mark and the OS's controls.
 
 pub mod bookmarks;
 pub mod chat;
@@ -24,12 +24,14 @@ pub mod settings;
 pub mod spaces;
 
 use parallax::gpui::{
-    AnyElement, App, Entity, EntityId, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, div, img, prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, Entity, EntityId, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, Pixels, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, img, prelude::FluentBuilder as _,
+    px,
 };
 use parallax::icons::icon;
 use parallax::widgets::{ActiveTheme as _, Appearance, Text};
+use parallax_inlay::{Inlay, Kind};
 
 use crate::data::Store;
 use crate::nav;
@@ -110,4 +112,15 @@ pub fn header(
         )
         .children(trailing)
         .into_any_element()
+}
+
+/// One of the OS's controls (`parallax-inlay-controls`), or Parallax's where the target has none. `ground` is the colour
+/// it sits on, which its OS view paints round itself. A page that scrolls any is wrapped in `InlayGroup`.
+pub fn control<K: Kind>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    ground: Hsla,
+    props: K,
+) -> Inlay<K> {
+    Inlay::new(id, props).label(label).background(ground)
 }

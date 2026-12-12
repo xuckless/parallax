@@ -388,11 +388,12 @@ impl inlay::Kind for Player {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        gpui::IntoElement::into_any_element(gpui::Empty)
+    ) -> Option<gpui::AnyElement> {
+        None
     }
 }
 
@@ -511,11 +512,12 @@ impl inlay::Kind for Video {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::video(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::video(self, label, emit, window, cx)
     }
 }
 
@@ -637,11 +639,12 @@ impl inlay::Kind for VideoControls {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::video_controls(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::video_controls(self, label, emit, window, cx)
     }
 }
 

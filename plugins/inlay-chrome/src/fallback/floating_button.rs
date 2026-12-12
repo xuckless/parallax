@@ -1,6 +1,6 @@
 //! `floating_button`: Parallax's floating action button, round with an icon, or extended with `title`.
 
-use parallax::gpui::{AnyElement, App, IntoElement, Styled as _, Window, px};
+use parallax::gpui::{AnyElement, App, IntoElement, SharedString, Styled as _, Window, px};
 use parallax::widgets as w;
 use parallax_inlay::{Emit, path_icon};
 
@@ -8,14 +8,16 @@ use crate::generated::{FloatingButton, FloatingButtonEvent};
 
 pub(crate) fn floating_button(
     props: &FloatingButton,
+    label: Option<&SharedString>,
     emit: Emit<FloatingButtonEvent>,
     _: &mut Window,
     _: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     // A round button has no text, so `label` is its name; an extended one is named by its title.
-    let name = match props.title.is_empty() {
-        true => props.label.clone(),
-        false => props.title.clone(),
+    let name = match (label, props.title.is_empty()) {
+        (Some(label), _) => label.clone(),
+        (None, true) => props.label.clone(),
+        (None, false) => props.title.clone(),
     };
     let mut button = w::Button::new("floating-button")
         .variant(w::ButtonVariant::Fab)
@@ -29,5 +31,5 @@ pub(crate) fn floating_button(
     if let Some(tint) = props.tint {
         button = button.part(w::ButtonPart::Surface, |s| s.bg(tint));
     }
-    button.into_any_element()
+    Some(button.into_any_element())
 }

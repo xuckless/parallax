@@ -6,7 +6,7 @@
 //!
 //! A chip row on top shows one section or all of them; `Labs::section` opens on one (for a deep link).
 
-mod native;
+mod inlays;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -21,7 +21,7 @@ use parallax::gpui::{
     StyledImage as _, Window, div, img, prelude::FluentBuilder as _, px,
 };
 use parallax::gpui::{
-    Bounds, MouseButton, MouseDownEvent, Pixels, PointerDevice, PointerSource, Task, TouchEvent,
+    Bounds, MouseButton, MouseDownEvent, Pixels, PointerDevice, PointerSource, TouchEvent,
     TouchPhase, canvas, point, relative, size, svg,
 };
 use parallax::icons::{Icon, MORPHS, icon};
@@ -56,6 +56,7 @@ use parallax::widgets::{
     SplitButton, Status, Text, TimeDial, TimeDialState, TimeField, TimeFieldState, Toast, Toasts,
     Tooltip, VStack, ZoomView, generic,
 };
+use parallax_inlay::InlayGroup;
 use parallax_style::aliases::{BOUNCE, Loop, PING, SpinExt as _};
 use parallax_style::aliases::{EASE_OUT, REST, TailwindAnimateExt as _};
 use parallax_style::choreo::{
@@ -74,6 +75,7 @@ pub enum Section {
     Hackable,
     Elastic,
     Visual,
+    Inlays,
     Feedback,
     Inputs,
     Layout,
@@ -83,7 +85,7 @@ pub enum Section {
 
 /// The sections in page order: (section, deep-link name, title, one line, narrowest card column in px). To add one:
 /// a variant and a row.
-const SECTIONS: [(Section, &str, &str, &str, f32); 8] = [
+const SECTIONS: [(Section, &str, &str, &str, f32); 9] = [
     (
         Section::Hackable,
         "hackable",
@@ -102,7 +104,14 @@ const SECTIONS: [(Section, &str, &str, &str, f32); 8] = [
         Section::Visual,
         "visual",
         "Light and glass",
-        "Backdrop glass, icon morphs, native views and HDR light.",
+        "Backdrop glass, icon morphs and HDR light.",
+        320.,
+    ),
+    (
+        Section::Inlays,
+        "inlays",
+        "The OS's own views",
+        "parallax-inlay: real web, map, control, camera and PDF views in GPUI's layout.",
         320.,
     ),
     (
@@ -159,8 +168,14 @@ enum Demo {
     ElasticButtons,
     Glass,
     Morph,
-    NativeView,
     Hdr,
+    WebPage,
+    Map,
+    Stock,
+    OsGlass,
+    Switches,
+    Camera,
+    Paper,
     Dial,
     Levels,
     Banners,
@@ -199,7 +214,7 @@ enum Demo {
 
 /// The cards: (demo, section, title, what it shows). Order within a section is display order. To add one: a
 /// `Demo` variant, a row, and its arm in `Labs::demo`.
-const CARDS: [(Demo, Section, &str, &str); 43] = [
+const CARDS: [(Demo, Section, &str, &str); 49] = [
     (
         Demo::Knobs,
         Section::Hackable,
@@ -243,16 +258,52 @@ const CARDS: [(Demo, Section, &str, &str); 43] = [
         "Each pair shares a skeleton, so the strokes travel instead of cross-fading. Tap one.",
     ),
     (
-        Demo::NativeView,
-        Section::Visual,
-        "A native view",
-        "An OS view drawn through a hole in GPUI's frame, at zero copy.",
-    ),
-    (
         Demo::Hdr,
         Section::Visual,
         "HDR brightness",
         "Fills brighter than white, up to the display's headroom.",
+    ),
+    (
+        Demo::WebPage,
+        Section::Inlays,
+        "A web page",
+        "WKWebView, Android's WebView, WebView2: the page keeps its history while its view comes and goes.",
+    ),
+    (
+        Demo::Map,
+        Section::Inlays,
+        "A map",
+        "MapKit or Google Maps. Tap a pin, or pick a place.",
+    ),
+    (
+        Demo::Stock,
+        Section::Inlays,
+        "The OS's controls",
+        "UIKit's, AppKit's and Material's, sharing their values with the elastic cards.",
+    ),
+    (
+        Demo::OsGlass,
+        Section::Inlays,
+        "The OS's glass",
+        "A toolbar and a floating button over GPUI's pixels: Liquid Glass on Apple, Material on Android.",
+    ),
+    (
+        Demo::Switches,
+        Section::Inlays,
+        "A thousand switches",
+        "A virtual list of OS switches: only the rows on screen have a view.",
+    ),
+    (
+        Demo::Camera,
+        Section::Inlays,
+        "The camera",
+        "A live preview that reads QR codes.",
+    ),
+    (
+        Demo::Paper,
+        Section::Inlays,
+        "A PDF",
+        "PDFKit or PdfRenderer: scroll, zoom, select.",
     ),
     (
         Demo::Dial,
@@ -546,34 +597,6 @@ const PRESENTATIONS: [(&str, OverlayPresentation); 3] = [
 /// HDR ramp steps: brightness over SDR white. To add one: a value.
 const RAMP: [f32; 5] = [0.5, 1., 2., 4., 8.];
 
-/// The native view each target draws (examples/native-view); the first true row is this build's.
-const NATIVE: [(bool, &str); 6] = [
-    (
-        cfg!(target_os = "android"),
-        "a SurfaceView or WebView in the Activity",
-    ),
-    (
-        cfg!(target_os = "ios"),
-        "a UIView beside GPUI's Metal layer",
-    ),
-    (
-        cfg!(target_os = "macos"),
-        "an NSView beside GPUI's Metal layer",
-    ),
-    (
-        cfg!(target_os = "windows"),
-        "a DirectComposition visual (a swap chain or WebView2)",
-    ),
-    (
-        cfg!(target_family = "wasm"),
-        "a DOM element (an iframe or canvas) over the canvas",
-    ),
-    (
-        cfg!(target_os = "linux"),
-        "a Wayland subsurface with its own buffers",
-    ),
-];
-
 /// The toast buttons: (label, status, message). To add one: a row.
 const TOASTS: [(&str, Status, &str); 4] = [
     ("Saved", Status::Success, "Draft saved"),
@@ -677,22 +700,6 @@ const SELECTABLE: &str = "Parallax ports Flutter's text selection to every targe
 /// The hero card's pictures: (style, seed). To add one: a row.
 const HEROES: [(Style, u64); 3] = [(Style::Orbits, 3), (Style::Waves, 5), (Style::Bauhaus, 9)];
 
-/// The native view card's view: made on the card's first draw (it needs the window).
-enum NativeSlot {
-    Unmade,
-    Shown {
-        native: native::Native,
-        /// GPUI frames painted so far, counted by the card.
-        frames: Rc<Cell<u64>>,
-        /// The last second's GPUI frames and the view's own (where it counts them).
-        rates: (u64, Option<u64>),
-        /// Reads the counters once a second.
-        _tick: Task<()>,
-    },
-    /// No native view here: why.
-    Missing(String),
-}
-
 /// Picture `i` as a hero: the same tag on the grid and on its page, so it flies between them.
 fn picture(route: &RouteContext, i: usize, image: Arc<Image>) -> Hero {
     Hero::new(route, ("labs-hero", i), move |_, _| {
@@ -764,7 +771,7 @@ pub struct Labs {
     /// Taps per `LOOPS` row: each replays its loop once.
     loops: [usize; 2],
     pro: bool,
-    native: NativeSlot,
+    inlays: inlays::State,
 }
 
 impl Labs {
@@ -821,7 +828,7 @@ impl Labs {
             dot: (0.5, 0.6),
             loops: [0; 2],
             pro: true,
-            native: NativeSlot::Unmade,
+            inlays: inlays::State::default(),
         }
     }
 
@@ -1233,139 +1240,13 @@ impl Labs {
                         }))
                 }))
                 .into_any_element(),
-            Demo::NativeView => {
-                if matches!(self.native, NativeSlot::Unmade) {
-                    self.native = match native::make(window, cx) {
-                        Ok(native) => {
-                            let frames: Rc<Cell<u64>> = Rc::default();
-                            let mut last = (0, native.frames());
-                            // Once a second: the last second's frames, GPUI's and the view's. The readout's own
-                            // redraw is the one GPUI frame a second while only the view moves.
-                            let tick = cx.spawn(async move |this, cx| {
-                                loop {
-                                    cx.background_executor().timer(Duration::from_secs(1)).await;
-                                    let read = this.update(cx, |labs, cx| {
-                                        if let NativeSlot::Shown {
-                                            native,
-                                            frames,
-                                            rates,
-                                            ..
-                                        } = &mut labs.native
-                                        {
-                                            let now = (frames.get(), native.frames());
-                                            *rates = (
-                                                now.0 - last.0,
-                                                now.1.zip(last.1).map(|(now, then)| now - then),
-                                            );
-                                            last = now;
-                                            cx.notify();
-                                        }
-                                    });
-                                    if read.is_err() {
-                                        return;
-                                    }
-                                }
-                            });
-                            NativeSlot::Shown {
-                                native,
-                                frames,
-                                rates: (0, None),
-                                _tick: tick,
-                            }
-                        }
-                        Err(why) => NativeSlot::Missing(why),
-                    };
-                }
-                let here = NATIVE
-                    .iter()
-                    .find(|row| row.0)
-                    .map_or("no native view on this target", |row| row.1);
-                match &self.native {
-                    NativeSlot::Shown {
-                        native,
-                        frames,
-                        rates,
-                        ..
-                    } => {
-                        let frames = frames.clone();
-                        // Counts every frame GPUI paints with the card on screen.
-                        let counter =
-                            canvas(|_, _, _| {}, move |_, _, _, _| frames.set(frames.get() + 1))
-                                .absolute()
-                                .size_0();
-                        let view_rate = rates
-                            .1
-                            .map_or("draws on its own".into(), |n| format!("{n} frames/s"));
-                        VStack::new(Space::Related)
-                            .child(
-                                div()
-                                    .relative()
-                                    .h(px(170.))
-                                    .overflow_hidden()
-                                    .bg(palette.raised)
-                                    .child(native.view().clone())
-                                    // GPUI over the hole: whatever paints after the view covers it.
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .top(px(10.))
-                                            .left(px(10.))
-                                            .px(px(10.))
-                                            .py(px(4.))
-                                            .rounded_full()
-                                            .bg(palette.scrim)
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(6.))
-                                            .child(icon("layers").size(px(14.)).color(palette.on_media))
-                                            .child(Text::caption("GPUI on top").text_color(palette.on_media)),
-                                    )
-                                    .child(counter),
-                            )
-                            .children(native.extra(window, cx))
-                            .child(
-                                HStack::new(Space::Related)
-                                    .child(
-                                        Text::body(match rates.0 {
-                                            1 => "GPUI 1 frame/s".to_string(),
-                                            n => format!("GPUI {n} frames/s"),
-                                        })
-                                            .font_weight(FontWeight::SEMIBOLD),
-                                    )
-                                    .child(Text::muted(format!("view {view_rate}"))),
-                            )
-                            .child(Text::caption(format!(
-                                "On this build: {here}. While only the view moves GPUI draws just this line, once a \
-                                 second (the spinners and loops on other cards draw too: pick this section alone)."
-                            )))
-                            .into_any_element()
-                    }
-                    NativeSlot::Missing(_) | NativeSlot::Unmade => {
-                        let why = match &self.native {
-                            NativeSlot::Missing(why) => why.clone(),
-                            NativeSlot::Shown { .. } | NativeSlot::Unmade => String::new(),
-                        };
-                        div()
-                            .h(px(150.))
-                            .rounded(px(14.))
-                            .border_2()
-                            .border_dashed()
-                            .border_color(palette.hairline)
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(8.))
-                            .px(px(16.))
-                            .child(icon("app-window").size(px(28.)).color(palette.muted))
-                            .child(
-                                Text::body("No native view here").font_weight(FontWeight::SEMIBOLD),
-                            )
-                            .child(div().text_center().child(Text::caption(why)))
-                            .into_any_element()
-                    }
-                }
-            }
+            Demo::WebPage => inlays::web(self, window, cx),
+            Demo::Map => inlays::map(self, cx),
+            Demo::Stock => inlays::stock(self, cx),
+            Demo::OsGlass => inlays::glass(self, cx),
+            Demo::Switches => inlays::rows(self, cx),
+            Demo::Camera => inlays::camera(self, cx),
+            Demo::Paper => inlays::pdf(self, cx),
             Demo::Hdr => {
                 let headroom = window.hdr_headroom();
                 VStack::new(Space::Related)
@@ -2707,6 +2588,9 @@ impl Render for Labs {
                             .children(chips),
                     ),
             )
-            .child(ScrollView::new("labs").flex_1().child(body))
+            .child(div().flex_1().min_h_0().child(InlayGroup::new(
+                "labs-views",
+                ScrollView::new("labs").size_full().child(body),
+            )))
     }
 }

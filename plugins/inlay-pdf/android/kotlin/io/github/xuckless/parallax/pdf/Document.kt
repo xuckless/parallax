@@ -2,6 +2,7 @@
 // update, in 12 to 14. Off the main thread only, one page open at a time.
 package io.github.xuckless.parallax.pdf
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Point
@@ -15,6 +16,7 @@ import android.graphics.pdf.content.PdfPageLinkContent
 import android.graphics.pdf.content.PdfPageTextContent
 import android.graphics.pdf.models.selection.PageSelection
 import android.graphics.pdf.models.selection.SelectionBoundary
+import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.ext.SdkExtensions
@@ -55,9 +57,22 @@ internal interface Document : Closeable {
     fun select(page: Int, from: Point, to: Point): Selection? = null
 }
 
+/** The file at `source`. One of the APK's own (`asset:///…`, as Media3 names them) is copied out: the renderer seeks. */
+internal fun Context.file(source: String): File {
+    val uri = Uri.parse(source)
+    val path = uri.path.orEmpty()
+    return when (uri.scheme) {
+        "asset" -> File(cacheDir, "pdf-asset-${path.replace('/', '-')}").also { copy ->
+            assets.open(path.removePrefix("/")).use { asset -> copy.outputStream().use(asset::copyTo) }
+        }
+        "file" -> File(path)
+        else -> File(source)
+    }
+}
+
 /** Throws what the renderer does: IOException for a file that is no PDF, SecurityException for a wrong password. */
-internal fun open(path: String, password: String?): Document {
-    val file = ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
+internal fun open(path: File, password: String?): Document {
+    val file = ParcelFileDescriptor.open(path, ParcelFileDescriptor.MODE_READ_ONLY)
     return try {
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ->

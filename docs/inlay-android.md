@@ -11,7 +11,7 @@ views go and who gets their touches: [native-view-android.md](native-view-androi
 | [Wire.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Wire.kt) | `Reader` and `Writer`, byte for byte [value.rs](../plugins/inlay/src/value.rs) |
 | [ComposeInlay.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/ComposeInlay.kt) | The view of a kind written in Compose |
 | [Activities.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Activities.kt) | What an Activity carries: lifecycle and saved-state owners, one recomposer, the prototypes that measure |
-| [Material.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Material.kt) | `InlayTheme(tint)`: dynamic colour on Android 12+, light or dark by the configuration; `inlayIcon(path)` |
+| [Material.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Material.kt) | `InlayTheme(tint)`: dynamic colour on Android 12+, light or dark by the app's theme, as `ComposeInlay` sets the configuration; `inlayIcon(path)` |
 
 The kinds are one file each: [controls](../plugins/inlay-controls/android/kotlin/io/github/xuckless/parallax/controls/),
 [chrome](../plugins/inlay-chrome/android/kotlin/io/github/xuckless/parallax/chrome/).

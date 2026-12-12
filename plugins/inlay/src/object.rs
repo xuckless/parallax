@@ -86,6 +86,18 @@ impl<K: Kind> Object<K> {
         drop(old);
     }
 
+    /// Changes some props and leaves the rest as the OS object has them: a player the OS paused stays paused.
+    pub fn update(&self, cx: &mut App, change: impl FnOnce(&mut K)) {
+        let mut props = self.props();
+        change(&mut props);
+        self.set(props, cx);
+    }
+
+    /// What the OS object has: what was last sent, then what its events say it changed to.
+    pub fn props(&self) -> K {
+        self.0.props.borrow().clone()
+    }
+
     pub fn send(&self, command: K::Command, cx: &mut App) {
         let mut arguments = Vec::new();
         let index = K::command(&command, &mut arguments);

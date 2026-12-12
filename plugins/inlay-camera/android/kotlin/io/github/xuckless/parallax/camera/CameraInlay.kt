@@ -132,7 +132,7 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
             return
         }
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            emitFailed("the app has no camera permission; ask for it before showing a camera")
+            emitFailed("the app has no camera permission")
             return
         }
         if (rebinds) {

@@ -201,11 +201,12 @@ impl inlay::Kind for FloatingButton {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::floating_button(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::floating_button(self, label, emit, window, cx)
     }
 }
 
@@ -365,11 +366,12 @@ impl inlay::Kind for TabBar {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::tab_bar(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::tab_bar(self, label, emit, window, cx)
     }
 }
 
@@ -503,11 +505,12 @@ impl inlay::Kind for Toolbar {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::toolbar(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::toolbar(self, label, emit, window, cx)
     }
 }
 

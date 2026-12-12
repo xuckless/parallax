@@ -284,11 +284,12 @@ impl inlay::Kind for PayButton {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::pay_button(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::pay_button(self, label, emit, window, cx)
     }
 }
 

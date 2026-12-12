@@ -13,6 +13,7 @@ private enum Op: UInt8 {
   case renew = 4
   case destroy = 5
   case background = 6
+  case appearance = 7
 }
 
 @MainActor @objc(PLXInlayHost) public final class InlayHost: NSObject {
@@ -84,6 +85,9 @@ private enum Op: UInt8 {
     case .background:
       let color = reader.color()
       (inlay as? InlayView)?.setBackground(color)
+    case .appearance:
+      let dark = reader.u8() == 1
+      (inlay as? InlayView)?.setAppearance(dark: dark)
     }
     return true
   }

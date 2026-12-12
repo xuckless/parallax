@@ -1,6 +1,8 @@
 //! `menu_button`: a button that opens Parallax's menu; a row's `id` is what `chosen` carries.
 
-use parallax::gpui::{AnyElement, App, IntoElement, Window, px};
+use parallax::gpui::{
+    AnyElement, App, IntoElement, SharedString, Window, prelude::FluentBuilder as _, px,
+};
 use parallax::widgets as w;
 use parallax::widgets::MenuBuilder as _;
 use parallax_inlay::{Emit, path_icon};
@@ -9,12 +11,14 @@ use crate::generated::{MenuButton, MenuButtonEvent};
 
 pub(crate) fn menu_button(
     props: &MenuButton,
+    label: Option<&SharedString>,
     emit: Emit<MenuButtonEvent>,
     _: &mut Window,
     _: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let mut trigger = w::Button::new("menu-trigger")
         .label(props.title.clone())
+        .when_some(label.cloned(), |c, label| c.accessibility_label(label))
         .disabled(!props.enabled);
     if let Some(icon) = &props.icon {
         trigger = trigger.icon(path_icon(&icon.path, px(18.)));
@@ -38,8 +42,6 @@ pub(crate) fn menu_button(
         }
         item
     });
-    w::DropdownMenu::new("menu")
-        .trigger(trigger)
-        .items(rows)
-        .into_any_element()
+    let menu = w::DropdownMenu::new("menu").trigger(trigger).items(rows);
+    Some(menu.into_any_element())
 }

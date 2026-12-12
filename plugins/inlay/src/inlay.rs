@@ -12,6 +12,7 @@ use parallax::gpui::{
     Refineable, SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px,
     size, transparent_black,
 };
+use parallax::widgets::{ActiveTheme as _, Root, Theme};
 
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
@@ -200,7 +201,9 @@ impl<K: Kind> Inlay<K> {
         self
     }
 
-    /// Over the kind's own layer. Fixed for the element's life.
+    /// Over the kind's own layer. An `Over` inlay is drawn `Under` by itself while a dialog, sheet, drawer, popover or
+    /// menu shows, which GPUI could not draw over it otherwise; say `Under` for anything of the app's own that covers
+    /// it (a page sliding over a tab bar).
     pub fn layer(mut self, layer: Layer) -> Self {
         self.layer = layer;
         self
@@ -220,7 +223,8 @@ impl<K: Kind> Inlay<K> {
         self
     }
 
-    /// Shown while the inlay has no view, or one that has not drawn yet.
+    /// Shown while the inlay has no view, or one that has not drawn yet, and for good where the target has neither the
+    /// OS view nor a widget for the kind (a map on X11).
     pub fn poster(mut self, poster: impl IntoElement) -> Self {
         self.poster = Some(poster.into_any_element());
         self
@@ -380,6 +384,12 @@ impl<K: Kind> Inlay<K> {
             engine.batch.borrow_mut().background(view.id, background);
             view.view.set_background(background, cx);
         }
+        // The app's theme, not the OS's setting: a dark app on a light phone has dark controls.
+        let appearance = Theme::try_global(cx).ok().map(|_| cx.theme().appearance);
+        if let Some(appearance) = appearance.filter(|_| view.appearance != appearance) {
+            view.appearance = Some(appearance);
+            engine.batch.borrow_mut().appearance(view.id, appearance);
+        }
         if view.label != self.label {
             view.label = self.label.clone();
             view.view
@@ -432,7 +442,11 @@ impl<K: Kind> Element for Inlay<K> {
             let mut wrap = div();
             *wrap.style() = self.style.clone();
             let mut fallback = wrap
-                .child(self.props.fallback(self.emit(), window, cx))
+                .children(
+                    self.props
+                        .fallback(self.label.as_ref(), self.emit(), window, cx)
+                        .or_else(|| self.poster.take()),
+                )
                 .into_any_element();
             return (
                 fallback.request_layout(window, cx),
@@ -532,7 +546,10 @@ impl<K: Kind> Element for Inlay<K> {
             let shape = paint::Shape {
                 corners: self.corners,
                 corner_shape: self.corner_shape,
-                layer: self.layer,
+                layer: match self.layer {
+                    Layer::Over if Root::overlay_shown(window, cx) => Layer::Under,
+                    layer => layer,
+                },
                 input: K::SPEC.input,
             };
             paint::element(&view.view, shape, lease.engine.inlay(view.id))

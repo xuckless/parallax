@@ -9,3 +9,6 @@ crate, because App Review asks the app why it plays there.
 On Android `background` needs three permissions of the app's own, for the same reason, under
 `[package.metadata.parallax.android]` `permissions`: `android.permission.WAKE_LOCK`,
 `android.permission.FOREGROUND_SERVICE` and `android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK`.
+
+A file the app ships ([cli-assets.md](https://github.com/xuckless/parallax/blob/main/docs/cli-assets.md)) is a path on every target but two: `asset:///video/clip.mp4` in an APK, and on
+the web a URL beside the page. A `Player` takes one source, so the app picks a codec the target decodes.

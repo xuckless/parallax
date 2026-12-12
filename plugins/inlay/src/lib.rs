@@ -25,7 +25,7 @@ pub mod wire;
 
 pub use group::InlayGroup;
 pub use host::{Emitter, Peers, RustInlay};
-pub use icon::path_icon;
+pub use icon::{icon_path, path_icon};
 pub use inlay::{Inlay, InlayRef};
 pub use kind::{Axes, Emit, Input, Keep, Kind, KindSpec, Layer, RustFactory};
 pub use life::Sight;

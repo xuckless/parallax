@@ -1,6 +1,9 @@
 //! `button`: Parallax's button.
 
-use parallax::gpui::{AnyElement, App, IntoElement, Styled as _, Window, px};
+use parallax::gpui::{
+    AnyElement, App, IntoElement, SharedString, Styled as _, Window, prelude::FluentBuilder as _,
+    px,
+};
 use parallax::widgets as w;
 use parallax_inlay::{Emit, path_icon};
 
@@ -22,15 +25,17 @@ fn variant(style: ButtonStyle, role: ButtonRole) -> w::ButtonVariant {
 
 pub(crate) fn button(
     props: &Button,
+    label: Option<&SharedString>,
     emit: Emit<ButtonEvent>,
     _: &mut Window,
     _: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let mut button = w::Button::new("button")
         .variant(variant(props.style, props.role))
         .label(props.title.clone())
         .disabled(!props.enabled)
         .loading(props.busy)
+        .when_some(label.cloned(), |c, label| c.accessibility_label(label))
         .on_click(move |_, window, cx| emit(ButtonEvent::Pressed, window, cx));
     if let Some(icon) = &props.icon {
         button = button.icon(path_icon(&icon.path, px(18.)));
@@ -38,5 +43,5 @@ pub(crate) fn button(
     if let Some(tint) = props.tint {
         button = button.part(w::ButtonPart::Surface, |s| s.bg(tint));
     }
-    button.into_any_element()
+    Some(button.into_any_element())
 }

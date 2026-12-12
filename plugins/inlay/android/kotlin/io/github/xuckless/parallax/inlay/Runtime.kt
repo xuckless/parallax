@@ -210,6 +210,10 @@ internal class Host(private val engine: Long, private val application: Context) 
                         val color = from.color()
                         (inlay as? InlayView)?.setBackground(color)
                     }
+                    7 -> {
+                        val dark = from.u8() == 1
+                        (inlay as? InlayView)?.compose?.dark = dark
+                    }
                     else -> throw IllegalArgumentException("op $code")
                 }
             } catch (error: RuntimeException) {

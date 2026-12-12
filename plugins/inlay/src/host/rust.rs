@@ -91,6 +91,8 @@ impl Host {
             }
             // The Rust kinds (pages, videos, maps) fill their place: the window's colour is enough for them.
             6 => drop(u32::take(from)?),
+            // Nor do they draw anything of the OS's look.
+            7 => drop(u8::take(from)?),
             _ => return None,
         }
         Some(())
