@@ -60,11 +60,13 @@ pub fn web_session(
             })
         };
         Session {
+            this: this.clone(),
             emitter,
             props: RefCell::new(crate::WebSession::new("")),
             page: Cell::new(Page::None),
             url: RefCell::default(),
             past: Cell::default(),
+            stepped: RefCell::default(),
             views: RefCell::default(),
             _listeners: [
                 on(&frame, "load", |session, _| session.loaded()),
@@ -87,6 +89,7 @@ pub fn web_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn 
 }
 
 struct Session {
+    this: Weak<Session>,
     emitter: Emitter,
     frame: HtmlIFrameElement,
     props: RefCell<crate::WebSession>,
@@ -94,6 +97,8 @@ struct Session {
     /// Last asked for by the app.
     url: RefCell<SharedString>,
     past: Cell<Past>,
+    /// Hears a step within the page last stepped in.
+    stepped: RefCell<Option<Listener>>,
     /// Its views: the last one made has the frame, and the one before gets it back.
     views: RefCell<Vec<Weak<View>>>,
     _listeners: [Listener; 2],
@@ -326,8 +331,13 @@ impl Session {
         };
         let name = if forward { "forward" } else { "back" };
         match self.navigation() {
-            // Fails when there is nowhere to go.
-            Some(navigation) => drop(dom::call(&navigation, name, &[])),
+            Some(navigation) => {
+                let can = if forward { "canGoForward" } else { "canGoBack" };
+                if !dom::get(&navigation, can).is_truthy() {
+                    return;
+                }
+                dom::call(&navigation, name, &[]).ok();
+            }
             // The frame's steps are among the app's own page's, so never more of them than were counted.
             None if steps > 0 => {
                 let history = web_sys::window().map(|page| dom::get(&page, "history"));
@@ -336,6 +346,24 @@ impl Session {
             None => return,
         }
         self.page.set(Page::Loading(turn));
+        // A step within the page (`pushState`, a `#fragment`) loads nothing: `popstate` is its end.
+        let this = self.this.clone();
+        self.stepped.replace(self.window().map(|window| {
+            Listener::new(&window, "popstate", move |_| {
+                let Some(session) = this.upgrade() else {
+                    return;
+                };
+                if matches!(
+                    session.page.get(),
+                    Page::Loading(Turn::Back | Turn::Forward)
+                ) {
+                    session.page.set(Page::Shown);
+                    session.tell();
+                    // One made since the step waits for it.
+                    session.with_view(|view| view.emitter.emit(event::DRAWN, Vec::new()));
+                }
+            })
+        }));
     }
 
     fn reload(&self) {
