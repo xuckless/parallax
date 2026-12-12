@@ -57,6 +57,8 @@ width = "f64"
 moved = { value = "MapCamera", echoes = "camera" }
 tapped = { value = "Place" }
 marker = { value = "str" }
+# The map or its style could not load: no network, a bad style. Google Maps never says so.
+failed = { value = "str" }
 [commands]
 # Animated.
 fly_to = { value = "MapCamera" }

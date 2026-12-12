@@ -182,6 +182,7 @@ final class PlayerInlay: PlayerInlayBase {
     guard halt != .failed else { return }
     halt = .failed
     emitFailed(why)
+    stopped()
     for inlay in controls.allObjects { inlay.drawn() }
   }
 
@@ -248,6 +249,13 @@ final class PlayerInlay: PlayerInlayBase {
     av.pause()
     tellTime()
     refresh()
+    stopped()
+  }
+
+  /// It stopped by itself: the app hears so, and its next `playing` starts it again. Not while the OS holds it (in the
+  /// background iOS can fail an item it only suspended), which `release` undoes by itself.
+  private func stopped() {
+    if props.playing && holds.isEmpty { emitPlaying(false) }
   }
 
   /// The person went back into an ended video with the OS's controls; `arrive` ends the app's own seeks.

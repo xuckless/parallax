@@ -29,6 +29,7 @@ mod say {
     pub const MOVED: u16 = 0;
     pub const TAPPED: u16 = 1;
     pub const MARKER: u16 = 2;
+    pub const FAILED: u16 = 3;
 }
 
 /// The spec's zoom is the web's, of 256 px tiles; MapLibre's are 512 px wide.
@@ -228,7 +229,7 @@ impl Thread {
                 self.dress(|_| true)?;
                 self.redraw()?;
             }
-            Order::Happened(_, why) => log::error!("inlay-map: the style cannot load: {why}"),
+            Order::Happened(_, why) => self.emitter.say(say::FAILED, &SharedString::from(why)),
             Order::FlyTo(camera) => {
                 if let Some(live) = &self.live {
                     live.map.discarding().update_camera(&CameraUpdate {

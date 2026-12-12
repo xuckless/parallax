@@ -2,6 +2,7 @@
 
 What each OS does behind the kinds of the media plugins. The props, events and commands are in each plugin's `inlays/`
 specs ([inlay-specs.md](inlay-specs.md)); how the Swift side works is in [inlay-apple.md](inlay-apple.md).
+Windows' own facts are in [inlay-windows.md](inlay-windows.md).
 
 **An object owns the state, a view shows it.** `WebSession`, `Player` and `Camera` live as long as their handle. Their
 views come and go: a list recycles a video's view, and the video plays on. What goes wrong with the content (no network,
