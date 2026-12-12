@@ -96,6 +96,8 @@ pub struct View {
     pub reports_first_frame: bool,
     /// The plugin draws the kind itself (`crate::fallback::<kind>`) where the target has no view.
     pub parallax_fallback: bool,
+    /// The corners Material's view draws itself, as big as it is.
+    pub android_corner_radius: Option<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -161,6 +163,7 @@ struct KindFile {
     max_live_views: Option<usize>,
     reports_first_frame: Option<bool>,
     parallax_fallback: Option<bool>,
+    android_corner_radius: Option<f32>,
     #[serde(default)]
     apple: AppleKey,
     #[serde(default)]
@@ -794,6 +797,10 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
         ("max_live_views", file.max_live_views.is_some()),
         ("reports_first_frame", file.reports_first_frame.is_some()),
         ("parallax_fallback", file.parallax_fallback.is_some()),
+        (
+            "android_corner_radius",
+            file.android_corner_radius.is_some(),
+        ),
     ];
     if file.native_object {
         return match view_keys.iter().find(|(_, given)| *given) {
@@ -837,6 +844,7 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
         off_screen_policy,
         reports_first_frame: file.reports_first_frame.unwrap_or(false),
         parallax_fallback: file.parallax_fallback.unwrap_or(false),
+        android_corner_radius: file.android_corner_radius,
     }))
 }
 

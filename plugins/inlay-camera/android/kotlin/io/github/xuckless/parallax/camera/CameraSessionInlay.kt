@@ -79,7 +79,7 @@ class CameraSessionInlay(context: Context) : CameraSessionInlayBase(context), Li
         }
     }
 
-    /** Android takes the camera from an app in the background. Resumed also comes after a permission was asked for. */
+    /** Android takes the camera from an app in the background. It may come back with a permission given in the settings. */
     private val app = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) = refresh()
 
@@ -91,7 +91,6 @@ class CameraSessionInlay(context: Context) : CameraSessionInlayBase(context), Li
         ProcessLifecycleOwner.get().lifecycle.addObserver(app)
         val opening = ProcessCameraProvider.getInstance(context)
         opening.addListener({
-            if (lifecycle.currentState == Lifecycle.State.DESTROYED) return@addListener
             try {
                 provider = opening.get()
                 refresh()
@@ -124,6 +123,7 @@ class CameraSessionInlay(context: Context) : CameraSessionInlayBase(context), Li
 
     /** Brings CameraX to what the props and the app's place on screen ask for. */
     private fun refresh() {
+        if (lifecycle.currentState == Lifecycle.State.DESTROYED) return
         val provider = provider ?: return
         val seen = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         if (!props.running || !seen) {
@@ -131,10 +131,8 @@ class CameraSessionInlay(context: Context) : CameraSessionInlayBase(context), Li
             lifecycle.currentState = Lifecycle.State.CREATED
             return
         }
-        if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            sendCameraFailedEvent("the app has no camera permission")
-            return
-        }
+        // No failure: the person may be looking at the question (cameraPermissionAnswered).
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         if (rebinds) {
             rebinds = false
             try {
@@ -149,6 +147,10 @@ class CameraSessionInlay(context: Context) : CameraSessionInlayBase(context), Li
         orientationEventListener.enable()
         lifecycle.currentState = Lifecycle.State.RESUMED
     }
+
+    /** A preview asked the person, or found that they have answered before. */
+    internal fun cameraPermissionAnswered(granted: Boolean) =
+        if (granted) refresh() else sendCameraFailedEvent("the app has no camera permission")
 
     private fun bind(provider: ProcessCameraProvider) {
         unbind(provider)

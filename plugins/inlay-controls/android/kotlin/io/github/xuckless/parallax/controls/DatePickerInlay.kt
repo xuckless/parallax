@@ -11,7 +11,7 @@ import android.util.Size
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -120,7 +120,8 @@ class DatePickerInlay(context: Context) : DatePickerInlayBase(context) {
         var open by remember { mutableStateOf(Open.None) }
         val context = LocalContext.current
         val date = Date(value)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Where both don't fit the width, the time goes under the date: a row would squeeze its text away.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (parts.date) {
                 FilledTonalButton(onClick = { open = Open.Date }, enabled = props.enabled) {
                     Text(DateFormat.getMediumDateFormat(context).format(date), maxLines = 1)

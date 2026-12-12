@@ -13,6 +13,7 @@
 // (docs/android-a11y.md#native-views). How it fits together: docs/native-view-android.md.
 package io.github.xuckless.parallax;
 
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
@@ -21,9 +22,11 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.util.Log;
 import android.util.LongSparseArray;
 import android.util.SparseArray;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
@@ -162,15 +165,25 @@ final class NativeViews {
       if (now != null) {
         now.apply();
       }
-      if (withFrame == null) {
-        return;
+      if (withFrame != null) {
+        applyWithFrame(withFrame);
       }
-      if (Build.VERSION.SDK_INT >= 34) {
-        // Only what is placed on GPUI's surface asks for this transaction.
-        surface.applyTransactionToFrame(withFrame);
-      } else {
-        withFrame.apply();
-      }
+    }
+  }
+
+  /**
+   * Applies `transaction` with GPUI's next buffer (API 34+) or at once (API 29-33). All that shows,
+   * hides or moves to GPUI's surface a child of it goes this way: SurfaceFlinger keeps the order
+   * only within a queue, and apply()'s is another than the buffers', so a child hidden by apply()
+   * could be hidden after the frame that shows it, and stay so.
+   */
+  private void applyWithFrame(SurfaceControl.Transaction transaction) {
+    SurfaceControl parent = surface == null ? null : surface.getSurfaceControl();
+    // Without a surface there is no frame to wait for, and nothing in `transaction` that shows.
+    if (Build.VERSION.SDK_INT >= 34 && parent != null && parent.isValid()) {
+      surface.applyTransactionToFrame(transaction);
+    } else {
+      transaction.apply();
     }
   }
 
@@ -220,7 +233,8 @@ final class NativeViews {
     @Override
     public void place(Placement placement, Frame frame) {
       if (placement.shown) {
-        (placement.grouped ? container(placement.group).slots : underlay).place(view, placement);
+        (placement.grouped ? container(placement.group, frame).slots : underlay)
+            .place(view, placement);
       } else {
         // Where it is: its next place is likely in the same group.
         view.setVisibility(View.GONE);
@@ -248,7 +262,7 @@ final class NativeViews {
     ControlHosted(SurfaceControl control, boolean sizesBuffer) {
       this.control = control;
       this.sizesBuffer = sizesBuffer;
-      reparented(new SurfaceControl.Transaction()).apply();
+      applyWithFrame(reparented(new SurfaceControl.Transaction()));
     }
 
     @Override
@@ -309,12 +323,23 @@ final class NativeViews {
   }
 
   /**
+   * A SurfaceControlViewHost of a class of the app's. R8 replaces a `new` of a class the minimum OS has not got by a
+   * call, and leaves an allocation behind that is never constructed: this class's finalize throws on it, into the log.
+   */
+  @TargetApi(30)
+  static final class ViewSurface extends SurfaceControlViewHost {
+    ViewSurface(Context context, Display display, IBinder hostToken) {
+      super(context, display, hostToken);
+    }
+  }
+
+  /**
    * A View drawn by a SurfaceControlViewHost (API 34+: SurfacePackage.getSurfaceControl), its
    * surface placed like a SurfaceControl, so it moves in step with GPUI's frame. It is its own
    * window: its touches and focus are its own, not forwarded from here.
    */
   private final class PackageHosted implements Hosted {
-    private final SurfaceControlViewHost host;
+    private final ViewSurface host;
     private final SurfaceControlViewHost.SurfacePackage embedded;
     private final ControlHosted control;
     private int width;
@@ -322,7 +347,7 @@ final class NativeViews {
 
     PackageHosted(View view) {
       host =
-          new SurfaceControlViewHost(
+          new ViewSurface(
               context(), surface.getDisplay(), surface.getHostToken());
       // A size before the first placement: setView lays the view out at once.
       host.setView(view, 1, 1);
@@ -571,6 +596,16 @@ final class NativeViews {
   }
 
   /**
+   * The Activity goes. Rust leaves the views to it, but one drawn in a surface of its own has a
+   * window there, which Android keeps, and the Activity with it, until it is released.
+   */
+  void release() {
+    while (views.size() > 0) {
+      detach(views.keyAt(0));
+    }
+  }
+
+  /**
    * One frame's placements. `groups` is every scroll container with views in the frame, {@link
    * NativeViewGroup#RECORD} ints each. `changed` is each view GPUI moved, {@link #RECORD} ints:
    * {handle, shown (0 no, 1 on the surface, 2 in a group), x, y, width, height, layer, clip left,
@@ -638,8 +673,8 @@ final class NativeViews {
     return group == null ? placement : new Placement(placement, group);
   }
 
-  /** The container of group `id`, which the frame lists, made for its first View. */
-  private NativeViewGroup.Container container(long id) {
+  /** The container of group `id`, which `frame` lists, made for its first View. */
+  private NativeViewGroup.Container container(long id, Frame frame) {
     NativeViewGroup group = groups.get(id);
     if (group.container == null) {
       NativeViewSlots slots = new NativeViewSlots(context(), this::viewTookDrag, this::focusLeftView);
@@ -647,7 +682,7 @@ final class NativeViews {
           hostsSurfaces() && !context().getSystemService(AccessibilityManager.class).isEnabled();
       group.container =
           inSurface
-              ? new NativeViewGroup.InSurface(surface, slots)
+              ? new NativeViewGroup.InSurface(surface, slots, frame.withFrame())
               : new NativeViewGroup.InWindow(underlay, slots);
     }
     return group.container;
@@ -712,7 +747,22 @@ final class NativeViews {
         groups.valueAt(i).container.reparent(transaction);
       }
     }
-    transaction.apply();
+    applyWithFrame(transaction);
+  }
+
+  /**
+   * GPUI has drawn at its surface's new size. A SurfaceView says that size from inside the window's
+   * layout, which has been at the underlay already, so what GPUI attached and placed is laid out
+   * here: left to Android it costs the whole window a second pass, and a warning per view.
+   */
+  void surfaceChanged() {
+    if (underlay.isInLayout()) {
+      underlay.measure(
+          View.MeasureSpec.makeMeasureSpec(underlay.getWidth(), View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(underlay.getHeight(), View.MeasureSpec.EXACTLY));
+      underlay.layout(
+          underlay.getLeft(), underlay.getTop(), underlay.getRight(), underlay.getBottom());
+    }
   }
 
   /** The Activity's configuration changed (dark mode, font scale, density, locale): views in windows of their own follow. */

@@ -47,6 +47,7 @@ this (`--es view control|view|hosted` picks the surface's kind, `--ez animate tr
 | first frame showing a view on GL (API 30+) | the renderer is rebuilt on Vulkan, keeping its atlas: GL surfaces have no alpha ([hosting](native-view-android-hosting.md#gl-and-vulkan)) |
 | `View` attached | added `GONE` to the underlay, a `FrameLayout` under GPUI's view in the Activity's content |
 | `SurfaceControl` attached | reparented under GPUI's surface, under GPUI's buffer; again on every new GPUI surface |
+| the Activity goes | its views are let go on its thread: a surface of a view's own is a window Android keeps, and the Activity with it, until it is released |
 | a frame moves / resizes / restacks / shows / hides views | one JNI call before the renderer draws: `View`s get a translation, Z and clip bounds (and layout only for a new size) or `GONE`; a scroll group moves as one ([groups](native-view-android-groups.md)); `SurfaceControl`s get position, layer, crop (API 33+) and visibility in a transaction applied with GPUI's next buffer (`applyTransactionToFrame`, API 34+; at once on 29–33) and their buffer size at once |
 | Android focus moves | `NativeViews.followFocus`: a `View` that has it becomes [TextInputPlugin](../crates/android/java/io/github/xuckless/parallax/TextInputPlugin.java)'s input target (GPUI's view offers the IME nothing, a blurred GPUI field doesn't hide the keyboard), one that lost it stops being it and the keyboard closes; then GPUI hears which (`on_native_view_focused`) |
 | GPUI focuses a view's handle, or something else | the part of the `View` that had it before, or its first or last for Tab, requests focus, or GPUI's view does; a `View` that isn't shown yet is asked once it is |
@@ -55,6 +56,7 @@ this (`--es view control|view|hosted` picks the surface's kind, `--ez animate tr
 | the focused `View` is hidden | GPUI's view takes focus, so keys and Back reach GPUI |
 | Back while a `View` has focus | the underlay hands it to GPUI's view first (`KeyboardManager`, as without views) |
 | touch down, wheel turn | `NativeViewTouchDispatcher` (React Native's `JSTouchDispatcher`, ported) asks Rust's hit test (`on_hit_test_native_view`) and the view's touch mode; the gesture goes to that view until up or cancel, besides GPUI or instead of it, or until GPUI wins it |
+| a mouse hovers | GPUI hears it, and the view it is over, if that takes touches: a web page learns from it what a wheel would scroll |
 
 Frames that change no placement call nothing, so the view's own frames never wake GPUI.
 

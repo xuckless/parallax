@@ -27,6 +27,10 @@ side (`MARGIN`). Two layers move it, because two things do:
 A jump further than the margin shows the underlay's colour for the frame or two the views need to draw. A row that
 scrolls in is drawn by the views' next buffer, a frame after its hole.
 
+Whatever shows, hides or re-parents such a surface goes with GPUI's buffer too (`NativeViews.applyWithFrame`).
+SurfaceFlinger keeps the order of one queue only, and `Transaction.apply()` has another: a group hidden as it was made
+by the one, and shown by the other, could stay hidden.
+
 A group's surface frees its buffers while no view of it shows, and goes with its last view.
 
 Android tells only the windows `WindowManager` knows of a new configuration (dark mode, font scale, density, locale).

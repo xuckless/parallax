@@ -197,11 +197,13 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
     override fun propsChanged() {
         if (told) return
         told = true
-        val play = MapsInitializer.initialize(context)
-        val why = when {
-            google == null -> "no map: the app's manifest has no $KEY meta-data (docs/inlay-media-android.md)"
-            play != ConnectionResult.SUCCESS -> "no map: Google Play services answered ${ConnectionResult(play)}"
-            else -> return
+        val why = if (google == null) {
+            // The SDK itself throws without one.
+            "no map: the app's manifest has no $KEY meta-data (docs/inlay-media-android.md)"
+        } else {
+            val play = MapsInitializer.initialize(context)
+            if (play == ConnectionResult.SUCCESS) return
+            "no map: Google Play services answered ${ConnectionResult(play)}"
         }
         Log.e(TAG, why)
         viewFailed(why)
@@ -244,9 +246,12 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
     private val markers = Drawn<MapMarker, com.google.android.gms.maps.model.Marker>(
         MapMarker::id,
         add = { marker ->
-            val options = MarkerOptions().position(marker.coordinate.point())
-                .title(marker.title.ifEmpty { null }).icon(icon(marker))
-            map?.addMarker(options)?.also { it.tag = marker.id }
+            // The icon only once there is a map (`ready` sets the markers again): its factory throws until then, and for
+            // good without a key.
+            map?.addMarker(
+                MarkerOptions().position(marker.coordinate.point())
+                    .title(marker.title.ifEmpty { null }).icon(icon(marker)),
+            )?.also { it.tag = marker.id }
         },
         change = { shown, marker ->
             shown.position = marker.coordinate.point()

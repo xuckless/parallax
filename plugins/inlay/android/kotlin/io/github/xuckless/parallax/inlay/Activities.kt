@@ -84,7 +84,8 @@ internal class Prototypes(activity: Activity) : FrameLayout(activity) {
     val inlays = HashMap<String, InlayView>()
 
     init {
-        visibility = INVISIBLE
+        // Not INVISIBLE: the window would be laid out again for each question asked.
+        visibility = GONE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
     }
@@ -93,10 +94,6 @@ internal class Prototypes(activity: Activity) : FrameLayout(activity) {
         inlays[kind] = prototype
         addView(prototype.view)
     }
-
-    override fun onMeasure(width: Int, height: Int) = setMeasuredDimension(0, 0)
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {}
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()

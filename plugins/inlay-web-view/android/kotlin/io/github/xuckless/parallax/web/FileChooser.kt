@@ -21,6 +21,8 @@ import android.webkit.WebChromeClient.FileChooserParams
 import androidx.core.content.FileProvider
 import io.github.xuckless.parallax.ParallaxActivity
 import io.github.xuckless.parallax.ParallaxActivityHost
+import io.github.xuckless.parallax.inlay.PermissionFragment
+import io.github.xuckless.parallax.inlay.granted
 import java.io.File
 import java.io.IOException
 

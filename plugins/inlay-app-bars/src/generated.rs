@@ -75,7 +75,7 @@ impl WireValue for BarItem {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct BarItemGroup {
-    /// One capsule.
+    /// One capsule. On Android the toolbar is one around all of them.
     pub items: Vec<BarItem>,
     /// The accent-filled one (Done, Send).
     pub accent_filled: bool,
@@ -253,7 +253,8 @@ impl inlay::InlayViewKind for FloatingActionButton {
         },
     )
     .above_gpui_content()
-    .sized_by_native_view();
+    .sized_by_native_view()
+    .android_corner_radius(16.0);
 
     fn parallax_fallback(
         &self,
@@ -586,7 +587,8 @@ impl inlay::InlayViewKind for Toolbar {
         },
     )
     .above_gpui_content()
-    .sized_by_native_view();
+    .sized_by_native_view()
+    .android_corner_radius(999.0);
 
     fn parallax_fallback(
         &self,

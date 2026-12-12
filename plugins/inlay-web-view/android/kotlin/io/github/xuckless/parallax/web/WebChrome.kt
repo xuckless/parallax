@@ -24,6 +24,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import io.github.xuckless.parallax.ParallaxActivity
 import io.github.xuckless.parallax.ParallaxActivityHost
+import io.github.xuckless.parallax.inlay.PermissionFragment
 
 /** What a page may ask for → the Android permission behind it. A resource without a row is refused. */
 private val RESOURCES: Map<String, String?> = mapOf(
@@ -139,7 +140,3 @@ internal class WebChrome(private val session: WebSessionInlay) : WebChromeClient
         dialog.setOnDismissListener { host.removeOnDestroyListener(gone) }
     }
 }
-
-/** Whether Android lets the app already. */
-internal fun Activity.granted(permission: String) =
-    checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

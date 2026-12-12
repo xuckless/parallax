@@ -8,6 +8,7 @@ pooled_views_made_ahead = 1
 parallax_fallback = true
 apple = true
 android = true
+android_corner_radius = 16.0
 [props]
 icon = { record = "InlayIcon" }
 # Empty: a round button, which then needs `accessibility_label`.
