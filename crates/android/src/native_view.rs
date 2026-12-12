@@ -322,6 +322,30 @@ pub fn with_activity<R>(
     with_activity_of(&*activity_window(window)?, f)
 }
 
+/// Runs `f` with the main thread's JNI env and the app's own `Context` (`getApplicationContext`), for what outlives
+/// every Activity: its class loader, a player, a service. Call it on the main thread, where GPUI runs.
+///
+/// # Errors
+/// [`Error::NoActivityForWindow`] while the app has no Activity, [`Error::Jni`] when Java fails.
+pub fn with_application<R>(f: impl FnOnce(&mut JNIEnv, &JObject) -> R) -> Result<R, Error> {
+    let newest = crate::host::shell()?
+        .newest_window()
+        .ok_or(Error::NoActivityForWindow)?;
+    with_activity_of(&newest, |env, activity| {
+        let application = env
+            .call_method(
+                activity,
+                "getApplicationContext",
+                "()Landroid/content/Context;",
+                &[],
+            )?
+            .l()?;
+        let result = f(env, &application);
+        env.delete_local_ref(application)?;
+        Ok(result)
+    })?
+}
+
 /// [`with_activity`] for an Activity's window as the backend holds it.
 pub(crate) fn with_activity_of<R>(
     activity_window: &ActivityWindow,
