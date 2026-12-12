@@ -22,6 +22,7 @@ import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import io.github.xuckless.parallax.ParallaxActivity
 
 /** What a page may ask for → the Android permission behind it. A resource without a row is refused. */
 private val RESOURCES: Map<String, String?> = mapOf(
@@ -122,13 +123,19 @@ internal class WebChrome(private val session: WebSessionInlay) : WebChromeClient
         if (allowed.containsAll(asked)) return allow()
         // Android's own words for each permission, in the person's language.
         val labels = wanted.map { activity.packageManager.getPermissionInfo(it, 0).loadLabel(activity.packageManager) }
-        AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity)
             .setTitle(origin)
             .setMessage(labels.joinToString("\n"))
             .setPositiveButton(android.R.string.ok) { _, _ -> allow() }
             .setNegativeButton(android.R.string.cancel) { _, _ -> answer(emptySet()) }
             .setOnCancelListener { answer(emptySet()) }
             .show()
+        // The session outlives the Activity; its dialogs do not.
+        if (activity is ParallaxActivity) {
+            val gone = ParallaxActivity.OnDestroyListener(dialog::cancel)
+            activity.addOnDestroyListener(gone)
+            dialog.setOnDismissListener { activity.removeOnDestroyListener(gone) }
+        }
     }
 }
 
