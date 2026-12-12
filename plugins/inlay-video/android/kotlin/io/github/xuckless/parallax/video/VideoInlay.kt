@@ -68,7 +68,8 @@ class VideoInlay(context: Context) : VideoInlayBase(context), Screen {
 
     override fun exitPictureInPicture() = pictureInPicture.exit(this)
 
-    override fun renew() = setPlayer(null)
+    /** The next inlay's changes say nothing of a player that stays the same. */
+    override fun renew() = setPlayer(props.player)
 
     override fun disconnect() {
         setPlayer(null)

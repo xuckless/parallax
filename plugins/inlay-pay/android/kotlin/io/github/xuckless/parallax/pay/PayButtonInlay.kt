@@ -208,7 +208,12 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
         (context as ParallaxActivity).removeActivityResultListener(this)
     }
 
-    override fun renew() = close()
+    override fun renew() {
+        close()
+        // This inlay has not heard whether the device can pay.
+        asks = true
+        if (view.isAttachedToWindow) ask()
+    }
 
     override fun disconnect() = close()
 

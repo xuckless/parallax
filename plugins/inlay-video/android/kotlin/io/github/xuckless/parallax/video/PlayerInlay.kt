@@ -292,6 +292,8 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
     // Views.
 
     internal fun attach(screen: Screen) {
+        // A pooled view's last one.
+        if (exo.isReleased) return
         val last = screens.lastOrNull()
         screens += screen
         PlayerView.switchTargetView(player, last?.picture, screen.picture)
