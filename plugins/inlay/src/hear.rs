@@ -2,7 +2,7 @@
 //! `NativeViewInput::Window`), so the view's element passes it on, as examples/native-view does for WebView2.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use parallax::gpui::{
     App, Bounds, DispatchPhase, Div, Focusable as _, InteractiveElement as _, IntoElement,
@@ -27,6 +27,9 @@ pub(crate) struct Heard {
 /// What the view was last told, kept while its element is.
 #[derive(Default)]
 struct Told {
+    /// The view that was told: an inlay that gets another one tells it everything. Held, so that no other view can get
+    /// its address.
+    view: RefCell<Option<Weak<dyn RustInlay>>>,
     placed: Cell<Option<Placed>>,
     focused: Cell<bool>,
     /// The buttons pressed on the view and still down: until the last is released it hears the pointer everywhere.
@@ -35,8 +38,6 @@ struct Told {
 
 #[derive(Clone, Copy, PartialEq)]
 struct Placed {
-    /// The view itself: an inlay that gets another one tells it everything.
-    view: *const (),
     bounds: Bounds<Pixels>,
     scale: f32,
 }
@@ -49,13 +50,10 @@ struct Ear {
 
 impl Ear {
     fn place(&self, bounds: Bounds<Pixels>, scale: f32) {
-        let now = Placed {
-            view: Rc::as_ptr(&self.rust).cast(),
-            bounds,
-            scale,
-        };
-        let before = self.told.placed.replace(Some(now));
-        let same = before.filter(|before| before.view == now.view);
+        let before = self.told.placed.replace(Some(Placed { bounds, scale }));
+        let view = Rc::downgrade(&self.rust);
+        let told = self.told.view.replace(Some(view.clone()));
+        let same = before.filter(|_| told.is_some_and(|told| told.ptr_eq(&view)));
         if same.is_none_or(|before| (before.bounds.size, before.scale) != (bounds.size, scale)) {
             self.rust.resize(bounds.size, scale);
         }
