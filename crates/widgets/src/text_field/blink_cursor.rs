@@ -151,6 +151,17 @@ impl BlinkCursor {
         }
     }
 
+    /// Its window closed, with no blur: nothing draws it, so the timer ends. It still counts as running, for the next
+    /// window to see.
+    pub(crate) fn halt(&mut self) {
+        self._task = Task::ready(());
+    }
+
+    /// Whether the field has focus, as far as the caret was told.
+    pub(crate) fn is_running(&self) -> bool {
+        self.last_activity.is_some()
+    }
+
     pub(crate) fn visible(&self) -> bool {
         self.visible
     }
