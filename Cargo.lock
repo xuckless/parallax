@@ -5021,6 +5021,7 @@ dependencies = [
  "parallax",
  "parallax-3d",
  "parallax-inlay",
+ "parallax-inlay-chrome",
  "parallax-inlay-controls",
  "parallax-inlay-video",
  "parallax-looks",

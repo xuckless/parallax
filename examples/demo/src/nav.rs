@@ -12,12 +12,14 @@
 //!   (`Paraphrase::window_stack`, the shell at its root).
 //!
 //! NavigationShell is not used: it has no slot for X's Post button, the account chip or the compose FAB, and its
-//! sidebar is a raised Material drawer. The shell keeps its size-class table and builds X's chrome from TabBar.
+//! sidebar is a raised Material drawer. The shell keeps its size-class table and builds X's chrome from TabBar; iOS and Android phones
+//! get the OS's own bar (`os_tab_bar`).
 
 use parallax::gpui::{
     AnyElement, AnyView, App, AppContext as _, Entity, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement as _, ParentElement as _, Role, SharedString,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    relative,
 };
 use parallax::icons::icon;
 use parallax::motion::navigator;
@@ -27,6 +29,8 @@ use parallax::widgets::{
     Modals, NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart, Placement,
     ShellNavigation, SizeClass, TabBar, TabBarItem, TabBarPart, Text,
 };
+use parallax_inlay::{Inlay, Layer as InlayLayer, icon_path};
+use parallax_inlay_chrome as chrome;
 
 use crate::data::{ChatId, PostId, SpaceId, UserId};
 use crate::screens::{
@@ -52,41 +56,53 @@ pub enum Place {
     Labs,
 }
 
-/// One place's row: its name in launch options, label, icon (parallax-icons) and whether a phone's tab bar shows it
-/// (the rest open from the account drawer). Order = the side bar's and the page stacks'. To add a place: a variant,
+/// One place's row: its name in launch options, label, icon (parallax-icons) and Apple's symbol for it on a phone's tab
+/// bar (`None`: it opens from the account drawer). Order = the side bar's and the page stacks'. To add a place: a variant,
 /// a row here and its arm in `root`.
 pub struct PlaceRow {
     pub place: Place,
     pub name: &'static str,
     pub label: &'static str,
     pub icon: &'static str,
-    pub phone_tab: bool,
+    pub phone_tab: Option<&'static str>,
 }
 
 pub const PLACES: [PlaceRow; 11] = [
-    row(Place::Home, "home", "Home", "house", true),
-    row(Place::Explore, "explore", "Explore", "search", true),
-    row(Place::Prism, "prism", "Prism", "sparkles", true),
-    row(Place::Spaces, "spaces", "Spaces", "audio-lines", true),
+    row(Place::Home, "home", "Home", "house", Some("house")),
+    row(
+        Place::Explore,
+        "explore",
+        "Explore",
+        "search",
+        Some("magnifyingglass"),
+    ),
+    row(Place::Prism, "prism", "Prism", "sparkles", Some("sparkles")),
+    row(
+        Place::Spaces,
+        "spaces",
+        "Spaces",
+        "audio-lines",
+        Some("waveform"),
+    ),
     row(
         Place::Notifications,
         "notifications",
         "Notifications",
         "bell",
-        true,
+        Some("bell"),
     ),
-    row(Place::Messages, "messages", "Messages", "mail", true),
     row(
-        Place::Bookmarks,
-        "bookmarks",
-        "Bookmarks",
-        "bookmark",
-        false,
+        Place::Messages,
+        "messages",
+        "Messages",
+        "mail",
+        Some("envelope"),
     ),
-    row(Place::Money, "money", "Money", "wallet", false),
-    row(Place::Profile, "profile", "Profile", "user", false),
-    row(Place::Settings, "settings", "Settings", "settings", false),
-    row(Place::Labs, "labs", "Labs", "flask-conical", false),
+    row(Place::Bookmarks, "bookmarks", "Bookmarks", "bookmark", None),
+    row(Place::Money, "money", "Money", "wallet", None),
+    row(Place::Profile, "profile", "Profile", "user", None),
+    row(Place::Settings, "settings", "Settings", "settings", None),
+    row(Place::Labs, "labs", "Labs", "flask-conical", None),
 ];
 
 const fn row(
@@ -94,7 +110,7 @@ const fn row(
     name: &'static str,
     label: &'static str,
     icon: &'static str,
-    phone_tab: bool,
+    phone_tab: Option<&'static str>,
 ) -> PlaceRow {
     PlaceRow {
         place,
@@ -308,11 +324,12 @@ fn navigator(app: &Entity<Paraphrase>, cx: &App) -> Option<Entity<navigator::Nav
 /// from it and gives it back on pop (a navigator moves only focus held inside it).
 pub fn window_root(app: &Entity<Paraphrase>, focus: &FocusHandle) -> navigator::Route {
     let (app, focus) = (app.clone(), focus.clone());
-    navigator::Route::new(move |_, window, cx| {
+    navigator::Route::new(move |route, window, cx| {
+        let covered = route.secondary_animation.value > 0.;
         div()
             .size_full()
             .track_focus(&focus)
-            .child(columns(&app, window, cx))
+            .child(columns(&app, covered, window, cx))
             .into_any_element()
     })
     .name("Shell")
@@ -353,7 +370,7 @@ pub fn back(app: &Entity<Paraphrase>, window: &mut Window, cx: &mut App) {
 /// Goes to `place`: its tab where the navigation shows one, else its page pushed on the shown stack (a phone's
 /// drawer items).
 pub fn open(app: &Entity<Paraphrase>, place: Place, window: &mut Window, cx: &mut App) {
-    let on_bar = PLACES[place as usize].phone_tab || !compact(window);
+    let on_bar = PLACES[place as usize].phone_tab.is_some() || !compact(window);
     let me = app.read(cx).store.me;
     match (on_bar, Route::of_place(place, me)) {
         (false, Some(route)) => push(app, route, window, cx),
@@ -409,11 +426,17 @@ pub fn shell(app: &Entity<Paraphrase>, cx: &App) -> AnyElement {
     app.read(cx).window_stack.clone().into_any_element()
 }
 
-/// The shell: the side bar or tab bar around the shown place's page stack.
-fn columns(app: &Entity<Paraphrase>, window: &mut Window, cx: &mut App) -> AnyElement {
+/// The shell: the side bar or tab bar around the shown place's page stack. `covered`: a page over the window is on it, or
+/// on its way.
+fn columns(
+    app: &Entity<Paraphrase>,
+    covered: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let content = navigator(app, cx).map(|n| n.into_any_element());
     match compact(window) {
-        true => phone(app, content, window, cx),
+        true => phone(app, content, covered, window, cx),
         // The shell spans the window, so the window's width is the available width (SizeClassLayout only sizes
         // its width, leaving a full-height shell no height).
         false => {
@@ -446,68 +469,149 @@ fn unread(place: Place, state: &Paraphrase) -> usize {
     }
 }
 
-/// Phone: the page over a bottom tab bar of icons, a compose button, the account drawer from the edge.
-fn phone(
-    app: &Entity<Paraphrase>,
-    content: Option<AnyElement>,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+/// A tab's badge: X caps a count at 20+, and shows none for 0.
+fn badge(unread: usize) -> Option<SharedString> {
+    match unread {
+        0 => None,
+        1..=20 => Some(unread.to_string().into()),
+        _ => Some("20+".into()),
+    }
+}
+
+/// Paraphrase's own tab bar: X's, icons only and no pill, with a hairline on top. It leaves as Home scrolls forward.
+fn tab_bar(app: &Entity<Paraphrase>, window: &mut Window, cx: &mut App) -> TabBar {
     let palette = Palette::of(cx);
     // The bar paints into the window's bottom corners, so it rounds them as a client-decorated window's frame does.
     let corners = parallax::widgets::window_corner_radii(window, cx);
     let state = app.read(cx);
-    let shown = state.place;
-    let tabs: Vec<&PlaceRow> = PLACES.iter().filter(|r| r.phone_tab).collect();
-    let selected = tabs.iter().position(|r| r.place == shown);
+    let tabs: Vec<&PlaceRow> = PLACES.iter().filter(|r| r.phone_tab.is_some()).collect();
     let items = tabs.iter().map(|r| {
-        let on = Some(r.place) == selected.map(|i| tabs[i].place);
+        let on = r.place == state.place;
+        let unread = unread(r.place, state);
         let item = TabBarItem::new(r.label).icon(
             icon(r.icon)
                 .size(px(26.))
                 .stroke(if on { 2.6 } else { 1.8 })
                 .color(palette.text),
         );
-        match unread(r.place, state) {
-            0 => item,
-            // X caps a count at 20+.
-            n => item
-                .badge(SharedString::from(match n {
-                    0..=20 => n.to_string(),
-                    _ => "20+".into(),
-                }))
-                .badge_label(format!("{n} unread")),
+        match badge(unread) {
+            None => item,
+            Some(badge) => item.badge(badge).badge_label(format!("{unread} unread")),
         }
     });
     let places: Vec<Place> = tabs.iter().map(|r| r.place).collect();
-    let bar = {
-        let app = app.clone();
-        TabBar::new("tabs")
-            .accessibility_label("Places")
-            .items(items)
-            .selected(selected)
-            .hide_on_scroll(&state.home_scroll)
-            // X's bar: icons only, no pill; a hairline on top.
-            .part(TabBarPart::Label, |s| s.hidden())
-            .part(TabBarPart::Indicator, |s| s.invisible())
-            // X's badges wear the accent.
-            .part(TabBarPart::Badge, |s| {
-                s.bg(palette.accent).text_color(palette.on_accent)
-            })
-            .part(TabBarPart::Root, move |s| {
-                s.bg(palette.ground)
-                    .border_t_1()
-                    .border_color(palette.hairline)
-                    .rounded_bl(corners.bottom_left)
-                    .rounded_br(corners.bottom_right)
-            })
-            .on_select(move |ix, window, cx| {
-                let place = places[ix];
-                app.update(cx, |app, cx| app.select(place, window, cx));
-            })
+    let app = app.clone();
+    TabBar::new("tabs")
+        .accessibility_label("Places")
+        .items(items)
+        .selected(tabs.iter().position(|r| r.place == state.place))
+        .hide_on_scroll(&state.home_scroll)
+        .part(TabBarPart::Label, |s| s.hidden())
+        .part(TabBarPart::Indicator, |s| s.invisible())
+        // X's badges wear the accent.
+        .part(TabBarPart::Badge, |s| {
+            s.bg(palette.accent).text_color(palette.on_accent)
+        })
+        .part(TabBarPart::Root, move |s| {
+            s.bg(palette.ground)
+                .border_t_1()
+                .border_color(palette.hairline)
+                .rounded_bl(corners.bottom_left)
+                .rounded_br(corners.bottom_right)
+        })
+        .on_select(move |ix, window, cx| {
+            let place = places[ix];
+            app.update(cx, |app, cx| app.select(place, window, cx));
+        })
+}
+
+/// The glass bar's size against Home's scroll, as iOS does it: small after a scroll forward, whole after one back.
+#[derive(Default)]
+struct Glass {
+    /// Where Home was when the bar last followed it.
+    at: Pixels,
+    minimized: bool,
+}
+
+impl Glass {
+    /// Home has scrolled to `offset`. Less than 8 px is a resting finger.
+    fn follow(&mut self, offset: Pixels) -> bool {
+        if (offset - self.at).abs() > px(8.) || offset <= px(0.) {
+            self.minimized = offset > self.at && offset > px(0.);
+            self.at = offset;
+        }
+        self.minimized
+    }
+}
+
+/// The OS's own tab bar: Apple's glass, Material's navigation bar. `floats`: the page scrolls on beneath it, so it
+/// shrinks as Home scrolls forward (iOS; Material's stays).
+fn os_tab_bar(
+    app: &Entity<Paraphrase>,
+    floats: bool,
+    covered: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let offset = -app.read(cx).home_scroll.offset().y;
+    let glass = window.use_keyed_state("glass", cx, |_, _| Glass::default());
+    let minimized = glass.update(cx, |glass, _| glass.follow(offset)) && floats;
+    let state = app.read(cx);
+    let items = PLACES.iter().filter_map(|r| {
+        Some(chrome::BarItem {
+            id: r.name.into(),
+            title: r.label.into(),
+            icon: Some(chrome::Icon {
+                symbol: r.phone_tab?.into(),
+                path: icon_path(r.icon),
+            }),
+            badge: badge(unread(r.place, state)),
+            enabled: true,
+        })
+    });
+    let props = chrome::TabBar::new(items.collect::<Vec<_>>(), PLACES[state.place as usize].name)
+        .tint(Palette::of(cx).accent)
+        .minimized(minimized)
+        .bottom_inset(f64::from(window.insets().safe_area.bottom));
+    let app = app.clone();
+    Inlay::new("tabs", props)
+        .label("Places")
+        // The bar is over GPUI's content, which a page coming over the window has to cover.
+        .when(covered, |bar| bar.layer(InlayLayer::Under))
+        // The selected tab again goes to its place's root page, and makes a small bar whole.
+        .on_event(move |event, window, cx| {
+            let (chrome::TabBarEvent::Selected(name) | chrome::TabBarEvent::Reselected(name)) =
+                event;
+            glass.update(cx, |glass, _| glass.minimized = false);
+            if let Some(row) = PLACES.iter().find(|r| r.name == name.as_ref()) {
+                app.update(cx, |app, cx| app.select(row.place, window, cx));
+            }
+        })
+        .map(|bar| match minimized {
+            true => bar.ml(px(16.)),
+            false => bar.w_full(),
+        })
+        .into_any_element()
+}
+
+/// Phone: the page over a bottom tab bar, a compose button, the account drawer from the edge.
+fn phone(
+    app: &Entity<Paraphrase>,
+    content: Option<AnyElement>,
+    covered: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let palette = Palette::of(cx);
+    let shown = app.read(cx).place;
+    let at_root = navigator(app, cx).is_none_or(|n| !n.read(cx).can_pop());
+    // Glass has the feed beneath it, whose last row leaves room for it; every other page ends above the bar.
+    let floats = cfg!(target_os = "ios") && at_root && shown == Place::Home;
+    let bar = match cfg!(any(target_os = "ios", target_os = "android")) {
+        true => os_tab_bar(app, floats, covered, window, cx),
+        false => tab_bar(app, window, cx).into_any_element(),
     };
     // X's compose button floats over the feeds' roots only; a pushed page has its own actions.
-    let at_root = navigator(app, cx).is_none_or(|n| !n.read(cx).can_pop());
     let fab = (at_root && matches!(shown, Place::Home | Place::Explore)).then(|| {
         let app = app.clone();
         div()
@@ -516,7 +620,8 @@ fn phone(
             .aria_label("Post")
             .absolute()
             .right(px(16.))
-            .bottom(px(16.))
+            .bottom(relative(1.))
+            .mb(px(16.))
             .size(px(56.))
             .rounded_full()
             .bg(palette.accent)
@@ -538,15 +643,22 @@ fn phone(
         .fixed()
         .drawer(move |_, window, cx| account(&drawer_app, window, cx))
         .drawer_width(px(300.))
-        .bottom_bar(bar)
+        .bottom_bar(
+            div()
+                .map(|bar| match floats {
+                    true => bar.absolute().bottom_0().left_0().right_0(),
+                    false => bar.relative().flex_none(),
+                })
+                .child(bar)
+                .children(fab),
+        )
         .child(
             div()
                 .relative()
                 .flex_1()
                 .min_h_0()
                 .bg(palette.ground)
-                .children(content)
-                .children(fab),
+                .children(content),
         )
         .into_any_element()
 }
