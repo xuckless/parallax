@@ -1,5 +1,5 @@
-// Ported from expo/expo packages/expo-video/ios/VideoPlayer.swift, VideoPlayerObserver.swift, VideoPlayerSeeker.swift and
-// VideoManager.swift @ 02524120d4116268ccdc11a55ebe8ca1ca7c4476. Copyright 2023-present 650 Industries. MIT, see
+// Ported from expo/expo packages/expo-video/ios/VideoPlayer.swift, VideoPlayerObserver.swift, VideoPlayerSeeker.swift
+// and VideoManager.swift @ 02524120d4116268ccdc11a55ebe8ca1ca7c4476. Copyright 2023-present 650 Industries. MIT, see
 // third_party/expo/LICENSE.
 
 import AVFoundation
@@ -252,7 +252,9 @@ final class PlayerInlay: PlayerInlayBase {
 
   /// The person went back into an ended video with the OS's controls; `arrive` ends the app's own seeks.
   private func jumped() {
-    if case .idle = seeking, halt == .ended, let item = av.currentItem, item.currentTime() < item.duration { halt = nil }
+    if case .idle = seeking, halt == .ended, let item = av.currentItem, item.currentTime() < item.duration {
+      halt = nil
+    }
     refresh()
   }
 

@@ -139,6 +139,7 @@ final class VideoInlay: VideoInlayBase {
   override func sight(_ sight: Sight) { picture?.rest(sight == .far) }
 
   private func leave() {
+    if picture?.isOutside == true { emitPictureInPicture(false) }
     place.shown = nil
     picture?.viewer = nil
     picture = nil
@@ -147,6 +148,9 @@ final class VideoInlay: VideoInlayBase {
   override func renew() {
     super.renew()
     leave()
+    // The next inlay's changes say nothing of a player that stays the same.
+    setPlayer(props.player)
+    done()
   }
 
   override func disconnect() {
