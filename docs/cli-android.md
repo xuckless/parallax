@@ -31,8 +31,8 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer). `[app.icon]` (
 2. Picks the device before the long build: `--device` must be online in `adb devices`; without it exactly one must be.
    With `--release`, the key's passwords are read and checked here too.
 3. `cargo metadata`: the app package, its `cdylib` name, the target directory, and every package it depends on
-   that declares native code in `[package.metadata.parallax.android]` ([plugins.md](plugins.md)): their Java dirs,
-   permissions, `<application>` fragments and keep rules. `parallax-android` declares its `java/` (`ParallaxActivity`
+   that declares native code in `[package.metadata.parallax.android]` ([plugins.md](plugins.md)): their Java, Kotlin
+   and `res` dirs, Maven libraries, permissions, `<application>` fragments and keep rules. `parallax-android` declares its `java/` (`ParallaxActivity`
    and the ported Flutter embedding) that way; path, git and crates.io dependencies all work.
 4. One `cargo build --lib --target <t>…` for all ABIs. The linker, `CC_*`, `CXX_*` and `AR_*` point at the NDK's
    `<clang target><min_sdk>-clang` (no cargo-ndk needed). ABI → Rust target → clang is `ABIS`; host OS → NDK layout
@@ -51,7 +51,8 @@ foreground: the whole SVG in the centre 72dp of the 108dp layer). `[app.icon]` (
 | File | Notes |
 |---|---|
 | [AndroidManifest.xml](../crates/cli/templates/android/AndroidManifest.xml) | Launcher activity `ParallaxActivity` with Flutter's `android:configChanges` (rotation reaches `onConfigurationChanged`), `parallax.lib_name` meta-data, `android:icon` only with `app.icon`, `android:theme` only with `[app.splash]` |
-| [build.gradle](../crates/cli/templates/android/build.gradle) | AGP 9.3.1, Java toolchain 17, `ndkPath`/`ndkVersion`, Java sources from `parallax-android/java`, release signing and R8 |
+| [build.gradle](../crates/cli/templates/android/build.gradle) | AGP 9.3.1, Java toolchain 17, `ndkPath`/`ndkVersion`, plugins' Java, Kotlin, resources and libraries, Compose only when a plugin asks (`COMPOSE`), release signing and R8 |
+| [gradle.properties](../crates/cli/templates/android/gradle.properties) | Android Studio's 2 GB heap (Gradle's 512 MB can't compile Kotlin and dex AndroidX); `~/.gradle/gradle.properties` wins |
 | [proguard-rules.pro](../crates/cli/templates/android/proguard-rules.pro) | Flutter's R8 rules; the JNI keep rules are parallax-android's own |
 | [settings.gradle](../crates/cli/templates/android/settings.gradle) | `google()`/`mavenCentral()`; the foojay resolver downloads JDK 17 when none is installed |
 | [gradle-wrapper.properties](../crates/cli/templates/android/gradle/wrapper/gradle-wrapper.properties) | Gradle 9.8.2, pinned with `distributionSha256Sum` |
@@ -71,5 +72,5 @@ The first run downloads Gradle, AGP and JDK 17 to `~/.gradle`. AGP installs a mi
 or build-tools once its licenses are accepted (`sdkmanager --licenses`).
 
 ---
-*Last updated: 2026-12-10 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
