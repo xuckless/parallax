@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use parallax::gpui::{Pixels, Point, Size};
 
 use crate::life::Sight;
-use crate::value::Reader;
+use crate::value::{Reader, Value};
 use crate::wire::{Id, Sent};
 
 #[cfg_attr(any(target_os = "macos", target_os = "ios"), path = "host/apple.rs")]
@@ -77,6 +77,13 @@ impl Emitter {
         };
         // Closed: the app is quitting, and nobody is left to hear it.
         self.events.try_send(Message::Event(sent)).ok();
+    }
+
+    /// [`emit`](Self::emit)s event `index` with its one value.
+    pub fn say(&self, index: u16, value: &impl Value) {
+        let mut bytes = Vec::new();
+        value.put(&mut bytes);
+        self.emit(index, bytes);
     }
 }
 

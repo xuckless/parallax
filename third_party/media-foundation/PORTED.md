@@ -1,0 +1,8 @@
+# Code ported from Microsoft's Media Foundation samples
+
+[microsoft/media-foundation](https://github.com/microsoft/media-foundation) is MIT (`LICENSE` here, shipped as
+`LICENSE-MEDIA-FOUNDATION`). One row per file that ports it, with what it left out (AGENTS.md porting rules 3, 4, 10).
+
+| Path | Commit | Parallax path | Kind | Dropped parts |
+|---|---|---|---|---|
+| `samples/MediaEngineDCompWin32Sample/src/media/MediaEngineWrapper.cpp`, `src/ui/DirectCompositionLayer.cpp` | `3939189` | `plugins/inlay-video/src/windows/engine.rs`, `windows.rs` (`View::show`) | port (C++ to Rust) | the media extension and source resolver (the engine opens URLs and paths itself), protected content, the window. Changed: a thread with a queue in place of locks, `RunSyncInMTA` and work items; a device manager per player. Added: lost devices, buffered ranges, status events, WARP |

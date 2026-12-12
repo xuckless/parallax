@@ -63,6 +63,8 @@ pub enum Action {
     Mount,
     /// Give the view back.
     Release,
+    /// Destroy the view: no inlay can show it again.
+    Discard,
     /// Drop the poster.
     Unveil,
 }
@@ -74,11 +76,11 @@ const STEPS: [(Phase, Event, Phase, Action); 11] = [
     (Phase::Warming, Event::Far, Phase::Asleep, Action::Release),
     (Phase::Warming, Event::Evict, Phase::Asleep, Action::Release),
     (Phase::Warming, Event::Broke, Phase::Failed, Action::Release),
-    (Phase::Warming, Event::Lost, Phase::Asleep, Action::Release),
+    (Phase::Warming, Event::Lost, Phase::Asleep, Action::Discard),
     (Phase::Live, Event::Far, Phase::Asleep, Action::Release),
     (Phase::Live, Event::Evict, Phase::Asleep, Action::Release),
     (Phase::Live, Event::Broke, Phase::Failed, Action::Release),
-    (Phase::Live, Event::Lost, Phase::Asleep, Action::Release),
+    (Phase::Live, Event::Lost, Phase::Asleep, Action::Discard),
     // Scrolled away and back: another try.
     (Phase::Failed, Event::Far, Phase::Asleep, Action::None),
 ];

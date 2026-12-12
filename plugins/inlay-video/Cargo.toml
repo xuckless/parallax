@@ -5,7 +5,9 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+# The Windows side ports Microsoft's Media Foundation samples and souvlaki (MIT, LICENSE-MEDIA-FOUNDATION,
+# LICENSE-SOUVLAKI; third_party/media-foundation/PORTED.md, third_party/souvlaki/PORTED.md).
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -22,3 +24,24 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.video"
+
+# Windows (src/windows.rs): Media Foundation's Media Engine in a visual on GPUI's DirectComposition device
+# (docs/inlay-windows.md), on the windows crate gpui_windows uses.
+[target.'cfg(target_os = "windows")'.dependencies]
+async-channel = "2"
+log = "0.4"
+# What `#[implement]` expands to.
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Media",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_System_WinRT",
+] }
