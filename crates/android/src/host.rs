@@ -45,7 +45,7 @@ const VIEW_CLASS: &str = "io/github/xuckless/parallax/ParallaxSurfaceView";
 
 /// Java's native methods → Rust functions. To add one: declare it `static native` in `ParallaxSurfaceView.java`
 /// and add a row here with its JNI signature.
-fn natives() -> [NativeMethod; 30] {
+fn natives() -> [NativeMethod; 31] {
     let row = |name: &str, sig: &str, fn_ptr: *mut c_void| NativeMethod {
         name: name.into(),
         sig: sig.into(),
@@ -134,6 +134,11 @@ fn natives() -> [NativeMethod; 30] {
             "nativeHitTestNativeView",
             "(IFF)I",
             hit_test_native_view as *mut c_void,
+        ),
+        row(
+            "nativeViewHavingScroll",
+            "(IFFFF)I",
+            native_view_having_scroll as *mut c_void,
         ),
         row(
             "nativeFocusNativeView",
@@ -777,6 +782,24 @@ extern "system" fn hit_test_native_view(
 ) -> jint {
     let mut handle = -1;
     with_window(activity, |_, window| handle = window.native_view_at(x, y));
+    handle
+}
+
+/// `NativeViewTouchDispatcher`, on a wheel turn at `(x, y)` view pixels: the handle of the native view that has the
+/// scroll it is part of, else -1. The deltas have GPUI's signs; only their direction counts.
+extern "system" fn native_view_having_scroll(
+    _env: JNIEnv,
+    _class: JClass,
+    activity: jint,
+    x: jfloat,
+    y: jfloat,
+    delta_x: jfloat,
+    delta_y: jfloat,
+) -> jint {
+    let mut handle = -1;
+    with_window(activity, |_, window| {
+        handle = window.native_view_having_scroll(x, y, point(px(delta_x), px(delta_y)));
+    });
     handle
 }
 

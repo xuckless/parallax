@@ -13,6 +13,7 @@ use gpui::{
     AnyWindowHandle, App, BackGestureEvent, DevicePixels, DispatchEventResult, DynamicRange, Edges,
     Haptic, NativeViewId, Pixels, PlatformAtlas, PlatformInput, PlatformInputHandler, Point,
     RequestFrameOptions, Size, WindowAppearance, WindowInsets, WindowVisibility, point, px,
+    wheel_scroll_decision::{WheelScrollPhase, WheelScrollStep},
 };
 use gpui_wgpu::{GpuContext, WgpuRenderer};
 use jni::objects::GlobalRef;
@@ -99,6 +100,8 @@ pub(crate) struct Callbacks {
     pub(crate) visibility: Slot<dyn FnMut(WindowVisibility)>,
     /// GPUI's hit test for a native view at a point: which view a touch down there forwards to.
     pub(crate) hit_test_native_view: Slot<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
+    /// Which native view has a wheel's scroll.
+    pub(crate) native_view_having_scroll: Slot<dyn FnMut(&WheelScrollStep) -> Option<NativeViewId>>,
     /// Android focus moved into a native view: GPUI focuses its handle.
     pub(crate) native_view_focused: Slot<dyn FnMut(NativeViewId)>,
     /// The Activity's light/dark setting changed ([`ActivityWindow::follow_appearance`]).
@@ -346,6 +349,7 @@ impl ActivityWindow {
             active_status,
             visibility,
             hit_test_native_view,
+            native_view_having_scroll,
             native_view_focused,
             appearance_changed,
             close,
@@ -357,6 +361,7 @@ impl ActivityWindow {
         active_status.clear();
         visibility.clear();
         hit_test_native_view.clear();
+        native_view_having_scroll.clear();
         native_view_focused.clear();
         appearance_changed.clear();
         close.borrow_mut().take();
@@ -591,6 +596,24 @@ impl ActivityWindow {
             .with(|hit_test| hit_test(point(px(x / density), px(y / density))))
             .flatten();
         self.native_views.handle(hit)
+    }
+
+    /// Java's handle of the native view that has the scroll a wheel turn at `(x, y)` view pixels is part of, or -1.
+    pub(crate) fn native_view_having_scroll(&self, x: f32, y: f32, delta: Point<Pixels>) -> i32 {
+        let density = self.metrics.get().density;
+        let step = WheelScrollStep {
+            time_stamp: Instant::now(),
+            position: point(px(x / density), px(y / density)),
+            delta,
+            modifiers: self.keyboard.borrow().modifiers(),
+            phase: WheelScrollPhase::NotReported,
+        };
+        let having = self
+            .callbacks
+            .native_view_having_scroll
+            .with(|having_scroll| having_scroll(&step))
+            .flatten();
+        self.native_views.handle(having)
     }
 
     /// Android focus moved into the native view Java knows by `handle`: GPUI's focus follows.

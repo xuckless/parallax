@@ -8,8 +8,9 @@ use gpui::{
     A11yCallbacks, Bounds, Capslock, DispatchEventResult, GpuSpecs, Haptic, Modifiers,
     NativeViewId, NativeViewInputSupport, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
     PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
-    Scene, Size, TextInputConfiguration, TextInputStateChange, WindowAppearance,
+    Scene, ScrollTowards, Size, TextInputConfiguration, TextInputStateChange, WindowAppearance,
     WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowVisibility,
+    wheel_scroll_decision::WheelScrollStep,
 };
 use raw_window_handle as rwh;
 
@@ -289,6 +290,28 @@ impl PlatformWindow for AndroidWindow {
         callback: Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
     ) {
         self.window.callbacks.hit_test_native_view.set(callback);
+    }
+
+    fn on_native_view_having_scroll(
+        &self,
+        callback: Box<dyn FnMut(&WheelScrollStep) -> Option<NativeViewId>>,
+    ) {
+        self.window
+            .callbacks
+            .native_view_having_scroll
+            .set(callback);
+    }
+
+    fn native_view_can_scroll_towards(
+        &self,
+        id: NativeViewId,
+        position: Point<Pixels>,
+        towards: ScrollTowards,
+    ) -> bool {
+        let position = position.map(|length| length * self.window.metrics.get().density);
+        self.window
+            .native_views
+            .can_scroll_towards(id, position, towards)
     }
 
     fn on_native_view_focused(&self, callback: Box<dyn FnMut(NativeViewId)>) {

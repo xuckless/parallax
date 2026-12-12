@@ -141,9 +141,14 @@ final class ParallaxSurfaceView extends SurfaceView implements SurfaceHolder.Cal
   // native views with (docs/native-view-android.md).
   static native void nativeViewCreated(int activity, NativeViews nativeViews);
 
-  // A touch down or wheel turn at (x, y) in view pixels: the handle of the native view GPUI shows
+  // A touch down at (x, y) in view pixels: the handle of the native view GPUI shows
   // topmost there (no GPUI element over it), else -1 (NativeViewTouchDispatcher).
   static native int nativeHitTestNativeView(int activity, float x, float y);
+
+  // A wheel turn at (x, y) in view pixels, its deltas with GPUI's signs: the handle of the native view
+  // that has the scroll it is part of, else -1 (NativeViewTouchDispatcher).
+  static native int nativeViewHavingScroll(
+      int activity, float x, float y, float deltaX, float deltaY);
 
   // A native view took Android focus by itself (a tap on a page's text field): GPUI focuses its
   // handle, by which NativeViews.focus may be called back. Flutter's PlatformViewsChannel2.invokeViewFocused.

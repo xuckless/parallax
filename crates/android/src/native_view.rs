@@ -11,7 +11,10 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use gpui::{NativeViewA11yNode, NativeViewId, Scene, Window, native_view_placement::background};
+use gpui::{
+    NativeViewA11yNode, NativeViewId, Pixels, Point, Scene, ScrollTowards, Window,
+    native_view_placement::background,
+};
 use jni::{
     JNIEnv,
     objects::{GlobalRef, JObject, JValue},
@@ -294,6 +297,39 @@ impl NativeViews {
             .iter()
             .filter_map(Weak::upgrade)
             .collect()
+    }
+
+    /// Whether what view `id` shows at `position`, in pixels of GPUI's view, can still scroll towards an edge.
+    pub(crate) fn can_scroll_towards(
+        &self,
+        id: NativeViewId,
+        position: Point<Pixels>,
+        towards: ScrollTowards,
+    ) -> bool {
+        let Some(host) = self.host.get() else {
+            return false;
+        };
+        // NativeViewScrollers' numbers.
+        let towards = match towards {
+            ScrollTowards::Top => 0,
+            ScrollTowards::Bottom => 1,
+            ScrollTowards::Left => 2,
+            ScrollTowards::Right => 3,
+        };
+        let args = [
+            JValue::Int(self.handle(Some(id))),
+            JValue::Float(position.x.into()),
+            JValue::Float(position.y.into()),
+            JValue::Int(towards),
+        ];
+        with_env(|env| {
+            env.call_method(host.as_obj(), "canScrollTowards", "(IFFI)Z", &args)?
+                .z()
+        })
+        .unwrap_or_else(|error| {
+            log::error!("parallax: cannot ask a native view where it can scroll: {error}");
+            false
+        })
     }
 
     /// `PlatformWindow::set_focused_native_view`: Android focus (keys, Back, the IME) goes into view `id`'s View, or
