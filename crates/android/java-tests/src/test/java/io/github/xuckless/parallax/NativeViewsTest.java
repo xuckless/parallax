@@ -1,6 +1,7 @@
 // Parallax's own test (not ported). See docs/android-tests.md and docs/native-view-android.md.
 package io.github.xuckless.parallax;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -277,6 +278,33 @@ public class NativeViewsTest {
       ArrayList<View> children = new ArrayList<>();
       nativeViews.underlay.addChildrenForAccessibility(children);
       assertTrue(name + ": the underlay lists no children for accessibility", children.isEmpty());
+    }
+  }
+
+  /** What the system popup menu's anchor is placed from: its margins count from inside the padding. */
+  @Test
+  public void gpuiViewIsPlacedInTheActivitysContent() {
+    // {name, the content view's padding left and top, GPUI's view's margins left and top}
+    Object[][] rows = {
+      {"an app's: it fills the content", new int[] {0, 0}, new int[] {0, 0}},
+      {"an island part way down the page", new int[] {0, 0}, new int[] {30, 400}},
+      {"in content kept clear of the system bars", new int[] {10, 80}, new int[] {30, 400}},
+    };
+    for (Object[] row : rows) {
+      int[] padding = (int[]) row[1];
+      int[] margins = (int[]) row[2];
+      ParallaxSurfaceView surfaceView = inWindow();
+      ViewGroup page = (ViewGroup) surfaceView.getParent();
+      ((ViewGroup.MarginLayoutParams) page.getLayoutParams())
+          .setMargins(margins[0], margins[1], 0, 0);
+      ViewGroup content = (ViewGroup) page.getParent();
+      content.setPadding(padding[0], padding[1], 0, 0);
+      View root = content.getRootView();
+      root.measure(
+          View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY));
+      root.layout(0, 0, 1000, 2000);
+      assertArrayEquals((String) row[0], margins, surfaceView.nativeViews.positionInContent());
     }
   }
 }

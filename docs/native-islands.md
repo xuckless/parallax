@@ -74,10 +74,10 @@ off: keep what must survive in the page (pass it back as arguments), or use a pl
 
 ## Example
 
-[examples/native-islands](../examples/native-islands/): `counter` (arguments, messages both ways) and `settings` (a real
+[examples/native-islands](../examples/native-islands/): `counter` (arguments, messages both ways) and `settings` (an
 OS switch, an inlay, inside), shown among native rows by two small apps. Build the library there first, then open
-[hosts/ios](../examples/native-islands/hosts/ios/) in Xcode or
-[hosts/android](../examples/native-islands/hosts/android/) in Android Studio.
+[hosts/ios](../examples/native-islands/hosts/ios/) in Xcode or [hosts/android](../examples/native-islands/hosts/android/)
+in Android Studio. CI builds both ([inlay-native-code-build.sh](../scripts/inlay-native-code-build.sh)).
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

@@ -1351,13 +1351,12 @@ jobs:
             target/3d-checks/
             !target/3d-checks/*/profile/
 
-  # parallax-3d's per-OS hosts compiled where no runtime check runs them (docs/plugin-3d-checks.md): the Windows host
-  # (DirectComposition, DX12) by clippy for x86_64-pc-windows-msvc from Linux, llvm-rc for GPUI's resource script; the
-  # macOS and iOS hosts by clippy on a Mac.
-  parallax-3d-windows-build:
-    name: parallax-3d windows build
+  # The plugins' per-OS sides compiled where no check runs them (docs/ci.md): Windows (DirectComposition, DX12,
+  # WebView2, Media Foundation) by clippy for x86_64-pc-windows-msvc from Linux, llvm-rc for GPUI's resource script.
+  plugins-windows-build:
+    name: plugins windows build
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-windows-build')
+    if: contains(fromJSON(needs.changes.outputs.devices), 'plugins-windows-build')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -1365,31 +1364,47 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: parallax-3d-windows-build
+          key: plugins-windows-build
       - run: sudo apt-get update && sudo apt-get install -y llvm
       - run: scripts/apply-patches.sh
-      - run: cargo clippy -p parallax-3d -p parallax-3d-example --target x86_64-pc-windows-msvc -- -D warnings
+      - run: |
+          cargo clippy --target x86_64-pc-windows-msvc -p parallax-3d -p parallax-3d-example \
+            $(scripts/ci-tiers.py --packages inlays-and-passkeys) -- -D warnings
 
-  parallax-3d-apple-build:
-    name: parallax-3d apple build
+  # macOS and iOS: parallax-3d by clippy, then every inlay plugin's and parallax-passkeys' Swift, which only
+  # cargo-parallax compiles, with the native islands' Swift package and the host app that shows it. No simulator boots.
+  plugins-apple-build:
+    name: plugins apple build
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.devices), 'parallax-3d-apple-build')
+    if: contains(fromJSON(needs.changes.outputs.devices), 'plugins-apple-build')
     runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      # Three targets' builds fill a Mac runner's disk with debug info nothing here reads.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          key: parallax-3d-apple-build
+          key: plugins-apple-build
       - run: scripts/apply-patches.sh
       - run: |
           cargo clippy -p parallax-3d -p parallax-3d-example -- -D warnings
           cargo clippy -p parallax-3d -p parallax-3d-example --target aarch64-apple-ios -- -D warnings
+      - run: |
+          cargo build -p cargo-parallax
+          echo "$PWD/target/debug" >> "$GITHUB_PATH"
+      - if: ${{ !cancelled() }}
+        run: scripts/inlay-native-code-build.sh macos
+      - if: ${{ !cancelled() }}
+        run: scripts/inlay-native-code-build.sh ios
 
   # Each plugin crate's own checks (docs/ci-tiers.md#plugins), one matrix row per plugin the change reaches: clippy and
   # tests on the host, clippy for Android, a wasm check, then the plugin's own `ci.sh` (native checks, semver) when it
-  # has one. A plugin builds against the facade in this workspace.
+  # has one. A row's packages are ci-tiers.py's (one plugin, or the inlays' family), built against the facade in this
+  # workspace.
   plugin:
     name: plugin ${{ matrix.plugin.name }}
     needs: changes
@@ -1400,7 +1415,7 @@ jobs:
       matrix:
         plugin: ${{ fromJSON(needs.changes.outputs.plugins) }}
     env:
-      MANIFEST: ${{ matrix.plugin.path }}/Cargo.toml
+      PACKAGES: ${{ matrix.plugin.packages }}
     steps:
       - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install
@@ -1411,27 +1426,33 @@ jobs:
       - run: |
           sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
           ndk_bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
           echo "CC_aarch64_linux_android=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$ndk_bin/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk_bin/aarch64-linux-android28-clang" >> "$GITHUB_ENV"
       - run: scripts/apply-patches.sh
       - run: |
-          cargo clippy --manifest-path "$MANIFEST" --all-targets -- -D warnings
-          cargo test --manifest-path "$MANIFEST"
-          cargo clippy --manifest-path "$MANIFEST" --all-targets --target aarch64-linux-android -- -D warnings
-          cargo check --manifest-path "$MANIFEST" --target wasm32-unknown-unknown
-      # A plugin's ci.sh may run Robolectric (system's Android Java): JDK 21 and the android-all jars, as java-tests.
+          cargo clippy $PACKAGES --all-targets -- -D warnings
+          cargo test $PACKAGES
+          cargo clippy $PACKAGES --all-targets --target aarch64-linux-android -- -D warnings
+          cargo check $PACKAGES --target wasm32-unknown-unknown
+      # A plugin's ci.sh may run Gradle (system's Robolectric tests, the inlays' Kotlin): JDK 21, and what the row's
+      # builds download, Robolectric's android-all jars among it. A cache per row: setup-java's one Gradle cache holds
+      # what the first job to save it needed, and Maven Central refuses a share of the downloads (docs/known-flaky.md).
       - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
         uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: 21.0.13+9
-          cache: gradle
       - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
         uses: actions/cache@v6.1.0
         with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ matrix.plugin.name }}-${{ hashFiles(format('{0}/**/build.gradle', matrix.plugin.path)) }}
+          path: |
+            ~/.m2/repository/org/robolectric
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ matrix.plugin.name }}-${{ hashFiles(format('{0}*/**/build.gradle', matrix.plugin.path), format('{0}*/Cargo.toml', matrix.plugin.path)) }}
+          restore-keys: gradle-${{ matrix.plugin.name }}-
       - if: hashFiles(format('{0}/ci.sh', matrix.plugin.path)) != ''
         run: ${{ matrix.plugin.path }}/ci.sh
 
@@ -1501,7 +1522,7 @@ jobs:
   tier-plugins:
     name: tier plugins
     if: always()
-    needs: [changes, plugin, system-linux, system-windows, system-macos, system-ios, system-web, system-android, parallax-3d-linux, parallax-3d-web, parallax-3d-windows-build, parallax-3d-apple-build]
+    needs: [changes, plugin, system-linux, system-windows, system-macos, system-ios, system-web, system-android, parallax-3d-linux, parallax-3d-web, plugins-windows-build, plugins-apple-build]
     runs-on: ubuntu-latest
     steps:
       - *verdict

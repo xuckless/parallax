@@ -70,7 +70,7 @@ macOS wants for this one. Until it can, sign again by hand: `codesign --force --
 | Windows 10 1903 | `webauthn.dll` ([windows.rs](../plugins/passkeys/src/windows.rs)) | No extensions. Windows Hello's older RSA passkeys come without `publicKey` in the response; it is in `attestationObject` |
 | Linux | none | `NotSupportedOnThisTarget`: there is no settled system API (the credentials portal is a draft). Offer another way to sign in when `passkeys_are_supported` is `false` |
 
-The options' `timeout` is a hint: only the browser and Android's provider see it.
+The options' `timeout` is a hint: only the browser and Android's provider see it. The JSON and the error names have tests that run on every host.
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

@@ -64,6 +64,7 @@ reporting it to GPUI.
 In GPUI's lib tests ([patch-tests.md](patch-tests.md)): a press by policy and platform (patch 0180,
 `native_view/tests/window_input.rs`), a touch's one winner (0186, `native_view_touch/tests.rs`), and one scroll table run
 three ways, as a wheel the platform gives, as one the app passes on and as a finger (0197, `native_view_scroll/tests.rs`).
+What a view made of Rust is passed, by policy: [pointer.rs](../plugins/inlay/src/tests/pointer.rs).
 Their steps have trackpad phases or explicit times, so no clock ends a scroll.
 
 ---

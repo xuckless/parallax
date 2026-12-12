@@ -8,7 +8,8 @@ runs when its tier is on. Jobs per tier: [ci.md](ci.md).
 |---|---|---|
 | core | `upstream/`, `third_party/accesskit/`, `crates/cli/templates/` (Markdown too: new.rs embeds it), and anything no other row names: `patches/`, the fork and sync scripts, `crates/{parallax, platform, android, ios, web, ext, cli, touch-inject, a11y-table}`, `examples/{hello, native-view}`, `.github/`, `Cargo.*`, the toolchain | the full matrix: builds with their core rows, java-tests, patch tests, release signing |
 | essentials | `crates/{motion, widgets, shot-diff}`, `examples/{motion, widgets}`, `api/`, the widget, motion-idle, back-button, semver and snapshot scripts | the six builds (host tests, clippy per target), `api`, `essentials-*` (motion idle and widget checks per target), and every device job that runs hello or native-view (touch, android-smoke, Gate 5) |
-| plugin:`<name>` | the plugin's directory (a `PLUGINS` row) | that plugin's `plugin` row |
+| plugin:`<name>` | the plugin's directories (a `PLUGINS` row) | that plugin's `plugin` row and device jobs; 3d's and the inlays' also `plugin-builds` |
+| plugin-builds | none of its own: the cascade | `plugins-windows-build`, `plugins-apple-build`: the compile jobs those two rows share |
 | looks | `refapps/`, `scripts/looks-checks*` | the `looks-*` device jobs (the reference apps' builds, [refapps.md](refapps.md)), judged by `tier looks`; every full run adds them, no cascade does |
 | docs | `docs/`, every other `*.md` (ROADMAP, AGENTS, CHANGELOG, READMEs, ledgers), `scripts/ci-docs-check.py`, `guide/`, `skills/`, `site/docs-gen/`, `site/web/`, `scripts/docs-site.sh`, `scripts/gallery-preview.sh` | only `docs`: links, index, lean limit, and the docs site job (which every change runs) |
 
@@ -41,10 +42,11 @@ Branch protection, when `main` has it (2026-12-11: it has none), should name the
 
 ## Plugins
 
-A plugin crate in this repository is one row in `PLUGINS` (`name → directory`, a workspace member): today
-`system` ([system.md](system.md)), `looks` ([looks.md](looks.md), no device jobs) and `3d`
-([plugin-3d.md](plugin-3d.md)). Its device jobs are `DEVICE_JOBS` rows of tier `plugin:<name>`
-(`system-{linux,windows,macos,ios,android,web}`, `parallax-3d-{linux,web,windows-build,apple-build}`, in `tier plugins`' needs); they run with the plugin's row, so a
+A plugin crate in this repository is in one row of `PLUGINS` (`name → directories`, workspace members): today
+`system` ([system.md](system.md)), `looks` ([looks.md](looks.md), no device jobs), `3d`
+([plugin-3d.md](plugin-3d.md)) and `inlays-and-passkeys`, one runner and cache for every `plugins/inlay*` and
+`plugins/passkeys`, so a new inlay plugin needs no row ([inlay.md](inlay.md)). Its device jobs are `DEVICE_JOBS` rows of tier `plugin:<name>`
+(`system-{linux,windows,macos,ios,android,web}`, `parallax-3d-{linux,web}`, in `tier plugins`' needs); they run with the plugin's row, so a
 core or essentials change starts them through the cascade too. Its matrix row
 runs check-facade-deps.sh, clippy and tests on the host, clippy for Android, `cargo check` for wasm, then the
 plugin's own `ci.sh` when it has one (Java or Swift checks, cargo-semver-checks). Plugins outside this repository use
@@ -68,5 +70,5 @@ publish hook: on `main`, `scripts/ci-docs-publish.sh` runs once it exists (a sit
   checks ci.yml's device jobs against `DEVICE_JOBS`; the `changes` job runs it first. Add a row with every new path row.
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

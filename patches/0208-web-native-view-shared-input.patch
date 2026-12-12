@@ -123,10 +123,10 @@ index 73d37f0..712232b 100644
      position: Point<Pixels>,
  ) -> Option<Point<Pixels>> {
 diff --git a/gpui_platform_web/src/gestures_shared_with_page.rs b/gpui_platform_web/src/gestures_shared_with_page.rs
-index 11b22c7..fe03b95 100644
+index 4befd86..5dc98ec 100644
 --- a/gpui_platform_web/src/gestures_shared_with_page.rs
 +++ b/gpui_platform_web/src/gestures_shared_with_page.rs
-@@ -45,7 +45,7 @@ const POINTER_INPUT: [(&str, PointerInput); 3] = [
+@@ -46,7 +46,7 @@ const POINTER_INPUT: [(&str, PointerInput); 3] = [
  
  /// Who has a gesture that both could.
  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +135,7 @@ index 11b22c7..fe03b95 100644
      Window,
      Page,
  }
-@@ -95,7 +95,7 @@ impl Finger {
+@@ -54,7 +54,7 @@ enum GestureOwner {
  /// The gestures under way.
  #[derive(Default)]
  pub(crate) struct GesturesSharedWithPage {
@@ -144,7 +144,7 @@ index 11b22c7..fe03b95 100644
      finger: Cell<Finger>,
      /// What the window's content said of the touch dispatched last.
      pub(crate) content_uses: Cell<VerticalDragsContentUses>,
-@@ -121,23 +121,42 @@ impl WebWindowInner {
+@@ -80,23 +80,42 @@ impl WebWindowInner {
              .unwrap_or(PointerInput::IslandOnly)
      }
  
@@ -198,7 +198,7 @@ index 11b22c7..fe03b95 100644
                  let mut first = false;
                  let mut decision = self.gestures_shared_with_page.wheel.take();
                  // `note_whether_first_step_scrolled` is not told: a browser doesn't say whether the page moved.
-@@ -159,12 +178,12 @@ impl WebWindowInner {
+@@ -118,12 +137,12 @@ impl WebWindowInner {
                  self.gestures_shared_with_page.wheel.set(decision);
                  match owner {
                      Some(GestureOwner::Window) => {
@@ -214,7 +214,7 @@ index 11b22c7..fe03b95 100644
              }
          }
 diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
-index b343d13..9d89a72 100644
+index b343d13..03073d0 100644
 --- a/gpui_platform_web/src/native_view_layout.rs
 +++ b/gpui_platform_web/src/native_view_layout.rs
 @@ -1,7 +1,9 @@
@@ -382,6 +382,80 @@ index b343d13..9d89a72 100644
  #[cfg(test)]
  mod tests {
      use super::*;
+@@ -200,7 +290,7 @@ mod tests {
+     #[test]
+     fn pointer_target_steps() {
+         use Hit::{Canvas as OnCanvas, Cover, Element, Outside};
+-        use Over::{View, Window};
++        use Over::{View, ViewUnderWindowScroll, Window};
+         use PointerKind::*;
+         use PointerTarget::{Canvas, Views};
+         // (row name, current, event, over, what the browser hit, next target, copy sent). One row per
+@@ -239,6 +329,11 @@ mod tests {
+             ("content moved a view under a still pointer", Canvas, Placed, View, OnCanvas, Views, Send::Nothing),
+             ("content moved over a touch's views", Views, Placed, Window, OnCanvas, Views, Send::Nothing),
+             ("a frame with the pointer on GPUI's content", Canvas, Placed, Window, OnCanvas, Canvas, Send::Nothing),
++            ("a window's scroll over a view's element", Views, Wheel, ViewUnderWindowScroll, Element, Views, Send::Canvas),
++            ("a window's scroll that brought a view under a shield", Canvas, Wheel, ViewUnderWindowScroll, Cover, Views, Send::Canvas),
++            ("a window's scroll over a view the canvas still had", Canvas, Wheel, ViewUnderWindowScroll, OnCanvas, Views, Send::Canvas),
++            ("a wheel outside the window while its scroll is", Canvas, Wheel, ViewUnderWindowScroll, Outside, Canvas, Send::Nothing),
++            ("a press ends a window's scroll over a view", Canvas, Press, ViewUnderWindowScroll, OnCanvas, Views, Send::Nothing),
+         ];
+         for (name, current, kind, over, hit, target, send) in rows {
+             assert_eq!(
+@@ -248,4 +343,52 @@ mod tests {
+             );
+         }
+     }
++    #[test]
++    fn a_fingers_touch_steps() {
++        use DragOwner::{PageAroundCanvas, View, Window as WindowDrag};
++        use ElementHears::{Event, Nothing, TouchCancel};
++        use FingerHolder::{ViewOrUndecided, Window, WindowOwingTouchCancel};
++        // (row name, holder, whose the drag is, next holder, what the element hears, whether the browser is kept off)
++        #[rustfmt::skip]
++        let rows = [
++            ("a tap is the element's", ViewOrUndecided, None, ViewOrUndecided, Event, false),
++            ("a drag the view scrolls by", ViewOrUndecided, Some(View), ViewOrUndecided, Event, false),
++            ("a drag of the page around the canvas", ViewOrUndecided, Some(PageAroundCanvas), ViewOrUndecided, Event, false),
++            ("a drag GPUI will win", ViewOrUndecided, Some(WindowDrag), ViewOrUndecided, Event, true),
++            ("GPUI won: the element's one touchcancel", WindowOwingTouchCancel, Some(WindowDrag), Window, TouchCancel, true),
++            ("GPUI won as the finger lifted", WindowOwingTouchCancel, None, Window, TouchCancel, true),
++            ("then nothing, wherever the drag goes", Window, Some(View), Window, Nothing, true),
++            ("nor the finger's end", Window, None, Window, Nothing, true),
++        ];
++        for (name, holder, drag, next, element, keeps_browser_off) in rows {
++            let step = FingerTouchStep {
++                holder: next,
++                element,
++                keeps_browser_off,
++            };
++            assert_eq!(finger_touch_step(holder, drag), step, "{name}");
++        }
++    }
++
++    #[test]
++    fn a_scroll_container_has_room_up_to_its_last_pixel() {
++        use ScrollTowards::{Bottom, Left, Right, Top};
++        // (row name, scrollTop or scrollLeft, how far it goes, whether it counts from its end, towards, room left)
++        #[rustfmt::skip]
++        let rows = [
++            ("at its start, on", 0, 100, false, Bottom, true),
++            ("at its start, back", 0, 100, false, Top, false),
++            ("at its end, on", 100, 100, false, Right, false),
++            ("a rounded last pixel", 99, 100, false, Bottom, false),
++            ("a rounded first pixel", 1, 100, false, Left, false),
++            ("nothing to scroll", 0, 0, false, Bottom, false),
++            ("right to left, as it opens: to the left", 0, 100, true, Left, true),
++            ("right to left, as it opens: to the right", 0, 100, true, Right, false),
++            ("right to left, at its far end: to the left", -100, 100, true, Left, false),
++            ("right to left, at its far end: to the right", -100, 100, true, Right, true),
++        ];
++        for (name, at, room, starts_at_end, towards, left) in rows {
++            assert_eq!(has_scroll_room(at, room, starts_at_end, towards), left, "{name}");
++        }
++    }
+ }
 diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
 index 76c1657..ace2114 100644
 --- a/gpui_platform_web/src/native_views.rs

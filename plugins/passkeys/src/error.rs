@@ -31,7 +31,7 @@ pub enum Error {
     Failed(String),
 }
 
-#[cfg(any(target_vendor = "apple", windows))]
+#[cfg(any(target_vendor = "apple", windows, test))]
 impl Error {
     pub(crate) fn refused(why: impl std::fmt::Display) -> Self {
         Error::OptionsRefused {
@@ -41,13 +41,13 @@ impl Error {
 }
 
 /// Makes the error from the OS's words.
-#[cfg(any(target_os = "android", windows, target_family = "wasm"))]
+#[cfg(any(target_os = "android", windows, target_family = "wasm", test))]
 type FromWords = fn(String) -> Error;
 
 /// WebAuthn's error name → the error, from the OS's words. Browsers, Windows (`WebAuthNGetErrorName`) and Android
 /// (Passkeys.kt, which adds its own last two) all use these names; one not listed is [`Error::Failed`]. To extend: a
 /// row.
-#[cfg(any(target_os = "android", windows, target_family = "wasm"))]
+#[cfg(any(target_os = "android", windows, target_family = "wasm", test))]
 const ERRORS: &[(&str, FromWords)] = &[
     ("NotAllowedError", |_| Error::CancelledByPerson),
     ("AbortError", |_| Error::CancelledByPerson),
@@ -64,13 +64,40 @@ const ERRORS: &[(&str, FromWords)] = &[
     ("NoProvider", |_| Error::NotSupportedOnThisTarget),
 ];
 
-#[cfg(any(target_os = "android", windows, target_family = "wasm"))]
+#[cfg(any(target_os = "android", windows, target_family = "wasm", test))]
 impl Error {
     /// The error WebAuthn calls `name`, with the OS's `words` for it.
     pub(crate) fn from_webauthn_name(name: &str, words: String) -> Self {
         match ERRORS.iter().find(|(known, _)| *known == name) {
             Some((_, error)) => error(words),
             None => Error::Failed(format!("{name}: {words}")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_webauthn_error_name_becomes_the_error() {
+        let words = || "the OS's words".to_string();
+        // One row per kind of error, and per name only one target says.
+        #[rustfmt::skip]
+        let rows = [
+            ("closed or timed out", "NotAllowedError", Error::CancelledByPerson),
+            ("a domain that isn't the app's", "SecurityError", Error::AppNotLinkedToDomain { why: words() }),
+            ("an excluded passkey", "InvalidStateError", Error::OptionsRefused { why: words() }),
+            ("Passkeys.kt: no passkey", "NoCredential", Error::NoPasskeyForThisSite),
+            ("Passkeys.kt: no provider", "NoProvider", Error::NotSupportedOnThisTarget),
+            ("a name not in the table keeps it", "UnknownError", Error::Failed("UnknownError: the OS's words".into())),
+        ];
+        for (name, webauthn, error) in rows {
+            assert_eq!(
+                Error::from_webauthn_name(webauthn, words()),
+                error,
+                "{name}"
+            );
         }
     }
 }

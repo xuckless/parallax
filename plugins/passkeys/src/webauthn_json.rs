@@ -267,3 +267,174 @@ fn map_entry<'a>(map: &'a Value, key: &Value) -> Option<&'a Value> {
     let (_, value) = map.as_map()?.iter().find(|(entry, _)| entry == key)?;
     Some(value)
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    #![allow(clippy::unwrap_used)] // tests may unwrap (AGENTS.md, Errors)
+
+    use serde_json::json;
+
+    use super::*;
+
+    const CREDENTIAL: [u8; 4] = [0xfb, 0xff, 0xfe, 1];
+
+    #[test]
+    fn creation_options_are_read_as_webauthn_writes_them() {
+        let options = |changed: serde_json::Value| {
+            let mut options = json!({
+                "rp": { "id": "example.com", "name": "Example" },
+                "user": { "id": "-__-AQ", "name": "ada", "displayName": "Ada" },
+                "challenge": "-__-AQ",
+                "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+            });
+            for (key, value) in changed.as_object().into_iter().flatten() {
+                options[key] = value.clone();
+            }
+            options.to_string()
+        };
+        // (name, the option that differs, whether it is taken). Servers differ in padding, and a client ignores an
+        // enumeration's value it doesn't know.
+        #[rustfmt::skip]
+        let rows = [
+            ("only what is required", json!({}), true),
+            ("padded base64url", json!({ "challenge": "-__-AQ==" }), true),
+            ("a key this client doesn't know", json!({ "extensions": { "credProps": true } }), true),
+            ("a value this client doesn't know", json!({ "attestation": "someday" }), true),
+            ("plain base64", json!({ "challenge": "+//+AQ" }), false),
+            ("no domain", json!({ "rp": { "name": "Example" } }), false),
+            ("no challenge", json!({ "challenge": null }), false),
+        ];
+        for (name, changed, taken) in rows {
+            match parse::<CreationOptions>(&options(changed)) {
+                Ok(read) => {
+                    assert!(taken, "{name}");
+                    assert_eq!(read.challenge.0, CREDENTIAL, "{name}");
+                    assert_eq!(read.user.id.0, CREDENTIAL, "{name}");
+                }
+                Err(error) => {
+                    assert!(!taken, "{name}: {error}");
+                    assert!(
+                        matches!(error, Error::OptionsRefused { .. }),
+                        "{name}: {error}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// An attestation object for `key`, its authenticator data laid out as WebAuthn's section 6.1 says.
+    fn attestation(key: &[(i32, Value)]) -> (Vec<u8>, Vec<u8>) {
+        let cbor = |value: &Value| {
+            let mut bytes = Vec::new();
+            ciborium::into_writer(value, &mut bytes).unwrap();
+            bytes
+        };
+        let key = key
+            .iter()
+            .map(|(label, value)| ((*label).into(), value.clone()));
+        let key = cbor(&Value::Map(key.collect()));
+        let data = [[7; 53].as_slice(), &[0, 4], &CREDENTIAL, &key].concat();
+        let object = Value::Map(vec![
+            ("fmt".into(), "none".into()),
+            ("attStmt".into(), Value::Map(Vec::new())),
+            ("authData".into(), Value::Bytes(data.clone())),
+        ]);
+        (cbor(&object), data)
+    }
+
+    #[test]
+    fn a_registration_carries_the_key_in_its_attestation() {
+        let coordinate = |byte: u8| Value::Bytes(vec![byte; 32]);
+        let p256 = [
+            (1, 2.into()),
+            (3, ES256.into()),
+            (-1, 1.into()),
+            (-2, coordinate(1)),
+            (-3, coordinate(2)),
+        ];
+        let rsa = [(1, 3.into()), (3, (-257).into())];
+        // What `openssl ec -pubout -outform DER` writes before a P-256 point, and the point.
+        let spki = [
+            b"\x30\x59\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01".as_slice(),
+            b"\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07\x03\x42\x00\x04",
+            &[1; 32],
+            &[2; 32],
+        ]
+        .concat();
+        // (name, the key, its algorithm, the public key given)
+        let rows = [
+            ("ES256", p256.as_slice(), -7, Some(spki)),
+            ("another algorithm gives no key", &rsa, -257, None),
+        ];
+        for (name, key, algorithm, public_key) in rows {
+            let (object, data) = attestation(key);
+            let mut response = json!({
+                "clientDataJSON": "e30",
+                "authenticatorData": Base64Url(data),
+                "transports": ["internal"],
+                "publicKeyAlgorithm": algorithm,
+                "attestationObject": Base64Url(object.clone()),
+            });
+            if let Some(key) = public_key {
+                response["publicKey"] = json!(Base64Url(key));
+            }
+            let transports = vec!["internal".to_string()];
+            let written =
+                registration_response(CREDENTIAL.into(), b"{}".into(), object, transports).unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&written).unwrap(),
+                json!({
+                    "id": "-__-AQ",
+                    "rawId": "-__-AQ",
+                    "type": "public-key",
+                    "clientExtensionResults": {},
+                    "response": response,
+                }),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_malformed_attestation_is_an_error() {
+        let (whole, _) = attestation(&[(3, ES256.into())]);
+        let (no_algorithm, _) = attestation(&[]);
+        let rows = [
+            ("nothing", Vec::new()),
+            ("cut off", whole[..whole.len() / 2].to_vec()),
+            ("a key without its algorithm", no_algorithm),
+        ];
+        for (name, object) in rows {
+            let answer = registration_response(CREDENTIAL.into(), Vec::new(), object, Vec::new());
+            assert!(
+                matches!(answer, Err(Error::Failed(_))),
+                "{name}: {answer:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sign_in_names_the_person_only_when_the_authenticator_did() {
+        let rows = [
+            ("a user handle", CREDENTIAL.to_vec(), Some("-__-AQ")),
+            ("none", Vec::new(), None),
+        ];
+        for (name, user_handle, written) in rows {
+            let answer = authentication_response(
+                CREDENTIAL.into(),
+                b"{}".into(),
+                vec![1],
+                vec![2],
+                user_handle,
+            )
+            .unwrap();
+            let mut response =
+                json!({ "clientDataJSON": "e30", "authenticatorData": "AQ", "signature": "Ag" });
+            if let Some(handle) = written {
+                response["userHandle"] = json!(handle);
+            }
+            let answer: serde_json::Value = serde_json::from_str(&answer).unwrap();
+            assert_eq!(answer["response"], response, "{name}");
+        }
+    }
+}

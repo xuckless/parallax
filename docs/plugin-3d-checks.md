@@ -44,7 +44,7 @@ Where `CI` is set, a missing tool or a compositor that does not start fails the 
 | Android emulator API 35 (`-gpu host`) | `cargo parallax build android`, logcat, screencap | GL first (the emulator's backend row), the host GPU through the emulator's GL translator: 55–59 3D frames/s each with a GPUI frame; Home then back: 0 frames while hidden, drawing again after (`SurfaceWatch`: a new `Surface`); `--ez animate true`: resizes in step, 32–56 frames/s. GL views no sRGB, so the clear colour is linear (darker) |
 | iOS simulator (Mac) | `cargo parallax run ios`, simulator screenshot | Metal, "Apple iOS simulator GPU", 61–63 3D frames/s each with a GPUI frame, cube drawn under the div, no tearing (Mailbox; Immediate tore) |
 | macOS | `cargo clippy -D warnings` for `aarch64-apple-darwin` on the Mac | clean; the runtime run is an owner check (needs a logged-in GUI session) |
-| Windows | `cargo clippy --target x86_64-pc-windows-msvc` on Linux (CI: `parallax-3d-windows-build`) | clean; the runtime run is an owner check |
+| Windows | `cargo clippy --target x86_64-pc-windows-msvc` on Linux (CI: `plugins-windows-build`) | clean; the runtime run is an owner check |
 
 WebGPU's row runs Chromium with `--enable-features=Vulkan --use-vulkan=swiftshader --use-angle=swiftshader
 --enable-unsafe-swiftshader`. A CI runner has no display or GPU: `--use-angle=gl` (fine on a desktop,
@@ -53,8 +53,8 @@ display", the GPU process exits), and ANGLE's SwiftShader alone gives WebGPU an 
 ("Could not find SharedImageBackingFactory … WebgpuSwapChainTexture"), so both devices are lost.
 
 CI: `plugin 3d` (clippy, tests, Android clippy, wasm check), the device jobs `parallax-3d-linux` and
-`parallax-3d-web`, and the build jobs `parallax-3d-windows-build` and `parallax-3d-apple-build` ([ci.md](ci.md)).
+`parallax-3d-web`, and the build jobs `plugins-windows-build` and `plugins-apple-build` ([ci.md](ci.md)).
 
 ---
-*Last updated: 2026-12-09 · Audited for Parallax 0.8.x*
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

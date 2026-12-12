@@ -5,6 +5,7 @@ device jobs to run>`).
 
 Usage: git diff --name-only --no-renames BASE HEAD | scripts/ci-tiers.py --event EVENT --ref REF
        scripts/ci-tiers.py --all --event EVENT --ref REF    every tier (no usable base to diff against)
+       scripts/ci-tiers.py --packages ROW                   the cargo `-p` flags of a PLUGINS row
        scripts/ci-tiers.py --test                           run the rows of TESTS below and check ci.yml's device jobs
 `--no-renames`: a moved file is both its old and its new path, so both sides are classed.
 """
@@ -14,17 +15,22 @@ import fnmatch
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
-WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/ci.yml"
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = ROOT / ".github/workflows/ci.yml"
 
-# Plugin crates in this repository: name → directory. A plugin's own job runs when its directory changes, and every
-# plugin's when core or essentials change. To add a plugin, add one row; its directory holds a Cargo package
-# (a workspace member) and may hold `ci.sh` for its native checks (docs/ci-tiers.md#plugins).
+# Plugin crates in this repository: row name → its directories (globs), each a Cargo package of the workspace. A row's
+# own job runs when one of them changes, and every row's when core or essentials change. Its first directory may hold
+# `ci.sh` for native checks (docs/ci-tiers.md#plugins). To add a plugin, add one row, or a directory to the row of the
+# family it belongs to: a row is a runner and a cache.
 PLUGINS = {
-    "3d": "plugins/3d",
-    "system": "plugins/system",
-    "looks": "plugins/looks",
+    "3d": ["plugins/3d"],
+    "system": ["plugins/system"],
+    "looks": ["plugins/looks"],
+    # passkeys shares the row: it has no checks of its own beyond the cargo steps and its Kotlin.
+    "inlays-and-passkeys": ["plugins/inlay", "plugins/inlay/example", "plugins/inlay-*", "plugins/passkeys"],
 }
 
 # Path → tier, first match wins (fnmatch globs, `*` crosses `/`). Pristine third-party copies come before the docs
@@ -69,10 +75,13 @@ PATHS = [
 ]
 
 # Tier → the tiers it runs: what depends on it is tested with it. `plugins` stands for every plugin's row. The docs
-# check runs on every change (`tiers`): docs link code by path, so a moved or deleted file breaks them.
+# check runs on every change (`tiers`): docs link code by path, so a moved or deleted file breaks them. `plugin-builds`:
+# the Windows and Apple compile jobs the 3d and inlay rows share.
 CASCADE = {
-    "core": {"core", "essentials", "plugins"},
-    "essentials": {"essentials", "plugins"},
+    "core": {"core", "essentials", "plugins", "plugin-builds"},
+    "essentials": {"essentials", "plugins", "plugin-builds"},
+    "plugin:3d": {"plugin:3d", "plugin-builds"},
+    "plugin:inlays-and-passkeys": {"plugin:inlays-and-passkeys", "plugin-builds"},
     "docs": {"docs"},
     "looks": {"looks"},
 }
@@ -108,11 +117,12 @@ DEVICE_JOBS = {
     "system-android": "plugin:system",
     "system-web": "plugin:system",
     # parallax-3d's runtime checks (scripts/3d-checks.sh, docs/plugin-3d.md): Wayland in a headless GNOME Shell, the
-    # web in Chromium on WebGL2 and WebGPU; its Windows and Apple hosts compiled (clippy) where nothing runs them.
+    # web in Chromium on WebGL2 and WebGPU.
     "parallax-3d-linux": "plugin:3d",
     "parallax-3d-web": "plugin:3d",
-    "parallax-3d-windows-build": "plugin:3d",
-    "parallax-3d-apple-build": "plugin:3d",
+    # The 3d, inlay and passkeys plugins' Windows and Apple sides compiled where nothing runs them, Swift included.
+    "plugins-windows-build": "plugin-builds",
+    "plugins-apple-build": "plugin-builds",
     # Gate 10's reference apps (refapps/, docs/refapps.md), each built on its own OS: their own paths, and every full
     # run (nightly, main, tags), never through the cascade: a reference app's build is slow.
     "looks-winui": "looks",
@@ -129,8 +139,14 @@ DEVICE_EVENTS = {"pull_request", "workflow_dispatch"}
 
 
 def tier_of(path, plugins):
-    rows = [(f"{directory}/*", f"plugin:{name}") for name, directory in plugins.items()] + PATHS
+    rows = [(f"{glob}/*", f"plugin:{name}") for name, globs in plugins.items() for glob in globs] + PATHS
     return next(tier for pattern, tier in rows if fnmatch.fnmatchcase(path, pattern))
+
+
+def packages(globs):
+    """`-p <name>` for the Cargo package in each directory of a PLUGINS row."""
+    manifests = [m for glob in globs for m in sorted(ROOT.glob(f"{glob}/Cargo.toml"))]
+    return " ".join(f"-p {tomllib.loads(m.read_text())['package']['name']}" for m in manifests)
 
 
 def tiers(paths, event, ref, everything=False, plugins=PLUGINS):
@@ -151,7 +167,7 @@ def tiers(paths, event, ref, everything=False, plugins=PLUGINS):
         "core": "core" in run,
         "essentials": "essentials" in run,
         "docs": True,
-        "plugins": [{"name": name, "path": plugins[name]} for name in names],
+        "plugins": [{"name": n, "path": plugins[n][0], "packages": packages(plugins[n])} for n in names],
         "devices": sorted(job for job, tier in DEVICE_JOBS.items() if devices and tier in run),
     }
 
@@ -185,7 +201,7 @@ def outputs(result):
 PR = ("pull_request", "refs/pull/1/merge")
 PUSH = ("push", "refs/heads/wave-20-ci")
 # The rows run with the real plugin table plus a plugin without device jobs, so both kinds are exercised.
-DEMO = {"demo": "plugins/demo", **PLUGINS}
+DEMO = {"demo": ["plugins/demo"], **PLUGINS}
 EVERY_PLUGIN = sorted(DEMO)
 # Expected device jobs: every one, the ones an essentials change runs (with every plugin's, by the cascade),
 # system's own, none.
@@ -194,8 +210,9 @@ ALL = sorted(DEVICE_JOBS)
 CORE = sorted(job for job, tier in DEVICE_JOBS.items() if tier != "looks")
 LOOKS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "looks")
 SYSTEM_UI = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:system")
-THREE_D = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin:3d")
-ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials" or tier.startswith("plugin:"))
+BUILDS = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "plugin-builds")
+THREE_D = sorted(BUILDS + [job for job, tier in DEVICE_JOBS.items() if tier == "plugin:3d"])
+ESSENTIAL = sorted(job for job, tier in DEVICE_JOBS.items() if tier == "essentials" or tier.startswith("plugin"))
 NONE = []
 # (name, paths, (event, ref), expected outputs; `plugins` as names). One row per path class and per full ref.
 TESTS = [
@@ -224,6 +241,9 @@ TESTS = [
     ("plugin's own change", ["plugins/demo/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=NONE, plugins=["demo"])),
     ("system's change runs its devices", ["plugins/system/src/lib.rs"], PR, dict(core=False, essentials=False, docs=True, devices=SYSTEM_UI, plugins=["system"])),
     ("3d's change runs its devices", ["plugins/3d/src/gpu.rs"], PR, dict(core=False, essentials=False, docs=True, devices=THREE_D, plugins=["3d"])),
+    ("an inlay plugin's change compiles it everywhere", ["plugins/inlay-map/apple/MapView.swift"], PR, dict(core=False, essentials=False, docs=True, devices=BUILDS, plugins=["inlays-and-passkeys"])),
+    ("the inlay engine's push skips devices", ["plugins/inlay/src/engine.rs"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["inlays-and-passkeys"])),
+    ("passkeys shares the inlays' row", ["plugins/passkeys/src/lib.rs"], PR, dict(core=False, essentials=False, devices=BUILDS, plugins=["inlays-and-passkeys"])),
     ("system's push skips devices", ["plugins/system/example/checks/expected.json"], PUSH, dict(core=False, essentials=False, devices=NONE, plugins=["system"])),
     ("main runs all", ["docs/ci.md"], ("push", "refs/heads/main"), dict(core=True, essentials=True, docs=True, devices=ALL, plugins=EVERY_PLUGIN)),
     ("release branch runs all", ["docs/ci.md"], ("push", "refs/heads/release/0.4"), dict(core=True, essentials=True, docs=True, devices=ALL)),
@@ -248,6 +268,10 @@ def run_tests():
         if got != want:
             failed += 1
             print(f"FAIL {name}: got {got}, want {want}")
+    # Every plugin row has packages to check, so a renamed directory doesn't turn its job into a workspace run.
+    if empty := sorted(name for name, globs in PLUGINS.items() if any(not packages([glob]) for glob in globs)):
+        failed += 1
+        print(f"FAIL plugin rows with a directory that holds no package: {empty}")
     # ci.yml's device jobs and DEVICE_JOBS name the same jobs, each `if:` naming its own job.
     found = workflow_device_jobs(WORKFLOW.read_text())
     if sorted(named for _, named in found) != ALL or any(job != named for job, named in found):
@@ -258,7 +282,7 @@ def run_tests():
     if unjudged:
         failed += 1
         print(f"FAIL device jobs in no tier-* job's needs: {unjudged}")
-    print(f"{len(TESTS) + 2 - failed}/{len(TESTS) + 2} rows pass")
+    print(f"{len(TESTS) + 3 - failed}/{len(TESTS) + 3} rows pass")
     return 1 if failed else 0
 
 
@@ -268,9 +292,13 @@ def main():
     parser.add_argument("--ref")
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--packages", metavar="ROW")
     args = parser.parse_args()
     if args.test:
         return run_tests()
+    if args.packages:
+        print(packages(PLUGINS[args.packages]))
+        return 0
     paths = [] if args.all else [line.strip() for line in sys.stdin if line.strip()]
     print(outputs(tiers(paths, args.event, args.ref, everything=args.all)))
     return 0
