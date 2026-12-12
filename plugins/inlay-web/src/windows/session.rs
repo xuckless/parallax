@@ -21,7 +21,7 @@ use webview2_com::{
     CoreWebView2EnvironmentOptions, CreateCoreWebView2CompositionControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, CursorChangedEventHandler,
     DOMContentLoadedEventHandler, DocumentTitleChangedEventHandler, ExecuteScriptCompletedHandler,
-    ExecuteScriptWithResultCompletedHandler, HistoryChangedEventHandler,
+    ExecuteScriptWithResultCompletedHandler, FocusChangedEventHandler, HistoryChangedEventHandler,
     MoveFocusRequestedEventHandler, NavigationCompletedEventHandler,
     NavigationStartingEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler,
     SourceChangedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
@@ -58,6 +58,8 @@ pub struct Session {
     refused: Cell<bool>,
     /// The pointer is over the page: its cursor is the one to show.
     over: Cell<bool>,
+    /// The page has the window's keyboard.
+    focused: Cell<bool>,
     /// The ids of the scripts run in every page.
     scripts: RefCell<Vec<HSTRING>>,
     /// WebView2's own user agent, kept once the app sets another: WebView2 takes an empty one for no change.
@@ -105,6 +107,7 @@ impl Session {
             first: RefCell::new(First::Coming(Vec::new())),
             refused: Cell::new(false),
             over: Cell::new(false),
+            focused: Cell::new(false),
             scripts: RefCell::default(),
             agent: RefCell::default(),
         })
@@ -646,6 +649,16 @@ impl Session {
                 }),
                 &mut token,
             )?;
+            for focused in [true, false] {
+                let turned = on!(FocusChangedEventHandler, |session, _args| {
+                    session.focused.set(focused);
+                    Ok(())
+                });
+                match focused {
+                    true => controller.add_GotFocus(&turned, &mut token),
+                    false => controller.add_LostFocus(&turned, &mut token),
+                }?;
+            }
             controller.add_MoveFocusRequested(
                 &on!(MoveFocusRequestedEventHandler, |session, args| {
                     let Some(args) = args else { return Ok(()) };
@@ -743,6 +756,12 @@ impl Session {
         self.forget(view);
         if !had {
             return;
+        }
+        // WebView2 does not say it gives the keyboard back when it is hidden, and GPUI takes it only when its window is
+        // activated.
+        if self.focused.get() {
+            // SAFETY: GPUI's own window, on its thread. A closed one is refused, and needs no keyboard.
+            unsafe { SetFocus(Some(view.hwnd)) }.ok();
         }
         let before = self.shown.borrow().last().and_then(Weak::upgrade);
         if let Some(before) = before {
