@@ -350,10 +350,10 @@ index 70839b1..3e6b98d 100644
  #[cfg(test)]
 diff --git a/gpui/src/window/native_view_focus.rs b/gpui/src/window/native_view_focus.rs
 new file mode 100644
-index 0000000..6b755f8
+index 0000000..7c3c6b2
 --- /dev/null
 +++ b/gpui/src/window/native_view_focus.rs
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,332 @@
 +//! Keyboard focus between the window's content and its native views, both ways, and native views under a modal.
 +//!
 +//! GPUI's focus is the one state: a native view has the keyboard while its handle is focused and no modal covers it
@@ -683,8 +683,305 @@ index 0000000..6b755f8
 +        self.native_views.iter().filter_map(Weak::upgrade).find(|view| view.id == id)
 +    }
 +}
++
++#[cfg(test)]
++mod tests;
+diff --git a/gpui/src/window/native_view_focus/tests.rs b/gpui/src/window/native_view_focus/tests.rs
+new file mode 100644
+index 0000000..1b4f620
+--- /dev/null
++++ b/gpui/src/window/native_view_focus/tests.rs
+@@ -0,0 +1,288 @@
++//! The table of docs/native-view-focus.md, on a view whose keys the app forwards: the window asks it to take the
++//! keyboard by calling it, as the other platforms are asked through `set_focused_native_view`.
++
++use super::*;
++use crate::{Context, Focusable as _, Render, TestAppContext, WindowHandle, div, prelude::*, px};
++use std::{cell::RefCell, ptr::NonNull};
++
++use NativeViewFocusAnswer::{NothingToFocus, TookFocus};
++use NativeViewFocusEntry::{AtFirstPart, AtLastPart, AtPartFocusedBefore};
++use NativeViewFocusExit::{BeforeFirstPart, PastLastPart};
++
++#[test]
++fn which_views_are_tab_stops() {
++    use NativeViewInputSupport::{DeliveredByPlatform, ForwardedByApp, TouchesHandedOverByWindow};
++    let parts = || NativeViewTabStops::PartsAreTabStops(Rc::new(|_, _, _| TookFocus));
++    // (tab stops, whether Tab stops at the view: its parts found by the platform, and not)
++    let rows = [
++        (NativeViewTabStops::FoundByPlatform, true, false),
++        (NativeViewTabStops::NoTabStop, false, false),
++        (NativeViewTabStops::OneTabStop, true, true),
++        (parts(), true, true),
++    ];
++    for (tab_stops, found, not_found) in rows {
++        for (platform, expected) in [
++            (DeliveredByPlatform, found),
++            (TouchesHandedOverByWindow, found),
++            (ForwardedByApp, not_found),
++        ] {
++            assert_eq!(tab_stops.is_tab_stop(platform), expected, "{tab_stops:?}, {platform:?}");
++        }
++    }
++}
++
++#[test]
++fn only_a_view_that_is_one_stop_never_hears_tab() {
++    let parts = NativeViewTabStops::PartsAreTabStops(Rc::new(|_, _, _| TookFocus));
++    // (tab stops, key, whether it is kept from the view)
++    let rows = [
++        (NativeViewTabStops::OneTabStop, "tab", true),
++        (NativeViewTabStops::OneTabStop, "shift-tab", true),
++        (NativeViewTabStops::OneTabStop, "ctrl-tab", false),
++        (NativeViewTabStops::OneTabStop, "a", false),
++        (parts, "tab", false),
++    ];
++    for (tab_stops, key, kept) in rows {
++        let keystroke = Keystroke::parse(key).unwrap();
++        assert_eq!(tab_stops.keeps_from_view(&keystroke), kept, "{tab_stops:?}, {key}");
++    }
++}
++
++/// The Tab stops "before", the view and "after", and a modal over them or not.
++#[derive(Clone)]
++struct Form {
++    before: FocusHandle,
++    view: NativeView,
++    after: FocusHandle,
++    modal: bool,
++}
++
++impl Render for Form {
++    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++        let field = |handle: &FocusHandle| div().size(px(20.)).track_focus(handle);
++        div()
++            .size_full()
++            .child(field(&self.before))
++            .child(div().size(px(100.)).child(self.view.clone()))
++            .child(field(&self.after))
++            .when(self.modal, |form| {
++                form.child(div().id("modal").aria_modal(true).occlude().absolute().size_full())
++            })
++    }
++}
++
++/// Where the form's focus is before a row's steps.
++#[derive(Clone, Copy)]
++enum From {
++    Before,
++    View,
++    After,
++}
++
++type Steps = fn(&WindowHandle<Form>, &mut TestAppContext);
++
++fn step(window: &WindowHandle<Form>, cx: &mut TestAppContext, act: impl FnOnce(&Form, &mut Window, &mut App)) {
++    let form = window.root(cx).unwrap();
++    cx.update_window((*window).into(), |_, window, cx| {
++        // Out of the entity, which a Tab may draw.
++        let form = form.read(cx).clone();
++        act(&form, window, cx);
++    })
++    .unwrap();
++    cx.run_until_parked();
++}
++
++fn set_modal(window: &WindowHandle<Form>, cx: &mut TestAppContext, modal: bool) {
++    window
++        .update(cx, |form, _, cx| {
++            form.modal = modal;
++            cx.notify();
++        })
++        .unwrap();
++    cx.run_until_parked();
++}
++
++#[gpui::test]
++fn focus_moves_between_the_window_and_a_view(cx: &mut TestAppContext) {
++    // (row, focus at first, the view's answer, steps, what is focused then, whether the view has the keyboard, the parts
++    // it was asked to take it at meanwhile). To add a case, add its row.
++    type Row = (
++        &'static str,
++        From,
++        NativeViewFocusAnswer,
++        Steps,
++        &'static str,
++        bool,
++        &'static [NativeViewFocusEntry],
++    );
++    let rows: [Row; 13] = [
++        (
++            "Tab reaches the view",
++            From::Before,
++            TookFocus,
++            |form, cx| step(form, cx, |_, window, cx| window.focus_next(cx)),
++            "view",
++            true,
++            &[AtFirstPart],
++        ),
++        (
++            "Shift+Tab reaches it",
++            From::After,
++            TookFocus,
++            |form, cx| step(form, cx, |_, window, cx| window.focus_prev(cx)),
++            "view",
++            true,
++            &[AtLastPart],
++        ),
++        (
++            "code focuses its handle",
++            From::Before,
++            TookFocus,
++            |form, cx| step(form, cx, |form, window, cx| window.focus(&form.view.focus_handle(cx), cx)),
++            "view",
++            true,
++            &[AtPartFocusedBefore],
++        ),
++        (
++            "the OS focuses it",
++            From::Before,
++            TookFocus,
++            |form, cx| step(form, cx, |form, window, cx| window.focus_native_view(form.view.0.id, cx)),
++            "view",
++            true,
++            &[AtPartFocusedBefore],
++        ),
++        (
++            "Tab past its last part",
++            From::View,
++            TookFocus,
++            |form, cx| step(form, cx, |form, window, cx| form.view.leave_focus(PastLastPart, window, cx)),
++            "after",
++            false,
++            &[],
++        ),
++        (
++            "Shift+Tab before its first",
++            From::View,
++            TookFocus,
++            |form, cx| step(form, cx, |form, window, cx| form.view.leave_focus(BeforeFirstPart, window, cx)),
++            "before",
++            false,
++            &[],
++        ),
++        (
++            "it says so late, once another has focus",
++            From::After,
++            TookFocus,
++            |form, cx| step(form, cx, |form, window, cx| form.view.leave_focus(BeforeFirstPart, window, cx)),
++            "after",
++            false,
++            &[],
++        ),
++        (
++            "something else is focused",
++            From::View,
++            TookFocus,
++            |form, cx| step(form, cx, |form, window, cx| window.focus(&form.before, cx)),
++            "before",
++            false,
++            &[],
++        ),
++        (
++            "Tab finds nothing to focus in it: on to the next stop",
++            From::Before,
++            NothingToFocus,
++            |form, cx| step(form, cx, |_, window, cx| window.focus_next(cx)),
++            "after",
++            false,
++            &[AtFirstPart],
++        ),
++        (
++            "a modal opens over it: it keeps the focus, not the keyboard",
++            From::View,
++            TookFocus,
++            |form, cx| set_modal(form, cx, true),
++            "view",
++            false,
++            &[],
++        ),
++        (
++            "the modal closes",
++            From::View,
++            TookFocus,
++            |form, cx| {
++                set_modal(form, cx, true);
++                set_modal(form, cx, false);
++            },
++            "view",
++            true,
++            &[AtPartFocusedBefore],
++        ),
++        (
++            "the OS focuses it under a modal",
++            From::Before,
++            TookFocus,
++            |form, cx| {
++                set_modal(form, cx, true);
++                step(form, cx, |form, window, cx| window.focus_native_view(form.view.0.id, cx));
++            },
++            "before",
++            false,
++            &[],
++        ),
++        (
++            "Tab under a modal",
++            From::Before,
++            TookFocus,
++            |form, cx| {
++                set_modal(form, cx, true);
++                step(form, cx, |_, window, cx| window.focus_next(cx));
++            },
++            "after",
++            false,
++            &[],
++        ),
++    ];
++    for (row, from, answer, steps, focused, has_keyboard, asked) in rows {
++        let entries = Rc::new(RefCell::new(Vec::new()));
++        let window = cx.add_window(|window, cx| {
++            let support = NativeViewInputSupport::ForwardedByApp;
++            window.platform_window.as_test().unwrap().set_native_view_input_support(support);
++            // SAFETY: The test platform never reads the view it is given.
++            let view = unsafe { NativeView::new(NonNull::dangling(), window, cx) }.unwrap();
++            let entries = entries.clone();
++            view.set_tab_stops(NativeViewTabStops::PartsAreTabStops(Rc::new(move |entry, _, _| {
++                entries.borrow_mut().push(entry);
++                answer
++            })));
++            Form {
++                before: cx.focus_handle().tab_stop(true),
++                view,
++                after: cx.focus_handle().tab_stop(true),
++                modal: false,
++            }
++        });
++        cx.run_until_parked();
++        step(&window, cx, |form, window, cx| {
++            let handle = match from {
++                From::Before => form.before.clone(),
++                From::View => form.view.focus_handle(cx),
++                From::After => form.after.clone(),
++            };
++            window.focus(&handle, cx);
++        });
++        entries.borrow_mut().clear();
++
++        steps(&window, cx);
++        let mut has = "nothing";
++        step(&window, cx, |form, window, cx| {
++            let places =
++                [("before", form.before.clone()), ("view", form.view.focus_handle(cx)), ("after", form.after.clone())];
++            has = (places.iter()).find(|(_, handle)| handle.is_focused(window)).map_or("nothing", |(name, _)| name);
++        });
++        assert_eq!(has, focused, "{row}: GPUI's focus");
++        let keyboard = cx.test_window(window.into()).focused_native_view();
++        assert_eq!(keyboard.is_some(), has_keyboard, "{row}: the keyboard");
++        assert_eq!(*entries.borrow(), asked, "{row}: what the view was asked");
++    }
++}
 diff --git a/gpui/src/window/native_view_style.rs b/gpui/src/window/native_view_style.rs
-index b769f50..0368a16 100644
+index 780cf76..5126d91 100644
 --- a/gpui/src/window/native_view_style.rs
 +++ b/gpui/src/window/native_view_style.rs
 @@ -29,8 +29,13 @@ pub struct PaintNativeViewStyle {
