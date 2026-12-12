@@ -9,6 +9,26 @@ pub use parallax::widgets
 pub mod parallax::linux
 pub use parallax::linux::Committed
 pub use parallax::linux::NativeViewBuffers
+pub mod parallax::native_island
+pub struct parallax::native_island::NativeIsland(_)
+impl parallax::native_island::NativeIsland
+pub fn parallax::native_island::NativeIsland::arguments_json(&self) -> &str
+pub fn parallax::native_island::NativeIsland::name(&self) -> &'static str
+pub fn parallax::native_island::NativeIsland::on_message_from_host<V: 'static>(&self, &mut gpui::app::context::Context<'_, V>, impl core::ops::function::Fn(&mut V, &parallax::native_island::NativeIslandMessage, &mut gpui::app::context::Context<'_, V>) + 'static)
+pub fn parallax::native_island::NativeIsland::send_message_to_host(&self, &str, &str)
+impl core::clone::Clone for parallax::native_island::NativeIsland
+pub fn parallax::native_island::NativeIsland::clone(&self) -> Self
+pub struct parallax::native_island::NativeIslandMessage
+pub parallax::native_island::NativeIslandMessage::name: alloc::string::String
+pub parallax::native_island::NativeIslandMessage::payload_json: alloc::string::String
+impl core::clone::Clone for parallax::native_island::NativeIslandMessage
+pub fn parallax::native_island::NativeIslandMessage::clone(&self) -> Self
+impl core::cmp::Eq for parallax::native_island::NativeIslandMessage
+impl core::cmp::PartialEq for parallax::native_island::NativeIslandMessage
+pub fn parallax::native_island::NativeIslandMessage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for parallax::native_island::NativeIslandMessage
+pub fn parallax::native_island::NativeIslandMessage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for parallax::native_island::NativeIslandMessage
 pub mod parallax::parallax_android
 pub use parallax::parallax_android::<<::parallax_android::*>>
 pub mod parallax::parallax_ext
@@ -96,6 +116,7 @@ pub fn parallax::prelude::run(impl core::ops::function::FnOnce(&mut gpui::app::A
 pub macro parallax::android_app!
 pub macro parallax::android_app_fixed!
 pub macro parallax::android_main!
+pub macro parallax::native_islands!
 pub enum parallax::AppBody
 pub parallax::AppBody::Fixed
 pub parallax::AppBody::Scrolls
