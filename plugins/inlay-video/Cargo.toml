@@ -31,7 +31,7 @@ android_package = "io.github.xuckless.parallax.video"
 kotlin = "android/kotlin"
 application = "android/application.xml"
 proguard = "android/proguard-rules.pro"
-permissions = ["INTERNET", "ACCESS_NETWORK_STATE"]
+permissions = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"]
 # The newest that compile against API 35, as every plugin's here.
 dependencies = [
     "androidx.media3:media3-exoplayer:1.9.4",

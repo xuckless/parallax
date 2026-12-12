@@ -67,6 +67,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Changed
 
+- `cargo-parallax`: a plugin's `ios.sources` compiles its subdirectories' files too, and `android.permissions` must be
+  full names (`android.permission.CAMERA`): Android ignores any other without a word.
 - `parallax-native-ui` is now `parallax-system` (plugins/system; paths `parallax_system`, example `system-example`),
   and `parallax-presets` is now `parallax-looks` (plugins/looks; paths `parallax_looks`). The old crates stay for one
   line as shims that only re-export the new ones. On Android the plugin's Java package is

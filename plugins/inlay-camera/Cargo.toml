@@ -31,7 +31,7 @@ android_package = "io.github.xuckless.parallax.camera"
 [package.metadata.parallax.android]
 kotlin = "android/kotlin"
 proguard = "android/proguard-rules.pro"
-permissions = ["CAMERA"]
+permissions = ["android.permission.CAMERA"]
 # The newest that compile against API 35, as every plugin's here.
 dependencies = [
     "androidx.camera:camera-core:1.5.3",
