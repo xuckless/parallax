@@ -167,7 +167,7 @@ impl RustInlay for View {
     }
 
     fn input(&self, input: &PlatformInput) -> bool {
-        let order = hand::order(input);
+        let order = hand::order(input, &self.props.borrow());
         let used = order.is_some();
         if let Some(order) = order {
             self.map.send(order);

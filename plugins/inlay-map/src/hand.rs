@@ -8,10 +8,11 @@ use parallax::gpui::{
     Keystroke, MouseButton, Pixels, PlatformInput, Point, ScrollDelta, ScrollSource,
 };
 
+use crate::MapView;
 use crate::map::{Hold, Key, Order};
 
-/// What an event asks of the map, if anything.
-pub fn order(input: &PlatformInput) -> Option<Order> {
+/// What an event asks of the map, if anything. The wheel and the pinches its props forbid are the page's around it.
+pub fn order(input: &PlatformInput, props: &MapView) -> Option<Order> {
     let at = |at: Point<Pixels>| [at.x, at.y].map(|length| f64::from(f32::from(length)));
     Some(match input {
         PlatformInput::MouseDown(event) => {
@@ -35,15 +36,21 @@ pub fn order(input: &PlatformInput) -> Option<Order> {
         }
         PlatformInput::MouseUp(event) => Order::Release(at(event.position)),
         PlatformInput::Scroll(event) => match (event.source, event.delta) {
+            (ScrollSource::Touch, ScrollDelta::Pixels(_)) if !props.scroll => return None,
             (ScrollSource::Touch, ScrollDelta::Pixels(by)) => Order::Pan(at(by)),
             (_, delta) => {
                 let (by, rate) = match delta {
                     ScrollDelta::Lines(lines) => (lines.y * WHEEL_LINE, WHEEL_RATE),
                     ScrollDelta::Pixels(pixels) => (f32::from(pixels.y), TOUCHPAD_RATE),
                 };
+                // A wheel turned only sideways is no zoom.
+                if !props.zoom || by == 0. {
+                    return None;
+                }
                 Order::Closer(closer(f64::from(by) * rate), at(event.position), false)
             }
         },
+        PlatformInput::Pinch(_) if !props.zoom => return None,
         PlatformInput::Pinch(event) => {
             Order::Closer(1. + f64::from(event.delta), at(event.position), false)
         }
