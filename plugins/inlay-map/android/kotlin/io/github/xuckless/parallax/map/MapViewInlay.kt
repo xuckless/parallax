@@ -59,6 +59,9 @@ private val STYLES: Map<MapStyle, Pair<Int, String?>> = mapOf(
     MapStyle.Hybrid to (GoogleMap.MAP_TYPE_HYBRID to null),
 )
 
+/** How long, in milliseconds, the app's poster covers a map whose tiles are still coming. */
+private const val PATIENCE = 4000L
+
 private fun Place.point() = LatLng(latitude, longitude)
 
 private fun LatLng.place() = Place(latitude, longitude)
@@ -100,6 +103,8 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
     private var map: GoogleMap? = null
 
     private var moving = false
+
+    private val patience = Runnable(::drawn)
 
     private val memory = object : ComponentCallbacks {
         override fun onConfigurationChanged(configuration: Configuration) {}
@@ -170,6 +175,8 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
             moving = false
         }
         map.setOnMapLoadedCallback(::drawn)
+        // Without a network the tiles never come, and that callback neither.
+        view.postDelayed(patience, PATIENCE)
         // The centre is of what the insets leave.
         setInsets(props.insets)
         setCamera(props.camera)
@@ -311,6 +318,7 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
 
     override fun disconnect() {
         if (google == null) return
+        view.removeCallbacks(patience)
         activity?.lifecycle?.removeObserver(follow)
         context.unregisterComponentCallbacks(memory)
         lifecycle.currentState = Lifecycle.State.DESTROYED

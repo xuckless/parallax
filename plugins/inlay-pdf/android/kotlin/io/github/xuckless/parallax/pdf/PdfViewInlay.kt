@@ -71,9 +71,9 @@ class PdfViewInlay(context: Context) : PdfViewInlayBase(context), Reading {
     }
 
     private fun failed(error: Throwable) {
-        val why = if (error is SecurityException) "the PDF needs a password, or another one" else "no PDF: ${error.message}"
-        emitFailed(why)
-        broke(why)
+        emitFailed(
+            if (error is SecurityException) "the PDF needs a password, or another one" else "no PDF: ${error.message}",
+        )
     }
 
     override fun firstPage() = drawn()

@@ -272,7 +272,6 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
         emitFailed(why)
         if (page != Page.Blank) return
         page = Page.Failed
-        views.lastOrNull()?.broke(why)
     }
 
     private inner class Client : WebViewClient() {

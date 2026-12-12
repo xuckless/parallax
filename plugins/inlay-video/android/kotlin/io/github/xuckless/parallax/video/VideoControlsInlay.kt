@@ -56,8 +56,6 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
 
     override fun firstFrame() = drawn()
 
-    override fun failed(why: String) = broke(why)
-
     override fun changed() {
         picture.keepScreenOn = shown?.player?.isPlaying == true
     }

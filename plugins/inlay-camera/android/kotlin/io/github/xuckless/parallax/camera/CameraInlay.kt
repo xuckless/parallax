@@ -140,7 +140,8 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
             try {
                 bind(provider)
             } catch (error: IllegalArgumentException) {
-                // No camera on that side, or none that does all of it.
+                // No camera on that side, or none that does all of it. The next change tries again.
+                rebinds = true
                 emitFailed("Camera could not be started: ${error.message}")
                 return
             }

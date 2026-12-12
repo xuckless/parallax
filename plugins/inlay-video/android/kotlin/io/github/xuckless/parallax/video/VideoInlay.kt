@@ -51,8 +51,6 @@ class VideoInlay(context: Context) : VideoInlayBase(context), Screen {
 
     override fun firstFrame() = drawn()
 
-    override fun failed(why: String) = broke(why)
-
     override fun changed() {
         picture.keepScreenOn = shown?.player?.isPlaying == true
         pictureInPicture.update()

@@ -70,8 +70,6 @@ internal interface Screen {
     /** The first frame since it got the picture. */
     fun firstFrame() {}
 
-    fun failed(why: String) {}
-
     /** It started, stopped or took another shape. */
     fun changed() {}
 }
@@ -110,7 +108,10 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
                 Player.STATE_READY -> report(PlayerStatus.Ready)
-                Player.STATE_ENDED -> report(PlayerStatus.Ended)
+                Player.STATE_ENDED -> {
+                    report(PlayerStatus.Ended)
+                    stopped()
+                }
                 Player.STATE_BUFFERING ->
                     if (status != PlayerStatus.Loading) report(PlayerStatus.Buffering)
                 // After an error, which says so itself, and before a source.
@@ -151,7 +152,8 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
                 player.prepare()
                 return
             }
-            failed("${error.errorCodeName}: ${error.cause?.message ?: error.message}")
+            emitFailed("${error.errorCodeName}: ${error.cause?.message ?: error.message}")
+            stopped()
         }
     }
 
@@ -166,7 +168,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         override fun onStart(owner: LifecycleOwner) {
             if (!held) return
             held = false
-            player.playWhenReady = props.playing
+            setPlaying(props.playing)
         }
     }
 
@@ -190,8 +192,14 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
     }
 
     override fun setPlaying(playing: Boolean) {
-        // After an error the player is idle, and only this starts it again.
-        if (playing && player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+        if (playing && player.mediaItemCount > 0) {
+            when (player.playbackState) {
+                // After an error, where it stood.
+                Player.STATE_IDLE -> player.prepare()
+                Player.STATE_ENDED -> player.seekToDefaultPosition()
+                else -> {}
+            }
+        }
         if (!held) player.playWhenReady = playing
     }
 
@@ -242,7 +250,7 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         val uri = Uri.parse(props.source).let { if (it.scheme == null) Uri.fromFile(File(props.source)) else it }
         val item = MediaItem.Builder().setUri(uri).setMediaMetadata(metadata())
         props.drm?.let { drm ->
-            val scheme = SCHEMES[drm.scheme] ?: return failed("Android has no ${drm.scheme}")
+            val scheme = SCHEMES[drm.scheme] ?: return emitFailed("Android has no ${drm.scheme}")
             item.setDrmConfiguration(
                 MediaItem.DrmConfiguration.Builder(scheme)
                     .setLicenseUri(drm.licenseUrl)
@@ -273,9 +281,9 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         emitStatus(status)
     }
 
-    private fun failed(why: String) {
-        emitFailed(why)
-        screens.forEach { it.failed(why) }
+    /** It ended or failed. The app hears that it no longer plays, so that its `playing` starts it again. */
+    private fun stopped() {
+        player.playWhenReady = false
     }
 
     /** Where it is, now and at every `timeEvery` until it stops. */
