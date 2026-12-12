@@ -11,6 +11,7 @@ use parallax::{
 };
 use parallax_inlay::Inlay;
 use parallax_inlay_controls as controls;
+use parallax_inlay_controls::SwitchInlayExt as _;
 
 parallax::native_islands!({
     "counter" => Counter::new,
@@ -74,19 +75,13 @@ impl Settings {
 
 impl Render for Settings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let this = cx.entity();
         let switch = Inlay::new("wifi", controls::Switch::new(self.on))
-            .background(cx.theme().colors.surface)
-            .on_event(move |event, _, cx| {
-                this.update(cx, |this, cx| {
-                    match event {
-                        controls::SwitchEvent::Changed(on) => this.on = *on,
-                    }
-                    this.island
-                        .send_message_to_host("wifi", &this.on.to_string());
-                    cx.notify();
-                });
-            });
+            .background_color(cx.theme().colors.surface)
+            .on_toggled(cx.listener(|this, on: &bool, _, cx| {
+                this.on = *on;
+                this.island.send_message_to_host("wifi", &on.to_string());
+                cx.notify();
+            }));
         card("Parallax island, native switch", cx).child(
             div()
                 .flex()
