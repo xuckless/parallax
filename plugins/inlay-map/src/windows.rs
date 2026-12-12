@@ -168,6 +168,11 @@ impl RustInlay for View {
     }
 
     fn input(&self, input: &PlatformInput) -> bool {
+        // What the map may not do, the page around it gets.
+        let (scrolls, zooms) = {
+            let props = self.props.borrow();
+            (props.scroll, props.zoom)
+        };
         let order = match input {
             PlatformInput::MouseDown(event) => {
                 let hold = match (event.button, event.modifiers.control) {
@@ -190,6 +195,7 @@ impl RustInlay for View {
             }
             PlatformInput::MouseUp(event) => Order::Release(self.at(event.position)),
             PlatformInput::Scroll(event) => match (event.source, event.delta) {
+                (ScrollSource::Touch, ScrollDelta::Pixels(_)) if !scrolls => return false,
                 (ScrollSource::Touch, ScrollDelta::Pixels(by)) => {
                     Order::Pan([by.x, by.y].map(|length| f64::from(f32::from(length))))
                 }
@@ -198,9 +204,14 @@ impl RustInlay for View {
                         ScrollDelta::Lines(lines) => (lines.y * WHEEL_LINE, WHEEL_RATE),
                         ScrollDelta::Pixels(pixels) => (f32::from(pixels.y), TOUCHPAD_RATE),
                     };
+                    // A wheel turned only sideways is no zoom.
+                    if !zooms || by == 0. {
+                        return false;
+                    }
                     Order::Closer(closer(f64::from(by) * rate), self.at(event.position), false)
                 }
             },
+            PlatformInput::Pinch(_) if !zooms => return false,
             PlatformInput::Pinch(event) => {
                 Order::Closer(1. + f64::from(event.delta), self.at(event.position), false)
             }
