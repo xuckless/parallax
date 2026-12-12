@@ -209,7 +209,13 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
         documented(
             &event.doc,
             &format!(
-                "public func emit{}({}) {{ {}emit({index}){} }}",
+                "{}public func emit{}({}) {{ {}emit({index}){} }}",
+                // `emit` goes from any thread; `props` is the main thread's.
+                if event.echoes.is_none() {
+                    "nonisolated "
+                } else {
+                    ""
+                },
                 upper_camel(&event.name),
                 parameter(event),
                 echo.unwrap_or_default(),
@@ -220,7 +226,7 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
     let base = match (&kind.shape, host) {
         (Shape::Object, _) => "InlayObject",
         (Shape::View(_), Host::Plain) => "InlayView",
-        (Shape::View(_), Host::Declarative) => "SwiftUIInlay",
+        (Shape::View(_), Host::SwiftUi) => "SwiftUIInlay",
     };
     let property = |prop: &Field| member(SWIFT, &prop.name);
     fill(

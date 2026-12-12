@@ -88,7 +88,7 @@ pub fn generate(
             text: swift::file(&model, package),
         });
     }
-    if model.kinds.iter().any(|kind| kind.android.is_some()) {
+    if model.kinds.iter().any(|kind| kind.android) {
         let android_package = android_package.ok_or(Error::NoAndroidPackage)?;
         files.push(File {
             path: Path::new("android/kotlin")

@@ -19,6 +19,7 @@ them as the usage text; change both together.
 | `run\|build linux\|windows [--release]` | `cargo run` / `cargo build` of the app crate | [cli-desktop.md](cli-desktop.md) |
 | `run\|build [--release]` | No target: this machine's desktop | [cli-desktop.md](cli-desktop.md) |
 | `new --plugin <name>` | A plugin crate in `./<name>`: lib on the facade, Java and Swift, example app, CI; `new` without `--plugin` points at the app's five files instead of generating them | [plugins.md](plugins.md), [new-app.md](new-app.md) |
+| `inlays [--check]` | In a plugin crate: the Rust, Swift and Kotlin of its inlay kinds, from `inlays/*.toml`; `--check` fails when they are stale | [cli-inlays.md](cli-inlays.md) |
 | `shot\|record [--release] [--out …] [--crop x,y,w,h] [--weston <dir>] …` | Linux: the app in a private headless Weston, a PNG (`shot`) or frames, mp4, webm or gif (`record`) taken from outside; the app needs no code | [cli-shot.md](cli-shot.md) |
 | `--help`, `-h`, `help` | Prints the usage text and exits 0 | this page |
 | `run <target> … -- <app args>` | The app's own arguments: desktop `cargo run -- …`, macOS and iOS process arguments, web the URL's query, Android `--name value` pairs as the Intent's string extras | each target's doc |

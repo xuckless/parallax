@@ -35,10 +35,10 @@ open class PdfViewInlayBase: InlayView {
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
   /// Opened: how many pages.
-  public func emitOpened(_ value: Int) { emit(0) { $0.i32(Int32(clamping: value)) } }
+  nonisolated public func emitOpened(_ value: Int) { emit(0) { $0.i32(Int32(clamping: value)) } }
   public func emitPage(_ value: Int) { props.page = value; emit(1) { $0.i32(Int32(clamping: value)) } }
-  public func emitLink(_ value: String) { emit(2) { $0.string(value) } }
-  public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
+  nonisolated public func emitLink(_ value: String) { emit(2) { $0.string(value) } }
+  nonisolated public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.path = reader.string() }

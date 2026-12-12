@@ -173,12 +173,12 @@ open class PlayerInlayBase: InlayObject {
   open func seek(_ value: Double) {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitStatus(_ value: PlayerStatus) { emit(0) { $0.u16(value.rawValue) } }
-  public func emitTime(_ value: PlayerTime) { emit(1) { value.put(into: &$0) } }
+  nonisolated public func emitStatus(_ value: PlayerStatus) { emit(0) { $0.u16(value.rawValue) } }
+  nonisolated public func emitTime(_ value: PlayerTime) { emit(1) { value.put(into: &$0) } }
   /// The person paused or played it from the OS (headphones, the lock screen, picture in picture).
   public func emitPlaying(_ value: Bool) { props.playing = value; emit(2) { $0.bool(value) } }
-  public func emitSized(_ value: VideoSize) { emit(3) { value.put(into: &$0) } }
-  public func emitFailed(_ value: String) { emit(4) { $0.string(value) } }
+  nonisolated public func emitSized(_ value: VideoSize) { emit(3) { value.put(into: &$0) } }
+  nonisolated public func emitFailed(_ value: String) { emit(4) { $0.string(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.source = reader.string() }
@@ -249,7 +249,7 @@ open class VideoInlayBase: InlayView {
   open func exitPictureInPicture() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitPictureInPicture(_ value: Bool) { emit(0) { $0.bool(value) } }
+  nonisolated public func emitPictureInPicture(_ value: Bool) { emit(0) { $0.bool(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.player = peer(reader.u32()) as? PlayerInlay }
@@ -296,7 +296,7 @@ open class VideoControlsInlayBase: InlayView {
   open func done() {}
 
   // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  public func emitFullScreen(_ value: Bool) { emit(0) { $0.bool(value) } }
+  nonisolated public func emitFullScreen(_ value: Bool) { emit(0) { $0.bool(value) } }
 
   public final override func apply(mask: UInt64, from reader: inout Reader) {
     if mask & (1 << 0) != 0 { props.player = peer(reader.u32()) as? PlayerInlay }

@@ -3,7 +3,7 @@
 
 use crate::HEADER;
 use crate::names::{member, upper_camel};
-use crate::spec::{Enum, Event, Field, Host, Kind, Model, Record, Shape};
+use crate::spec::{Enum, Event, Field, Kind, Model, Record, Shape};
 use crate::template::{fill, lines};
 use crate::types::{Language, doc, variant};
 
@@ -21,7 +21,8 @@ pub fn file(model: &Model, package: &str) -> String {
     let kinds = model
         .kinds
         .iter()
-        .filter_map(|kind| Some(self::kind(model, kind, kind.android?)));
+        .filter(|kind| kind.android)
+        .map(|kind| self::kind(model, kind));
     let runtime = match package {
         RUNTIME => String::new(),
         _ => format!("import {RUNTIME}.*"),
@@ -120,7 +121,7 @@ fn documented(text: &str, item: &str) -> String {
     )
 }
 
-fn kind(model: &Model, kind: &Kind, host: Host) -> String {
+fn kind(model: &Model, kind: &Kind) -> String {
     let setters = kind.props.iter().map(|prop| {
         documented(
             &prop.doc,
@@ -186,10 +187,9 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
         };
         documented(&event.doc, &format!("fun emit{name}({parameter}) {body}"))
     });
-    let base = match (&kind.shape, host) {
-        (Shape::Object, _) => "InlayObject",
-        (Shape::View(_), Host::Plain) => "InlayView",
-        (Shape::View(_), Host::Declarative) => "ComposeInlay",
+    let base = match kind.shape {
+        Shape::Object => "InlayObject",
+        Shape::View(_) => "InlayView",
     };
     let name = upper_camel(&kind.name);
     let values = [

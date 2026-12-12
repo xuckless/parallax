@@ -69,7 +69,7 @@ pub struct Kind {
     /// The props the constructor takes, in order.
     pub new: Vec<String>,
     pub apple: Option<Host>,
-    pub android: Option<Host>,
+    pub android: bool,
     pub rust: Vec<RustTarget>,
     pub props: Vec<Field>,
     pub events: Vec<Event>,
@@ -119,13 +119,13 @@ pub enum Keep {
     Asleep { live: usize },
 }
 
-/// The runtime class a kind's generated base extends.
+/// The runtime class a kind's generated Swift base extends.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Host {
     /// `InlayView`, or an object's `InlayObject`.
     Plain,
-    /// `SwiftUIInlay` on Apple, `ComposeInlay` on Android.
-    Declarative,
+    /// `SwiftUIInlay`. (Compose needs no such choice: `ComposeInlay` is a view a kind holds.)
+    SwiftUi,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -156,7 +156,7 @@ struct KindFile {
     #[serde(default)]
     apple: AppleKey,
     #[serde(default)]
-    android: AndroidKey,
+    android: bool,
     #[serde(default)]
     rust: Vec<RustTarget>,
     #[serde(default)]
@@ -191,7 +191,7 @@ enum InputKey {
 #[serde(untagged, expecting = "expected true, false or \"swiftui\"")]
 enum AppleKey {
     Class(bool),
-    Declarative(SwiftUi),
+    Named(SwiftUi),
 }
 
 #[derive(Deserialize)]
@@ -200,26 +200,7 @@ enum SwiftUi {
     SwiftUi,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged, expecting = "expected true, false or \"compose\"")]
-enum AndroidKey {
-    Class(bool),
-    Declarative(Compose),
-}
-
-#[derive(Deserialize)]
-enum Compose {
-    #[serde(rename = "compose")]
-    Compose,
-}
-
 impl Default for AppleKey {
-    fn default() -> Self {
-        Self::Class(false)
-    }
-}
-
-impl Default for AndroidKey {
     fn default() -> Self {
         Self::Class(false)
     }
@@ -489,7 +470,7 @@ impl Model {
         let name = match ty {
             TypeKey::Name(name) => name,
             TypeKey::Of(TypeOf::Option(inner)) => {
-                return Ok(Type::Option(Box::new(self.resolve(source, key, inner)?)));
+                return self.option_of(source, key, inner);
             }
             TypeKey::Of(TypeOf::Array(inner)) => {
                 return Ok(Type::Array(Box::new(self.resolve(source, key, inner)?)));
@@ -515,6 +496,15 @@ impl Model {
                     format!("no type `{name}`: {scalars}, or an enum or a record of these specs"),
                 )
             })
+    }
+
+    fn option_of(&self, source: &Source, key: &str, inner: &TypeKey) -> Result<Type, Error> {
+        match self.resolve(source, key, inner)? {
+            Type::Option(_) => {
+                Err(source.error(key, "Kotlin cannot tell an option of an option apart"))
+            }
+            inner => Ok(Type::Option(Box::new(inner))),
+        }
     }
 
     /// Whether a record is a part of `name`, arrays (which put their items elsewhere) aside.
@@ -615,21 +605,16 @@ impl Model {
             new: file.new.clone(),
             apple: match file.apple {
                 AppleKey::Class(class) => class.then_some(Host::Plain),
-                AppleKey::Declarative(SwiftUi::SwiftUi) => Some(Host::Declarative),
+                AppleKey::Named(SwiftUi::SwiftUi) => Some(Host::SwiftUi),
             },
-            android: match file.android {
-                AndroidKey::Class(class) => class.then_some(Host::Plain),
-                AndroidKey::Declarative(Compose::Compose) => Some(Host::Declarative),
-            },
+            android: file.android,
             rust: file.rust.clone(),
             props,
             events,
             commands,
         };
-        for (key, host) in [("apple", kind.apple), ("android", kind.android)] {
-            if kind.shape == Shape::Object && host == Some(Host::Declarative) {
-                return Err(source.error(key, "an object has no view, so it is true or false"));
-            }
+        if kind.shape == Shape::Object && kind.apple == Some(Host::SwiftUi) {
+            return Err(source.error("apple", "an object has no view, so it is true or false"));
         }
         Ok(kind)
     }
@@ -640,7 +625,6 @@ impl Model {
         key: &str,
         prop: &PropKey,
     ) -> Result<(Type, Option<Literal>), Error> {
-        let of = |ty| self.resolve(source, key, ty);
         let color = |text: &String| {
             color(text)
                 .ok_or_else(|| source.error(key, format!("{text:?} is not #rrggbb or #rrggbbaa")))
@@ -680,16 +664,19 @@ impl Model {
             }),
             prop.record
                 .as_ref()
-                .map(|name| Ok((named(name, Type::Record, "a record")?, None))),
+                .map(|name| Ok((named(name, Type::Record, "a record")?, Some(Literal::Empty)))),
             prop.object
                 .as_ref()
                 .map(|name| Ok((Type::Object(name.clone()), None))),
             prop.option
                 .as_ref()
-                .map(|ty| Ok((Type::Option(Box::new(of(ty)?)), Some(Literal::Empty)))),
-            prop.array
-                .as_ref()
-                .map(|ty| Ok((Type::Array(Box::new(of(ty)?)), Some(Literal::Empty)))),
+                .map(|ty| Ok((self.option_of(source, key, ty)?, Some(Literal::Empty)))),
+            prop.array.as_ref().map(|ty| {
+                Ok((
+                    Type::Array(Box::new(self.resolve(source, key, ty)?)),
+                    Some(Literal::Empty),
+                ))
+            }),
         ];
         let mut given = given.into_iter().flatten();
         match (given.next(), given.next()) {
@@ -711,7 +698,7 @@ impl Model {
                 object.name == *name
                     && object.shape == Shape::Object
                     && (object.apple.is_some() || kind.apple.is_none())
-                    && (object.android.is_some() || kind.android.is_none())
+                    && (object.android || !kind.android)
             });
             if !found {
                 return Err(source.error(
