@@ -1,5 +1,5 @@
-//! [`Inlay`]: an OS view as a GPUI element. The element says what it wants and where; visibility_lifecycle.rs decides what happens,
-//! engine.rs does it.
+//! [`Inlay`]: an OS view as a GPUI element. The element says what it wants and where; the
+//! facade's visibility_lifecycle.rs decides what happens, engine.rs does it.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;

@@ -67,7 +67,7 @@ class PayButtonInlay(context: Context) : PayButtonInlayBase(context), ParallaxAc
             // Before its first props there is none to draw again.
             if (childCount == 0) return
             redraws = true
-            done()
+            propsChanged()
         }
     }
 
