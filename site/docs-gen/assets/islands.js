@@ -7,7 +7,12 @@
 //
 // - demo: which demo; changing it switches the island's demo in place. Changing data-look or data-appearance mounts
 //   it again too (the demo host reads them off the element).
-// - touch="demo": the demo keeps every touch (it scrolls inside). Default: a vertical swipe scrolls the page.
+// - pointer-input: who has the wheel and a finger's drags over the island (POINTER_INPUTS below). "shared-with-page"
+//   (the default): the demo keeps what it uses (an inner list while it can still scroll that way, a vertical slider),
+//   decided once per gesture; the page scrolls by the rest. "page-only": the page scrolls by all of them.
+//   "island-only": the demo has them all. Taps, clicks and mouse drags are always the demo's. Read as each gesture
+//   starts, so a change applies at once.
+// - touch="demo": the old spelling of "island-only", for fingers: the demo keeps every touch. The wheel stays shared.
 // - The page gives the island its size (reserve it: nothing shifts when it mounts), and `display: block` in its own
 //   CSS, so the size holds before this script runs. Children are a poster, hidden once the island draws.
 // - data-island is "waiting", "loading", "live" or "failed" (no WebGPU or WebGL2, or the demo would not start),
@@ -33,12 +38,24 @@ const SETTINGS = Object.fromEntries(
 const NEAR = `${SETTINGS.margin ?? "120px"} 0px`;
 const LIVE = Number(SETTINGS.live ?? 8);
 
+// pointer-input → the drags the browser may take at all (it reads this as the finger goes down; of those it may take,
+// gpui_web keeps the ones the demo uses, gestures_shared_with_page.rs). The same names as its data-gpui-pointer-input.
+const POINTER_INPUTS = {
+  "page-only": "pan-x pan-y pinch-zoom",
+  "shared-with-page": "pan-y pinch-zoom",
+  "island-only": "none",
+};
+const DEFAULT_POINTER_INPUT = "shared-with-page";
+
 // Shared by every island: the canvas fills its island; a GPUI canvas waiting in <body> for its island stays off
 // screen.
 const STYLE = `
 parallax-island { display: block; position: relative; overflow: hidden; }
-parallax-island > canvas { position: absolute; inset: 0; touch-action: pan-y pinch-zoom !important; }
-parallax-island[touch="demo"] > canvas { touch-action: none !important; }
+parallax-island > canvas { position: absolute; inset: 0; }
+${Object.entries(POINTER_INPUTS)
+  .map(([input, action]) => `parallax-island[data-gpui-pointer-input="${input}"] > canvas { touch-action: ${action} !important; }`)
+  .join("\n")}
+parallax-island[touch="demo"]:not([pointer-input]) > canvas { touch-action: none !important; }
 body > canvas[data-gpui-window] { position: fixed !important; left: -10000px; top: 0; width: 320px !important; height: 160px !important; }
 `;
 
@@ -161,8 +178,16 @@ const seen = new IntersectionObserver((entries) => {
   }
 });
 
+// Tells gpui_web who has the gestures over this island's canvas.
+const sharePointerInput = (island) => {
+  const asked = island.getAttribute("pointer-input") ?? DEFAULT_POINTER_INPUT;
+  const known = Object.hasOwn(POINTER_INPUTS, asked);
+  if (!known) console.warn(`Parallax island: pointer-input="${asked}" is none of ${Object.keys(POINTER_INPUTS).join(", ")}`);
+  island.dataset.gpuiPointerInput = known ? asked : DEFAULT_POINTER_INPUT;
+};
+
 class ParallaxIsland extends HTMLElement {
-  static observedAttributes = ["demo", "data-look", "data-appearance"];
+  static observedAttributes = ["demo", "data-look", "data-appearance", "pointer-input"];
 
   connectedCallback() {
     if (!document.getElementById("parallax-island-style")) {
@@ -171,13 +196,7 @@ class ParallaxIsland extends HTMLElement {
       style.textContent = STYLE;
       document.head.append(style);
     }
-    // The mouse wheel scrolls the page over an island, as a vertical swipe does: the canvas still sees the wheel,
-    // but its preventDefault is turned off (touch="demo" islands keep it, they scroll inside).
-    if (!states.has(this)) {
-      this.addEventListener("wheel", (event) => {
-        if (this.getAttribute("touch") !== "demo") Object.defineProperty(event, "preventDefault", { value: () => {} });
-      }, { capture: true, passive: true });
-    }
+    sharePointerInput(this);
     // The poster is the island's children as the page wrote them (text too), wrapped once.
     if (!states.has(this) && this.childNodes.length > 0) {
       const poster = document.createElement("span");
@@ -192,8 +211,9 @@ class ParallaxIsland extends HTMLElement {
     send(this, "disconnect");
   }
 
-  attributeChangedCallback(_name, before, after) {
-    if (before !== null && before !== after) send(this, "demo");
+  attributeChangedCallback(name, before, after) {
+    if (name === "pointer-input") sharePointerInput(this);
+    else if (before !== null && before !== after) send(this, "demo");
   }
 }
 
