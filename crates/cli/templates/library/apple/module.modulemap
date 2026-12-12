@@ -1,0 +1,4 @@
+framework module ParallaxCore {
+  header "parallax_islands.h"
+  export *
+}

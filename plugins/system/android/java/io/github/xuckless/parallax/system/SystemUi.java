@@ -16,6 +16,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import io.github.xuckless.parallax.DialogModule;
 import io.github.xuckless.parallax.ParallaxActivity;
+import io.github.xuckless.parallax.ParallaxHost;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -73,7 +74,7 @@ public final class SystemUi {
       options.putString(DialogModule.KEY_BUTTON_NEGATIVE, cancel);
     }
     options.putBoolean(DialogModule.KEY_CANCELABLE, true);
-    return ((ParallaxActivity) activity)
+    return ParallaxHost.of(activity)
         .dialogModule()
         .showAlert(
             options,
@@ -114,7 +115,7 @@ public final class SystemUi {
       later(() -> nativeCancelled(token));
       return true;
     }
-    new Popup((ParallaxActivity) activity, token, rows, x, y);
+    new Popup(ParallaxHost.of(activity), token, rows, x, y);
     return true;
   }
 
@@ -132,18 +133,18 @@ public final class SystemUi {
       CLOSED
     }
 
-    private final ParallaxActivity host;
+    private final ParallaxHost host;
     private final long token;
     private final ViewGroup content;
     private final MenuView anchor;
     private Phase phase = Phase.LAYING_OUT;
     private boolean chosen;
 
-    Popup(ParallaxActivity host, long token, JSONArray rows, float x, float y) {
+    Popup(ParallaxHost host, long token, JSONArray rows, float x, float y) {
       this.host = host;
       this.token = token;
-      content = host.findViewById(android.R.id.content);
-      anchor = new MenuView(host, rows, this);
+      content = host.getActivity().findViewById(android.R.id.content);
+      anchor = new MenuView(host.getActivity(), rows, this);
       FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
       params.leftMargin = Math.round(x);
       params.topMargin = Math.round(y);
@@ -250,7 +251,7 @@ public final class SystemUi {
       args.putLong(RNConstants.ARG_MAXDATE, max);
     }
     args.putInt(RNConstants.ARG_INTERVAL, minuteInterval);
-    ParallaxActivity host = (ParallaxActivity) activity;
+    ParallaxHost host = ParallaxHost.of(activity);
     long low = hasMin ? min : Long.MIN_VALUE;
     long high = hasMax ? max : Long.MAX_VALUE;
     DatePickerModule.Promise time =
@@ -274,7 +275,7 @@ public final class SystemUi {
             nativeCancelled(token);
           } else if (mode != MODE_DATE_TIME) {
             nativeDate(token, within(result.getLong("timestamp"), low, high));
-          } else if (host.isFinishing() || host.isDestroyed()) {
+          } else if (activity.isFinishing() || activity.isDestroyed()) {
             nativeCancelled(token);
           } else {
             // Android's DateTime: the day, then the time of that day. On a dialog's turn, not
@@ -305,11 +306,11 @@ public final class SystemUi {
    * dismisses it, which answers a dismissal. The listener is added once the dialog exists.
    */
   private static void showPicker(
-      ParallaxActivity host, Picker picker, Bundle args, DatePickerModule.Promise answer) {
+      ParallaxHost host, Picker picker, Bundle args, DatePickerModule.Promise answer) {
     ParallaxActivity.OnDestroyListener[] destroyed = new ParallaxActivity.OnDestroyListener[1];
     Dialog dialog =
         picker.open(
-            host,
+            host.getActivity(),
             args,
             result -> {
               host.removeOnDestroyListener(destroyed[0]);
@@ -326,7 +327,7 @@ public final class SystemUi {
       content.putString("message", message);
     }
     content.putStringArray("files", files);
-    new ShareModule((ParallaxActivity) activity)
+    new ShareModule(ParallaxHost.of(activity))
         .share(
             content,
             null,
@@ -346,7 +347,7 @@ public final class SystemUi {
 
   /** The photo picker: {@code mediaType} "photo", "video" or "mixed"; {@code limit} 0 is none. */
   public static boolean pickImages(Activity activity, long token, String mediaType, int limit) {
-    new ImagePickerModule((ParallaxActivity) activity)
+    new ImagePickerModule(ParallaxHost.of(activity))
         .launchImageLibrary(
             mediaType,
             limit,

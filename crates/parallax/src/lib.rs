@@ -100,6 +100,9 @@ pub mod parallax_widgets {
 use platform::behaviour::{TuningSource, current_behaviour};
 
 mod app;
+pub mod island;
+#[doc(hidden)]
+pub mod life;
 pub use app::{AppBody, app, app_fixed};
 #[doc(hidden)]
 pub use app::{app_launch, open_app_window, open_app_window_as};

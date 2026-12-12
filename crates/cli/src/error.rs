@@ -253,6 +253,10 @@ pub enum CliError {
         "app.id {0:?} is not an iOS bundle id (letters, digits, - and . only; no _). Pick an id that suits both Android and iOS"
     )]
     BadBundleId(String),
+    #[error(
+        "package {0} cannot be built as a library: its parallax has no island views. --library needs a parallax with `islands!` in [dependencies] (docs/native-islands.md)"
+    )]
+    NoIslands(String),
     #[error("cargo parallax has no iOS Rust target for a {0:?} Mac (RUST_TARGETS in ios.rs)")]
     UnsupportedIosHost(&'static str),
     #[error(

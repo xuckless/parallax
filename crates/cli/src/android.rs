@@ -2,6 +2,8 @@
 //! install and launch (`run`) or the APK / App Bundle alone (`build`, release-signed with `--release`). Step by step in
 //! docs/cli-android.md and docs/cli-android-release.md. Decisions are pure functions over plain values; `command` and
 //! `package` are the thin shell.
+//! `build android --library` makes an AAR of the app's islands instead (docs/native-islands-android.md), as Flutter's
+//! `build aar` does: a Maven repository in a directory, the host app's Gradle takes it from there.
 //! Task naming and the install retry are ported from flutter/flutter packages/flutter_tools/lib/src/android/gradle.dart
 //! and android_device.dart @ 3.50.1. Copyright 2014 The Flutter Authors. BSD-3-Clause, see third_party/flutter/LICENSE.
 
@@ -134,6 +136,23 @@ const PROJECT_FILES: [(&str, Content); 7] = [
     ),
 ];
 
+/// What a library has instead of the app's own file of that name; the rest of `PROJECT_FILES` is the same.
+const LIBRARY_FILES: [(&str, Content); 2] = [
+    (
+        "build.gradle",
+        Content::Text(include_str!("../templates/library/android/build.gradle")),
+    ),
+    (
+        "src/main/AndroidManifest.xml",
+        Content::Text(include_str!(
+            "../templates/library/android/AndroidManifest.xml"
+        )),
+    ),
+];
+
+/// The facade's composable, relative to the `parallax` crate: a library's only.
+const ISLAND_KOTLIN: &str = "android/kotlin";
+
 /// What Compose adds to build.gradle, only when a plugin asks (`android.compose`): `{{key}}` → lines. The compiler
 /// plugin's version is that of the Kotlin AGP brings (AGP 9.3.1's pom: kotlin-gradle-plugin 2.2.10); the BOM is the
 /// last one that compiles against API 35, the default `target_sdk` (from 2026.08 Compose wants 37). `ui` holds
@@ -157,17 +176,8 @@ pub enum Package {
     Apk,
     /// Android App Bundle, what Google Play takes.
     Aab,
-}
-
-impl Package {
-    /// Gradle task prefix, directory under `build/outputs/` and file extension, as gradle.dart names them
-    /// (flutter_tools `getAssembleTaskFor`, `getBundleTaskFor`, `getBundleDirectory` @ 3.50.1).
-    fn gradle(self) -> (&'static str, &'static str, &'static str) {
-        match self {
-            Package::Apk => ("assemble", "apk", "apk"),
-            Package::Aab => ("bundle", "bundle", "aab"),
-        }
-    }
+    /// The app's islands for someone else's app: a Maven repository with an AAR.
+    Library,
 }
 
 /// One `run android` / `build android` invocation, from its flags.
@@ -179,7 +189,7 @@ struct Args {
     device: Option<String>,
 }
 
-/// `run android [--release] [--device <serial>]`, `build android [--release] [--apk|--aab]`.
+/// `run android [--release] [--device <serial>]`, `build android [--release] [--apk|--aab|--library]`.
 fn parse_args(verb: Verb, flags: &[String]) -> Result<Args, CliError> {
     let mut profile = Profile::Debug;
     let mut package = None;
@@ -200,11 +210,14 @@ fn parse_args(verb: Verb, flags: &[String]) -> Result<Args, CliError> {
             }
             (Verb::Build, "--apk") => Some(Package::Apk),
             (Verb::Build, "--aab") => Some(Package::Aab),
+            (Verb::Build, "--library") => Some(Package::Library),
             (_, other) => return Err(CliError::Usage(format!("unknown argument {other:?}"))),
         };
         if let Some(picked) = picked {
             if package.is_some_and(|p| p != picked) {
-                return Err(CliError::Usage("pick one of --apk and --aab".into()));
+                return Err(CliError::Usage(
+                    "pick one of --apk, --aab and --library".into(),
+                ));
             }
             package = Some(picked);
         }
@@ -225,6 +238,8 @@ fn parse_args(verb: Verb, flags: &[String]) -> Result<Args, CliError> {
 enum Signing {
     /// AGP's debug key (`~/.android/debug.keystore`): installs anywhere, never accepted by a store.
     Debug,
+    /// The host app signs its own package; a library has no key.
+    Host,
     /// The app's own key from `[android.release]`, checked with keytool before the build.
     Release(Passwords),
 }
@@ -485,23 +500,39 @@ pub fn command(
     Ok(())
 }
 
-/// Builds the Rust library, writes the Gradle project and runs Gradle; returns the APK or App Bundle.
+/// Builds the Rust library, writes the Gradle project and runs Gradle; returns the APK, App Bundle or repository.
 fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<PathBuf, CliError> {
     // Asked for and checked before the long build, like the icon below.
-    let signing = signing(app_dir, config, args.profile, sdk.host)?;
+    // A library has no key, icon or splash: those are the host app's.
+    let (signing, icon, splash) = match args.package {
+        Package::Apk | Package::Aab => (
+            signing(app_dir, config, args.profile, sdk.host)?,
+            config.icon.as_ref(),
+            config.splash.as_ref(),
+        ),
+        Package::Library => (Signing::Host, None, None),
+    };
     // Rendered before the long build so a bad SVG fails fast; written with the other project files.
-    let icon_files = match &config.icon {
+    let icon_files = match icon {
         Some(icon) => icon::AppIcon::read(app_dir, icon)?.launcher_icon()?,
         None => Vec::new(),
     };
     // Likewise the splash: its theme, drawables and PNGs (the manifest names the theme, project_vars).
-    let splash_files = match &config.splash {
+    let splash_files = match splash {
         Some(splash) => Splash::read(app_dir, splash)?.android(config.android.target_sdk)?,
         None => Vec::new(),
     };
 
     let cargo_app = App::find(app_dir)?;
-    let app = app_crate(config, &cargo_app)?;
+    let mut app = app_crate(config, &cargo_app)?;
+    let (directory, own_files) = match args.package {
+        Package::Apk | Package::Aab => ("android", &[][..]),
+        Package::Library => {
+            app.native.kotlin.push(cargo_app.facade(ISLAND_KOTLIN)?);
+            app.native.compose = true;
+            ("android-library", &LIBRARY_FILES[..])
+        }
+    };
 
     let abis = &config.android.abis;
     let triples: Vec<&str> = abis.iter().map(|a| a.rust_target).collect();
@@ -512,11 +543,12 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         .collect();
     cargo_app.build(&["--lib"], args.profile, &triples, &env, &[])?;
 
-    let project = cargo_app.generated("android");
+    let project = cargo_app.generated(directory);
     let src = project.join("src");
     template::clear(&src)?;
-    let vars = project_vars(app_dir, config, &app, &sdk.ndk, &sdk.ndk_version);
-    for (path, content) in &PROJECT_FILES {
+    let mut vars = project_vars(app_dir, config, &app, &sdk.ndk, &sdk.ndk_version);
+    vars.push(("variant", args.profile.row().dir.into()));
+    for (path, content) in PROJECT_FILES.iter().chain(own_files) {
         let bytes = match content {
             Content::Text(text) => render(text, &vars).into_bytes(),
             Content::Binary(bytes) => bytes.to_vec(),
@@ -547,7 +579,7 @@ fn package(app_dir: &Path, config: &Config, args: &Args, sdk: &Sdk) -> Result<Pa
         .env("ANDROID_HOME", &sdk.dir);
     match &signing {
         // A debug build never sees the passwords, even when the user's shell exports them.
-        Signing::Debug => {
+        Signing::Debug | Signing::Host => {
             gradle
                 .env_remove(KEYSTORE_PASSWORD_ENV)
                 .env_remove(KEY_PASSWORD_ENV);
@@ -596,7 +628,13 @@ fn intent_extras(app: &[String]) -> Result<Vec<String>, CliError> {
 
 /// The Gradle task that makes `package` for `profile`, and its output relative to the Gradle project.
 fn gradle_task(profile: Profile, package: Package, project: &str) -> (String, String) {
-    let (task, outputs, extension) = package.gradle();
+    // Gradle task prefix, directory under `build/outputs/` and file extension, as gradle.dart names them
+    // (flutter_tools `getAssembleTaskFor`, `getBundleTaskFor`, `getBundleDirectory` @ 3.50.1).
+    let (task, outputs, extension) = match package {
+        Package::Apk => ("assemble", "apk", "apk"),
+        Package::Aab => ("bundle", "bundle", "aab"),
+        Package::Library => return ("publish".into(), "repo".into()),
+    };
     let row = profile.row();
     let variant = row.dir;
     (

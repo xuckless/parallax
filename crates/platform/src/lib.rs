@@ -5,6 +5,9 @@
 
 pub mod behaviour;
 pub mod device_input;
+#[doc(hidden)]
+#[cfg(target_os = "ios")]
+pub mod embedded;
 mod system_colors;
 
 pub use system_colors::{
@@ -179,9 +182,7 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
             }},
             target_os = "ios" => {{
                 let _ = headless;
-                let platform = gpui_ios::IosPlatform::new();
-                platform.set_a11y_host(parallax_ios::host_factory());
-                Ok(Rc::new(platform))
+                Ok(Rc::new(ios_platform()))
             }},
             _ => Err(not_built_here),
         },
@@ -191,6 +192,14 @@ pub fn current_platform(headless: bool) -> Result<Rc<dyn Platform>, Error> {
             _ => Err(not_built_here),
         },
     }
+}
+
+/// gpui_ios with parallax-ios's VoiceOver adapter (docs/ios-a11y.md).
+#[cfg(target_os = "ios")]
+fn ios_platform() -> gpui_ios::IosPlatform {
+    let platform = gpui_ios::IosPlatform::new();
+    platform.set_a11y_host(parallax_ios::host_factory());
+    platform
 }
 
 /// The web platform as `gpui_platform::current_platform` makes it, with `semantics` as its accessibility adapter
