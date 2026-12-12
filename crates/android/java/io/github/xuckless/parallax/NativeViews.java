@@ -524,6 +524,21 @@ final class NativeViews {
     return ParallaxActivityHost.of((Activity) context());
   }
 
+  /**
+   * Where GPUI's view is in the Activity's content view, in pixels from where a margin there counts
+   * from. Beside its corner only for an island ({@link ParallaxNativeIslandView}).
+   */
+  int[] positionInContent() {
+    View content = ((Activity) context()).findViewById(android.R.id.content);
+    int[] at = new int[2];
+    int[] from = new int[2];
+    underlay.getLocationInWindow(at);
+    content.getLocationInWindow(from);
+    return new int[] {
+      at[0] - from[0] - content.getPaddingLeft(), at[1] - from[1] - content.getPaddingTop()
+    };
+  }
+
   /** The Activity: the app builds its views with it (parallax_android::with_activity). */
   Context context() {
     return view.getContext();

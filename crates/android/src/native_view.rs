@@ -11,10 +11,13 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use gpui::{NativeViewA11yNode, NativeViewId, Scene, Window, native_view_placement::background};
+use gpui::{
+    DevicePixels, NativeViewA11yNode, NativeViewId, Point, Scene, Window,
+    native_view_placement::background, point,
+};
 use jni::{
     JNIEnv,
-    objects::{GlobalRef, JObject, JValue},
+    objects::{GlobalRef, JIntArray, JObject, JValue},
 };
 
 use crate::{
@@ -357,6 +360,29 @@ pub fn with_activity<R>(
     f: impl FnOnce(&mut JNIEnv, &JObject) -> R,
 ) -> Result<R, Error> {
     with_activity_of(&*activity_window(window)?, f)
+}
+
+/// Where GPUI's view of `window` is in its Activity's content view (`android.R.id.content`), in pixels: zero in an
+/// Activity of Parallax's own, the island's place in one of another app's. For a plugin that lays Android Views out
+/// over a point of GPUI's.
+///
+/// # Errors
+/// [`Error::NoActivityForWindow`] for a window no Activity shows, [`Error::Jni`] when Java fails.
+pub fn gpui_view_position_in_activity_content(
+    window: &Window,
+) -> Result<Point<DevicePixels>, Error> {
+    let window = activity_window(window)?;
+    let native_views = window.native_views.host.get();
+    let native_views = native_views.ok_or(Error::NoActivityForWindow)?;
+    with_env(|env| {
+        let position: JIntArray = env
+            .call_method(native_views.as_obj(), "positionInContent", "()[I", &[])?
+            .l()?
+            .into();
+        let mut at = [0; 2];
+        env.get_int_array_region(&position, 0, &mut at)?;
+        Ok(point(DevicePixels(at[0]), DevicePixels(at[1])))
+    })
 }
 
 /// Runs `f` with the main thread's JNI env and the app's own `Context` (`getApplicationContext`), for what outlives
