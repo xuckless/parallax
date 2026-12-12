@@ -352,6 +352,7 @@ final class ParallaxSurfaceView extends SurfaceView
     nativeLocalesChanged(activity, newConfig.getLocales().toLanguageTags());
     nativeTextScaleFactor(newConfig.fontScale);
     nativeColorScheme(activity, SystemColors.isDarkMode(getContext()));
+    nativeViews.configurationChanged(newConfig);
   }
 
   @Override

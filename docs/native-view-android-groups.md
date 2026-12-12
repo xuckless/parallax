@@ -29,6 +29,10 @@ scrolls in is drawn by the views' next buffer, a frame after its hole.
 
 A group's surface frees its buffers while no view of it shows, and goes with its last view.
 
+Android tells only the windows `WindowManager` knows of a new configuration (dark mode, font scale, density, locale).
+`ParallaxSurfaceView.onConfigurationChanged` passes it on (`SurfacePackage.notifyConfigurationChanged`) to each group's
+window, and to each `in_surface` view's.
+
 ## Input, focus, accessibility
 
 - **Touches** are all GPUI's view's: the host's window has an empty touchable region. `NativeViewTouchDispatcher`
