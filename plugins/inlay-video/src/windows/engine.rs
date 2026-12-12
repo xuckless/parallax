@@ -376,7 +376,7 @@ impl Thread {
 
     fn happened(&mut self, event: MF_MEDIA_ENGINE_EVENT, code: usize, result: u32) -> Result<()> {
         // What the app is told, where that is all there is to do. To add one: its row.
-        const STATUSES: [(MF_MEDIA_ENGINE_EVENT, PlayerStatus); 6] = [
+        const STATUSES: [(MF_MEDIA_ENGINE_EVENT, PlayerStatus); 7] = [
             (MF_MEDIA_ENGINE_EVENT_LOADSTART, PlayerStatus::Loading),
             (MF_MEDIA_ENGINE_EVENT_CANPLAY, PlayerStatus::Ready),
             (MF_MEDIA_ENGINE_EVENT_PLAYING, PlayerStatus::Ready),
@@ -385,6 +385,7 @@ impl Thread {
                 MF_MEDIA_ENGINE_EVENT_BUFFERINGSTARTED,
                 PlayerStatus::Buffering,
             ),
+            (MF_MEDIA_ENGINE_EVENT_BUFFERINGENDED, PlayerStatus::Ready),
             (MF_MEDIA_ENGINE_EVENT_ENDED, PlayerStatus::Ended),
         ];
         if let Some((_, status)) = STATUSES.iter().find(|(on, _)| *on == event) {
