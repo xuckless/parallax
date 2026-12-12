@@ -127,6 +127,7 @@ impl InlayImplementedInRust for Fake {
         let heard = match input {
             PlatformInput::MouseDown(event) => format!("down {}", event.position),
             PlatformInput::MouseUp(event) => format!("up {}", event.position),
+            PlatformInput::Scroll(event) => format!("scroll {}", event.position),
             _ => return false,
         };
         self.say(heard);
@@ -308,12 +309,13 @@ impl<const KIND: usize> Page<KIND> {
 
 impl<const KIND: usize> Render for Page<KIND> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let world = cx.global::<World>().clone();
+        let (pressed, scrolled) = (cx.global::<World>().clone(), cx.global::<World>().clone());
         div()
             .size_full()
             .on_mouse_down(MouseButton::Left, move |_, _, _| {
-                world.log("page down".into())
+                pressed.log("page down".into())
             })
+            .on_scroll(move |_, _, _| scrolled.log("page scroll".into()))
             .children(self.rows.iter().map(|row| {
                 let id = row.id;
                 let inlay = Inlay::new(id, View::<KIND>(row.props.clone()))

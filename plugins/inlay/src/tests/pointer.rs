@@ -1,8 +1,9 @@
-//! Presses over a view on Windows and Wayland, where the window hears them and the view's element passes on what the
-//! policy grants (hear.rs). Around the view is a page that logs the presses it hears.
+//! Presses and scrolls over a view on Windows and Wayland, where the window hears them and the view's element passes on what the
+//! policy grants (hear.rs). Around the view is a page that logs what it hears.
 
 use parallax::gpui::{
-    DragAxes, Modifiers, MouseButton, NativeViewPointerInput, TestAppContext, point, px,
+    DragAxes, Modifiers, MouseButton, NativeViewPointerInput, ScrollDelta, ScrollEvent,
+    TestAppContext, VisualTestContext, point, px,
 };
 
 use super::fake::*;
@@ -43,10 +44,46 @@ fn a_press_goes_where_the_policy_says(cx: &mut TestAppContext) {
     }
 }
 
-fn press<const KIND: usize>(
+/// A wheel's one step, a scroll by itself. Nothing here can scroll, the view has not said that it could, and the page
+/// only listens.
+#[parallax::gpui::test]
+fn a_scroll_goes_where_the_policy_says(cx: &mut TestAppContext) {
+    let shared = NativeViewPointerInput::SharedWithPage {
+        drags_kept_by_view: DragAxes::default(),
+    };
+    let (plain, ctrl) = (Modifiers::none(), Modifiers::control());
+    const VIEW: &str = "scroll (10px, 10px)";
+    const PAGE: &str = "page scroll";
+    // (name, policy, the keys held, the view uses what it hears, who hears it in order)
+    #[rustfmt::skip]
+    let rows = [
+        ("the page's", NativeViewPointerInput::PageOnly, plain, true, [PAGE].as_slice()),
+        ("the page's, to zoom it", NativeViewPointerInput::PageOnly, ctrl, true, &[PAGE]),
+        ("the view's", NativeViewPointerInput::ViewOnly, plain, true, &[VIEW]),
+        ("the view's, though it does nothing by it", NativeViewPointerInput::ViewOnly, plain, false, &[VIEW]),
+        ("with Ctrl, what is under the pointer zooms", shared, ctrl, true, &[VIEW]),
+    ];
+    for (name, policy, modifiers, uses, heard) in rows {
+        let (log, kind) = match uses {
+            true => (scroll::<USES_INPUT>(policy, modifiers, cx), "uses1"),
+            false => (scroll::<CONTROL>(policy, modifiers, cx), "control1"),
+        };
+        let heard: Vec<_> = heard
+            .iter()
+            .map(|who| match *who {
+                VIEW => format!("{kind} {VIEW}"),
+                page => page.to_owned(),
+            })
+            .collect();
+        assert_eq!(log, heard, "{name}");
+    }
+}
+
+/// A view at 0 under `policy`, with nothing logged yet.
+fn view_under<const KIND: usize>(
     policy: NativeViewPointerInput,
     cx: &mut TestAppContext,
-) -> Vec<String> {
+) -> (World, &mut VisualTestContext) {
     let (page, world, cx) = open::<KIND>(&[("a", VISIBLE)], cx);
     page.update(cx, |page, cx| {
         page.pointer_input = Some(policy);
@@ -54,6 +91,29 @@ fn press<const KIND: usize>(
     });
     cx.run_until_parked();
     world.take_log();
+    (world, cx)
+}
+
+fn scroll<const KIND: usize>(
+    policy: NativeViewPointerInput,
+    modifiers: Modifiers,
+    cx: &mut TestAppContext,
+) -> Vec<String> {
+    let (world, cx) = view_under::<KIND>(policy, cx);
+    cx.simulate_event(ScrollEvent {
+        position: point(px(10.), px(10.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-20.))),
+        modifiers,
+        ..Default::default()
+    });
+    world.take_log()
+}
+
+fn press<const KIND: usize>(
+    policy: NativeViewPointerInput,
+    cx: &mut TestAppContext,
+) -> Vec<String> {
+    let (world, cx) = view_under::<KIND>(policy, cx);
     let none = Modifiers::none();
     cx.simulate_mouse_down(point(px(10.), px(10.)), MouseButton::Left, none);
     cx.simulate_mouse_up(point(px(10.), px(300.)), MouseButton::Left, none);
