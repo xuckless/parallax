@@ -144,8 +144,8 @@ pub trait InlayImplementedInRust: Any {
     fn view_moved(&self, _: Point<Pixels>, _scale: f32) {}
     /// The view has the window's keyboard, or lost it.
     fn keyboard_focus_changed(&self, _: bool) {}
-    /// The element of a view whose policy is not `PageOnly` is painted: the cursor over it and the input handler for
-    /// its keyboard `focus` go to GPUI here, each frame. Refresh the window when they change.
+    /// Its element is painted: the cursor over it, while the pointer is the view's, and the input handler for its
+    /// keyboard `focus` go to GPUI here, each frame. Refresh the window when they change.
     fn set_cursor_and_text_input(&self, _focus: &FocusHandle, _: &mut Window, _: &mut App) {}
     /// Whether what the view shows can still scroll towards an edge. Asked as a scroll over a `SharedWithPage` view
     /// starts, along an axis not in its `drags_kept_by_view`: the view has the whole scroll if it can, else the page
@@ -153,10 +153,10 @@ pub trait InlayImplementedInRust: Any {
     fn can_scroll_towards(&self, _: ScrollTowards) -> bool {
         false
     }
-    /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), its scrolls, pinch and
-    /// key events over or in such a view, positions relative to it. True when the view used it: what is around the
-    /// view, key bindings included, then doesn't hear it. Around a `ViewOnly` view nothing hears a press, scroll or
-    /// pinch either way.
+    /// Key events while the view has the keyboard focus, and unless its policy is `PageOnly` the pointer's: mouse (a
+    /// button pressed on the view keeps it until the release, wherever the pointer goes), scrolls and pinches, their
+    /// positions relative to the view. True when the view used it: what is around the view, key bindings included, then
+    /// doesn't hear it. Around a `ViewOnly` view nothing hears a press, scroll or pinch either way.
     fn handle_input(&self, _: &parallax::gpui::PlatformInput) -> bool {
         false
     }

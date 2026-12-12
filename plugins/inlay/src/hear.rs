@@ -1,6 +1,6 @@
 //! A Rust-hosted view's size, place, focus and input. The window hears the input over such a view (Windows, Wayland:
-//! `NativeViewInputSupport::ForwardedByApp`), so the view's element passes on what its `NativeViewPointerInput` grants
-//! it: nothing, what it can use, or all of it.
+//! `NativeViewInputSupport::ForwardedByApp`), so the view's element passes it on: of the pointer's what its
+//! `NativeViewPointerInput` grants it (nothing, what it can use, or all of it), and the keys whenever it has the focus.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -133,7 +133,7 @@ impl RenderOnce for Heard {
         ear.focus(focus.is_focused(window), cx);
 
         let (placing, holding, painting) = (ear.clone(), ear.clone(), focus.clone());
-        let (takes_input, alone) = match self.pointer_input {
+        let (takes_pointer, alone) = match self.pointer_input {
             NativeViewPointerInput::PageOnly => (false, false),
             NativeViewPointerInput::SharedWithPage { .. } => (true, false),
             NativeViewPointerInput::ViewOnly => (true, true),
@@ -141,9 +141,6 @@ impl RenderOnce for Heard {
         let place = canvas(
             move |bounds, window, _| placing.place(bounds, window.scale_factor()),
             move |_, (), window, cx| {
-                if !takes_input {
-                    return;
-                }
                 holding
                     .rust
                     .set_cursor_and_text_input(&painting, window, cx);
@@ -167,11 +164,6 @@ impl RenderOnce for Heard {
         .top_0()
         .left_0()
         .size_full();
-        let element = self.element.id("heard-input").child(place);
-        if !takes_input {
-            return element;
-        }
-
         // An event the view used goes no further, nor does any pointer event on a view that has them alone.
         macro_rules! pass {
             ($variant:ident, $event:ty, $alone:expr) => {{
@@ -182,6 +174,16 @@ impl RenderOnce for Heard {
                     }
                 }
             }};
+        }
+        let element = self
+            .element
+            .id("heard-input")
+            .child(place)
+            .on_key_down(pass!(KeyDown, KeyDownEvent, false))
+            .on_key_up(pass!(KeyUp, KeyUpEvent, false))
+            .on_modifiers_changed(pass!(ModifiersChanged, ModifiersChangedEvent, false));
+        if !takes_pointer {
+            return element;
         }
         let (scrolling, view) = (ear.clone(), self.view);
         let (down, moving, leaving) = (ear.clone(), ear.clone(), ear.clone());
@@ -217,8 +219,5 @@ impl RenderOnce for Heard {
                 }
             })
             .on_pinch(pass!(Pinch, PinchEvent, alone))
-            .on_key_down(pass!(KeyDown, KeyDownEvent, false))
-            .on_key_up(pass!(KeyUp, KeyUpEvent, false))
-            .on_modifiers_changed(pass!(ModifiersChanged, ModifiersChangedEvent, false))
     }
 }
