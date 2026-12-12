@@ -83,6 +83,8 @@ Earlier patches: [patch-list.md](patch-list.md) (0001–0046) and [patch-list-na
 | [0199](../patches/0199-macos-touches-over-native-views.patch) | macOS 27: a finger on a native view is the view's and GPUI's (0186's contest) ([desktop-touch-macos.md](desktop-touch-macos.md)) |
 | [0205](../patches/0205-vertical-drags-content-uses.patch) | A touch's start tells the platform which vertical drags the content uses (`VerticalDragsContentUses`, `PlatformWindow::set_vertical_drags_content_uses`), from the scroll views and drag competitors under it ([web-islands-input.md](web-islands-input.md)) |
 | [0206](../patches/0206-web-gestures-shared-with-page.patch) | Web: a canvas in a page shares the wheel and a finger's drags with the page (`data-gpui-pointer-input`, `gestures_shared_with_page.rs`; needs 0196) ([web-islands-input.md](web-islands-input.md)) |
+| [0207](../patches/0207-native-view-having-drag.patch) | `PlatformWindow::on_native_view_having_drag`: whose a finger's drag over a native view is, before GPUI's slop (needs 0197) |
+| [0208](../patches/0208-web-native-view-shared-input.patch) | Web: a DOM element shares the wheel and a finger's drags with GPUI's page around it (needs 0197, 0206, 0207) ([native-view-web-input.md](native-view-web-input.md)) |
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*

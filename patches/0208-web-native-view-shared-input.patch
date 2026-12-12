@@ -1,0 +1,951 @@
+Web: a DOM element shown as a native view shares the wheel and a finger's drags with GPUI's page around it.
+
+What (gpui_platform_web), for a view painted `SharedWithPage` (patch 0180); new file `native_views/shared_input.rs`:
+- The wheel: the document's capture listener (patch 0068) asks core who has each scroll (patch 0197, once per scroll). One
+  the window has goes to GPUI, also over the element: the event itself, so patch 0206 can still leave it to the page
+  around the canvas. So does one on a shield, which was a copy with its default prevented until now.
+  Where nothing in the window moves by its first step, the view has the scroll after all (patch 0197), that step too.
+- A finger on the element: its pointer events go to GPUI too, as `TouchEvent::also_given_to_native_view`, and patch
+  0186's contest decides. Until GPUI wins, the element hears everything; then it gets a `pointercancel` and a `touchcancel`
+  and nothing more. The browser is kept from scrolling from the first `touchmove` on, unless the drag is the view's
+  (patch 0207) or the page's around the canvas.
+- `native_view_can_scroll_towards`, from `scrollTop` and friends of the scroll containers under the pointer.
+- The steps are tables in `native_view_layout.rs`.
+A `ViewOnly` view keeps all its input, except the rest of a wheel scroll that was the window's when it came under the pointer.
+
+Why a patch: the listeners, the shields and the touch ids are the backend's own. Hooks in events.rs: `scroll_event`
+taken out of the `wheel` listener, four functions visible to the crate.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_platform_web/src/events.rs b/gpui_platform_web/src/events.rs
+index 73d37f0..712232b 100644
+--- a/gpui_platform_web/src/events.rs
++++ b/gpui_platform_web/src/events.rs
+@@ -134,7 +134,7 @@ pub(crate) struct TouchIds {
+ }
+ 
+ impl TouchIds {
+-    fn start(&mut self, pointer_id: i32) -> Option<TouchId> {
++    pub(crate) fn start(&mut self, pointer_id: i32) -> Option<TouchId> {
+         let next = self.next.checked_add(1)?;
+         let touch_id = TouchId(self.next);
+         self.next = next;
+@@ -142,11 +142,11 @@ impl TouchIds {
+         Some(touch_id)
+     }
+ 
+-    fn active(&self, pointer_id: i32) -> Option<TouchId> {
++    pub(crate) fn active(&self, pointer_id: i32) -> Option<TouchId> {
+         self.active.get(&pointer_id).copied()
+     }
+ 
+-    fn end(&mut self, pointer_id: i32) -> Option<TouchId> {
++    pub(crate) fn end(&mut self, pointer_id: i32) -> Option<TouchId> {
+         self.active.remove(&pointer_id)
+     }
+ }
+@@ -684,37 +684,40 @@ impl WebWindowInner {
+         let this = Rc::clone(self);
+         self.listen_non_passive("wheel", move |event: JsValue| {
+             let event: web_sys::WheelEvent = event.unchecked_into();
++            let position = mouse_position_in_element(event.as_ref());
++            if this.share_wheel(&event, this.scroll_event(&event, position)) {
++                event.prevent_default();
++            }
++        })
++    }
+ 
+-            let mouse_event: &web_sys::MouseEvent = event.as_ref();
+-            let position = mouse_position_in_element(mouse_event);
+-            let modifiers = modifiers_from_wheel_event(mouse_event, is_mac_platform(this.os));
++    /// A wheel event at `position` in the window as GPUI's, its modifiers noted.
++    pub(crate) fn scroll_event(
++        &self,
++        event: &web_sys::WheelEvent,
++        position: Point<Pixels>,
++    ) -> ScrollEvent {
++        let modifiers = modifiers_from_wheel_event(event.as_ref(), is_mac_platform(self.os));
+ 
+-            let delta_mode = event.delta_mode();
+-            let delta = if delta_mode == 1 {
+-                ScrollDelta::Lines(point(-event.delta_x() as f32, -event.delta_y() as f32))
+-            } else {
+-                ScrollDelta::Pixels(point(
+-                    px(-event.delta_x() as f32),
+-                    px(-event.delta_y() as f32),
+-                ))
+-            };
++        let delta_mode = event.delta_mode();
++        let delta = if delta_mode == 1 {
++            ScrollDelta::Lines(point(-event.delta_x() as f32, -event.delta_y() as f32))
++        } else {
++            ScrollDelta::Pixels(point(
++                px(-event.delta_x() as f32),
++                px(-event.delta_y() as f32),
++            ))
++        };
+ 
+-            {
+-                let mut current_state = this.state.borrow_mut();
+-                current_state.modifiers = modifiers;
+-            }
++        self.state.borrow_mut().modifiers = modifiers;
+ 
+-            this.share_wheel(
+-                &event,
+-                ScrollEvent {
+-                    position,
+-                    delta,
+-                    modifiers,
+-                    touch_phase: TouchPhase::Moved,
+-                    source: ScrollSource::Pointer,
+-                },
+-            );
+-        })
++        ScrollEvent {
++            position,
++            delta,
++            modifiers,
++            touch_phase: TouchPhase::Moved,
++            source: ScrollSource::Pointer,
++        }
+     }
+ 
+     fn register_context_menu(self: &Rc<Self>) -> EventListenerHandle {
+@@ -1470,7 +1473,7 @@ const MAX_PREDICTION_LEAD_MS: f64 = 10.;
+ /// are unreliable across browsers (their target may be detached), so the
+ /// position is derived from the client-coordinate delta against the parent
+ /// event, anchored to the parent's element-relative `position`.
+-fn predicted_pointer_position(
++pub(crate) fn predicted_pointer_position(
+     event: &web_sys::PointerEvent,
+     position: Point<Pixels>,
+ ) -> Option<Point<Pixels>> {
+diff --git a/gpui_platform_web/src/gestures_shared_with_page.rs b/gpui_platform_web/src/gestures_shared_with_page.rs
+index 11b22c7..fe03b95 100644
+--- a/gpui_platform_web/src/gestures_shared_with_page.rs
++++ b/gpui_platform_web/src/gestures_shared_with_page.rs
+@@ -45,7 +45,7 @@ const POINTER_INPUT: [(&str, PointerInput); 3] = [
+ 
+ /// Who has a gesture that both could.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-enum GestureOwner {
++pub(crate) enum GestureOwner {
+     Window,
+     Page,
+ }
+@@ -95,7 +95,7 @@ impl Finger {
+ /// The gestures under way.
+ #[derive(Default)]
+ pub(crate) struct GesturesSharedWithPage {
+-    wheel: Cell<WheelScrollDecision<GestureOwner>>,
++    pub(crate) wheel: Cell<WheelScrollDecision<GestureOwner>>,
+     finger: Cell<Finger>,
+     /// What the window's content said of the touch dispatched last.
+     pub(crate) content_uses: Cell<VerticalDragsContentUses>,
+@@ -121,23 +121,42 @@ impl WebWindowInner {
+             .unwrap_or(PointerInput::IslandOnly)
+     }
+ 
++    /// A wheel event as a step of its scroll.
++    pub(crate) fn wheel_scroll_step(event: &web_sys::WheelEvent, scroll: &ScrollEvent) -> WheelScrollStep {
++        WheelScrollStep {
++            time_stamp: event_time_stamp(event).unwrap_or_else(Instant::now),
++            position: scroll.position,
++            // Only its direction counts.
++            delta: scroll.delta.pixel_delta(px(1.)),
++            modifiers: scroll.modifiers,
++            phase: WheelScrollPhase::NotReported,
++        }
++    }
++
++    /// Whether a finger's drag over a native view that doesn't want it is kept from the page around the canvas. Its
++    /// element has a `touch-action` of its own, so this says for both axes what the canvas's says for it.
++    pub(crate) fn keeps_drag_from_page(&self, travel: Point<Pixels>) -> bool {
++        match self.pointer_input() {
++            PointerInput::PageOnly => false,
++            PointerInput::IslandOnly => true,
++            PointerInput::SharedWithPage => {
++                travel.x.abs() > travel.y.abs()
++                    || self.gestures_shared_with_page.content_uses.get().uses(travel)
++            }
++        }
++    }
++
+     /// Gives a wheel event to the window's content, to the page, or to whichever the gesture went to at its start.
+-    pub(crate) fn share_wheel(&self, event: &web_sys::WheelEvent, scroll: ScrollEvent) {
++    /// True when the browser is to do nothing by it.
++    pub(crate) fn share_wheel(&self, event: &web_sys::WheelEvent, scroll: ScrollEvent) -> bool {
+         match self.pointer_input() {
+-            PointerInput::PageOnly => {}
++            PointerInput::PageOnly => false,
+             PointerInput::IslandOnly => {
+-                event.prevent_default();
+                 self.dispatch_input(PlatformInput::Scroll(scroll));
++                true
+             }
+             PointerInput::SharedWithPage => {
+-                let step = WheelScrollStep {
+-                    time_stamp: event_time_stamp(event).unwrap_or_else(Instant::now),
+-                    position: scroll.position,
+-                    // Only its direction counts.
+-                    delta: scroll.delta.pixel_delta(px(1.)),
+-                    modifiers: scroll.modifiers,
+-                    phase: WheelScrollPhase::NotReported,
+-                };
++                let step = Self::wheel_scroll_step(event, &scroll);
+                 let mut first = false;
+                 let mut decision = self.gestures_shared_with_page.wheel.take();
+                 // `note_whether_first_step_scrolled` is not told: a browser doesn't say whether the page moved.
+@@ -159,12 +178,12 @@ impl WebWindowInner {
+                 self.gestures_shared_with_page.wheel.set(decision);
+                 match owner {
+                     Some(GestureOwner::Window) => {
+-                        event.prevent_default();
+                         if !first {
+                             self.dispatch_input(PlatformInput::Scroll(scroll));
+                         }
++                        true
+                     }
+-                    Some(GestureOwner::Page) | None => {}
++                    Some(GestureOwner::Page) | None => false,
+                 }
+             }
+         }
+diff --git a/gpui_platform_web/src/native_view_layout.rs b/gpui_platform_web/src/native_view_layout.rs
+index b343d13..9d89a72 100644
+--- a/gpui_platform_web/src/native_view_layout.rs
++++ b/gpui_platform_web/src/native_view_layout.rs
+@@ -1,7 +1,9 @@
+ //! Native views on the web, the decisions: where a view's DOM element goes under the canvas, and whether the canvas
+ //! or the element under it takes the pointer. Pure, so it is tested on any host; `native_views.rs` is the DOM shell.
+ 
+-use gpui::{Bounds, PaintNativeView, Pixels, ScaledPixels, native_view_placement, point, px, size};
++use gpui::{
++    Bounds, PaintNativeView, Pixels, ScaledPixels, ScrollTowards, native_view_placement, point, px, size,
++};
+ 
+ /// Where a shown view's elements go, in CSS pixels: its slot (the part of the view its content mask leaves, from the
+ /// canvas's top left) and the view's own box inside the slot.
+@@ -68,6 +70,9 @@ pub(crate) enum PointerKind {
+ pub(crate) enum Over {
+     /// A view with no GPUI hitbox above it there.
+     View,
++    /// The same, for a wheel event of a scroll that is the window's: the view can't follow it or leaves it to the page,
++    /// or the page moved the view under the pointer by it.
++    ViewUnderWindowScroll,
+     Window,
+ }
+ 
+@@ -87,7 +92,8 @@ pub(crate) enum Hit {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub(crate) enum Send {
+     Nothing,
+-    /// GPUI's content is there, but the browser gave the event to the layer or a shield.
++    /// The event is GPUI's, but the browser gave it to the layer, a shield or a view's element; or it is the first step
++    /// of a scroll the view has after all if GPUI's content doesn't move by it.
+     Canvas,
+     /// A view is there, but a shield from an earlier frame took the event: the shields are refreshed and the copy
+     /// goes to the element now under the pointer.
+@@ -108,21 +114,31 @@ pub(crate) fn step(current: PointerTarget, kind: PointerKind, over: Over, hit: H
+     match (kind, over, hit) {
+         (
+             Drag,
+-            Over::View | Over::Window,
++            Over::View | Over::ViewUnderWindowScroll | Over::Window,
+             Hit::Canvas | Hit::Cover | Hit::Element | Hit::Outside,
+         ) => to(current, Send::Nothing),
+         (
+             Hover | Press | Wheel | Release | TouchRelease,
+-            Over::View | Over::Window,
++            Over::View | Over::ViewUnderWindowScroll | Over::Window,
+             Hit::Outside,
+         ) => to(current, Send::Nothing),
+-        (TouchRelease, Over::View | Over::Window, Hit::Canvas | Hit::Cover | Hit::Element) => {
+-            to(PointerTarget::Views, Send::Nothing)
+-        }
+-        (Hover | Press | Wheel | Release, Over::View, Hit::Canvas | Hit::Element) => {
+-            to(PointerTarget::Views, Send::Nothing)
++        (
++            TouchRelease,
++            Over::View | Over::ViewUnderWindowScroll | Over::Window,
++            Hit::Canvas | Hit::Cover | Hit::Element,
++        ) => to(PointerTarget::Views, Send::Nothing),
++        // The window's scroll, with the view ready for the next press or scroll.
++        (Wheel, Over::ViewUnderWindowScroll, Hit::Canvas | Hit::Cover | Hit::Element) => {
++            to(PointerTarget::Views, Send::Canvas)
+         }
+-        (Hover | Press | Wheel | Release, Over::View, Hit::Cover) => {
++        (Hover | Press | Wheel | Release, Over::View, Hit::Canvas | Hit::Element)
++        | (
++            Hover | Press | Release,
++            Over::ViewUnderWindowScroll,
++            Hit::Canvas | Hit::Element,
++        ) => to(PointerTarget::Views, Send::Nothing),
++        (Hover | Press | Wheel | Release, Over::View, Hit::Cover)
++        | (Hover | Press | Release, Over::ViewUnderWindowScroll, Hit::Cover) => {
+             to(PointerTarget::Views, Send::ElementUnder)
+         }
+         (Hover | Press | Wheel, Over::Window, Hit::Cover) => {
+@@ -136,9 +152,11 @@ pub(crate) fn step(current: PointerTarget, kind: PointerKind, over: Over, hit: H
+         (Release, Over::Window, Hit::Canvas | Hit::Cover | Hit::Element) => {
+             to(PointerTarget::Canvas, Send::Nothing)
+         }
+-        (Placed, Over::View, Hit::Canvas | Hit::Cover | Hit::Element | Hit::Outside) => {
+-            to(PointerTarget::Views, Send::Nothing)
+-        }
++        (
++            Placed,
++            Over::View | Over::ViewUnderWindowScroll,
++            Hit::Canvas | Hit::Cover | Hit::Element | Hit::Outside,
++        ) => to(PointerTarget::Views, Send::Nothing),
+         // A touch's views keep the pointer; a mouse over GPUI's content lands on the layer, which sends it back.
+         (Placed, Over::Window, Hit::Canvas | Hit::Cover | Hit::Element | Hit::Outside) => {
+             to(current, Send::Nothing)
+@@ -146,6 +164,78 @@ pub(crate) fn step(current: PointerTarget, kind: PointerKind, over: Over, hit: H
+     }
+ }
+ 
++/// Who has a finger that went down on a view's element which shares its input.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum FingerHolder {
++    /// The view, or nobody yet: its element hears it, and GPUI too.
++    ViewOrUndecided,
++    /// GPUI won it: the element got its `pointercancel`, and gets a `touchcancel` in place of the next touch event.
++    WindowOwingTouchCancel,
++    /// GPUI: the element hears nothing of it.
++    Window,
++}
++
++/// Whose a finger's drag is by its travel so far, while nobody has won it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum DragOwner {
++    /// The view keeps that axis, or its element can still scroll that way: the browser scrolls it.
++    View,
++    Window,
++    /// The page the canvas is an island in: the browser scrolls that.
++    PageAroundCanvas,
++}
++
++/// What a view's element hears of a touch event.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum ElementHears {
++    Event,
++    TouchCancel,
++    Nothing,
++}
++
++/// What becomes of a touch event of such a finger.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct FingerTouchStep {
++    pub(crate) holder: FingerHolder,
++    pub(crate) element: ElementHears,
++    /// Its default is prevented: the browser neither scrolls nor clicks by it.
++    pub(crate) keeps_browser_off: bool,
++}
++
++/// `holder × drag → step`, `drag` being there for a move that could still be anyone's.
++pub(crate) fn finger_touch_step(holder: FingerHolder, drag: Option<DragOwner>) -> FingerTouchStep {
++    let to = |holder, element, keeps_browser_off| FingerTouchStep {
++        holder,
++        element,
++        keeps_browser_off,
++    };
++    match (holder, drag) {
++        (FingerHolder::ViewOrUndecided, None | Some(DragOwner::View | DragOwner::PageAroundCanvas)) => {
++            to(FingerHolder::ViewOrUndecided, ElementHears::Event, false)
++        }
++        // GPUI wins it past its slop; until then the element goes on hearing it.
++        (FingerHolder::ViewOrUndecided, Some(DragOwner::Window)) => {
++            to(FingerHolder::ViewOrUndecided, ElementHears::Event, true)
++        }
++        (FingerHolder::WindowOwingTouchCancel, _) => {
++            to(FingerHolder::Window, ElementHears::TouchCancel, true)
++        }
++        (FingerHolder::Window, _) => to(FingerHolder::Window, ElementHears::Nothing, true),
++    }
++}
++
++/// Whether a scroll container can still move `towards` an edge. `at` is its `scrollTop` or `scrollLeft`, `room` how far
++/// those go; a container that `starts_at_end` (right to left, `column-reverse`) counts them from 0 down. Both are
++/// rounded, so a last pixel is none.
++pub(crate) fn has_scroll_room(at: i32, room: i32, starts_at_end: bool, towards: ScrollTowards) -> bool {
++    let before = if starts_at_end { room + at } else { at };
++    let left = match towards {
++        ScrollTowards::Top | ScrollTowards::Left => before,
++        ScrollTowards::Bottom | ScrollTowards::Right => room - before,
++    };
++    left > 1
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/gpui_platform_web/src/native_views.rs b/gpui_platform_web/src/native_views.rs
+index b21e781..8f7b44b 100644
+--- a/gpui_platform_web/src/native_views.rs
++++ b/gpui_platform_web/src/native_views.rs
+@@ -22,14 +22,17 @@
+ //! The canvas takes the pointer except while it is over an uncovered view (`native_view_layout::step`, decided by a
+ //! capture listener on the document before any element sees the event): then it is `pointer-events: none` and the
+ //! browser hit-tests what is under it. A press, move or scroll that lands on the layer or a shield is GPUI's, and a
+-//! copy goes to the canvas. Events on the rest of the page are left alone.
++//! copy goes to the canvas. Events on the rest of the page are left alone. What a view shares of its wheel and its
++//! fingers is in `native_views/shared_input.rs`.
++
++mod shared_input;
+ 
+ use crate::events::{EventListenerHandle, Phase};
+ use crate::native_view_layout::{self, Hit, Over, Placement, PointerKind, PointerTarget, Send};
+ use crate::window::WebWindowInner;
+ use gpui::{
+     Bounds, NativeViewId, NativeViewPointerInput, Pixels, Point, Rgba, Scene, native_view_placement,
+-    point, px, size,
++    point, px, size, wheel_scroll_decision::WheelScrollStep,
+ };
+ use std::{
+     any::Any,
+@@ -72,6 +75,8 @@ impl<T> CallbackSlot<T> {
+     }
+ }
+ 
++type HavingScroll = Box<dyn FnMut(&WheelScrollStep) -> Option<NativeViewId>>;
++type HavingDrag = Box<dyn FnMut(NativeViewId, Point<Pixels>, Point<Pixels>) -> bool>;
+ type HitTest = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
+ type Occluders = Box<dyn FnMut() -> Vec<Bounds<Pixels>>>;
+ /// GPUI's callback that turns DOM focus inside a view into GPUI focus.
+@@ -83,6 +88,11 @@ pub(crate) struct NativeViews {
+     layer: RefCell<Option<Layer>>,
+     hit_test: CallbackSlot<HitTest>,
+     occluders: CallbackSlot<Occluders>,
++    /// Who has a wheel's scroll, and whether a finger's drag is the view's (`PlatformWindow`'s callbacks).
++    having_scroll: CallbackSlot<HavingScroll>,
++    having_drag: CallbackSlot<HavingDrag>,
++    /// The fingers on elements of views that share their input.
++    fingers: RefCell<Vec<shared_input::SharedFinger>>,
+     focused: Focused,
+     /// The number of views attached so far: the next wrapper's DOM id.
+     attached: Cell<u64>,
+@@ -143,6 +153,9 @@ const POINTER_EVENTS: [(&str, fn(&web_sys::MouseEvent) -> PointerKind); 5] = [
+     ("wheel", |_| PointerKind::Wheel),
+ ];
+ 
++/// The touch events the same listener reads for fingers on a shared view's element (`hear_shared_touch`).
++const TOUCH_EVENTS: [&str; 3] = ["touchstart", "touchmove", "touchend"];
++
+ /// The canvas styles the layer sets while views exist, and the canvas's `pointer-events`, which the layer toggles.
+ const CANVAS_STYLES: [(&str, &str); 3] = [
+     ("position", "relative"),
+@@ -233,16 +246,16 @@ fn ensure_content_correctly_sized(content: &web_sys::HtmlElement) {
+     }
+ }
+ 
+-/// Dispatches a copy of `event` on `target` in a microtask, right after the listener returns: dispatching it from the
++/// Dispatches a copy of `event`, named `event_name`, on `target` in a microtask, right after the listener returns: dispatching it from the
+ /// listener would run that listener (a wasm-bindgen `FnMut`) inside itself, which throws. The copy is the event's
+ /// own constructor with the event itself as its init dictionary, which keeps every field (pointer id, buttons,
+ /// deltas).
+-fn send_copy(event: &web_sys::MouseEvent, target: web_sys::EventTarget) {
++fn send_copy(event: &web_sys::Event, event_name: &str, target: web_sys::EventTarget) {
+     let copy = js_sys::Reflect::get(event, &JsValue::from_str("constructor"))
+         .ok()
+         .and_then(|constructor| constructor.dyn_into::<js_sys::Function>().ok())
+         .and_then(|constructor| {
+-            let arguments = js_sys::Array::of2(&JsValue::from(event.type_()), event);
++            let arguments = js_sys::Array::of2(&JsValue::from(event_name), event);
+             js_sys::Reflect::construct(&constructor, &arguments).ok()
+         });
+     let queue_microtask =
+@@ -250,7 +263,7 @@ fn send_copy(event: &web_sys::MouseEvent, target: web_sys::EventTarget) {
+             .ok()
+             .and_then(|queue| queue.dyn_into::<js_sys::Function>().ok());
+     let (Some(copy), Some(queue_microtask)) = (copy, queue_microtask) else {
+-        log::warn!("native views: cannot copy a {} event", event.type_());
++        log::warn!("native views: cannot copy a {} event as {event_name}", event.type_());
+         return;
+     };
+     let dispatch = Closure::once_into_js(move || {
+@@ -275,6 +288,14 @@ impl NativeViews {
+         self.occluders.set(callback);
+     }
+ 
++    pub(crate) fn set_having_scroll(&self, callback: HavingScroll) {
++        self.having_scroll.set(callback);
++    }
++
++    pub(crate) fn set_having_drag(&self, callback: HavingDrag) {
++        self.having_drag.set(callback);
++    }
++
+     pub(crate) fn set_focused(&self, callback: Box<dyn FnMut(NativeViewId)>) {
+         self.focused.set(callback);
+     }
+@@ -420,6 +441,19 @@ impl WebWindowInner {
+                 },
+             )
+         });
++        let touches = TOUCH_EVENTS.map(|event_name| {
++            let window = Rc::downgrade(self);
++            EventListenerHandle::add_non_passive_in(
++                document.as_ref(),
++                event_name,
++                Phase::Capture,
++                move |event| {
++                    if let Some(window) = window.upgrade() {
++                        window.hear_shared_touch(event.unchecked_ref());
++                    }
++                },
++            )
++        });
+         // DOM focus moving into a view: `focusin` within this document; the window's `blur` when it moves into an
+         // iframe, whose document gets the events (the parent sees no `focusin`).
+         let focus_targets: [(&web_sys::EventTarget, &'static str); 2] = [
+@@ -442,7 +476,7 @@ impl WebWindowInner {
+                     .ok();
+             })
+         });
+-        let listeners = pointer.chain(focus).collect();
++        let listeners = pointer.chain(touches).chain(focus).collect();
+         Some(Layer {
+             root,
+             slots_element,
+@@ -736,7 +770,17 @@ impl WebWindowInner {
+     /// pointer from now on, and whether this event is GPUI's after all.
+     fn decide_native_view_pointer(&self, event: &web_sys::MouseEvent, kind: PointerKind) {
+         // A copy sent to the canvas comes through here too, already decided.
+-        if !event.is_trusted() || !self.native_views.shows_pointer_views() {
++        if !event.is_trusted() {
++            return;
++        }
++        let canvas = self.canvas.get_bounding_client_rect();
++        let position = point(
++            px((f64::from(event.client_x()) - canvas.left()) as f32),
++            px((f64::from(event.client_y()) - canvas.top()) as f32),
++        );
++        // Also of a view that has gone since the finger went down.
++        self.follow_shared_finger(event, kind, position);
++        if !self.native_views.shows_pointer_views() {
+             return;
+         }
+         let Some(hit) = self
+@@ -748,11 +792,9 @@ impl WebWindowInner {
+         else {
+             return;
+         };
+-        let canvas = self.canvas.get_bounding_client_rect();
+-        let position = point(
+-            px((f64::from(event.client_x()) - canvas.left()) as f32),
+-            px((f64::from(event.client_y()) - canvas.top()) as f32),
+-        );
++        let wheel = event
++            .dyn_ref::<web_sys::WheelEvent>()
++            .map(|wheel| (wheel, self.scroll_event(wheel, position)));
+         let over = match (kind, hit) {
+             // Off the window GPUI's pointer is not there; a drag stays with its press's target, wherever it is.
+             (_, Hit::Outside) | (PointerKind::Drag, _) => Over::Window,
+@@ -766,7 +808,13 @@ impl WebWindowInner {
+                 Hit::Canvas | Hit::Cover | Hit::Element,
+             ) => {
+                 self.state.borrow_mut().mouse_position = position;
+-                self.native_views.over(position)
++                match &wheel {
++                    // One that can't be prevented scrolls the element already.
++                    Some((wheel, scroll)) if hit != Hit::Element || wheel.cancelable() => {
++                        self.over_for_wheel(wheel, scroll)
++                    }
++                    Some(_) | None => self.native_views.over(position),
++                }
+             }
+         };
+         let step = {
+@@ -778,7 +826,34 @@ impl WebWindowInner {
+             layer.set_target(step.target, &self.canvas);
+             step
+         };
+-        let target: Option<web_sys::EventTarget> = match step.send {
++        if let (PointerKind::Press, Over::View, Hit::Element, Some(event)) =
++            (kind, over, hit, event.dyn_ref::<web_sys::PointerEvent>())
++            && event.pointer_type() == "touch"
++        {
++            self.share_finger_with_view(event, position);
++        }
++        let mut send = step.send;
++        // The event itself, not a copy: only that one can be left to the page around the canvas.
++        if let (Send::Canvas, Some((wheel, scroll))) = (send, wheel) {
++            let keeps_browser_off = self.share_wheel(wheel, scroll.clone());
++            let given_to_view = over == Over::ViewUnderWindowScroll
++                && self.over_for_wheel(wheel, &scroll) == Over::View;
++            if !given_to_view {
++                if keeps_browser_off {
++                    event.prevent_default();
++                }
++                event.stop_propagation();
++                return;
++            }
++            // Nothing in the window moved by its first step: GPUI has given the scroll to the view, which has missed it.
++            // It is no longer between the window and the page around the canvas.
++            self.gestures_shared_with_page.wheel.take();
++            if hit == Hit::Element {
++                return;
++            }
++            send = Send::ElementUnder;
++        }
++        let target: Option<web_sys::EventTarget> = match send {
+             Send::Nothing => return,
+             Send::Canvas => Some(self.canvas.clone().into()),
+             Send::ElementUnder => {
+@@ -810,7 +885,7 @@ impl WebWindowInner {
+         event.prevent_default();
+         event.stop_propagation();
+         if let Some(target) = target {
+-            send_copy(event, target);
++            send_copy(event, &event.type_(), target);
+         }
+     }
+ 
+diff --git a/gpui_platform_web/src/native_views/shared_input.rs b/gpui_platform_web/src/native_views/shared_input.rs
+new file mode 100644
+index 0000000..a7cefe1
+--- /dev/null
++++ b/gpui_platform_web/src/native_views/shared_input.rs
+@@ -0,0 +1,303 @@
++//! The wheel and the fingers over a view painted [`SharedWithPage`](NativeViewPointerInput::SharedWithPage): the view
++//! takes its taps, and a scroll or a drag its content can still follow; GPUI has the rest.
++//!
++//! GPUI core decides both (`native_view_scroll.rs`, `native_view_touch.rs`). Here are the two answers it needs from
++//! the browser, what the element can still scroll and what the touches do, and what each answer does to the events. An
++//! iframe's document tells its parent nothing: over one, all of it is the iframe's.
++
++use super::{NativeViewId, NativeViewPointerInput, NativeViews, WebWindowInner, send_copy};
++use crate::events::{event_time_stamp, predicted_pointer_position};
++use crate::native_view_layout::{
++    self, DragOwner, ElementHears, FingerHolder, Over, PointerKind, finger_touch_step,
++};
++use gpui::{
++    Axis, Pixels, PlatformInput, Point, ScrollEvent, ScrollTowards, TouchEvent, TouchId, TouchPhase,
++    point, px,
++};
++use wasm_bindgen::JsCast;
++
++/// A finger that went down on a shared view's element, until its last touch event.
++#[derive(Clone)]
++pub(super) struct SharedFinger {
++    pointer_id: i32,
++    view: NativeViewId,
++    /// Where it went down, in the window and in the browser's viewport.
++    start: Point<Pixels>,
++    client_start: Point<Pixels>,
++    /// What it went down on: the target of all its events, wherever it moves.
++    element: web_sys::EventTarget,
++    holder: FingerHolder,
++}
++
++fn client_position(x: i32, y: i32) -> Point<Pixels> {
++    point(px(x as f32), px(y as f32))
++}
++
++impl NativeViews {
++    /// The shared view with nothing of GPUI's over it at `position`.
++    fn shared_view_at(&self, position: Point<Pixels>) -> Option<NativeViewId> {
++        let id = self.hit_test.with(|hit_test| hit_test(position)).flatten()?;
++        let layer = self.layer.borrow();
++        let slot = layer.as_ref()?.slots.iter().find(|slot| slot.id == id)?;
++        let (_, _, _, pointer) = slot.placed.as_ref()?;
++        matches!(pointer, NativeViewPointerInput::SharedWithPage { .. }).then_some(id)
++    }
++}
++
++impl WebWindowInner {
++    /// Where the pointer is for a wheel event, whose scroll GPUI gives to the view or to the window for as long as it
++    /// lasts.
++    pub(super) fn over_for_wheel(&self, event: &web_sys::WheelEvent, scroll: &ScrollEvent) -> Over {
++        let step = Self::wheel_scroll_step(event, scroll);
++        let view = (self.native_views.having_scroll)
++            .with(|having_scroll| having_scroll(&step))
++            .flatten();
++        match (self.native_views.over(scroll.position), view) {
++            (Over::View, None) => Over::ViewUnderWindowScroll,
++            (over, _) => over,
++        }
++    }
++
++    /// A finger went down on a view's element, which hears it unless GPUI takes it at once (it caught a moving
++    /// scroller).
++    pub(super) fn share_finger_with_view(
++        &self,
++        event: &web_sys::PointerEvent,
++        position: Point<Pixels>,
++    ) {
++        self.forget_lifted_fingers();
++        let (Some(view), Some(element)) = (
++            self.native_views.shared_view_at(position),
++            event.target(),
++        ) else {
++            return;
++        };
++        let pointer_id = event.pointer_id();
++        let Some(touch) = self.touch_ids.borrow_mut().start(pointer_id) else {
++            log::error!("exhausted touch identifiers");
++            return;
++        };
++        let holder = match self.give_shared_touch(event, touch, TouchPhase::Started, position, view) {
++            true => {
++                event.prevent_default();
++                event.stop_propagation();
++                FingerHolder::Window
++            }
++            false => FingerHolder::ViewOrUndecided,
++        };
++        self.native_views.fingers.borrow_mut().push(SharedFinger {
++            pointer_id,
++            view,
++            start: position,
++            client_start: client_position(event.client_x(), event.client_y()),
++            element,
++            holder,
++        });
++    }
++
++    /// The rest of such a finger's pointer events: GPUI hears them all, the element until GPUI wins the finger.
++    pub(super) fn follow_shared_finger(
++        &self,
++        event: &web_sys::MouseEvent,
++        kind: PointerKind,
++        position: Point<Pixels>,
++    ) {
++        let phase = match kind {
++            PointerKind::Drag => TouchPhase::Moved,
++            PointerKind::TouchRelease if event.type_() == "pointercancel" => TouchPhase::Cancelled,
++            PointerKind::TouchRelease => TouchPhase::Ended,
++            PointerKind::Hover
++            | PointerKind::Press
++            | PointerKind::Wheel
++            | PointerKind::Release
++            | PointerKind::Placed => return,
++        };
++        let Some(event) = event.dyn_ref::<web_sys::PointerEvent>() else {
++            return;
++        };
++        let pointer_id = event.pointer_id();
++        let finger = (self.native_views.fingers.borrow().iter())
++            .find(|finger| finger.pointer_id == pointer_id)
++            .cloned();
++        let Some(finger) = finger else {
++            return;
++        };
++        let touch = match phase {
++            TouchPhase::Started | TouchPhase::Moved => self.touch_ids.borrow().active(pointer_id),
++            TouchPhase::Ended | TouchPhase::Cancelled => self.touch_ids.borrow_mut().end(pointer_id),
++        };
++        let Some(touch) = touch else {
++            return;
++        };
++        let won = self.give_shared_touch(event, touch, phase, position, finger.view);
++        let holder = match (finger.holder, won) {
++            (FingerHolder::ViewOrUndecided, true) => {
++                send_copy(event, "pointercancel", finger.element.clone());
++                FingerHolder::WindowOwingTouchCancel
++            }
++            (holder, _) => holder,
++        };
++        // An element that left the document no longer gets the events; what is there now is not to hear them.
++        let elsewhere = !(event.target()).is_some_and(|target| js_sys::Object::is(&target, &finger.element));
++        if holder != FingerHolder::ViewOrUndecided || elsewhere {
++            event.prevent_default();
++            event.stop_propagation();
++        }
++        let mut fingers = self.native_views.fingers.borrow_mut();
++        match phase {
++            TouchPhase::Cancelled => fingers.retain(|finger| finger.pointer_id != pointer_id),
++            // Its `touchend` follows.
++            TouchPhase::Started | TouchPhase::Moved | TouchPhase::Ended => {
++                for finger in fingers.iter_mut().filter(|finger| finger.pointer_id == pointer_id) {
++                    finger.holder = holder;
++                }
++            }
++        }
++    }
++
++    /// Gives GPUI a touch the view's element hears too, and says whether GPUI has won it.
++    fn give_shared_touch(
++        &self,
++        event: &web_sys::PointerEvent,
++        touch: TouchId,
++        phase: TouchPhase,
++        position: Point<Pixels>,
++        view: NativeViewId,
++    ) -> bool {
++        self.state.borrow_mut().mouse_position = position;
++        let predicted = match phase {
++            TouchPhase::Moved => predicted_pointer_position(event, position),
++            TouchPhase::Started | TouchPhase::Ended | TouchPhase::Cancelled => None,
++        };
++        self.dispatch_input(PlatformInput::Touch(
++            TouchEvent::new(touch, phase, position)
++                .with_predicted_position(predicted)
++                .with_time_stamp(event_time_stamp(event))
++                .with_also_given_to_native_view(Some(view)),
++        ))
++        .is_some_and(|result| result.default_prevented)
++    }
++
++    /// The touch events of those fingers, which alone can still keep the browser from scrolling or clicking.
++    pub(super) fn hear_shared_touch(&self, event: &web_sys::TouchEvent) {
++        let Some(target) = event.target().filter(|_| event.is_trusted()) else {
++            return;
++        };
++        let finger = {
++            let fingers = self.native_views.fingers.borrow();
++            let on_target = || {
++                fingers
++                    .iter()
++                    .filter(|finger| js_sys::Object::is(&finger.element, &target))
++            };
++            // One event tells of all the element's fingers: it is lost to the element once GPUI has one of them.
++            on_target()
++                .find(|finger| finger.holder != FingerHolder::ViewOrUndecided)
++                .or_else(|| on_target().next())
++                .cloned()
++        };
++        let Some(finger) = finger else {
++            return;
++        };
++        let touches = event.target_touches();
++        let drag = match (event.type_().as_str(), touches.length(), touches.get(0)) {
++            // Two fingers are a pinch, the element's or the browser's.
++            ("touchmove", 1, Some(touch)) if event.cancelable() => {
++                let travel = client_position(touch.client_x(), touch.client_y()) - finger.client_start;
++                (travel != Point::default()).then(|| self.drag_owner(&finger, travel))
++            }
++            _ => None,
++        };
++        let step = finger_touch_step(finger.holder, drag);
++        if step.keeps_browser_off && event.cancelable() {
++            event.prevent_default();
++        }
++        match step.element {
++            ElementHears::Event => {}
++            ElementHears::Nothing => event.stop_propagation(),
++            ElementHears::TouchCancel => {
++                event.stop_propagation();
++                send_copy(event, "touchcancel", target);
++            }
++        }
++        for shared in (self.native_views.fingers.borrow_mut().iter_mut())
++            .filter(|shared| shared.pointer_id == finger.pointer_id)
++        {
++            shared.holder = step.holder;
++        }
++        if event.touches().length() == 0 {
++            self.forget_lifted_fingers();
++        }
++    }
++
++    /// Whose the drag would be, from its travel so far: asked on its first move, as a browser scrolls unless that one
++    /// is prevented, where GPUI decides only past its slop.
++    fn drag_owner(&self, finger: &SharedFinger, travel: Point<Pixels>) -> DragOwner {
++        let has_drag = (self.native_views.having_drag)
++            .with(|having_drag| having_drag(finger.view, finger.start, travel));
++        match has_drag {
++            Some(true) => DragOwner::View,
++            Some(false) | None if self.keeps_drag_from_page(travel) => DragOwner::Window,
++            Some(false) | None => DragOwner::PageAroundCanvas,
++        }
++    }
++
++    fn forget_lifted_fingers(&self) {
++        let touch_ids = self.touch_ids.borrow();
++        (self.native_views.fingers.borrow_mut())
++            .retain(|finger| touch_ids.active(finger.pointer_id).is_some());
++    }
++
++    /// `PlatformWindow::native_view_can_scroll_towards`: whether an element under `position`, the innermost up to the
++    /// view's own, is a scroll container with room that way.
++    pub(crate) fn native_view_can_scroll_towards(
++        &self,
++        id: NativeViewId,
++        position: Point<Pixels>,
++        towards: ScrollTowards,
++    ) -> bool {
++        let slot = self.native_views.layer.borrow().as_ref().and_then(|layer| {
++            let slot = layer.slots.iter().find(|slot| slot.id == id)?;
++            Some(slot.slot.clone())
++        });
++        let (Some(slot), Some(document)) = (slot, self.browser_window.document()) else {
++            return false;
++        };
++        let canvas = self.canvas.get_bounding_client_rect();
++        // All of them: the canvas is in front while it takes the pointer.
++        let under = document
++            .elements_from_point(
++                canvas.left() as f32 + f32::from(position.x),
++                canvas.top() as f32 + f32::from(position.y),
++            )
++            .iter()
++            .filter_map(|element| element.dyn_into::<web_sys::Element>().ok())
++            .find(|element| slot.contains(Some(element)));
++        std::iter::successors(under, |element| element.parent_element())
++            .take_while(|element| slot.contains(Some(element)))
++            .any(|element| self.element_can_scroll_towards(&element, towards))
++    }
++
++    fn element_can_scroll_towards(&self, element: &web_sys::Element, towards: ScrollTowards) -> bool {
++        let Ok(Some(style)) = self.browser_window.get_computed_style(element) else {
++            return false;
++        };
++        let computed = |property| style.get_property_value(property).unwrap_or_default();
++        let (overflow, at, room, starts_at_end) = match towards.axis() {
++            Axis::Vertical => (
++                computed("overflow-y"),
++                element.scroll_top(),
++                element.scroll_height() - element.client_height(),
++                computed("display").ends_with("flex") && computed("flex-direction") == "column-reverse",
++            ),
++            Axis::Horizontal => (
++                computed("overflow-x"),
++                element.scroll_left(),
++                element.scroll_width() - element.client_width(),
++                computed("direction") == "rtl",
++            ),
++        };
++        matches!(overflow.as_str(), "auto" | "scroll")
++            && native_view_layout::has_scroll_room(at, room, starts_at_end, towards)
++    }
++}
+diff --git a/gpui_platform_web/src/window.rs b/gpui_platform_web/src/window.rs
+index 1e9b2b0..677a1e7 100644
+--- a/gpui_platform_web/src/window.rs
++++ b/gpui_platform_web/src/window.rs
+@@ -1200,6 +1200,31 @@ impl PlatformWindow for WebWindow {
+         self.inner.native_views.set_hit_test(callback);
+     }
+ 
++    fn on_native_view_having_scroll(
++        &self,
++        callback: Box<
++            dyn FnMut(&gpui::wheel_scroll_decision::WheelScrollStep) -> Option<gpui::NativeViewId>,
++        >,
++    ) {
++        self.inner.native_views.set_having_scroll(callback);
++    }
++
++    fn on_native_view_having_drag(
++        &self,
++        callback: Box<dyn FnMut(gpui::NativeViewId, Point<Pixels>, Point<Pixels>) -> bool>,
++    ) {
++        self.inner.native_views.set_having_drag(callback);
++    }
++
++    fn native_view_can_scroll_towards(
++        &self,
++        id: gpui::NativeViewId,
++        position: Point<Pixels>,
++        towards: gpui::ScrollTowards,
++    ) -> bool {
++        (self.inner).native_view_can_scroll_towards(id, position, towards)
++    }
++
+     fn on_native_view_occluders(&self, callback: Box<dyn FnMut() -> Vec<Bounds<Pixels>>>) {
+         self.inner.native_views.set_occluders(callback);
+     }

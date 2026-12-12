@@ -1,0 +1,67 @@
+A finger's drag over a native view: a platform can ask whose it is before GPUI's slop is passed.
+
+What (gpui core): `PlatformWindow::on_native_view_having_drag`, a callback that answers with patch 0197's rule
+(`Window::native_view_scrolls`) for a drag's travel so far. It decides nothing: patch 0186's contest still does, past
+the slop, by the same rule.
+
+Why a patch: a browser scrolls by a finger unless its first move is prevented, and that comes before GPUI's slop. The
+web backend (patch 0208) needs the answer then, and the rule and the app's own answer
+(`NativeView::set_can_scroll_towards`) are core's.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 6011518..408f539 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1480,6 +1480,17 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+         _callback: Box<dyn FnMut(&crate::wheel_scroll_decision::WheelScrollStep) -> Option<crate::NativeViewId>>,
+     ) {
+     }
++    /// Registers the callback that says whether a finger's drag is the native
++    /// view's it started on: given the view, where the finger went down and how
++    /// far it travelled, also before that is past the slop. Asked by a platform
++    /// that must hold its own scrolling off a drag before GPUI's slop is passed
++    /// (the web); who has the touch is still decided as it is dispatched
++    /// ([`TouchEvent::also_given_to_native_view`](crate::TouchEvent::also_given_to_native_view)).
++    fn on_native_view_having_drag(
++        &self,
++        _callback: Box<dyn FnMut(crate::NativeViewId, Point<Pixels>, Point<Pixels>) -> bool>,
++    ) {
++    }
+     /// Whether the native view's own content under `position` can still scroll
+     /// `towards` that edge, where the platform can tell. The app may answer
+     /// instead ([`NativeView::set_can_scroll_towards`](crate::NativeView::set_can_scroll_towards)).
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 93212fa..3ebd7ac 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -2872,6 +2872,14 @@ impl Window {
+                     .flatten()
+             })
+         });
++        platform_window.on_native_view_having_drag({
++            let mut cx = cx.to_async();
++            Box::new(move |id, start, travel| {
++                handle
++                    .update(&mut cx, |_, window, _| window.native_view_scrolls(id, start, travel))
++                    .unwrap_or(false)
++            })
++        });
+         platform_window.on_native_view_occluders({
+             let mut cx = cx.to_async();
+             Box::new(move || {
+diff --git a/gpui/src/window/native_view_scroll.rs b/gpui/src/window/native_view_scroll.rs
+index e332100..b22d3b7 100644
+--- a/gpui/src/window/native_view_scroll.rs
++++ b/gpui/src/window/native_view_scroll.rs
+@@ -87,7 +87,8 @@ impl NativeView {
+     ///
+     /// A view painted with [`SharedWithPage`](NativeViewPointerInput::SharedWithPage) keeps a scroll or a drag it can
+     /// still follow and leaves the others to the page around it. The platform answers by itself for `NSScrollView`,
+-    /// `UIScrollView` and every Android `View`; without an answer the page has the scroll.
++    /// `UIScrollView`, every Android `View` and the scroll containers in a DOM element; without an answer the page has
++    /// the scroll.
+     pub fn set_can_scroll_towards(&self, can: impl Fn(ScrollTowards) -> bool + 'static) {
+         *self.0.can_scroll_towards.borrow_mut() = Some(Box::new(can));
+     }
