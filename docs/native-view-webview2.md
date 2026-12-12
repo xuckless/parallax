@@ -37,7 +37,8 @@ off the page). The cover div over the page occludes it, so it keeps its own clic
 
 Keys are not sent: WebView2 has no key-input call. A click on the page calls `ICoreWebView2Controller::MoveFocus`,
 WebView2 takes the window's keyboard focus and reads keys itself; a click anywhere else in the window calls
-`SetFocus` on GPUI's `HWND` to take them back (the page's listener stops propagation so that one doesn't run).
+`SetFocus` on GPUI's `HWND` to take them back (the page's listener stops propagation so that one doesn't run). Tab enters the page at its first or last link
+(`MoveFocus(NEXT)`, `(PREVIOUS)`) and leaves by `MoveFocusRequested` ([native-view-focus.md](native-view-focus.md)).
 
 **Lost device.** GPUI rebuilds its tree on a new device; a visual of the old one cannot join it (GPUI logs and skips
 it). `parallax::windows::on_composition_device_changed(window, callback)` says so once the new tree is in place; the

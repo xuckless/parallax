@@ -61,6 +61,8 @@ view's `FocusHandle` is focused follow macOS's rule for its views: `reserve_acti
 binding first, then the view's element's key listeners (forward the key to the view and stop its propagation), then
 key bindings with what the element leaves.
 
+Tab goes through a view and out, and a view under a dialog takes no input: [native-view-focus.md](native-view-focus.md).
+
 ## Placement in step
 
 A frame that moves, resizes, shows or hides a view must place the view in the same compositor transaction as the hole
@@ -74,8 +76,8 @@ GPUI.
 
 - `window::native_view::tests::window_input::window_input_over_a_native_view_reaches_its_element` (patch 0051): one
   row per input, with an element painted under the view that must hear none of it; `window::native_view_input::tests`:
-  the hitbox behaviour per mode. A focused native view that is dropped hands focus back (0051's
-  `focused_native_view_sent`); iOS also hands the keyboard back itself when the view goes (0064).
+  the hitbox behaviour per mode. A focused native view that is dropped hands focus back (0200's
+  `sync_native_view_focus`); iOS also hands the keyboard back itself when the view goes (0064).
 - Both run in [scripts/patch-test.sh](../scripts/patch-test.sh) ([patch-tests.md](patch-tests.md)).
 
 ---

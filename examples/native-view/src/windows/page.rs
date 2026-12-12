@@ -7,16 +7,18 @@ use std::{
     rc::Rc,
 };
 
+use parallax::gpui::{NativeViewFocusAnswer, NativeViewFocusExit};
 use webview2_com::{
     CreateCoreWebView2CompositionControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler,
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_MOUSE_EVENT_KIND, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS,
-        COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC, CreateCoreWebView2EnvironmentWithOptions,
+        COREWEBVIEW2_MOVE_FOCUS_REASON, COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT,
+        COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS, CreateCoreWebView2EnvironmentWithOptions,
         ICoreWebView2CompositionController, ICoreWebView2Controller, ICoreWebView2Environment3,
         ICoreWebView2EnvironmentOptions,
     },
-    WebMessageReceivedEventHandler, take_pwstr,
+    MoveFocusRequestedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
 };
 use windows::{
     Win32::{
@@ -44,12 +46,13 @@ pub struct Page(Rc<RefCell<State>>);
 
 impl Page {
     /// Starts WebView2 for `window`, rendering into `visual`, made on GPUI's DirectComposition `device`; `frames`
-    /// follows the frame count the page posts.
+    /// follows the frame count the page posts. `leave` hears Tab go past an end of the page.
     pub fn start(
         window: HWND,
         device: IDCompositionDevice,
         visual: IDCompositionVisual,
         frames: Rc<Cell<u64>>,
+        leave: Rc<dyn Fn(NativeViewFocusExit)>,
     ) -> windows::core::Result<Self> {
         let page = Self(Rc::new(RefCell::new(State::Starting {
             bounds: RECT {
@@ -71,7 +74,8 @@ impl Page {
                         let composition = result
                             .and_then(|()| composition.ok_or_else(Error::empty))
                             .and_then(|composition| {
-                                show(&composition, &device, &visual, frames).map(|()| composition)
+                                show(&composition, &device, &visual, frames, leave)
+                                    .map(|()| composition)
                             })
                             .inspect_err(|error| log::error!("webview: no page: {error}"))?;
                         let controller: ICoreWebView2Controller = composition.cast()?;
@@ -147,16 +151,20 @@ impl Page {
         }
     }
 
-    /// Gives the page the keyboard: WebView2 takes the window's focus and reads the keys itself.
-    pub fn focus(&self) {
-        let State::Ready { controller, .. } = &*self.0.borrow() else {
-            return;
+    /// Gives the page the keyboard, where `reason` says: WebView2 takes the window's focus and reads the keys itself.
+    pub fn focus(&self, reason: COREWEBVIEW2_MOVE_FOCUS_REASON) -> NativeViewFocusAnswer {
+        // Cloned: focus moves at once, and WebView2 may answer before the call returns.
+        let controller = match &*self.0.borrow() {
+            State::Starting { .. } => return NativeViewFocusAnswer::NothingToFocus,
+            State::Ready { controller, .. } => controller.clone(),
         };
         // SAFETY: plain call on a live controller.
-        if let Err(error) =
-            unsafe { controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) }
-        {
-            log::error!("webview: cannot focus: {error}");
+        match unsafe { controller.MoveFocus(reason) } {
+            Ok(()) => NativeViewFocusAnswer::TookFocus,
+            Err(error) => {
+                log::error!("webview: cannot focus: {error}");
+                NativeViewFocusAnswer::NothingToFocus
+            }
         }
     }
 }
@@ -169,7 +177,24 @@ fn show(
     device: &IDCompositionDevice,
     visual: &IDCompositionVisual,
     frames: Rc<Cell<u64>>,
+    leave: Rc<dyn Fn(NativeViewFocusExit)>,
 ) -> windows::core::Result<()> {
+    let left = MoveFocusRequestedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else {
+            return Ok(());
+        };
+        let mut reason = COREWEBVIEW2_MOVE_FOCUS_REASON::default();
+        // SAFETY: `reason` outlives the call.
+        unsafe { args.Reason(&mut reason) }?;
+        match reason {
+            COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT => leave(NativeViewFocusExit::PastLastPart),
+            COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS => leave(NativeViewFocusExit::BeforeFirstPart),
+            // The page never asks to be focused from code.
+            _ => return Ok(()),
+        }
+        // SAFETY: as above. Handled: WebView2 would else start again at the page's other end.
+        unsafe { args.SetHandled(true) }
+    }));
     let controller: ICoreWebView2Controller = composition.cast()?;
     let messages = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else {
@@ -194,6 +219,7 @@ fn show(
         composition.SetRootVisualTarget(visual)?;
         device.Commit()?;
         controller.SetIsVisible(true)?;
+        controller.add_MoveFocusRequested(&left, &mut token)?;
         let webview = controller.CoreWebView2()?;
         webview.add_WebMessageReceived(&messages, &mut token)?;
         webview.NavigateToString(&HSTRING::from(PAGE))?;
