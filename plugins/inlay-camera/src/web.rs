@@ -6,8 +6,6 @@
 //! useWebCameraStream,useWebBarcodeScanner}.ts @ 0252412. Copyright (c) 2015-present 650 Industries, Inc. (aka Expo).
 //! MIT, see third_party/expo/LICENSE.
 
-mod dom;
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -27,7 +25,7 @@ use web_sys::{
 };
 
 use crate::{Code, CodeFormat, Facing};
-use dom::Listener;
+use parallax_inlay::web::{self as dom, Listener};
 
 /// The spec's formats → BarcodeDetector's.
 const FORMATS: [(CodeFormat, &str); 8] = [

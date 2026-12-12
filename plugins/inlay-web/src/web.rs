@@ -1,8 +1,6 @@
 //! `web_session` and `web_view` on an `<iframe>` (docs/inlay-media-web.md, which says what a browser keeps from us
 //! about a page of another site). The session owns the frame; a view is a box it moves into.
 
-mod dom;
-
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -17,7 +15,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::{Document, Event, HtmlElement, HtmlIFrameElement, MessageEvent};
 
 use crate::{WebResult, WebScript, WebState};
-use dom::Listener;
+use parallax_inlay::web::{self as dom, Listener};
 
 /// Runs in every page we may reach, before the app's scripts and, for a page given as text, before its own. A page of
 /// another site sends the same messages itself to be heard.

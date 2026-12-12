@@ -1,8 +1,6 @@
 //! `pdf_view` on the browser's own PDF viewer in an `<iframe>` (docs/inlay-media-web.md). The viewer tells the page
 //! around it nothing: no `opened`, `page` or `link`, and it asks for a password itself.
 
-mod dom;
-
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -14,7 +12,7 @@ use parallax_inlay::wire::event;
 use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
 use web_sys::HtmlIFrameElement;
 
-use dom::Listener;
+use parallax_inlay::web::{self as dom, Listener};
 
 /// `pdf_view`'s event `failed`, as its spec numbers it.
 const FAILED: u16 = 3;

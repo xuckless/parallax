@@ -5,8 +5,6 @@
 //! packages/expo-video/src/{VideoPlayer,VideoView}.web.tsx @ 0252412. Copyright (c) 2015-present 650 Industries, Inc.
 //! (aka Expo). MIT, see third_party/expo/LICENSE.
 
-mod dom;
-
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -22,7 +20,7 @@ use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{HtmlElement, HtmlVideoElement};
 
 use crate::{PlayerStatus, PlayerTime, VideoFit, VideoSize};
-use dom::Listener;
+use parallax_inlay::web::{self as dom, Listener};
 
 /// `readyState` from which the frame at the current time is there.
 const HAVE_CURRENT_DATA: u16 = 2;

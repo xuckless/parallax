@@ -4,8 +4,6 @@
 //! Markers kept by id and telling only the person's moves are ported from expo/exact packages/maps/web/index.js
 //! @ dab9715. Copyright (c) 2026 650 Industries, Inc. (Expo). MIT, see third_party/exact/LICENSE.
 
-mod dom;
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -23,7 +21,7 @@ use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Event, HtmlElement};
 
 use crate::{MapCamera, Marker, Place};
-use dom::Listener;
+use parallax_inlay::web::{self as dom, Listener};
 
 #[wasm_bindgen]
 extern "C" {
