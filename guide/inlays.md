@@ -34,7 +34,7 @@ use parallax_inlay_controls::{Switch, SwitchInlayExt as _};
 
 Inlay::new("wifi", Switch::new(self.wifi))          // an id, and what to show
     .accessibility_label("Wi-Fi")                   // what a screen reader says
-    .background_color(cx.theme().colors.background) // the colour it sits on
+    .background_color(cx.theme().colors.background) // the colour it sits on: this is the default
     .on_toggled(cx.listener(|this, on: &bool, _, cx| { this.wifi = *on; cx.notify() }))
 ```
 
@@ -46,13 +46,13 @@ a video a size like any element (`.w_full().h(px(240.))`); a switch or a button 
 | Crate | Shows | Apple | Android | Windows, Linux | Web |
 |---|---|---|---|---|---|
 | `parallax-inlay-controls` | `Switch`, `Slider`, `Stepper`, `SegmentedControl`, `Button`, `MenuButton`, `DatePicker`, `ColorPickerButton` | UIKit, AppKit | Material | our widget | our widget |
-| `parallax-inlay-chrome` | `TabBar`, `Toolbar`, `FloatingActionButton` | Liquid Glass from OS 26 | Material | our widget | our widget |
-| `parallax-inlay-web` | `WebView` of a `WebSession` | WKWebView | WebView | WebView2, WPE WebKit | `iframe` |
+| `parallax-inlay-app-bars` | `TabBar`, `Toolbar`, `FloatingActionButton` | Liquid Glass from OS 26 | Material | our widget | our widget |
+| `parallax-inlay-web-view` | `WebView` of a `WebSession` | WKWebView | WebView | WebView2, WPE WebKit | `iframe` |
 | `parallax-inlay-video` | `VideoView`, `VideoViewWithControls` of a `VideoPlayer` | AVPlayer | Media3 | Media Foundation, GStreamer | `<video>` |
 | `parallax-inlay-map` | `MapView` | MapKit | Google Maps | MapLibre | MapLibre |
 | `parallax-inlay-camera` | `CameraPreview` of a `CameraSession` | AVFoundation | CameraX | Media Foundation, the desktop portal | the browser's |
 | `parallax-inlay-pdf` | `PdfView` | PDFKit | the OS's renderer | PDFium | the browser's |
-| `parallax-inlay-pay` | `PayButton` | Apple Pay | Google Pay | your placeholder | your placeholder |
+| `parallax-inlay-pay-button` | `PayButton` | Apple Pay | Google Pay | your placeholder | your placeholder |
 
 Some need a word from you first: a camera sentence for iOS, a Google Maps key, a merchant ID. Each crate's README says
 which. On Linux inlays need Wayland. On Windows they compile but have not been run on a real PC yet. None of these
@@ -65,7 +65,7 @@ Scroll a playing video off the screen and it shouldn't die. So the *player* and 
 
 ```rust
 use parallax_inlay::NativeObject;
-use parallax_inlay_web::{WebSession, WebSessionCommand, WebView};
+use parallax_inlay_web_view::{WebSession, WebSessionCommand, WebView};
 
 let page = NativeObject::new(WebSession::new("https://example.com"), window, cx)?;   // once; keep it in your view
 page.send_command(WebSessionCommand::Reload, cx);                                    // tell it to do something
@@ -88,8 +88,8 @@ Inlay::new("page", WebView::new(page.clone())).placeholder(loading()).size_full(
 
 ## Good to know
 
-- **Set `.background_color(..)`** to the colour around it. A switch has see-through corners, and without it you would see
-  through to the window.
+- **Set `.background_color(..)`** where the inlay sits on a colour of its own, such as a card. A switch has see-through
+  corners, and they show the theme's background unless you say otherwise.
 - **Your own glass can't blur an inlay behind it**: Parallax doesn't have its pixels. Plain elements on top are fine.
 - **Who gets a finger?** The inlay has taps and the drags it needs (a map both ways, a slider sideways); your page
   scrolls along the others.

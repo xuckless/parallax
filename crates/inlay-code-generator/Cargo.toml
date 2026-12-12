@@ -1,5 +1,5 @@
 [package]
-name = "parallax-inlay-gen"
+name = "parallax-inlay-code-generator"
 description = "Generates the Rust, Swift and Kotlin ends of a Parallax inlay kind from its TOML spec (the library behind cargo parallax inlays)."
 version.workspace = true
 authors.workspace = true

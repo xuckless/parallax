@@ -30,7 +30,7 @@ index 6c1a3f1..ee62990 100644
                  if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                      let mut scroll_offset = scroll_offset.borrow_mut();
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 17b2944..64f74f3 100644
+index 5c250ae..beab160 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
 @@ -1686,6 +1686,15 @@ impl Element for List {
@@ -81,10 +81,10 @@ index 21cb03a..7c3f81f 100644
      /// that wins the touch with it, if any accepts.
 diff --git a/gpui/src/gestures/vertical_drag_use.rs b/gpui/src/gestures/vertical_drag_use.rs
 new file mode 100644
-index 0000000..c69c489
+index 0000000..ee5e5cd
 --- /dev/null
 +++ b/gpui/src/gestures/vertical_drag_use.rs
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,230 @@
 +//! Which vertical drags of a finger the window's content uses, told to the platform as the finger goes down
 +//! (`PlatformWindow::set_vertical_drags_content_uses`). Where the window sits in something that scrolls too, as a
 +//! canvas in a web page does, the platform chooses between the two, and has to before GPUI's own slop is passed.
@@ -197,6 +197,124 @@ index 0000000..c69c489
 +        self.platform_window.set_vertical_drags_content_uses(used);
 +    }
 +}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{
++        Context, InputEvent as _, ListAlignment, ListOffset, ListState, Render, ScrollHandle, TestAppContext, TouchDragKind,
++        canvas, div, list, point, prelude::*,
++    };
++
++    const fn used(up: bool, down: bool) -> VerticalDragsContentUses {
++        VerticalDragsContentUses { up, down }
++    }
++
++    #[test]
++    fn a_drag_is_used_by_its_direction() {
++        // (row, what the content uses, the travel so far, whether it uses that)
++        let rows = [
++            ("up, used", used(true, false), (0., -1.), true),
++            ("up, only down is used", used(false, true), (0., -1.), false),
++            ("down, used", used(false, true), (2., 3.), true),
++            ("down, only up is used", used(true, false), (2., 3.), false),
++            ("sideways", used(true, true), (3., 2.), false),
++            ("as much sideways", used(true, true), (2., 2.), false),
++            ("no travel yet", used(true, true), (0., 0.), false),
++        ];
++        for (row, content_uses, (x, y), expected) in rows {
++            assert_eq!(content_uses.uses(point(px(x), px(y))), expected, "{row}");
++        }
++    }
++
++    /// What is under the finger.
++    #[derive(Clone, Copy)]
++    enum Under {
++        Nothing,
++        /// 100 high over 300 of content, scrolled this far.
++        Scroller(f32),
++        /// The same, with this of its three items at the top.
++        List(usize),
++        /// The scroller at its end, in a page that is at its start.
++        ScrollerAtEndInPage,
++        /// An element that competes for this drag.
++        Competes(TouchDragKind),
++        /// One that takes the touch as it starts.
++        Takes,
++    }
++
++    struct Page(Under);
++
++    impl Render for Page {
++        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++            let scroller = |id: &'static str, offset: f32| {
++                let scroll = ScrollHandle::new();
++                scroll.set_offset(point(px(0.), px(-offset)));
++                div().id(id).size(px(100.)).overflow_y_scroll().track_scroll(&scroll)
++            };
++            let tall = || div().flex_none().h(px(300.));
++            match self.0 {
++                Under::Nothing => div().size(px(100.)).into_any_element(),
++                Under::Scroller(offset) => scroller("scroller", offset).child(tall()).into_any_element(),
++                Under::List(item_ix) => {
++                    let state = ListState::new(3, ListAlignment::Top, px(1000.));
++                    state.scroll_to(ListOffset { item_ix, offset_in_item: px(0.) });
++                    list(state, |_, _, _| div().h(px(100.)).into_any()).size(px(100.)).into_any_element()
++                }
++                Under::ScrollerAtEndInPage => scroller("page", 0.)
++                    .child(scroller("scroller", 200.).flex_none().child(tall()))
++                    .child(tall())
++                    .into_any_element(),
++                Under::Competes(kind) => canvas(
++                    |_, _, _| {},
++                    move |_, _, window, _| {
++                        window.on_mouse_event(move |event: &crate::TouchDragEvent, phase, window, _| {
++                            if phase == DispatchPhase::Bubble && event.start == crate::TouchDragStart::Down {
++                                window.compete_for_touch_drag(kind);
++                            }
++                        });
++                    },
++                )
++                .size(px(100.))
++                .into_any_element(),
++                Under::Takes => div().id("takes").size(px(100.)).on_touch(|_, _, _| {}).into_any_element(),
++            }
++        }
++    }
++
++    #[gpui::test]
++    fn the_platform_is_told_as_the_finger_goes_down(cx: &mut TestAppContext) {
++        // (row, what is under the finger, the vertical drags the platform hears the content uses).
++        // To add a case, add its row.
++        let rows = [
++            ("nothing", Under::Nothing, used(false, false)),
++            ("a scroller at its start", Under::Scroller(0.), used(true, false)),
++            ("in its middle", Under::Scroller(100.), used(true, true)),
++            ("at its end", Under::Scroller(200.), used(false, true)),
++            ("a list at its start", Under::List(0), used(true, false)),
++            ("a list in its middle", Under::List(1), used(true, true)),
++            ("a scroller at its end in a page at its start", Under::ScrollerAtEndInPage, used(true, true)),
++            ("an element dragged vertically", Under::Competes(TouchDragKind::Vertical), used(true, true)),
++            ("one dragged sideways", Under::Competes(TouchDragKind::Horizontal), used(false, false)),
++            ("one dragged any way loses to a scroll", Under::Competes(TouchDragKind::Pan), used(false, false)),
++            ("one that takes every touch", Under::Takes, used(true, true)),
++        ];
++        for (row, under, expected) in rows {
++            let window = cx.add_window(|_, _| Page(under));
++            cx.run_until_parked();
++            let touch = |phase| TouchEvent::new(TouchId(1), phase, point(px(50.), px(50.)));
++            let mut told = Vec::new();
++            for phase in [TouchPhase::Started, TouchPhase::Ended] {
++                cx.update_window(window.into(), |_, window, cx| {
++                    window.dispatch_event(touch(phase).to_platform_input(), cx);
++                })
++                .unwrap();
++                told.push(cx.test_window(window.into()).vertical_drags_content_uses());
++            }
++            assert_eq!(told, [expected, expected], "{row}");
++        }
++    }
++}
 diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
 index 7177d7b..d8c8ce2 100644
 --- a/gpui/src/platform.rs
@@ -214,6 +332,49 @@ index 7177d7b..d8c8ce2 100644
      /// Whether the app handles back itself changed
      /// ([`Window::set_framework_handles_back`](crate::Window::set_framework_handles_back)).
      /// The default ignores it: platforms without a system back (desktops, iOS,
+diff --git a/gpui/src/platform/test/window.rs b/gpui/src/platform/test/window.rs
+index 20ba6f5..bc87141 100644
+--- a/gpui/src/platform/test/window.rs
++++ b/gpui/src/platform/test/window.rs
+@@ -37,6 +37,7 @@ pub(crate) struct TestWindowState {
+     attached_native_views: Rc<Cell<usize>>,
+     focused_native_view: Option<NativeViewId>,
+     native_view_input_support: NativeViewInputSupport,
++    vertical_drags_content_uses: crate::VerticalDragsContentUses,
+     hit_test_native_view_callback: Option<Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>>,
+     native_view_occluders_callback: Option<Box<dyn FnMut() -> Vec<Bounds<Pixels>>>>,
+     native_view_focused_callback: Option<Box<dyn FnMut(NativeViewId)>>,
+@@ -167,6 +168,7 @@ impl TestWindow {
+             attached_native_views: Rc::new(Cell::new(0)),
+             focused_native_view: None,
+             native_view_input_support: NativeViewInputSupport::DeliveredByPlatform,
++            vertical_drags_content_uses: Default::default(),
+             hit_test_native_view_callback: None,
+             native_view_occluders_callback: None,
+             native_view_focused_callback: None,
+@@ -349,6 +351,11 @@ impl TestWindow {
+         self.0.lock().native_view_input_support = input;
+     }
+ 
++    /// Which vertical drags of the last touch the window's content said it uses.
++    pub fn vertical_drags_content_uses(&self) -> crate::VerticalDragsContentUses {
++        self.0.lock().vertical_drags_content_uses
++    }
++
+     /// How many native views are attached to the window.
+     pub fn attached_native_view_count(&self) -> usize {
+         self.0.lock().attached_native_views.get()
+@@ -777,6 +784,10 @@ impl PlatformWindow for TestWindow {
+         self.0.lock().native_view_input_support
+     }
+ 
++    fn set_vertical_drags_content_uses(&self, used: crate::VerticalDragsContentUses) {
++        self.0.lock().vertical_drags_content_uses = used;
++    }
++
+     fn set_focused_native_view(
+         &self,
+         view: Option<(NativeViewId, crate::NativeViewFocusEntry)>,
 diff --git a/gpui/src/window.rs b/gpui/src/window.rs
 index 8928b4d..224acc9 100644
 --- a/gpui/src/window.rs

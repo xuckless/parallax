@@ -14,9 +14,9 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 
 | | |
 |---|---|
-| Made of | Android's `WebView` and androidx.webkit: [WebSessionInlay.kt](../plugins/inlay-web/android/kotlin/io/github/xuckless/parallax/web/WebSessionInlay.kt), [WebChrome.kt](../plugins/inlay-web/android/kotlin/io/github/xuckless/parallax/web/WebChrome.kt), [FileChooser.kt](../plugins/inlay-web/android/kotlin/io/github/xuckless/parallax/web/FileChooser.kt) |
+| Made of | Android's `WebView` and androidx.webkit: [WebSessionInlay.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/WebSessionInlay.kt), [WebChrome.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/WebChrome.kt), [FileChooser.kt](../plugins/inlay-web-view/android/kotlin/io/github/xuckless/parallax/web/FileChooser.kt) |
 | `private_browsing` | A WebView profile of its own, deleted afterwards |
-| Permissions | A page's camera, microphone and place: the person is asked per site, then Android asks if it must. The app declares them ([README](../plugins/inlay-web/README.md)) |
+| Permissions | A page's camera, microphone and place: the person is asked per site, then Android asks if it must. The app declares them ([README](../plugins/inlay-web-view/README.md)) |
 | Downloads | Android's `DownloadManager`, into Downloads (Android 9: the app's own folder); not `blob:` links |
 | `content_insets` | Padding of the page's root |
 | `swipe_navigation_enabled` | Nothing: Android's back is the app's, which sends `go_back` |
@@ -31,6 +31,7 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 | `playing` set again | An ended video starts over; a failed one is tried again where it stood. Both said `playing_changed_by_system(false)` first |
 | `plays_in_background` | [PlaybackService.kt](../plugins/inlay-video/android/kotlin/io/github/xuckless/parallax/video/PlaybackService.kt), with the OS's media notification; needs the app's permissions ([README](../plugins/inlay-video/README.md)). Without it the player pauses while the app is off screen |
 | Picture in picture | [PictureInPicture.kt](../plugins/inlay-video/android/kotlin/io/github/xuckless/parallax/video/PictureInPicture.kt). `auto_picture_in_picture` from Android 12; before, when the person goes home |
+| Full screen | A `Dialog` of the player's: it goes on when the view is recycled, and the player's next inlay hears it close |
 | Cast | In `VideoViewWithControls`, for `http` sources: [CastButton.kt](../plugins/inlay-video/android/kotlin/io/github/xuckless/parallax/video/CastButton.kt) |
 
 ## Map
@@ -62,8 +63,8 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 
 | | |
 |---|---|
-| Made of | Google's `PayButton` and sheet: [PayButtonInlay.kt](../plugins/inlay-pay/android/kotlin/io/github/xuckless/parallax/pay/PayButtonInlay.kt) |
-| `payment_authorized` | Google's `PaymentData` as JSON. The sheet waits for `finish_payment` ([PayCallbacks.kt](../plugins/inlay-pay/android/kotlin/io/github/xuckless/parallax/pay/PayCallbacks.kt)) |
+| Made of | Google's `PayButton` and sheet: [PayButtonInlay.kt](../plugins/inlay-pay-button/android/kotlin/io/github/xuckless/parallax/pay/PayButtonInlay.kt) |
+| `payment_authorized` | Google's `PaymentData` as JSON. The sheet waits for `finish_payment` ([PayCallbacks.kt](../plugins/inlay-pay-button/android/kotlin/io/github/xuckless/parallax/pay/PayCallbacks.kt)) |
 | `finish_payment(false)` | The sheet stays for another card |
 | `wallet_unavailable` | No Play services, or no card saved |
 | `merchant_id` | Google's merchant ID; may be empty with `google_pay_test_environment` |

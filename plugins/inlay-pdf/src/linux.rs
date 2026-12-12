@@ -7,7 +7,8 @@ use std::ptr::NonNull;
 use std::rc::Rc;
 
 use parallax::gpui::{
-    App, ClipboardItem, NativeView, Pixels, PlatformInput, ScrollTowards, Size, Window, size,
+    App, ClipboardItem, NativeView, NativeViewTabStops, Pixels, PlatformInput, ScrollTowards, Size,
+    Window, size,
 };
 use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Alpha, Told, Worker};
@@ -102,6 +103,10 @@ impl InlayImplementedInRust for View {
 
     fn can_scroll_towards(&self, towards: ScrollTowards) -> bool {
         self.scrollable.contains(towards)
+    }
+
+    fn tab_stops(&self) -> NativeViewTabStops {
+        NativeViewTabStops::OneTabStop
     }
 
     fn handle_input(&self, input: &PlatformInput) -> bool {

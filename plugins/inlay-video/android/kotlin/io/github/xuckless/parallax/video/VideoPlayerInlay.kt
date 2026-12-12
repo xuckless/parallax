@@ -307,6 +307,12 @@ class VideoPlayerInlay(context: Context) : VideoPlayerInlayBase(context) {
 
     // Views.
 
+    /**
+     * The whole screen a [VideoViewWithControlsInlay] opened on it, until an inlay of this player has heard it close: the
+     * view that opened it may be another inlay's by then.
+     */
+    internal var fullScreen: VideoViewWithControlsInlay.FullScreen? = null
+
     internal fun attach(screen: Screen) {
         // A pooled view's last one.
         if (exo.isReleased) return

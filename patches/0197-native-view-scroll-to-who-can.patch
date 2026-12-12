@@ -90,7 +90,7 @@ index 9d08ae0..e7efa51 100644
      /// where the window's own content takes mouse input: elements with a
      /// hitbox painted after a view. A platform whose views take input
 diff --git a/gpui/src/wheel_scroll_decision.rs b/gpui/src/wheel_scroll_decision.rs
-index 2a97db2..7eff950 100644
+index a2262a3..7e3f4bf 100644
 --- a/gpui/src/wheel_scroll_decision.rs
 +++ b/gpui/src/wheel_scroll_decision.rs
 @@ -118,15 +118,25 @@ impl<T: Copy> WheelScrollDecision<T> {
@@ -375,10 +375,10 @@ index 6f4f1a5..971ef60 100644
                  HitboxBehavior::Normal
 diff --git a/gpui/src/window/native_view_scroll.rs b/gpui/src/window/native_view_scroll.rs
 new file mode 100644
-index 0000000..e332100
+index 0000000..13789d4
 --- /dev/null
 +++ b/gpui/src/window/native_view_scroll.rs
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,182 @@
 +//! A scroll that starts over a native view: the view's while it can still scroll that way, else the page's around it,
 +//! or, where nothing in the page moves by it either, the view's after all (a web page's own map, which zooms). It stays
 +//! its owner's to the end.
@@ -558,11 +558,213 @@ index 0000000..e332100
 +            .unwrap_or_else(|| self.platform_window.native_view_can_scroll_towards(id, position, towards))
 +    }
 +}
++
++#[cfg(test)]
++mod tests;
+diff --git a/gpui/src/window/native_view_scroll/tests.rs b/gpui/src/window/native_view_scroll/tests.rs
+new file mode 100644
+index 0000000..57431e2
+--- /dev/null
++++ b/gpui/src/window/native_view_scroll/tests.rs
+@@ -0,0 +1,193 @@
++use super::*;
++use crate::{
++    Context, DragAxes, InputEvent as _, NativeViewStyle, Render, ScrollDelta, ScrollHandle, TestAppContext,
++    TouchEvent, TouchId, div, point, prelude::*,
++};
++use std::{cell::Cell, ptr::NonNull, rc::Rc};
++
++#[test]
++fn a_scroll_goes_towards_an_edge_by_its_longer_axis() {
++    use ScrollTowards::{Bottom, Left, Right, Top};
++    // (travel, towards)
++    let rows = [((0., 3.), Top), ((0., -3.), Bottom), ((3., 2.), Left), ((-3., 2.), Right), ((2., -3.), Bottom)];
++    for ((x, y), towards) in rows {
++        assert_eq!(ScrollTowards::of(point(px(x), px(y))), towards, "{x}, {y}");
++    }
++}
++
++/// A page that scrolls vertically, with a view 100 wide and high, 50 from its start.
++struct Page {
++    view: NativeView,
++    pointer_input: NativeViewPointerInput,
++    scroll: ScrollHandle,
++    /// The scrolls the view's element passed on to it, where the app does that.
++    passed_on: Rc<Cell<usize>>,
++}
++
++impl Render for Page {
++    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++        let (view, passed_on) = (self.view.clone(), self.passed_on.clone());
++        let style = NativeViewStyle {
++            pointer_input: self.pointer_input,
++            ..Default::default()
++        };
++        div().id("page").size(px(200.)).overflow_y_scroll().track_scroll(&self.scroll).child(
++            div().flex_none().h(px(1000.)).child(
++                div().size(px(100.)).mt(px(50.)).child(self.view.styled(style)).on_scroll(move |_, window, cx| {
++                    if view.owns_current_scroll(window) {
++                        passed_on.set(passed_on.get() + 1);
++                        cx.stop_propagation();
++                    }
++                }),
++            ),
++        )
++    }
++}
++
++/// How a scroll over the view arrives.
++#[derive(Clone, Copy, Debug)]
++enum By {
++    /// A trackpad's, which the platform gives to the view or the window as it is told (macOS, the web, Android).
++    WheelThePlatformGives,
++    /// A trackpad's, all of it the window's, whose element for the view passes on what is the view's (Windows, Wayland).
++    WheelTheAppPassesOn,
++    /// A finger both have until one wins.
++    Finger,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum Had {
++    View,
++    Page,
++}
++
++#[gpui::test]
++fn a_scroll_over_a_view_has_one_owner_however_it_arrives(cx: &mut TestAppContext) {
++    use NativeViewPointerInput::{PageOnly, ViewOnly};
++    use ScrollTowards::{Bottom, Top};
++    let shared = |horizontal, vertical| NativeViewPointerInput::SharedWithPage {
++        drags_kept_by_view: DragAxes {
++            horizontal,
++            vertical,
++        },
++    };
++    const UP: (f32, f32) = (0., -20.);
++    const DOWN: (f32, f32) = (0., 10.);
++    // (row, who the view's input is for, the edges it can scroll towards before the scroll starts and once it has, how
++    // far each of its three steps goes, how far the page is scrolled at first, who has the last step). To add a case,
++    // add its row.
++    type Edges = &'static [ScrollTowards];
++    let rows: [(&str, NativeViewPointerInput, [Edges; 2], (f32, f32), f32, Had); 10] = [
++        ("the view can follow it", shared(false, false), [&[Bottom]; 2], UP, 30., Had::View),
++        ("the view is at that end", shared(false, false), [&[Top]; 2], UP, 30., Had::Page),
++        ("and can follow the other way", shared(false, false), [&[Top]; 2], DOWN, 30., Had::View),
++        ("it reaches its end on the way: still its scroll", shared(false, false), [&[Bottom], &[]], UP, 30., Had::View),
++        ("it could follow only later: still the page's", shared(false, false), [&[], &[Bottom]], UP, 30., Had::Page),
++        ("neither can: the view's, for a map that zooms", shared(false, false), [&[]; 2], DOWN, 0., Had::View),
++        ("along an axis it keeps", shared(false, true), [&[]; 2], UP, 30., Had::View),
++        ("across the axis it keeps", shared(true, false), [&[]; 2], UP, 30., Had::Page),
++        ("the page's alone", PageOnly, [&[Bottom]; 2], UP, 30., Had::Page),
++        ("the view's alone", ViewOnly, [&[]; 2], UP, 30., Had::View),
++    ];
++    for (row, pointer_input, edges, step, page_at, had) in rows {
++        for by in [By::WheelThePlatformGives, By::WheelTheAppPassesOn, By::Finger] {
++            assert_eq!(scroll_over_view(by, pointer_input, edges, step, page_at, cx), had, "{row}, {by:?}");
++        }
++    }
++}
++
++/// Scrolls by `step` three times over the view, and returns who had the last of them.
++fn scroll_over_view(
++    by: By,
++    pointer_input: NativeViewPointerInput,
++    [at_first, later]: [&'static [ScrollTowards]; 2],
++    (dx, dy): (f32, f32),
++    page_at: f32,
++    cx: &mut TestAppContext,
++) -> Had {
++    let scroll = ScrollHandle::new();
++    scroll.set_offset(point(px(0.), px(-page_at)));
++    let passed_on = Rc::new(Cell::new(0));
++    let edges = Rc::new(Cell::new(at_first));
++    let window = cx.add_window(|window, cx| {
++        // SAFETY: The test platform never reads the view it is given.
++        let view = unsafe { NativeView::new(NonNull::dangling(), window, cx) }.unwrap();
++        let edges = edges.clone();
++        view.set_can_scroll_towards(move |towards| edges.get().contains(&towards));
++        Page {
++            view,
++            pointer_input,
++            scroll: scroll.clone(),
++            passed_on: passed_on.clone(),
++        }
++    });
++    cx.test_window(window.into()).set_native_view_input_support(match by {
++        By::WheelThePlatformGives => NativeViewInputSupport::DeliveredByPlatform,
++        By::WheelTheAppPassesOn => NativeViewInputSupport::ForwardedByApp,
++        By::Finger => NativeViewInputSupport::TouchesHandedOverByWindow,
++    });
++    window.update(cx, |_, _, cx| cx.notify()).unwrap();
++    cx.run_until_parked();
++    let id = window.update(cx, |page, _, _| page.view.0.id).unwrap();
++    let (start, delta) = (point(px(50.), px(70.)), point(px(dx), px(dy)));
++    if matches!(by, By::Finger) {
++        touch(TouchPhase::Started, start, pointer_input, id, window.into(), cx);
++    }
++    let mut had = Had::View;
++    for step in 0..3 {
++        let (offset, passed_before) = (scroll.offset(), passed_on.get());
++        let phase = if step == 0 { TouchPhase::Started } else { TouchPhase::Moved };
++        // A trackpad's steps have phases, so no clock ends its scroll.
++        let wheel = ScrollEvent {
++            position: start,
++            delta: ScrollDelta::Pixels(delta),
++            touch_phase: phase,
++            ..Default::default()
++        };
++        let given_to_view = match by {
++            By::WheelThePlatformGives => cx
++                .update_window(window.into(), |_, window, cx| {
++                    let step = window.wheel_scroll.step(&wheel, px(20.));
++                    let view = window.native_view_having_scroll(&step);
++                    if view.is_none() {
++                        window.dispatch_event(wheel.to_platform_input(), cx);
++                    }
++                    view.is_some()
++                })
++                .unwrap(),
++            By::WheelTheAppPassesOn => {
++                cx.update_window(window.into(), |_, window, cx| {
++                    window.dispatch_event(wheel.to_platform_input(), cx);
++                })
++                .unwrap();
++                passed_on.get() > passed_before
++            }
++            By::Finger => {
++                let travel = delta * (step + 1) as f32;
++                !touch(TouchPhase::Moved, start + travel, pointer_input, id, window.into(), cx)
++            }
++        };
++        cx.run_until_parked();
++        let page_moved = scroll.offset() != offset;
++        assert!(!(given_to_view && page_moved), "never both: {by:?}, {pointer_input:?}, step {step}, {delta:?}");
++        had = if page_moved { Had::Page } else { Had::View };
++        edges.set(later);
++    }
++    had
++}
++
++/// A finger the platform gives the window and, where it may have it, the view. True when the view's is cancelled, or it
++/// has none.
++fn touch(
++    phase: TouchPhase,
++    position: Point<Pixels>,
++    pointer_input: NativeViewPointerInput,
++    id: NativeViewId,
++    window: crate::AnyWindowHandle,
++    cx: &mut TestAppContext,
++) -> bool {
++    let given_to_view = (pointer_input != NativeViewPointerInput::PageOnly).then_some(id);
++    let event = TouchEvent::new(TouchId(1), phase, position).with_also_given_to_native_view(given_to_view);
++    let result = cx.update_window(window, |_, window, cx| window.dispatch_event(event.to_platform_input(), cx));
++    result.unwrap().default_prevented || given_to_view.is_none()
++}
 diff --git a/gpui/src/window/native_view_touch.rs b/gpui/src/window/native_view_touch.rs
-index 2b0e18d..0c68124 100644
+index ef71810..e800658 100644
 --- a/gpui/src/window/native_view_touch.rs
 +++ b/gpui/src/window/native_view_touch.rs
-@@ -21,7 +21,11 @@ impl Window {
+@@ -24,7 +24,11 @@ impl Window {
          };
          let over = matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled);
          let before = touch.contest;

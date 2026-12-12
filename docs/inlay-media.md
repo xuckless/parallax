@@ -16,7 +16,7 @@ for good only when its view can't exist.
 | | iOS and macOS |
 |---|---|
 | `url`, `html` | `html` wins: `url` is not loaded while it is set. `url` takes a file's path too, and `bundled_asset_address(…)` |
-| Made of | `WKWebView`: [WebSession.swift](../plugins/inlay-web/apple/WebSession.swift), [WebView.swift](../plugins/inlay-web/apple/WebView.swift), [WebDialogs.swift](../plugins/inlay-web/apple/WebDialogs.swift) |
+| Made of | `WKWebView`: [WebSession.swift](../plugins/inlay-web-view/apple/WebSession.swift), [WebView.swift](../plugins/inlay-web-view/apple/WebView.swift), [WebDialogs.swift](../plugins/inlay-web-view/apple/WebDialogs.swift) |
 | Two views of one session | The last one made has the page; the one before gets it back |
 | `evaluate_javascript` before the first page | Waits for it; answered with `succeeded: false` if none comes |
 | `page_message_received` | `window.parallax.postMessage(text)`, from the page itself, not from frames in it |
@@ -71,8 +71,8 @@ for good only when its view can't exist.
 
 | | iOS and macOS |
 |---|---|
-| Made of | `PKPaymentButton` and PassKit's sheet: [PayButton.swift](../plugins/inlay-pay/apple/PayButton.swift) |
-| Needs | The app's merchant ID ([README](../plugins/inlay-pay/README.md)) |
+| Made of | `PKPaymentButton` and PassKit's sheet: [PayButton.swift](../plugins/inlay-pay-button/apple/PayButton.swift) |
+| Needs | The app's merchant ID ([README](../plugins/inlay-pay-button/README.md)) |
 | `payment_authorized` | Apple Pay's token as on the web: `paymentData`, `paymentMethod`, `transactionIdentifier` |
 | `finish_payment(false)` | The sheet stays for another card |
 

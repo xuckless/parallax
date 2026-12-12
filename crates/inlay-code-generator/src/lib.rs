@@ -11,6 +11,8 @@ mod rust;
 mod spec;
 mod swift;
 mod template;
+#[cfg(test)]
+mod tests;
 mod types;
 
 use std::path::{Path, PathBuf};

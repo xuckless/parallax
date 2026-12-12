@@ -161,4 +161,28 @@ public class ShadowParallaxSurfaceView extends ShadowSurfaceView {
   // The view sends its font scale when it is made; no test reads it.
   @Implementation
   protected static void nativeTextScaleFactor(float fontScale) {}
+
+  /** Who GPUI was told has Android focus, when it isn't GPUI's own view (NativeViewsTest). */
+  public interface FocusSink {
+    void nativeView(int handle);
+
+    void hostView(boolean focused);
+  }
+
+  // Static for the same reason as `renderer`; only NativeViewsTest listens.
+  static FocusSink focus;
+
+  @Implementation
+  protected static void nativeFocusNativeView(int activity, int nativeView) {
+    if (focus != null) {
+      focus.nativeView(nativeView);
+    }
+  }
+
+  @Implementation
+  protected static void nativeHostViewFocused(int activity, boolean focused) {
+    if (focus != null) {
+      focus.hostView(focused);
+    }
+  }
 }

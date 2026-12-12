@@ -177,7 +177,7 @@ pub enum CliError {
     )]
     PluginPlistKeyTaken { plugin: String, key: String },
     #[error(transparent)]
-    Inlays(#[from] parallax_inlay_gen::Error),
+    Inlays(#[from] parallax_inlay_code_generator::Error),
     #[error(
         "not what inlays/*.toml generates: {0:?}. Run cargo parallax inlays and commit the result"
     )]

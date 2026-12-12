@@ -23,7 +23,7 @@ icns = { version = "0.5.0", default-features = false, features = ["pngio"] }
 # Same version GPUI uses; tiny-skia's default `png-format` encodes the launcher PNGs.
 resvg = { version = "0.46.0", default-features = false }
 # `cargo parallax inlays` (docs/cli-inlays.md).
-parallax-inlay-gen = { path = "../inlay-gen", version = "0.8.0" }
+parallax-inlay-code-generator = { path = "../inlay-code-generator", version = "0.9.0" }
 # Reads the keystore password from the terminal without echoing it (release builds, docs/cli-android-release.md).
 rpassword = "7"
 serde = { version = "1", features = ["derive"] }

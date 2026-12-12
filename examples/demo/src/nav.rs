@@ -30,7 +30,7 @@ use parallax::widgets::{
     ShellNavigation, SizeClass, TabBar, TabBarItem, TabBarPart, Text,
 };
 use parallax_inlay::{Inlay, InlayIcon};
-use parallax_inlay_chrome as chrome;
+use parallax_inlay_app_bars as chrome;
 
 use crate::data::{ChatId, PostId, SpaceId, UserId};
 use crate::screens::{

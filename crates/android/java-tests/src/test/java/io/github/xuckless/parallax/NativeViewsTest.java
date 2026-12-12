@@ -2,11 +2,14 @@
 package io.github.xuckless.parallax;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.graphics.Rect;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -19,8 +22,8 @@ import org.robolectric.Robolectric;
 import org.robolectric.annotation.Config;
 
 /**
- * NativeViews' View hosting: Android focus follows GPUI's focused native view (a forwarded tap
- * never takes it), Views stack in GPUI's paint order, a clip reaches the View, and accessibility
+ * NativeViews' View hosting: Android focus and GPUI's move together (docs/native-view-focus.md),
+ * Views stack in GPUI's paint order, a clip reaches the View, and accessibility
  * reads a View only where GPUI's tree stitches it in. One row per rule.
  */
 @Config(shadows = {ShadowParallaxSurfaceView.class})
@@ -58,21 +61,36 @@ public class NativeViewsTest {
     void run(NativeViews nativeViews, View view);
   }
 
+  /** Where the focus rows' view is, shown or not. */
+  private static int[] placed(int shown) {
+    return new int[] {HANDLE, shown, 0, 0, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0};
+  }
+
+  private static View hostField(NativeViews nativeViews) {
+    return nativeViews.underlay.getRootView().findViewWithTag("host field");
+  }
+
   @Test
-  public void androidFocusFollowsGpuiFocus() {
-    // {name, steps, what has focus, the underlay's descendant focusability}
+  public void androidFocusAndGpuiFocusMoveTogether() {
+    // {name, steps on a view that is shown, what has Android focus, what GPUI hears has it}
     Object[][] rows = {
       {
-        "a view asking for focus (a WebView on a forwarded tap) does not get it",
+        "a view that takes focus itself (a tapped text field) keeps it, and GPUI focuses its handle",
         (Steps) (nativeViews, view) -> view.requestFocus(),
-        "gpui",
-        ViewGroup.FOCUS_BLOCK_DESCENDANTS,
+        "view",
+        "view 7",
       },
       {
         "GPUI focusing the view's handle gives it focus",
-        (Steps) (nativeViews, view) -> nativeViews.focus(HANDLE, 0),
+        (Steps) (nativeViews, view) -> assertTrue(nativeViews.focus(HANDLE, 0)),
         "view",
-        ViewGroup.FOCUS_AFTER_DESCENDANTS,
+        "view 7",
+      },
+      {
+        "by Tab too",
+        (Steps) (nativeViews, view) -> assertTrue(nativeViews.focus(HANDLE, View.FOCUS_FORWARD)),
+        "view",
+        "view 7",
       },
       {
         "GPUI focusing its own content takes focus back (keys and Back are GPUI's)",
@@ -82,38 +100,94 @@ public class NativeViewsTest {
               nativeViews.focus(-1, 0);
             },
         "gpui",
-        ViewGroup.FOCUS_BLOCK_DESCENDANTS,
+        "gpui",
       },
       {
-        "after that the view cannot take focus itself",
+        "after that the view can take focus itself again",
         (Steps)
             (nativeViews, view) -> {
               nativeViews.focus(HANDLE, 0);
               nativeViews.focus(-1, 0);
               view.requestFocus();
             },
-        "gpui",
-        ViewGroup.FOCUS_BLOCK_DESCENDANTS,
+        "view",
+        "view 7",
       },
       {
-        "a handle not attached keeps focus with GPUI",
-        (Steps) (nativeViews, view) -> nativeViews.focus(99, 0),
+        "a handle not attached leaves focus with GPUI, which is told nothing took it",
+        (Steps) (nativeViews, view) -> assertFalse(nativeViews.focus(99, 0)),
         "gpui",
-        ViewGroup.FOCUS_BLOCK_DESCENDANTS,
+        "gpui",
+      },
+      {
+        "a view with nothing to focus: the same, so Tab goes on",
+        (Steps)
+            (nativeViews, view) -> {
+              view.setFocusable(false);
+              assertFalse(nativeViews.focus(HANDLE, View.FOCUS_FORWARD));
+            },
+        "gpui",
+        "gpui",
+      },
+      {
+        "a view no frame shows yet has focus once one does",
+        (Steps)
+            (nativeViews, view) -> {
+              nativeViews.place(0, new int[0], placed(0));
+              assertTrue(nativeViews.focus(HANDLE, 0));
+              assertFalse(view.isFocused());
+              nativeViews.place(0, new int[0], placed(1));
+            },
+        "view",
+        "view 7",
+      },
+      {
+        "a field of the app around GPUI's view: GPUI hears that neither has it",
+        (Steps) (nativeViews, view) -> hostField(nativeViews).requestFocus(),
+        "host field",
+        "host field",
       },
     };
     for (Object[] row : rows) {
       String name = (String) row[0];
       ParallaxSurfaceView surfaceView = inWindow();
       NativeViews nativeViews = surfaceView.nativeViews;
+      View hostField = focusable(surfaceView);
+      hostField.setTag("host field");
+      ((ViewGroup) surfaceView.getParent()).addView(hostField);
       View view = focusable(surfaceView);
       nativeViews.attach(HANDLE, view);
-      nativeViews.place(0, new int[0], new int[] {HANDLE, 1, 0, 0, 300, 200, -1, 0, 0, 300, 200, 0, 0, 0});
+      nativeViews.place(0, new int[0], placed(1));
+      idle();
+      String[] heard = {"gpui"};
+      ShadowParallaxSurfaceView.focus =
+          new ShadowParallaxSurfaceView.FocusSink() {
+            @Override
+            public void nativeView(int handle) {
+              heard[0] = "view " + handle;
+            }
+
+            @Override
+            public void hostView(boolean focused) {
+              // Told first, whoever has it.
+              heard[0] = focused ? "host field" : "gpui";
+            }
+          };
       ((Steps) row[1]).run(nativeViews, view);
-      String focused = view.isFocused() ? "view" : surfaceView.isFocused() ? "gpui" : "none";
+      idle();
+      ShadowParallaxSurfaceView.focus = null;
+      String focused =
+          view.isFocused()
+              ? "view"
+              : surfaceView.isFocused() ? "gpui" : hostField.isFocused() ? "host field" : "none";
       assertEquals(name, row[2], focused);
-      assertEquals(name, row[3], nativeViews.underlay.getDescendantFocusability());
+      assertEquals(name, row[3], heard[0]);
     }
+  }
+
+  /** Runs what was posted: focus moves are told later, not in the middle of one. */
+  private static void idle() {
+    shadowOf(Looper.getMainLooper()).idle();
   }
 
   @Test

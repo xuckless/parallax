@@ -9,7 +9,7 @@ leaves picture in picture. Without a view the element waits in a hidden `<parall
 
 ## Web
 
-An `<iframe>`: [web.rs](../plugins/inlay-web/src/web.rs). **The browser hides another site's page from the app:**
+An `<iframe>`: [web.rs](../plugins/inlay-web-view/src/web.rs). **The browser hides another site's page from the app:**
 
 | | The app's own site, or `html` | Another site |
 |---|---|---|

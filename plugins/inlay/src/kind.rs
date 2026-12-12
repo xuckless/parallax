@@ -115,8 +115,6 @@ pub struct InlayViewSpec {
     pub off_screen_policy: OffScreenPolicy,
     /// The view says when it has drawn; until then the inlay shows its placeholder.
     pub reports_first_frame: bool,
-    /// A prop is a native object's handle, so a view given back must not go on holding its props.
-    pub has_native_object_props: bool,
 }
 
 impl InlayViewSpec {
@@ -132,7 +130,6 @@ impl InlayViewSpec {
             sized_by_native_view: false,
             off_screen_policy,
             reports_first_frame: false,
-            has_native_object_props: false,
         }
     }
 
@@ -148,11 +145,6 @@ impl InlayViewSpec {
 
     pub const fn reports_first_frame(mut self) -> Self {
         self.reports_first_frame = true;
-        self
-    }
-
-    pub const fn has_native_object_props(mut self) -> Self {
-        self.has_native_object_props = true;
         self
     }
 }

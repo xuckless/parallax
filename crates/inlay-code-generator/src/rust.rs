@@ -431,7 +431,6 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
         ),
         PointerInput::ViewOnly => "ViewOnly".to_owned(),
     };
-    let mut props = kind.props.iter();
     // A fact is stated when it is so. To add one: its row, and its method on `InlayViewSpec`.
     let facts: Vec<&str> = [
         (
@@ -440,10 +439,6 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
         ),
         (view.sized_by_native_view, ".sized_by_native_view()"),
         (view.reports_first_frame, ".reports_first_frame()"),
-        (
-            props.any(|prop| matches!(prop.ty, Type::Object(_))),
-            ".has_native_object_props()",
-        ),
     ]
     .into_iter()
     .filter_map(|(so, fact)| so.then_some(fact))

@@ -1,5 +1,5 @@
 [package]
-name = "parallax-inlay-web"
+name = "parallax-inlay-web-view"
 description = "A web page in a Parallax app: WKWebView, Android's WebView, WebView2, WPE WebKit."
 version.workspace = true
 authors.workspace = true
@@ -19,8 +19,8 @@ workspace = true
 
 [dependencies]
 # The facade and the inlay engine only (docs/plugins.md); scripts/check-facade-deps.sh checks it.
-parallax = { path = "../../crates/parallax", version = "0.8.0" }
-parallax-inlay = { path = "../inlay", version = "0.8.0" }
+parallax = { path = "../../crates/parallax", version = "0.9.0" }
+parallax-inlay = { path = "../inlay", version = "0.9.0" }
 
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]

@@ -46,9 +46,15 @@ pub mod os;
 #[path = "native_island/android.rs"]
 #[doc(hidden)]
 pub mod os;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(test, target_os = "android", target_os = "ios")))]
 #[path = "native_island/none.rs"]
 mod os;
+// Opens and closes windows as Apple's does, in any target's test binary.
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+#[path = "native_island/tests/host_view.rs"]
+mod os;
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+mod tests;
 
 /// The most island windows at once (the web islands' `live`). Past it the one out of sight longest closes.
 const LIVE: usize = 8;

@@ -1,5 +1,5 @@
 //! `cargo parallax inlays [--check]`: a plugin crate's `inlays/*.toml` written out as Rust, Swift and Kotlin, which
-//! are checked in. The code comes from parallax-inlay-gen; this finds the crate, formats and writes.
+//! are checked in. The code comes from parallax-inlay-code-generator; this finds the crate, formats and writes.
 //! docs/cli-inlays.md.
 
 use std::io::Write;
@@ -66,7 +66,7 @@ pub fn command(crate_dir: &Path, mode: Mode) -> Result<(), CliError> {
         reason: e.to_string(),
     })?;
     let declared = package.metadata.parallax.inlays.unwrap_or_default();
-    let files = parallax_inlay_gen::generate_inlay_code(
+    let files = parallax_inlay_code_generator::generate_inlay_code(
         &crate_dir.join(SPECS),
         &package.name,
         declared.android_package.as_deref(),
@@ -121,4 +121,45 @@ fn rustfmt(crate_dir: &Path, text: &str) -> Option<String> {
     format()
         .inspect_err(|e| eprintln!("warning: src/generated.rs is not formatted: rustfmt: {e}"))
         .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_fails_on_a_file_the_specs_do_not_generate() {
+        let name = format!("parallax-inlays-check-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(dir.join(SPECS)).expect("temp dir");
+        let manifest = "[package]\nname = \"kinds\"\n\
+                        [package.metadata.parallax.inlays]\nandroid_package = \"com.example.kinds\"\n";
+        // No Rust implementation and no events: the least a kind is.
+        let spec = "kind = \"thing\"\ndoc = \"A thing.\"\nconstructor_props = []\npointer_input = \"page_only\"\n\
+                    pooled_views_made_ahead = 0\napple = true\nandroid = true\n[props]\nsize = { i32 = 1 }\n";
+        let write = |path: &str, text: &str| std::fs::write(dir.join(path), text).expect("write");
+        write("Cargo.toml", manifest);
+        write("inlays/thing.toml", spec);
+        let stale = || match command(&dir, Mode::Check) {
+            Ok(()) => Vec::new(),
+            Err(CliError::InlaysStale(files)) => files,
+            Err(other) => vec![other.to_string().into()],
+        };
+        let (rust, swift, kotlin) = (
+            Path::new("src/generated.rs"),
+            Path::new("apple/Generated.swift"),
+            Path::new("android/kotlin/com/example/kinds/Generated.kt"),
+        );
+        assert_eq!(stale(), [rust, swift, kotlin], "never generated");
+        command(&dir, Mode::Write).expect("writes");
+        assert_eq!(stale(), [] as [&Path; 0], "just written");
+        let text = std::fs::read_to_string(dir.join(swift)).expect("written");
+        std::fs::write(dir.join(swift), text.replace('\n', "\r\n")).expect("write");
+        assert_eq!(stale(), [] as [&Path; 0], "checked out with CRLF");
+        std::fs::write(dir.join(swift), text + "// by hand\n").expect("write");
+        assert_eq!(stale(), [swift], "edited by hand");
+        write("inlays/thing.toml", &spec.replace("size", "width"));
+        assert_eq!(stale(), [rust, swift, kotlin], "the spec changed");
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
 }

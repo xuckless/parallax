@@ -26,10 +26,10 @@ index d39ab3b..24b9844 100644
  mod action;
 diff --git a/gpui/src/wheel_scroll_decision.rs b/gpui/src/wheel_scroll_decision.rs
 new file mode 100644
-index 0000000..2a97db2
+index 0000000..a2262a3
 --- /dev/null
 +++ b/gpui/src/wheel_scroll_decision.rs
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,313 @@
 +// Ported from chromium/chromium content/browser/renderer_host/input/mouse_wheel_phase_handler.cc and .h
 +// @ 161.0.8215.1 (df88bb78deafe14fa5511cab00c13d3e0108b6ad). Copyright 2017 The Chromium Authors. BSD-3-Clause, see
 +// third_party/chromium/LICENSE.
@@ -207,5 +207,139 @@ index 0000000..2a97db2
 +                true => opposite(initial.x, current.x),
 +                false => opposite(initial.y, current.y),
 +            }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::WheelScrollPhase::*;
++    use super::*;
++    use crate::point;
++
++    /// A wheel step: its time in ms from the first, its phase, where the pointer is (x), how far it scrolls, and
++    /// whether that moved anything.
++    type Step = (u64, WheelScrollPhase, f32, (f32, f32), bool);
++
++    const UP: (f32, f32) = (0., -10.);
++    const DOWN: (f32, f32) = (0., 10.);
++    const SIDEWAYS: (f32, f32) = (10., 0.);
++    const NONE: (f32, f32) = (0., 0.);
++
++    #[test]
++    fn a_scroll_is_decided_once() {
++        // (row, its steps, which decision each had: the first, the second…). To add a case, add its row.
++        let rows: [(&str, &[Step], &[Option<u32>]); 13] = [
++            (
++                "a mouse's notches, each within half a second of the last",
++                &[(0, NotReported, 0., UP, true), (499, NotReported, 0., UP, true), (998, NotReported, 0., UP, true)],
++                &[Some(1), Some(1), Some(1)],
++            ),
++            (
++                "a notch half a second later",
++                &[(0, NotReported, 0., UP, true), (500, NotReported, 0., UP, true)],
++                &[Some(1), Some(2)],
++            ),
++            (
++                "the pointer wandered",
++                &[(0, NotReported, 0., UP, true), (10, NotReported, 9., UP, true), (20, NotReported, 10., UP, true)],
++                &[Some(1), Some(1), Some(2)],
++            ),
++            (
++                "back the other way, what scrolled keeps it",
++                &[(0, NotReported, 0., UP, true), (10, NotReported, 0., DOWN, true)],
++                &[Some(1), Some(1)],
++            ),
++            (
++                "back the other way, when the first step moved nothing",
++                &[(0, NotReported, 0., UP, false), (10, NotReported, 0., UP, true), (20, NotReported, 0., DOWN, true)],
++                &[Some(1), Some(1), Some(2)],
++            ),
++            (
++                "along the other axis, when the first step moved nothing",
++                &[(0, NotReported, 0., UP, false), (10, NotReported, 0., SIDEWAYS, true)],
++                &[Some(1), Some(2)],
++            ),
++            (
++                "a step of zero starts nothing, and ends nothing",
++                &[(0, NotReported, 0., NONE, false), (10, NotReported, 0., UP, false), (20, NotReported, 0., NONE, false)],
++                &[None, Some(1), Some(1)],
++            ),
++            (
++                "a trackpad's, its momentum included, however long the fingers rest and wherever the pointer is",
++                &[
++                    (0, Began, 0., UP, true),
++                    (5_000, Changed, 50., DOWN, false),
++                    (5_010, FingersLifted, 50., NONE, false),
++                    (5_109, MomentumBegan, 50., UP, true),
++                    (9_000, Changed, 50., UP, true),
++                    (9_010, Finished, 50., NONE, false),
++                ],
++                &[Some(1), Some(1), Some(1), Some(1), Some(1), Some(1)],
++            ),
++            (
++                "no momentum came in time",
++                &[(0, Began, 0., UP, true), (10, FingersLifted, 0., NONE, false), (110, MomentumBegan, 0., UP, true)],
++                &[Some(1), Some(1), Some(2)],
++            ),
++            (
++                "the next one after it finished",
++                &[(0, Began, 0., UP, true), (10, Finished, 0., NONE, false), (11, Changed, 0., UP, true)],
++                &[Some(1), Some(1), Some(2)],
++            ),
++            (
++                "fingers down again in its momentum",
++                &[(0, Began, 0., UP, true), (10, MomentumBegan, 0., UP, true), (20, Began, 0., UP, true)],
++                &[Some(1), Some(1), Some(2)],
++            ),
++            (
++                "it starts without a distance: decided by the step that has one",
++                &[(0, Began, 0., NONE, false), (10, Changed, 0., UP, true)],
++                &[None, Some(1)],
++            ),
++            (
++                "a mouse's wheel after a trackpad's fingers rest",
++                &[(0, Began, 0., UP, true), (10, NotReported, 10., UP, true)],
++                &[Some(1), Some(2)],
++            ),
++        ];
++        let start = Instant::now();
++        for (row, steps, decisions) in rows {
++            let mut decision = WheelScrollDecision::default();
++            let mut decided = 0;
++            let had: Vec<Option<u32>> = steps
++                .iter()
++                .map(|&(at_ms, phase, x, (dx, dy), scrolled)| {
++                    let step = WheelScrollStep {
++                        time_stamp: start + Duration::from_millis(at_ms),
++                        position: point(px(x), px(0.)),
++                        delta: point(px(dx), px(dy)),
++                        modifiers: Modifiers::default(),
++                        phase,
++                    };
++                    let winner = decision.decide_once_per_scroll(&step, || {
++                        decided += 1;
++                        decided
++                    });
++                    decision.note_whether_first_step_scrolled(scrolled);
++                    winner
++                })
++                .collect();
++            assert_eq!(had, decisions, "{row}");
++        }
++    }
++
++    #[test]
++    fn a_modifier_starts_another_scroll() {
++        let now = Instant::now();
++        let step = |modifiers| WheelScrollStep {
++            time_stamp: now,
++            position: Point::default(),
++            delta: point(px(0.), px(1.)),
++            modifiers,
++            phase: NotReported,
++        };
++        let mut decision = WheelScrollDecision::default();
++        assert_eq!(decision.decide_once_per_scroll(&step(Modifiers::default()), || 1), Some(1));
++        assert_eq!(decision.decide_once_per_scroll(&step(Modifiers::control()), || 2), Some(2));
 +    }
 +}

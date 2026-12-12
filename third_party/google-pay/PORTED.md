@@ -8,4 +8,4 @@ Sync rule: when Google changes the request's `apiVersion`, read the source path 
 
 | Quickstart path | Commit | Parallax path | Kind (port / oracle) | Dropped parts |
 |---|---|---|---|---|
-| `kotlin/app/src/main/java/com/google/android/gms/samples/pay/util/PaymentsUtil.kt` | `fd898fe` | `plugins/inlay-pay/android/kotlin/io/github/xuckless/parallax/pay/PaymentsUtil.kt` | port | shipping and billing addresses, its constants (a `PayRequest`), direct tokenization. Added: line items, the callback that keeps the sheet open |
+| `kotlin/app/src/main/java/com/google/android/gms/samples/pay/util/PaymentsUtil.kt` | `fd898fe` | `plugins/inlay-pay-button/android/kotlin/io/github/xuckless/parallax/pay/PaymentsUtil.kt` | port | shipping and billing addresses, its constants (a `PayRequest`), direct tokenization. Added: line items, the callback that keeps the sheet open |

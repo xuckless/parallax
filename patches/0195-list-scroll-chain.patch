@@ -10,7 +10,7 @@ Why: a list inside a scrolling page moved together with the page, under a wheel,
 Upstream: not filed (patch rule 14).
 
 diff --git a/gpui/src/elements/list.rs b/gpui/src/elements/list.rs
-index 6ebfcc1..17b2944 100644
+index 6ebfcc1..5c250ae 100644
 --- a/gpui/src/elements/list.rs
 +++ b/gpui/src/elements/list.rs
 @@ -885,24 +885,29 @@ impl StateInner {
@@ -79,3 +79,65 @@ index 6ebfcc1..17b2944 100644
              }
          });
  
+@@ -1985,6 +2000,61 @@ mod test {
+         assert_eq!(offset.offset_in_item, px(0.));
+     }
+ 
++    /// A wheel over a list in a scrolling page moves the list, and at its end the page.
++    #[gpui::test]
++    fn test_list_in_a_scrolling_page_leaves_it_what_it_cannot_scroll(cx: &mut TestAppContext) {
++        use crate::{InputEvent as _, StatefulInteractiveElement as _};
++
++        struct Page {
++            scroll: crate::ScrollHandle,
++            state: ListState,
++        }
++        impl Render for Page {
++            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++                // 100 high in all, so the list moves by 40 and the page by 60.
++                let rows = list(self.state.clone(), |_, _, _| div().h(px(20.)).w_full().into_any());
++                div()
++                    .id("page")
++                    .size(px(100.))
++                    .overflow_y_scroll()
++                    .track_scroll(&self.scroll)
++                    .child(rows.flex_none().w_full().h(px(60.)))
++                    .child(div().flex_none().h(px(100.)))
++            }
++        }
++        let scroll = crate::ScrollHandle::new();
++        let state = ListState::new(5, crate::ListAlignment::Top, px(100.));
++        let (_, cx) = cx.add_window_view(|_, _| Page {
++            scroll: scroll.clone(),
++            state: state.clone(),
++        });
++        cx.run_until_parked();
++
++        // (row, the wheel's steps within one frame, how far the list is scrolled, and the page), in order.
++        let rows: [(&str, &[f32], f32, f32); 5] = [
++            ("the list", &[-30.], 30., 0.),
++            ("what is left of it is still the list's", &[-30.], 40., 0.),
++            ("at its end, the page", &[-20.], 40., 20.),
++            ("back up, the list again", &[30.], 10., 20.),
++            ("two steps in a frame: the list to its end, then the page", &[-40., -10.], 40., 30.),
++        ];
++        for (row, steps, in_list, in_page) in rows {
++            cx.update(|window, cx| {
++                for dy in steps {
++                    let event = ScrollEvent {
++                        position: point(px(50.), px(10.)),
++                        delta: ScrollDelta::Pixels(point(px(0.), px(*dy))),
++                        ..Default::default()
++                    };
++                    window.dispatch_event(event.to_platform_input(), cx);
++                }
++            });
++            cx.run_until_parked();
++            let offsets = (-state.scroll_px_offset_for_scrollbar().y, -scroll.offset().y);
++            assert_eq!(offsets, (px(in_list), px(in_page)), "{row}");
++        }
++    }
++
+     #[gpui::test]
+     fn test_list_scrolls_on_y_so_a_row_wins_a_sideways_drag(cx: &mut TestAppContext) {
+         use crate::{

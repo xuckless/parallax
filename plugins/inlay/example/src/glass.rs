@@ -8,7 +8,7 @@ use parallax::gpui::{
     linear_color_stop, linear_gradient, point, px,
 };
 use parallax_inlay::{Inlay, InlayIcon};
-use parallax_inlay_chrome::{
+use parallax_inlay_app_bars::{
     self as chrome, FloatingActionButtonInlayExt as _, TabBarInlayExt as _, ToolbarInlayExt as _,
 };
 

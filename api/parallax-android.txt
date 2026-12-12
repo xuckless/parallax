@@ -42,6 +42,7 @@ impl core::fmt::Display for parallax_android::Error
 pub fn parallax_android::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn parallax_android::commit_saved_file(&gpui::window::Window, &std::path::Path) -> core::result::Result<(), parallax_android::Error>
 pub fn parallax_android::gpu_backends() -> [wgpu_types::backend::Backends; 2]
+pub fn parallax_android::gpui_view_position_in_activity_content(&gpui::window::Window) -> core::result::Result<gpui::geometry::Point<gpui::geometry::DevicePixels>, parallax_android::Error>
 pub fn parallax_android::in_surface<'local>(&mut jni::wrapper::jnienv::JNIEnv<'local>, &jni::wrapper::objects::jobject::JObject<'_>) -> core::result::Result<jni::wrapper::objects::jobject::JObject<'local>, parallax_android::Error>
 pub fn parallax_android::launch_args() -> core::result::Result<alloc::vec::Vec<alloc::string::String>, parallax_android::Error>
 pub fn parallax_android::share_text(&str) -> core::result::Result<(), parallax_android::Error>

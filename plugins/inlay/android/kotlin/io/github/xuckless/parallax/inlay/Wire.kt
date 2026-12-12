@@ -1,5 +1,5 @@
 // The values that cross to and from Rust: plugins/inlay/src/value.rs, byte for byte (little-endian, in order, no
-// padding). To add a type: a function in each class here, its impl there, its row in inlay-gen's type table.
+// padding). To add a type: a function in each class here, its impl there, its row in inlay-code-generator's type table.
 package io.github.xuckless.parallax.inlay
 
 import java.io.ByteArrayOutputStream

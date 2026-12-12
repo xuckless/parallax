@@ -23,6 +23,12 @@ pub mod linux;
 mod object;
 mod paint;
 mod scrollable_edges;
+// On a target whose kinds are Rust, so nothing of the OS is needed.
+#[cfg(all(
+    test,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+mod tests;
 mod value;
 #[cfg(target_family = "wasm")]
 #[doc(hidden)]

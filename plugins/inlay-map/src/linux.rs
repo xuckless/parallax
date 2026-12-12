@@ -12,7 +12,9 @@ use std::sync::mpsc;
 use ashpd::desktop::location::{Accuracy, CreateSessionOptions, LocationProxy};
 use futures::StreamExt as _;
 use futures::future::{Either, select};
-use parallax::gpui::{App, BackgroundExecutor, NativeView, Pixels, PlatformInput, Size, Window};
+use parallax::gpui::{
+    App, BackgroundExecutor, NativeView, NativeViewTabStops, Pixels, PlatformInput, Size, Window,
+};
 use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told, Worker};
 use parallax_inlay::{
@@ -143,6 +145,10 @@ impl InlayImplementedInRust for View {
     fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         let size = [size.width, size.height].map(|length| f32::from(length).round() as u32);
         self.map.send(Order::Size(size, f64::from(scale)));
+    }
+
+    fn tab_stops(&self) -> NativeViewTabStops {
+        NativeViewTabStops::OneTabStop
     }
 
     fn handle_input(&self, input: &PlatformInput) -> bool {

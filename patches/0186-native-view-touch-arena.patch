@@ -441,10 +441,10 @@ index d340ef0..8115814 100644
                      cx,
 diff --git a/gpui/src/window/native_view_touch.rs b/gpui/src/window/native_view_touch.rs
 new file mode 100644
-index 0000000..2b0e18d
+index 0000000..ef71810
 --- /dev/null
 +++ b/gpui/src/window/native_view_touch.rs
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,66 @@
 +//! Touches the platform shares with a native view ([`TouchEvent::also_given_to_native_view`]): who wins each one.
 +
 +use super::Window;
@@ -452,6 +452,9 @@ index 0000000..2b0e18d
 +    App, DragAxes, NativeViewPointerInput, TouchEvent, TouchPhase,
 +    gestures::{Contest, NativeViewTouch},
 +};
++
++#[cfg(test)]
++mod tests;
 +
 +impl Window {
 +    /// Dispatches a touch. Of one shared with a native view the window hears what it can still win, and the dispatch's
@@ -506,5 +509,135 @@ index 0000000..2b0e18d
 +            NativeViewPointerInput::ViewOnly => (DragAxes::default(), Contest::View),
 +        };
 +        Some(NativeViewTouch::new(event.position, keeps, contest))
++    }
++}
+diff --git a/gpui/src/window/native_view_touch/tests.rs b/gpui/src/window/native_view_touch/tests.rs
+new file mode 100644
+index 0000000..2b22a6a
+--- /dev/null
++++ b/gpui/src/window/native_view_touch/tests.rs
+@@ -0,0 +1,124 @@
++//! A finger on a native view in a scrolling page, by who the view's input is for: the platform gives the window every
++//! touch, names the view where it has the touch too, and cancels the view's once the dispatch prevents the default.
++
++use crate::{
++    Context, DragAxes, InputEvent as _, MouseButton, NativeView, NativeViewInputSupport,
++    NativeViewPointerInput, NativeViewStyle, Render, ScrollHandle, TestAppContext, TouchEvent, TouchId,
++    TouchPhase, Window, div, point, prelude::*, px,
++};
++use std::ptr::NonNull;
++
++/// A page that scrolls vertically and hears presses, with a view 100 wide and high at its top.
++struct Page {
++    view: NativeView,
++    pointer_input: NativeViewPointerInput,
++    scroll: ScrollHandle,
++    presses: usize,
++}
++
++impl Render for Page {
++    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++        let view = self.view.styled(NativeViewStyle {
++            pointer_input: self.pointer_input,
++            ..Default::default()
++        });
++        div()
++            .id("page")
++            .size(px(200.))
++            .overflow_y_scroll()
++            .track_scroll(&self.scroll)
++            .on_mouse_down(MouseButton::Left, cx.listener(|page, _, _, _| page.presses += 1))
++            .child(div().flex_none().size(px(100.)).child(view))
++            .child(div().flex_none().h(px(1000.)))
++    }
++}
++
++const fn shared(horizontal: bool, vertical: bool) -> NativeViewPointerInput {
++    NativeViewPointerInput::SharedWithPage {
++        drags_kept_by_view: DragAxes {
++            horizontal,
++            vertical,
++        },
++    }
++}
++
++/// Who the touch ended with.
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum Had {
++    /// The window, which clicked with it.
++    Press,
++    /// The window, whose page scrolled by it; the view's touch, if it had one, was cancelled.
++    Page,
++    /// The view: nothing in the window heard it.
++    View,
++}
++
++#[gpui::test]
++fn a_touch_on_a_native_view_has_one_winner(cx: &mut TestAppContext) {
++    use NativeViewPointerInput::{PageOnly, ViewOnly};
++    const TAP: &[(f32, f32)] = &[];
++    const UP: &[(f32, f32)] = &[(0., -30.), (0., -60.)];
++    const SIDEWAYS: &[(f32, f32)] = &[(30., 0.), (60., 0.)];
++    /// Sideways first, then up.
++    const TURNS: &[(f32, f32)] = &[(30., 0.), (30., -30.), (30., -90.)];
++    // (row, who the view's input is for, how far the finger moves from where it went down, who had it).
++    // To add a case, add its row.
++    let rows = [
++        ("a tap on a picture", PageOnly, TAP, Had::Press),
++        ("a drag on a picture", PageOnly, UP, Had::Page),
++        ("a tap on a button", shared(false, false), TAP, Had::View),
++        ("a drag on a button scrolls the page", shared(false, false), UP, Had::Page),
++        ("a drag nothing else wants", shared(false, false), SIDEWAYS, Had::View),
++        ("a sideways drag on a slider", shared(true, false), SIDEWAYS, Had::View),
++        ("which then turns: still the slider's", shared(true, false), TURNS, Had::View),
++        ("a vertical drag on a slider", shared(true, false), UP, Had::Page),
++        ("a drag on a wheel picker", shared(false, true), UP, Had::View),
++        ("a drag on a map", shared(true, true), UP, Had::View),
++        ("a tap on a page of its own", ViewOnly, TAP, Had::View),
++        ("a drag on it", ViewOnly, UP, Had::View),
++    ];
++    for (row, pointer_input, moves, had) in rows {
++        let scroll = ScrollHandle::new();
++        let window = cx.add_window(|window, cx| Page {
++            // SAFETY: The test platform never reads the view it is given.
++            view: unsafe { NativeView::new(NonNull::dangling(), window, cx) }.unwrap(),
++            pointer_input,
++            scroll: scroll.clone(),
++            presses: 0,
++        });
++        cx.test_window(window.into())
++            .set_native_view_input_support(NativeViewInputSupport::TouchesHandedOverByWindow);
++        window.update(cx, |_, _, cx| cx.notify()).unwrap();
++        cx.run_until_parked();
++
++        // What a platform does: a view whose input is the page's is given none.
++        let id = window.update(cx, |page, _, _| page.view.0.id).unwrap();
++        let given_to_view = (pointer_input != PageOnly).then_some(id);
++        let down = point(px(50.), px(90.));
++        let last = moves.last().copied().unwrap_or_default();
++        let steps = [(TouchPhase::Started, (0., 0.))]
++            .into_iter()
++            .chain(moves.iter().map(|travel| (TouchPhase::Moved, *travel)))
++            .chain([(TouchPhase::Ended, last)]);
++        let mut cancelled = false;
++        for (phase, (dx, dy)) in steps {
++            let event = TouchEvent::new(TouchId(1), phase, down + point(px(dx), px(dy)))
++                .with_also_given_to_native_view(given_to_view);
++            let result = cx.update_window(window.into(), |_, window, cx| {
++                window.dispatch_event(event.to_platform_input(), cx)
++            });
++            cancelled = result.unwrap().default_prevented;
++            cx.run_until_parked();
++        }
++        let presses = window.update(cx, |page, _, _| page.presses).unwrap();
++        let got = match (presses, scroll.offset().y < px(0.)) {
++            (0, false) => Had::View,
++            (_, false) => Had::Press,
++            (_, true) => Had::Page,
++        };
++        assert_eq!(got, had, "{row}");
++        if given_to_view.is_some() {
++            assert_eq!(cancelled, had == Had::Page, "{row}: the platform cancels the view's touch");
++        }
 +    }
 +}

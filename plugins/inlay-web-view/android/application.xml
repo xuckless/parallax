@@ -1,4 +1,4 @@
-        <!-- parallax-inlay-web: a camera app writes what a page's file input asked for (FileChooser.kt). -->
+        <!-- parallax-inlay-web-view: a camera app writes what a page's file input asked for (FileChooser.kt). -->
         <provider
             android:name="io.github.xuckless.parallax.web.WebFileProvider"
             android:authorities="${applicationId}.parallax.web.files"

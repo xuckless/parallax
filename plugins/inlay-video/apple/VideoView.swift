@@ -43,13 +43,6 @@ extension VideoFit {
     }
   }
 
-  /// Takes nothing but a property while out of sight; the player plays on.
-  func rest(_ rests: Bool) {
-    guard !isOutside else { return }
-    let shown = rests ? nil : player.av
-    if layer.player !== shown { layer.player = shown }
-  }
-
   func setAutomatic(_ automatic: Bool) {
     // macOS has no such thing.
     #if canImport(UIKit)
@@ -136,21 +129,16 @@ final class VideoViewInlay: VideoViewInlayBase {
   override func enterPictureInPicture() { picture?.enter() }
   override func exitPictureInPicture() { picture?.exit() }
 
-  override func screenProximityChanged(_ proximity: ScreenProximity) { picture?.rest(proximity == .far) }
+  /// Out of sight is back in the pool, which must not keep a player. The next inlay sends its own.
+  override func screenProximityChanged(_ proximity: ScreenProximity) {
+    if proximity == .far { leave() }
+  }
 
   private func leave() {
     if picture?.isOutside == true { sendPictureInPictureChangedEvent(false) }
     place.hostedLayer = nil
     picture?.viewer = nil
     picture = nil
-  }
-
-  override func resetForNextInlay() {
-    super.resetForNextInlay()
-    leave()
-    // The next inlay's changes say nothing of a player that stays the same.
-    setPlayer(props.player)
-    propsChanged()
   }
 
   override func willBeDestroyed() {

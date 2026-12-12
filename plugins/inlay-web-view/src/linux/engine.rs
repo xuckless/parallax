@@ -153,6 +153,8 @@ fn line() -> MutexGuard<'static, Line> {
     LINE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A static, since WebKit calls back with a page's number alone, from this file's `extern "C"` functions, and [`wake`] runs
+/// on any thread. Set once and never closed: GLib's types can't be unloaded.
 static API: OnceLock<Api> = OnceLock::new();
 
 /// The opened library.
@@ -190,7 +192,7 @@ pub fn start(gpu: Option<Gpu>, cx: &mut App) {
     cx.on_app_quit(move |_| {
         send(Order::Quit);
         if let Some(Err(_)) = thread.take().map(std::thread::JoinHandle::join) {
-            log::error!("inlay-web: the engine's thread panicked");
+            log::error!("inlay-web-view: the engine's thread panicked");
         }
         async {}
     })
@@ -237,7 +239,7 @@ fn refuse(order: Order, why: &str) {
 }
 
 fn off(why: String) {
-    log::error!("inlay-web: {why}");
+    log::error!("inlay-web-view: {why}");
     let past = std::mem::replace(&mut *line(), Line::Off(why.clone()));
     if let Line::Starting(waiting) | Line::Running(_, waiting) = past {
         for order in waiting {
@@ -589,7 +591,7 @@ fn answer(id: u32, ask: Ask) {
                     .flatten()
             });
             if let Some((screen, latest)) = again.flatten() {
-                log::warn!("inlay-web: the compositor refused a picture; copying them");
+                log::warn!("inlay-web-view: the compositor refused a picture; copying them");
                 present(id, &screen, &latest);
             }
         }
@@ -1110,7 +1112,7 @@ unsafe extern "C" fn decide_policy(_: Ptr, decision: Ptr, kind: u32, data: Ptr) 
                 let shows =
                     (api.webkit_response_policy_decision_is_mime_type_supported)(decision) != 0;
                 if !shows {
-                    log::warn!("inlay-web: a page the engine can't show was not downloaded");
+                    log::warn!("inlay-web-view: a page the engine can't show was not downloaded");
                 }
                 !shows
             }
@@ -1365,7 +1367,7 @@ fn present(id: u32, screen: &Screen, lent: &Arc<Lent>) {
         })
     });
     if let Err(why) = drawn {
-        log::error!("inlay-web: a picture was not shown: {why}");
+        log::error!("inlay-web-view: a picture was not shown: {why}");
     }
 }
 

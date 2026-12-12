@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to the published crates (`parallax`, `parallax-platform`, `parallax-android`, `parallax-ios`, `parallax-motion`,
-`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, from 0.8.0 the plugin `parallax-style`, from 0.7.0 `parallax-icons`, and from 0.9.0 `parallax-inlay`, the `parallax-inlay-*` plugins and `parallax-inlay-gen`; from 0.9.0 `parallax-native-ui` is `parallax-system` and `parallax-presets` is `parallax-looks`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+`parallax-web`, `parallax-ext`, `parallax-widgets`, `cargo-parallax`, from 0.4.1 the plugin `parallax-native-ui`, from 0.6.0 the plugin `parallax-presets`, from 0.6.1 the plugin `parallax-3d`, from 0.8.0 the plugin `parallax-style`, from 0.7.0 `parallax-icons`, and from 0.9.0 `parallax-inlay`, the `parallax-inlay-*` plugins and `parallax-inlay-code-generator`; from 0.9.0 `parallax-native-ui` is `parallax-system` and `parallax-presets` is `parallax-looks`). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/) (pre-1.0: a minor bump may break; from 0.4.0 only a new 0.N line breaks). Release lines and the API rule:
 [ROADMAP.md](ROADMAP.md#releases-and-the-api-rule).
 
@@ -10,11 +10,12 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 ### Added
 
 - Inlays: the OS's own views as elements, in new plugins. `parallax-inlay` is the engine (pools, one batch of changes
-  per frame, sizes measured inside layout, `InlayScrollGroup` for scrolling lists); `parallax-inlay-controls`, `-chrome`,
-  `-web`, `-video`, `-map`, `-camera`, `-pdf` and `-pay` are the kinds, drawn by Parallax's widgets or a placeholder where an
+  per frame, sizes measured inside layout, `InlayScrollGroup` for scrolling lists); `parallax-inlay-controls`, `-app-bars`,
+  `-web-view`, `-video`, `-map`, `-camera`, `-pdf` and `-pay-button` are the kinds, drawn by Parallax's widgets or a placeholder where an
   OS has none. Swift on iOS and macOS, Kotlin on Android, WebView2, Media Foundation, PDFium and MapLibre on Windows,
   WPE WebKit, GStreamer, PDFium and MapLibre on Linux (Wayland), DOM elements on the web; see
-  [inlay.md](docs/inlay.md).
+  [inlay.md](docs/inlay.md). Without `.background_color` an inlay sits on the theme's background. Tab goes into and out of
+  web page, map and PDF inlays on Windows and Wayland (`InlayImplementedInRust::tab_stops`).
 - GPUI fork (patches 0180-0188): a native view takes a shape (antialiased rounded holes on Metal, Direct3D 11 and
   wgpu), can sit above GPUI's content (macOS, iOS), and takes its own touches while GPUI still wins a drag that scrolls
   (iOS, Android); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
@@ -35,7 +36,7 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 - `parallax-passkeys`, a new plugin: create a passkey and sign in with one through the OS's own sheet on iOS, macOS,
   Android, Windows and the web, with WebAuthn's JSON in and out; see [passkeys.md](docs/passkeys.md).
 - `cargo-parallax`: `cargo parallax inlays [--check]` writes an inlay plugin's Rust, Swift and Kotlin from its specs
-  (new crate `parallax-inlay-gen`); see [cli-inlays.md](docs/cli-inlays.md).
+  (new crate `parallax-inlay-code-generator`); see [cli-inlays.md](docs/cli-inlays.md).
 - `cargo-parallax`: an Android app's Activity supports picture in picture, so a video can ask for it.
 - `cargo-parallax`: plugins may carry Swift for macOS as well as iOS (`[package.metadata.parallax.apple]` for both,
   `.ios` and `.macos` for one), each as a Swift module that can import the plugins it depends on; and Kotlin, Compose

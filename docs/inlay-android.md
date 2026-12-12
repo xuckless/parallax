@@ -14,7 +14,7 @@ the views go and who gets their touches: [native-view-android.md](native-view-an
 | [Material.kt](../plugins/inlay/android/kotlin/io/github/xuckless/parallax/inlay/Material.kt) | `InlayMaterialTheme(tintColor)`: dynamic colour on Android 12+, light or dark by the app's theme, as `ComposeInlayView` sets the configuration; `strokedSvgPath(path)` |
 
 The kinds are one file each: [controls](../plugins/inlay-controls/android/kotlin/io/github/xuckless/parallax/controls/),
-[chrome](../plugins/inlay-chrome/android/kotlin/io/github/xuckless/parallax/chrome/).
+[chrome](../plugins/inlay-app-bars/android/kotlin/io/github/xuckless/parallax/chrome/).
 
 ## How it works
 
@@ -59,10 +59,11 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
 ## What to know
 
 - The view is under GPUI, so its see-through pixels show the window, not the row behind: the corners of a switch, and
-  the room Material leaves around a small control (a touch target is 48 dp). Give the inlay `.background_color(…)`, the
-  colour it sits on: it is the view's own background, so it moves with the view into a scroll group's surface, and a
-  pooled view changes it, or drops it, with its next inlay. A kind whose `view` is itself a `TextureView` (which
-  throws) or a `SurfaceView` (which would be covered) overrides `setBackgroundColor`.
+  the room Material leaves around a small control (a touch target is 48 dp). The theme's `background` fills them, or the
+  inlay's `.background_color(…)` where it sits on another colour. It is the view's own background, so it moves with the
+  view into a scroll group's surface, and a pooled view changes it with its next inlay. A kind whose `view` is itself a
+  `TextureView` (which throws) or a `SurfaceView` (which would be covered) must override `setBackgroundColor`: in an app
+  with a theme every inlay gets one.
 - The `drags_kept_by_view` of a kind's spec are kept from the list around it. A kind that finds out only during the drag
   calls `view.parent.requestDisallowInterceptTouchEvent(true)`, as Android's own scrollers do
   ([who gets a touch](native-view-android.md#using-it)).

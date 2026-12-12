@@ -802,7 +802,7 @@ mod tests {
             serde_json::Value,
             Result<Option<(bool, bool)>, &'a str>,
         );
-        let cases: [Case; 8] = [
+        let cases: [Case; 9] = [
             ("no metadata", serde_json::Value::Null, Ok(None)),
             (
                 "other tools only",
@@ -830,6 +830,11 @@ mod tests {
             (
                 "another tool's parallax table is no plugin",
                 serde_json::json!({ "parallax": { "speed": 0.5, "layers": ["sky"] } }),
+                Ok(None),
+            ),
+            (
+                "generated inlays alone are no native code",
+                serde_json::json!({ "parallax": { "inlays": { "android_package": "a.b" } } }),
                 Ok(None),
             ),
             (
@@ -869,41 +874,54 @@ mod tests {
         let a = here(
             "a",
             serde_json::json!({ "android": {
-                "java": "src", "permissions": ["Z", "A"], "proguard": "templates/android/proguard-rules.pro",
+                "java": "src", "kotlin": "templates", "permissions": ["org.example.Z", "android.permission.A"], "proguard": "templates/android/proguard-rules.pro",
                 "dependencies": ["org.example:z:1.0", "org.example:a:2.0"]
             } }),
         );
         let b = here(
             "b",
             serde_json::json!({ "android": {
-                "permissions": ["A"], "application": "templates/android/settings.gradle",
-                "dependencies": ["org.example:a:2.0"]
+                "permissions": ["android.permission.A"], "application": "templates/android/settings.gradle",
+                "resources": "templates/library", "compose": true,
+                "dependencies": ["org.example:a:2.0", "org.example:versioned-by-the-bom"]
             } }),
         );
         let ios_only = here("c", serde_json::json!({ "ios": {} }));
         let merged = android(&[a, b, ios_only]).expect("paths exist");
         assert_eq!(merged.java, [dir.join("src")]);
+        assert_eq!(merged.kotlin, [dir.join("templates")]);
+        assert_eq!(merged.resources, [dir.join("templates/library")]);
+        assert!(merged.compose, "one plugin's is the app's");
         assert_eq!(
             merged.permissions,
-            BTreeSet::from(["A".into(), "Z".into()]),
+            BTreeSet::from(["android.permission.A".into(), "org.example.Z".into()]),
             "sorted, each once"
         );
         assert_eq!(
             merged.dependencies,
-            BTreeSet::from(["org.example:a:2.0".into(), "org.example:z:1.0".into()]),
+            BTreeSet::from([
+                "org.example:a:2.0".into(),
+                "org.example:versioned-by-the-bom".into(),
+                "org.example:z:1.0".into()
+            ]),
             "sorted, each once"
         );
-        // (row name, coordinate): each refused
+        // (row name, key, its one value): each refused
         let bad = [
-            ("two parts", "org.example:a"),
-            ("quote breaks the Groovy string", "org.example:a:1.0'"),
-            ("space", "org.example:a: 1.0"),
-            ("five parts", "a:b:c:d:e"),
+            ("a permission without its package", "permissions", "VIBRATE"),
+            ("two parts", "dependencies", "org.example:a"),
+            (
+                "quote breaks the Groovy string",
+                "dependencies",
+                "org.example:a:1.0'",
+            ),
+            ("space", "dependencies", "org.example:a: 1.0"),
+            ("five parts", "dependencies", "a:b:c:d:e"),
         ];
-        for (name, coordinate) in bad {
+        for (name, key, value) in bad {
             let got = android(&[here(
                 "p",
-                serde_json::json!({ "android": { "dependencies": [coordinate] } }),
+                serde_json::json!({ "android": { key: [value] } }),
             )])
             .map_err(|e| e.variant());
             assert_eq!(got, Err("PluginMetadata".to_string()), "{name}");
@@ -946,6 +964,52 @@ mod tests {
                 .map_err(|e| e.variant());
             assert_eq!(got, Err("PluginPathMissing".to_string()), "{name}");
         }
+    }
+
+    /// `apple` is built for both OSes, `ios` and `macos` each for one; Swift may import the modules of the plugins it
+    /// reaches, whose own come first.
+    #[test]
+    fn apple_tables_per_os() {
+        let part = |framework: &str| serde_json::json!({ "frameworks": [framework] });
+        let each = here(
+            "each",
+            serde_json::json!({ "apple": part("SwiftUI"), "ios": part("UIKit"), "macos": part("AppKit") }),
+        );
+        for (os, name, want) in [
+            (&IOS, "iOS", ["SwiftUI", "UIKit"]),
+            (&MACOS, "macOS", ["AppKit", "SwiftUI"]),
+        ] {
+            let merged = apple(std::slice::from_ref(&each), os, &BTreeSet::new());
+            let frameworks = merged.expect("no paths to miss").frameworks;
+            assert_eq!(frameworks, want.map(String::from).into(), "{name}");
+        }
+
+        // The facade's own Swift stands in for each plugin's.
+        let swift = serde_json::json!({ "apple": { "sources": "../parallax/apple" } });
+        let mut engine = here("parallax-inlay", swift.clone());
+        let mut kinds = here("inlay-kinds", swift.clone());
+        let mut other = here("other", swift);
+        for (plugin, reaches) in [
+            (&mut engine, &["parallax-inlay"][..]),
+            (&mut other, &["other"]),
+            (&mut kinds, &["inlay-kinds", "parallax-inlay"]),
+        ] {
+            plugin.reaches = reaches.iter().map(|id| id.to_string()).collect();
+        }
+        let merged = apple(&[engine, other, kinds], &IOS, &BTreeSet::new()).expect("paths exist");
+        let imports: Vec<(&str, &[String])> = merged
+            .sources
+            .iter()
+            .map(|sources| (sources.module.as_str(), &sources.imports[..]))
+            .collect();
+        assert_eq!(
+            imports,
+            [
+                ("parallax_inlay", &[][..]),
+                ("other", &[]),
+                ("inlay_kinds", &["parallax_inlay".to_string()]),
+            ]
+        );
     }
 
     #[test]

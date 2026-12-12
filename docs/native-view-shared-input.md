@@ -27,7 +27,7 @@ On Windows and Wayland the element's `on_scroll` passes a scroll to the view and
 and leaves it alone otherwise ([hear.rs](../plugins/inlay/src/hear.rs)).
 
 Limits: an iPad trackpad's scroll is UIKit's to give before it moves, so a view with any room or a kept axis has it. A
-web page's answer comes from a script ([ScrollableEdgesScript.swift](../plugins/inlay-web/apple/ScrollableEdgesScript.swift)):
+web page's answer comes from a script ([ScrollableEdgesScript.swift](../plugins/inlay-web-view/apple/ScrollableEdgesScript.swift)):
 frames of another site and pages with JavaScript off don't answer, and the page around has their scrolls. A page keeps
 all of its scrolls with `overscroll-behavior: contain` on its root. Android's `WebView` answers for the document, not for
 a scroller inside it.
@@ -56,6 +56,13 @@ reporting it to GPUI.
 - **Android**: a `View` may also keep the drag itself ([native-view-android.md](native-view-android.md)).
 - A backend outside the fork reads the scene: `scene.native_views[i].style` is a public `PaintNativeViewStyle` in device
   pixels (`corner_radii`, `corner_shape`, `stacking`, `pointer_input`, `group`).
+
+## Tests
+
+In GPUI's lib tests ([patch-tests.md](patch-tests.md)): a press by policy and platform (patch 0180,
+`native_view/tests/window_input.rs`), a touch's one winner (0186, `native_view_touch/tests.rs`), and one scroll table run
+three ways, as a wheel the platform gives, as one the app passes on and as a finger (0197, `native_view_scroll/tests.rs`).
+Their steps have trackpad phases or explicit times, so no clock ends a scroll.
 
 ---
 *Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
