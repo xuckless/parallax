@@ -1,10 +1,11 @@
 // The framework's Fragment is deprecated for AndroidX's, which needs an AndroidX Activity.
 @file:Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 
-package io.github.xuckless.parallax.web
+package io.github.xuckless.parallax.inlay
 
 import android.app.Activity
 import android.app.Fragment
+import android.content.pm.PackageManager
 import android.os.Bundle
 
 private const val REQUEST_CODE = 1
@@ -53,3 +54,6 @@ class PermissionFragment : Fragment() {
         }
     }
 }
+
+/** Whether Android lets the app already. */
+fun Activity.granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

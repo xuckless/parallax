@@ -3,9 +3,9 @@ package io.github.xuckless.parallax.camera
 import android.Manifest
 import android.app.Activity
 import android.content.Context
-import android.content.pm.PackageManager
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.Observer
+import io.github.xuckless.parallax.inlay.PermissionFragment
 
 /** Where a camera's picture shows, filling its element. */
 class CameraPreviewInlay(context: Context) : CameraPreviewInlayBase(context) {
@@ -25,11 +25,10 @@ class CameraPreviewInlay(context: Context) : CameraPreviewInlayBase(context) {
         this.camera?.detach(this)
         this.camera = session
         session?.attach(this)
-        // As a web page's session does, the first use asks. The answer resumes the app, which starts the session
-        // (CameraSessionInlay's `app`); only a view has the Activity to ask from.
-        val granted = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (session != null && !granted) {
-            (context as Activity).requestPermissions(arrayOf(Manifest.permission.CAMERA), 0)
+        // As a web page's session does, the first use asks; only a view has the Activity to ask from.
+        if (session == null) return
+        PermissionFragment.ask(context as Activity, listOf(Manifest.permission.CAMERA)) { granted ->
+            if (camera === session) session.cameraPermissionAnswered(granted.isNotEmpty())
         }
     }
 

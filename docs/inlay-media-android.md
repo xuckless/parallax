@@ -49,7 +49,7 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 | Made of | CameraX and ML Kit's bundled scanner: [CameraSessionInlay.kt](../plugins/inlay-camera/android/kotlin/io/github/xuckless/parallax/camera/CameraSessionInlay.kt), [BarcodeAnalyzer.kt](../plugins/inlay-camera/android/kotlin/io/github/xuckless/parallax/camera/BarcodeAnalyzer.kt) |
 | `zoom_factor` | 1 is the main lens; below it the wide one, where CameraX joins them |
 | `photo_captured` | A JPEG in the cache directory |
-| Permission | Asked for by the app; granted later, the camera starts when the app is back in front |
+| Permission | A `camera_preview` asks as it gets its session; without one the app asks. Only a refusal is a `camera_failed`. Granted later, in the settings, the camera starts when the app is back in front |
 
 ## PDF
 

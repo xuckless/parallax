@@ -59,6 +59,8 @@ const GLASS: [&[(&str, &str, &str)]; 2] = [
     &[("Done", "checkmark", "check")],
 ];
 const ROWS: usize = 1_000;
+/// The camera card's line until the camera has said anything.
+const ASKS_FOR_A_CODE: &str = "Show it a QR code.";
 
 /// What the cards hold between frames. A view comes and goes with its card; its value is the app's.
 pub struct State {
@@ -106,7 +108,7 @@ impl Default for State {
             // Every third on, so a view the engine reuses has to take its new row's value.
             rows: (0..ROWS).map(|row| row % 3 == 0).collect(),
             camera: None,
-            seen: "Show it a QR code.".into(),
+            seen: ASKS_FOR_A_CODE.into(),
             paper: SharedString::default(),
             paper_page: 0,
         }
@@ -499,6 +501,8 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                         }));
                     }
                     labs.inlays.camera = Some(camera);
+                    // The last one may have failed.
+                    labs.inlays.seen = ASKS_FOR_A_CODE.into();
                     cx.notify();
                 })),
         ),
