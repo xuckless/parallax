@@ -25,7 +25,11 @@ mod error;
     path = "unsupported.rs"
 )]
 mod sheet;
-#[cfg(any(target_vendor = "apple", windows, target_family = "wasm"))]
+#[cfg(any(target_vendor = "apple", windows, target_family = "wasm", test))]
+#[cfg_attr(
+    not(any(target_vendor = "apple", windows, target_family = "wasm")),
+    allow(dead_code, reason = "only its tests are built for this target")
+)]
 mod webauthn_json;
 
 pub use error::Error;
