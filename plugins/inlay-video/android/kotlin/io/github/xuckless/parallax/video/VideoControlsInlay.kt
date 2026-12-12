@@ -13,6 +13,7 @@ import android.view.WindowInsetsController
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import io.github.xuckless.parallax.inlay.Sight
 
 /** Media3's own controls: captions and settings where the source has them, Cast, full screen. */
 @OptIn(UnstableApi::class)
@@ -85,6 +86,8 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
             }
         }
 
+        override fun gone() = dismiss()
+
         private fun hideStatusBar() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 window?.insetsController?.apply {
@@ -103,8 +106,16 @@ class VideoControlsInlay(context: Context) : VideoControlsInlayBase(context), Sc
         }
     }
 
-    /** The next inlay's changes say nothing of a player that stays the same. */
-    override fun renew() = setPlayer(props.player)
+    /**
+     * Out of sight is back in the pool: an earlier view of the player has the picture again. The next inlay sends its
+     * own. The whole screen stays: a turned phone can put the inlay under it out of sight.
+     */
+    override fun sight(sight: Sight) {
+        if (sight != Sight.Far) return
+        shown?.detach(this)
+        shown = null
+        changed()
+    }
 
     override fun disconnect() = setPlayer(null)
 }

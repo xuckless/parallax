@@ -73,6 +73,9 @@ internal interface Screen {
 
     /** It started, stopped or took another shape. */
     fun changed() {}
+
+    /** The player went. */
+    fun gone() {}
 }
 
 @OptIn(UnstableApi::class)
@@ -379,7 +382,10 @@ class PlayerInlay(context: Context) : PlayerInlayBase(context) {
         background?.end()
         main.removeCallbacksAndMessages(null)
         player.removeListener(listener)
-        screens.toList().forEach(::detach)
+        screens.toList().forEach {
+            detach(it)
+            it.gone()
+        }
         session.release()
         // The Cast player releases the one it wraps.
         player.release()
