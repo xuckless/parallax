@@ -52,6 +52,8 @@ pub enum Event {
     Evict,
     Drawn,
     Broke,
+    /// Its compositor went: the next frame makes another.
+    Lost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,15 +68,17 @@ pub enum Action {
 }
 
 /// State × event → next state and action. A pair with no row changes nothing. To add a case, add its row.
-const STEPS: [(Phase, Event, Phase, Action); 9] = [
+const STEPS: [(Phase, Event, Phase, Action); 11] = [
     (Phase::Asleep, Event::Near, Phase::Warming, Action::Mount),
     (Phase::Warming, Event::Drawn, Phase::Live, Action::Unveil),
     (Phase::Warming, Event::Far, Phase::Asleep, Action::Release),
     (Phase::Warming, Event::Evict, Phase::Asleep, Action::Release),
     (Phase::Warming, Event::Broke, Phase::Failed, Action::Release),
+    (Phase::Warming, Event::Lost, Phase::Asleep, Action::Release),
     (Phase::Live, Event::Far, Phase::Asleep, Action::Release),
     (Phase::Live, Event::Evict, Phase::Asleep, Action::Release),
     (Phase::Live, Event::Broke, Phase::Failed, Action::Release),
+    (Phase::Live, Event::Lost, Phase::Asleep, Action::Release),
     // Scrolled away and back: another try.
     (Phase::Failed, Event::Far, Phase::Asleep, Action::None),
 ];

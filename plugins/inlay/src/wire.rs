@@ -77,4 +77,7 @@ pub mod event {
     pub const RESIZED: u16 = 0xff01;
     /// The view cannot go on: why, as a string.
     pub const BROKE: u16 = 0xff02;
+    /// What the view is composited with is gone (a lost GPU device): make it again. No bytes. Kept kinds only: a pool
+    /// would hand out the lost ones.
+    pub const LOST: u16 = 0xff03;
 }

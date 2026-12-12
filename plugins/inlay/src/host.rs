@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use parallax::gpui::{Pixels, Size};
+use parallax::gpui::{Pixels, Point, Size};
 
 use crate::life::Sight;
 use crate::value::Reader;
@@ -91,11 +91,19 @@ pub trait RustInlay: Any {
     fn sight(&self, _: Sight) {}
     /// Forget what the last inlay left: scroll, focus, highlights.
     fn renew(&self) {}
-    /// The view was laid out at this size, at the window's scale factor.
+    /// The view was laid out at this size, at the window's scale factor. Called inside layout when either changes, and
+    /// before the first props: keep it, emit nothing.
     fn resize(&self, _: Size<Pixels>, _scale: f32) {}
-    /// Pointer and key input over the view, positions relative to it, where the window gets the input (Windows,
-    /// Wayland).
-    fn input(&self, _: &parallax::gpui::PlatformInput) {}
+    /// Its top left in the window, for the popups it opens itself. Called as [`resize`](Self::resize) is.
+    fn moved(&self, _: Point<Pixels>, _scale: f32) {}
+    /// The view has the window's keyboard, or lost it.
+    fn focus(&self, _: bool) {}
+    /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), scroll, pinch and
+    /// key events over or in an `input = "os"` view, positions relative to it. True when the view used it: what is
+    /// around the view, key bindings included, then doesn't hear it.
+    fn input(&self, _: &parallax::gpui::PlatformInput) -> bool {
+        false
+    }
 }
 
 /// The live views and objects by id: how a video view finds the player its handle prop names.
