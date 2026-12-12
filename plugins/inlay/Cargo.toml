@@ -4,8 +4,10 @@ description = "Inlays: real OS views (switches, maps, video, glass bars) inside 
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-# Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+# Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md). The Swift
+# runtime ports Expo's SwiftUI host and glass view (MIT, LICENSE-EXPO) and Expo Exact's material table (MIT,
+# LICENSE-EXACT).
+license = "Apache-2.0 AND MIT"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -21,3 +23,15 @@ thiserror.workspace = true
 log = "0.4"
 # Events from OS callbacks reach the engine on the main thread through this channel (its sender is Send).
 async-channel = "2"
+
+# The Swift runtime (host/apple.rs), found by class name at run time, at gpui_macos's objc2 versions (one objc2 in the
+# build).
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+# UIKit or AppKit links itself: the Swift objects name whichever their target has.
+frameworks = ["SwiftUI"]

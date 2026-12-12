@@ -32,5 +32,5 @@
 	<true/>
 	<key>NSIsTouchNative</key>
 	{{touch_native}}
-</dict>
+{{plugin_plist}}</dict>
 </plist>

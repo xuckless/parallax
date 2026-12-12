@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use parallax::gpui::{AnyElement, CornerShape, Corners, IntoElement, NativeView, Pixels};
+use parallax::gpui::{
+    AnyElement, CornerShape, Corners, IntoElement, NativeView, NativeViewLayer, NativeViewStyle,
+    NativeViewTouches, Pixels,
+};
 
 use crate::hear::Heard;
 use crate::host::RustInlay;
@@ -16,14 +19,26 @@ pub(crate) struct Shape {
 }
 
 /// `rust`: the implementation to tell its size, place, focus and input, where kinds are Rust.
-// The fork patch that gives `NativeView` a shape, a layer and its own input lands with its lane; until then the hole
-// is square and every view is under GPUI.
 pub(crate) fn element(
     view: &NativeView,
     shape: Shape,
     rust: Option<Rc<dyn RustInlay>>,
 ) -> AnyElement {
-    let element = view.clone().into_element();
+    let element = view.styled(NativeViewStyle {
+        corner_radii: shape.corners,
+        corner_shape: shape.corner_shape,
+        layer: match shape.layer {
+            Layer::Under => NativeViewLayer::Under,
+            Layer::Over => NativeViewLayer::Over,
+        },
+        input: match shape.input {
+            Input::Os { claims } => NativeViewTouches::View {
+                claims_horizontal: claims.horizontal,
+                claims_vertical: claims.vertical,
+            },
+            Input::App => NativeViewTouches::Window,
+        },
+    });
     match rust {
         Some(rust) => Heard {
             element,

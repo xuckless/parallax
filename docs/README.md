@@ -39,6 +39,8 @@ For app developers, start here:
 | [looks-donux.md](looks-donux.md) | The Donux look, measured from GNOME 51 (GTK 4.24.2, libadwaita 1.10.0): sizes, colours, corners, type and motion with their sources, the checks, findings and what is not matched yet. |
 | [inlay.md](inlay.md) | `parallax-inlay`: OS views as elements; the engine (lifecycle table, pools, one batch per frame, synchronous measure), objects, hosts, fallbacks |
 | [inlay-specs.md](inlay-specs.md) | A kind's spec file, what `cargo parallax inlays` generates from it, the Swift and Kotlin base classes |
+| [cli-inlays.md](cli-inlays.md) | `cargo parallax inlays`: the three generated files, `--check` |
+| [inlay-apple.md](inlay-apple.md) | Inlays on iOS and macOS: the Swift host and runtime, SwiftUI hosting, glass, the controls and chrome |
 | [plugin-3d.md](plugin-3d.md) | `parallax-3d`, the 3D plugin: `Viewport3d` and the `Renderer` trait, a wgpu surface in a native view per target, the frame loop in GPUI's paint, the limits (nothing blends over the 3D) |
 | [plugin-3d-checks.md](plugin-3d-checks.md) | The 3D checks: `3d-checks.sh wayland` and `web`, what each row reads from screenshots and logs, the results per target |
 | [plugin-style.md](plugin-style.md) | `parallax-style`, CSS and Tailwind ideas on GPUI: `.transition(Props, t)` with `@starting-style`, Tailwind variants (`.data`, `.at`, `.dark`, `.motion_reduce`), the web → Parallax tables |
@@ -51,6 +53,7 @@ For app developers, start here:
 | [system-android.md](system-android.md) | The system UI on Android: the list dialog action sheet, PopupMenu at a point, the date and time dialogs, the share chooser with a FileProvider, the photo picker; the JNI seam, the ports and their Robolectric tests |
 | [system-windows.md](system-windows.md) | The system UI on Windows: TrackPopupMenuEx menus and action sheets, the HMENU menu bar, ChooseColorW, the share window, upstream's TaskDialog and file dialogs; the UIA checks from the desktop root |
 | [system-web.md](system-web.md) | The system UI on the web: file input, `showSaveFilePicker` or `<a download>`, `showPicker()` on date, time and colour inputs, `navigator.share`; the user-activation rule, probes, and the Playwright checks (filechooser, download, init-script spies) |
+| [plugins-apple.md](plugins-apple.md) | How plugins' Swift and Objective-C are built for iOS and macOS, and how one plugin's Swift imports another's |
 | [plugins-android.md](plugins-android.md) | Android plugin Java: `ParallaxActivity` result and destroy listeners (Flutter's `ActivityPluginBinding` shape), request codes |
 | [plugins.md](plugins.md) | Writing a plugin: depend on `parallax` only, `cargo parallax new --plugin`, `[package.metadata.parallax]` native code (Java, Swift, manifest and Info.plist), the sample plugin's results |
 | [api-stability.md](api-stability.md) | From 0.4.0: Tier A (Parallax's API) and Tier B (GPUI), semver per line, what counts as breaking, deprecation over two lines, `release/0.N` branches |

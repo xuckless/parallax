@@ -1,0 +1,48 @@
+//! `slider`: Parallax's slider, controlled by `value`. It fills its element's width.
+
+use parallax::gpui::{AnyElement, App, IntoElement, SharedString, Styled as _, Window};
+use parallax::widgets as w;
+use parallax_inlay::Emit;
+
+use super::bound;
+use crate::generated::{Slider, SliderEvent};
+
+/// The widget's events as the kind's; its `Start` (a thumb picked up) has no counterpart.
+fn translate(event: &w::SliderEvent) -> Option<SliderEvent> {
+    match *event {
+        w::SliderEvent::Change(value) => Some(SliderEvent::Changed(f64::from(value.start()))),
+        w::SliderEvent::Release(value) => Some(SliderEvent::Released(f64::from(value.start()))),
+        // `Start` (and any event added later) has no counterpart.
+        _ => None,
+    }
+}
+
+pub(crate) fn slider(
+    props: &Slider,
+    emit: Emit<SliderEvent>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let (min, max, step) = (props.min as f32, props.max as f32, props.step as f32);
+    // The widget's range is fixed when its state is made, so a new range is a new state.
+    let key = SharedString::from(format!("slider-{min}-{max}-{step}"));
+    // A step of 0 is continuous: the widget takes anything that is not a positive number so.
+    let state = bound(
+        key,
+        &emit,
+        translate,
+        |_, _| w::SliderState::new().min(min).max(max).step(step),
+        window,
+        cx,
+    );
+    let value = props.value as f32;
+    if state.read(cx).value().start() != value {
+        state.update(cx, |state, cx| state.set_value(value, cx));
+    }
+    let mut control = w::Slider::new(&state).disabled(!props.enabled).w_full();
+    if let Some(tint) = props.tint {
+        // The thumb keeps the theme's look: the part is the filled track.
+        control = control.part(w::SliderPart::Range, |s| s.bg(tint));
+    }
+    control.into_any_element()
+}

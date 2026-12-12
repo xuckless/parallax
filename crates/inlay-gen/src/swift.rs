@@ -4,7 +4,7 @@
 use crate::names::{member, upper_camel};
 use crate::spec::{Enum, Event, Field, Host, Kind, Model, Record, Shape};
 use crate::template::{fill, lines};
-use crate::types::{Language, doc, variant};
+use crate::types::{Language, Type, doc, variant};
 use crate::{ENGINE, HEADER};
 
 const SWIFT: Language = Language::Swift;
@@ -126,6 +126,14 @@ public struct {name} {
   }
 }"#;
 
+/// A prop's access level. One with a handle names the object's hand-written class, which need not be public.
+fn access(prop: &Field, level: &'static str) -> &'static str {
+    match prop.ty {
+        Type::Object(_) => "",
+        _ => level,
+    }
+}
+
 /// A field's value before anything is read.
 fn zero(model: &Model, field: &Field) -> String {
     let zero = model.zero(&field.ty);
@@ -146,7 +154,8 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
         documented(
             &prop.doc,
             &format!(
-                "public var {}: {} = {}",
+                "{}var {}: {} = {}",
+                access(prop, "public "),
                 member(SWIFT, &prop.name),
                 prop.ty.name(SWIFT),
                 zero(model, prop)
@@ -157,7 +166,8 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
         documented(
             &prop.doc,
             &format!(
-                "open func set{}(_ {}: {}) {}",
+                "{}func set{}(_ {}: {}) {}",
+                access(prop, "open "),
                 upper_camel(&prop.name),
                 member(SWIFT, &prop.name),
                 prop.ty.name(SWIFT),
@@ -199,7 +209,13 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
         documented(
             &event.doc,
             &format!(
-                "public func emit{}({}) {{ {}emit({index}){} }}",
+                "{}public func emit{}({}) {{ {}emit({index}){} }}",
+                // `emit` goes from any thread; `props` is the main thread's.
+                if event.echoes.is_none() {
+                    "nonisolated "
+                } else {
+                    ""
+                },
                 upper_camel(&event.name),
                 parameter(event),
                 echo.unwrap_or_default(),
@@ -210,7 +226,7 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
     let base = match (&kind.shape, host) {
         (Shape::Object, _) => "InlayObject",
         (Shape::View(_), Host::Plain) => "InlayView",
-        (Shape::View(_), Host::Declarative) => "SwiftUIInlay",
+        (Shape::View(_), Host::SwiftUi) => "SwiftUIInlay",
     };
     let property = |prop: &Field| member(SWIFT, &prop.name);
     fill(

@@ -16,7 +16,7 @@ data class Icon(
     }
 
     companion object {
-        fun take(reader: Reader) = Icon(
+        fun take(reader: Reader): Icon = Icon(
             reader.string(),
             reader.string(),
         )
@@ -40,7 +40,7 @@ data class BarItem(
     }
 
     companion object {
-        fun take(reader: Reader) = BarItem(
+        fun take(reader: Reader): BarItem = BarItem(
             reader.string(),
             reader.string(),
             reader.option { Icon.take(reader) },
@@ -62,7 +62,7 @@ data class BarGroup(
     }
 
     companion object {
-        fun take(reader: Reader) = BarGroup(
+        fun take(reader: Reader): BarGroup = BarGroup(
             reader.array { BarItem.take(reader) },
             reader.bool(),
         )

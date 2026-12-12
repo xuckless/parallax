@@ -15,6 +15,7 @@ use parallax::gpui::{
 
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
+use crate::group::Stand;
 use crate::kind::{Emit, Keep, Kind, KindSpec, Layer};
 use crate::life::{Action, Event, Phase, Sight, step};
 use crate::paint;
@@ -90,6 +91,8 @@ struct Lease {
     /// The engine's clock when it went out of sight; `None` in sight.
     unseen: Cell<Option<u64>>,
     measured: RefCell<Option<Measured>>,
+    /// Where it stood in its scroll group.
+    stand: Cell<Option<Stand>>,
     track: RefCell<Option<Rc<Cell<Option<u32>>>>>,
 }
 
@@ -103,6 +106,7 @@ impl Lease {
             view: RefCell::default(),
             unseen: Cell::new(None),
             measured: RefCell::default(),
+            stand: Cell::new(None),
             track: RefCell::default(),
         }
     }
@@ -421,7 +425,7 @@ impl<K: Kind> Element for Inlay<K> {
         let layout = if K::SPEC.intrinsic {
             let props = self.props.clone();
             let key = measured.clone();
-            window.request_measured_layout(style, move |known, available, window, _| {
+            window.request_measured_layout(style, move |known, available, window, cx| {
                 let limit = |known: Option<Pixels>, available| match (known, available) {
                     (Some(known), _) => Some(known),
                     (None, AvailableSpace::Definite(available)) => Some(available),
@@ -431,7 +435,8 @@ impl<K: Kind> Element for Inlay<K> {
                     limit(known.width, available.width),
                     limit(known.height, available.height),
                 );
-                let Some((wanted, measured)) = engine.measure(&props, constraint, window) else {
+                let Some((wanted, measured)) = engine.measure(&props, constraint, window, cx)
+                else {
                     return Size::default();
                 };
                 key.replace(Some(measured));
@@ -485,6 +490,15 @@ impl<K: Kind> Element for Inlay<K> {
         }
         self.sync(&lease, sight, window, cx);
 
+        // Kept kinds (a page, a map) take focus and text, which a moved container may not give them: they go alone.
+        let group = match K::SPEC.keep {
+            Keep::Pool { .. } => lease.engine.groups.borrow().last().cloned(),
+            Keep::Asleep { .. } => None,
+        };
+        if let Some(group) = group {
+            let stand = group.stand(lease.stand.get(), bounds.origin);
+            lease.stand.set(Some(stand));
+        }
         let held = lease.view.borrow();
         let view = held.as_ref().map(|view| {
             let shape = paint::Shape {
@@ -525,7 +539,12 @@ impl<K: Kind> Element for Inlay<K> {
     ) {
         match (shown, content) {
             (Shown::Fallback(fallback), _) => fallback.paint(window, cx),
-            (Shown::Os(_), Some(content)) => content.paint(window, cx),
+            (Shown::Os(_), Some(content)) => match K::SPEC.keep {
+                Keep::Pool { .. } => content.paint(window, cx),
+                Keep::Asleep { .. } => {
+                    window.with_native_view_group(None, |window| content.paint(window, cx))
+                }
+            },
             (Shown::Os(_), None) => {}
         }
     }

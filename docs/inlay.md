@@ -25,6 +25,7 @@ Inlay::new("wifi", Switch::new(on)).on_changed(|on, window, cx| …)   // a kind
 |---|---|
 | [inlay.rs](../plugins/inlay/src/inlay.rs) | The element. Each prepaint: sight → life step → mount or release, then the props that differ |
 | [engine.rs](../plugins/inlay/src/engine.rs) | One per app: pools, batch, size cache, event routes, the cap on kept-alive views |
+| [group.rs](../plugins/inlay/src/group.rs) | `InlayGroup::new(id, scroller)`: pooled inlays in a scroller move as one OS container, one op per scroll step. The offset is read off the inlays, so any scroller works |
 | [object.rs](../plugins/inlay/src/object.rs) | `Object<K>`: OS state that outlives a view (a player, a web session), passed as a prop |
 | [host.rs](../plugins/inlay/src/host.rs) | The OS side per target: Swift (macOS, iOS), Kotlin (Android), [`RustInlay`](../plugins/inlay/src/host/rust.rs) (Windows, Linux, the web) |
 | [kind.rs](../plugins/inlay/src/kind.rs) | What a kind is; generated from its spec |

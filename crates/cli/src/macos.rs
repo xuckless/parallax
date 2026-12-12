@@ -7,6 +7,7 @@
 //! template is templates/macos/Info.plist). Copyright 2014 The Flutter Authors. BSD-3-Clause, see
 //! third_party/flutter/LICENSE.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -15,12 +16,12 @@ use crate::config::Config;
 use crate::error::CliError;
 use crate::macos_sign::{self, Mode, Signing};
 use crate::template::{self, render, write, xml_escape};
-use crate::{Verb, icon, version};
+use crate::{Verb, icon, plugin, version};
 
 /// One macOS CPU architecture.
 #[derive(Debug, PartialEq)]
 pub struct Arch {
-    /// Name in `parallax.toml`, as `lipo` and Apple name it.
+    /// Name in `parallax.toml`, as `lipo`, clang, swiftc and Apple name it.
     pub name: &'static str,
     pub rust_target: &'static str,
 }
@@ -37,7 +38,8 @@ pub const ARCHS: [Arch; 2] = [
     },
 ];
 
-/// GPUI's minimum macOS: gpui_apple's build.rs compiles its Metal shaders with `-mmacosx-version-min=12.0`.
+/// GPUI's minimum macOS: gpui_apple's build.rs compiles its Metal shaders with `-mmacosx-version-min=12.0`. The Rust
+/// and the plugins' Swift are built for it too; Swift reaches newer APIs through `@available`.
 const MIN_MACOS: &str = "12.0";
 
 const INFO_PLIST: &str = include_str!("../templates/macos/Info.plist");
@@ -126,8 +128,27 @@ fn bundle(
     let bin = bin.as_str();
 
     let archs = &config.macos.archs;
-    let triples: Vec<&str> = archs.iter().map(|a| a.rust_target).collect();
-    cargo_app.build(&["--bin", bin], profile, &triples, &[], &[])?;
+    let plugins = plugin::plugins(&cargo_app.metadata, &cargo_app.package)?;
+    let native = plugin::apple(&plugins, &plugin::MACOS, &plugin::plist_keys(INFO_PLIST))?;
+    let mut built = Vec::new();
+    // One cargo build per arch: each links its own arch's plugin objects.
+    for arch in archs {
+        let link_args = plugin::link_apple(
+            &native,
+            &plugin::MACOS,
+            "macosx",
+            &format!("{}-apple-macos{MIN_MACOS}", arch.name),
+            &cargo_app.artifact(arch.rust_target, profile, "parallax-plugins"),
+        )?;
+        cargo_app.build(
+            &["--bin", bin],
+            profile,
+            &[arch.rust_target],
+            &[("MACOSX_DEPLOYMENT_TARGET", OsStr::new(MIN_MACOS))],
+            &link_args,
+        )?;
+        built.push(cargo_app.artifact(arch.rust_target, profile, bin));
+    }
 
     let app = cargo_app
         .generated("macos")
@@ -139,6 +160,7 @@ fn bundle(
         bin,
         config.version(&cargo_app.package.version),
         icon.is_some(),
+        plugin::plist_entries(&native),
     );
     write(&contents.join("Info.plist"), plist.as_bytes())?;
     if let Some(icns) = &icon {
@@ -151,10 +173,6 @@ fn bundle(
         source,
     })?;
     let executable = macos_dir.join(bin);
-    let built: Vec<PathBuf> = triples
-        .iter()
-        .map(|triple| cargo_app.artifact(triple, profile, bin))
-        .collect();
     match built.as_slice() {
         [one] => std::fs::copy(one, &executable)
             .map(|_| ())
@@ -172,6 +190,21 @@ fn bundle(
             XCODE_FIX,
             String::new(),
         )?,
+    }
+    if native.has_swift() {
+        // Xcode's own step: copies in the Swift libraries macOS `MIN_MACOS` lacks, only those the binary needs (the
+        // rest are in /usr/lib/swift). The signing plan below covers them.
+        step(
+            Command::new("xcrun")
+                .args(["swift-stdlib-tool", "--copy", "--platform", "macosx"])
+                .arg("--scan-executable")
+                .arg(&executable)
+                .arg("--destination")
+                .arg(contents.join("Frameworks")),
+            "swift-stdlib-tool",
+            XCODE_FIX,
+            String::new(),
+        )?;
     }
     println!("cargo parallax: bundle at {}", app.display());
     let mut nested = Vec::new();
@@ -195,8 +228,14 @@ fn bundle_name(name: &str) -> Result<String, CliError> {
     }
 }
 
-/// Info.plist from the template; every value XML-escaped.
-fn info_plist(config: &Config, executable: &str, version: &str, has_icon: bool) -> String {
+/// Info.plist from the template; every value XML-escaped. `plugin_plist`: the plugins' entries (plugin.rs).
+fn info_plist(
+    config: &Config,
+    executable: &str,
+    version: &str,
+    has_icon: bool,
+    plugin_plist: String,
+) -> String {
     let (build_name, build_number) = version::apple(version);
     let vars = [
         ("executable", xml_escape(executable)),
@@ -215,6 +254,7 @@ fn info_plist(config: &Config, executable: &str, version: &str, has_icon: bool) 
             }
             .into(),
         ),
+        ("plugin_plist", plugin_plist),
     ];
     render(INFO_PLIST, &vars)
 }
@@ -373,7 +413,13 @@ mod tests {
             ),
         ];
         for (name, app_name, touch_native, has_icon, wants) in cases {
-            let plist = info_plist(&config(app_name, touch_native), "hello", "0.1.10", has_icon);
+            let plist = info_plist(
+                &config(app_name, touch_native),
+                "hello",
+                "0.1.10",
+                has_icon,
+                String::new(),
+            );
             template::assert_filled(name, [("Info.plist", plist.clone())], "Tom & Jerry");
             for want in wants {
                 assert!(plist.contains(want), "{name}: no {want:?} in\n{plist}");

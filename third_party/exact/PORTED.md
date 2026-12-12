@@ -1,0 +1,11 @@
+# Code ported from Expo Exact
+
+Exact ([expo/exact](https://github.com/expo/exact)) is MIT (`LICENSE` here). The inlay engine's Swift runtime takes its
+material table. Pinned commit: `dab971559dfb6d46160f9fb068a512146c95b8cc` (`main`, 2026-12-11). Every file that ports it
+gets one row with what it left out (AGENTS.md porting rules 3, 4, 10 and 11).
+
+Sync rule: Exact is pre-1.0 and changes daily; diff each row's source path when a new iOS or macOS ships materials.
+
+| Exact path | Commit | Parallax path | Kind (port / oracle) | Dropped parts |
+|---|---|---|---|---|
+| `kernel/tables/schema.json` (`materials`), `host/apple/Sources/ExactKit/Backdrop.swift` (`materialEffect`: glass before iOS 26 is ultra-thin) and `Mac/MaterialMac.swift` (before macOS 26, popover) | `dab9715` | `plugins/inlay/apple/Material.swift` | port (JSON → Swift) | the web and Linux columns (blur, saturation, tints), the `~` marks of stand-ins (the stand-in itself is the row), lookup by string with a logged fallback (names are checked by the compiler) |

@@ -407,8 +407,9 @@ fn spec(kind: &Kind, name: &str, android_package: Option<&str>) -> String {
         .map(|_: Host| format!("Some(c\"PLXMake_{}\")", kind.name));
     let android = kind
         .android
-        .zip(android_package)
-        .map(|(_, package)| format!("Some(\"{package}.{name}Inlay\")"));
+        .then_some(android_package)
+        .flatten()
+        .map(|package| format!("Some(\"{package}.{name}Inlay\")"));
     fill(
         SPEC,
         &[
@@ -450,7 +451,11 @@ fn factories(kind: &Kind) -> String {
                 member(RUST, &kind.name)
             )
         });
-    format!("cfg_select! {{\n{}\n_ => {{ None }}\n}}", lines(arms))
+    // Indented as it lands: rustfmt leaves a macro's arms alone.
+    fill(
+        "cfg_select! {\n            {arms}\n            _ => { None }\n        }",
+        &[("arms", &lines(arms))],
+    )
 }
 
 /// The trait that gives `Inlay<…>` one `on_…` method per event. A handler takes a `Copy` value itself, any other by

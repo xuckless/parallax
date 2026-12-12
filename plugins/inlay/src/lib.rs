@@ -7,8 +7,10 @@
 //! parallax inlays` generates the Rust, Swift and Kotlin ends (docs/inlay-specs.md).
 
 mod engine;
+mod group;
 mod hear;
 mod host;
+mod icon;
 mod inlay;
 mod kind;
 mod life;
@@ -17,7 +19,9 @@ mod paint;
 pub mod value;
 pub mod wire;
 
+pub use group::InlayGroup;
 pub use host::{Emitter, Peers, RustInlay};
+pub use icon::path_icon;
 pub use inlay::{Inlay, InlayRef};
 pub use kind::{Axes, Emit, Input, Keep, Kind, KindSpec, Layer, RustFactory};
 pub use life::Sight;

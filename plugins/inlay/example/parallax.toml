@@ -1,0 +1,11 @@
+# cargo parallax reads this on every target (keys: docs/cli.md).
+[app]
+name = "Inlays"
+id = "io.github.xuckless.parallax.inlay.example"
+icon = "../../../assets/brand/parallax-app-icon.svg"
+
+[android]
+abis = ["x86_64"]
+
+[web]
+title = "Parallax inlays"

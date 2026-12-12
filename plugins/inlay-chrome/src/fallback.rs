@@ -1,23 +1,17 @@
-//! The kinds drawn by Parallax, where the target has no OS view for them. Empty until their lane lands.
+//! The chrome drawn by Parallax's own widgets, where the target has no OS view for it (docs/inlay.md): the tab bar
+//! and toolbar of the widgets, a floating action button. One function per kind, called from the generated
+//! `Kind::fallback`. The widgets are controlled: an event is the person's request, which the app may refuse.
+//!
+//! Ids: a fallback has no id. It is laid out inside its inlay's element, so every id below sits in that element's
+//! path and two inlays never collide. To add a kind: a file here, its `mod` and `use` lines.
+//!
+//! No glass: the widgets draw the theme's own bar material. `Layer::Over` only matters where the OS samples what is
+//! beneath it, and the engine draws such a kind `Under` elsewhere.
 
-use parallax::gpui::{AnyElement, App, Empty, IntoElement, Window};
-use parallax_inlay::Emit;
+mod floating_button;
+mod tab_bar;
+mod toolbar;
 
-use crate::{FloatingButton, FloatingButtonEvent, TabBar, TabBarEvent, Toolbar, ToolbarEvent};
-
-pub fn floating_button(
-    _: &FloatingButton,
-    _: Emit<FloatingButtonEvent>,
-    _: &mut Window,
-    _: &mut App,
-) -> AnyElement {
-    Empty.into_any_element()
-}
-
-pub fn tab_bar(_: &TabBar, _: Emit<TabBarEvent>, _: &mut Window, _: &mut App) -> AnyElement {
-    Empty.into_any_element()
-}
-
-pub fn toolbar(_: &Toolbar, _: Emit<ToolbarEvent>, _: &mut Window, _: &mut App) -> AnyElement {
-    Empty.into_any_element()
-}
+pub(crate) use floating_button::floating_button;
+pub(crate) use tab_bar::tab_bar;
+pub(crate) use toolbar::toolbar;

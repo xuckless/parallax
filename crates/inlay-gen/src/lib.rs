@@ -39,9 +39,9 @@ pub enum Error {
     #[error("{0} holds no .toml spec")]
     NoSpecs(PathBuf),
     /// Not TOML, or a key the format does not have; `reason` quotes the line.
-    #[error("{file}: {reason}")]
+    #[error("{file}: {reason}. The format: docs/inlay-specs.md")]
     Syntax { file: PathBuf, reason: String },
-    #[error("{file}: {key}: {reason}")]
+    #[error("{file}: {key}: {reason}. The format: docs/inlay-specs.md")]
     Spec {
         file: PathBuf,
         key: String,
@@ -88,7 +88,7 @@ pub fn generate(
             text: swift::file(&model, package),
         });
     }
-    if model.kinds.iter().any(|kind| kind.android.is_some()) {
+    if model.kinds.iter().any(|kind| kind.android) {
         let android_package = android_package.ok_or(Error::NoAndroidPackage)?;
         files.push(File {
             path: Path::new("android/kotlin")
