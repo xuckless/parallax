@@ -1,0 +1,300 @@
+Direct3D 11: native view holes in the view's rounded shape.
+
+What: patch 0181's second hole pipeline for Direct3D 11: the `rounded_native_view` shader module (a row in build.rs;
+its vertex shader is the square one's) and a blend state of zero and inverse source alpha. Holes are uploaded as
+`Quad`s (`hole_quad`) to both pipelines' buffers, each at its place in the scene, so a run of either draws by the same
+indices. The square pipeline is unchanged.
+
+Why a patch: the hole is drawn inside GPUI's renderer.
+
+Upstream: not filed (patch rule 14).
+
+diff --git a/gpui_renderer_d3d11/build.rs b/gpui_renderer_d3d11/build.rs
+index fddb1c5..6ad891c 100644
+--- a/gpui_renderer_d3d11/build.rs
++++ b/gpui_renderer_d3d11/build.rs
+@@ -5,7 +5,7 @@ use std::{
+     path::{Path, PathBuf},
+ };
+ 
+-const SHADER_MODULES: [&str; 12] = [
++const SHADER_MODULES: [&str; 13] = [
+     "quad",
+     "opaque_quad",
+     "shadow",
+@@ -15,6 +15,7 @@ const SHADER_MODULES: [&str; 12] = [
+     "subpixel_sprite",
+     "polychrome_sprite",
+     "native_view",
++    "rounded_native_view",
+     "backdrop_material",
+     "backdrop_pyramid",
+     "hdr_output",
+diff --git a/gpui_renderer_d3d11/src/directx_renderer.rs b/gpui_renderer_d3d11/src/directx_renderer.rs
+index 6f54e6f..bd49727 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer.rs
+@@ -66,7 +66,7 @@ use windows::{
+ use crate::FontRenderingParams;
+ use crate::directx_atlas::DirectXAtlas;
+ use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
+-use crate::directx_renderer::native_view_tree::{NativeViewHole, NativeViewTree, NativeViews};
++use crate::directx_renderer::native_view_tree::{HolePipelines, NativeViewTree, NativeViews};
+ use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
+ 
+ mod backdrop_plan;
+@@ -177,7 +177,7 @@ struct DirectXRenderPipelines {
+     mono_sprites: PipelineState<MonochromeSprite>,
+     subpixel_sprites: PipelineState<SubpixelSprite>,
+     poly_sprites: PipelineState<PolychromeSprite>,
+-    native_view_holes: PipelineState<NativeViewHole>,
++    native_view_holes: HolePipelines,
+     backdrops: directx_backdrop::BackdropPipelines,
+     /// Custom materials (the app's material shaders, patch 0154), compiled on the device these pipelines belong to.
+     custom_materials: custom_material::CustomMaterialRenderer,
+@@ -641,7 +641,7 @@ impl D3D11Renderer {
+                     self.draw_polychrome_sprites(*texture_id, range.start, range.len())
+                 }
+                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range.clone()]),
+-                PrimitiveBatch::NativeViews(range) => self.draw_native_view_holes(range.clone()),
++                PrimitiveBatch::NativeViews(range) => self.draw_native_view_holes(scene, range.clone()),
+                 // A batch that reads the backdrop: backdrops, and custom materials whose shader reads it.
+                 PrimitiveBatch::Backdrops(_) | PrimitiveBatch::CustomMaterials { .. }
+                     if gpui::backdrop_plan::reads(scene, &batch) =>
+@@ -1291,7 +1291,7 @@ impl DirectXRenderPipelines {
+             create_blend_state(device)?,
+         )?;
+         let opaque_quad_pipeline = OpaqueQuadPipeline::new(device)?;
+-        let native_view_holes = native_view_tree::hole_pipeline(device)?;
++        let native_view_holes = HolePipelines::new(device)?;
+         let backdrops = directx_backdrop::BackdropPipelines::new(device, format)?;
+ 
+         Ok(Self {
+@@ -2098,6 +2098,7 @@ pub(crate) mod shader_resources {
+         SubpixelSprite,
+         PolychromeSprite,
+         NativeView,
++        RoundedNativeView,
+         BackdropMaterial,
+         BackdropPyramid,
+         HdrOutput,
+@@ -2147,6 +2148,12 @@ pub(crate) mod shader_resources {
+             }
+             (ShaderModule::NativeView, ShaderStage::Vertex) => compiled_shader!("native_view_vs"),
+             (ShaderModule::NativeView, ShaderStage::Fragment) => compiled_shader!("native_view_ps"),
++            (ShaderModule::RoundedNativeView, ShaderStage::Vertex) => {
++                compiled_shader!("rounded_native_view_vs")
++            }
++            (ShaderModule::RoundedNativeView, ShaderStage::Fragment) => {
++                compiled_shader!("rounded_native_view_ps")
++            }
+             (ShaderModule::BackdropMaterial, ShaderStage::Vertex) => {
+                 compiled_shader!("backdrop_material_vs")
+             }
+diff --git a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
+index 917c766..50702c1 100644
+--- a/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
++++ b/gpui_renderer_d3d11/src/directx_renderer/native_view_tree.rs
+@@ -11,10 +11,16 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
+ 
+ use anyhow::{Context as _, Result};
+ use gpui_util::ResultExt as _;
+-use gpui::{Bounds, NativeViewId, ScaledPixels, Scene, WindowBackgroundAppearance};
++use gpui::{
++    NativeViewId, Quad, ScaledPixels, Scene, WindowBackgroundAppearance,
++    native_view_placement::{Hole, hole_quad, holes},
++};
+ use windows::{
+     Win32::Graphics::{
+-        Direct3D11::ID3D11Device,
++        Direct3D11::{
++            D3D11_BLEND_DESC, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_BLEND_ZERO,
++            D3D11_COLOR_WRITE_ENABLE_ALL, ID3D11BlendState, ID3D11Device,
++        },
+         DirectComposition::{
+             DCOMPOSITION_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, DCOMPOSITION_BORDER_MODE_HARD,
+             IDCompositionDevice, IDCompositionRectangleClip, IDCompositionVisual,
+@@ -44,24 +50,50 @@ pub(super) struct NativeViews {
+     pub(super) composition_device_changed: Vec<Box<dyn FnMut()>>,
+ }
+ 
+-/// The part of the swap chain a native view shows through: cleared to transparent in paint order, as the Metal
+-/// renderer's `native_views` pipeline does, so elements painted after the view still cover it.
+-#[derive(Clone, Copy)]
+-#[repr(C)]
+-pub(super) struct NativeViewHole {
+-    bounds: Bounds<ScaledPixels>,
+-    content_mask: Bounds<ScaledPixels>,
++/// The holes native views show through, as quads of their bounds and corners, erased in paint order, as the Metal
++/// renderer's `native_views` pipelines do, so elements painted after the view still cover it. Every hole is in both
++/// pipelines' instances, at its place in the scene; `native_view_placement::holes` says which one draws it.
++pub(super) struct HolePipelines {
++    square: PipelineState<Quad>,
++    rounded: PipelineState<Quad>,
++}
++
++impl HolePipelines {
++    /// Both write at the batch's fixed depth, the depth test on, as every non-quad batch draws.
++    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
++        let pipeline = |label, shader_module, blend_state| {
++            PipelineState::new(device, label, shader_module, 4, blend_state)
++        };
++        Ok(Self {
++            square: pipeline(
++                "native_view_hole_pipeline",
++                ShaderModule::NativeView,
++                create_opaque_blend_state(device)?,
++            )?,
++            rounded: pipeline(
++                "rounded_native_view_hole_pipeline",
++                ShaderModule::RoundedNativeView,
++                create_cut_blend_state(device)?,
++            )?,
++        })
++    }
+ }
+ 
+-/// Writes with blending off at the batch's fixed depth, the depth test on, as every non-quad batch draws.
+-pub(super) fn hole_pipeline(device: &ID3D11Device) -> Result<PipelineState<NativeViewHole>> {
+-    PipelineState::new(
+-        device,
+-        "native_view_hole_pipeline",
+-        ShaderModule::NativeView,
+-        4,
+-        create_opaque_blend_state(device)?,
+-    )
++/// What was drawn, times 1 - the hole's coverage (the source's alpha).
++fn create_cut_blend_state(device: &ID3D11Device) -> Result<ID3D11BlendState> {
++    let mut desc = D3D11_BLEND_DESC::default();
++    desc.RenderTarget[0].BlendEnable = true.into();
++    desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
++    desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
++    desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ZERO;
++    desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
++    desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
++    desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
++    desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8;
++    let mut state = None;
++    // SAFETY: the description and the out pointer live across the call.
++    unsafe { device.CreateBlendState(&desc, Some(&mut state)) }?;
++    state.context("CreateBlendState gave no state")
+ }
+ 
+ /// How far the 1×1 background swap chain is stretched: past any window's size, so it never needs resizing.
+@@ -365,34 +397,40 @@ impl D3D11Renderer {
+             return Ok(());
+         }
+         let devices = self.devices.as_ref().context("devices missing")?;
++        // DirectComposition shows the swap chain unscaled, so no hole needs an inset.
+         let holes: Vec<_> = scene
+             .native_views
+             .iter()
+-            .map(|native_view| NativeViewHole {
+-                bounds: native_view.bounds,
+-                content_mask: native_view.content_mask.bounds,
+-            })
++            .map(|native_view| hole_quad(native_view, ScaledPixels(0.)))
+             .collect();
+-        self.pipelines
+-            .native_view_holes
+-            .update_buffer(&devices.device, &devices.device_context, &holes)
++        let HolePipelines { square, rounded } = &mut self.pipelines.native_view_holes;
++        for pipeline in [square, rounded] {
++            pipeline.update_buffer(&devices.device, &devices.device_context, &holes)?;
++        }
++        Ok(())
+     }
+ 
+     /// Opaque quads painted after the view, which the opaque pass drew first, are nearer than the batch's depth and
+     /// keep their pixels; everything painted before it is erased.
+-    pub(super) fn draw_native_view_holes(&mut self, range: Range<usize>) -> Result<()> {
+-        if range.is_empty() {
+-            return Ok(());
+-        }
++    pub(super) fn draw_native_view_holes(&mut self, scene: &Scene, range: Range<usize>) -> Result<()> {
+         let devices = self.devices.as_ref().context("devices missing")?;
+-        self.pipelines.native_view_holes.draw_range(
+-            &devices.device_context,
+-            self.globals
+-                .batch_params_buffer
+-                .as_ref()
+-                .context("batch params buffer missing")?,
+-            range.start as u32,
+-            range.len() as u32,
+-        )
++        let batch_params_buffer = self
++            .globals
++            .batch_params_buffer
++            .as_ref()
++            .context("batch params buffer missing")?;
++        for (hole, range) in holes(&scene.native_views, range) {
++            let pipeline = match hole {
++                Hole::Square => &self.pipelines.native_view_holes.square,
++                Hole::Rounded => &self.pipelines.native_view_holes.rounded,
++            };
++            pipeline.draw_range(
++                &devices.device_context,
++                batch_params_buffer,
++                range.start as u32,
++                range.len() as u32,
++            )?;
++        }
++        Ok(())
+     }
+ }
+diff --git a/gpui_renderer_d3d11/src/shaders.hlsl b/gpui_renderer_d3d11/src/shaders.hlsl
+index d5e8665..16499e7 100644
+--- a/gpui_renderer_d3d11/src/shaders.hlsl
++++ b/gpui_renderer_d3d11/src/shaders.hlsl
+@@ -1609,26 +1609,43 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
+ **
+ */
+ 
+-struct NativeViewHole {
+-    Bounds bounds;
+-    Bounds content_mask;
++struct NativeViewFragmentInput {
++    float4 position: SV_Position;
++    nointerpolation uint hole_id: TEXCOORD0;
+ };
+ 
+-StructuredBuffer<NativeViewHole> native_view_holes: register(t1);
++// A hole is a quad of the view's bounds, mask and corners.
++StructuredBuffer<Quad> native_view_holes: register(t1);
+ 
+-float4 native_view_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID): SV_Position {
++NativeViewFragmentInput native_view_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-    NativeViewHole hole = native_view_holes[batch_start_index + instance_id];
++    uint hole_id = batch_start_index + instance_id;
++    Quad hole = native_view_holes[hole_id];
+     ClippedVertex vertex = clip_to_mask(unit_vertex, hole.bounds, hole.content_mask);
+-    return to_device_position_impl(vertex.position);
++
++    NativeViewFragmentInput output;
++    output.position = to_device_position_impl(vertex.position);
++    output.hole_id = hole_id;
++    return output;
+ }
+ 
+ // The pipeline does not blend, so this erases what was drawn beneath the view, as the Metal renderer's
+ // native_view_fragment does.
+-float4 native_view_fragment(float4 position: SV_Position): SV_Target {
++float4 native_view_fragment(NativeViewFragmentInput input): SV_Target {
+     return float4(0.0, 0.0, 0.0, 0.0);
+ }
+ 
++NativeViewFragmentInput rounded_native_view_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
++    return native_view_vertex(vertex_id, instance_id);
++}
++
++// The pipeline multiplies what was drawn by 1 - this alpha, the antialiased inside of the view's shape (patch 0183).
++float4 rounded_native_view_fragment(NativeViewFragmentInput input): SV_Target {
++    Quad hole = native_view_holes[input.hole_id];
++    float distance = quad_sdf(input.position.xy, hole.bounds, hole.corner_radii, hole.border_style >> 16u);
++    return float4(0.0, 0.0, 0.0, saturate(0.5 - distance));
++}
++
+ #include "material.hlsl"
+ 
+ /*
