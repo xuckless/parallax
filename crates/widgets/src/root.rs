@@ -10,7 +10,7 @@
 //! [`crate::Popup`]. Root also runs Tab and Shift-Tab, keeping focus inside an active [`crate::FocusTrapElement`].
 //! See docs/widgets-overlays.md.
 
-use crate::{Error, StyledExt, TextTokens, Theme};
+use crate::{Error, GlobalState, Modals, StyledExt, TextTokens, Theme};
 use gpui::{
     Action, AnyElement, AnyView, App, AppContext, Context, Div, Entity, Global, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Render, SharedString, Stateful, StyleRefinement,
@@ -294,6 +294,17 @@ impl Root {
     pub fn read<'a>(window: &'a Window, cx: &'a App) -> Result<&'a Self, Error> {
         let root = window.root::<Self>().flatten().ok_or(Error::NoRoot)?;
         Ok(root.read(cx))
+    }
+
+    /// Whether something of the widgets' covers the window's content: a dialog, sheet or drawer, until it has left the
+    /// screen, or an open popover, menu or select. Toasts and tooltips don't count. For what GPUI can't paint over (an
+    /// OS view above it), which must step back meanwhile.
+    pub fn overlay_shown(window: &Window, cx: &App) -> bool {
+        GlobalState::is_in_deferred_context(cx)
+            || Self::read(window, cx)
+                .ok()
+                .and_then(|root| root.plugin::<Modals>())
+                .is_some_and(|modals| modals.read(cx).has_open_layers(cx))
     }
 
     /// Updates the window's root, or [`Error::NoRoot`] when its root view is not a `Root`.

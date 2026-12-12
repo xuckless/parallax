@@ -22,8 +22,10 @@ use parallax::widgets::{
     ActiveTheme as _, Avatar, AvatarSize, Button, ButtonVariant, Checkbox, CheckboxState,
     ColorPicker, ColorPickerEvent, ColorPickerState, DatePicker, DatePickerState, DateRangePreset,
     List, ListRow, ListSection, ScrollView, SegmentItem, SegmentedControl, Select, SelectEvent,
-    SelectItem, SelectState, Slider, SliderEvent, SliderState, Switch, Text,
+    SelectItem, SelectState, Text,
 };
+use parallax_inlay::InlayGroup;
+use parallax_inlay_controls::{Slider, SliderEvent, Switch, SwitchEvent};
 use parallax_looks::Look;
 use parallax_system::{
     ColourPick, DateMode, DatePick, FilePick, Item, Route as NativeRoute, SaveFile,
@@ -164,7 +166,6 @@ const LINKS: [(&str, &str); 3] = [
 /// The display page's controls, made on its first draw (a date picker needs the window).
 struct Controls {
     look: Entity<SelectState>,
-    text: Entity<SliderState>,
     accent: Entity<ColorPickerState>,
     range: Entity<DatePickerState>,
     _subscriptions: Vec<Subscription>,
@@ -175,6 +176,8 @@ pub struct Settings {
     /// The list (`None`) or one page.
     page: Option<Page>,
     controls: Option<Controls>,
+    /// The font size under a finger on its slider. Re-theming lays out every text again, so the app gets it on release.
+    sizing: Option<f64>,
     /// How many files the import picker last answered, shown on the Your data page.
     imported: Option<usize>,
 }
@@ -191,6 +194,7 @@ impl Settings {
             app,
             page,
             controls: None,
+            sizing: None,
             imported: None,
         }
     }
@@ -205,13 +209,6 @@ impl Settings {
                 .collect();
             let at = LOOKS.iter().position(|row| row.0 == choice.look);
             let look = cx.new(|cx| SelectState::new(items, at, cx));
-            let text = cx.new(|_| {
-                SliderState::new()
-                    .min(TEXT_SCALES.0)
-                    .max(TEXT_SCALES.1)
-                    .step(0.05)
-                    .default_value(choice.text_scale)
-            });
             let accent =
                 cx.new(|cx| ColorPickerState::new("accent", cx).default_value(palette.accent));
             let range = cx.new(|cx| DatePickerState::range(window, cx));
@@ -229,16 +226,6 @@ impl Settings {
                         });
                     }
                 }),
-                cx.subscribe_in(&text, window, {
-                    let app = app.clone();
-                    move |_, _, event: &SliderEvent, window, cx| {
-                        // Re-theming re-lays out every text: on release, not every drag step.
-                        if let SliderEvent::Release(value) = event {
-                            let scale = value.start();
-                            app.update(cx, |app, cx| app.set_text_scale(scale, window, cx));
-                        }
-                    }
-                }),
                 cx.subscribe_in(&accent, window, {
                     let app = app.clone();
                     move |_, _, event: &ColorPickerEvent, window, cx| {
@@ -251,7 +238,6 @@ impl Settings {
             ];
             Controls {
                 look,
-                text,
                 accent,
                 range,
                 _subscriptions: subscriptions,
@@ -289,10 +275,33 @@ impl Settings {
     fn display(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let palette = Palette::of(cx);
         let choice = self.app.read(cx).theme;
-        let (look, text, accent) = {
+        let (look, accent) = {
             let c = self.controls(window, cx);
-            (c.look.clone(), c.text.clone(), c.accent.clone())
+            (c.look.clone(), c.accent.clone())
         };
+        let text = super::control(
+            "font-size",
+            "Font size",
+            palette.ground,
+            Slider::new(self.sizing.unwrap_or(f64::from(choice.text_scale)))
+                .min(f64::from(TEXT_SCALES.0))
+                .max(f64::from(TEXT_SCALES.1))
+                .step(0.05)
+                .tint(palette.accent),
+            {
+                let page = cx.entity();
+                move |event, window, cx| {
+                    page.update(cx, |page, cx| match *event {
+                        SliderEvent::Changed(scale) => page.sizing = Some(scale),
+                        SliderEvent::Released(scale) => {
+                            page.sizing = None;
+                            page.app
+                                .update(cx, |app, cx| app.set_text_scale(scale as f32, window, cx));
+                        }
+                    })
+                }
+            },
+        );
         let mode_at = APPEARANCES
             .iter()
             .position(|(mode, _, _)| *mode == choice.mode);
@@ -371,10 +380,12 @@ impl Settings {
             });
         let reduce = {
             let app = self.app.clone();
-            Switch::new("reduce-motion")
-                .accessibility_label("Reduce motion")
-                .checked(choice.reduce_motion == ReduceMotion::Always)
-                .on_change(move |on, _, window, cx| {
+            super::control(
+                "reduce-motion",
+                "Reduce motion",
+                palette.ground,
+                Switch::new(choice.reduce_motion == ReduceMotion::Always).tint(palette.accent),
+                move |&SwitchEvent::Changed(on), window, cx| {
                     let reduce_motion = if on {
                         ReduceMotion::Always
                     } else {
@@ -390,7 +401,8 @@ impl Settings {
                             cx,
                         )
                     });
-                })
+                },
+            )
         };
         page_column()
             .child(note(
@@ -406,11 +418,7 @@ impl Settings {
                     .gap(px(16.))
                     .child(Text::caption("Aa"))
                     .child(
-                        div().flex_1().child(
-                            Slider::new(&text)
-                                .accessibility_label("Font size")
-                                .value_text(|v| format!("{:.0} percent", v * 100.).into()),
-                        ),
+                        text.flex_1(),
                     )
                     .child(Text::body("Aa").text_size(px(22.)).font_weight(FontWeight::BOLD)),
             )
@@ -493,15 +501,19 @@ impl Settings {
     fn data(&self, cx: &mut Context<Self>) -> AnyElement {
         let saver = {
             let app = self.app.clone();
-            Switch::new("data-saver")
-                .accessibility_label("Data saver")
-                .checked(self.app.read(cx).prefs.data_saver)
-                .on_change(move |on, _, _, cx| {
+            let palette = Palette::of(cx);
+            super::control(
+                "data-saver",
+                "Data saver",
+                palette.ground,
+                Switch::new(self.app.read(cx).prefs.data_saver).tint(palette.accent),
+                move |&SwitchEvent::Changed(on), _, cx| {
                     app.update(cx, |app, cx| {
                         app.prefs.data_saver = on;
                         cx.notify();
                     })
-                })
+                },
+            )
         };
         page_column()
             .child(row_with(
@@ -779,11 +791,15 @@ impl Render for Settings {
             Some(page) => self.page_body(page, window, cx),
         };
         let header = super::header(&self.app, cx.entity_id(), title, None, None, window, cx);
-        div().size_full().flex().flex_col().child(header).child(
-            ScrollView::new(SharedString::from(format!("settings-{title}")))
-                .flex_1()
-                .child(body),
-        )
+        let body = ScrollView::new(SharedString::from(format!("settings-{title}")))
+            .flex_1()
+            .child(body);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(InlayGroup::new("settings-page", body))
     }
 }
 

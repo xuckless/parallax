@@ -291,11 +291,12 @@ impl inlay::Kind for Button {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::button(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::button(self, label, emit, window, cx)
     }
 }
 
@@ -422,11 +423,12 @@ impl inlay::Kind for ColorWell {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::color_well(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::color_well(self, label, emit, window, cx)
     }
 }
 
@@ -591,11 +593,12 @@ impl inlay::Kind for DatePicker {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::date_picker(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::date_picker(self, label, emit, window, cx)
     }
 }
 
@@ -735,11 +738,12 @@ impl inlay::Kind for MenuButton {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::menu_button(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::menu_button(self, label, emit, window, cx)
     }
 }
 
@@ -885,11 +889,12 @@ impl inlay::Kind for Segmented {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::segmented(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::segmented(self, label, emit, window, cx)
     }
 }
 
@@ -1060,11 +1065,12 @@ impl inlay::Kind for Slider {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::slider(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::slider(self, label, emit, window, cx)
     }
 }
 
@@ -1230,11 +1236,12 @@ impl inlay::Kind for Stepper {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::stepper(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::stepper(self, label, emit, window, cx)
     }
 }
 
@@ -1365,11 +1372,12 @@ impl inlay::Kind for Switch {
 
     fn fallback(
         &self,
+        label: Option<&gpui::SharedString>,
         emit: inlay::Emit<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
-    ) -> gpui::AnyElement {
-        crate::fallback::switch(self, emit, window, cx)
+    ) -> Option<gpui::AnyElement> {
+        crate::fallback::switch(self, label, emit, window, cx)
     }
 }
 

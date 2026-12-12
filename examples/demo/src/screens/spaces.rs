@@ -22,12 +22,14 @@ use parallax::motion::{
     AnimateExt as _, Chain as _, Controlled as _, ImplicitExt as _, ReduceMotion, Spring,
 };
 use parallax::widgets::button::elastic::Variant;
-use parallax::widgets::generic::{self, Slider};
+use parallax::widgets::generic;
 use parallax::widgets::{
     ActiveTheme as _, AutoGrid, Avatar, AvatarGroup, AvatarSize, Button, ButtonVariant,
-    FloatingToolbar, LevelBar, LevelMode, ScrollView, Space, Switch, Text,
+    FloatingToolbar, LevelBar, LevelMode, ScrollView, Space, Text,
 };
 use parallax_3d::{FrameTime, Next, Renderer, Status, SurfaceSize, Viewport3d, wgpu};
+use parallax_inlay::InlayGroup;
+use parallax_inlay_controls::{Slider, SliderEvent, Switch, SwitchEvent};
 use parallax_style::aliases::{LoopExt as _, PING};
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 use parallax_system::NativeMenuItem;
@@ -399,7 +401,7 @@ pub struct Room {
     levels: Rc<Cell<[f32; 4]>>,
     started: Instant,
     seconds: f32,
-    volume: f32,
+    volume: f64,
     muted: bool,
     paused: bool,
     hand: Hand,
@@ -676,25 +678,26 @@ impl Room {
                     .child(Text::caption(clock).tabular())
                     .child(div().flex_1())
                     .child(icon(volume_icon).size(px(20.)).color(palette.muted))
-                    .child(
-                        Switch::new("room-mute")
-                            .checked(self.muted)
-                            .accessibility_label("Mute")
-                            .on_change({
-                                let room = cx.entity();
-                                move |muted, _, window, cx| {
-                                    room.update(cx, |room, cx| {
-                                        room.muted = muted;
-                                        cx.notify();
-                                    });
-                                    state::toast(
-                                        if muted { "Room muted" } else { "Sound on" },
-                                        window,
-                                        cx,
-                                    );
-                                }
-                            }),
-                    ),
+                    .child(super::control(
+                        "room-mute",
+                        "Mute",
+                        palette.ground,
+                        Switch::new(self.muted).tint(palette.accent),
+                        {
+                            let room = cx.entity();
+                            move |&SwitchEvent::Changed(muted), window, cx| {
+                                room.update(cx, |room, cx| {
+                                    room.muted = muted;
+                                    cx.notify();
+                                });
+                                state::toast(
+                                    if muted { "Room muted" } else { "Sound on" },
+                                    window,
+                                    cx,
+                                );
+                            }
+                        },
+                    )),
             )
             .into_any_element()
     }
@@ -887,7 +890,8 @@ impl Render for Room {
             .bg(palette.ground)
             .child(self.stage(height, window, cx))
             .child(self.scrubber(cx))
-            .child(
+            .child(InlayGroup::new(
+                "room-page",
                 ScrollView::new("room").flex_1().child(
                     div()
                         .p(px(16.))
@@ -948,19 +952,27 @@ impl Render for Room {
                         .child(
                             div().flex().items_end().gap(px(16.)).child(request).child(
                                 div().flex_1().min_w_0().child(
-                                    Slider::new(
+                                    super::control(
                                         "room-volume",
-                                        if self.muted { 0. } else { self.volume },
-                                    )
-                                    .label("Volume")
-                                    .range(0., 100.)
-                                    .on_change(cx.listener(
-                                        |room, volume: &f32, _, cx| {
-                                            room.volume = *volume;
-                                            room.muted = false;
-                                            cx.notify();
+                                        "Volume",
+                                        palette.ground,
+                                        Slider::new(if self.muted { 0. } else { self.volume })
+                                            .max(100.)
+                                            .tint(palette.accent),
+                                        {
+                                            let room = cx.entity();
+                                            move |event, _, cx| {
+                                                let (SliderEvent::Changed(volume)
+                                                | SliderEvent::Released(volume)) = *event;
+                                                room.update(cx, |room, cx| {
+                                                    room.volume = volume;
+                                                    room.muted = false;
+                                                    cx.notify();
+                                                });
+                                            }
                                         },
-                                    )),
+                                    )
+                                    .w_full(),
                                 ),
                             ),
                         )
@@ -978,7 +990,7 @@ impl Render for Room {
                         // Room under the floating toolbar, so the last speakers can scroll above it.
                         .pb(px(TOOLBAR_CLEARANCE)),
                 ),
-            )
+            ))
             .child(
                 div()
                     .absolute()

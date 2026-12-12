@@ -1,7 +1,8 @@
 //! `color_well`: a swatch that opens Parallax's colour picker in a popover, controlled by `color`.
 
 use parallax::gpui::{
-    AnyElement, App, Hsla, IntoElement, ParentElement as _, Rgba, Styled as _, Window, div, px,
+    AnyElement, App, Hsla, IntoElement, ParentElement as _, Rgba, SharedString, Styled as _,
+    Window, div, px,
 };
 use parallax::widgets as w;
 use parallax_inlay::Emit;
@@ -25,10 +26,11 @@ fn bits(color: Hsla) -> u32 {
 
 pub(crate) fn color_well(
     props: &ColorWell,
+    label: Option<&SharedString>,
     emit: Emit<ColorWellEvent>,
     window: &mut Window,
     cx: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let picker = bound(
         "picker",
         &emit,
@@ -47,15 +49,16 @@ pub(crate) fn color_well(
         .border_color(Hsla::black().opacity(0.2))
         .bg(props.color);
     let alpha = props.alpha;
-    w::Popover::new("well")
-        .accessibility_label("Colour")
+    let label = label.cloned().unwrap_or("Colour".into());
+    let well = w::Popover::new("well")
+        .accessibility_label(label.clone())
         .trigger(
             w::Button::new("well-trigger")
                 .variant(w::ButtonVariant::Ghost)
-                .accessibility_label("Colour")
+                .accessibility_label(label)
                 .disabled(!props.enabled)
                 .child(swatch),
         )
-        .content(move |_, _, _| w::ColorPicker::new(&picker).alpha(alpha))
-        .into_any_element()
+        .content(move |_, _, _| w::ColorPicker::new(&picker).alpha(alpha));
+    Some(well.into_any_element())
 }

@@ -10,6 +10,7 @@ use std::time::Duration;
 use parallax::gpui::{
     App, Global, Hsla, NativeView, Pixels, Size, Window, WindowId, transparent_black,
 };
+use parallax::widgets::Appearance;
 
 use crate::Error;
 use crate::group::Group;
@@ -97,6 +98,8 @@ pub(crate) struct OsView {
     pub sight: Sight,
     /// What it paints behind itself; transparent in a new view.
     pub background: Hsla,
+    /// The app theme's light or dark, last told; `None` follows the OS.
+    pub appearance: Option<Appearance>,
 }
 
 impl Engine {
@@ -243,6 +246,7 @@ impl Engine {
             shows: None,
             sight: Sight::Far,
             background: transparent_black(),
+            appearance: None,
         })
     }
 

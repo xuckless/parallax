@@ -9963,6 +9963,7 @@ pub mod parallax_widgets::root
 pub struct parallax_widgets::root::Root
 impl parallax_widgets::root::Root
 pub fn parallax_widgets::root::Root::new(impl core::convert::Into<gpui::view::AnyView>, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::root::Root::overlay_shown(&gpui::window::Window, &gpui::app::App) -> bool
 pub fn parallax_widgets::root::Root::plugin<V: parallax_widgets::root::RootPlugin>(&self) -> core::option::Option<gpui::app::entity_map::Entity<V>>
 pub fn parallax_widgets::root::Root::read<'a>(&'a gpui::window::Window, &'a gpui::app::App) -> core::result::Result<&'a Self, parallax_widgets::Error>
 pub fn parallax_widgets::root::Root::register_plugin<V: parallax_widgets::root::RootPlugin>(&mut gpui::app::App, fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V)
@@ -19604,6 +19605,7 @@ impl core::marker::StructuralPartialEq for parallax_widgets::part_tokens::RingTo
 pub struct parallax_widgets::Root
 impl parallax_widgets::root::Root
 pub fn parallax_widgets::root::Root::new(impl core::convert::Into<gpui::view::AnyView>, &mut gpui::window::Window, &mut gpui::app::context::Context<'_, Self>) -> Self
+pub fn parallax_widgets::root::Root::overlay_shown(&gpui::window::Window, &gpui::app::App) -> bool
 pub fn parallax_widgets::root::Root::plugin<V: parallax_widgets::root::RootPlugin>(&self) -> core::option::Option<gpui::app::entity_map::Entity<V>>
 pub fn parallax_widgets::root::Root::read<'a>(&'a gpui::window::Window, &'a gpui::app::App) -> core::result::Result<&'a Self, parallax_widgets::Error>
 pub fn parallax_widgets::root::Root::register_plugin<V: parallax_widgets::root::RootPlugin>(&mut gpui::app::App, fn(&mut gpui::window::Window, &mut gpui::app::context::Context<'_, V>) -> V)

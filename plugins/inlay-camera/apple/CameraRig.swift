@@ -61,6 +61,13 @@ final class CameraRig: NSObject, @unchecked Sendable {
         if self.session.isRunning { self.session.stopRunning() }
         return
       }
+      // As a web page's camera does, the first use asks; whatever the answer, the props of that moment are tried.
+      if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+        AVCaptureDevice.requestAccess(for: .video) { _ in
+          DispatchQueue.main.async { self.camera?.done() }
+        }
+        return
+      }
       do {
         try self.configure(props)
         if !self.session.isRunning { self.session.startRunning() }

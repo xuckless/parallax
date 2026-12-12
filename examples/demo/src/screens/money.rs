@@ -31,8 +31,10 @@ use parallax::widgets::generic::{self, Combobox, TextField};
 use parallax::widgets::{
     ActiveTheme as _, Appearance, Avatar, AvatarSize, ButtonGroup, ButtonGroupKind,
     ButtonGroupSelection, ButtonVariant, ControlSize, Dialog, LevelBar, MenuBuilder as _, MenuItem,
-    Modals, Placement, ScrollView, SegmentItem, SegmentedControl, SplitButton, Switch, Text,
+    Modals, Placement, ScrollView, SegmentItem, SegmentedControl, SplitButton, Text,
 };
+use parallax_inlay::InlayGroup;
+use parallax_inlay_controls::{Switch, SwitchEvent};
 use parallax_style::aliases::EASE_OUT;
 use parallax_style::choreo::{KeyframesExt as _, keyframes};
 use parallax_style::scroll::scroll_value;
@@ -933,22 +935,28 @@ impl Money {
                             })),
                     )
                     .child(Text::caption("Freeze").text_color(palette.muted))
-                    .child(Switch::new(("freeze", i)).checked(frozen).on_change({
-                        let money = cx.entity();
-                        move |on, _, window, cx| {
-                            money.update(cx, |money, cx| {
-                                if let Some(slot) = money.frozen.get_mut(i) {
-                                    *slot = on;
-                                }
-                                cx.notify();
-                            });
-                            state::toast(
-                                if on { "Card frozen" } else { "Card unfrozen" },
-                                window,
-                                cx,
-                            );
-                        }
-                    }))
+                    .child(super::control(
+                        ("freeze", i),
+                        format!("Freeze {name} {last}"),
+                        palette.ground,
+                        Switch::new(frozen).tint(palette.accent),
+                        {
+                            let money = cx.entity();
+                            move |&SwitchEvent::Changed(on), window, cx| {
+                                money.update(cx, |money, cx| {
+                                    if let Some(slot) = money.frozen.get_mut(i) {
+                                        *slot = on;
+                                    }
+                                    cx.notify();
+                                });
+                                state::toast(
+                                    if on { "Card frozen" } else { "Card unfrozen" },
+                                    window,
+                                    cx,
+                                );
+                            }
+                        },
+                    ))
                     .into_any_element()
             })
             .collect()
@@ -1102,7 +1110,8 @@ impl Render for Money {
                 window,
                 cx,
             ))
-            .child(
+            .child(InlayGroup::new(
+                "money-page",
                 ScrollView::new("money")
                     .track_scroll(&self.scroll)
                     .flex_1()
@@ -1140,7 +1149,7 @@ impl Render for Money {
                     )
                     .children(list)
                     .child(div().h(px(96.))),
-            )
+            ))
             .children(burst)
     }
 }

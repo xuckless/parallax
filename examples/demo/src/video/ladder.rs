@@ -5,16 +5,16 @@
 /// disagree.
 const MASTER: &str = include_str!("../../assets/video/master.m3u8");
 
-/// Codec families by their CODECS prefix, newest first: the order players prefer them in. (prefix, which is also the
-/// MP4 sample entry and VideoToolbox's `CMVideoCodecType` four-character code, codec, Android MediaCodec MIME). To add a codec: a row here and its rungs in tools/encode-video.sh.
-pub const CODECS: [(&str, Codec, &str); 3] = [
-    ("av01", Codec::Av1, "video/av01"),
-    ("hvc1", Codec::Hevc, "video/hevc"),
-    ("avc1", Codec::H264, "video/avc"),
+/// Codec families by their CODECS prefix, newest first: the order they are preferred in. To add a codec: a row here, its
+/// rungs in tools/encode-video.sh and an arm in `Rung::plays`.
+const CODECS: [(&str, Codec); 3] = [
+    ("av01", Codec::Av1),
+    ("hvc1", Codec::Hevc),
+    ("avc1", Codec::H264),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Codec {
+enum Codec {
     Av1,
     Hevc,
     H264,
@@ -23,25 +23,47 @@ pub enum Codec {
 /// One variant of the master: its file is `video/<name>.mp4`, its media playlist `video/<name>.m3u8`.
 #[derive(Clone, Debug)]
 pub struct Rung {
-    pub name: &'static str,
-    pub codec: Codec,
-    /// The CODECS attribute, video and audio: a `<source type>`'s `codecs=`.
+    name: &'static str,
+    codec: Codec,
+    /// The CODECS attribute, video and audio.
     #[cfg_attr(
         not(target_family = "wasm"),
-        allow(dead_code, reason = "only the web's <source type> reads it")
+        expect(dead_code, reason = "only a browser is asked by it")
     )]
-    pub codecs: &'static str,
-    pub width: u32,
+    codecs: &'static str,
+    width: u32,
 }
 
 impl Rung {
     pub fn file(&self) -> String {
         format!("video/{}.mp4", self.name)
     }
+
+    /// Whether this target decodes it, in hardware where the OS is ours to know.
+    fn plays(&self) -> bool {
+        cfg_select! {
+            target_family = "wasm" => {
+                use web_sys::wasm_bindgen::JsCast as _;
+                web_sys::window()
+                    .and_then(|window| window.document()?.create_element("video").ok())
+                    .and_then(|video| video.dyn_into::<web_sys::HtmlMediaElement>().ok())
+                    .is_some_and(|video| {
+                        let kind = format!("video/mp4; codecs=\"{}\"", self.codecs);
+                        !video.can_play_type(&kind).is_empty()
+                    })
+            }
+            // AV1 is in hardware on recent phones and Macs only, and the player takes no second source to fall back to.
+            any(target_os = "macos", target_os = "ios", target_os = "android") => {
+                self.codec != Codec::Av1
+            }
+            // Media Foundation's HEVC and AV1 are Store extensions.
+            _ => self.codec == Codec::H264,
+        }
+    }
 }
 
 /// The master's variants, in its order.
-pub fn ladder() -> Vec<Rung> {
+fn ladder() -> Vec<Rung> {
     let attribute = |line: &'static str, key: &str| {
         let start = line.find(&format!("{key}="))? + key.len() + 1;
         let rest = &line[start..];
@@ -58,10 +80,9 @@ pub fn ladder() -> Vec<Rung> {
         };
         let rung = (|| {
             let codecs = attribute(info, "CODECS")?;
-            let codec = CODECS
+            let (_, codec) = *CODECS
                 .iter()
-                .find(|(prefix, ..)| codecs.starts_with(prefix))?
-                .1;
+                .find(|(prefix, _)| codecs.starts_with(prefix))?;
             let width = attribute(info, "RESOLUTION")?
                 .split('x')
                 .next()?
@@ -88,10 +109,13 @@ pub struct Want {
 }
 
 impl Want {
-    /// `codec`'s rung for this want: the narrowest at least ~90 % of the width (a CDN's rule: never upscale much),
-    /// else the widest; with `lowest`, the narrowest.
-    pub fn rung(&self, codec: Codec) -> Option<Rung> {
-        let mut rungs: Vec<Rung> = ladder().into_iter().filter(|r| r.codec == codec).collect();
+    /// The rung for this want, of the newest codec that plays here: the narrowest at least ~90 % of the width (a CDN's
+    /// rule: never upscale much), else the widest; with `lowest`, the narrowest.
+    pub fn rung(&self) -> Option<Rung> {
+        let mut rungs = ladder();
+        let of = |codec| rungs.iter().any(|r| r.codec == codec && r.plays());
+        let (_, codec) = *CODECS.iter().find(|(_, codec)| of(*codec))?;
+        rungs.retain(|r| r.codec == codec);
         rungs.sort_by_key(|r| r.width);
         let fits = rungs.iter().find(|r| r.width as f32 >= self.width * 0.9);
         match self.lowest {
