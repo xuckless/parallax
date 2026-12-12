@@ -27,6 +27,9 @@ mod say {
     pub const MARKER: u16 = 2;
 }
 
+/// The spec's zoom is the web's, of 256 px tiles; MapLibre's are 512 px wide.
+const ZOOM: f64 = 1.;
+
 /// `map_view`'s props, in the spec's order.
 mod bit {
     pub const CAMERA: u64 = 1;
@@ -175,7 +178,12 @@ impl Thread {
     fn hear(&mut self, order: Order) -> Result<()> {
         match order {
             Order::Props(mask, props) => {
-                self.props = Some(*props);
+                let mut props = *props;
+                // The person may have moved it since these were sent.
+                if let Some(now) = self.props.as_ref().filter(|_| mask & bit::CAMERA == 0) {
+                    props.camera = now.camera;
+                }
+                self.props = Some(props);
                 match &self.live {
                     Some(_) => self.apply(mask)?,
                     None => self.open(),
@@ -183,8 +191,11 @@ impl Thread {
             }
             Order::Size(size, scale) => {
                 // A map keeps its scale for life.
-                if self.scale != scale {
-                    self.live = None;
+                if self.scale != scale
+                    && let Some(live) = self.live.take()
+                    && let Some(props) = &mut self.props
+                {
+                    props.camera = camera(&live)?;
                 }
                 (self.size, self.scale) = (size, scale);
                 match &self.live {
@@ -207,10 +218,11 @@ impl Thread {
                 }
             }
             Order::Redraw => self.redraw()?,
-            Order::Frame => self.frame()?,
+            Order::Frame => self.frame(),
             Order::Happened(RuntimeEventType::MapStyleLoaded, _) => {
                 self.add_layers()?;
                 self.dress(|_| true)?;
+                self.redraw()?;
             }
             Order::Happened(_, why) => log::error!("inlay-map: the style cannot load: {why}"),
             Order::FlyTo(camera) => {
@@ -474,40 +486,50 @@ impl Thread {
     }
 
     fn redraw(&mut self) -> Result<()> {
-        match (&self.live, self.seen) {
-            (Some(live), true) => live.session.demand_frame(&Default::default()),
-            (_, seen) => {
-                self.stale = !seen;
-                Ok(())
+        let Some(live) = &self.live else {
+            return Ok(());
+        };
+        if !self.seen {
+            self.stale = true;
+            return Ok(());
+        }
+        // Until the first style is there, the app's poster stays up: a map without one is blank.
+        match live.styled || self.screen.has_drawn() {
+            true => live.session.demand_frame(&Default::default()),
+            false => Ok(()),
+        }
+    }
+
+    fn frame(&mut self) {
+        let Some(live) = &self.live else {
+            return;
+        };
+        if let Err(why) = draw(&mut self.screen, &live.session) {
+            // One that has drawn lost its GPU: another view gets another. One that never did cannot.
+            let lost = self.screen.has_drawn();
+            self.live = None;
+            match lost {
+                true => {
+                    log::warn!("inlay-map: the map is made again: {why}");
+                    self.emitter.emit(event::LOST, Vec::new());
+                }
+                false => self.emitter.say(event::BROKE, &SharedString::from(why)),
             }
         }
     }
 
-    fn frame(&mut self) -> Result<()> {
+    /// The person changes the camera.
+    fn change(&mut self, delta: CameraDelta) -> Result<()> {
         let Some(live) = &self.live else {
             return Ok(());
         };
-        let failed = live
-            .session
-            .drain_frame_results()?
-            .iter()
-            .any(|result| result.disposition == RenderResult::Failed);
-        if failed {
-            let why = live.session.get_failure()?;
-            self.live = None;
-            self.emitter.say(event::BROKE, &SharedString::from(why));
-            return Ok(());
-        }
-        if let Err(why) = self.screen.show(&live.session) {
-            log::error!("inlay-map: cannot show a frame: {why}");
-        }
-        Ok(())
-    }
-
-    /// The person changes the camera.
-    fn change(&mut self, delta: CameraDelta) -> Result<()> {
-        if let Some(live) = &self.live {
-            live.map.discarding().apply_camera_delta(&delta)?;
+        live.map.discarding().apply_camera_delta(&delta)?;
+        // A press that does not move the map, or may not, says nothing of it.
+        if delta.offset.is_some()
+            || delta.scale.is_some()
+            || delta.bearing.is_some()
+            || delta.pitch.is_some()
+        {
             self.rest = Some(Instant::now() + REST);
         }
         Ok(())
@@ -524,26 +546,10 @@ impl Thread {
             {
                 self.rest = Some(Instant::now() + REST);
             }
-            Ok(now) => {
-                let camera = now.view.camera;
-                let camera = MapCamera {
-                    center: Place {
-                        latitude: camera.center.latitude,
-                        longitude: camera.center.longitude,
-                    },
-                    zoom: camera.zoom,
-                    bearing: camera.bearing,
-                    pitch: camera.pitch,
-                };
-                // A tap is no move. The app is not told what it already knows.
-                if self
-                    .props
-                    .as_ref()
-                    .is_some_and(|props| props.camera != camera)
-                {
-                    self.emitter.say(say::MOVED, &camera);
-                }
-            }
+            Ok(_) => match camera(live) {
+                Ok(camera) => self.emitter.say(say::MOVED, &camera),
+                Err(error) => log::warn!("inlay-map: {error}"),
+            },
             Err(error) => log::warn!("inlay-map: {error}"),
         }
     }
@@ -671,6 +677,33 @@ impl Thread {
     }
 }
 
+/// Shows the newest frame, or says why none can come any more.
+fn draw(screen: &mut Screen, session: &RenderSessionHandle) -> std::result::Result<(), String> {
+    let said = |error: maplibre_native_ffi::Error| error.to_string();
+    let results = session.drain_frame_results().map_err(said)?;
+    if results
+        .iter()
+        .any(|result| result.disposition == RenderResult::Failed)
+    {
+        return Err(session.get_failure().map_err(said)?);
+    }
+    screen.show(session)
+}
+
+/// Where the map looks now.
+fn camera(live: &Live) -> Result<MapCamera> {
+    let camera = live.map.get_snapshot()?.view.camera;
+    Ok(MapCamera {
+        center: Place {
+            latitude: camera.center.latitude,
+            longitude: camera.center.longitude,
+        },
+        zoom: camera.zoom + ZOOM,
+        bearing: camera.bearing,
+        pitch: camera.pitch,
+    })
+}
+
 fn point([x, y]: [f64; 2]) -> ScreenPoint {
     ScreenPoint::new(x, y)
 }
@@ -689,7 +722,7 @@ fn options(camera: &MapCamera) -> CameraOptions {
     } = camera.center;
     CameraOptions {
         center: Some(LatLng::new(latitude, longitude)),
-        zoom: Some(camera.zoom),
+        zoom: Some(camera.zoom - ZOOM),
         bearing: Some(camera.bearing),
         pitch: Some(camera.pitch),
         ..Default::default()

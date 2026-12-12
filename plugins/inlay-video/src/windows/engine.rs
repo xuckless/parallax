@@ -63,6 +63,8 @@ pub enum Notice {
     },
     /// A frame is in it.
     Drawn,
+    /// It plays or stands still, and the app didn't ask for it.
+    Playing(bool),
 }
 
 /// The main thread's handle. Dropping it ends the playback and the thread.
@@ -149,7 +151,7 @@ struct Thread {
     token: u32,
     props: crate::Player,
     size: [u32; 2],
-    /// Where to go on once the media has loaded again after a lost GPU.
+    /// Where to go on once the media has loaded again, after a lost GPU or a failure.
     resume: Option<f64>,
 }
 
@@ -202,7 +204,11 @@ impl Thread {
         self.emitter.say(say::FAILED, &SharedString::from(why));
     }
 
-    fn set(&mut self, mask: u64, props: crate::Player) -> Result<()> {
+    fn set(&mut self, mask: u64, mut props: crate::Player) -> Result<()> {
+        // The person may have changed it since these were sent.
+        if mask & bit::PLAYING == 0 {
+            props.playing = self.props.playing;
+        }
         self.props = props;
         let props = &self.props;
         if mask & bit::DRM != 0 && props.drm.is_some() {
@@ -228,11 +234,38 @@ impl Thread {
                 self.resume = None;
                 self.engine.SetSource(&BSTR::from(props.source.as_ref()))?;
             }
-            if mask & (bit::SOURCE | bit::PLAYING) != 0 {
-                self.play(props.playing)?;
+        }
+        match mask & (bit::SOURCE | bit::PLAYING) {
+            0 => Ok(()),
+            bit::PLAYING if self.props.playing => self.restart(),
+            _ => self.play(self.props.playing),
+        }
+    }
+
+    /// `playing` set anew, by the app or the person: an ended video starts over, a failed one is tried again where it
+    /// stood.
+    fn restart(&mut self) -> Result<()> {
+        // SAFETY: plain calls on a live engine.
+        unsafe {
+            if !self.props.source.is_empty() && self.engine.GetError().is_ok() {
+                return self.reload();
+            }
+            if self.engine.IsEnded().as_bool() {
+                self.engine.SetCurrentTime(0.)?;
             }
         }
-        Ok(())
+        self.play(true)
+    }
+
+    /// Loads the source again, and goes on where it was.
+    fn reload(&mut self) -> Result<()> {
+        // SAFETY: plain calls on a live engine.
+        unsafe {
+            // A load that never got there still has its place to go to.
+            self.resume = self.resume.or(Some(self.engine.GetCurrentTime()));
+            self.engine.Load()?;
+        }
+        self.play(self.props.playing)
     }
 
     fn play(&self, playing: bool) -> Result<()> {
@@ -248,9 +281,30 @@ impl Thread {
     }
 
     fn person(&mut self, playing: bool) -> Result<()> {
+        self.turned(playing);
+        match playing {
+            true => self.restart(),
+            false => self.play(false),
+        }
+    }
+
+    fn turned(&mut self, playing: bool) {
         self.props.playing = playing;
         self.emitter.say(say::PLAYING, &playing);
-        self.play(playing)
+        self.notices.try_send(Notice::Playing(playing)).ok();
+    }
+
+    /// The engine paused. The app's and the person's own pauses are known by now, and so is a play after them.
+    fn paused(&mut self) {
+        // SAFETY: plain getters on a live engine.
+        let itself = unsafe {
+            self.engine.IsPaused().as_bool()
+                && !self.engine.IsEnded().as_bool()
+                && self.engine.GetError().is_err()
+        };
+        if itself && self.props.playing && !self.props.source.is_empty() {
+            self.turned(false);
+        }
     }
 
     fn seek(&self, at: f64) -> Result<()> {
@@ -353,6 +407,7 @@ impl Thread {
                 let why = WHY.get(code).unwrap_or(&WHY[0]);
                 self.fail(format!("{why} (0x{result:08x})"));
             }
+            MF_MEDIA_ENGINE_EVENT_PAUSE => self.paused(),
             MF_MEDIA_ENGINE_EVENT_RESOURCELOST => self.recover()?,
             _ => {}
         }
@@ -401,15 +456,11 @@ impl Thread {
         Ok(())
     }
 
-    /// The GPU was lost: the engine needs another device and the media loaded again, and goes on where it was.
+    /// The GPU was lost: the engine needs another device and the media loaded again.
     fn recover(&mut self) -> Result<()> {
-        // SAFETY: plain calls on a live engine and its device manager.
-        unsafe {
-            self.resume = Some(self.engine.GetCurrentTime());
-            self.devices.ResetDevice(&direct3d_device()?, self.token)?;
-            self.engine.Load()?;
-        }
-        self.play(self.props.playing)
+        // SAFETY: plain call on a live device manager.
+        unsafe { self.devices.ResetDevice(&direct3d_device()?, self.token) }?;
+        self.reload()
     }
 }
 

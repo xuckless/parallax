@@ -24,8 +24,8 @@ pub struct Screen {
     /// Signals when the GPU has done a copy.
     copied: ID3D11Query,
     swap_chain: Option<SwapChain>,
-    /// A new swap chain, once a frame is in it.
-    shows: async_channel::Sender<IDXGISwapChain1>,
+    /// For the swap chain, once its first frame is in it. `None` from then on.
+    shows: Option<async_channel::Sender<IDXGISwapChain1>>,
 }
 
 impl Screen {
@@ -44,7 +44,7 @@ impl Screen {
             device,
             copied,
             swap_chain: None,
-            shows,
+            shows: Some(shows),
         })
     }
 
@@ -62,6 +62,10 @@ impl Screen {
             map.attach_dxgi_shared_texture_ring(&ring, Some(&self.vulkan), options)?;
         attached.wait()?;
         Ok(session)
+    }
+
+    pub fn has_drawn(&self) -> bool {
+        self.shows.is_none()
     }
 
     /// Shows the newest frame, when there is one.
@@ -87,18 +91,18 @@ impl Screen {
             return Ok(());
         };
         // Waits for the display, so a map that always has more to draw keeps its pace.
-        screen.present().map_err(|error| error.to_string())
+        screen.present().map_err(|error| error.to_string())?;
+        if let Some(shows) = self.shows.take() {
+            shows.try_send(screen.chain.clone()).ok();
+        }
+        Ok(())
     }
 
     /// Copies a finished frame into the swap chain, and waits until that is done.
     fn copy(&mut self, frame: HANDLE, size: [u32; 2]) -> Result<()> {
         let screen = match &mut self.swap_chain {
             Some(screen) => screen,
-            none => {
-                let screen = SwapChain::new(&self.device.cast()?, size)?;
-                self.shows.try_send(screen.chain.clone()).ok();
-                none.insert(screen)
-            }
+            none => none.insert(SwapChain::new(&self.device.cast()?, size)?),
         };
         let buffer = screen.buffer(size)?;
         let mut done = BOOL(0);

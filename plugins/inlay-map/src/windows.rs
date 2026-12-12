@@ -49,11 +49,11 @@ pub fn map_view(
     });
     let alive = Rc::downgrade(&view);
     cx.spawn(async move |_| {
-        // Ends with the map's thread, whose end of the channel it is.
-        while let Ok(swap_chain) = showed.recv().await {
-            if let Some(view) = alive.upgrade() {
-                view.show(&swap_chain);
-            }
+        // The map has one swap chain for life, or ends without.
+        if let Ok(swap_chain) = showed.recv().await
+            && let Some(view) = alive.upgrade()
+        {
+            view.show(&swap_chain);
         }
     })
     .detach();
