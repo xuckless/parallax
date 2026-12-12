@@ -5,3 +5,6 @@ Video in a Parallax app: AVPlayer, Media3, Media Foundation, GStreamer. On [`par
 Sound that goes on in the background (`background`), and picture in picture, need `UIBackgroundModes` with `audio` in an
 iOS app's Info.plist: `[package.metadata.parallax.ios.info_plist]` in its `Cargo.toml`. The app declares it, not this
 crate, because App Review asks the app why it plays there.
+
+A file the app ships ([cli-assets.md](https://github.com/xuckless/parallax/blob/main/docs/cli-assets.md)) is a path on every target but two: `asset:///video/clip.mp4` in an APK, and on
+the web a URL beside the page. A `Player` takes one source, so the app picks a codec the target decodes.
