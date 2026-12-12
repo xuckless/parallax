@@ -72,7 +72,7 @@ pub struct Kind {
     pub shape: Shape,
     /// The props the constructor takes, in order.
     pub constructor_props: Vec<String>,
-    pub apple: Option<Host>,
+    pub apple: Option<SwiftBaseClass>,
     pub android: bool,
     pub rust_targets: Vec<RustTarget>,
     pub props: Vec<Field>,
@@ -128,7 +128,7 @@ pub enum OffScreenPolicy {
 
 /// The runtime class a kind's generated Swift base extends.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Host {
+pub enum SwiftBaseClass {
     /// `InlayView`, or an object's `InlayObject`.
     Plain,
     /// `SwiftUIInlayView`. (Compose needs no such choice: `ComposeInlayView` is a view a kind holds.)
@@ -293,28 +293,28 @@ struct Source {
 
 impl Source {
     fn read(file: PathBuf) -> Result<(Self, String), Error> {
-        let text = std::fs::read_to_string(&file).map_err(|source| Error::Read {
+        let text = std::fs::read_to_string(&file).map_err(|source| Error::CannotReadSpecs {
             path: file.clone(),
             source,
         })?;
-        let document = text
-            .parse()
-            .map_err(|e: toml_edit::TomlError| Error::Syntax {
-                file: file.clone(),
-                reason: e.to_string().trim_end().to_owned(),
-            })?;
+        let document =
+            text.parse()
+                .map_err(|e: toml_edit::TomlError| Error::InvalidSpecSyntax {
+                    file: file.clone(),
+                    reason: e.to_string().trim_end().to_owned(),
+                })?;
         Ok((Self { file, document }, text))
     }
 
     fn keys<T: for<'de> Deserialize<'de>>(&self, text: &str) -> Result<T, Error> {
-        toml_edit::de::from_str(text).map_err(|e| Error::Syntax {
+        toml_edit::de::from_str(text).map_err(|e| Error::InvalidSpecSyntax {
             file: self.file.clone(),
             reason: e.to_string().trim_end().to_owned(),
         })
     }
 
     fn error(&self, key: impl Into<String>, reason: impl Into<String>) -> Error {
-        Error::Spec {
+        Error::InvalidSpecValue {
             file: self.file.clone(),
             key: key.into(),
             reason: reason.into(),
@@ -374,7 +374,7 @@ const NOT_SNAKE: &str = "names are lower-case words joined by `_`, each starting
 impl Model {
     /// Every `.toml` in `specs`.
     pub fn read(specs: &Path) -> Result<Self, Error> {
-        let unreadable = |source| Error::Read {
+        let unreadable = |source| Error::CannotReadSpecs {
             path: specs.to_owned(),
             source,
         };
@@ -386,7 +386,7 @@ impl Model {
         files.retain(|file| file.extension().is_some_and(|e| e == "toml"));
         files.sort();
         if files.is_empty() {
-            return Err(Error::NoSpecs(specs.to_owned()));
+            return Err(Error::NoSpecsInDirectory(specs.to_owned()));
         }
 
         let mut model = Self::default();
@@ -668,8 +668,8 @@ impl Model {
             shape: shape(source, file)?,
             constructor_props: file.constructor_props.clone(),
             apple: match file.apple {
-                AppleKey::Class(class) => class.then_some(Host::Plain),
-                AppleKey::Named(SwiftUi::SwiftUi) => Some(Host::SwiftUi),
+                AppleKey::Class(class) => class.then_some(SwiftBaseClass::Plain),
+                AppleKey::Named(SwiftUi::SwiftUi) => Some(SwiftBaseClass::SwiftUi),
             },
             android: file.android,
             rust_targets: file.rust_targets.clone(),
@@ -677,7 +677,7 @@ impl Model {
             events,
             commands,
         };
-        if kind.shape == Shape::Object && kind.apple == Some(Host::SwiftUi) {
+        if kind.shape == Shape::Object && kind.apple == Some(SwiftBaseClass::SwiftUi) {
             return Err(source.error("apple", "an object has no view, so it is true or false"));
         }
         Ok(kind)

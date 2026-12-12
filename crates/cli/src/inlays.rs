@@ -66,7 +66,7 @@ pub fn command(crate_dir: &Path, mode: Mode) -> Result<(), CliError> {
         reason: e.to_string(),
     })?;
     let declared = package.metadata.parallax.inlays.unwrap_or_default();
-    let files = parallax_inlay_gen::generate(
+    let files = parallax_inlay_gen::generate_inlay_code(
         &crate_dir.join(SPECS),
         &package.name,
         declared.android_package.as_deref(),

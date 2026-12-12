@@ -3,8 +3,8 @@
 
 use crate::names::{member, upper_camel};
 use crate::spec::{
-    Axis, Enum, Event, Field, Host, Kind, Model, PointerInput, Record, RustTarget, Shape, Stacking,
-    View,
+    Axis, Enum, Event, Field, Kind, Model, PointerInput, Record, RustTarget, Shape, Stacking,
+    SwiftBaseClass, View,
 };
 use crate::template::{fill, lines};
 use crate::types::{Language, Type, doc, variant};
@@ -639,7 +639,7 @@ fn variants(events: &[Event]) -> String {
 fn spec(kind: &Kind, name: &str, android_package: Option<&str>) -> String {
     let apple = kind
         .apple
-        .map(|_: Host| format!(".apple_factory_class(c\"PLXMake_{}\")", kind.name));
+        .map(|_: SwiftBaseClass| format!(".apple_factory_class(c\"PLXMake_{}\")", kind.name));
     let android = kind
         .android
         .then_some(android_package)

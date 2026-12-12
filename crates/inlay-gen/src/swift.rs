@@ -2,7 +2,7 @@
 //! factory the Rust host looks up by name. Contract: docs/inlay-generated.md.
 
 use crate::names::{member, upper_camel};
-use crate::spec::{Enum, Event, Field, Host, Kind, Model, Record, Shape};
+use crate::spec::{Enum, Event, Field, Kind, Model, Record, Shape, SwiftBaseClass};
 use crate::template::{fill, lines};
 use crate::types::{Language, Type, doc, variant};
 use crate::{ENGINE, HEADER};
@@ -141,7 +141,7 @@ fn documented(text: &str, item: &str) -> String {
     )
 }
 
-fn kind(model: &Model, kind: &Kind, host: Host) -> String {
+fn kind(model: &Model, kind: &Kind, host: SwiftBaseClass) -> String {
     let fields = kind.props.iter().map(|prop| {
         documented(
             &prop.doc,
@@ -217,8 +217,8 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
     });
     let base = match (&kind.shape, host) {
         (Shape::Object, _) => "InlayObject",
-        (Shape::View(_), Host::Plain) => "InlayView",
-        (Shape::View(_), Host::SwiftUi) => "SwiftUIInlayView",
+        (Shape::View(_), SwiftBaseClass::Plain) => "InlayView",
+        (Shape::View(_), SwiftBaseClass::SwiftUi) => "SwiftUIInlayView",
     };
     let property = |prop: &Field| member(SWIFT, &prop.name);
     fill(
