@@ -3,7 +3,7 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -15,12 +15,12 @@ pub enum MapStyle {
     Hybrid,
 }
 
-impl Value for MapStyle {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for MapStyle {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Standard),
             1 => Some(Self::Muted),
             2 => Some(Self::Satellite),
@@ -32,12 +32,12 @@ impl Value for MapStyle {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Place {
+pub struct MapCoordinate {
     pub latitude: f64,
     pub longitude: f64,
 }
 
-impl Default for Place {
+impl Default for MapCoordinate {
     fn default() -> Self {
         Self {
             latitude: 0.0,
@@ -46,7 +46,7 @@ impl Default for Place {
     }
 }
 
-impl Place {
+impl MapCoordinate {
     pub fn new(latitude: f64, longitude: f64) -> Self {
         Self {
             latitude: latitude,
@@ -55,15 +55,15 @@ impl Place {
     }
 }
 
-impl Value for Place {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.latitude, out);
-        Value::put(&self.longitude, out);
+impl WireValue for MapCoordinate {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.latitude, out);
+        WireValue::write_to(&self.longitude, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            latitude: Value::take(from)?,
-            longitude: Value::take(from)?,
+            latitude: WireValue::read_from(from)?,
+            longitude: WireValue::read_from(from)?,
         })
     }
 }
@@ -71,88 +71,88 @@ impl Value for Place {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct MapCamera {
-    pub center: Place,
+    pub center: MapCoordinate,
     /// Web map zoom: 0 is the world, each level doubles it.
-    pub zoom: f64,
+    pub zoom_level: f64,
     /// Degrees clockwise from north.
-    pub bearing: f64,
-    pub pitch: f64,
+    pub bearing_degrees: f64,
+    pub pitch_degrees: f64,
 }
 
 impl Default for MapCamera {
     fn default() -> Self {
         Self {
-            center: Place::default(),
-            zoom: 0.0,
-            bearing: 0.0,
-            pitch: 0.0,
+            center: MapCoordinate::default(),
+            zoom_level: 0.0,
+            bearing_degrees: 0.0,
+            pitch_degrees: 0.0,
         }
     }
 }
 
 impl MapCamera {
-    pub fn new(center: Place, zoom: f64) -> Self {
+    pub fn new(center: MapCoordinate, zoom_level: f64) -> Self {
         Self {
             center: center,
-            zoom: zoom,
-            bearing: 0.0,
-            pitch: 0.0,
+            zoom_level: zoom_level,
+            bearing_degrees: 0.0,
+            pitch_degrees: 0.0,
         }
     }
 
     /// Degrees clockwise from north.
-    pub fn bearing(mut self, bearing: f64) -> Self {
-        self.bearing = bearing;
+    pub fn bearing_degrees(mut self, bearing_degrees: f64) -> Self {
+        self.bearing_degrees = bearing_degrees;
         self
     }
-    pub fn pitch(mut self, pitch: f64) -> Self {
-        self.pitch = pitch;
+    pub fn pitch_degrees(mut self, pitch_degrees: f64) -> Self {
+        self.pitch_degrees = pitch_degrees;
         self
     }
 }
 
-impl Value for MapCamera {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.center, out);
-        Value::put(&self.zoom, out);
-        Value::put(&self.bearing, out);
-        Value::put(&self.pitch, out);
+impl WireValue for MapCamera {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.center, out);
+        WireValue::write_to(&self.zoom_level, out);
+        WireValue::write_to(&self.bearing_degrees, out);
+        WireValue::write_to(&self.pitch_degrees, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            center: Value::take(from)?,
-            zoom: Value::take(from)?,
-            bearing: Value::take(from)?,
-            pitch: Value::take(from)?,
+            center: WireValue::read_from(from)?,
+            zoom_level: WireValue::read_from(from)?,
+            bearing_degrees: WireValue::read_from(from)?,
+            pitch_degrees: WireValue::read_from(from)?,
         })
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Marker {
+pub struct MapMarker {
     pub id: gpui::SharedString,
-    pub at: Place,
+    pub coordinate: MapCoordinate,
     pub title: gpui::SharedString,
     pub color: Option<gpui::Hsla>,
 }
 
-impl Default for Marker {
+impl Default for MapMarker {
     fn default() -> Self {
         Self {
             id: "".into(),
-            at: Place::default(),
+            coordinate: MapCoordinate::default(),
             title: "".into(),
             color: None,
         }
     }
 }
 
-impl Marker {
-    pub fn new(id: impl Into<gpui::SharedString>, at: Place) -> Self {
+impl MapMarker {
+    pub fn new(id: impl Into<gpui::SharedString>, coordinate: MapCoordinate) -> Self {
         Self {
             id: id.into(),
-            at: at,
+            coordinate: coordinate,
             title: "".into(),
             color: None,
         }
@@ -168,19 +168,19 @@ impl Marker {
     }
 }
 
-impl Value for Marker {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.id, out);
-        Value::put(&self.at, out);
-        Value::put(&self.title, out);
-        Value::put(&self.color, out);
+impl WireValue for MapMarker {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.id, out);
+        WireValue::write_to(&self.coordinate, out);
+        WireValue::write_to(&self.title, out);
+        WireValue::write_to(&self.color, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            id: Value::take(from)?,
-            at: Value::take(from)?,
-            title: Value::take(from)?,
-            color: Value::take(from)?,
+            id: WireValue::read_from(from)?,
+            coordinate: WireValue::read_from(from)?,
+            title: WireValue::read_from(from)?,
+            color: WireValue::read_from(from)?,
         })
     }
 }
@@ -189,7 +189,7 @@ impl Value for Marker {
 #[non_exhaustive]
 pub struct MapLine {
     pub id: gpui::SharedString,
-    pub points: Vec<Place>,
+    pub points: Vec<MapCoordinate>,
     pub color: gpui::Hsla,
     pub width: f64,
 }
@@ -208,7 +208,7 @@ impl Default for MapLine {
 impl MapLine {
     pub fn new(
         id: impl Into<gpui::SharedString>,
-        points: impl IntoIterator<Item = impl Into<Place>>,
+        points: impl IntoIterator<Item = impl Into<MapCoordinate>>,
         color: impl Into<gpui::Hsla>,
     ) -> Self {
         Self {
@@ -225,19 +225,19 @@ impl MapLine {
     }
 }
 
-impl Value for MapLine {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.id, out);
-        Value::put(&self.points, out);
-        Value::put(&self.color, out);
-        Value::put(&self.width, out);
+impl WireValue for MapLine {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.id, out);
+        WireValue::write_to(&self.points, out);
+        WireValue::write_to(&self.color, out);
+        WireValue::write_to(&self.width, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            id: Value::take(from)?,
-            points: Value::take(from)?,
-            color: Value::take(from)?,
-            width: Value::take(from)?,
+            id: WireValue::read_from(from)?,
+            points: WireValue::read_from(from)?,
+            color: WireValue::read_from(from)?,
+            width: WireValue::read_from(from)?,
         })
     }
 }
@@ -246,10 +246,10 @@ impl Value for MapLine {
 #[non_exhaustive]
 pub struct MapArea {
     pub id: gpui::SharedString,
-    pub points: Vec<Place>,
-    pub fill: gpui::Hsla,
-    pub stroke: gpui::Hsla,
-    pub width: f64,
+    pub points: Vec<MapCoordinate>,
+    pub fill_color: gpui::Hsla,
+    pub stroke_color: gpui::Hsla,
+    pub stroke_width: f64,
 }
 
 impl Default for MapArea {
@@ -257,9 +257,9 @@ impl Default for MapArea {
         Self {
             id: "".into(),
             points: Vec::new(),
-            fill: gpui::rgba(0x00000000).into(),
-            stroke: gpui::rgba(0x00000000).into(),
-            width: 1.0,
+            fill_color: gpui::rgba(0x00000000).into(),
+            stroke_color: gpui::rgba(0x00000000).into(),
+            stroke_width: 1.0,
         }
     }
 }
@@ -267,43 +267,43 @@ impl Default for MapArea {
 impl MapArea {
     pub fn new(
         id: impl Into<gpui::SharedString>,
-        points: impl IntoIterator<Item = impl Into<Place>>,
-        fill: impl Into<gpui::Hsla>,
+        points: impl IntoIterator<Item = impl Into<MapCoordinate>>,
+        fill_color: impl Into<gpui::Hsla>,
     ) -> Self {
         Self {
             id: id.into(),
             points: points.into_iter().map(Into::into).collect(),
-            fill: fill.into(),
-            stroke: gpui::rgba(0x00000000).into(),
-            width: 1.0,
+            fill_color: fill_color.into(),
+            stroke_color: gpui::rgba(0x00000000).into(),
+            stroke_width: 1.0,
         }
     }
 
-    pub fn stroke(mut self, stroke: impl Into<gpui::Hsla>) -> Self {
-        self.stroke = stroke.into();
+    pub fn stroke_color(mut self, stroke_color: impl Into<gpui::Hsla>) -> Self {
+        self.stroke_color = stroke_color.into();
         self
     }
-    pub fn width(mut self, width: f64) -> Self {
-        self.width = width;
+    pub fn stroke_width(mut self, stroke_width: f64) -> Self {
+        self.stroke_width = stroke_width;
         self
     }
 }
 
-impl Value for MapArea {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.id, out);
-        Value::put(&self.points, out);
-        Value::put(&self.fill, out);
-        Value::put(&self.stroke, out);
-        Value::put(&self.width, out);
+impl WireValue for MapArea {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.id, out);
+        WireValue::write_to(&self.points, out);
+        WireValue::write_to(&self.fill_color, out);
+        WireValue::write_to(&self.stroke_color, out);
+        WireValue::write_to(&self.stroke_width, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            id: Value::take(from)?,
-            points: Value::take(from)?,
-            fill: Value::take(from)?,
-            stroke: Value::take(from)?,
-            width: Value::take(from)?,
+            id: WireValue::read_from(from)?,
+            points: WireValue::read_from(from)?,
+            fill_color: WireValue::read_from(from)?,
+            stroke_color: WireValue::read_from(from)?,
+            stroke_width: WireValue::read_from(from)?,
         })
     }
 }
@@ -312,22 +312,22 @@ impl Value for MapArea {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct MapView {
-    /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
+    /// Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back.
     pub camera: MapCamera,
     pub style: MapStyle,
-    pub markers: Vec<Marker>,
+    pub markers: Vec<MapMarker>,
     pub lines: Vec<MapLine>,
     pub areas: Vec<MapArea>,
     /// The person's place, once the app has the OS's location permission.
-    pub user_location: bool,
-    pub scroll: bool,
-    pub zoom: bool,
-    pub rotate: bool,
-    pub pitch: bool,
+    pub show_user_location: bool,
+    pub scroll_gesture_enabled: bool,
+    pub zoom_gesture_enabled: bool,
+    pub rotate_gesture_enabled: bool,
+    pub pitch_gesture_enabled: bool,
     /// Room the app's own panels cover: the camera centres in what is left.
-    pub insets: gpui::Edges<f64>,
+    pub content_insets: gpui::Edges<f64>,
     /// MapLibre's style document, where the map is MapLibre's.
-    pub maplibre_style: gpui::SharedString,
+    pub maplibre_style_url: gpui::SharedString,
 }
 
 impl MapView {
@@ -338,22 +338,22 @@ impl MapView {
             markers: Vec::new(),
             lines: Vec::new(),
             areas: Vec::new(),
-            user_location: false,
-            scroll: true,
-            zoom: true,
-            rotate: true,
-            pitch: true,
-            insets: gpui::Edges {
+            show_user_location: false,
+            scroll_gesture_enabled: true,
+            zoom_gesture_enabled: true,
+            rotate_gesture_enabled: true,
+            pitch_gesture_enabled: true,
+            content_insets: gpui::Edges {
                 top: 0.0,
                 right: 0.0,
                 bottom: 0.0,
                 left: 0.0,
             },
-            maplibre_style: "https://demotiles.maplibre.org/style.json".into(),
+            maplibre_style_url: "https://demotiles.maplibre.org/style.json".into(),
         }
     }
 
-    /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
+    /// Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back.
     pub fn camera(mut self, camera: MapCamera) -> Self {
         self.camera = camera;
         self
@@ -362,7 +362,7 @@ impl MapView {
         self.style = style;
         self
     }
-    pub fn markers(mut self, markers: impl IntoIterator<Item = impl Into<Marker>>) -> Self {
+    pub fn markers(mut self, markers: impl IntoIterator<Item = impl Into<MapMarker>>) -> Self {
         self.markers = markers.into_iter().map(Into::into).collect();
         self
     }
@@ -375,34 +375,34 @@ impl MapView {
         self
     }
     /// The person's place, once the app has the OS's location permission.
-    pub fn user_location(mut self, user_location: bool) -> Self {
-        self.user_location = user_location;
+    pub fn show_user_location(mut self, show_user_location: bool) -> Self {
+        self.show_user_location = show_user_location;
         self
     }
-    pub fn scroll(mut self, scroll: bool) -> Self {
-        self.scroll = scroll;
+    pub fn scroll_gesture_enabled(mut self, scroll_gesture_enabled: bool) -> Self {
+        self.scroll_gesture_enabled = scroll_gesture_enabled;
         self
     }
-    pub fn zoom(mut self, zoom: bool) -> Self {
-        self.zoom = zoom;
+    pub fn zoom_gesture_enabled(mut self, zoom_gesture_enabled: bool) -> Self {
+        self.zoom_gesture_enabled = zoom_gesture_enabled;
         self
     }
-    pub fn rotate(mut self, rotate: bool) -> Self {
-        self.rotate = rotate;
+    pub fn rotate_gesture_enabled(mut self, rotate_gesture_enabled: bool) -> Self {
+        self.rotate_gesture_enabled = rotate_gesture_enabled;
         self
     }
-    pub fn pitch(mut self, pitch: bool) -> Self {
-        self.pitch = pitch;
+    pub fn pitch_gesture_enabled(mut self, pitch_gesture_enabled: bool) -> Self {
+        self.pitch_gesture_enabled = pitch_gesture_enabled;
         self
     }
     /// Room the app's own panels cover: the camera centres in what is left.
-    pub fn insets(mut self, insets: gpui::Edges<f64>) -> Self {
-        self.insets = insets;
+    pub fn content_insets(mut self, content_insets: gpui::Edges<f64>) -> Self {
+        self.content_insets = content_insets;
         self
     }
     /// MapLibre's style document, where the map is MapLibre's.
-    pub fn maplibre_style(mut self, maplibre_style: impl Into<gpui::SharedString>) -> Self {
-        self.maplibre_style = maplibre_style.into();
+    pub fn maplibre_style_url(mut self, maplibre_style_url: impl Into<gpui::SharedString>) -> Self {
+        self.maplibre_style_url = maplibre_style_url.into();
         self
     }
 }
@@ -410,7 +410,7 @@ impl MapView {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for MapView {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
@@ -418,146 +418,167 @@ impl PartialEq for MapView {
 #[non_exhaustive]
 pub enum MapViewEvent {
     /// Moved by the person, at rest.
-    Moved(MapCamera),
-    Tapped(Place),
+    CameraMovedByUser(MapCamera),
+    MapTapped(MapCoordinate),
     /// One of `markers`, by its id.
     MarkerTapped(gpui::SharedString),
     /// The map or its style could not load: no network, a bad style. Google Maps never says so.
-    Failed(gpui::SharedString),
+    LoadingFailed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum MapViewCommand {
     /// Animated.
-    FlyTo(MapCamera),
+    AnimateCameraTo(MapCamera),
 }
 
-impl inlay::Kind for MapView {
+impl inlay::InlayKind for MapView {
     type Event = MapViewEvent;
     type Command = MapViewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("map_view")
-        .apple(c"PLXMake_map_view")
-        .android("io.github.xuckless.parallax.map.MapViewInlay")
-        .rust(cfg_select! {
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("map_view")
+        .apple_factory_class(c"PLXMake_map_view")
+        .android_class("io.github.xuckless.parallax.map.MapViewInlay")
+        .rust_constructor(cfg_select! {
             target_os = "windows" => { Some(crate::windows::map_view) }
             target_os = "linux" => { Some(crate::linux::map_view) }
             target_family = "wasm" => { Some(crate::web::map_view) }
             _ => { None }
         });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.camera, &previous.camera)) << 0
-            | u64::from(!same(&self.style, &previous.style)) << 1
-            | u64::from(!same(&self.markers, &previous.markers)) << 2
-            | u64::from(!same(&self.lines, &previous.lines)) << 3
-            | u64::from(!same(&self.areas, &previous.areas)) << 4
-            | u64::from(!same(&self.user_location, &previous.user_location)) << 5
-            | u64::from(!same(&self.scroll, &previous.scroll)) << 6
-            | u64::from(!same(&self.zoom, &previous.zoom)) << 7
-            | u64::from(!same(&self.rotate, &previous.rotate)) << 8
-            | u64::from(!same(&self.pitch, &previous.pitch)) << 9
-            | u64::from(!same(&self.insets, &previous.insets)) << 10
-            | u64::from(!same(&self.maplibre_style, &previous.maplibre_style)) << 11
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.camera, &previous.camera)) << 0
+            | u64::from(!same_on_the_wire(&self.style, &previous.style)) << 1
+            | u64::from(!same_on_the_wire(&self.markers, &previous.markers)) << 2
+            | u64::from(!same_on_the_wire(&self.lines, &previous.lines)) << 3
+            | u64::from(!same_on_the_wire(&self.areas, &previous.areas)) << 4
+            | u64::from(!same_on_the_wire(
+                &self.show_user_location,
+                &previous.show_user_location,
+            )) << 5
+            | u64::from(!same_on_the_wire(
+                &self.scroll_gesture_enabled,
+                &previous.scroll_gesture_enabled,
+            )) << 6
+            | u64::from(!same_on_the_wire(
+                &self.zoom_gesture_enabled,
+                &previous.zoom_gesture_enabled,
+            )) << 7
+            | u64::from(!same_on_the_wire(
+                &self.rotate_gesture_enabled,
+                &previous.rotate_gesture_enabled,
+            )) << 8
+            | u64::from(!same_on_the_wire(
+                &self.pitch_gesture_enabled,
+                &previous.pitch_gesture_enabled,
+            )) << 9
+            | u64::from(!same_on_the_wire(
+                &self.content_insets,
+                &previous.content_insets,
+            )) << 10
+            | u64::from(!same_on_the_wire(
+                &self.maplibre_style_url,
+                &previous.maplibre_style_url,
+            )) << 11
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.camera, out);
+            WireValue::write_to(&self.camera, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.style, out);
+            WireValue::write_to(&self.style, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.markers, out);
+            WireValue::write_to(&self.markers, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.lines, out);
+            WireValue::write_to(&self.lines, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.areas, out);
+            WireValue::write_to(&self.areas, out);
         }
         if mask & 1 << 5 != 0 {
-            Value::put(&self.user_location, out);
+            WireValue::write_to(&self.show_user_location, out);
         }
         if mask & 1 << 6 != 0 {
-            Value::put(&self.scroll, out);
+            WireValue::write_to(&self.scroll_gesture_enabled, out);
         }
         if mask & 1 << 7 != 0 {
-            Value::put(&self.zoom, out);
+            WireValue::write_to(&self.zoom_gesture_enabled, out);
         }
         if mask & 1 << 8 != 0 {
-            Value::put(&self.rotate, out);
+            WireValue::write_to(&self.rotate_gesture_enabled, out);
         }
         if mask & 1 << 9 != 0 {
-            Value::put(&self.pitch, out);
+            WireValue::write_to(&self.pitch_gesture_enabled, out);
         }
         if mask & 1 << 10 != 0 {
-            Value::put(&self.insets, out);
+            WireValue::write_to(&self.content_insets, out);
         }
         if mask & 1 << 11 != 0 {
-            Value::put(&self.maplibre_style, out);
+            WireValue::write_to(&self.maplibre_style_url, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(MapViewEvent::Moved(Value::take(from)?)),
-            1 => Some(MapViewEvent::Tapped(Value::take(from)?)),
-            2 => Some(MapViewEvent::MarkerTapped(Value::take(from)?)),
-            3 => Some(MapViewEvent::Failed(Value::take(from)?)),
+            0 => Some(MapViewEvent::CameraMovedByUser(WireValue::read_from(from)?)),
+            1 => Some(MapViewEvent::MapTapped(WireValue::read_from(from)?)),
+            2 => Some(MapViewEvent::MarkerTapped(WireValue::read_from(from)?)),
+            3 => Some(MapViewEvent::LoadingFailed(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            MapViewEvent::Moved(ref value) => {
-                let changed = !same(&self.camera, value);
+            MapViewEvent::CameraMovedByUser(ref value) => {
+                let changed = !same_on_the_wire(&self.camera, value);
                 self.camera = value.clone();
                 changed
             }
-            MapViewEvent::Tapped(ref value) => false,
+            MapViewEvent::MapTapped(ref value) => false,
             MapViewEvent::MarkerTapped(ref value) => false,
-            MapViewEvent::Failed(ref value) => false,
+            MapViewEvent::LoadingFailed(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {
-            MapViewCommand::FlyTo(ref value) => {
-                Value::put(value, out);
+            MapViewCommand::AnimateCameraTo(ref value) => {
+                WireValue::write_to(value, out);
                 0
             }
         }
     }
 }
 
-impl inlay::ViewKind for MapView {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
-        <Self as inlay::Kind>::SPEC,
+impl inlay::InlayViewKind for MapView {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
         inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: true,
             },
         },
-        inlay::Keep::Asleep { live: 2 },
+        inlay::OffScreenPolicy::KeepState { max_live_views: 2 },
     )
-    .first_frame();
+    .reports_first_frame();
 }
 
 /// [`MapView`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait MapViewInlayExt: Sized {
     /// Moved by the person, at rest.
-    fn on_moved(
+    fn on_camera_moved_by_user(
         self,
         handler: impl Fn(&MapCamera, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
-    fn on_tapped(
+    fn on_map_tapped(
         self,
-        handler: impl Fn(&Place, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&MapCoordinate, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
     /// One of `markers`, by its id.
     fn on_marker_tapped(
@@ -565,29 +586,29 @@ pub trait MapViewInlayExt: Sized {
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
     /// The map or its style could not load: no network, a bad style. Google Maps never says so.
-    fn on_failed(
+    fn on_loading_failed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl MapViewInlayExt for inlay::Inlay<MapView> {
-    fn on_moved(
+    fn on_camera_moved_by_user(
         self,
         handler: impl Fn(&MapCamera, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let MapViewEvent::Moved(ref value) = *event {
+            if let MapViewEvent::CameraMovedByUser(ref value) = *event {
                 handler(value, window, cx);
             }
         })
     }
-    fn on_tapped(
+    fn on_map_tapped(
         self,
-        handler: impl Fn(&Place, &mut gpui::Window, &mut gpui::App) + 'static,
+        handler: impl Fn(&MapCoordinate, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let MapViewEvent::Tapped(ref value) = *event {
+            if let MapViewEvent::MapTapped(ref value) = *event {
                 handler(value, window, cx);
             }
         })
@@ -602,12 +623,12 @@ impl MapViewInlayExt for inlay::Inlay<MapView> {
             }
         })
     }
-    fn on_failed(
+    fn on_loading_failed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let MapViewEvent::Failed(ref value) = *event {
+            if let MapViewEvent::LoadingFailed(ref value) = *event {
                 handler(value, window, cx);
             }
         })
@@ -617,22 +638,22 @@ impl MapViewInlayExt for inlay::Inlay<MapView> {
 /// The props [`MapView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct MapViewProps {
-    /// Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back.
+    /// Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back.
     pub camera: MapCamera,
     pub style: MapStyle,
-    pub markers: Vec<Marker>,
+    pub markers: Vec<MapMarker>,
     pub lines: Vec<MapLine>,
     pub areas: Vec<MapArea>,
     /// The person's place, once the app has the OS's location permission.
-    pub user_location: bool,
-    pub scroll: bool,
-    pub zoom: bool,
-    pub rotate: bool,
-    pub pitch: bool,
+    pub show_user_location: bool,
+    pub scroll_gesture_enabled: bool,
+    pub zoom_gesture_enabled: bool,
+    pub rotate_gesture_enabled: bool,
+    pub pitch_gesture_enabled: bool,
     /// Room the app's own panels cover: the camera centres in what is left.
-    pub insets: gpui::Edges<f64>,
+    pub content_insets: gpui::Edges<f64>,
     /// MapLibre's style document, where the map is MapLibre's.
-    pub maplibre_style: gpui::SharedString,
+    pub maplibre_style_url: gpui::SharedString,
 }
 
 impl MapViewProps {
@@ -641,51 +662,51 @@ impl MapViewProps {
     pub const MARKERS: u64 = 1 << 2;
     pub const LINES: u64 = 1 << 3;
     pub const AREAS: u64 = 1 << 4;
-    pub const USER_LOCATION: u64 = 1 << 5;
-    pub const SCROLL: u64 = 1 << 6;
-    pub const ZOOM: u64 = 1 << 7;
-    pub const ROTATE: u64 = 1 << 8;
-    pub const PITCH: u64 = 1 << 9;
-    pub const INSETS: u64 = 1 << 10;
-    pub const MAPLIBRE_STYLE: u64 = 1 << 11;
+    pub const SHOW_USER_LOCATION: u64 = 1 << 5;
+    pub const SCROLL_GESTURE_ENABLED: u64 = 1 << 6;
+    pub const ZOOM_GESTURE_ENABLED: u64 = 1 << 7;
+    pub const ROTATE_GESTURE_ENABLED: u64 = 1 << 8;
+    pub const PITCH_GESTURE_ENABLED: u64 = 1 << 9;
+    pub const CONTENT_INSETS: u64 = 1 << 10;
+    pub const MAPLIBRE_STYLE_URL: u64 = 1 << 11;
 
-    /// Takes a change's props. `None` when they do not decode.
-    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
         if mask & Self::CAMERA != 0 {
-            self.camera = Value::take(from)?;
+            self.camera = WireValue::read_from(from)?;
         }
         if mask & Self::STYLE != 0 {
-            self.style = Value::take(from)?;
+            self.style = WireValue::read_from(from)?;
         }
         if mask & Self::MARKERS != 0 {
-            self.markers = Value::take(from)?;
+            self.markers = WireValue::read_from(from)?;
         }
         if mask & Self::LINES != 0 {
-            self.lines = Value::take(from)?;
+            self.lines = WireValue::read_from(from)?;
         }
         if mask & Self::AREAS != 0 {
-            self.areas = Value::take(from)?;
+            self.areas = WireValue::read_from(from)?;
         }
-        if mask & Self::USER_LOCATION != 0 {
-            self.user_location = Value::take(from)?;
+        if mask & Self::SHOW_USER_LOCATION != 0 {
+            self.show_user_location = WireValue::read_from(from)?;
         }
-        if mask & Self::SCROLL != 0 {
-            self.scroll = Value::take(from)?;
+        if mask & Self::SCROLL_GESTURE_ENABLED != 0 {
+            self.scroll_gesture_enabled = WireValue::read_from(from)?;
         }
-        if mask & Self::ZOOM != 0 {
-            self.zoom = Value::take(from)?;
+        if mask & Self::ZOOM_GESTURE_ENABLED != 0 {
+            self.zoom_gesture_enabled = WireValue::read_from(from)?;
         }
-        if mask & Self::ROTATE != 0 {
-            self.rotate = Value::take(from)?;
+        if mask & Self::ROTATE_GESTURE_ENABLED != 0 {
+            self.rotate_gesture_enabled = WireValue::read_from(from)?;
         }
-        if mask & Self::PITCH != 0 {
-            self.pitch = Value::take(from)?;
+        if mask & Self::PITCH_GESTURE_ENABLED != 0 {
+            self.pitch_gesture_enabled = WireValue::read_from(from)?;
         }
-        if mask & Self::INSETS != 0 {
-            self.insets = Value::take(from)?;
+        if mask & Self::CONTENT_INSETS != 0 {
+            self.content_insets = WireValue::read_from(from)?;
         }
-        if mask & Self::MAPLIBRE_STYLE != 0 {
-            self.maplibre_style = Value::take(from)?;
+        if mask & Self::MAPLIBRE_STYLE_URL != 0 {
+            self.maplibre_style_url = WireValue::read_from(from)?;
         }
         Some(())
     }
@@ -699,53 +720,53 @@ impl Default for MapViewProps {
             markers: Vec::new(),
             lines: Vec::new(),
             areas: Vec::new(),
-            user_location: false,
-            scroll: true,
-            zoom: true,
-            rotate: true,
-            pitch: true,
-            insets: gpui::Edges {
+            show_user_location: false,
+            scroll_gesture_enabled: true,
+            zoom_gesture_enabled: true,
+            rotate_gesture_enabled: true,
+            pitch_gesture_enabled: true,
+            content_insets: gpui::Edges {
                 top: 0.0,
                 right: 0.0,
                 bottom: 0.0,
                 left: 0.0,
             },
-            maplibre_style: "https://demotiles.maplibre.org/style.json".into(),
+            maplibre_style_url: "https://demotiles.maplibre.org/style.json".into(),
         }
     }
 }
 
 impl MapViewEvent {
     /// Tells the app, from any thread.
-    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
         let mut out = Vec::new();
         let index = match *self {
-            MapViewEvent::Moved(ref value) => {
-                Value::put(value, &mut out);
+            MapViewEvent::CameraMovedByUser(ref value) => {
+                WireValue::write_to(value, &mut out);
                 0
             }
-            MapViewEvent::Tapped(ref value) => {
-                Value::put(value, &mut out);
+            MapViewEvent::MapTapped(ref value) => {
+                WireValue::write_to(value, &mut out);
                 1
             }
             MapViewEvent::MarkerTapped(ref value) => {
-                Value::put(value, &mut out);
+                WireValue::write_to(value, &mut out);
                 2
             }
-            MapViewEvent::Failed(ref value) => {
-                Value::put(value, &mut out);
+            MapViewEvent::LoadingFailed(ref value) => {
+                WireValue::write_to(value, &mut out);
                 3
             }
         };
-        emitter.emit(index, out);
+        sender.send_event(index, out);
     }
 }
 
 impl MapViewCommand {
     /// `None` when it does not decode.
-    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+    pub(crate) fn read_from(index: u16, from: &mut WireReader) -> Option<Self> {
         match index {
-            0 => Some(Self::FlyTo(Value::take(from)?)),
+            0 => Some(Self::AnimateCameraTo(WireValue::read_from(from)?)),
             _ => None,
         }
     }

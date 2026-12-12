@@ -12,7 +12,7 @@ use parallax::gpui::{
     canvas,
 };
 
-use crate::host::RustInlay;
+use crate::host::InlayImplementedInRust;
 use crate::kind::Input;
 
 /// `view`'s element, telling `rust` what happens to it.
@@ -20,7 +20,7 @@ use crate::kind::Input;
 pub(crate) struct Heard {
     pub element: Div,
     pub view: NativeView,
-    pub rust: Rc<dyn RustInlay>,
+    pub rust: Rc<dyn InlayImplementedInRust>,
     pub input: Input,
 }
 
@@ -29,7 +29,7 @@ pub(crate) struct Heard {
 struct Told {
     /// The view that was told: an inlay that gets another one tells it everything. Held, so that no other view can get
     /// its address.
-    view: RefCell<Option<Weak<dyn RustInlay>>>,
+    view: RefCell<Option<Weak<dyn InlayImplementedInRust>>>,
     placed: Cell<Option<Placed>>,
     focused: Cell<bool>,
     /// The buttons pressed on the view and still down: until the last is released it hears the pointer everywhere.
@@ -44,7 +44,7 @@ struct Placed {
 
 /// The view and what it was told.
 struct Ear {
-    rust: Rc<dyn RustInlay>,
+    rust: Rc<dyn InlayImplementedInRust>,
     told: Rc<Told>,
 }
 
@@ -55,11 +55,11 @@ impl Ear {
         let told = self.told.view.replace(Some(view.clone()));
         let same = before.filter(|_| told.is_some_and(|told| told.ptr_eq(&view)));
         if same.is_none_or(|before| (before.bounds.size, before.scale) != (bounds.size, scale)) {
-            self.rust.resize(bounds.size, scale);
+            self.rust.view_resized(bounds.size, scale);
         }
         if same.is_none_or(|before| (before.bounds.origin, before.scale) != (bounds.origin, scale))
         {
-            self.rust.moved(bounds.origin, scale);
+            self.rust.view_moved(bounds.origin, scale);
         }
     }
 
@@ -67,7 +67,7 @@ impl Ear {
     fn focus(&self, focused: bool, cx: &mut App) {
         if self.told.focused.replace(focused) != focused {
             let rust = self.rust.clone();
-            cx.defer(move |_| rust.focus(focused));
+            cx.defer(move |_| rust.keyboard_focus_changed(focused));
         }
     }
 
@@ -86,7 +86,7 @@ impl Ear {
         if let Some((position, placed)) = position.zip(self.told.placed.get()) {
             *position -= placed.bounds.origin;
         }
-        self.rust.input(&event)
+        self.rust.handle_input(&event)
     }
 
     fn holds(&self) -> bool {
@@ -140,7 +140,9 @@ impl RenderOnce for Heard {
                 if !takes_input {
                     return;
                 }
-                holding.rust.paint(&painting, window, cx);
+                holding
+                    .rust
+                    .set_cursor_and_text_input(&painting, window, cx);
                 // While a button pressed on the view is held: every move and its release, wherever the pointer is,
                 // as the view's own window's mouse capture would give them.
                 let moving = holding.clone();

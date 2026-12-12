@@ -11,53 +11,55 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use parallax::gpui::{App, Bounds, Pixels, Point, Size, Window, point, px, size};
+use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told, Worker, gst};
-use parallax_inlay::value::Reader;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight};
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 
-use crate::{PlayerCommand, PlayerProps, VideoFit, VideoProps};
+use crate::{VideoFit, VideoPlayerCommand, VideoPlayerProps, VideoViewProps};
 use engine::{Change, Screen, Stage, Wake};
 
-pub fn player(
-    emitter: Emitter,
+pub fn video_player(
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     gst::available().map_err(|missing| {
         log::error!("inlay-video: no GStreamer on this system: {missing}");
-        Error::Unsupported("player")
+        Error::NotSupportedOnThisTarget("player")
     })?;
     let stage = Arc::<Stage>::default();
     let engine = {
         let formats = linux::gpu(window, cx).map_or_else(Vec::new, |gpu| gpu.formats);
         let stage = stage.clone();
         Worker::new("parallax-video", cx, move |changes, inbox| {
-            engine::run(emitter, stage, formats, inbox, &changes);
+            engine::run(event_sender, stage, formats, inbox, &changes);
         })
     };
     Ok(Rc::new(Player {
-        engine: engine.map_err(|error| Error::Create("player", error))?,
+        engine: engine.map_err(|error| Error::CreationFailed("player", error))?,
         stage,
         props: RefCell::default(),
     }))
 }
 
-pub fn video(
-    emitter: Emitter,
+pub fn video_view(
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let (wake, woken) = async_channel::unbounded();
     let refused = wake.clone();
     let shown = linux::View::new(window, cx, move |told| match told {
-        Told::Drawn => emitter.drawn(),
+        Told::Drawn => event_sender.first_frame_drawn(),
         // GStreamer's clock paces the pictures.
         Told::Next => {}
         Told::Refused => {
             refused.try_send(Wake::Refused).ok();
         }
     })
-    .map_err(Error::Attach)?;
+    .map_err(Error::WindowRefusedView)?;
     let view = Rc::new(View {
         screen: Screen {
             frames: shown.frames(),
@@ -93,19 +95,19 @@ pub fn video(
 struct Player {
     engine: Worker<Change>,
     stage: Arc<Stage>,
-    props: RefCell<PlayerProps>,
+    props: RefCell<VideoPlayerProps>,
 }
 
-impl RustInlay for Player {
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+impl InlayImplementedInRust for Player {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         self.engine.send(Change::Props(mask, props));
         Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        let PlayerCommand::Seek(at) = PlayerCommand::take(index, from)?;
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let VideoPlayerCommand::SeekToSeconds(at) = VideoPlayerCommand::read_from(index, from)?;
         self.engine.send(Change::Seek(at));
         Some(())
     }
@@ -114,7 +116,7 @@ impl RustInlay for Player {
 struct View {
     screen: Screen,
     shown: linux::View,
-    props: RefCell<VideoProps>,
+    props: RefCell<VideoViewProps>,
     /// Its object owns it: a view waiting in the pool must not keep it playing.
     player: RefCell<Weak<Player>>,
     /// The part of the picture that shows, as fractions.
@@ -129,24 +131,29 @@ impl Drop for View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         Some(self.shown.proxy())
     }
 
-    fn attached(&self, view: &parallax::gpui::NativeView) {
-        self.shown.attached(view);
+    fn native_view_attached(&self, view: &parallax::gpui::NativeView) {
+        self.shown.native_view_attached(view);
         self.shown.part(self.part.get());
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         // Props come after the frame that asked for the place they change.
         self.screen.wake.try_send(Wake::Place).ok();
-        if mask & VideoProps::PLAYER == 0 {
+        if mask & VideoViewProps::PLAYER == 0 {
             return Some(());
         }
-        let next = peers.get::<Player>(self.props.borrow().player);
+        let next = live_inlays.get::<Player>(self.props.borrow().player);
         let to = next.as_ref().map(Rc::downgrade).unwrap_or_default();
         if let Some(last) = self.player.replace(to).upgrade() {
             last.stage.leave(&self.screen);
@@ -157,24 +164,24 @@ impl RustInlay for View {
         Some(())
     }
 
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) -> Option<()> {
+    fn run_command(&self, _: u16, _: &mut WireReader, _: &LiveInlays) -> Option<()> {
         log::warn!("inlay-video: Wayland has no picture in picture for an app's own video");
         Some(())
     }
 
-    fn sight(&self, sight: Sight) {
-        self.shown.sight(sight);
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        self.shown.screen_proximity_changed(proximity);
     }
 
-    fn renew(&self) {
-        self.shown.renew();
+    fn reset_for_next_inlay(&self) {
+        self.shown.reset_for_next_inlay();
         // The next inlay may show the same player, whose props it then doesn't hear.
         if let Some(player) = self.player.borrow().upgrade() {
             player.stage.join(self.screen.clone());
         }
     }
 
-    fn place(&self, room: Size<Pixels>) -> Bounds<Pixels> {
+    fn view_bounds_in_element(&self, room: Size<Pixels>) -> Bounds<Pixels> {
         let video = self
             .player
             .borrow()

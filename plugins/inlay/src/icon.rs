@@ -3,38 +3,38 @@ use std::sync::Arc;
 use parallax::gpui::{AnyElement, IntoElement, Pixels, SharedString, Styled as _, div};
 use parallax::icons::{Icon as Drawing, lookup, parse_path};
 
-use crate::value::{Reader, Value};
+use crate::value::{WireReader, WireValue};
 
 /// An icon every target can draw: Apple's system symbol by name on iOS and macOS, a stroked drawing elsewhere.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
-pub struct Icon {
+pub struct InlayIcon {
     /// SF Symbols' name ("house").
-    pub symbol: SharedString,
+    pub apple_symbol: SharedString,
     /// SVG path data in a 24 by 24 box, stroked 2 wide.
-    pub path: SharedString,
+    pub svg_path: SharedString,
 }
 
-impl Icon {
-    /// Apple's `symbol`, and Parallax's icon `name` (Lucide's: "house") for the other targets, which draw nothing for a
-    /// name they don't have.
-    pub fn new(symbol: impl Into<SharedString>, name: &str) -> Self {
-        let drawing = lookup(name).map(|icon| icon.paths.join(" ").into());
+impl InlayIcon {
+    /// `apple_symbol` is SF Symbols' name. `lucide_icon` is the name of Parallax's icon (Lucide's: "house") for the
+    /// other targets, which draw nothing for a name Parallax doesn't have.
+    pub fn new(apple_symbol: impl Into<SharedString>, lucide_icon: &str) -> Self {
+        let drawing = lookup(lucide_icon).map(|icon| icon.paths.join(" ").into());
         Self {
-            symbol: symbol.into(),
-            path: drawing.unwrap_or_default(),
+            apple_symbol: apple_symbol.into(),
+            svg_path: drawing.unwrap_or_default(),
         }
     }
 
     /// A drawing of the app's own instead.
-    pub fn path(mut self, path: impl Into<SharedString>) -> Self {
-        self.path = path.into();
+    pub fn svg_path(mut self, path: impl Into<SharedString>) -> Self {
+        self.svg_path = path.into();
         self
     }
 
     /// The drawing, `size` wide, in the text colour around it: for a kind's fallback.
-    pub fn draw(&self, size: Pixels) -> AnyElement {
-        match parse_path(&self.path) {
+    pub fn draw_svg_path(&self, size: Pixels) -> AnyElement {
+        match parse_path(&self.svg_path) {
             Ok(segments) => Drawing::paths(Arc::from(vec![segments]))
                 .size(size)
                 .into_any_element(),
@@ -46,15 +46,15 @@ impl Icon {
     }
 }
 
-impl Value for Icon {
-    fn put(&self, out: &mut Vec<u8>) {
-        self.symbol.put(out);
-        self.path.put(out);
+impl WireValue for InlayIcon {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        self.apple_symbol.write_to(out);
+        self.svg_path.write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            symbol: Value::take(from)?,
-            path: Value::take(from)?,
+            apple_symbol: WireValue::read_from(from)?,
+            svg_path: WireValue::read_from(from)?,
         })
     }
 }

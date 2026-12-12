@@ -18,11 +18,11 @@ use maplibre_native_ffi::{
     Wake,
 };
 use parallax::gpui::{Hsla, Rgba};
-use parallax_inlay::Emitter;
+use parallax_inlay::InlayEventSender;
 use serde_json::{Value as Json, json};
 
 use crate::screen::Screen;
-use crate::{MapCamera, MapViewEvent, MapViewProps, Place};
+use crate::{MapCamera, MapCoordinate, MapViewEvent, MapViewProps};
 
 /// The spec's zoom is the web's, of 256 px tiles; MapLibre's are 512 px wide.
 const ZOOM: f64 = 1.;
@@ -30,13 +30,13 @@ const ZOOM: f64 = 1.;
 /// What the map's thread hears. Places and lengths are logical px from the view's top left.
 pub enum Order {
     Props(u64, Box<MapViewProps>),
-    FlyTo(MapCamera),
+    AnimateCameraTo(MapCamera),
     /// And the window's scale.
     Size([u32; 2], f64),
     /// Whether anyone can see it.
     Seen(bool),
     /// Where the person is, when the app wants it shown.
-    Here(Option<Place>),
+    Here(Option<MapCoordinate>),
     Press([f64; 2], Hold),
     Drag([f64; 2]),
     Release([f64; 2]),
@@ -92,9 +92,14 @@ const AREAS: &str = "parallax-areas";
 const HERE: &str = "parallax-here";
 
 /// Runs a map until `orders` closes. `to` fills it too, for MapLibre's callbacks.
-pub fn run(emitter: Emitter, screen: Screen, to: Weak<Sender<Order>>, orders: &Receiver<Order>) {
+pub fn run(
+    event_sender: InlayEventSender,
+    screen: Screen,
+    to: Weak<Sender<Order>>,
+    orders: &Receiver<Order>,
+) {
     let mut thread = Thread {
-        emitter,
+        event_sender,
         to,
         props: None,
         size: [0; 2],
@@ -128,12 +133,12 @@ pub fn run(emitter: Emitter, screen: Screen, to: Weak<Sender<Order>>, orders: &R
 }
 
 struct Thread {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     to: Weak<Sender<Order>>,
     props: Option<MapViewProps>,
     size: [u32; 2],
     scale: f64,
-    here: Option<Place>,
+    here: Option<MapCoordinate>,
     seen: bool,
     /// Something new to draw came while nobody could see it.
     stale: bool,
@@ -217,8 +222,10 @@ impl Thread {
                 self.dress(|_| true)?;
                 self.redraw()?;
             }
-            Order::Happened(_, why) => MapViewEvent::Failed(why.into()).say(&self.emitter),
-            Order::FlyTo(camera) => {
+            Order::Happened(_, why) => {
+                MapViewEvent::LoadingFailed(why.into()).send_to_app(&self.event_sender)
+            }
+            Order::AnimateCameraTo(camera) => {
                 if let Some(live) = &self.live {
                     live.map.discarding().update_camera(&CameraUpdate {
                         mode: CameraUpdateMode::Fly,
@@ -243,7 +250,7 @@ impl Thread {
             Order::Drag(at) => self.drag(at)?,
             Order::Release(at) => self.release(at)?,
             Order::Pan(by) => {
-                if self.may(|props| props.scroll) {
+                if self.may(|props| props.scroll_gesture_enabled) {
                     self.change(CameraDelta {
                         offset: Some(point(by)),
                         ..Default::default()
@@ -251,7 +258,7 @@ impl Thread {
                 }
             }
             Order::Closer(by, at, slowly) => {
-                if self.may(|props| props.zoom) && by.is_finite() && by > 0. {
+                if self.may(|props| props.zoom_gesture_enabled) && by.is_finite() && by > 0. {
                     self.change(CameraDelta {
                         scale: Some(by),
                         anchor: Some(point(at)),
@@ -291,7 +298,7 @@ impl Thread {
                     log::error!("inlay-map: {error}");
                 }
             }
-            Err(why) => self.emitter.broke(why),
+            Err(why) => self.event_sender.view_failed(why),
         }
     }
 
@@ -346,12 +353,12 @@ impl Thread {
             return Ok(());
         };
         let map = live.map.discarding();
-        if mask & (MapViewProps::CAMERA | MapViewProps::INSETS) != 0 {
+        if mask & (MapViewProps::CAMERA | MapViewProps::CONTENT_INSETS) != 0 {
             let camera = match mask & MapViewProps::CAMERA {
                 0 => CameraOptions::default(),
                 _ => options(&props.camera),
             };
-            let insets = props.insets;
+            let insets = props.content_insets;
             map.update_camera(&CameraUpdate {
                 camera: CameraOptions {
                     padding: Some(EdgeInsets {
@@ -365,9 +372,9 @@ impl Thread {
                 ..Default::default()
             })?;
         }
-        if mask & MapViewProps::MAPLIBRE_STYLE != 0 {
+        if mask & MapViewProps::MAPLIBRE_STYLE_URL != 0 {
             live.styled = false;
-            let style = props.maplibre_style.trim_start();
+            let style = props.maplibre_style_url.trim_start();
             match style.starts_with('{') {
                 true => map.set_style_json(style)?,
                 false => map.set_style_url(style)?,
@@ -446,7 +453,7 @@ impl Thread {
                 let markers = props.markers.iter().map(|marker| {
                     let color = marker.color.map_or("#d13438".into(), css);
                     let about = json!({ "id": *marker.id, "color": color });
-                    feature("Point", json!(position(&marker.at)), about)
+                    feature("Point", json!(position(&marker.coordinate)), about)
                 });
                 markers.collect()
             }),
@@ -465,8 +472,8 @@ impl Thread {
                     let ring = area.points.iter().chain(area.points.first());
                     let ring: Vec<_> = ring.map(position).collect();
                     let about = json!({
-                        "id": *area.id, "fill": css(area.fill), "stroke": css(area.stroke),
-                        "width": area.width,
+                        "id": *area.id, "fill": css(area.fill_color), "stroke": css(area.stroke_color),
+                        "width": area.stroke_width,
                     });
                     feature("Polygon", json!([ring]), about)
                 });
@@ -513,9 +520,9 @@ impl Thread {
             match lost {
                 true => {
                     log::warn!("inlay-map: the map is made again: {why}");
-                    self.emitter.lost();
+                    self.event_sender.graphics_device_lost();
                 }
-                false => self.emitter.broke(why),
+                false => self.event_sender.view_failed(why),
             }
         }
     }
@@ -549,7 +556,9 @@ impl Thread {
                 self.rest = Some(Instant::now() + REST);
             }
             Ok(_) => match camera(live) {
-                Ok(camera) => MapViewEvent::Moved(camera).say(&self.emitter),
+                Ok(camera) => {
+                    MapViewEvent::CameraMovedByUser(camera).send_to_app(&self.event_sender)
+                }
                 Err(error) => log::warn!("inlay-map: {error}"),
             },
             Err(error) => log::warn!("inlay-map: {error}"),
@@ -573,13 +582,17 @@ impl Thread {
         let delta = match by {
             Hold::Move => CameraDelta {
                 offset: self
-                    .may(|props| props.scroll)
+                    .may(|props| props.scroll_gesture_enabled)
                     .then(|| point([across, down])),
                 ..Default::default()
             },
             Hold::Turn => CameraDelta {
-                bearing: self.may(|props| props.rotate).then_some(across * TURN),
-                pitch: self.may(|props| props.pitch).then_some(down * TILT),
+                bearing: self
+                    .may(|props| props.rotate_gesture_enabled)
+                    .then_some(across * TURN),
+                pitch: self
+                    .may(|props| props.pitch_gesture_enabled)
+                    .then_some(down * TILT),
                 ..Default::default()
             },
         };
@@ -593,7 +606,8 @@ impl Thread {
         let Some(held) = self.held.take() else {
             return Ok(());
         };
-        let glides = held.moved && held.by == Hold::Move && self.may(|props| props.scroll);
+        let glides =
+            held.moved && held.by == Hold::Move && self.may(|props| props.scroll_gesture_enabled);
         let recent = held.trail.iter().find(|(then, _)| then.elapsed() < TRAIL);
         let velocity = recent.filter(|_| glides).map(|(then, from)| {
             // A frame at the least: two events at once are no speed.
@@ -639,36 +653,38 @@ impl Thread {
                 Some(feature["properties"]["id"].as_str()?.to_owned())
             });
             if let Some(id) = id {
-                MapViewEvent::MarkerTapped(id.into()).say(&self.emitter);
+                MapViewEvent::MarkerTapped(id.into()).send_to_app(&self.event_sender);
                 return Ok(());
             }
         }
         let place = MapProjectionHandle::create(&live.map.get_snapshot()?.view)?
             .lat_lng_for_pixel(point(at))?;
-        let place = Place {
+        let place = MapCoordinate {
             latitude: place.latitude,
             longitude: place.longitude,
         };
-        MapViewEvent::Tapped(place).say(&self.emitter);
+        MapViewEvent::MapTapped(place).send_to_app(&self.event_sender);
         Ok(())
     }
 
     fn key(&mut self, key: Key) -> Result<()> {
         let delta = match key {
             Key::Pan(by) => CameraDelta {
-                offset: self.may(|props| props.scroll).then(|| point(by)),
+                offset: self
+                    .may(|props| props.scroll_gesture_enabled)
+                    .then(|| point(by)),
                 ..Default::default()
             },
             Key::Closer(by) => CameraDelta {
-                scale: self.may(|props| props.zoom).then_some(by),
+                scale: self.may(|props| props.zoom_gesture_enabled).then_some(by),
                 ..Default::default()
             },
             Key::Turn(by) => CameraDelta {
-                bearing: self.may(|props| props.rotate).then_some(by),
+                bearing: self.may(|props| props.rotate_gesture_enabled).then_some(by),
                 ..Default::default()
             },
             Key::Tilt(by) => CameraDelta {
-                pitch: self.may(|props| props.pitch).then_some(by),
+                pitch: self.may(|props| props.pitch_gesture_enabled).then_some(by),
                 ..Default::default()
             },
         };
@@ -696,13 +712,13 @@ fn draw(screen: &mut Screen, session: &RenderSessionHandle) -> std::result::Resu
 fn camera(live: &Live) -> Result<MapCamera> {
     let camera = live.map.get_snapshot()?.view.camera;
     Ok(MapCamera {
-        center: Place {
+        center: MapCoordinate {
             latitude: camera.center.latitude,
             longitude: camera.center.longitude,
         },
-        zoom: camera.zoom + ZOOM,
-        bearing: camera.bearing,
-        pitch: camera.pitch,
+        zoom_level: camera.zoom + ZOOM,
+        bearing_degrees: camera.bearing,
+        pitch_degrees: camera.pitch,
     })
 }
 
@@ -718,21 +734,21 @@ fn animation(slowly: bool) -> AnimationOptions {
 }
 
 fn options(camera: &MapCamera) -> CameraOptions {
-    let Place {
+    let MapCoordinate {
         latitude,
         longitude,
     } = camera.center;
     CameraOptions {
         center: Some(LatLng::new(latitude, longitude)),
-        zoom: Some(camera.zoom - ZOOM),
-        bearing: Some(camera.bearing),
-        pitch: Some(camera.pitch),
+        zoom: Some(camera.zoom_level - ZOOM),
+        bearing: Some(camera.bearing_degrees),
+        pitch: Some(camera.pitch_degrees),
         ..Default::default()
     }
 }
 
 /// GeoJSON's order.
-fn position(place: &Place) -> [f64; 2] {
+fn position(place: &MapCoordinate) -> [f64; 2] {
     [place.longitude, place.latitude]
 }
 

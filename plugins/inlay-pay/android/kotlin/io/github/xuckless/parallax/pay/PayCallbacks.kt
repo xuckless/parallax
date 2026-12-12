@@ -9,7 +9,7 @@ import com.google.android.gms.wallet.callback.OnCompleteListener
 import com.google.android.gms.wallet.callback.PaymentAuthorizationResult
 import org.json.JSONObject
 
-/** Google Pay binds it while its sheet is open, so that the sheet waits for the app's server: `complete`'s other end. */
+/** Google Pay binds it while its sheet is open, so that the sheet waits for the app's server: `finish_payment`'s other end. */
 class PayCallbacks : BasePaymentDataCallbacksService() {
     override fun createPaymentDataCallbacks() = object : BasePaymentDataCallbacks() {
         override fun onPaymentAuthorized(data: PaymentData?, answer: OnCompleteListener<PaymentAuthorizationResult>) {

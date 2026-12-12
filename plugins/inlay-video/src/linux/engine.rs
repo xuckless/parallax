@@ -10,15 +10,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use parallax::gpui::Size;
-use parallax_inlay::Emitter;
+use parallax_inlay::InlayEventSender;
 use parallax_inlay::linux::gst::{self, Change as Moved, Element, Message, Sample, State, Value};
 use parallax_inlay::linux::{DmabufFormat, Frames};
 
-use crate::{PlayerEvent, PlayerProps, PlayerStatus, PlayerTime, VideoSize};
+use crate::{PlaybackStatus, PlaybackTime, VideoPlayerEvent, VideoPlayerProps, VideoSize};
 
 /// What the player's thread hears.
 pub enum Change {
-    Props(u64, Box<PlayerProps>),
+    Props(u64, Box<VideoPlayerProps>),
     /// Seconds.
     Seek(f64),
     /// The compositor can't show the GPU's own pictures after all.
@@ -150,11 +150,11 @@ impl Drop for Pipeline {
 }
 
 struct Engine {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     stage: Arc<Stage>,
     formats: Vec<DmabufFormat>,
     inbox: Weak<Sender<Change>>,
-    props: PlayerProps,
+    props: VideoPlayerProps,
     phase: Phase,
     turn: Turn,
     pipeline: Option<Pipeline>,
@@ -165,18 +165,18 @@ struct Engine {
 }
 
 pub fn run(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     stage: Arc<Stage>,
     formats: Vec<DmabufFormat>,
     inbox: Weak<Sender<Change>>,
     changes: &Receiver<Change>,
 ) {
     let mut engine = Engine {
-        emitter,
+        event_sender,
         stage,
         formats,
         inbox,
-        props: PlayerProps::default(),
+        props: VideoPlayerProps::default(),
         phase: Phase::Idle,
         turn: Turn::None,
         pipeline: None,
@@ -226,14 +226,14 @@ impl Engine {
         self.start = self.position().or(self.start);
         self.pipeline = None;
         self.phase = Phase::Failed;
-        PlayerEvent::Failed(why.to_owned().into()).say(&self.emitter);
+        VideoPlayerEvent::PlaybackFailed(why.to_owned().into()).send_to_app(&self.event_sender);
         self.stop();
     }
 
     /// It stopped by itself: `playing` set again is then a change.
     fn stop(&mut self) {
         if std::mem::take(&mut self.props.playing) {
-            PlayerEvent::Playing(false).say(&self.emitter);
+            VideoPlayerEvent::PlayingChangedBySystem(false).send_to_app(&self.event_sender);
         }
     }
 
@@ -242,30 +242,35 @@ impl Engine {
         self.phase = phase;
         let status = match phase {
             Phase::Idle | Phase::Failed => return,
-            Phase::Loading => PlayerStatus::Loading,
-            Phase::Ready => PlayerStatus::Ready,
-            Phase::Buffering => PlayerStatus::Buffering,
-            Phase::Ended => PlayerStatus::Ended,
+            Phase::Loading => PlaybackStatus::Loading,
+            Phase::Ready => PlaybackStatus::Ready,
+            Phase::Buffering => PlaybackStatus::Buffering,
+            Phase::Ended => PlaybackStatus::Ended,
         };
-        PlayerEvent::Status(status).say(&self.emitter);
+        VideoPlayerEvent::PlaybackStatusChanged(status).send_to_app(&self.event_sender);
     }
 
-    fn set(&mut self, mask: u64, props: PlayerProps) {
+    fn set(&mut self, mask: u64, props: VideoPlayerProps) {
         self.props = props;
-        if mask & (PlayerProps::SOURCE | PlayerProps::HEADERS | PlayerProps::DRM) != 0 {
+        if mask
+            & (VideoPlayerProps::MEDIA_ADDRESS
+                | VideoPlayerProps::HTTP_HEADERS
+                | VideoPlayerProps::DRM)
+            != 0
+        {
             (self.start, self.turn) = (None, Turn::None);
             self.stage.clear();
             return self.load();
         }
-        if mask & (PlayerProps::MUTED | PlayerProps::VOLUME) != 0 {
+        if mask & (VideoPlayerProps::MUTED | VideoPlayerProps::VOLUME) != 0 {
             self.sound();
         }
-        if mask & PlayerProps::RATE != 0
+        if mask & VideoPlayerProps::PLAYBACK_RATE != 0
             && let Some(at) = self.position()
         {
             self.seek(at);
         }
-        if mask & PlayerProps::PLAYING != 0 {
+        if mask & VideoPlayerProps::PLAYING != 0 {
             match self.phase {
                 // Played again after its end: from the start.
                 Phase::Ended if self.props.playing => self.seek(Duration::ZERO),
@@ -284,7 +289,7 @@ impl Engine {
     fn load(&mut self) {
         self.pipeline = None;
         self.phase = Phase::Idle;
-        if self.props.source.is_empty() {
+        if self.props.media_address.is_empty() {
             return;
         }
         self.enter(Phase::Loading);
@@ -320,10 +325,11 @@ impl Engine {
             }
         };
         sink.take(&gst::caps(formats));
-        let (stage, emitter) = (self.stage.clone(), self.emitter.clone());
+        let (stage, event_sender) = (self.stage.clone(), self.event_sender.clone());
         sink.pictures(move |picture| {
             if let Some(Size { width, height }) = stage.show(picture) {
-                PlayerEvent::Sized(VideoSize { width, height }).say(&emitter);
+                VideoPlayerEvent::VideoSizeChanged(VideoSize { width, height })
+                    .send_to_app(&event_sender);
             }
         });
         play.plug(c"video-sink", &sink);
@@ -335,15 +341,15 @@ impl Engine {
                 inbox.send(Change::Heard(number, message)).ok();
             }
         });
-        if !self.props.headers.is_empty() {
-            let headers = self.props.headers.iter();
+        if !self.props.http_headers.is_empty() {
+            let headers = self.props.http_headers.iter();
             play.headers(
                 headers
                     .map(|header| (header.name.to_string(), header.value.to_string()))
                     .collect(),
             );
         }
-        play.set(c"uri", Value::Text(&gst::uri(&self.props.source)?));
+        play.set(c"uri", Value::Text(&gst::uri(&self.props.media_address)?));
         Ok(Pipeline {
             play,
             number,
@@ -362,7 +368,7 @@ impl Engine {
 
     /// GStreamer has no speed 0.
     fn moving(&self) -> bool {
-        self.props.playing && self.props.rate != 0.
+        self.props.playing && self.props.playback_rate != 0.
     }
 
     /// Plays or pauses, as the app and the source's phase want.
@@ -412,7 +418,7 @@ impl Engine {
         let Some(pipeline) = &self.pipeline else {
             return;
         };
-        let rate = match self.props.rate {
+        let rate = match self.props.playback_rate {
             0. => 1.,
             rate => rate,
         };
@@ -428,7 +434,7 @@ impl Engine {
     fn heard(&mut self, message: Message) {
         match message {
             Message::Failed(why) => self.fail(&why),
-            Message::Ended if self.props.looped => self.seek(Duration::ZERO),
+            Message::Ended if self.props.looping => self.seek(Duration::ZERO),
             Message::Ended => {
                 self.enter(Phase::Ended);
                 self.tell_time();
@@ -473,7 +479,7 @@ impl Engine {
         match self.start.take() {
             Some(at) => self.seek(at),
             // Its speed is a seek's.
-            None if self.props.rate != 1. => self.seek(Duration::ZERO),
+            None if self.props.playback_rate != 1. => self.seek(Duration::ZERO),
             None => {}
         }
         self.tell_time();
@@ -482,7 +488,7 @@ impl Engine {
 
     /// How long to wait for a change before `time` is due.
     fn tick(&self) -> Option<Duration> {
-        let every = self.props.time_every;
+        let every = self.props.seconds_between_time_updates;
         // A frame at the least; `try_from` also refuses a NaN.
         (self.phase == Phase::Ready && self.moving() && every > 0.)
             .then(|| Duration::try_from_secs_f64(every.max(1. / 60.)).ok())
@@ -496,11 +502,11 @@ impl Engine {
         let at = play.position().unwrap_or_default().as_secs_f64();
         let duration = play.duration().unwrap_or_default().as_secs_f64();
         let buffered = play.buffered().map_or(at, |share| share * duration).max(at);
-        let time = PlayerTime {
-            at,
-            duration,
-            buffered,
+        let time = PlaybackTime {
+            position_seconds: at,
+            duration_seconds: duration,
+            buffered_seconds: buffered,
         };
-        PlayerEvent::Time(time).say(&self.emitter);
+        VideoPlayerEvent::PlaybackTimeUpdated(time).send_to_app(&self.event_sender);
     }
 }

@@ -12,33 +12,35 @@ use ::windows::Foundation::TypedEventHandler;
 use ::windows::Win32::Graphics::Dxgi::IDXGISwapChain1;
 use ::windows::core::{Interface as _, Ref, Result as Com};
 use parallax::gpui::{App, Pixels, PlatformInput, Size, Window};
-use parallax_inlay::value::Reader;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, windows};
+use parallax_inlay::WireReader;
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity, windows,
+};
 
 use crate::hand;
 use crate::map::{self, Order};
 use crate::screen::Screen;
-use crate::{MapViewCommand, MapViewProps, Place};
+use crate::{MapCoordinate, MapViewCommand, MapViewProps};
 
 pub fn map_view(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
-    let shown = windows::View::new("map_view", &emitter, window)?;
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    let shown = windows::View::new("map_view", &event_sender, window)?;
     let (orders, ordered) = mpsc::channel();
     let (shows, showed) = async_channel::unbounded();
     let orders = Arc::new(orders);
-    let (says, to) = (emitter.clone(), Arc::downgrade(&orders));
+    let (says, to) = (event_sender.clone(), Arc::downgrade(&orders));
     std::thread::Builder::new()
         .name("parallax-map".into())
         .spawn(move || match Screen::new(shows) {
             Ok(screen) => map::run(says, screen, to, &ordered),
-            Err(why) => says.broke(why),
+            Err(why) => says.view_failed(why),
         })
-        .map_err(|error| Error::Create("map_view", error.to_string()))?;
+        .map_err(|error| Error::CreationFailed("map_view", error.to_string()))?;
     let view = Rc::new(View {
-        emitter,
+        event_sender,
         shown,
         orders,
         props: RefCell::default(),
@@ -58,7 +60,7 @@ pub fn map_view(
 }
 
 struct View {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     shown: windows::View,
     /// The thread ends once this and `place`'s go.
     orders: Arc<mpsc::Sender<Order>>,
@@ -79,13 +81,13 @@ impl View {
             .and_then(|content| self.shown.show(Some(&content)))
             .and_then(|()| self.shown.commit());
         match shown {
-            Ok(()) => self.emitter.drawn(),
+            Ok(()) => self.event_sender.first_frame_drawn(),
             Err(error) => log::error!("inlay-map: cannot show the map: {error}"),
         }
     }
 
     fn locate(&self) {
-        let wanted = self.props.borrow().user_location;
+        let wanted = self.props.borrow().show_user_location;
         let mut place = self.place.borrow_mut();
         match (wanted, place.is_some()) {
             (true, false) => match Located::new(self.orders.clone()) {
@@ -101,34 +103,34 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         self.tell(Order::Props(mask, Box::new(self.props.borrow().clone())));
         self.locate();
         Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        let MapViewCommand::FlyTo(camera) = MapViewCommand::take(index, from)?;
-        self.tell(Order::FlyTo(camera));
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let MapViewCommand::AnimateCameraTo(camera) = MapViewCommand::read_from(index, from)?;
+        self.tell(Order::AnimateCameraTo(camera));
         Some(())
     }
 
-    fn sight(&self, sight: Sight) {
-        self.tell(Order::Seen(sight != Sight::Far));
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        self.tell(Order::Seen(proximity != ScreenProximity::Far));
     }
 
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         let size = [size.width, size.height].map(|length| f32::from(length).round() as u32);
         self.tell(Order::Size(size, f64::from(scale)));
     }
 
-    fn input(&self, input: &PlatformInput) -> bool {
+    fn handle_input(&self, input: &PlatformInput) -> bool {
         let order = hand::order(input, &self.props.borrow());
         let used = order.is_some();
         if let Some(order) = order {
@@ -151,7 +153,7 @@ impl Located {
         locator.SetMovementThreshold(5.)?;
         let moved = TypedEventHandler::new(move |_, args: Ref<'_, PositionChangedEventArgs>| {
             let at = args.ok()?.Position()?.Coordinate()?.Point()?.Position()?;
-            let here = Place {
+            let here = MapCoordinate {
                 latitude: at.Latitude,
                 longitude: at.Longitude,
             };

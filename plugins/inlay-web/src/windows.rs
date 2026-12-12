@@ -14,32 +14,34 @@ use parallax::gpui::{
     App, Edges, Modifiers, MouseButton, NavigationDirection, Pixels, PlatformInput, Point,
     ScrollDelta, Size, Window,
 };
-use parallax_inlay::value::Reader;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, windows};
+use parallax_inlay::WireReader;
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity, windows,
+};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 
 use crate::WebViewProps;
 use session::Session;
 
 pub fn web_session(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let hwnd = windows::hwnd("web_session", window)?;
-    Ok(Session::new(emitter, hwnd))
+    Ok(Session::new(event_sender, hwnd))
 }
 
 pub fn web_view(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
-    let shown = windows::View::new("web_view", &emitter, window)?;
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    let shown = windows::View::new("web_view", &event_sender, window)?;
     let hwnd = windows::hwnd("web_view", window)?;
     Ok(Rc::new_cyclic(|this| View {
         this: this.clone(),
-        emitter,
+        event_sender,
         hwnd,
         shown,
         props: RefCell::default(),
@@ -52,7 +54,7 @@ pub fn web_view(
 /// Where a session's page shows.
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     hwnd: HWND,
     /// WebView2 renders the page into its visual.
     shown: windows::View,
@@ -89,11 +91,11 @@ impl View {
     }
 
     fn insets(&self) -> Edges<f64> {
-        self.props.borrow().insets
+        self.props.borrow().content_insets
     }
 
     fn transparent(&self) -> bool {
-        self.props.borrow().transparent
+        self.props.borrow().transparent_background
     }
 
     fn with_session(&self, tell: impl FnOnce(&Session)) {
@@ -117,15 +119,20 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         if mask & WebViewProps::SESSION != 0 {
-            let next = peers.get::<Session>(self.props.borrow().session);
+            let next = live_inlays.get::<Session>(self.props.borrow().session);
             let past = self.session.replace(next);
             if let Some(past) = past {
                 past.leave(self);
@@ -137,32 +144,32 @@ impl RustInlay for View {
         Some(())
     }
 
-    fn sight(&self, sight: Sight) {
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
         // A hidden page stops painting and its timers slow down.
-        self.visible.set(sight != Sight::Far);
+        self.visible.set(proximity != ScreenProximity::Far);
         self.with_session(|session| session.reveal(self));
     }
 
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         self.placed(|place| {
             place.size = size;
             place.scale = scale;
         });
     }
 
-    fn moved(&self, origin: Point<Pixels>, scale: f32) {
+    fn view_moved(&self, origin: Point<Pixels>, scale: f32) {
         self.placed(|place| {
             place.origin = origin;
             place.scale = scale;
         });
     }
 
-    fn focus(&self, focused: bool) {
+    fn keyboard_focus_changed(&self, focused: bool) {
         self.with_session(|session| session.focus(self, focused));
     }
 
     /// Keys never come here while the page has them: WebView2 takes the window's keyboard focus and reads them itself.
-    fn input(&self, input: &PlatformInput) -> bool {
+    fn handle_input(&self, input: &PlatformInput) -> bool {
         let Some(session) = self.session.borrow().clone() else {
             return false;
         };

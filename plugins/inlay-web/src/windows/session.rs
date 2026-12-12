@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 use parallax::gpui::SharedString;
-use parallax_inlay::value::Reader;
-use parallax_inlay::{Emitter, Peers, RustInlay};
+use parallax_inlay::WireReader;
+use parallax_inlay::{InlayEventSender, InlayImplementedInRust, LiveInlays};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, ContentLoadingEventHandler,
@@ -30,7 +30,10 @@ use windows::core::{Error, HSTRING, IUnknown, Interface as _, PWSTR, Result};
 
 use super::View;
 use crate::session::{self, PAGE, SETTINGS};
-use crate::{WebResult, WebScript, WebSessionCommand, WebSessionEvent, WebSessionProps, WebState};
+use crate::{
+    JavascriptResult, JavascriptToEvaluate, WebPageState, WebSessionCommand, WebSessionEvent,
+    WebSessionProps,
+};
 
 /// `window.parallax.postMessage(text)`, as wry adds `window.ipc`.
 const BRIDGE: &str = "Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: s => window.chrome.webview.postMessage(s) }) });";
@@ -42,7 +45,7 @@ const COMPLETED: f64 = 1.0;
 
 pub struct Session {
     this: Weak<Session>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     /// The window it was made in, WebView2's parent until a view in another shows it.
     hwnd: HWND,
     props: RefCell<WebSessionProps>,
@@ -66,7 +69,7 @@ pub struct Session {
 /// The session's first page.
 enum First {
     /// Not there yet: scripts wait for it.
-    Coming(Vec<WebScript>),
+    Coming(Vec<JavascriptToEvaluate>),
     /// The page has content, so a view that shows it has a first frame.
     Shown,
 }
@@ -92,10 +95,10 @@ struct Page {
 }
 
 impl Session {
-    pub fn new(emitter: Emitter, hwnd: HWND) -> Rc<Self> {
+    pub fn new(event_sender: InlayEventSender, hwnd: HWND) -> Rc<Self> {
         Rc::new_cyclic(|this| Self {
             this: this.clone(),
-            emitter,
+            event_sender,
             hwnd,
             props: RefCell::default(),
             life: RefCell::new(Life::New),
@@ -111,7 +114,7 @@ impl Session {
     }
 
     fn fail(&self, why: impl ToString) {
-        WebSessionEvent::Failed(why.to_string().into()).say(&self.emitter);
+        WebSessionEvent::LoadingFailed(why.to_string().into()).send_to_app(&self.event_sender);
     }
 
     /// Runs a call on the page, if there is one; what WebView2 refuses is logged.
@@ -205,7 +208,7 @@ impl Session {
         unsafe {
             let environment: ICoreWebView2Environment10 = environment.cast()?;
             let options = environment.CreateCoreWebView2ControllerOptions()?;
-            options.SetIsInPrivateModeEnabled(self.props.borrow().private)?;
+            options.SetIsInPrivateModeEnabled(self.props.borrow().private_browsing)?;
             environment
                 .CreateCoreWebView2CompositionControllerWithOptions(self.hwnd, &options, &made)
         }
@@ -217,17 +220,22 @@ impl Session {
             First::Coming(waiting) => std::mem::take(waiting),
             First::Shown => return,
         };
-        for WebScript { id, .. } in waiting {
+        for JavascriptToEvaluate { id, .. } in waiting {
             let value = SharedString::from(why.to_owned());
             let ok = false;
-            WebSessionEvent::Evaluated(WebResult { id, value, ok }).say(&self.emitter);
+            WebSessionEvent::JavascriptEvaluated(JavascriptResult {
+                id,
+                json_or_error_message: value,
+                succeeded: ok,
+            })
+            .send_to_app(&self.event_sender);
         }
     }
 
     fn give_up(&self, error: &Error) {
         if let Life::Starting(waited) | Life::Opening(_, waited) = self.life.replace(Life::Failed) {
             for command in waited {
-                if let WebSessionCommand::Evaluate(script) = command {
+                if let WebSessionCommand::EvaluateJavascript(script) = command {
                     self.hold(script);
                 }
             }
@@ -235,7 +243,7 @@ impl Session {
         self.refuse_scripts("WebView2 is not running");
         self.fail(format!("WebView2 cannot start: {error}"));
         self.with_view(|view| {
-            view.emitter.broke(error.to_string());
+            view.event_sender.view_failed(error.to_string());
         });
     }
 
@@ -271,8 +279,8 @@ impl Session {
         unsafe {
             let settings = page.webview.Settings()?;
             settings.SetIsStatusBarEnabled(false)?;
-            settings.SetAreDevToolsEnabled(props.inspectable)?;
-            settings.SetIsScriptEnabled(props.javascript)?;
+            settings.SetAreDevToolsEnabled(props.developer_tools_enabled)?;
+            settings.SetIsScriptEnabled(props.javascript_enabled)?;
             if let Ok(settings) = settings.cast::<ICoreWebView2Settings2>() {
                 let mut own = self.agent.borrow_mut();
                 match &props.user_agent {
@@ -291,7 +299,7 @@ impl Session {
                 }
             }
             if let Ok(settings) = settings.cast::<ICoreWebView2Settings6>() {
-                settings.SetIsSwipeNavigationEnabled(props.swipe_navigation)?;
+                settings.SetIsSwipeNavigationEnabled(props.swipe_navigation_enabled)?;
             }
         }
         Ok(())
@@ -302,7 +310,13 @@ impl Session {
     fn add_scripts(&self, page: &Page, load: bool) -> Result<()> {
         let past = self.scripts.take();
         let sources: Vec<HSTRING> = std::iter::once(BRIDGE)
-            .chain(self.props.borrow().scripts.iter().map(AsRef::as_ref))
+            .chain(
+                self.props
+                    .borrow()
+                    .scripts_run_before_page
+                    .iter()
+                    .map(AsRef::as_ref),
+            )
             .map(HSTRING::from)
             .collect();
         for id in past {
@@ -371,15 +385,15 @@ impl Session {
         // SAFETY: plain calls on a live webview.
         unsafe {
             match command {
-                WebSessionCommand::Load(url) => {
+                WebSessionCommand::LoadUrl(url) => {
                     self.navigate(page, &url);
                     Ok(())
                 }
-                WebSessionCommand::Back => page.webview.GoBack(),
-                WebSessionCommand::Forward => page.webview.GoForward(),
+                WebSessionCommand::GoBack => page.webview.GoBack(),
+                WebSessionCommand::GoForward => page.webview.GoForward(),
                 WebSessionCommand::Reload => page.webview.Reload(),
-                WebSessionCommand::Stop => page.webview.Stop(),
-                WebSessionCommand::Evaluate(script) => match self.hold(script) {
+                WebSessionCommand::StopLoading => page.webview.Stop(),
+                WebSessionCommand::EvaluateJavascript(script) => match self.hold(script) {
                     Some(script) => self.evaluate(page, script),
                     None => Ok(()),
                 },
@@ -388,13 +402,22 @@ impl Session {
     }
 
     /// As wry's `execute_script`.
-    fn evaluate(&self, page: &Page, WebScript { id, source }: WebScript) -> Result<()> {
+    fn evaluate(
+        &self,
+        page: &Page,
+        JavascriptToEvaluate { id, source }: JavascriptToEvaluate,
+    ) -> Result<()> {
         let source = HSTRING::from(source.as_ref());
         let this = self.this.clone();
         let answer = move |ok: bool, value: String| {
             if let Some(session) = this.upgrade() {
                 let value = value.into();
-                WebSessionEvent::Evaluated(WebResult { id, value, ok }).say(&session.emitter);
+                WebSessionEvent::JavascriptEvaluated(JavascriptResult {
+                    id,
+                    json_or_error_message: value,
+                    succeeded: ok,
+                })
+                .send_to_app(&session.event_sender);
             }
         };
         match page.webview.cast::<ICoreWebView2_21>() {
@@ -434,22 +457,22 @@ impl Session {
             let state = unsafe {
                 page.webview.CanGoBack(&mut back)?;
                 page.webview.CanGoForward(&mut forward)?;
-                WebState {
+                WebPageState {
                     url: read(|out| page.webview.Source(out))?.into(),
                     title: read(|out| page.webview.DocumentTitle(out))?.into(),
                     can_go_back: back.as_bool(),
                     can_go_forward: forward.as_bool(),
-                    loading: self.loading.get(),
+                    is_loading: self.loading.get(),
                 }
             };
-            WebSessionEvent::State(state).say(&self.emitter);
+            WebSessionEvent::PageStateChanged(state).send_to_app(&self.event_sender);
             Ok(())
         });
     }
 
     fn loading(&self, loading: bool, progress: f64) {
         self.loading.set(loading);
-        WebSessionEvent::Progress(progress).say(&self.emitter);
+        WebSessionEvent::LoadingProgressChanged(progress).send_to_app(&self.event_sender);
         self.tell_state();
     }
 
@@ -461,7 +484,7 @@ impl Session {
         };
         self.with_view(|view| {
             self.inset(view);
-            view.emitter.drawn();
+            view.event_sender.first_frame_drawn();
         });
         for script in waiting {
             self.page(|page| self.evaluate(page, script));
@@ -473,7 +496,7 @@ impl Session {
     }
 
     /// Has `script` wait for the first page, or gives it back when that is there.
-    fn hold(&self, script: WebScript) -> Option<WebScript> {
+    fn hold(&self, script: JavascriptToEvaluate) -> Option<JavascriptToEvaluate> {
         match &mut *self.first.borrow_mut() {
             First::Coming(waiting) => {
                 waiting.push(script);
@@ -485,9 +508,9 @@ impl Session {
 
     /// True when the app takes links with `url`'s scheme, and was given this one.
     fn external(&self, url: &str) -> bool {
-        let external = session::external(&self.props.borrow().external_schemes, url);
+        let external = session::external(&self.props.borrow().url_schemes_sent_to_app, url);
         if external {
-            WebSessionEvent::Opened(url.to_owned().into()).say(&self.emitter);
+            WebSessionEvent::LinkSentToApp(url.to_owned().into()).send_to_app(&self.event_sender);
         }
         external
     }
@@ -603,7 +626,8 @@ impl Session {
                 &on!(WebMessageReceivedEventHandler, |session, args| {
                     let Some(args) = args else { return Ok(()) };
                     let text = read(|out| args.TryGetWebMessageAsString(out))?;
-                    WebSessionEvent::Message(text.into()).say(&session.emitter);
+                    WebSessionEvent::PageMessageReceived(text.into())
+                        .send_to_app(&session.event_sender);
                     Ok(())
                 }),
                 &mut token,
@@ -613,7 +637,7 @@ impl Session {
                     let Some(args) = args else { return Ok(()) };
                     let url = read(|out| args.Uri(out))?;
                     args.SetHandled(true)?;
-                    WebSessionEvent::Opened(url.into()).say(&session.emitter);
+                    WebSessionEvent::LinkSentToApp(url.into()).send_to_app(&session.event_sender);
                     Ok(())
                 }),
                 &mut token,
@@ -712,7 +736,7 @@ impl Session {
         self.forget(view);
         self.shown.borrow_mut().push(view.this.clone());
         if matches!(*self.life.borrow(), Life::Failed) {
-            view.emitter.broke("WebView2 is not running");
+            view.event_sender.view_failed("WebView2 is not running");
             return;
         }
         self.dress(view);
@@ -728,7 +752,7 @@ impl Session {
                 page.controller.SetIsVisible(view.visible.get())?;
             }
             if self.is_drawn() {
-                view.emitter.drawn();
+                view.event_sender.first_frame_drawn();
             }
             Ok(())
         });
@@ -869,9 +893,9 @@ impl Session {
     }
 }
 
-impl RustInlay for Session {
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+impl InlayImplementedInRust for Session {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         if matches!(*self.life.borrow(), Life::New) {
             self.start();
             return Some(());
@@ -882,7 +906,7 @@ impl RustInlay for Session {
                 self.set(page)?;
             }
             let load = mask & PAGE != 0;
-            if mask & WebSessionProps::SCRIPTS != 0 {
+            if mask & WebSessionProps::SCRIPTS_RUN_BEFORE_PAGE != 0 {
                 self.add_scripts(page, load)?;
             } else if load {
                 self.load();
@@ -892,14 +916,14 @@ impl RustInlay for Session {
         Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        let command = WebSessionCommand::take(index, from)?;
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let command = WebSessionCommand::read_from(index, from)?;
         if let Life::Starting(waiting) | Life::Opening(_, waiting) = &mut *self.life.borrow_mut() {
             waiting.push(command);
             return Some(());
         }
         if matches!(*self.life.borrow(), Life::Failed)
-            && let WebSessionCommand::Evaluate(script) = command
+            && let WebSessionCommand::EvaluateJavascript(script) = command
         {
             self.hold(script);
             self.refuse_scripts("WebView2 is not running");

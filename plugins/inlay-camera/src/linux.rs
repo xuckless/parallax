@@ -10,27 +10,33 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use parallax::gpui::{App, Bounds, NativeView, Pixels, Size, Window, point, size};
+use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told, Worker, gst};
-use parallax_inlay::value::Reader;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight};
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 
-use crate::{CameraCommand, CameraPreviewProps, CameraProps};
+use crate::{CameraPreviewProps, CameraSessionCommand, CameraSessionProps};
 use capture::{Order, Screen, Stage};
 
-pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn camera_session(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    cx: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     gst::available().map_err(|missing| {
         log::error!("inlay-camera: no GStreamer on this system: {missing}");
-        Error::Unsupported("camera")
+        Error::NotSupportedOnThisTarget("camera")
     })?;
     let stage = Arc::<Stage>::default();
     let capture = {
         let (stage, background) = (stage.clone(), cx.background_executor().clone());
         Worker::new("parallax-camera", cx, move |orders, inbox| {
-            capture::run(emitter, stage, background, inbox, &orders);
+            capture::run(event_sender, stage, background, inbox, &orders);
         })
     };
     Ok(Rc::new(Camera {
-        capture: capture.map_err(|error| Error::Create("camera", error))?,
+        capture: capture.map_err(|error| Error::CreationFailed("camera", error))?,
         stage,
         props: RefCell::default(),
         shown: RefCell::default(),
@@ -38,16 +44,16 @@ pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn R
 }
 
 pub fn camera_preview(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let shown = linux::View::new(window, cx, move |told| match told {
-        Told::Drawn => emitter.drawn(),
+        Told::Drawn => event_sender.first_frame_drawn(),
         // The camera paces the pictures, and they are never the GPU's.
         Told::Next | Told::Refused => {}
     })
-    .map_err(Error::Attach)?;
+    .map_err(Error::WindowRefusedView)?;
     let (wake, woken) = async_channel::unbounded();
     let view = Rc::new_cyclic(|this| View {
         this: this.clone(),
@@ -76,14 +82,14 @@ pub fn camera_preview(
 struct Camera {
     capture: Worker<Order>,
     stage: Arc<Stage>,
-    props: RefCell<CameraProps>,
+    props: RefCell<CameraSessionProps>,
     /// The preview that shows it: the last one made.
     shown: RefCell<Weak<View>>,
 }
 
-impl RustInlay for Camera {
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+impl InlayImplementedInRust for Camera {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         self.capture.send(Order::Props(props));
         // The zoom is the part the preview shows.
@@ -94,9 +100,9 @@ impl RustInlay for Camera {
         Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        match CameraCommand::take(index, from)? {
-            CameraCommand::Capture => self.capture.send(Order::Photo),
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        match CameraSessionCommand::read_from(index, from)? {
+            CameraSessionCommand::CapturePhoto => self.capture.send(Order::Photo),
         }
         Some(())
     }
@@ -144,20 +150,25 @@ impl Drop for View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         Some(self.shown.proxy())
     }
 
-    fn attached(&self, view: &NativeView) {
-        self.shown.attached(view);
+    fn native_view_attached(&self, view: &NativeView) {
+        self.shown.native_view_attached(view);
         self.place();
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
         let mut props = CameraPreviewProps::default();
-        props.take(mask, from)?;
-        let next = peers.get::<Camera>(props.camera);
+        props.read_changed(mask, from)?;
+        let next = live_inlays.get::<Camera>(props.session);
         let to = next.as_ref().map(Rc::downgrade).unwrap_or_default();
         if let Some(last) = self.camera.replace(to).upgrade() {
             last.stage.leave(&self.screen);
@@ -170,11 +181,11 @@ impl RustInlay for View {
         Some(())
     }
 
-    fn sight(&self, sight: Sight) {
-        self.shown.sight(sight);
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        self.shown.screen_proximity_changed(proximity);
     }
 
-    fn resize(&self, size: Size<Pixels>, _: f32) {
+    fn view_resized(&self, size: Size<Pixels>, _: f32) {
         self.size.set(size);
         self.place();
     }

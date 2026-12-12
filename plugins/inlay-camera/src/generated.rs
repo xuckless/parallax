@@ -3,22 +3,22 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum Facing {
+pub enum CameraFacing {
     #[default]
     Back,
     Front,
 }
 
-impl Value for Facing {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for CameraFacing {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Back),
             1 => Some(Self::Front),
             _ => None,
@@ -28,7 +28,7 @@ impl Value for Facing {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum CodeFormat {
+pub enum BarcodeFormat {
     #[default]
     Qr,
     Ean13,
@@ -40,12 +40,12 @@ pub enum CodeFormat {
     DataMatrix,
 }
 
-impl Value for CodeFormat {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for BarcodeFormat {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             0 => Some(Self::Qr),
             1 => Some(Self::Ean13),
             2 => Some(Self::Ean8),
@@ -61,267 +61,47 @@ impl Value for CodeFormat {
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Code {
-    pub format: CodeFormat,
+pub struct ScannedBarcode {
+    pub format: BarcodeFormat,
     pub text: gpui::SharedString,
 }
 
-impl Default for Code {
+impl Default for ScannedBarcode {
     fn default() -> Self {
         Self {
-            format: CodeFormat::Qr,
+            format: BarcodeFormat::Qr,
             text: "".into(),
         }
     }
 }
 
-impl Value for Code {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.format, out);
-        Value::put(&self.text, out);
+impl WireValue for ScannedBarcode {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.format, out);
+        WireValue::write_to(&self.text, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            format: Value::take(from)?,
-            text: Value::take(from)?,
+            format: WireValue::read_from(from)?,
+            text: WireValue::read_from(from)?,
         })
     }
 }
 
-/// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
-#[derive(Clone)]
-#[non_exhaustive]
-pub struct Camera {
-    pub facing: Facing,
-    pub active: bool,
-    pub torch: bool,
-    /// 1 is the lens's own.
-    pub zoom: f64,
-    /// Code formats to look for; empty scans nothing.
-    pub scan: Vec<CodeFormat>,
-}
-
-impl Camera {
-    pub fn new(facing: Facing) -> Self {
-        Self {
-            facing: facing,
-            active: true,
-            torch: false,
-            zoom: 1.0,
-            scan: Vec::new(),
-        }
-    }
-
-    pub fn facing(mut self, facing: Facing) -> Self {
-        self.facing = facing;
-        self
-    }
-    pub fn active(mut self, active: bool) -> Self {
-        self.active = active;
-        self
-    }
-    pub fn torch(mut self, torch: bool) -> Self {
-        self.torch = torch;
-        self
-    }
-    /// 1 is the lens's own.
-    pub fn zoom(mut self, zoom: f64) -> Self {
-        self.zoom = zoom;
-        self
-    }
-    /// Code formats to look for; empty scans nothing.
-    pub fn scan(mut self, scan: impl IntoIterator<Item = impl Into<CodeFormat>>) -> Self {
-        self.scan = scan.into_iter().map(Into::into).collect();
-        self
-    }
-}
-
-/// Equal when the OS side would get the same bytes, so a NaN equals itself.
-impl PartialEq for Camera {
-    fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-#[non_exhaustive]
-pub enum CameraEvent {
-    Scanned(Code),
-    /// A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL.
-    Photo(gpui::SharedString),
-    Failed(gpui::SharedString),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-#[non_exhaustive]
-pub enum CameraCommand {
-    Capture,
-}
-
-impl inlay::Kind for Camera {
-    type Event = CameraEvent;
-    type Command = CameraCommand;
-
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("camera")
-        .apple(c"PLXMake_camera")
-        .android("io.github.xuckless.parallax.camera.CameraInlay")
-        .rust(cfg_select! {
-            target_os = "windows" => { Some(crate::windows::camera) }
-            target_os = "linux" => { Some(crate::linux::camera) }
-            target_family = "wasm" => { Some(crate::web::camera) }
-            _ => { None }
-        });
-
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.facing, &previous.facing)) << 0
-            | u64::from(!same(&self.active, &previous.active)) << 1
-            | u64::from(!same(&self.torch, &previous.torch)) << 2
-            | u64::from(!same(&self.zoom, &previous.zoom)) << 3
-            | u64::from(!same(&self.scan, &previous.scan)) << 4
-    }
-
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
-        if mask & 1 << 0 != 0 {
-            Value::put(&self.facing, out);
-        }
-        if mask & 1 << 1 != 0 {
-            Value::put(&self.active, out);
-        }
-        if mask & 1 << 2 != 0 {
-            Value::put(&self.torch, out);
-        }
-        if mask & 1 << 3 != 0 {
-            Value::put(&self.zoom, out);
-        }
-        if mask & 1 << 4 != 0 {
-            Value::put(&self.scan, out);
-        }
-    }
-
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
-        match index {
-            0 => Some(CameraEvent::Scanned(Value::take(from)?)),
-            1 => Some(CameraEvent::Photo(Value::take(from)?)),
-            2 => Some(CameraEvent::Failed(Value::take(from)?)),
-            _ => None,
-        }
-    }
-
-    fn absorb(&mut self, event: &Self::Event) -> bool {
-        match *event {
-            CameraEvent::Scanned(ref value) => false,
-            CameraEvent::Photo(ref value) => false,
-            CameraEvent::Failed(ref value) => false,
-        }
-    }
-
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
-        match *command {
-            CameraCommand::Capture => 0,
-        }
-    }
-}
-
-impl inlay::ObjectKind for Camera {}
-
-/// The props [`Camera`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
-#[derive(Clone)]
-pub(crate) struct CameraProps {
-    pub facing: Facing,
-    pub active: bool,
-    pub torch: bool,
-    /// 1 is the lens's own.
-    pub zoom: f64,
-    /// Code formats to look for; empty scans nothing.
-    pub scan: Vec<CodeFormat>,
-}
-
-impl CameraProps {
-    pub const FACING: u64 = 1 << 0;
-    pub const ACTIVE: u64 = 1 << 1;
-    pub const TORCH: u64 = 1 << 2;
-    pub const ZOOM: u64 = 1 << 3;
-    pub const SCAN: u64 = 1 << 4;
-
-    /// Takes a change's props. `None` when they do not decode.
-    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
-        if mask & Self::FACING != 0 {
-            self.facing = Value::take(from)?;
-        }
-        if mask & Self::ACTIVE != 0 {
-            self.active = Value::take(from)?;
-        }
-        if mask & Self::TORCH != 0 {
-            self.torch = Value::take(from)?;
-        }
-        if mask & Self::ZOOM != 0 {
-            self.zoom = Value::take(from)?;
-        }
-        if mask & Self::SCAN != 0 {
-            self.scan = Value::take(from)?;
-        }
-        Some(())
-    }
-}
-
-impl Default for CameraProps {
-    fn default() -> Self {
-        Self {
-            facing: Facing::Back,
-            active: true,
-            torch: false,
-            zoom: 1.0,
-            scan: Vec::new(),
-        }
-    }
-}
-
-impl CameraEvent {
-    /// Tells the app, from any thread.
-    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
-        let mut out = Vec::new();
-        let index = match *self {
-            CameraEvent::Scanned(ref value) => {
-                Value::put(value, &mut out);
-                0
-            }
-            CameraEvent::Photo(ref value) => {
-                Value::put(value, &mut out);
-                1
-            }
-            CameraEvent::Failed(ref value) => {
-                Value::put(value, &mut out);
-                2
-            }
-        };
-        emitter.emit(index, out);
-    }
-}
-
-impl CameraCommand {
-    /// `None` when it does not decode.
-    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
-        match index {
-            0 => Some(Self::Capture),
-            _ => None,
-        }
-    }
-}
-
-/// What a `Camera` sees, filling its element.
+/// What a `CameraSession` sees, filling its element.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct CameraPreview {
-    pub camera: inlay::Object<Camera>,
+    pub session: inlay::NativeObject<CameraSession>,
 }
 
 impl CameraPreview {
-    pub fn new(camera: inlay::Object<Camera>) -> Self {
-        Self { camera: camera }
+    pub fn new(session: inlay::NativeObject<CameraSession>) -> Self {
+        Self { session: session }
     }
 
-    pub fn camera(mut self, camera: inlay::Object<Camera>) -> Self {
-        self.camera = camera;
+    pub fn session(mut self, session: inlay::NativeObject<CameraSession>) -> Self {
+        self.session = session;
         self
     }
 }
@@ -329,7 +109,7 @@ impl CameraPreview {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for CameraPreview {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
@@ -341,68 +121,68 @@ pub enum CameraPreviewEvent {}
 #[non_exhaustive]
 pub enum CameraPreviewCommand {}
 
-impl inlay::Kind for CameraPreview {
+impl inlay::InlayKind for CameraPreview {
     type Event = CameraPreviewEvent;
     type Command = CameraPreviewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("camera_preview")
-        .apple(c"PLXMake_camera_preview")
-        .android("io.github.xuckless.parallax.camera.CameraPreviewInlay")
-        .rust(cfg_select! {
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("camera_preview")
+        .apple_factory_class(c"PLXMake_camera_preview")
+        .android_class("io.github.xuckless.parallax.camera.CameraPreviewInlay")
+        .rust_constructor(cfg_select! {
             target_os = "windows" => { Some(crate::windows::camera_preview) }
             target_os = "linux" => { Some(crate::linux::camera_preview) }
             target_family = "wasm" => { Some(crate::web::camera_preview) }
             _ => { None }
         });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.camera, &previous.camera)) << 0
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.session, &previous.session)) << 0
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.camera, out);
+            WireValue::write_to(&self.session, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {}
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
 }
 
-impl inlay::ViewKind for CameraPreview {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
-        <Self as inlay::Kind>::SPEC,
+impl inlay::InlayViewKind for CameraPreview {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
         inlay::Input::App,
-        inlay::Keep::Asleep { live: 1 },
+        inlay::OffScreenPolicy::KeepState { max_live_views: 1 },
     )
-    .first_frame()
-    .holds_objects();
+    .reports_first_frame()
+    .has_native_object_props();
 }
 
 /// The props [`CameraPreview`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct CameraPreviewProps {
-    pub camera: inlay::Id,
+    pub session: inlay::InlayId,
 }
 
 impl CameraPreviewProps {
-    pub const CAMERA: u64 = 1 << 0;
+    pub const SESSION: u64 = 1 << 0;
 
-    /// Takes a change's props. `None` when they do not decode.
-    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
-        if mask & Self::CAMERA != 0 {
-            self.camera = Value::take(from)?;
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
+        if mask & Self::SESSION != 0 {
+            self.session = WireValue::read_from(from)?;
         }
         Some(())
     }
@@ -410,6 +190,241 @@ impl CameraPreviewProps {
 
 impl Default for CameraPreviewProps {
     fn default() -> Self {
-        Self { camera: 0 }
+        Self { session: 0 }
+    }
+}
+
+/// A camera session: photos and barcode scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct CameraSession {
+    pub facing: CameraFacing,
+    pub running: bool,
+    pub torch_on: bool,
+    /// 1 is the lens's own field of view.
+    pub zoom_factor: f64,
+    /// Barcode formats (QR codes are one) to look for; empty scans nothing.
+    pub scanned_barcode_formats: Vec<BarcodeFormat>,
+}
+
+impl CameraSession {
+    pub fn new(facing: CameraFacing) -> Self {
+        Self {
+            facing: facing,
+            running: true,
+            torch_on: false,
+            zoom_factor: 1.0,
+            scanned_barcode_formats: Vec::new(),
+        }
+    }
+
+    pub fn facing(mut self, facing: CameraFacing) -> Self {
+        self.facing = facing;
+        self
+    }
+    pub fn running(mut self, running: bool) -> Self {
+        self.running = running;
+        self
+    }
+    pub fn torch_on(mut self, torch_on: bool) -> Self {
+        self.torch_on = torch_on;
+        self
+    }
+    /// 1 is the lens's own field of view.
+    pub fn zoom_factor(mut self, zoom_factor: f64) -> Self {
+        self.zoom_factor = zoom_factor;
+        self
+    }
+    /// Barcode formats (QR codes are one) to look for; empty scans nothing.
+    pub fn scanned_barcode_formats(
+        mut self,
+        scanned_barcode_formats: impl IntoIterator<Item = impl Into<BarcodeFormat>>,
+    ) -> Self {
+        self.scanned_barcode_formats = scanned_barcode_formats
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        self
+    }
+}
+
+/// Equal when the OS side would get the same bytes, so a NaN equals itself.
+impl PartialEq for CameraSession {
+    fn eq(&self, other: &Self) -> bool {
+        inlay::InlayKind::changed_props_mask(self, other) == 0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum CameraSessionEvent {
+    BarcodeScanned(ScannedBarcode),
+    /// A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL.
+    PhotoCaptured(gpui::SharedString),
+    CameraFailed(gpui::SharedString),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum CameraSessionCommand {
+    CapturePhoto,
+}
+
+impl inlay::InlayKind for CameraSession {
+    type Event = CameraSessionEvent;
+    type Command = CameraSessionCommand;
+
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("camera_session")
+        .apple_factory_class(c"PLXMake_camera_session")
+        .android_class("io.github.xuckless.parallax.camera.CameraSessionInlay")
+        .rust_constructor(cfg_select! {
+            target_os = "windows" => { Some(crate::windows::camera_session) }
+            target_os = "linux" => { Some(crate::linux::camera_session) }
+            target_family = "wasm" => { Some(crate::web::camera_session) }
+            _ => { None }
+        });
+
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.facing, &previous.facing)) << 0
+            | u64::from(!same_on_the_wire(&self.running, &previous.running)) << 1
+            | u64::from(!same_on_the_wire(&self.torch_on, &previous.torch_on)) << 2
+            | u64::from(!same_on_the_wire(&self.zoom_factor, &previous.zoom_factor)) << 3
+            | u64::from(!same_on_the_wire(
+                &self.scanned_barcode_formats,
+                &previous.scanned_barcode_formats,
+            )) << 4
+    }
+
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
+        if mask & 1 << 0 != 0 {
+            WireValue::write_to(&self.facing, out);
+        }
+        if mask & 1 << 1 != 0 {
+            WireValue::write_to(&self.running, out);
+        }
+        if mask & 1 << 2 != 0 {
+            WireValue::write_to(&self.torch_on, out);
+        }
+        if mask & 1 << 3 != 0 {
+            WireValue::write_to(&self.zoom_factor, out);
+        }
+        if mask & 1 << 4 != 0 {
+            WireValue::write_to(&self.scanned_barcode_formats, out);
+        }
+    }
+
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
+        match index {
+            0 => Some(CameraSessionEvent::BarcodeScanned(WireValue::read_from(
+                from,
+            )?)),
+            1 => Some(CameraSessionEvent::PhotoCaptured(WireValue::read_from(
+                from,
+            )?)),
+            2 => Some(CameraSessionEvent::CameraFailed(WireValue::read_from(
+                from,
+            )?)),
+            _ => None,
+        }
+    }
+
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
+        match *event {
+            CameraSessionEvent::BarcodeScanned(ref value) => false,
+            CameraSessionEvent::PhotoCaptured(ref value) => false,
+            CameraSessionEvent::CameraFailed(ref value) => false,
+        }
+    }
+
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+        match *command {
+            CameraSessionCommand::CapturePhoto => 0,
+        }
+    }
+}
+
+impl inlay::InlayObjectKind for CameraSession {}
+
+/// The props [`CameraSession`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct CameraSessionProps {
+    pub facing: CameraFacing,
+    pub running: bool,
+    pub torch_on: bool,
+    /// 1 is the lens's own field of view.
+    pub zoom_factor: f64,
+    /// Barcode formats (QR codes are one) to look for; empty scans nothing.
+    pub scanned_barcode_formats: Vec<BarcodeFormat>,
+}
+
+impl CameraSessionProps {
+    pub const FACING: u64 = 1 << 0;
+    pub const RUNNING: u64 = 1 << 1;
+    pub const TORCH_ON: u64 = 1 << 2;
+    pub const ZOOM_FACTOR: u64 = 1 << 3;
+    pub const SCANNED_BARCODE_FORMATS: u64 = 1 << 4;
+
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
+        if mask & Self::FACING != 0 {
+            self.facing = WireValue::read_from(from)?;
+        }
+        if mask & Self::RUNNING != 0 {
+            self.running = WireValue::read_from(from)?;
+        }
+        if mask & Self::TORCH_ON != 0 {
+            self.torch_on = WireValue::read_from(from)?;
+        }
+        if mask & Self::ZOOM_FACTOR != 0 {
+            self.zoom_factor = WireValue::read_from(from)?;
+        }
+        if mask & Self::SCANNED_BARCODE_FORMATS != 0 {
+            self.scanned_barcode_formats = WireValue::read_from(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for CameraSessionProps {
+    fn default() -> Self {
+        Self {
+            facing: CameraFacing::Back,
+            running: true,
+            torch_on: false,
+            zoom_factor: 1.0,
+            scanned_barcode_formats: Vec::new(),
+        }
+    }
+}
+
+impl CameraSessionEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
+        let mut out = Vec::new();
+        let index = match *self {
+            CameraSessionEvent::BarcodeScanned(ref value) => {
+                WireValue::write_to(value, &mut out);
+                0
+            }
+            CameraSessionEvent::PhotoCaptured(ref value) => {
+                WireValue::write_to(value, &mut out);
+                1
+            }
+            CameraSessionEvent::CameraFailed(ref value) => {
+                WireValue::write_to(value, &mut out);
+                2
+            }
+        };
+        sender.send_event(index, out);
+    }
+}
+
+impl CameraSessionCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn read_from(index: u16, from: &mut WireReader) -> Option<Self> {
+        match index {
+            0 => Some(Self::CapturePhoto),
+            _ => None,
+        }
     }
 }

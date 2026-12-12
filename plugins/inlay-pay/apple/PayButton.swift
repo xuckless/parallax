@@ -5,7 +5,7 @@
 import PassKit
 import parallax_inlay
 
-extension PayLabel {
+extension PayButtonText {
   fileprivate var type: PKPaymentButtonType {
     switch self {
     case .plain: return .plain
@@ -18,7 +18,7 @@ extension PayLabel {
   }
 }
 
-extension PayLook {
+extension PayButtonColor {
   fileprivate var style: PKPaymentButtonStyle {
     switch self {
     case .automatic: return .automatic
@@ -28,7 +28,7 @@ extension PayLook {
   }
 }
 
-extension PayNetwork {
+extension PaymentCardNetwork {
   fileprivate var network: PKPaymentNetwork {
     switch self {
     case .visa: return .visa
@@ -55,32 +55,34 @@ final class PayButtonInlay: PayButtonInlayBase {
 
   private let place = PlatformView()
   private var button: PKPaymentButton?
-  private var label = PayLabel.plain
-  private var look = PayLook.automatic
+  private var text = PayButtonText.plain
+  private var color = PayButtonColor.automatic
   private var sheet = Sheet.closed
   private var isAvailabilityDue = false
 
   override var view: PlatformView { place }
 
-  override func measure(_ limit: Constraint) -> CGSize { limit.fit(button?.intrinsicContentSize ?? .zero) }
+  override func measure(_ limits: SizeLimits) -> CGSize {
+    limits.sizeWithinLimits(button?.intrinsicContentSize ?? .zero)
+  }
 
   // MARK: - Button
 
-  override func setRequest(_ request: PayRequest) { isAvailabilityDue = true }
+  override func setRequest(_ request: PaymentRequest) { isAvailabilityDue = true }
 
   private func tellAvailability() {
-    let networks = props.request.networks.map(\.network)
+    let networks = props.request.cardNetworks.map(\.network)
     let hasCard = PKPaymentAuthorizationController.canMakePayments(
       usingNetworks: networks, capabilities: Self.capabilities)
-    if !Self.isEntitled || !hasCard { emitUnavailable() }
+    if !Self.isEntitled || !hasCard { sendWalletUnavailableEvent() }
   }
 
-  override func done() {
+  override func propsChanged() {
     if isAvailabilityDue {
       isAvailabilityDue = false
       tellAvailability()
     }
-    if button == nil || (label, look) != (props.label, props.look) { make() }
+    if button == nil || (text, color) != (props.buttonText, props.buttonColor) { make() }
     button?.cornerRadius = props.cornerRadius
     button?.isEnabled = props.enabled
   }
@@ -88,10 +90,10 @@ final class PayButtonInlay: PayButtonInlayBase {
   /// PassKit fixes a button's type and style when it is made.
   private func make() {
     if let button {
-      forget(button)
+      stopListening(to: button)
       button.removeFromSuperview()
     }
-    let next = PKPaymentButton(paymentButtonType: props.label.type, paymentButtonStyle: props.look.style)
+    let next = PKPaymentButton(paymentButtonType: props.buttonText.type, paymentButtonStyle: props.buttonColor.style)
     #if canImport(UIKit)
     listen(to: next, #selector(press), for: .touchUpInside)
     #else
@@ -99,7 +101,7 @@ final class PayButtonInlay: PayButtonInlayBase {
     #endif
     place.fill(with: next)
     button = next
-    (label, look) = (props.label, props.look)
+    (text, color) = (props.buttonText, props.buttonColor)
   }
 
   // MARK: - Sheet
@@ -118,14 +120,14 @@ final class PayButtonInlay: PayButtonInlayBase {
     guard case .closed = sheet else { return }
     let order = props.request
     let request = PKPaymentRequest()
-    request.merchantIdentifier = order.merchant
-    request.countryCode = order.country
-    request.currencyCode = order.currency
-    request.supportedNetworks = order.networks.map(\.network)
+    request.merchantIdentifier = order.merchantId
+    request.countryCode = order.countryCode
+    request.currencyCode = order.currencyCode
+    request.supportedNetworks = order.cardNetworks.map(\.network)
     request.merchantCapabilities = Self.capabilities
-    for item in order.items {
+    for item in order.lineItems {
       guard let amount = Self.decimal(item.amount) else {
-        return emitFailed("the amount of \(item.label) is not a decimal number: \(item.amount)")
+        return sendPaymentFailedEvent("the amount of \(item.label) is not a decimal number: \(item.amount)")
       }
       request.paymentSummaryItems.append(PKPaymentSummaryItem(label: item.label, amount: amount))
     }
@@ -138,7 +140,7 @@ final class PayButtonInlay: PayButtonInlayBase {
       DispatchQueue.main.async {
         guard !presented, let self, case .open(controller) = self.sheet else { return }
         self.sheet = .closed
-        self.emitFailed("Apple Pay did not present its sheet")
+        self.sendPaymentFailedEvent("Apple Pay did not present its sheet")
       }
     }
   }
@@ -168,7 +170,7 @@ final class PayButtonInlay: PayButtonInlayBase {
     return (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) }
   }
 
-  override func complete(_ value: Bool) {
+  override func finishPayment(_ value: Bool) {
     guard case .authorized(let controller, let answer) = sheet else { return }
     sheet = .answered(controller, taken: value)
     answer(PKPaymentAuthorizationResult(status: value ? .success : .failure, errors: nil))
@@ -185,15 +187,15 @@ final class PayButtonInlay: PayButtonInlayBase {
     sheet = .closed
   }
 
-  override func renew() {
-    super.renew()
+  override func resetForNextInlay() {
+    super.resetForNextInlay()
     close()
     // This inlay has not heard whether the device can pay: told once its own request is here.
     isAvailabilityDue = true
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     close()
   }
 }
@@ -207,15 +209,15 @@ extension PayButtonInlay: @preconcurrency PKPaymentAuthorizationControllerDelega
       return completion(PKPaymentAuthorizationResult(status: .failure, errors: nil))
     }
     sheet = .authorized(controller, completion)
-    emitAuthorized(token)
+    sendPaymentAuthorizedEvent(token)
   }
 
   func paymentAuthorizationControllerDidFinish(_ controller: PKPaymentAuthorizationController) {
     controller.dismiss()
     switch sheet {
     case .closed, .answered(_, taken: true): break
-    case .open, .answered(_, taken: false): emitCancelled()
-    case .authorized: emitFailed("the sheet closed before `complete` was called")
+    case .open, .answered(_, taken: false): sendPaymentCancelledEvent()
+    case .authorized: sendPaymentFailedEvent("the sheet closed before `finish_payment` was sent")
     }
     sheet = .closed
   }

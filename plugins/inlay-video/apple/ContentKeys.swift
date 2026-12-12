@@ -10,10 +10,10 @@ final class ContentKeys: NSObject, AVContentKeySessionDelegate {
     let errorDescription: String?
   }
 
-  private let drm: Drm
+  private let drm: DrmConfiguration
   private let session = AVContentKeySession(keySystem: .fairPlayStreaming)
 
-  init(_ drm: Drm, for asset: AVURLAsset) {
+  init(_ drm: DrmConfiguration, for asset: AVURLAsset) {
     self.drm = drm
     super.init()
     session.setDelegate(self, queue: DispatchQueue(label: "parallax.inlay.content-keys"))
@@ -43,7 +43,7 @@ final class ContentKeys: NSObject, AVContentKeySessionDelegate {
         throw Failure(errorDescription: "the stream names no key")
       }
       let contentId = Data(url.replacingOccurrences(of: "skd://", with: "").utf8)
-      let certificate = try Self.fetch(Self.request(drm.certificateUrl), "the FairPlay certificate")
+      let certificate = try Self.fetch(Self.request(drm.fairplayCertificateUrl), "the FairPlay certificate")
       guard SecCertificateCreateWithData(nil, certificate as CFData) != nil else {
         throw Failure(errorDescription: "the FairPlay certificate received from the server is invalid")
       }
@@ -55,7 +55,7 @@ final class ContentKeys: NSObject, AVContentKeySessionDelegate {
           var license = try Self.request(drm.licenseUrl)
           license.httpMethod = "POST"
           license.httpBody = spc
-          for header in drm.headers { license.setValue(header.value, forHTTPHeaderField: header.name) }
+          for header in drm.licenseRequestHeaders { license.setValue(header.value, forHTTPHeaderField: header.name) }
           let ckc = try Self.fetch(license, "the FairPlay key")
           keyRequest.processContentKeyResponse(AVContentKeyResponse(fairPlayStreamingKeyResponseData: ckc))
         } catch {

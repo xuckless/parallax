@@ -20,7 +20,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
   private enum Page {
     case none
     /// The first page is on its way: scripts wait for it.
-    case coming([WebScript])
+    case coming([JavascriptToEvaluate])
     case shown
   }
 
@@ -30,7 +30,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
   private var page = Page.none
   /// `url` or `html` changed to something the web view doesn't have.
   private var isStale = false
-  private var told: WebState?
+  private var told: WebPageState?
   private var observers: [NSKeyValueObservation] = []
   /// The inlays showing it, oldest first. The web view is in the last one; the one before gets it back.
   private var viewers: [WebViewInlay] = []
@@ -39,7 +39,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
   private(set) lazy var web: WKWebView = {
     let config = WKWebViewConfiguration()
     // Incognito mode
-    config.websiteDataStore = props.private ? .nonPersistent() : .default()
+    config.websiteDataStore = props.privateBrowsing ? .nonPersistent() : .default()
     config.userContentController.add(self, name: Self.messageHandlerName)
     #if canImport(UIKit)
     config.allowsInlineMediaPlayback = true
@@ -57,7 +57,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
       watch(web, \.url), watch(web, \.title), watch(web, \.canGoBack), watch(web, \.canGoForward),
       watch(web, \.isLoading),
       web.observe(\.estimatedProgress) { [weak self] web, _ in
-        MainActor.assumeIsolated { self?.emitProgress(web.estimatedProgress) }
+        MainActor.assumeIsolated { self?.sendLoadingProgressChangedEvent(web.estimatedProgress) }
       },
     ]
     return web
@@ -69,12 +69,12 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
 
   /// WebKit changes several of these at a time: only what makes a new state goes out.
   private func tell() {
-    let state = WebState(
+    let state = WebPageState(
       url: web.url?.absoluteString ?? "", title: web.title ?? "", canGoBack: web.canGoBack,
-      canGoForward: web.canGoForward, loading: web.isLoading)
+      canGoForward: web.canGoForward, isLoading: web.isLoading)
     guard state != told else { return }
     told = state
-    emitState(state)
+    sendPageStateChangedEvent(state)
   }
 
   // MARK: - Props
@@ -87,16 +87,16 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
   override func setHtml(_ html: String?) { isStale = true }
   override func setUserAgent(_ userAgent: String?) { web.customUserAgent = userAgent }
 
-  override func setInspectable(_ inspectable: Bool) {
+  override func setDeveloperToolsEnabled(_ inspectable: Bool) {
     // Before macOS 13.3 there is only a private key for it.
     if #available(iOS 16.4, macOS 13.3, *) { web.isInspectable = inspectable }
   }
 
-  override func setSwipeNavigation(_ swipeNavigation: Bool) {
+  override func setSwipeNavigationEnabled(_ swipeNavigation: Bool) {
     web.allowsBackForwardNavigationGestures = swipeNavigation
   }
 
-  override func setScripts(_ scripts: [String]) {
+  override func setScriptsRunBeforePage(_ scripts: [String]) {
     let manager = web.configuration.userContentController
     manager.removeAllUserScripts()
     let bridge = """
@@ -108,19 +108,19 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     }
   }
 
-  override func done() {
+  override func propsChanged() {
     guard isStale else { return }
     isStale = false
     if let html = props.html {
       visit(.html(html))
     } else if !props.url.isEmpty {
-      load(props.url)
+      loadUrl(props.url)
     }
   }
 
   // MARK: - Commands
 
-  override func load(_ url: String) {
+  override func loadUrl(_ url: String) {
     guard let url = url.hasPrefix("/") ? URL(fileURLWithPath: url) : URL(string: url) else { return fail("not a URL: \(url)") }
     visit(.url(url))
   }
@@ -137,8 +137,8 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     }
   }
 
-  override func back() { web.goBack() }
-  override func forward() { web.goForward() }
+  override func goBack() { web.goBack() }
+  override func goForward() { web.goForward() }
 
   override func reload() {
     // When the initial load fails due to network connectivity issues, `reload` doesn't reload the webpage. Therefore,
@@ -150,12 +150,12 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     }
   }
 
-  override func stop() {
+  override func stopLoading() {
     web.stopLoading()
     giveUp("stopped")
   }
 
-  override func evaluate(_ script: WebScript) {
+  override func evaluateJavascript(_ script: JavascriptToEvaluate) {
     if case .coming(let waiting) = page {
       page = .coming(waiting + [script])
       return
@@ -163,11 +163,14 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     web.evaluateJavaScript(script.source) { [weak self] value, error in
       if let error {
         let thrown = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
-        self?.emitEvaluated(WebResult(id: script.id, value: thrown ?? error.localizedDescription, ok: false))
+        self?.sendJavascriptEvaluatedEvent(
+          JavascriptResult(
+            id: script.id, jsonOrErrorMessage: thrown ?? error.localizedDescription, succeeded: false))
       } else if let json = Self.json(value) {
-        self?.emitEvaluated(WebResult(id: script.id, value: json, ok: true))
+        self?.sendJavascriptEvaluatedEvent(JavascriptResult(id: script.id, jsonOrErrorMessage: json, succeeded: true))
       } else {
-        self?.emitEvaluated(WebResult(id: script.id, value: "the value is not JSON", ok: false))
+        self?.sendJavascriptEvaluatedEvent(
+          JavascriptResult(id: script.id, jsonOrErrorMessage: "the value is not JSON", succeeded: false))
       }
     }
   }
@@ -187,12 +190,14 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
   private func giveUp(_ why: String) {
     guard case .coming(let waiting) = page else { return }
     page = .none
-    for script in waiting { emitEvaluated(WebResult(id: script.id, value: why, ok: false)) }
+    for script in waiting {
+      sendJavascriptEvaluatedEvent(JavascriptResult(id: script.id, jsonOrErrorMessage: why, succeeded: false))
+    }
   }
 
   private func fail(_ why: String) {
     giveUp(why)
-    emitFailed(why)
+    sendLoadingFailedEvent(why)
   }
 
   private func failed(_ error: Error) {
@@ -212,7 +217,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     _ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences,
     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
   ) {
-    preferences.allowsContentJavaScript = props.javascript
+    preferences.allowsContentJavaScript = props.javascriptEnabled
     // The request URL is nullable: a navigation with no URL cannot be evaluated against the navigation policy, so
     // cancel it.
     guard let url = action.request.url, !action.shouldPerformDownload else {
@@ -220,19 +225,19 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
     }
     let scheme = url.scheme?.lowercased()
     // No target frame: a new window, which is the app's to open.
-    guard action.targetFrame == nil || props.externalSchemes.contains(where: { $0.lowercased() == scheme }) else {
+    guard action.targetFrame == nil || props.urlSchemesSentToApp.contains(where: { $0.lowercased() == scheme }) else {
       return decisionHandler(.allow, preferences)
     }
     decisionHandler(.cancel, preferences)
     if action.targetFrame?.isMainFrame == true { giveUp("opened outside") }
-    emitOpened(url.absoluteString)
+    sendLinkSentToAppEvent(url.absoluteString)
   }
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
     guard case .coming(let waiting) = page else { return }
     page = .shown
-    viewers.last?.drawn()
-    for script in waiting { evaluate(script) }
+    viewers.last?.firstFrameDrawn()
+    for script in waiting { evaluateJavascript(script) }
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error) {
@@ -250,7 +255,7 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
 
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
     // Frames of other sites can call the handler by its WebKit name: only the page itself is heard.
-    if message.frameInfo.isMainFrame, let text = message.body as? String { emitMessage(text) }
+    if message.frameInfo.isMainFrame, let text = message.body as? String { sendPageMessageReceivedEvent(text) }
   }
 
   // MARK: - Views
@@ -269,11 +274,11 @@ final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScript
 
   private func show(in viewer: WebViewInlay) {
     viewer.view.fill(with: web)
-    viewer.done()
-    if case .shown = page { viewer.drawn() }
+    viewer.propsChanged()
+    if case .shown = page { viewer.firstFrameDrawn() }
   }
 
-  override func disconnect() {
+  override func willBeDestroyed() {
     viewers = []
     observers = []
     web.stopLoading()

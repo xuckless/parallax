@@ -10,13 +10,13 @@ pub const MARGIN: Pixels = px(120.);
 
 /// Where a view is against the part of the window that can be seen. The discriminants are the inlays' wire's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sight {
+pub enum ScreenProximity {
     Far = 0,
     Near = 1,
     Visible = 2,
 }
 
-impl Sight {
+impl ScreenProximity {
     pub fn of(bounds: Bounds<Pixels>, seen: Bounds<Pixels>) -> Self {
         // Inclusive of an empty view (an intrinsic size not measured yet), which `intersects` would never report.
         let within = |seen: Bounds<Pixels>| {
@@ -26,9 +26,9 @@ impl Sight {
                 && bounds.bottom() >= seen.top()
         };
         match (within(seen), within(seen.dilate(MARGIN))) {
-            (true, _) => Sight::Visible,
-            (false, true) => Sight::Near,
-            (false, false) => Sight::Far,
+            (true, _) => ScreenProximity::Visible,
+            (false, true) => ScreenProximity::Near,
+            (false, false) => ScreenProximity::Far,
         }
     }
 }

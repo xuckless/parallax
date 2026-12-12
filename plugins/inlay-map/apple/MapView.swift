@@ -25,7 +25,7 @@ typealias Recognizer = NSGestureRecognizer
 typealias RecognizerDelegate = NSGestureRecognizerDelegate
 #endif
 
-extension Place {
+extension MapCoordinate {
   fileprivate init(_ at: CLLocationCoordinate2D) { self.init(latitude: at.latitude, longitude: at.longitude) }
   fileprivate var coordinate: CLLocationCoordinate2D {
     CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -55,18 +55,18 @@ extension MapStyle {
 }
 
 private final class Pin: MKPointAnnotation {
-  var marker: Marker {
+  var marker: MapMarker {
     didSet {
       // MapKit hears a change here and moves the pin; the same value would restart that.
-      if marker.at != oldValue.at { coordinate = marker.at.coordinate }
+      if marker.coordinate != oldValue.coordinate { coordinate = marker.coordinate.coordinate }
       if marker.title != oldValue.title { title = marker.title }
     }
   }
 
-  init(_ marker: Marker) {
+  init(_ marker: MapMarker) {
     self.marker = marker
     super.init()
-    coordinate = marker.at.coordinate
+    coordinate = marker.coordinate.coordinate
     title = marker.title
   }
 }
@@ -158,7 +158,8 @@ final class MapViewInlay: MapViewInlayBase {
     let center = map.centerCoordinate
     let zoom = log2(distance(center, 0) / map.camera.centerCoordinateDistance)
     return MapCamera(
-      center: Place(center), zoom: zoom, bearing: map.camera.heading, pitch: Double(map.camera.pitch))
+      center: MapCoordinate(center), zoomLevel: zoom, bearingDegrees: map.camera.heading,
+      pitchDegrees: Double(map.camera.pitch))
   }
 
   private func place(animated: Bool = false) {
@@ -168,8 +169,8 @@ final class MapViewInlay: MapViewInlayBase {
     let center = camera.center.coordinate
     map.setCamera(
       MKMapCamera(
-        lookingAtCenter: center, fromDistance: distance(center, camera.zoom), pitch: camera.pitch,
-        heading: camera.bearing),
+        lookingAtCenter: center, fromDistance: distance(center, camera.zoomLevel), pitch: camera.pitchDegrees,
+        heading: camera.bearingDegrees),
       animated: animated)
     if !animated { motion = .person }
   }
@@ -180,7 +181,7 @@ final class MapViewInlay: MapViewInlayBase {
     place()
   }
 
-  override func flyTo(_ value: MapCamera) {
+  override func animateCameraTo(_ value: MapCamera) {
     camera = value
     // MapKit reports no change, and so no end, for a flight to where it is.
     guard placedSize != .zero, isOff(from: value) else { return }
@@ -192,9 +193,9 @@ final class MapViewInlay: MapViewInlayBase {
     let now = actual
     let points = map.convert(camera.center.coordinate, toPointTo: map)
     let middle = map.convert(now.center.coordinate, toPointTo: map)
-    let turn = abs(now.bearing - camera.bearing).truncatingRemainder(dividingBy: 360)
-    return hypot(points.x - middle.x, points.y - middle.y) > 1 || abs(now.zoom - camera.zoom) > 0.01
-      || min(turn, 360 - turn) > 0.5 || abs(now.pitch - camera.pitch) > 0.5
+    let turn = abs(now.bearingDegrees - camera.bearingDegrees).truncatingRemainder(dividingBy: 360)
+    return hypot(points.x - middle.x, points.y - middle.y) > 1 || abs(now.zoomLevel - camera.zoomLevel) > 0.01
+      || min(turn, 360 - turn) > 0.5 || abs(now.pitchDegrees - camera.pitchDegrees) > 0.5
   }
 
   // MARK: - Props
@@ -207,13 +208,13 @@ final class MapViewInlay: MapViewInlayBase {
     }
   }
 
-  override func setUserLocation(_ userLocation: Bool) { map.showsUserLocation = userLocation }
-  override func setScroll(_ scroll: Bool) { map.isScrollEnabled = scroll }
-  override func setZoom(_ zoom: Bool) { map.isZoomEnabled = zoom }
-  override func setRotate(_ rotate: Bool) { map.isRotateEnabled = rotate }
-  override func setPitch(_ pitch: Bool) { map.isPitchEnabled = pitch }
+  override func setShowUserLocation(_ userLocation: Bool) { map.showsUserLocation = userLocation }
+  override func setScrollGestureEnabled(_ scroll: Bool) { map.isScrollEnabled = scroll }
+  override func setZoomGestureEnabled(_ zoom: Bool) { map.isZoomEnabled = zoom }
+  override func setRotateGestureEnabled(_ rotate: Bool) { map.isRotateEnabled = rotate }
+  override func setPitchGestureEnabled(_ pitch: Bool) { map.isPitchEnabled = pitch }
 
-  override func setInsets(_ insets: PlatformInsets) {
+  override func setContentInsets(_ insets: PlatformInsets) {
     // MapKit centres in what these leave, and keeps its compass and legal line there.
     #if canImport(UIKit)
     map.layoutMargins = insets
@@ -224,7 +225,7 @@ final class MapViewInlay: MapViewInlayBase {
   }
 
   /// Diff markers by id so live updates keep annotation identity and avoid flicker.
-  override func setMarkers(_ markers: [Marker]) {
+  override func setMarkers(_ markers: [MapMarker]) {
     let pins = map.annotations.compactMap { $0 as? Pin }
     let next = Dictionary(markers.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
     var known: Set<String> = []
@@ -271,7 +272,7 @@ final class MapViewInlay: MapViewInlayBase {
       let points = area.points.map(\.coordinate)
       let shape = MKPolygon(coordinates: points, count: points.count)
       self.areas[area.id] = (area, shape)
-      add(shape, Stroke(color: area.stroke, width: area.width, fill: area.fill))
+      add(shape, Stroke(color: area.strokeColor, width: area.strokeWidth, fill: area.fillColor))
     }
   }
 
@@ -299,11 +300,11 @@ final class MapViewInlay: MapViewInlayBase {
       if view is MKAnnotationView { return }
       hit = view.superview
     }
-    emitTapped(Place(map.convert(at, toCoordinateFrom: map)))
+    sendMapTappedEvent(MapCoordinate(map.convert(at, toCoordinateFrom: map)))
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     map.delegate = nil
     map.laidOut = {}
     map.showsUserLocation = false
@@ -333,13 +334,13 @@ extension MapViewInlay: MKMapViewDelegate {
     case .person:
       guard placedSize != .zero, map.bounds.size == placedSize, isOff(from: camera) else { return }
       camera = actual
-      emitMoved(camera)
+      sendCameraMovedByUserEvent(camera)
     }
   }
 
   func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
     guard let pin = view.annotation as? Pin else { return }
-    emitMarkerTapped(pin.marker.id)
+    sendMarkerTappedEvent(pin.marker.id)
     // Which one is chosen is the app's to show; and a pin still selected would not hear its next tap.
     mapView.deselectAnnotation(pin, animated: false)
   }
@@ -368,11 +369,11 @@ extension MapViewInlay: MKMapViewDelegate {
     return renderer
   }
 
-  func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) { drawn() }
+  func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) { firstFrameDrawn() }
 
   /// No network: the map still shows its grid, pins and what it has cached, and loads the rest later.
   func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) {
-    drawn()
-    emitFailed(error.localizedDescription)
+    firstFrameDrawn()
+    sendLoadingFailedEvent(error.localizedDescription)
   }
 }

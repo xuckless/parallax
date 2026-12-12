@@ -7,17 +7,17 @@ import io.github.xuckless.parallax.inlay.*
 
 enum class MapStyle { Standard, Muted, Satellite, Hybrid }
 
-data class Place(
+data class MapCoordinate(
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.f64(this.latitude)
         writer.f64(this.longitude)
     }
 
     companion object {
-        fun take(reader: Reader): Place = Place(
+        fun readFrom(reader: WireReader): MapCoordinate = MapCoordinate(
             reader.f64(),
             reader.f64(),
         )
@@ -25,23 +25,23 @@ data class Place(
 }
 
 data class MapCamera(
-    val center: Place = Place(),
+    val center: MapCoordinate = MapCoordinate(),
     /** Web map zoom: 0 is the world, each level doubles it. */
-    val zoom: Double = 0.0,
+    val zoomLevel: Double = 0.0,
     /** Degrees clockwise from north. */
-    val bearing: Double = 0.0,
-    val pitch: Double = 0.0,
+    val bearingDegrees: Double = 0.0,
+    val pitchDegrees: Double = 0.0,
 ) {
-    fun put(writer: Writer) {
-        this.center.put(writer)
-        writer.f64(this.zoom)
-        writer.f64(this.bearing)
-        writer.f64(this.pitch)
+    fun writeTo(writer: WireWriter) {
+        this.center.writeTo(writer)
+        writer.f64(this.zoomLevel)
+        writer.f64(this.bearingDegrees)
+        writer.f64(this.pitchDegrees)
     }
 
     companion object {
-        fun take(reader: Reader): MapCamera = MapCamera(
-            Place.take(reader),
+        fun readFrom(reader: WireReader): MapCamera = MapCamera(
+            MapCoordinate.readFrom(reader),
             reader.f64(),
             reader.f64(),
             reader.f64(),
@@ -49,23 +49,23 @@ data class MapCamera(
     }
 }
 
-data class Marker(
+data class MapMarker(
     val id: String = "",
-    val at: Place = Place(),
+    val coordinate: MapCoordinate = MapCoordinate(),
     val title: String = "",
     val color: Int? = null,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.string(this.id)
-        this.at.put(writer)
+        this.coordinate.writeTo(writer)
         writer.string(this.title)
         writer.option(this.color) { writer.color(it) }
     }
 
     companion object {
-        fun take(reader: Reader): Marker = Marker(
+        fun readFrom(reader: WireReader): MapMarker = MapMarker(
             reader.string(),
-            Place.take(reader),
+            MapCoordinate.readFrom(reader),
             reader.string(),
             reader.option { reader.color() },
         )
@@ -74,21 +74,21 @@ data class Marker(
 
 data class MapLine(
     val id: String = "",
-    val points: List<Place> = emptyList(),
+    val points: List<MapCoordinate> = emptyList(),
     val color: Int = 0x00000000L.toInt(),
     val width: Double = 3.0,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.string(this.id)
-        writer.array(this.points) { it.put(writer) }
+        writer.array(this.points) { it.writeTo(writer) }
         writer.color(this.color)
         writer.f64(this.width)
     }
 
     companion object {
-        fun take(reader: Reader): MapLine = MapLine(
+        fun readFrom(reader: WireReader): MapLine = MapLine(
             reader.string(),
-            reader.array { Place.take(reader) },
+            reader.array { MapCoordinate.readFrom(reader) },
             reader.color(),
             reader.f64(),
         )
@@ -97,23 +97,23 @@ data class MapLine(
 
 data class MapArea(
     val id: String = "",
-    val points: List<Place> = emptyList(),
-    val fill: Int = 0x00000000L.toInt(),
-    val stroke: Int = 0x00000000L.toInt(),
-    val width: Double = 1.0,
+    val points: List<MapCoordinate> = emptyList(),
+    val fillColor: Int = 0x00000000L.toInt(),
+    val strokeColor: Int = 0x00000000L.toInt(),
+    val strokeWidth: Double = 1.0,
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.string(this.id)
-        writer.array(this.points) { it.put(writer) }
-        writer.color(this.fill)
-        writer.color(this.stroke)
-        writer.f64(this.width)
+        writer.array(this.points) { it.writeTo(writer) }
+        writer.color(this.fillColor)
+        writer.color(this.strokeColor)
+        writer.f64(this.strokeWidth)
     }
 
     companion object {
-        fun take(reader: Reader): MapArea = MapArea(
+        fun readFrom(reader: WireReader): MapArea = MapArea(
             reader.string(),
-            reader.array { Place.take(reader) },
+            reader.array { MapCoordinate.readFrom(reader) },
             reader.color(),
             reader.color(),
             reader.f64(),
@@ -123,22 +123,22 @@ data class MapArea(
 
 /** The OS's map: MapKit on Apple, Google Maps on Android, MapLibre elsewhere. */
 data class MapViewProps(
-    /** Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back. */
+    /** Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back. */
     val camera: MapCamera = MapCamera(),
     val style: MapStyle = MapStyle.Standard,
-    val markers: List<Marker> = emptyList(),
+    val markers: List<MapMarker> = emptyList(),
     val lines: List<MapLine> = emptyList(),
     val areas: List<MapArea> = emptyList(),
     /** The person's place, once the app has the OS's location permission. */
-    val userLocation: Boolean = false,
-    val scroll: Boolean = true,
-    val zoom: Boolean = true,
-    val rotate: Boolean = true,
-    val pitch: Boolean = true,
+    val showUserLocation: Boolean = false,
+    val scrollGestureEnabled: Boolean = true,
+    val zoomGestureEnabled: Boolean = true,
+    val rotateGestureEnabled: Boolean = true,
+    val pitchGestureEnabled: Boolean = true,
     /** Room the app's own panels cover: the camera centres in what is left. */
-    val insets: Insets = Insets(0.0, 0.0, 0.0, 0.0),
+    val contentInsets: Insets = Insets(0.0, 0.0, 0.0, 0.0),
     /** MapLibre's style document, where the map is MapLibre's. */
-    val maplibreStyle: String = "https://demotiles.maplibre.org/style.json",
+    val maplibreStyleUrl: String = "https://demotiles.maplibre.org/style.json",
 )
 
 /** Your `MapViewInlay(context: Context)` extends it and overrides what it needs. */
@@ -147,73 +147,73 @@ abstract class MapViewInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    /** Where the map looks. The app stores what `moved` brings back here, or the next draw moves the map back. */
+    /** Where the map looks. The app stores what `camera_moved_by_user` brings back here, or the next draw moves the map back. */
     open fun setCamera(camera: MapCamera) {}
     open fun setStyle(style: MapStyle) {}
-    open fun setMarkers(markers: List<Marker>) {}
+    open fun setMarkers(markers: List<MapMarker>) {}
     open fun setLines(lines: List<MapLine>) {}
     open fun setAreas(areas: List<MapArea>) {}
     /** The person's place, once the app has the OS's location permission. */
-    open fun setUserLocation(userLocation: Boolean) {}
-    open fun setScroll(scroll: Boolean) {}
-    open fun setZoom(zoom: Boolean) {}
-    open fun setRotate(rotate: Boolean) {}
-    open fun setPitch(pitch: Boolean) {}
+    open fun setShowUserLocation(showUserLocation: Boolean) {}
+    open fun setScrollGestureEnabled(scrollGestureEnabled: Boolean) {}
+    open fun setZoomGestureEnabled(zoomGestureEnabled: Boolean) {}
+    open fun setRotateGestureEnabled(rotateGestureEnabled: Boolean) {}
+    open fun setPitchGestureEnabled(pitchGestureEnabled: Boolean) {}
     /** Room the app's own panels cover: the camera centres in what is left. */
-    open fun setInsets(insets: Insets) {}
+    open fun setContentInsets(contentInsets: Insets) {}
     /** MapLibre's style document, where the map is MapLibre's. */
-    open fun setMaplibreStyle(maplibreStyle: String) {}
+    open fun setMaplibreStyleUrl(maplibreStyleUrl: String) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
     /** Animated. */
-    open fun flyTo(value: MapCamera) {}
+    open fun animateCameraTo(value: MapCamera) {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
     /** Moved by the person, at rest. */
-    fun emitMoved(value: MapCamera) {
+    fun sendCameraMovedByUserEvent(value: MapCamera) {
         props = props.copy(camera = value)
-        emit(0) { writer -> value.put(writer) }
+        sendEvent(0) { writer -> value.writeTo(writer) }
     }
-    fun emitTapped(value: Place) = emit(1) { writer -> value.put(writer) }
+    fun sendMapTappedEvent(value: MapCoordinate) = sendEvent(1) { writer -> value.writeTo(writer) }
     /** One of `markers`, by its id. */
-    fun emitMarkerTapped(value: String) = emit(2) { writer -> writer.string(value) }
+    fun sendMarkerTappedEvent(value: String) = sendEvent(2) { writer -> writer.string(value) }
     /** The map or its style could not load: no network, a bad style. Google Maps never says so. */
-    fun emitFailed(value: String) = emit(3) { writer -> writer.string(value) }
+    fun sendLoadingFailedEvent(value: String) = sendEvent(3) { writer -> writer.string(value) }
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = MapViewProps(
-            camera = if (mask and (1L shl 0) != 0L) MapCamera.take(reader) else props.camera,
+            camera = if (mask and (1L shl 0) != 0L) MapCamera.readFrom(reader) else props.camera,
             style = if (mask and (1L shl 1) != 0L) MapStyle.entries.getOrElse(reader.u16()) { MapStyle.Standard } else props.style,
-            markers = if (mask and (1L shl 2) != 0L) reader.array { Marker.take(reader) } else props.markers,
-            lines = if (mask and (1L shl 3) != 0L) reader.array { MapLine.take(reader) } else props.lines,
-            areas = if (mask and (1L shl 4) != 0L) reader.array { MapArea.take(reader) } else props.areas,
-            userLocation = if (mask and (1L shl 5) != 0L) reader.bool() else props.userLocation,
-            scroll = if (mask and (1L shl 6) != 0L) reader.bool() else props.scroll,
-            zoom = if (mask and (1L shl 7) != 0L) reader.bool() else props.zoom,
-            rotate = if (mask and (1L shl 8) != 0L) reader.bool() else props.rotate,
-            pitch = if (mask and (1L shl 9) != 0L) reader.bool() else props.pitch,
-            insets = if (mask and (1L shl 10) != 0L) reader.insets() else props.insets,
-            maplibreStyle = if (mask and (1L shl 11) != 0L) reader.string() else props.maplibreStyle,
+            markers = if (mask and (1L shl 2) != 0L) reader.array { MapMarker.readFrom(reader) } else props.markers,
+            lines = if (mask and (1L shl 3) != 0L) reader.array { MapLine.readFrom(reader) } else props.lines,
+            areas = if (mask and (1L shl 4) != 0L) reader.array { MapArea.readFrom(reader) } else props.areas,
+            showUserLocation = if (mask and (1L shl 5) != 0L) reader.bool() else props.showUserLocation,
+            scrollGestureEnabled = if (mask and (1L shl 6) != 0L) reader.bool() else props.scrollGestureEnabled,
+            zoomGestureEnabled = if (mask and (1L shl 7) != 0L) reader.bool() else props.zoomGestureEnabled,
+            rotateGestureEnabled = if (mask and (1L shl 8) != 0L) reader.bool() else props.rotateGestureEnabled,
+            pitchGestureEnabled = if (mask and (1L shl 9) != 0L) reader.bool() else props.pitchGestureEnabled,
+            contentInsets = if (mask and (1L shl 10) != 0L) reader.insets() else props.contentInsets,
+            maplibreStyleUrl = if (mask and (1L shl 11) != 0L) reader.string() else props.maplibreStyleUrl,
         )
         if (mask and (1L shl 0) != 0L) setCamera(props.camera)
         if (mask and (1L shl 1) != 0L) setStyle(props.style)
         if (mask and (1L shl 2) != 0L) setMarkers(props.markers)
         if (mask and (1L shl 3) != 0L) setLines(props.lines)
         if (mask and (1L shl 4) != 0L) setAreas(props.areas)
-        if (mask and (1L shl 5) != 0L) setUserLocation(props.userLocation)
-        if (mask and (1L shl 6) != 0L) setScroll(props.scroll)
-        if (mask and (1L shl 7) != 0L) setZoom(props.zoom)
-        if (mask and (1L shl 8) != 0L) setRotate(props.rotate)
-        if (mask and (1L shl 9) != 0L) setPitch(props.pitch)
-        if (mask and (1L shl 10) != 0L) setInsets(props.insets)
-        if (mask and (1L shl 11) != 0L) setMaplibreStyle(props.maplibreStyle)
-        done()
+        if (mask and (1L shl 5) != 0L) setShowUserLocation(props.showUserLocation)
+        if (mask and (1L shl 6) != 0L) setScrollGestureEnabled(props.scrollGestureEnabled)
+        if (mask and (1L shl 7) != 0L) setZoomGestureEnabled(props.zoomGestureEnabled)
+        if (mask and (1L shl 8) != 0L) setRotateGestureEnabled(props.rotateGestureEnabled)
+        if (mask and (1L shl 9) != 0L) setPitchGestureEnabled(props.pitchGestureEnabled)
+        if (mask and (1L shl 10) != 0L) setContentInsets(props.contentInsets)
+        if (mask and (1L shl 11) != 0L) setMaplibreStyleUrl(props.maplibreStyleUrl)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
-            0 -> flyTo(MapCamera.take(reader))
+            0 -> animateCameraTo(MapCamera.readFrom(reader))
         }
     }
 }

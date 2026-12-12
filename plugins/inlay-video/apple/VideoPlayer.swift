@@ -10,7 +10,7 @@ import UIKit
 #endif
 
 /// `AVPlayer`, whoever shows its picture. What it does is read back in one place, `refresh`, whatever told it to look.
-final class PlayerInlay: PlayerInlayBase {
+final class VideoPlayerInlay: VideoPlayerInlayBase {
   /// Why it stands still with `playing` true. Not the person's doing, so `playing` says nothing of it.
   struct Holds: OptionSet {
     let rawValue: Int
@@ -36,7 +36,7 @@ final class PlayerInlay: PlayerInlayBase {
   /// Its picture in picture or full screen, which lives on when its view goes to another inlay or away.
   var outside: AnyObject?
   /// The inlays with the OS's controls on it.
-  let controls = NSHashTable<VideoControlsInlay>.weakObjects()
+  let controls = NSHashTable<VideoViewWithControlsInlay>.weakObjects()
   /// When it last began to play: the media controls are the latest one's.
   private(set) var started = Date.distantPast
   private var plays = false
@@ -46,7 +46,7 @@ final class PlayerInlay: PlayerInlayBase {
   private var seeking = Seeking.idle
   private var holds: Holds = []
   private var keys: ContentKeys?
-  private var toldStatus: PlayerStatus?
+  private var toldStatus: PlaybackStatus?
   private var toldSize = CGSize.zero
   private var playerObservers: [NSKeyValueObservation] = []
   private var itemObservers: [NSKeyValueObservation] = []
@@ -76,7 +76,7 @@ final class PlayerInlay: PlayerInlayBase {
   }
 
   private func listen(
-    _ name: Notification.Name, from object: Any? = nil, _ act: @escaping @MainActor (PlayerInlay) -> Void
+    _ name: Notification.Name, from object: Any? = nil, _ act: @escaping @MainActor (VideoPlayerInlay) -> Void
   ) -> NSObjectProtocol {
     NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated { if let self { act(self) } }
@@ -85,9 +85,9 @@ final class PlayerInlay: PlayerInlayBase {
 
   // MARK: - Props
 
-  override func setSource(_ source: String) { isStale = true }
-  override func setHeaders(_ headers: [Header]) { isStale = true }
-  override func setDrm(_ drm: Drm?) { isStale = true }
+  override func setMediaAddress(_ source: String) { isStale = true }
+  override func setHttpHeaders(_ headers: [HttpHeader]) { isStale = true }
+  override func setDrm(_ drm: DrmConfiguration?) { isStale = true }
   override func setMuted(_ muted: Bool) { av.isMuted = muted }
   override func setVolume(_ volume: Double) { av.volume = Float(volume) }
 
@@ -95,18 +95,18 @@ final class PlayerInlay: PlayerInlayBase {
     if playing { restart() }
   }
 
-  override func setRate(_ rate: Double) {
+  override func setPlaybackRate(_ rate: Double) {
     if #available(macOS 13.0, *) { av.defaultRate = Float(rate) }
     if plays { av.rate = Float(rate) }
   }
 
-  override func setBackground(_ background: Bool) {
+  override func setPlaysInBackground(_ playsInBackground: Bool) {
     #if canImport(UIKit)
-    av.audiovisualBackgroundPlaybackPolicy = background ? .continuesIfPossible : .automatic
+    av.audiovisualBackgroundPlaybackPolicy = playsInBackground ? .continuesIfPossible : .automatic
     #endif
   }
 
-  override func setTimeEvery(_ timeEvery: Double) {
+  override func setSecondsBetweenTimeUpdates(_ timeEvery: Double) {
     stopTimeUpdates()
     guard timeEvery > 0 else { return }
     let interval = CMTime(seconds: timeEvery, preferredTimescale: 1000)
@@ -120,7 +120,7 @@ final class PlayerInlay: PlayerInlayBase {
     timeObserver = nil
   }
 
-  override func done() {
+  override func propsChanged() {
     if isStale { load() }
     settle()
     MediaCenter.shared.update()
@@ -138,17 +138,17 @@ final class PlayerInlay: PlayerInlayBase {
     keys = nil
     toldStatus = nil
     toldSize = .zero
-    let source = props.source
+    let source = props.mediaAddress
     guard !source.isEmpty else { return av.replaceCurrentItem(with: nil) }
     guard let url = source.hasPrefix("/") ? URL(fileURLWithPath: source) : URL(string: source) else {
       av.replaceCurrentItem(with: nil)
       return fail("not a path or URL: \(source)")
     }
     var options: [String: Any] = [:]
-    if !props.headers.isEmpty {
+    if !props.httpHeaders.isEmpty {
       // No public key has it; every player that sends headers (expo-video, video_player) uses this one.
       options["AVURLAssetHTTPHeaderFieldsKey"] = Dictionary(
-        props.headers.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
+        props.httpHeaders.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
     }
     let asset = AVURLAsset(url: url, options: options)
     if let drm = props.drm {
@@ -181,9 +181,9 @@ final class PlayerInlay: PlayerInlayBase {
   private func fail(_ why: String) {
     guard halt != .failed else { return }
     halt = .failed
-    emitFailed(why)
+    sendPlaybackFailedEvent(why)
     stopped()
-    for inlay in controls.allObjects { inlay.drawn() }
+    for inlay in controls.allObjects { inlay.firstFrameDrawn() }
   }
 
   /// Nothing to wait for, with sound alone or an error: the OS's controls are all there is to see.
@@ -199,13 +199,13 @@ final class PlayerInlay: PlayerInlayBase {
     guard props.playing && halt == nil && holds.isEmpty else { return av.pause() }
     guard av.timeControlStatus == .paused else { return }
     av.play()
-    if #unavailable(macOS 13.0) { av.rate = Float(props.rate) }
+    if #unavailable(macOS 13.0) { av.rate = Float(props.playbackRate) }
   }
 
   /// `playing` set anew, by the app or the person: an ended video starts over, a failed one is tried again.
   private func restart() {
     switch halt {
-    case .ended: seek(0)
+    case .ended: seekToSeconds(0)
     // Not when another source is on its way in.
     case .failed where !isStale: reload()
     case .failed, nil: break
@@ -215,7 +215,7 @@ final class PlayerInlay: PlayerInlayBase {
   /// The person's play, from outside the app's own controls.
   func play() {
     holds = []
-    if !props.playing { emitPlaying(true) }
+    if !props.playing { sendPlayingChangedBySystemEvent(true) }
     restart()
     settle()
   }
@@ -230,7 +230,7 @@ final class PlayerInlay: PlayerInlayBase {
 
   #if canImport(UIKit)
   private func enterBackground() {
-    guard !props.background && outside == nil else { return }
+    guard !props.playsInBackground && outside == nil else { return }
     expect(.background)
     settle()
   }
@@ -244,7 +244,7 @@ final class PlayerInlay: PlayerInlayBase {
   #endif
 
   private func end() {
-    guard !props.looped else { return av.seek(to: .zero) }
+    guard !props.looping else { return av.seek(to: .zero) }
     halt = .ended
     av.pause()
     tellTime()
@@ -255,7 +255,7 @@ final class PlayerInlay: PlayerInlayBase {
   /// It stopped by itself: the app hears so, and its next `playing` starts it again. Not while the OS holds it (in the
   /// background iOS can fail an item it only suspended), which `release` undoes by itself.
   private func stopped() {
-    if props.playing && holds.isEmpty { emitPlaying(false) }
+    if props.playing && holds.isEmpty { sendPlayingChangedBySystemEvent(false) }
   }
 
   /// The person went back into an ended video with the OS's controls; `arrive` ends the app's own seeks.
@@ -272,29 +272,31 @@ final class PlayerInlay: PlayerInlayBase {
     if item.status == .failed { fail(item.error?.localizedDescription ?? "the video can't be played") }
     if item.status == .readyToPlay {
       if case .waiting(let at) = seeking { go(to: at) }
-      if showsNoPicture { for inlay in controls.allObjects { inlay.drawn() } }
+      if showsNoPicture { for inlay in controls.allObjects { inlay.firstFrameDrawn() } }
     }
 
     let size = item.presentationSize
     if size != toldSize && size != .zero {
       toldSize = size
-      emitSized(VideoSize(width: size.width, height: size.height))
+      sendVideoSizeChangedEvent(VideoSize(width: size.width, height: size.height))
     }
 
     let wasPlaying = plays
     plays = av.timeControlStatus != .paused
     if plays && !wasPlaying { started = Date() }
-    if plays != props.playing && item.status == .readyToPlay && halt == nil && holds.isEmpty { emitPlaying(plays) }
+    if plays != props.playing && item.status == .readyToPlay && halt == nil && holds.isEmpty {
+      sendPlayingChangedBySystemEvent(plays)
+    }
 
     if let status = status(of: item), status != toldStatus {
       if toldStatus == .loading { tellTime() }
       toldStatus = status
-      emitStatus(status)
+      sendPlaybackStatusChangedEvent(status)
     }
     MediaCenter.shared.update()
   }
 
-  private func status(of item: AVPlayerItem) -> PlayerStatus? {
+  private func status(of item: AVPlayerItem) -> PlaybackStatus? {
     switch (halt, item.status) {
     case (.ended, _): return .ended
     // `failed` says it.
@@ -318,10 +320,11 @@ final class PlayerInlay: PlayerInlayBase {
     let at = item.currentTime().seconds
     let ranges = item.loadedTimeRanges.map(\.timeRangeValue)
     let buffered = ranges.first { $0.start.seconds <= at && $0.end.seconds >= at }?.end.seconds
-    emitTime(PlayerTime(at: at, duration: duration, buffered: buffered ?? at))
+    sendPlaybackTimeUpdatedEvent(
+      PlaybackTime(positionSeconds: at, durationSeconds: duration, bufferedSeconds: buffered ?? at))
   }
 
-  override func seek(_ value: Double) {
+  override func seekToSeconds(_ value: Double) {
     // Only clamp the lower limit, AVPlayer automatically clamps the upper limit.
     let at = max(0, value)
     switch seeking {
@@ -350,7 +353,7 @@ final class PlayerInlay: PlayerInlayBase {
     refresh()
   }
 
-  override func disconnect() {
+  override func willBeDestroyed() {
     MediaCenter.shared.leave(self)
     stopTimeUpdates()
     playerObservers = []

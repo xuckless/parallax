@@ -9,11 +9,11 @@ import AppKit
 
 /// A PDF document the person scrolls, zooms and selects in.
 public struct PdfViewProps {
-  /// A file's path, or its URL on the web (`parallax_inlay::asset`).
-  public var path: String = ""
+  /// A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's.
+  public var documentAddress: String = ""
   public var password: String? = nil
   /// From 0.
-  public var page: Int = 0
+  public var pageIndex: Int = 0
 
   public init() {}
 }
@@ -25,32 +25,32 @@ open class PdfViewInlayBase: InlayView {
   public private(set) var props = PdfViewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  /// A file's path, or its URL on the web (`parallax_inlay::asset`).
-  open func setPath(_ path: String) {}
+  /// A file's path, or its URL on the web; `parallax_inlay::bundled_asset_address` gives a shipped file's.
+  open func setDocumentAddress(_ documentAddress: String) {}
   open func setPassword(_ password: String?) {}
   /// From 0.
-  open func setPage(_ page: Int) {}
+  open func setPageIndex(_ pageIndex: Int) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
   /// Opened: how many pages.
-  nonisolated public func emitOpened(_ value: Int) { emit(0) { $0.i32(Int32(clamping: value)) } }
-  public func emitPage(_ value: Int) { props.page = value; emit(1) { $0.i32(Int32(clamping: value)) } }
-  nonisolated public func emitLink(_ value: String) { emit(2) { $0.string(value) } }
-  nonisolated public func emitFailed(_ value: String) { emit(3) { $0.string(value) } }
+  nonisolated public func sendDocumentOpenedEvent(_ value: Int) { sendEvent(0) { $0.i32(Int32(clamping: value)) } }
+  public func sendPageIndexChangedEvent(_ value: Int) { props.pageIndex = value; sendEvent(1) { $0.i32(Int32(clamping: value)) } }
+  nonisolated public func sendLinkTappedEvent(_ value: String) { sendEvent(2) { $0.string(value) } }
+  nonisolated public func sendLoadingFailedEvent(_ value: String) { sendEvent(3) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.path = reader.string() }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.documentAddress = reader.string() }
     if mask & (1 << 1) != 0 { props.password = reader.option { $0.string() } }
-    if mask & (1 << 2) != 0 { props.page = Int(reader.i32()) }
-    if mask & (1 << 0) != 0 { setPath(props.path) }
+    if mask & (1 << 2) != 0 { props.pageIndex = Int(reader.i32()) }
+    if mask & (1 << 0) != 0 { setDocumentAddress(props.documentAddress) }
     if mask & (1 << 1) != 0 { setPassword(props.password) }
-    if mask & (1 << 2) != 0 { setPage(props.page) }
-    done()
+    if mask & (1 << 2) != 0 { setPageIndex(props.pageIndex) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }

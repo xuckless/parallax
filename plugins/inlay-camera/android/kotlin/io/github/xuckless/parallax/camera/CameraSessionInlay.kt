@@ -31,9 +31,9 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import java.io.File
 import java.util.concurrent.ExecutionException
 
-private val LENSES: Map<Facing, Int> = mapOf(
-    Facing.Back to CameraSelector.LENS_FACING_BACK,
-    Facing.Front to CameraSelector.LENS_FACING_FRONT,
+private val LENSES: Map<CameraFacing, Int> = mapOf(
+    CameraFacing.Back to CameraSelector.LENS_FACING_BACK,
+    CameraFacing.Front to CameraSelector.LENS_FACING_FRONT,
 )
 
 /** CameraX's errors in words. One without a row goes by its number. */
@@ -47,7 +47,7 @@ private val ERRORS: Map<Int, String> = mapOf(
 )
 
 /** CameraX runs a camera for as long as its lifecycle is started: this one's own, so no view or Activity ends it. */
-class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
+class CameraSessionInlay(context: Context) : CameraSessionInlayBase(context), LifecycleOwner {
     override val lifecycle = LifecycleRegistry(this)
 
     private val preview = Preview.Builder().build()
@@ -96,43 +96,43 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
                 provider = opening.get()
                 refresh()
             } catch (error: ExecutionException) {
-                emitFailed("Camera could not be started: ${error.cause?.message}")
+                sendCameraFailedEvent("Camera could not be started: ${error.cause?.message}")
             }
         }, context.mainExecutor)
     }
 
     // Props.
 
-    override fun setFacing(facing: Facing) {
+    override fun setFacing(facing: CameraFacing) {
         rebinds = true
     }
 
-    override fun setScan(scan: List<CodeFormat>) {
+    override fun setScannedBarcodeFormats(scannedBarcodeFormats: List<BarcodeFormat>) {
         rebinds = true
     }
 
-    override fun setTorch(torch: Boolean) {
-        if (camera?.cameraInfo?.hasFlashUnit() == true) camera?.cameraControl?.enableTorch(torch)
+    override fun setTorchOn(torchOn: Boolean) {
+        if (camera?.cameraInfo?.hasFlashUnit() == true) camera?.cameraControl?.enableTorch(torchOn)
     }
 
-    override fun setZoom(zoom: Double) {
+    override fun setZoomFactor(zoomFactor: Double) {
         val reach = camera?.cameraInfo?.zoomState?.value ?: return
-        camera?.cameraControl?.setZoomRatio(zoom.toFloat().coerceIn(reach.minZoomRatio, reach.maxZoomRatio))
+        camera?.cameraControl?.setZoomRatio(zoomFactor.toFloat().coerceIn(reach.minZoomRatio, reach.maxZoomRatio))
     }
 
-    override fun done() = refresh()
+    override fun propsChanged() = refresh()
 
     /** Brings CameraX to what the props and the app's place on screen ask for. */
     private fun refresh() {
         val provider = provider ?: return
         val seen = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (!props.active || !seen) {
+        if (!props.running || !seen) {
             orientationEventListener.disable()
             lifecycle.currentState = Lifecycle.State.CREATED
             return
         }
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            emitFailed("the app has no camera permission")
+            sendCameraFailedEvent("the app has no camera permission")
             return
         }
         if (rebinds) {
@@ -142,7 +142,7 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
             } catch (error: IllegalArgumentException) {
                 // No camera on that side, or none that does all of it. The next change tries again.
                 rebinds = true
-                emitFailed("Camera could not be started: ${error.message}")
+                sendCameraFailedEvent("Camera could not be started: ${error.message}")
                 return
             }
         }
@@ -152,8 +152,9 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
 
     private fun bind(provider: ProcessCameraProvider) {
         unbind(provider)
-        if (props.scan.isNotEmpty()) {
-            val scanner = BarcodeAnalyzer(props.scan, ::emitScanned).also { this.scanner = it }
+        if (props.scannedBarcodeFormats.isNotEmpty()) {
+            val scanner = BarcodeAnalyzer(props.scannedBarcodeFormats, ::sendBarcodeScannedEvent)
+            this.scanner = scanner
             analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
@@ -175,10 +176,10 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
         camera.cameraInfo.cameraState.observe(this) { state ->
             // A new camera starts at its own zoom, with its torch off.
             if (state.type == CameraState.Type.OPEN) {
-                setTorch(props.torch)
-                setZoom(props.zoom)
+                setTorchOn(props.torchOn)
+                setZoomFactor(props.zoomFactor)
             }
-            state.error?.let { emitFailed(ERRORS[it.code] ?: "camera error ${it.code}") }
+            state.error?.let { sendCameraFailedEvent(ERRORS[it.code] ?: "camera error ${it.code}") }
         }
     }
 
@@ -192,8 +193,8 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
         camera = null
     }
 
-    override fun capture() {
-        if (camera == null) return emitFailed("the camera is not running")
+    override fun capturePhoto() {
+        if (camera == null) return sendCameraFailedEvent("the camera is not running")
         val file = File.createTempFile("photo-", ".jpg", context.cacheDir)
         photo.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(),
@@ -206,11 +207,11 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
                     }
                 }
 
-                override fun onImageSaved(result: ImageCapture.OutputFileResults) = emitPhoto(file.path)
+                override fun onImageSaved(result: ImageCapture.OutputFileResults) = sendPhotoCapturedEvent(file.path)
 
                 override fun onError(exception: ImageCaptureException) {
                     file.delete()
-                    emitFailed("no photo: ${exception.message}")
+                    sendCameraFailedEvent("no photo: ${exception.message}")
                 }
             },
         )
@@ -228,7 +229,7 @@ class CameraInlay(context: Context) : CameraInlayBase(context), LifecycleOwner {
         preview.surfaceProvider = previews.lastOrNull()?.view?.surfaceProvider
     }
 
-    override fun disconnect() {
+    override fun willBeDestroyed() {
         ProcessLifecycleOwner.get().lifecycle.removeObserver(app)
         orientationEventListener.disable()
         provider?.let(::unbind)

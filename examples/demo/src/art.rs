@@ -31,7 +31,7 @@ use parallax::gpui::{
 use parallax::motion::Spring;
 use parallax::prelude::ImplicitExt as _;
 #[cfg(not(target_os = "android"))]
-use parallax_inlay::asset;
+use parallax_inlay::bundled_asset_address;
 
 use crate::data::Rng;
 
@@ -67,12 +67,14 @@ pub struct Row {
 /// own loader reads them through the `AssetManager` (art/apk.rs).
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 fn source(path: &'static str) -> ImageSource {
-    ImageSource::Resource(std::path::PathBuf::from(asset(path).as_ref()).into())
+    ImageSource::Resource(std::path::PathBuf::from(bundled_asset_address(path).as_ref()).into())
 }
 
 #[cfg(target_family = "wasm")]
 fn source(path: &'static str) -> ImageSource {
-    ImageSource::Resource(parallax::gpui::Resource::Uri(asset(path).into()))
+    ImageSource::Resource(parallax::gpui::Resource::Uri(
+        bundled_asset_address(path).into(),
+    ))
 }
 
 #[cfg(target_os = "android")]

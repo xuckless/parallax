@@ -20,7 +20,7 @@ goes over the network but Labs's web page and map.
 | [post.rs](../examples/demo/src/post.rs) | The post row and its detail form: rich text, media grid, quote, poll, link card, action row |
 | [aside.rs](../examples/demo/src/aside.rs) | The right column on wide windows: search, trends, who to follow |
 | [screens/](../examples/demo/src/screens/) | One view per screen, each file's header says what it shows and how; [COVERAGE.md](../examples/demo/COVERAGE.md) lists the Parallax pieces each uses |
-| [video/](../examples/demo/src/video/) | The videos on [parallax-inlay-video](inlay-media.md): one `Player` a clip, which tile shows it, the ladder it picks a file from ([ladder.rs](../examples/demo/src/video/ladder.rs)), GPUI's overlays |
+| [video/](../examples/demo/src/video/) | The videos on [parallax-inlay-video](inlay-media.md): one `VideoPlayer` a clip, which tile shows it, the ladder it picks a file from ([ladder.rs](../examples/demo/src/video/ladder.rs)), GPUI's overlays |
 
 ## Pictures and video
 
@@ -45,7 +45,7 @@ player over without a restart, with sound.
 
 Switches, sliders and the birthday picker are [inlays](inlay.md), made by one helper, `control` in
 [screens/mod.rs](../examples/demo/src/screens/mod.rs): it sets the colour a control sits on and its label. A page that
-scrolls them is wrapped in `InlayGroup`. Labs's cards in
+scrolls them is wrapped in `InlayScrollGroup`. Labs's cards in
 [labs/inlays.rs](../examples/demo/src/screens/labs/inlays.rs) show the other kinds, or say why one isn't there.
 
 ## The shell

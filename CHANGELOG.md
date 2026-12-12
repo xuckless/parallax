@@ -10,8 +10,8 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 ### Added
 
 - Inlays: the OS's own views as elements, in new plugins. `parallax-inlay` is the engine (pools, one batch of changes
-  per frame, sizes measured inside layout, `InlayGroup` for scrolling lists); `parallax-inlay-controls`, `-chrome`,
-  `-web`, `-video`, `-map`, `-camera`, `-pdf` and `-pay` are the kinds, drawn by Parallax's widgets or a poster where an
+  per frame, sizes measured inside layout, `InlayScrollGroup` for scrolling lists); `parallax-inlay-controls`, `-chrome`,
+  `-web`, `-video`, `-map`, `-camera`, `-pdf` and `-pay` are the kinds, drawn by Parallax's widgets or a placeholder where an
   OS has none. Swift on iOS and macOS, Kotlin on Android, WebView2, Media Foundation, PDFium and MapLibre on Windows,
   WPE WebKit, GStreamer, PDFium and MapLibre on Linux (Wayland), DOM elements on the web; see
   [inlay.md](docs/inlay.md).

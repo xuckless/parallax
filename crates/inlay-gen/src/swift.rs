@@ -117,11 +117,11 @@ public struct {name}: Equatable {
     {inits}
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     {reads}
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     {writes}
   }
 }"#;
@@ -189,28 +189,28 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
             value.unwrap_or_default()
         )
     });
-    let emits = kind.events.iter().enumerate().map(|(index, event)| {
+    let senders = kind.events.iter().enumerate().map(|(index, event)| {
         let write = event
             .value
             .as_ref()
             .map(|ty| format!(" {{ {} }}", ty.write(SWIFT, "$0", "value")));
-        let echo = event
-            .echoes
+        let update = event
+            .updates_prop
             .as_ref()
             .map(|prop| format!("props.{} = value; ", member(SWIFT, prop)));
         documented(
             &event.doc,
             &format!(
-                "{}public func emit{}({}) {{ {}emit({index}){} }}",
-                // `emit` goes from any thread; `props` is the main thread's.
-                if event.echoes.is_none() {
+                "{}public func send{}Event({}) {{ {}sendEvent({index}){} }}",
+                // `sendEvent` goes from any thread; `props` is the main thread's.
+                if event.updates_prop.is_none() {
                     "nonisolated "
                 } else {
                     ""
                 },
                 upper_camel(&event.name),
                 parameter(event),
-                echo.unwrap_or_default(),
+                update.unwrap_or_default(),
                 write.unwrap_or_default()
             ),
         )
@@ -218,7 +218,7 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
     let base = match (&kind.shape, host) {
         (Shape::Object, _) => "InlayObject",
         (Shape::View(_), Host::Plain) => "InlayView",
-        (Shape::View(_), Host::SwiftUi) => "SwiftUIInlay",
+        (Shape::View(_), Host::SwiftUi) => "SwiftUIInlayView",
     };
     let property = |prop: &Field| member(SWIFT, &prop.name);
     fill(
@@ -231,7 +231,7 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
             ("fields", &lines(fields)),
             ("setters", &lines(setters)),
             ("commands", &lines(commands)),
-            ("emits", &lines(emits)),
+            ("senders", &lines(senders)),
             (
                 "reads",
                 &each_set(&|prop| {
@@ -278,20 +278,20 @@ open class {name}InlayBase: {base} {
   // Props: called for each one that changed, once `props` holds them all.
   {setters}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
   {commands}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  {emits}
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  {senders}
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     {reads}
     {sets}
-    done()
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     {cases}
     default: break

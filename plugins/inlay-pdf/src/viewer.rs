@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::mpsc::Receiver;
 
-use parallax_inlay::Emitter;
+use parallax_inlay::InlayEventSender;
 use pdfium_render::prelude::{
     PdfAction, PdfBitmap, PdfBitmapFormat, PdfDocument, PdfPage, PdfPageText, PdfPoints,
     PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
@@ -85,13 +85,13 @@ fn pdfium() -> Result<&'static Pdfium, String> {
 /// Draws the document into 32-bit BGRA rows of a size with `draw`, and hands text to the clipboard with `copy`, until
 /// `orders` closes.
 pub fn run(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     orders: &Receiver<Order>,
     mut draw: impl FnMut(&[u8], [u32; 2]),
     copy: impl Fn(String),
 ) {
     let mut viewer = Viewer {
-        emitter,
+        event_sender,
         copy,
         props: PdfViewProps::default(),
         size: [0; 2],
@@ -115,7 +115,7 @@ pub fn run(
 }
 
 struct Viewer<C> {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     copy: C,
     props: PdfViewProps,
     size: [u32; 2],
@@ -128,12 +128,12 @@ impl<C: Fn(String)> Viewer<C> {
         match order {
             Order::Props(mask, props) => {
                 self.props = *props;
-                if mask & (PdfViewProps::PATH | PdfViewProps::PASSWORD) != 0 {
+                if mask & (PdfViewProps::DOCUMENT_ADDRESS | PdfViewProps::PASSWORD) != 0 {
                     self.load();
-                } else if mask & PdfViewProps::PAGE != 0
+                } else if mask & PdfViewProps::PAGE_INDEX != 0
                     && let Some(open) = &mut self.open
                 {
-                    open.go_to(self.props.page);
+                    open.go_to(self.props.page_index);
                 }
                 return;
             }
@@ -163,7 +163,7 @@ impl<C: Fn(String)> Viewer<C> {
             Order::Drag(at) => open.drag(at),
             Order::Release(at) => open.release(at).map(|link| {
                 if let Some(link) = link {
-                    PdfViewEvent::Link(link.into()).say(&self.emitter);
+                    PdfViewEvent::LinkTapped(link.into()).send_to_app(&self.event_sender);
                 }
             }),
             Order::Key(Key::Copy) => open.selected().map(|text| {
@@ -178,20 +178,20 @@ impl<C: Fn(String)> Viewer<C> {
             log::warn!("inlay-pdf: {error:?}");
         }
         if open.page != page {
-            PdfViewEvent::Page(open.page as i32).say(&self.emitter);
+            PdfViewEvent::PageIndexChanged(open.page as i32).send_to_app(&self.event_sender);
         }
     }
 
     fn load(&mut self) {
         // The last one closes first.
         self.open = None;
-        if self.props.path.is_empty() {
+        if self.props.document_address.is_empty() {
             return;
         }
         let opened = pdfium().and_then(|pdfium| {
             let password = self.props.password.as_deref();
             pdfium
-                .load_pdf_from_file(self.props.path.as_ref(), password)
+                .load_pdf_from_file(self.props.document_address.as_ref(), password)
                 .and_then(Open::new)
                 .map_err(|error| match error {
                     PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
@@ -203,11 +203,12 @@ impl<C: Fn(String)> Viewer<C> {
         match opened {
             Ok(mut open) => {
                 open.fit(self.size, self.scale);
-                open.go_to(self.props.page);
-                PdfViewEvent::Opened(open.sizes.len() as i32).say(&self.emitter);
+                open.go_to(self.props.page_index);
+                PdfViewEvent::DocumentOpened(open.sizes.len() as i32)
+                    .send_to_app(&self.event_sender);
                 self.open = Some(open);
             }
-            Err(why) => PdfViewEvent::Failed(why.into()).say(&self.emitter),
+            Err(why) => PdfViewEvent::LoadingFailed(why.into()).send_to_app(&self.event_sender),
         }
     }
 }

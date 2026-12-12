@@ -12,15 +12,16 @@ private typealias PlatformHostingController = NSHostingController
 #endif
 
 /// An inlay drawn by SwiftUI: give `body`, which runs again after every props change.
-open class SwiftUIInlay: InlayView {
+open class SwiftUIInlayView: InlayView {
   open var body: AnyView { preconditionFailure("\(type(of: self)) does not override `body`") }
 
   /// The axes on which content that changes by itself (a row unfolding) resizes its inlay. The other axis is offered
   /// what layout gave it, so text wraps there.
-  open var fits: Axis.Set { .vertical }
+  open var axesSizedByContent: Axis.Set { .vertical }
 
   private let props = Props()
-  private lazy var hostingView = HostingView(rootView: AnyView(Root(props: props, fits: fits)))
+  private lazy var hostingView = HostingView(
+    rootView: AnyView(Root(props: props, axesSizedByContent: axesSizedByContent)))
 
   public override init() {
     super.init()
@@ -36,12 +37,13 @@ open class SwiftUIInlay: InlayView {
   }
 
   /// By a controller of its own: what shows in the inlay fills whatever it is offered (`Root`).
-  open override func measure(_ limit: Constraint) -> CGSize {
-    let content = body.fixedSize(horizontal: fits.contains(.horizontal), vertical: fits.contains(.vertical))
-    return limit.fit(
+  open override func measure(_ limits: SizeLimits) -> CGSize {
+    let content = body.fixedSize(
+      horizontal: axesSizedByContent.contains(.horizontal), vertical: axesSizedByContent.contains(.vertical))
+    return limits.sizeWithinLimits(
       PlatformHostingController(rootView: content).sizeThatFits(
         in: CGSize(
-          width: limit.width ?? .greatestFiniteMagnitude, height: limit.height ?? .greatestFiniteMagnitude)))
+          width: limits.width ?? .greatestFiniteMagnitude, height: limits.height ?? .greatestFiniteMagnitude)))
   }
 
   /// The content laid itself out at `size`. Only a size layout doesn't have already, and hasn't been told of, goes out:
@@ -49,12 +51,12 @@ open class SwiftUIInlay: InlayView {
   fileprivate func settled(_ size: CGSize) {
     let now = hostingView.bounds.size
     let wanted = CGSize(
-      width: fits.contains(.horizontal) ? size.width : now.width,
-      height: fits.contains(.vertical) ? size.height : now.height)
+      width: axesSizedByContent.contains(.horizontal) ? size.width : now.width,
+      height: axesSizedByContent.contains(.vertical) ? size.height : now.height)
     let moved = abs(wanted.width - now.width) >= 1 || abs(wanted.height - now.height) >= 1
     guard now.width > 0, moved, wanted != props.reported else { return }
     props.reported = wanted
-    resized(wanted)
+    requestSize(wanted)
   }
 }
 
@@ -62,18 +64,18 @@ open class SwiftUIInlay: InlayView {
 private final class Props: ObservableObject {
   // Stored so `objectWillChange` is a plain property read instead of Combine's O(live objects) side-table lookup.
   let objectWillChange = ObservableObjectPublisher()
-  weak var inlay: SwiftUIInlay?
+  weak var inlay: SwiftUIInlayView?
   /// The size last sent for these props.
   var reported: CGSize?
 }
 
 private struct Root: View {
   @ObservedObject var props: Props
-  let fits: Axis.Set
+  let axesSizedByContent: Axis.Set
 
   var body: some View {
     props.inlay?.body
-      .fixedSize(horizontal: fits.contains(.horizontal), vertical: fits.contains(.vertical))
+      .fixedSize(horizontal: axesSizedByContent.contains(.horizontal), vertical: axesSizedByContent.contains(.vertical))
       .modifier(GeometryChangeModifier(props: props))
       // When the content is larger than the proposal (the inlay still has the previous content size), the `0` minimums
       // keep the frame at the proposed size. Otherwise the frame grows to the content, and the hosting controller

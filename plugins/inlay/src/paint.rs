@@ -8,7 +8,7 @@ use parallax::gpui::{
 };
 
 use crate::hear::Heard;
-use crate::host::RustInlay;
+use crate::host::InlayImplementedInRust;
 use crate::kind::{Input, Layer};
 
 pub(crate) struct Shape {
@@ -24,7 +24,7 @@ pub(crate) fn element(
     view: &NativeView,
     shape: Shape,
     room: Size<Pixels>,
-    rust: Option<Rc<dyn RustInlay>>,
+    rust: Option<Rc<dyn InlayImplementedInRust>>,
 ) -> AnyElement {
     let element = view.styled(NativeViewStyle {
         corner_radii: shape.corners,
@@ -43,7 +43,7 @@ pub(crate) fn element(
     });
     match rust {
         Some(rust) => {
-            let place = rust.place(room);
+            let place = rust.view_bounds_in_element(room);
             div()
                 .absolute()
                 .left(place.origin.x)

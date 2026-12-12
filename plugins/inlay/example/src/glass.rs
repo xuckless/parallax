@@ -7,9 +7,9 @@ use parallax::gpui::{
     ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, hsla,
     linear_color_stop, linear_gradient, point, px,
 };
-use parallax_inlay::{Icon, Inlay};
+use parallax_inlay::{Inlay, InlayIcon};
 use parallax_inlay_chrome::{
-    self as chrome, FloatingButtonInlayExt as _, TabBarInlayExt as _, ToolbarInlayExt as _,
+    self as chrome, FloatingActionButtonInlayExt as _, TabBarInlayExt as _, ToolbarInlayExt as _,
 };
 
 use crate::Demo;
@@ -31,7 +31,7 @@ fn item(
     name: &str,
     symbol: &'static str,
 ) -> chrome::BarItem {
-    chrome::BarItem::new(id, title).icon(Icon::new(symbol, name))
+    chrome::BarItem::new(id, title).icon(InlayIcon::new(symbol, name))
 }
 
 pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyElement {
@@ -77,19 +77,19 @@ pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
     .left_0()
     .right_0()
     .bottom_0()
-    .on_selected(cx.listener(|demo, id: &SharedString, _, cx| {
+    .on_item_selected(cx.listener(|demo, id: &SharedString, _, cx| {
         demo.glass.tab = id.clone();
         cx.notify();
     }))
     // The same tab again: back to the top.
-    .on_reselected(cx.listener(|demo, _, _, cx| {
+    .on_selected_item_pressed_again(cx.listener(|demo, _, _, cx| {
         demo.glass.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
     }));
     let toolbar = Inlay::new(
         "glass-toolbar",
         chrome::Toolbar::new([
-            chrome::BarGroup::new([
+            chrome::BarItemGroup::new([
                 item(
                     "filter",
                     "Filter",
@@ -98,19 +98,21 @@ pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
                 ),
                 item("sort", "Sort", "arrow-up-down", "arrow.up.arrow.down"),
             ]),
-            chrome::BarGroup::new([item("done", "Done", "check", "checkmark")]).prominent(true),
+            chrome::BarItemGroup::new([item("done", "Done", "check", "checkmark")])
+                .accent_filled(true),
         ]),
     )
     .absolute()
     .top(px(8.))
     .right(px(12.))
-    .on_pressed(cx.listener(|demo, id: &SharedString, _, cx| {
+    .on_item_pressed(cx.listener(|demo, id: &SharedString, _, cx| {
         demo.glass.pressed = id.clone();
         cx.notify();
     }));
     let button = Inlay::new(
         "glass-fab",
-        chrome::FloatingButton::new(Icon::new("plus", "plus")).label("New"),
+        chrome::FloatingActionButton::new(InlayIcon::new("plus", "plus"))
+            .accessibility_label("New"),
     )
     .absolute()
     .right(px(16.))

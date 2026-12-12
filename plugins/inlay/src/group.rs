@@ -1,7 +1,7 @@
 //! Scroll groups: the inlays of one scrolled container move as one OS container, so a scroll step is one op whatever
 //! it holds, and no view is laid out again.
 //!
-//! The app only wraps its scroller ([`InlayGroup`]). The offset is read off the inlays themselves: each remembers
+//! The app only wraps its scroller ([`InlayScrollGroup`]). The offset is read off the inlays themselves: each remembers
 //! where it stood last frame, and the first that does says how far the content moved. So it works with any scroller,
 //! and an inlay whose place in the content changed (a row inserted above) simply gets a new place.
 
@@ -18,16 +18,16 @@ use crate::engine::Engine;
 /// Wraps a scrolling list or page whose rows hold inlays.
 ///
 /// ```ignore
-/// InlayGroup::new("feed", uniform_list("rows", 1000, …).size_full())
+/// InlayScrollGroup::new("feed", uniform_list("rows", 1000, …).size_full())
 /// ```
-pub struct InlayGroup {
+pub struct InlayScrollGroup {
     id: ElementId,
     child: AnyElement,
     /// Set by prepaint.
     group: Option<Rc<Group>>,
 }
 
-impl InlayGroup {
+impl InlayScrollGroup {
     pub fn new(id: impl Into<ElementId>, child: impl IntoElement) -> Self {
         Self {
             id: id.into(),
@@ -103,7 +103,7 @@ impl Group {
     }
 }
 
-impl Element for InlayGroup {
+impl Element for InlayScrollGroup {
     type RequestLayoutState = ();
     type PrepaintState = ();
 

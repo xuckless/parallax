@@ -19,7 +19,7 @@ class PdfViewInlay(context: Context) : PdfViewInlayBase(context), Reading {
     private var desk: Desk? = null
     private var pages: PagesView? = null
 
-    override fun setPath(path: String) {
+    override fun setDocumentAddress(documentAddress: String) {
         opens = true
     }
 
@@ -27,17 +27,17 @@ class PdfViewInlay(context: Context) : PdfViewInlayBase(context), Reading {
         opens = true
     }
 
-    override fun setPage(page: Int) {
-        if (!opens) pages?.show(page)
+    override fun setPageIndex(pageIndex: Int) {
+        if (!opens) pages?.show(pageIndex)
     }
 
-    override fun done() {
+    override fun propsChanged() {
         if (!opens) return
         opens = false
         close()
-        if (props.path.isEmpty()) return
+        if (props.documentAddress.isEmpty()) return
         val asked = asked
-        val path = props.path
+        val path = props.documentAddress
         val password = props.password
         opener.execute {
             val opened = runCatching {
@@ -65,21 +65,21 @@ class PdfViewInlay(context: Context) : PdfViewInlayBase(context), Reading {
         val pages = PagesView(context, desk, sizes, this)
         this.pages = pages
         view.addView(pages)
-        emitOpened(sizes.size)
-        pages.show(props.page)
+        sendDocumentOpenedEvent(sizes.size)
+        pages.show(props.pageIndex)
     }
 
     private fun failed(error: Throwable) {
-        emitFailed(
+        sendLoadingFailedEvent(
             if (error is SecurityException) "the PDF needs a password, or another one" else "no PDF: ${error.message}",
         )
     }
 
-    override fun firstPage() = drawn()
+    override fun firstPage() = firstFrameDrawn()
 
-    override fun page(page: Int) = emitPage(page)
+    override fun page(page: Int) = sendPageIndexChangedEvent(page)
 
-    override fun link(address: String) = emitLink(address)
+    override fun link(address: String) = sendLinkTappedEvent(address)
 
     private fun close() {
         asked += 1
@@ -89,7 +89,7 @@ class PdfViewInlay(context: Context) : PdfViewInlayBase(context), Reading {
         desk = null
     }
 
-    override fun disconnect() = close()
+    override fun willBeDestroyed() = close()
 
     private companion object {
         val main = Handler(Looper.getMainLooper())

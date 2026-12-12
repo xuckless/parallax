@@ -24,7 +24,7 @@ use parallax::widgets::{
     List, ListRow, ListSection, ScrollView, SegmentItem, SegmentedControl, Select, SelectEvent,
     SelectItem, SelectState, Text,
 };
-use parallax_inlay::InlayGroup;
+use parallax_inlay::InlayScrollGroup;
 use parallax_inlay_controls::{Slider, SliderInlayExt as _, Switch, SwitchInlayExt as _};
 use parallax_looks::Look;
 use parallax_system::{
@@ -284,13 +284,13 @@ impl Settings {
             "Font size",
             palette.ground,
             Slider::new(self.sizing.unwrap_or(f64::from(choice.text_scale)))
-                .min(f64::from(TEXT_SCALES.0))
-                .max(f64::from(TEXT_SCALES.1))
+                .min_value(f64::from(TEXT_SCALES.0))
+                .max_value(f64::from(TEXT_SCALES.1))
                 .step(0.05)
-                .tint(palette.accent),
+                .tint_color(palette.accent),
         )
-        .on_changed(cx.listener(|page, scale, _, _| page.sizing = Some(*scale)))
-        .on_released(cx.listener(|page, scale, window, cx| {
+        .on_value_changed(cx.listener(|page, scale, _, _| page.sizing = Some(*scale)))
+        .on_value_change_finished(cx.listener(|page, scale, window, cx| {
             page.sizing = None;
             page.app
                 .update(cx, |app, cx| app.set_text_scale(*scale as f32, window, cx));
@@ -377,9 +377,10 @@ impl Settings {
                 "reduce-motion",
                 "Reduce motion",
                 palette.ground,
-                Switch::new(choice.reduce_motion == ReduceMotion::Always).tint(palette.accent),
+                Switch::new(choice.reduce_motion == ReduceMotion::Always)
+                    .tint_color(palette.accent),
             )
-            .on_changed(move |on, window, cx| {
+            .on_toggled(move |on, window, cx| {
                 let reduce_motion = if *on {
                     ReduceMotion::Always
                 } else {
@@ -499,9 +500,9 @@ impl Settings {
                 "data-saver",
                 "Data saver",
                 palette.ground,
-                Switch::new(self.app.read(cx).prefs.data_saver).tint(palette.accent),
+                Switch::new(self.app.read(cx).prefs.data_saver).tint_color(palette.accent),
             )
-            .on_changed(move |on, _, cx| {
+            .on_toggled(move |on, _, cx| {
                 app.update(cx, |app, cx| {
                     app.prefs.data_saver = *on;
                     cx.notify();
@@ -792,7 +793,7 @@ impl Render for Settings {
             .flex()
             .flex_col()
             .child(header)
-            .child(InlayGroup::new("settings-page", body))
+            .child(InlayScrollGroup::new("settings-page", body))
     }
 }
 

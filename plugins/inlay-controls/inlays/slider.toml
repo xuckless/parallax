@@ -1,22 +1,22 @@
 kind = "slider"
 doc = "A value picked by dragging along a track. Fills its element's width."
-new = ["value"]
+constructor_props = ["value"]
 input = "os"
 claims = ["horizontal"]
-intrinsic = true
-pool = 4
-fallback = true
+sized_by_native_view = true
+pooled_views_made_ahead = 4
+parallax_fallback = true
 apple = true
 android = true
 [props]
 value = { f64 = 0.0 }
-min = { f64 = 0.0 }
-max = { f64 = 1.0 }
+min_value = { f64 = 0.0 }
+max_value = { f64 = 1.0 }
 # 0: continuous.
 step = { f64 = 0.0 }
-tint = { option = "color" }
+tint_color = { option = "color" }
 enabled = { bool = true }
 [events]
-changed = { value = "f64", echoes = "value" }
-# The drag ended: save here, not on every `changed`.
-released = { value = "f64", echoes = "value" }
+value_changed = { value = "f64", updates_prop = "value" }
+# The drag ended: save here, not on every `value_changed`.
+value_change_finished = { value = "f64", updates_prop = "value" }

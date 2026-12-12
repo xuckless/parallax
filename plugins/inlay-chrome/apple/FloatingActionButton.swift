@@ -7,19 +7,19 @@ import AppKit
 #endif
 
 /// `UIButton` with the prominent glass configuration, `NSButton` with the glass bezel; filled before iOS 26 and macOS 26.
-final class FloatingButtonInlay: FloatingButtonInlayBase {
+final class FloatingActionButtonInlay: FloatingActionButtonInlayBase {
   override var view: PlatformView { control }
 
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
-  @objc private func pressed() { emitPressed() }
+  @objc private func pressed() { sendPressedEvent() }
 
-  override func measure(_ limit: Constraint) -> CGSize {
-    let wanted = super.measure(limit)
+  override func measure(_ limits: SizeLimits) -> CGSize {
+    let wanted = super.measure(limits)
     guard props.title.isEmpty else { return wanted }
     // Round, where the glyph alone would make it wider than tall.
     let side = max(wanted.width, wanted.height)
-    return limit.fit(CGSize(width: side, height: side))
+    return limits.sizeWithinLimits(CGSize(width: side, height: side))
   }
 
   #if canImport(UIKit)
@@ -36,7 +36,7 @@ final class FloatingButtonInlay: FloatingButtonInlayBase {
     }
   }
 
-  override func done() {
+  override func propsChanged() {
     var configuration: UIButton.Configuration
     if #available(iOS 26.0, *) { configuration = .prominentGlass() } else { configuration = .filled() }
     configuration.title = props.title.isEmpty ? nil : props.title
@@ -44,9 +44,9 @@ final class FloatingButtonInlay: FloatingButtonInlayBase {
     configuration.imagePadding = 8
     configuration.buttonSize = .large
     configuration.cornerStyle = .capsule
-    configuration.baseBackgroundColor = props.tint
+    configuration.baseBackgroundColor = props.tintColor
     if control.configuration != configuration { control.configuration = configuration }
-    control.accessibilityLabel = props.label.isEmpty ? nil : props.label
+    control.accessibilityLabel = props.accessibilityLabel.isEmpty ? nil : props.accessibilityLabel
   }
   #else
   private let control = NSButton()
@@ -65,13 +65,13 @@ final class FloatingButtonInlay: FloatingButtonInlayBase {
     listen(to: control, #selector(pressed))
   }
 
-  override func done() {
+  override func propsChanged() {
     control.title = props.title
     control.image = props.icon.image
     control.imagePosition = props.title.isEmpty ? .imageOnly : .imageLeading
-    control.bezelColor = props.tint ?? .controlAccentColor
+    control.bezelColor = props.tintColor ?? .controlAccentColor
     if #available(macOS 26.0, *) { control.borderShape = props.title.isEmpty ? .circle : .capsule }
-    control.setAccessibilityLabel(props.label.isEmpty ? nil : props.label)
+    control.setAccessibilityLabel(props.accessibilityLabel.isEmpty ? nil : props.accessibilityLabel)
   }
   #endif
 }

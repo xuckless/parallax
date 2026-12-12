@@ -37,17 +37,17 @@ re-run the search when a screen changes. Most features without an everyday scree
 
 | Feature | Where the demo uses it |
 |---|---|
-| `InlayGroup` | [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/labs.rs](src/screens/labs.rs), [screens/labs/inlays.rs](src/screens/labs/inlays.rs), [screens/money.rs](src/screens/money.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
-| video: `Player`, `Video` | [video/mod.rs](src/video/mod.rs) |
+| `InlayScrollGroup` | [screens/edit_profile.rs](src/screens/edit_profile.rs), [screens/labs.rs](src/screens/labs.rs), [screens/labs/inlays.rs](src/screens/labs/inlays.rs), [screens/money.rs](src/screens/money.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
+| video: `VideoPlayer`, `VideoView` | [video/mod.rs](src/video/mod.rs) |
 | controls: `Switch` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs), [screens/money.rs](src/screens/money.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
 | controls: `Slider` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs), [screens/settings.rs](src/screens/settings.rs), [screens/spaces.rs](src/screens/spaces.rs) |
 | controls: `DatePicker` | [screens/edit_profile.rs](src/screens/edit_profile.rs) |
-| controls: `Button`, `MenuButton`, `Segmented`, `Stepper`, `ColorWell` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| controls: `Button`, `MenuButton`, `SegmentedControl`, `Stepper`, `ColorPickerButton` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
 | chrome: `TabBar` | [nav.rs](src/nav.rs) (phones: iOS and Android) |
-| chrome: `Toolbar`, `FloatingButton` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| chrome: `Toolbar`, `FloatingActionButton` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
 | web: `WebSession`, `WebView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
 | map: `MapView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
-| camera: `Camera`, `CameraPreview` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
+| camera: `CameraSession`, `CameraPreview` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
 | pdf: `PdfView` | [screens/labs/inlays.rs](src/screens/labs/inlays.rs) |
 | video: `VideoControls` | **gap**: the app draws its own controls |
 | pay: `PayButton` | **gap**: needs a merchant account with Apple and Google |

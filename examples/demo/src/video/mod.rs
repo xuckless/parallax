@@ -6,7 +6,7 @@
 //! never plays (poster only) and the viewer takes the lowest rung.
 //!
 //! The files are `assets/video/` (made by tools/encode-video.sh), shipped by `app.assets` (docs/cli-assets.md);
-//! `parallax_inlay::asset` says where they are at run time.
+//! `parallax_inlay::bundled_asset_address` says where they are at run time.
 //!
 //! [`player`] is the feed's tile. [`viewer`] fills its parent with the clip at 4:5, playing with sound whatever shows;
 //! tap pauses and plays.
@@ -29,7 +29,7 @@ use parallax::gpui::{
 };
 use parallax::icons::icon;
 use parallax::widgets::{Root, Text};
-use parallax_inlay::{Inlay, Object, asset};
+use parallax_inlay::{Inlay, NativeObject, bundled_asset_address};
 use parallax_inlay_video as iv;
 use web_time::Instant;
 
@@ -55,7 +55,7 @@ pub fn poster() -> Picture {
 /// A clip's player. Every tile of the clip holds the same one, so the viewer goes on where the feed was; it goes with
 /// the last of them.
 struct Reel {
-    player: Object<iv::Player>,
+    player: NativeObject<iv::VideoPlayer>,
     /// Seconds into the clip.
     at: f32,
 }
@@ -97,8 +97,8 @@ impl Stage {
         if shared.is_some() {
             return shared;
         }
-        let source = asset(&want.rung()?.file());
-        let player = Object::new(iv::Player::new(source).looped(true), window, cx)
+        let source = bundled_asset_address(&want.rung()?.file());
+        let player = NativeObject::new(iv::VideoPlayer::new(source).looping(true), window, cx)
             .inspect_err(|error| log::warn!("paraphrase: video: {error}"))
             .ok()?;
         let reel = cx.new(|_| Reel {
@@ -111,24 +111,26 @@ impl Stage {
         Some(reel)
     }
 
-    fn hear(&self, reel: &WeakEntity<Reel>, event: &iv::PlayerEvent, cx: &mut App) {
+    fn hear(&self, reel: &WeakEntity<Reel>, event: &iv::VideoPlayerEvent, cx: &mut App) {
         let id = reel.entity_id();
         let heard = reel.update(cx, |reel, cx| {
             match event {
-                iv::PlayerEvent::Time(time) => {
-                    reel.at = time.at as f32;
+                iv::VideoPlayerEvent::PlaybackTimeUpdated(time) => {
+                    reel.at = time.position_seconds as f32;
                     let on = self.on.get().filter(|act| act.reel == id);
                     if on.is_none_or(|act| act.drawn.elapsed() > GONE) {
                         // Off the stage too, so its tile comes back on when its page does.
                         if on.is_some() {
                             self.on.set(None);
                         }
-                        reel.player.update(cx, |player| player.playing = false);
+                        reel.player
+                            .update_props(cx, |player| player.playing = false);
                     }
                 }
-                iv::PlayerEvent::Failed(why) => {
+                iv::VideoPlayerEvent::PlaybackFailed(why) => {
                     log::warn!("paraphrase: video: {why}");
-                    reel.player.update(cx, |player| player.playing = false);
+                    reel.player
+                        .update_props(cx, |player| player.playing = false);
                 }
                 _ => {}
             }
@@ -149,7 +151,7 @@ enum Mode {
 struct ModeRow {
     /// Starts muted (the feed, as X) or with sound (the viewer).
     muted: bool,
-    /// How often the player says its time, which redraws the overlays.
+    /// How often the player says its position, which redraws the overlays.
     tick: Duration,
     /// The share of the tile that must show for it to play.
     show: f32,
@@ -279,10 +281,10 @@ impl Tile {
         };
         on.set(playing.then_some(act));
         let player = reel.read(cx).player.clone();
-        player.update(cx, |player| {
+        player.update_props(cx, |player| {
             player.playing = playing;
             player.muted = muted;
-            player.time_every = row.tick.as_secs_f64();
+            player.seconds_between_time_updates = row.tick.as_secs_f64();
         });
         // This is prepaint, where a notify is lost (the window is mid-draw): the glyph follows in the next frame.
         cx.defer(move |cx| cx.notify(act.tile));
@@ -369,10 +371,10 @@ impl RenderOnce for Video {
         let picture = match player.clone() {
             Some(player) => {
                 let id = (self.id.clone(), "picture");
-                Inlay::new(id, iv::Video::new(player).fit(iv::VideoFit::Cover))
+                Inlay::new(id, iv::VideoView::new(player).fit(iv::VideoFit::Cover))
                     .size_full()
-                    .background(rgb(0x000000))
-                    .poster(poster)
+                    .background_color(rgb(0x000000))
+                    .placeholder(poster)
                     .into_any_element()
             }
             None => poster.into_any_element(),
@@ -423,7 +425,9 @@ impl RenderOnce for Video {
                             }
                             Mode::Viewer => {
                                 if let Some(player) = &tapped {
-                                    player.update(cx, |player| player.playing = !player.playing);
+                                    player.update_props(cx, |player| {
+                                        player.playing = !player.playing
+                                    });
                                     window.refresh();
                                 }
                             }
@@ -457,7 +461,7 @@ impl RenderOnce for Video {
                             )
                             .on_click(move |_, _, cx| {
                                 cx.stop_propagation();
-                                player.update(cx, |player| player.muted = !muted);
+                                player.update_props(cx, |player| player.muted = !muted);
                                 tile.update(cx, |tile, cx| {
                                     tile.muted = !muted;
                                     cx.notify();

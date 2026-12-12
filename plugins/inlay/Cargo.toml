@@ -82,5 +82,5 @@ kotlin = "android/kotlin"
 compose = true
 application = "android/application.xml"
 proguard = "android/proguard-rules.pro"
-# Material 3 for InlayTheme and the kinds; the BOM has the version.
+# Material 3 for InlayMaterialTheme and the kinds; the BOM has the version.
 dependencies = ["androidx.compose.material3:material3"]

@@ -3,7 +3,7 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -11,8 +11,8 @@ pub struct BarItem {
     /// What the bar's event carries.
     pub id: gpui::SharedString,
     pub title: gpui::SharedString,
-    pub icon: Option<inlay::Icon>,
-    pub badge: Option<gpui::SharedString>,
+    pub icon: Option<inlay::InlayIcon>,
+    pub badge_text: Option<gpui::SharedString>,
     pub enabled: bool,
 }
 
@@ -22,7 +22,7 @@ impl Default for BarItem {
             id: "".into(),
             title: "".into(),
             icon: None,
-            badge: None,
+            badge_text: None,
             enabled: true,
         }
     }
@@ -34,17 +34,17 @@ impl BarItem {
             id: id.into(),
             title: title.into(),
             icon: None,
-            badge: None,
+            badge_text: None,
             enabled: true,
         }
     }
 
-    pub fn icon(mut self, icon: impl Into<Option<inlay::Icon>>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Option<inlay::InlayIcon>>) -> Self {
         self.icon = icon.into();
         self
     }
-    pub fn badge(mut self, badge: impl Into<Option<gpui::SharedString>>) -> Self {
-        self.badge = badge.into();
+    pub fn badge_text(mut self, badge_text: impl Into<Option<gpui::SharedString>>) -> Self {
+        self.badge_text = badge_text.into();
         self
     }
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -53,67 +53,67 @@ impl BarItem {
     }
 }
 
-impl Value for BarItem {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.id, out);
-        Value::put(&self.title, out);
-        Value::put(&self.icon, out);
-        Value::put(&self.badge, out);
-        Value::put(&self.enabled, out);
+impl WireValue for BarItem {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.id, out);
+        WireValue::write_to(&self.title, out);
+        WireValue::write_to(&self.icon, out);
+        WireValue::write_to(&self.badge_text, out);
+        WireValue::write_to(&self.enabled, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            id: Value::take(from)?,
-            title: Value::take(from)?,
-            icon: Value::take(from)?,
-            badge: Value::take(from)?,
-            enabled: Value::take(from)?,
+            id: WireValue::read_from(from)?,
+            title: WireValue::read_from(from)?,
+            icon: WireValue::read_from(from)?,
+            badge_text: WireValue::read_from(from)?,
+            enabled: WireValue::read_from(from)?,
         })
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct BarGroup {
+pub struct BarItemGroup {
     /// One capsule.
     pub items: Vec<BarItem>,
     /// The accent-filled one (Done, Send).
-    pub prominent: bool,
+    pub accent_filled: bool,
 }
 
-impl Default for BarGroup {
+impl Default for BarItemGroup {
     fn default() -> Self {
         Self {
             items: Vec::new(),
-            prominent: false,
+            accent_filled: false,
         }
     }
 }
 
-impl BarGroup {
+impl BarItemGroup {
     pub fn new(items: impl IntoIterator<Item = impl Into<BarItem>>) -> Self {
         Self {
             items: items.into_iter().map(Into::into).collect(),
-            prominent: false,
+            accent_filled: false,
         }
     }
 
     /// The accent-filled one (Done, Send).
-    pub fn prominent(mut self, prominent: bool) -> Self {
-        self.prominent = prominent;
+    pub fn accent_filled(mut self, accent_filled: bool) -> Self {
+        self.accent_filled = accent_filled;
         self
     }
 }
 
-impl Value for BarGroup {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.items, out);
-        Value::put(&self.prominent, out);
+impl WireValue for BarItemGroup {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.items, out);
+        WireValue::write_to(&self.accent_filled, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            items: Value::take(from)?,
-            prominent: Value::take(from)?,
+            items: WireValue::read_from(from)?,
+            accent_filled: WireValue::read_from(from)?,
         })
     }
 }
@@ -121,41 +121,44 @@ impl Value for BarGroup {
 /// The screen's main action, floating: a glass button on Apple, Material's FAB on Android.
 #[derive(Clone)]
 #[non_exhaustive]
-pub struct FloatingButton {
-    pub icon: inlay::Icon,
-    /// Empty: a round button, which then needs `label`.
+pub struct FloatingActionButton {
+    pub icon: inlay::InlayIcon,
+    /// Empty: a round button, which then needs `accessibility_label`.
     pub title: gpui::SharedString,
-    pub label: gpui::SharedString,
-    pub tint: Option<gpui::Hsla>,
+    pub accessibility_label: gpui::SharedString,
+    pub tint_color: Option<gpui::Hsla>,
     pub enabled: bool,
 }
 
-impl FloatingButton {
-    pub fn new(icon: inlay::Icon) -> Self {
+impl FloatingActionButton {
+    pub fn new(icon: inlay::InlayIcon) -> Self {
         Self {
             icon: icon,
             title: "".into(),
-            label: "".into(),
-            tint: None,
+            accessibility_label: "".into(),
+            tint_color: None,
             enabled: true,
         }
     }
 
-    pub fn icon(mut self, icon: inlay::Icon) -> Self {
+    pub fn icon(mut self, icon: inlay::InlayIcon) -> Self {
         self.icon = icon;
         self
     }
-    /// Empty: a round button, which then needs `label`.
+    /// Empty: a round button, which then needs `accessibility_label`.
     pub fn title(mut self, title: impl Into<gpui::SharedString>) -> Self {
         self.title = title.into();
         self
     }
-    pub fn label(mut self, label: impl Into<gpui::SharedString>) -> Self {
-        self.label = label.into();
+    pub fn accessibility_label(
+        mut self,
+        accessibility_label: impl Into<gpui::SharedString>,
+    ) -> Self {
+        self.accessibility_label = accessibility_label.into();
         self
     }
-    pub fn tint(mut self, tint: impl Into<Option<gpui::Hsla>>) -> Self {
-        self.tint = tint.into();
+    pub fn tint_color(mut self, tint_color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.tint_color = tint_color.into();
         self
     }
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -165,112 +168,117 @@ impl FloatingButton {
 }
 
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
-impl PartialEq for FloatingButton {
+impl PartialEq for FloatingActionButton {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub enum FloatingButtonEvent {
+pub enum FloatingActionButtonEvent {
     Pressed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub enum FloatingButtonCommand {}
+pub enum FloatingActionButtonCommand {}
 
-impl inlay::Kind for FloatingButton {
-    type Event = FloatingButtonEvent;
-    type Command = FloatingButtonCommand;
+impl inlay::InlayKind for FloatingActionButton {
+    type Event = FloatingActionButtonEvent;
+    type Command = FloatingActionButtonCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("floating_button")
-        .apple(c"PLXMake_floating_button")
-        .android("io.github.xuckless.parallax.chrome.FloatingButtonInlay");
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("floating_action_button")
+        .apple_factory_class(c"PLXMake_floating_action_button")
+        .android_class("io.github.xuckless.parallax.chrome.FloatingActionButtonInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.icon, &previous.icon)) << 0
-            | u64::from(!same(&self.title, &previous.title)) << 1
-            | u64::from(!same(&self.label, &previous.label)) << 2
-            | u64::from(!same(&self.tint, &previous.tint)) << 3
-            | u64::from(!same(&self.enabled, &previous.enabled)) << 4
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.icon, &previous.icon)) << 0
+            | u64::from(!same_on_the_wire(&self.title, &previous.title)) << 1
+            | u64::from(!same_on_the_wire(
+                &self.accessibility_label,
+                &previous.accessibility_label,
+            )) << 2
+            | u64::from(!same_on_the_wire(&self.tint_color, &previous.tint_color)) << 3
+            | u64::from(!same_on_the_wire(&self.enabled, &previous.enabled)) << 4
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.icon, out);
+            WireValue::write_to(&self.icon, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.title, out);
+            WireValue::write_to(&self.title, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.label, out);
+            WireValue::write_to(&self.accessibility_label, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.tint, out);
+            WireValue::write_to(&self.tint_color, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.enabled, out);
+            WireValue::write_to(&self.enabled, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(FloatingButtonEvent::Pressed),
+            0 => Some(FloatingActionButtonEvent::Pressed),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            FloatingButtonEvent::Pressed => false,
+            FloatingActionButtonEvent::Pressed => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
 }
 
-impl inlay::ViewKind for FloatingButton {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
-        <Self as inlay::Kind>::SPEC,
+impl inlay::InlayViewKind for FloatingActionButton {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
         inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        inlay::Keep::Pool { warm: 1 },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
     )
     .over()
-    .intrinsic();
+    .sized_by_native_view();
 
-    fn fallback(
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::floating_button(self, label, emit, window, cx)
+        crate::fallback::floating_action_button(self, accessibility_label, send_event, window, cx)
     }
 }
 
-/// [`FloatingButton`]'s events, by name. A handler takes what `cx.listener` makes.
-pub trait FloatingButtonInlayExt: Sized {
+/// [`FloatingActionButton`]'s events, by name. A handler takes what `cx.listener` makes.
+pub trait FloatingActionButtonInlayExt: Sized {
     fn on_pressed(self, handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static)
     -> Self;
 }
 
-impl FloatingButtonInlayExt for inlay::Inlay<FloatingButton> {
+impl FloatingActionButtonInlayExt for inlay::Inlay<FloatingActionButton> {
     fn on_pressed(
         self,
         handler: impl Fn(&(), &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let FloatingButtonEvent::Pressed = *event {
+            if let FloatingActionButtonEvent::Pressed = *event {
                 handler(&(), window, cx);
             }
         })
@@ -283,8 +291,8 @@ impl FloatingButtonInlayExt for inlay::Inlay<FloatingButton> {
 pub struct TabBar {
     pub items: Vec<BarItem>,
     /// An item's id.
-    pub selected: gpui::SharedString,
-    pub tint: Option<gpui::Hsla>,
+    pub selected_item_id: gpui::SharedString,
+    pub tint_color: Option<gpui::Hsla>,
     /// Shrinks to its selected item, as iOS does while the content scrolls down.
     pub minimized: bool,
     /// The room under it the OS keeps for its home indicator or gesture bar.
@@ -294,12 +302,12 @@ pub struct TabBar {
 impl TabBar {
     pub fn new(
         items: impl IntoIterator<Item = impl Into<BarItem>>,
-        selected: impl Into<gpui::SharedString>,
+        selected_item_id: impl Into<gpui::SharedString>,
     ) -> Self {
         Self {
             items: items.into_iter().map(Into::into).collect(),
-            selected: selected.into(),
-            tint: None,
+            selected_item_id: selected_item_id.into(),
+            tint_color: None,
             minimized: false,
             bottom_inset: 0.0,
         }
@@ -310,12 +318,12 @@ impl TabBar {
         self
     }
     /// An item's id.
-    pub fn selected(mut self, selected: impl Into<gpui::SharedString>) -> Self {
-        self.selected = selected.into();
+    pub fn selected_item_id(mut self, selected_item_id: impl Into<gpui::SharedString>) -> Self {
+        self.selected_item_id = selected_item_id.into();
         self
     }
-    pub fn tint(mut self, tint: impl Into<Option<gpui::Hsla>>) -> Self {
-        self.tint = tint.into();
+    pub fn tint_color(mut self, tint_color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.tint_color = tint_color.into();
         self
     }
     /// Shrinks to its selected item, as iOS does while the content scrolls down.
@@ -333,135 +341,145 @@ impl TabBar {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for TabBar {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum TabBarEvent {
-    Selected(gpui::SharedString),
+    ItemSelected(gpui::SharedString),
     /// The selected tab again: scroll to the top.
-    Reselected(gpui::SharedString),
+    SelectedItemPressedAgain(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum TabBarCommand {}
 
-impl inlay::Kind for TabBar {
+impl inlay::InlayKind for TabBar {
     type Event = TabBarEvent;
     type Command = TabBarCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("tab_bar")
-        .apple(c"PLXMake_tab_bar")
-        .android("io.github.xuckless.parallax.chrome.TabBarInlay");
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("tab_bar")
+        .apple_factory_class(c"PLXMake_tab_bar")
+        .android_class("io.github.xuckless.parallax.chrome.TabBarInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.items, &previous.items)) << 0
-            | u64::from(!same(&self.selected, &previous.selected)) << 1
-            | u64::from(!same(&self.tint, &previous.tint)) << 2
-            | u64::from(!same(&self.minimized, &previous.minimized)) << 3
-            | u64::from(!same(&self.bottom_inset, &previous.bottom_inset)) << 4
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.items, &previous.items)) << 0
+            | u64::from(!same_on_the_wire(
+                &self.selected_item_id,
+                &previous.selected_item_id,
+            )) << 1
+            | u64::from(!same_on_the_wire(&self.tint_color, &previous.tint_color)) << 2
+            | u64::from(!same_on_the_wire(&self.minimized, &previous.minimized)) << 3
+            | u64::from(!same_on_the_wire(
+                &self.bottom_inset,
+                &previous.bottom_inset,
+            )) << 4
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.items, out);
+            WireValue::write_to(&self.items, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.selected, out);
+            WireValue::write_to(&self.selected_item_id, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.tint, out);
+            WireValue::write_to(&self.tint_color, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.minimized, out);
+            WireValue::write_to(&self.minimized, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.bottom_inset, out);
+            WireValue::write_to(&self.bottom_inset, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(TabBarEvent::Selected(Value::take(from)?)),
-            1 => Some(TabBarEvent::Reselected(Value::take(from)?)),
+            0 => Some(TabBarEvent::ItemSelected(WireValue::read_from(from)?)),
+            1 => Some(TabBarEvent::SelectedItemPressedAgain(WireValue::read_from(
+                from,
+            )?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            TabBarEvent::Selected(ref value) => {
-                let changed = !same(&self.selected, value);
-                self.selected = value.clone();
+            TabBarEvent::ItemSelected(ref value) => {
+                let changed = !same_on_the_wire(&self.selected_item_id, value);
+                self.selected_item_id = value.clone();
                 changed
             }
-            TabBarEvent::Reselected(ref value) => false,
+            TabBarEvent::SelectedItemPressedAgain(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
 }
 
-impl inlay::ViewKind for TabBar {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
-        <Self as inlay::Kind>::SPEC,
+impl inlay::InlayViewKind for TabBar {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
         inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: false,
             },
         },
-        inlay::Keep::Pool { warm: 1 },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
     )
     .over()
-    .intrinsic();
+    .sized_by_native_view();
 
-    fn fallback(
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::tab_bar(self, label, emit, window, cx)
+        crate::fallback::tab_bar(self, accessibility_label, send_event, window, cx)
     }
 }
 
 /// [`TabBar`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait TabBarInlayExt: Sized {
-    fn on_selected(
+    fn on_item_selected(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
     /// The selected tab again: scroll to the top.
-    fn on_reselected(
+    fn on_selected_item_pressed_again(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl TabBarInlayExt for inlay::Inlay<TabBar> {
-    fn on_selected(
+    fn on_item_selected(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let TabBarEvent::Selected(ref value) = *event {
+            if let TabBarEvent::ItemSelected(ref value) = *event {
                 handler(value, window, cx);
             }
         })
     }
-    fn on_reselected(
+    fn on_selected_item_pressed_again(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let TabBarEvent::Reselected(ref value) = *event {
+            if let TabBarEvent::SelectedItemPressedAgain(ref value) = *event {
                 handler(value, window, cx);
             }
         })
@@ -472,24 +490,27 @@ impl TabBarInlayExt for inlay::Inlay<TabBar> {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct Toolbar {
-    pub groups: Vec<BarGroup>,
-    pub tint: Option<gpui::Hsla>,
+    pub item_groups: Vec<BarItemGroup>,
+    pub tint_color: Option<gpui::Hsla>,
 }
 
 impl Toolbar {
-    pub fn new(groups: impl IntoIterator<Item = impl Into<BarGroup>>) -> Self {
+    pub fn new(item_groups: impl IntoIterator<Item = impl Into<BarItemGroup>>) -> Self {
         Self {
-            groups: groups.into_iter().map(Into::into).collect(),
-            tint: None,
+            item_groups: item_groups.into_iter().map(Into::into).collect(),
+            tint_color: None,
         }
     }
 
-    pub fn groups(mut self, groups: impl IntoIterator<Item = impl Into<BarGroup>>) -> Self {
-        self.groups = groups.into_iter().map(Into::into).collect();
+    pub fn item_groups(
+        mut self,
+        item_groups: impl IntoIterator<Item = impl Into<BarItemGroup>>,
+    ) -> Self {
+        self.item_groups = item_groups.into_iter().map(Into::into).collect();
         self
     }
-    pub fn tint(mut self, tint: impl Into<Option<gpui::Hsla>>) -> Self {
-        self.tint = tint.into();
+    pub fn tint_color(mut self, tint_color: impl Into<Option<gpui::Hsla>>) -> Self {
+        self.tint_color = tint_color.into();
         self
     }
 }
@@ -497,100 +518,102 @@ impl Toolbar {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for Toolbar {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ToolbarEvent {
-    Pressed(gpui::SharedString),
+    ItemPressed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ToolbarCommand {}
 
-impl inlay::Kind for Toolbar {
+impl inlay::InlayKind for Toolbar {
     type Event = ToolbarEvent;
     type Command = ToolbarCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("toolbar")
-        .apple(c"PLXMake_toolbar")
-        .android("io.github.xuckless.parallax.chrome.ToolbarInlay");
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("toolbar")
+        .apple_factory_class(c"PLXMake_toolbar")
+        .android_class("io.github.xuckless.parallax.chrome.ToolbarInlay");
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.groups, &previous.groups)) << 0
-            | u64::from(!same(&self.tint, &previous.tint)) << 1
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.item_groups, &previous.item_groups)) << 0
+            | u64::from(!same_on_the_wire(&self.tint_color, &previous.tint_color)) << 1
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.groups, out);
+            WireValue::write_to(&self.item_groups, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.tint, out);
+            WireValue::write_to(&self.tint_color, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(ToolbarEvent::Pressed(Value::take(from)?)),
+            0 => Some(ToolbarEvent::ItemPressed(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            ToolbarEvent::Pressed(ref value) => false,
+            ToolbarEvent::ItemPressed(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
 }
 
-impl inlay::ViewKind for Toolbar {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
-        <Self as inlay::Kind>::SPEC,
+impl inlay::InlayViewKind for Toolbar {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
         inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: false,
                 vertical: false,
             },
         },
-        inlay::Keep::Pool { warm: 1 },
+        inlay::OffScreenPolicy::ReturnToPool {
+            views_made_ahead: 1,
+        },
     )
     .over()
-    .intrinsic();
+    .sized_by_native_view();
 
-    fn fallback(
+    fn parallax_fallback(
         &self,
-        label: Option<&gpui::SharedString>,
-        emit: inlay::Emit<Self::Event>,
+        accessibility_label: Option<&gpui::SharedString>,
+        send_event: inlay::SendEventToApp<Self::Event>,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
-        crate::fallback::toolbar(self, label, emit, window, cx)
+        crate::fallback::toolbar(self, accessibility_label, send_event, window, cx)
     }
 }
 
 /// [`Toolbar`]'s events, by name. A handler takes what `cx.listener` makes.
 pub trait ToolbarInlayExt: Sized {
-    fn on_pressed(
+    fn on_item_pressed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self;
 }
 
 impl ToolbarInlayExt for inlay::Inlay<Toolbar> {
-    fn on_pressed(
+    fn on_item_pressed(
         self,
         handler: impl Fn(&gpui::SharedString, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> Self {
         self.on_event(move |event, window, cx| {
-            if let ToolbarEvent::Pressed(ref value) = *event {
+            if let ToolbarEvent::ItemPressed(ref value) = *event {
                 handler(value, window, cx);
             }
         })

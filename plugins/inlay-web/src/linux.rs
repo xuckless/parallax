@@ -20,9 +20,11 @@ use parallax::gpui::{
     MouseButton, NativeView, NavigationDirection, Pixels, PlatformInput, Point, ScrollDelta, Size,
     UTF16Selection, Window, bounds, point, px, size,
 };
+use parallax_inlay::WireReader;
 use parallax_inlay::linux::{self, Told};
-use parallax_inlay::value::Reader;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight};
+use parallax_inlay::{
+    Error, InlayEventSender, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 
 use crate::{WebSessionCommand, WebSessionProps, WebViewProps};
 use engine::{Ask, Input, Look, Order, Screen, Unit};
@@ -31,41 +33,41 @@ use engine::{Ask, Input, Look, Order, Screen, Unit};
 static PAGES: AtomicU32 = AtomicU32::new(1);
 
 pub fn web_session(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     engine::start(linux::gpu(window, cx), cx);
     Ok(Rc::new(Session {
         page: PAGES.fetch_add(1, Ordering::Relaxed),
-        life: RefCell::new(Life::New(emitter.clone())),
-        emitter,
+        life: RefCell::new(Life::New(event_sender.clone())),
+        event_sender,
         props: RefCell::default(),
     }))
 }
 
 pub fn web_view(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     window: &mut Window,
     cx: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let (wake, woken) = async_channel::unbounded();
     let page = Arc::new(AtomicU32::new(0));
-    let (telling, shows) = (emitter.clone(), page.clone());
+    let (telling, shows) = (event_sender.clone(), page.clone());
     let shown = linux::View::new(window, cx, move |told| {
         let ask = match told {
-            Told::Drawn => return telling.drawn(),
+            Told::Drawn => return telling.first_frame_drawn(),
             Told::Next => Ask::Next,
             Told::Refused => Ask::Refused,
         };
         engine::ask(shows.load(Ordering::Relaxed), ask);
     })
-    .map_err(Error::Attach)?;
+    .map_err(Error::WindowRefusedView)?;
     let view = Rc::new_cyclic(|this| View {
         this: this.clone(),
         screen: Screen {
             frames: shown.frames(),
-            emitter,
+            event_sender,
             wake,
         },
         shown,
@@ -149,32 +151,34 @@ const CURSORS: [(&str, CursorStyle); 25] = [
 /// The main thread's end of a page.
 struct Session {
     page: u32,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     life: RefCell<Life>,
     props: RefCell<WebSessionProps>,
 }
 
 enum Life {
     /// Waits for its first props: `private` is read when the page is made.
-    New(Emitter),
+    New(InlayEventSender),
     Open,
 }
 
-impl RustInlay for Session {
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+impl InlayImplementedInRust for Session {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = Box::new(self.props.borrow().clone());
         let ask = match self.life.replace(Life::Open) {
-            Life::New(emitter) => Ask::Open(emitter, props),
+            Life::New(event_sender) => Ask::Open(event_sender, props),
             Life::Open => Ask::Props(mask, props),
         };
         engine::ask(self.page, ask);
         Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        let ask = match WebSessionCommand::take(index, from)? {
-            WebSessionCommand::Evaluate(script) => Ask::Evaluate(self.emitter.clone(), script),
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let ask = match WebSessionCommand::read_from(index, from)? {
+            WebSessionCommand::EvaluateJavascript(script) => {
+                Ask::Evaluate(self.event_sender.clone(), script)
+            }
             command => Ask::Command(command),
         };
         engine::ask(self.page, ask);
@@ -303,24 +307,35 @@ impl View {
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         Some(self.shown.proxy())
     }
 
-    fn attached(&self, view: &NativeView) {
-        self.shown.attached(view);
+    fn native_view_attached(&self, view: &NativeView) {
+        self.shown.native_view_attached(view);
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let (session, transparent, insets) = {
             let props = self.props.borrow();
-            (props.session, props.transparent, props.insets)
+            (
+                props.session,
+                props.transparent_background,
+                props.content_insets,
+            )
         };
         if mask & WebViewProps::SESSION != 0 {
             self.ask(Ask::Leave(self.screen.clone()));
-            let next = peers.get::<Session>(session).map_or(0, |next| next.page);
+            let next = live_inlays
+                .get::<Session>(session)
+                .map_or(0, |next| next.page);
             self.page.store(next, Ordering::Relaxed);
             self.ask(Ask::Show(self.screen.clone(), self.look.get()));
         }
@@ -328,34 +343,34 @@ impl RustInlay for View {
         Some(())
     }
 
-    fn sight(&self, sight: Sight) {
-        self.shown.sight(sight);
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        self.shown.screen_proximity_changed(proximity);
         // A hidden page stops painting and its timers slow down.
-        self.look(|look| look.visible = sight == Sight::Visible);
+        self.look(|look| look.visible = proximity == ScreenProximity::Visible);
     }
 
-    fn renew(&self) {
-        self.shown.renew();
+    fn reset_for_next_inlay(&self) {
+        self.shown.reset_for_next_inlay();
         // The next inlay may show the same session, whose props it then doesn't hear.
         self.ask(Ask::Show(self.screen.clone(), self.look.get()));
     }
 
-    fn resize(&self, size: Size<Pixels>, scale: f32) {
+    fn view_resized(&self, size: Size<Pixels>, scale: f32) {
         self.look(|look| {
             look.size = size.map(|length| (f32::from(length).round() as i32).max(1));
             look.scale = scale;
         });
     }
 
-    fn moved(&self, origin: Point<Pixels>, _: f32) {
+    fn view_moved(&self, origin: Point<Pixels>, _: f32) {
         self.origin.set(origin);
     }
 
-    fn focus(&self, focused: bool) {
+    fn keyboard_focus_changed(&self, focused: bool) {
         self.ask(Ask::Focus(focused));
     }
 
-    fn paint(&self, focus: &FocusHandle, window: &mut Window, cx: &mut App) {
+    fn set_cursor_and_text_input(&self, focus: &FocusHandle, window: &mut Window, cx: &mut App) {
         if self.pointer.get() == Pointer::Over {
             window.set_window_cursor_style(self.cursor.get());
         }
@@ -364,7 +379,7 @@ impl RustInlay for View {
         }
     }
 
-    fn input(&self, input: &PlatformInput) -> bool {
+    fn handle_input(&self, input: &PlatformInput) -> bool {
         match input {
             PlatformInput::MouseDown(event) => {
                 let at = at(event.position);
@@ -375,8 +390,8 @@ impl RustInlay for View {
                         return false;
                     };
                     self.ask(Ask::Command(match direction {
-                        NavigationDirection::Back => WebSessionCommand::Back,
-                        NavigationDirection::Forward => WebSessionCommand::Forward,
+                        NavigationDirection::Back => WebSessionCommand::GoBack,
+                        NavigationDirection::Forward => WebSessionCommand::GoForward,
                     }));
                     return true;
                 };

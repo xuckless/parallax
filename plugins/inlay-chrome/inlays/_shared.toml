@@ -2,6 +2,6 @@
 # What the bar's event carries.
 id = "str"
 title = "str"
-icon = { option = "Icon" }
-badge = { option = "str" }
+icon = { option = "InlayIcon" }
+badge_text = { option = "str" }
 enabled = { bool = true }

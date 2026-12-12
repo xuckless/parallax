@@ -32,7 +32,7 @@ final class SliderInlay: SliderInlayBase {
 
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
-  override func setTint(_ tint: PlatformColor?) {
+  override func setTintColor(_ tint: PlatformColor?) {
     #if canImport(UIKit)
     control.minimumTrackTintColor = tint
     #else
@@ -40,31 +40,31 @@ final class SliderInlay: SliderInlayBase {
     #endif
   }
 
-  override func done() {
+  override func propsChanged() {
     // The range first: the control holds its value inside the range it has.
-    control.setRange(props.min, props.max)
+    control.setRange(props.minValue, props.maxValue)
     control.move(to: props.value, animated: isVisible)
   }
 
   /// The slider's position on the app's steps.
   private func stepped() -> Double {
     guard props.step > 0 else { return control.position }
-    let steps = ((control.position - props.min) / props.step).rounded()
-    return min(max(props.min + steps * props.step, props.min), props.max)
+    let steps = ((control.position - props.minValue) / props.step).rounded()
+    return min(max(props.minValue + steps * props.step, props.minValue), props.maxValue)
   }
 
   @objc private func moved() {
     let value = stepped()
     control.move(to: value, animated: false)
     // UIKit's positions are `Float`: a value that only lost digits has not moved.
-    if Float(value) != Float(props.value) { emitChanged(value) }
+    if Float(value) != Float(props.value) { sendValueChangedEvent(value) }
     #if canImport(UIKit)
-    if !dragging { emitReleased(props.value) }
+    if !dragging { sendValueChangeFinishedEvent(props.value) }
     #else
     // The action's own event: a drag goes on until the button is up; a key or VoiceOver's step is whole by itself.
     switch NSApp.currentEvent?.type {
     case .leftMouseDown, .leftMouseDragged: break
-    default: emitReleased(props.value)
+    default: sendValueChangeFinishedEvent(props.value)
     }
     #endif
   }
@@ -74,11 +74,11 @@ final class SliderInlay: SliderInlayBase {
 
   @objc private func released() {
     dragging = false
-    emitReleased(props.value)
+    sendValueChangeFinishedEvent(props.value)
   }
 
-  override func renew() {
-    super.renew()
+  override func resetForNextInlay() {
+    super.resetForNextInlay()
     dragging = false
   }
   #endif

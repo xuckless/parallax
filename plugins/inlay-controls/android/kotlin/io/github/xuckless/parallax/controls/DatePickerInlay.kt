@@ -44,9 +44,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.Constraint
-import io.github.xuckless.parallax.inlay.InlayTheme
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.SizeLimits
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
 import java.util.Calendar
 import java.util.Date
 import java.util.TimeZone
@@ -58,9 +58,9 @@ private class Parts(val date: Boolean, val time: Boolean)
 /** To add a mode: its row. */
 private val MODES =
     mapOf(
-        DateMode.Date to Parts(date = true, time = false),
-        DateMode.Time to Parts(date = false, time = true),
-        DateMode.DateAndTime to Parts(date = true, time = true),
+        DatePickerComponents.Date to Parts(date = true, time = false),
+        DatePickerComponents.Time to Parts(date = false, time = true),
+        DatePickerComponents.DateAndTime to Parts(date = true, time = true),
     )
 
 /** The calendar's width where nothing bounds it, in dp: Material's least (DatePickerModalTokens.ContainerWidth). */
@@ -75,17 +75,17 @@ class DatePickerInlay(context: Context) : DatePickerInlayBase(context) {
     private var value by mutableLongStateOf(0L)
 
     // The calendar's buttons have tooltips, which are popups.
-    override val staysInWindow: Boolean get() = true
+    override val staysInActivityWindow: Boolean get() = true
 
-    private val min: Long? get() = props.min?.toMillis()
-    private val max: Long? get() = props.max?.toMillis()
+    private val min: Long? get() = props.minUnixSeconds?.toMillis()
+    private val max: Long? get() = props.maxUnixSeconds?.toMillis()
 
-    override val view = ComposeInlay(this) {
-        InlayTheme {
-            val parts = MODES.getValue(props.mode)
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme {
+            val parts = MODES.getValue(props.displayedComponents)
             when (props.style) {
-                DateStyle.Compact -> Compact(parts)
-                DateStyle.Inline ->
+                DatePickerStyle.Compact -> Compact(parts)
+                DatePickerStyle.Inline ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (parts.date) InlineDate()
                         if (parts.time) InlineTime()
@@ -94,15 +94,15 @@ class DatePickerInlay(context: Context) : DatePickerInlayBase(context) {
         }
     }
 
-    override fun setValue(value: Double) {
-        this.value = value.toMillis()
+    override fun setUnixSeconds(unixSeconds: Double) {
+        this.value = unixSeconds.toMillis()
     }
 
     /** The calendar pages sideways, and Compose throws for a sideways scroller without a width limit (in a GPUI row). */
-    override fun measure(limit: Constraint): Size {
-        if (props.style != DateStyle.Inline) return super.measure(limit)
+    override fun measure(limits: SizeLimits): Size {
+        if (props.style != DatePickerStyle.Inline) return super.measure(limits)
         val calendar = (CALENDAR_WIDTH * context.resources.displayMetrics.density).roundToInt()
-        return super.measure(Constraint(limit.width ?: calendar, limit.height))
+        return super.measure(SizeLimits(limits.width ?: calendar, limits.height))
     }
 
     /** The person's pick, kept between `min` and `max`. */
@@ -112,7 +112,7 @@ class DatePickerInlay(context: Context) : DatePickerInlayBase(context) {
         val next = millis.coerceAtMost(max ?: Long.MAX_VALUE).coerceAtLeast(min ?: Long.MIN_VALUE)
         if (next == value) return
         value = next
-        emitChanged(next / 1000.0)
+        sendDateChangedEvent(next / 1000.0)
     }
 
     @Composable

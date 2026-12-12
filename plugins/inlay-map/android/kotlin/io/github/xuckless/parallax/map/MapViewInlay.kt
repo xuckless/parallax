@@ -37,7 +37,7 @@ import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.gms.maps.model.PolygonOptions
 import com.google.android.gms.maps.model.PolylineOptions
 import io.github.xuckless.parallax.inlay.Insets
-import io.github.xuckless.parallax.inlay.Sight
+import io.github.xuckless.parallax.inlay.ScreenProximity
 
 private const val TAG = "ParallaxMap"
 
@@ -62,9 +62,9 @@ private val STYLES: Map<MapStyle, Pair<Int, String?>> = mapOf(
 /** How long, in milliseconds, the app's poster covers a map whose tiles are still coming. */
 private const val PATIENCE = 4000L
 
-private fun Place.point() = LatLng(latitude, longitude)
+private fun MapCoordinate.point() = LatLng(latitude, longitude)
 
-private fun LatLng.place() = Place(latitude, longitude)
+private fun LatLng.place() = MapCoordinate(latitude, longitude)
 
 /** What is drawn on the map, by the app's ids: only what differs is touched. */
 private class Drawn<T, S>(
@@ -93,7 +93,7 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
 
     /** The Activity's, held at stopped while the map is far out of sight: it then draws nothing and fetches nothing. */
     override val lifecycle = LifecycleRegistry(this)
-    private var sight = Sight.Visible
+    private var proximity = ScreenProximity.Visible
     private val activity = (context as Activity).window.decorView.findViewTreeLifecycleOwner()
     private val follow = LifecycleEventObserver { _, _ -> live() }
 
@@ -136,7 +136,7 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
     )
 
     private fun live() {
-        val most = if (sight == Sight.Far) Lifecycle.State.CREATED else Lifecycle.State.RESUMED
+        val most = if (proximity == ScreenProximity.Far) Lifecycle.State.CREATED else Lifecycle.State.RESUMED
         lifecycle.currentState = minOf(activity?.lifecycle?.currentState ?: most, most)
     }
 
@@ -147,7 +147,7 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
             Lifecycle.Event.ON_RESUME -> {
                 google.onResume()
                 // The person may have answered the permission's dialog.
-                setUserLocation(props.userLocation)
+                setShowUserLocation(props.showUserLocation)
             }
             Lifecycle.Event.ON_PAUSE -> google.onPause()
             Lifecycle.Event.ON_STOP -> google.onStop()
@@ -155,46 +155,46 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
             Lifecycle.Event.ON_ANY -> {}
         }
 
-    override fun sight(sight: Sight) {
-        this.sight = sight
+    override fun screenProximityChanged(proximity: ScreenProximity) {
+        this.proximity = proximity
         if (google != null) live()
     }
 
     private fun ready(map: GoogleMap) {
         this.map = map
         map.uiSettings.isMyLocationButtonEnabled = false
-        map.setOnMapClickListener { emitTapped(it.place()) }
+        map.setOnMapClickListener { sendMapTappedEvent(it.place()) }
         map.setOnMarkerClickListener { marker ->
-            (marker.tag as? String)?.let(::emitMarkerTapped)
+            (marker.tag as? String)?.let(::sendMarkerTappedEvent)
             false
         }
         // The app's own moves are the developer's; a gesture, a double tap and a marker's recentring are the person's.
         map.setOnCameraMoveStartedListener { moving = it != GoogleMap.OnCameraMoveStartedListener.REASON_DEVELOPER_ANIMATION }
         map.setOnCameraIdleListener {
-            if (moving) emitMoved(map.cameraPosition.camera())
+            if (moving) sendCameraMovedByUserEvent(map.cameraPosition.camera())
             moving = false
         }
         map.setOnMapLoadedCallback(::drawn)
         // Without a network the tiles never come, and that callback neither.
         view.postDelayed(patience, PATIENCE)
         // The centre is of what the insets leave.
-        setInsets(props.insets)
+        setContentInsets(props.contentInsets)
         setCamera(props.camera)
         setStyle(props.style)
         setMarkers(props.markers)
         setLines(props.lines)
         setAreas(props.areas)
-        setUserLocation(props.userLocation)
-        setScroll(props.scroll)
-        setZoom(props.zoom)
-        setRotate(props.rotate)
-        setPitch(props.pitch)
+        setShowUserLocation(props.showUserLocation)
+        setScrollGestureEnabled(props.scrollGestureEnabled)
+        setZoomGestureEnabled(props.zoomGestureEnabled)
+        setRotateGestureEnabled(props.rotateGestureEnabled)
+        setPitchGestureEnabled(props.pitchGestureEnabled)
     }
 
     private var told = false
 
     /** Not from the constructor: Rust doesn't know the view until it has it. */
-    override fun done() {
+    override fun propsChanged() {
         if (told) return
         told = true
         val play = MapsInitializer.initialize(context)
@@ -204,13 +204,18 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
             else -> return
         }
         Log.e(TAG, why)
-        broke(why)
+        viewFailed(why)
     }
 
     // Props.
 
     private fun MapCamera.update(): CameraUpdate = CameraUpdateFactory.newCameraPosition(
-        CameraPosition(center.point(), zoom.toFloat(), pitch.toFloat().coerceIn(0f, 90f), bearing.toFloat()),
+        CameraPosition(
+            center.point(),
+            zoomLevel.toFloat(),
+            pitchDegrees.toFloat().coerceIn(0f, 90f),
+            bearingDegrees.toFloat(),
+        ),
     )
 
     private fun CameraPosition.camera() =
@@ -220,7 +225,7 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
         map?.moveCamera(camera.update())
     }
 
-    override fun flyTo(value: MapCamera) {
+    override fun animateCameraTo(value: MapCamera) {
         map?.animateCamera(value.update())
     }
 
@@ -230,20 +235,21 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
         map?.setMapStyle(json?.let(::MapStyleOptions))
     }
 
-    private fun icon(marker: Marker) = marker.color?.let {
+    private fun icon(marker: MapMarker) = marker.color?.let {
         val hsv = FloatArray(3)
         Color.colorToHSV(it, hsv)
         BitmapDescriptorFactory.defaultMarker(hsv[0])
     }
 
-    private val markers = Drawn<Marker, com.google.android.gms.maps.model.Marker>(
-        Marker::id,
+    private val markers = Drawn<MapMarker, com.google.android.gms.maps.model.Marker>(
+        MapMarker::id,
         add = { marker ->
-            val options = MarkerOptions().position(marker.at.point()).title(marker.title.ifEmpty { null }).icon(icon(marker))
+            val options = MarkerOptions().position(marker.coordinate.point())
+                .title(marker.title.ifEmpty { null }).icon(icon(marker))
             map?.addMarker(options)?.also { it.tag = marker.id }
         },
         change = { shown, marker ->
-            shown.position = marker.at.point()
+            shown.position = marker.coordinate.point()
             shown.title = marker.title.ifEmpty { null }
             shown.setIcon(icon(marker))
         },
@@ -253,11 +259,12 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
     private val lines = Drawn<MapLine, com.google.android.gms.maps.model.Polyline>(
         MapLine::id,
         add = { line ->
-            val options = PolylineOptions().addAll(line.points.map(Place::point)).color(line.color).width(line.width.px())
+            val options = PolylineOptions().addAll(line.points.map(MapCoordinate::point))
+                .color(line.color).width(line.width.px())
             map?.addPolyline(options)
         },
         change = { shown, line ->
-            shown.points = line.points.map(Place::point)
+            shown.points = line.points.map(MapCoordinate::point)
             shown.color = line.color
             shown.width = line.width.px()
         },
@@ -267,22 +274,22 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
     private val areas = Drawn<MapArea, com.google.android.gms.maps.model.Polygon>(
         MapArea::id,
         add = { area ->
-            val options = PolygonOptions().addAll(area.points.map(Place::point))
-                .fillColor(area.fill).strokeColor(area.stroke).strokeWidth(area.width.px())
+            val options = PolygonOptions().addAll(area.points.map(MapCoordinate::point))
+                .fillColor(area.fillColor).strokeColor(area.strokeColor).strokeWidth(area.strokeWidth.px())
             map?.addPolygon(options)
         },
         change = { shown, area ->
-            shown.points = area.points.map(Place::point)
-            shown.fillColor = area.fill
-            shown.strokeColor = area.stroke
-            shown.strokeWidth = area.width.px()
+            shown.points = area.points.map(MapCoordinate::point)
+            shown.fillColor = area.fillColor
+            shown.strokeColor = area.strokeColor
+            shown.strokeWidth = area.strokeWidth.px()
         },
         remove = { it.remove() },
     )
 
     private fun Double.px() = (this * density).toFloat()
 
-    override fun setMarkers(markers: List<Marker>) = this.markers.set(markers)
+    override fun setMarkers(markers: List<MapMarker>) = this.markers.set(markers)
 
     override fun setLines(lines: List<MapLine>) = this.lines.set(lines)
 
@@ -290,33 +297,33 @@ class MapViewInlay(context: Context) : MapViewInlayBase(context), LifecycleOwner
     override fun setAreas(areas: List<MapArea>) = this.areas.set(areas.filter { it.points.isNotEmpty() })
 
     @SuppressLint("MissingPermission")
-    override fun setUserLocation(userLocation: Boolean) {
+    override fun setShowUserLocation(showUserLocation: Boolean) {
         val allowed = LOCATIONS.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        map?.isMyLocationEnabled = userLocation && allowed
+        map?.isMyLocationEnabled = showUserLocation && allowed
     }
 
-    override fun setScroll(scroll: Boolean) {
-        map?.uiSettings?.isScrollGesturesEnabled = scroll
+    override fun setScrollGestureEnabled(scrollGestureEnabled: Boolean) {
+        map?.uiSettings?.isScrollGesturesEnabled = scrollGestureEnabled
     }
 
-    override fun setZoom(zoom: Boolean) {
-        map?.uiSettings?.isZoomGesturesEnabled = zoom
+    override fun setZoomGestureEnabled(zoomGestureEnabled: Boolean) {
+        map?.uiSettings?.isZoomGesturesEnabled = zoomGestureEnabled
     }
 
-    override fun setRotate(rotate: Boolean) {
-        map?.uiSettings?.isRotateGesturesEnabled = rotate
+    override fun setRotateGestureEnabled(rotateGestureEnabled: Boolean) {
+        map?.uiSettings?.isRotateGesturesEnabled = rotateGestureEnabled
     }
 
-    override fun setPitch(pitch: Boolean) {
-        map?.uiSettings?.isTiltGesturesEnabled = pitch
+    override fun setPitchGestureEnabled(pitchGestureEnabled: Boolean) {
+        map?.uiSettings?.isTiltGesturesEnabled = pitchGestureEnabled
     }
 
-    override fun setInsets(insets: Insets) {
+    override fun setContentInsets(contentInsets: Insets) {
         fun px(side: Double) = (side * density).toInt()
-        map?.setPadding(px(insets.left), px(insets.top), px(insets.right), px(insets.bottom))
+        map?.setPadding(px(contentInsets.left), px(contentInsets.top), px(contentInsets.right), px(contentInsets.bottom))
     }
 
-    override fun disconnect() {
+    override fun willBeDestroyed() {
         if (google == null) return
         view.removeCallbacks(patience)
         activity?.lifecycle?.removeObserver(follow)

@@ -15,13 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.InlayTheme
-import io.github.xuckless.parallax.inlay.inlayIcon
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
+import io.github.xuckless.parallax.inlay.strokedSvgPath
 
 class ButtonInlay(context: Context) : ButtonInlayBase(context) {
-    override val view = ComposeInlay(this) {
-        InlayTheme(props.tint) {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme(props.tintColor) {
             when (props.role) {
                 ButtonRole.Normal -> Labelled()
                 ButtonRole.Destructive -> Destructive { Labelled() }
@@ -34,7 +34,7 @@ class ButtonInlay(context: Context) : ButtonInlayBase(context) {
         val style = props.style
         Button(
             // Busy: it keeps its colours and takes no second press.
-            onClick = { if (!props.busy) emitPressed() },
+            onClick = { if (!props.showSpinner) sendPressedEvent() },
             enabled = props.enabled,
             // Each style is Material's button of that name, in this one's colours.
             colors =
@@ -50,16 +50,17 @@ class ButtonInlay(context: Context) : ButtonInlayBase(context) {
         ) {
             val icon = props.icon
             when {
-                props.busy ->
+                props.showSpinner ->
                     CircularProgressIndicator(
                         Modifier.size(ButtonDefaults.IconSize),
                         color = LocalContentColor.current,
                         strokeWidth = 2.dp,
                     )
-                icon != null -> Icon(inlayIcon(icon.path), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                icon != null ->
+                    Icon(strokedSvgPath(icon.svgPath), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
             }
             if (props.title.isNotEmpty()) {
-                if (props.busy || icon != null) Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                if (props.showSpinner || icon != null) Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text(props.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

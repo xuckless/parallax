@@ -12,26 +12,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.InlayTheme
-import io.github.xuckless.parallax.inlay.inlayIcon
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
+import io.github.xuckless.parallax.inlay.strokedSvgPath
 
-class SegmentedInlay(context: Context) : SegmentedInlayBase(context) {
+class SegmentedControlInlay(context: Context) : SegmentedControlInlayBase(context) {
     private var shown by mutableIntStateOf(0)
 
-    override val view = ComposeInlay(this) {
-        InlayTheme(props.tint) {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme(props.tintColor) {
             SingleChoiceSegmentedButtonRow {
-                props.items.forEachIndexed { index, segment ->
+                props.segments.forEachIndexed { index, segment ->
                     SegmentedButton(
                         selected = index == shown,
                         onClick = {
                             if (index != shown) {
                                 shown = index
-                                emitChanged(index)
+                                sendSelectedIndexChangedEvent(index)
                             }
                         },
-                        shape = SegmentedButtonDefaults.itemShape(index, props.items.size),
+                        shape = SegmentedButtonDefaults.itemShape(index, props.segments.size),
                         enabled = props.enabled,
                         // Material's: the check on the chosen one, the app's icon on the others.
                         icon = {
@@ -41,7 +41,7 @@ class SegmentedInlay(context: Context) : SegmentedInlayBase(context) {
                                     segment.icon?.let { icon ->
                                         {
                                             Icon(
-                                                inlayIcon(icon.path),
+                                                strokedSvgPath(icon.svgPath),
                                                 contentDescription = null,
                                                 Modifier.size(SegmentedButtonDefaults.IconSize),
                                             )
@@ -56,7 +56,7 @@ class SegmentedInlay(context: Context) : SegmentedInlayBase(context) {
         }
     }
 
-    override fun setSelected(selected: Int) {
-        shown = selected
+    override fun setSelectedIndex(selectedIndex: Int) {
+        shown = selectedIndex
     }
 }

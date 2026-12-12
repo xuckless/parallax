@@ -24,16 +24,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.InlayTheme
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
 
 /** Android has no colour picker of its own: the swatch opens an HSV one in Material's dialog. */
-class ColorWellInlay(context: Context) : ColorWellInlayBase(context) {
+class ColorPickerButtonInlay(context: Context) : ColorPickerButtonInlayBase(context) {
     /** ARGB. */
     private var shown by mutableIntStateOf(0)
 
-    override val view = ComposeInlay(this) {
-        InlayTheme {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme {
             var open by remember { mutableStateOf(false) }
             Surface(
                 onClick = { open = true },
@@ -60,11 +60,11 @@ class ColorWellInlay(context: Context) : ColorWellInlayBase(context) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val opaque = if (props.alpha) picked else picked.copy(alpha = 1f)
+                        val opaque = if (props.allowOpacity) picked else picked.copy(alpha = 1f)
                         val next = opaque.toColor().toArgb()
                         if (next != shown) {
                             shown = next
-                            emitChanged(next)
+                            sendColorChangedEvent(next)
                         }
                         onDismissRequest()
                     },
@@ -77,7 +77,7 @@ class ColorWellInlay(context: Context) : ColorWellInlayBase(context) {
                 ClassicColorPicker(
                     modifier = Modifier.fillMaxWidth().height(280.dp),
                     color = picked,
-                    showAlphaBar = props.alpha,
+                    showAlphaBar = props.allowOpacity,
                     onColorChanged = { picked = it },
                 )
             },

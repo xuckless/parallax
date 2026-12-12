@@ -18,7 +18,7 @@ use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, event_created_chi
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_buffer_params_v1 as params;
 
 use super::hub::{DmabufFormat, Events, Hub, Line, Wire};
-use crate::life::Sight;
+use crate::life::ScreenProximity;
 
 /// GPUI places a view a moment after the inlay hears it is in sight; a picture that came too early is tried again
 /// after this.
@@ -29,7 +29,7 @@ const KEPT: usize = 12;
 /// What the view tells its kind, from any thread and with no lock held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Told {
-    /// The first picture since the view was made or renewed is on screen: the kind's `drawn`.
+    /// The first picture since the view was made or reset is on screen: the kind's `first_frame_drawn`.
     Drawn,
     /// The compositor is ready for another picture.
     Next,
@@ -86,7 +86,7 @@ struct Inner {
 struct State {
     /// Where pictures go: `None` until GPUI has the surface, and after the kind is dropped.
     view: Option<NativeViewBuffers>,
-    sight: Sight,
+    proximity: ScreenProximity,
     buffers: Vec<Buffer>,
     /// The buffer that shows, or will once the view does.
     latest: Option<u64>,
@@ -161,7 +161,7 @@ impl View {
             surface,
             state: Mutex::new(State {
                 view: None,
-                sight: Sight::Far,
+                proximity: ScreenProximity::Far,
                 buffers: Vec::new(),
                 latest: None,
                 next: 0,
@@ -188,7 +188,7 @@ impl View {
         })
     }
 
-    /// What `NativeView::new` takes: `RustInlay::view`.
+    /// What `NativeView::new` takes: `InlayImplementedInRust::view`.
     pub fn proxy(&self) -> NonNull<c_void> {
         self.proxy
     }
@@ -197,8 +197,8 @@ impl View {
         self.frames.clone()
     }
 
-    /// `RustInlay::attached`.
-    pub fn attached(&self, view: &NativeView) {
+    /// `InlayImplementedInRust::attached`.
+    pub fn native_view_attached(&self, view: &NativeView) {
         let buffers = NativeViewBuffers::of(view);
         self.frames.0.state().view = buffers;
     }
@@ -210,12 +210,13 @@ impl View {
         }
     }
 
-    /// `RustInlay::sight`. `Visible` also comes when GPUI paints again a view it had left out.
-    pub fn sight(&self, sight: Sight) {
+    /// `InlayImplementedInRust::screen_proximity_changed`. `Visible` also comes when GPUI paints again a view it had
+    /// left out.
+    pub fn screen_proximity_changed(&self, proximity: ScreenProximity) {
         let inner = &self.frames.0;
         let freed = {
             let mut state = inner.state();
-            state.sight = sight;
+            state.proximity = proximity;
             // GPUI takes the buffer off a hidden view, and mutter may then never say it is free. A frame callback
             // asked of it may never come either.
             for buffer in &mut state.buffers {
@@ -225,13 +226,13 @@ impl View {
             state.let_go()
         };
         drop(freed);
-        if sight == Sight::Visible {
+        if proximity == ScreenProximity::Visible {
             inner.show();
         }
     }
 
-    /// `RustInlay::renew`: the next inlay must not see this one's picture.
-    pub fn renew(&self) {
+    /// `InlayImplementedInRust::reset_for_next_inlay`: the next inlay must not see this one's picture.
+    pub fn reset_for_next_inlay(&self) {
         let inner = &self.frames.0;
         let mut state = inner.state();
         (state.latest, state.drawn) = (None, Drawn::No);
@@ -458,7 +459,7 @@ impl Inner {
         };
         let mut guard = self.state();
         let state = &mut *guard;
-        if state.sight != Sight::Visible {
+        if state.proximity != ScreenProximity::Visible {
             return;
         }
         let Some(view) = &state.view else {

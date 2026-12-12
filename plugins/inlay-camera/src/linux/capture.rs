@@ -8,12 +8,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use image::codecs::jpeg::JpegEncoder;
 use parallax::gpui::{BackgroundExecutor, Size};
-use parallax_inlay::Emitter;
+use parallax_inlay::InlayEventSender;
 use parallax_inlay::linux::gst::{self, Element, Message, Sample, State};
 use parallax_inlay::linux::{Alpha, Frames};
 
 use crate::scan::{self, Frame};
-use crate::{CameraEvent, CameraProps, CodeFormat, Facing};
+use crate::{BarcodeFormat, CameraFacing, CameraSessionEvent, CameraSessionProps};
 
 /// The camera's best picture that is still smooth, and no more than a preview can show; then whatever it has. Best
 /// first: PipeWire takes the first the camera can do. To add one: its row.
@@ -24,7 +24,7 @@ const JPEG_QUALITY: u8 = 92;
 
 /// What the camera's thread hears.
 pub enum Order {
-    Props(Box<CameraProps>),
+    Props(Box<CameraSessionProps>),
     Photo,
     /// The portal's answer.
     Allowed(Result<Remotes, ashpd::Error>),
@@ -51,7 +51,7 @@ pub struct Screen {
 pub struct Stage(Mutex<Scene>);
 
 /// The code scanner's inbox, and what it looks for.
-type Scanner = (SyncSender<(Frame, Vec<CodeFormat>)>, Vec<CodeFormat>);
+type Scanner = (SyncSender<(Frame, Vec<BarcodeFormat>)>, Vec<BarcodeFormat>);
 
 #[derive(Default)]
 struct Scene {
@@ -157,9 +157,9 @@ fn cropped<R>(
 }
 
 /// No zoom is one every camera on Linux follows, so it is of the picture: the middle of it, closer.
-pub fn zoom(props: &CameraProps) -> f64 {
+pub fn zoom(props: &CameraSessionProps) -> f64 {
     // NaN is 1 too.
-    props.zoom.max(1.)
+    props.zoom_factor.max(1.)
 }
 
 /// Where the camera is.
@@ -187,34 +187,36 @@ impl Drop for Open {
 }
 
 struct Thread {
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     stage: Arc<Stage>,
     background: BackgroundExecutor,
     inbox: Weak<Sender<Order>>,
-    props: CameraProps,
+    props: CameraSessionProps,
     phase: Phase,
 }
 
 pub fn run(
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     stage: Arc<Stage>,
     background: BackgroundExecutor,
     inbox: Weak<Sender<Order>>,
     orders: &Receiver<Order>,
 ) {
     let mut thread = Thread {
-        emitter,
+        event_sender,
         stage,
         background,
         inbox,
-        props: CameraProps::default(),
+        props: CameraSessionProps::default(),
         phase: Phase::Off,
     };
     while let Ok(order) = orders.recv() {
         match order {
             Order::Props(props) => thread.set(*props),
             Order::Photo => match thread.photo() {
-                Ok(path) => CameraEvent::Photo(path.into()).say(&thread.emitter),
+                Ok(path) => {
+                    CameraSessionEvent::PhotoCaptured(path.into()).send_to_app(&thread.event_sender)
+                }
                 Err(why) => thread.fail(why),
             },
             Order::Allowed(remotes) => thread.allowed(remotes),
@@ -227,7 +229,7 @@ pub fn run(
 
 impl Thread {
     fn fail(&self, why: String) {
-        CameraEvent::Failed(why.into()).say(&self.emitter);
+        CameraSessionEvent::CameraFailed(why.into()).send_to_app(&self.event_sender);
     }
 
     fn stop(&mut self, why: String) {
@@ -238,17 +240,17 @@ impl Thread {
         }
     }
 
-    fn set(&mut self, props: CameraProps) {
-        if props.torch && !self.props.torch {
+    fn set(&mut self, props: CameraSessionProps) {
+        if props.torch_on && !self.props.torch_on {
             log::warn!("inlay-camera: PipeWire has no torch");
         }
         let turned = props.facing != self.props.facing;
         self.props = props;
         self.aim();
-        if !self.props.active || turned && matches!(self.phase, Phase::On { .. }) {
+        if !self.props.running || turned && matches!(self.phase, Phase::On { .. }) {
             self.phase = Phase::Off;
         }
-        if self.props.active && matches!(self.phase, Phase::Off) {
+        if self.props.running && matches!(self.phase, Phase::Off) {
             self.phase = Phase::Asking;
             let inbox = self.inbox.clone();
             // The person may take long to answer, which must not hold this thread.
@@ -266,17 +268,19 @@ impl Thread {
     fn aim(&self) {
         let mut scene = self.stage.scene();
         scene.zoom = zoom(&self.props);
-        let formats = self.props.scan.clone();
+        let formats = self.props.scanned_barcode_formats.clone();
         scene.scanner = match (formats.is_empty(), scene.scanner.take()) {
             (true, _) => None,
             (false, Some((scanner, _))) => Some((scanner, formats)),
             (false, None) => {
                 let (scanner, frames) = sync_channel(1);
-                let emitter = self.emitter.clone();
+                let event_sender = self.event_sender.clone();
                 let started = std::thread::Builder::new()
                     .name("parallax-scan".into())
                     .spawn(move || {
-                        scan::run(&frames, |code| CameraEvent::Scanned(code).say(&emitter))
+                        scan::run(&frames, |code| {
+                            CameraSessionEvent::BarcodeScanned(code).send_to_app(&event_sender)
+                        })
                     });
                 match started {
                     Ok(_) => Some((scanner, formats)),
@@ -313,8 +317,8 @@ impl Thread {
             return Err("no camera is connected".into());
         }
         let wanted = match self.props.facing {
-            Facing::Back => "back",
-            Facing::Front => "front",
+            CameraFacing::Back => "back",
+            CameraFacing::Front => "front",
         };
         let index = cameras
             .iter()

@@ -42,13 +42,13 @@ extension PlatformColor {
   }
 }
 
-extension Icon {
+extension InlayIcon {
   /// Its system symbol; nil when this OS has none of that name.
   public var image: PlatformImage? {
     #if canImport(UIKit)
-    return UIImage(systemName: symbol)
+    return UIImage(systemName: appleSymbol)
     #else
-    return NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    return NSImage(systemSymbolName: appleSymbol, accessibilityDescription: nil)
     #endif
   }
 }

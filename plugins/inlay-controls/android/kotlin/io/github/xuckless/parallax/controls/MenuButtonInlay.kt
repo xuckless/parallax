@@ -22,32 +22,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.InlayTheme
-import io.github.xuckless.parallax.inlay.inlayIcon
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
+import io.github.xuckless.parallax.inlay.strokedSvgPath
 
 private const val CHEVRON_DOWN = "m6 9 6 6 6-6"
 private const val CHECK = "M20 6 9 17l-5-5"
 
 class MenuButtonInlay(context: Context) : MenuButtonInlayBase(context) {
     // Its menu is a popup.
-    override val staysInWindow: Boolean get() = true
+    override val staysInActivityWindow: Boolean get() = true
 
-    override val view = ComposeInlay(this) {
-        InlayTheme {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme {
             // Remembered, so a pooled view comes back with its menu closed.
             var open by remember { mutableStateOf(false) }
             Box {
                 FilledTonalButton(onClick = { open = true }, enabled = props.enabled) {
                     props.icon?.let {
-                        Icon(inlayIcon(it.path), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                        Icon(strokedSvgPath(it.svgPath), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     }
                     if (props.title.isNotEmpty()) {
                         Text(props.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     }
-                    Icon(inlayIcon(CHEVRON_DOWN), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                    Icon(strokedSvgPath(CHEVRON_DOWN), contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     val error = MaterialTheme.colorScheme.error
@@ -56,13 +56,15 @@ class MenuButtonInlay(context: Context) : MenuButtonInlayBase(context) {
                             text = { Text(item.title) },
                             onClick = {
                                 open = false
-                                emitChosen(item.id)
+                                sendItemChosenEvent(item.id)
                             },
                             modifier =
                                 if (item.checked) Modifier.semantics { toggleableState = ToggleableState.On } else Modifier,
-                            leadingIcon = item.icon?.let { icon -> { Icon(inlayIcon(icon.path), contentDescription = null) } },
+                            leadingIcon = item.icon?.let { icon ->
+                                { Icon(strokedSvgPath(icon.svgPath), contentDescription = null) }
+                            },
                             trailingIcon =
-                                if (item.checked) ({ Icon(inlayIcon(CHECK), contentDescription = null) }) else null,
+                                if (item.checked) ({ Icon(strokedSvgPath(CHECK), contentDescription = null) }) else null,
                             enabled = item.enabled,
                             colors =
                                 if (item.destructive) {

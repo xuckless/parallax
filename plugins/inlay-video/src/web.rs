@@ -12,22 +12,29 @@ use std::rc::{Rc, Weak};
 
 use js_sys::{Object, Promise};
 use parallax::gpui::{App, Window};
-use parallax_inlay::value::Reader;
-use parallax_inlay::{Emitter, Error, Id, Peers, RustInlay, Sight};
+use parallax_inlay::WireReader;
+use parallax_inlay::{
+    Error, InlayEventSender, InlayId, InlayImplementedInRust, LiveInlays, ScreenProximity,
+};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{HtmlElement, HtmlVideoElement};
 
 use crate::{
-    PlayerCommand, PlayerEvent, PlayerProps, PlayerStatus, PlayerTime, VideoCommand,
-    VideoControlsEvent, VideoControlsProps, VideoEvent, VideoFit, VideoProps, VideoSize,
+    PlaybackStatus, PlaybackTime, VideoFit, VideoPlayerCommand, VideoPlayerEvent, VideoPlayerProps,
+    VideoSize, VideoViewCommand, VideoViewEvent, VideoViewProps, VideoViewWithControlsEvent,
+    VideoViewWithControlsProps,
 };
 use parallax_inlay::web::{self as dom, Listener};
 
 /// `readyState` from which the frame at the current time is there.
 const HAVE_CURRENT_DATA: u16 = 2;
 
-pub fn player(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
+pub fn video_player(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    _: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     let attributes = [
         // No full screen of iOS's own on play.
         ("playsinline", ""),
@@ -38,7 +45,7 @@ pub fn player(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn Ru
     dom::park(&video);
     let player = Rc::new_cyclic(|this: &Weak<Player>| Player {
         this: this.clone(),
-        emitter,
+        event_sender,
         props: RefCell::default(),
         status: Cell::new(None),
         views: RefCell::default(),
@@ -49,29 +56,37 @@ pub fn player(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn Ru
     Ok(player)
 }
 
-pub fn video(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
-    View::make("video", emitter, Props::Picture(VideoProps::default()))
-}
-
-pub fn video_controls(
-    emitter: Emitter,
+pub fn video_view(
+    event_sender: InlayEventSender,
     _: &mut Window,
     _: &mut App,
-) -> Result<Rc<dyn RustInlay>, Error> {
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
+    View::make(
+        "video",
+        event_sender,
+        Props::Picture(VideoViewProps::default()),
+    )
+}
+
+pub fn video_view_with_controls(
+    event_sender: InlayEventSender,
+    _: &mut Window,
+    _: &mut App,
+) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
     View::make(
         "video_controls",
-        emitter,
-        Props::Controls(VideoControlsProps::default()),
+        event_sender,
+        Props::Controls(VideoViewWithControlsProps::default()),
     )
 }
 
 struct Player {
     this: Weak<Player>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     video: HtmlVideoElement,
-    props: RefCell<PlayerProps>,
+    props: RefCell<VideoPlayerProps>,
     /// The last one told; none of this source yet.
-    status: Cell<Option<PlayerStatus>>,
+    status: Cell<Option<PlaybackStatus>>,
     /// Its views: the last one made has the element, and the one before gets it back.
     views: RefCell<Vec<Weak<View>>>,
     /// Counts the `time` loops: an older one ends.
@@ -83,19 +98,19 @@ type Does = fn(&Player);
 
 /// What the element's events do. Extend with a row per event.
 const EVENTS: [(&str, Does); 17] = [
-    ("loadstart", |player| player.is(PlayerStatus::Loading)),
+    ("loadstart", |player| player.is(PlaybackStatus::Loading)),
     ("loadedmetadata", |player| {
-        PlayerEvent::Sized(VideoSize {
+        VideoPlayerEvent::VideoSizeChanged(VideoSize {
             width: player.video.video_width().into(),
             height: player.video.video_height().into(),
         })
-        .say(&player.emitter);
+        .send_to_app(&player.event_sender);
     }),
     ("loadeddata", |player| player.with_view(View::drawn)),
-    ("canplay", |player| player.is(PlayerStatus::Ready)),
-    ("playing", |player| player.is(PlayerStatus::Ready)),
-    ("waiting", |player| player.is(PlayerStatus::Buffering)),
-    ("ended", |player| player.is(PlayerStatus::Ended)),
+    ("canplay", |player| player.is(PlaybackStatus::Ready)),
+    ("playing", |player| player.is(PlaybackStatus::Ready)),
+    ("waiting", |player| player.is(PlaybackStatus::Buffering)),
+    ("ended", |player| player.is(PlaybackStatus::Ended)),
     ("play", Player::turned),
     ("pause", Player::turned),
     ("seeked", Player::tell_time),
@@ -148,14 +163,14 @@ impl Player {
             .collect()
     }
 
-    fn is(&self, status: PlayerStatus) {
+    fn is(&self, status: PlaybackStatus) {
         if self.status.replace(Some(status)) != Some(status) {
-            PlayerEvent::Status(status).say(&self.emitter);
+            VideoPlayerEvent::PlaybackStatusChanged(status).send_to_app(&self.event_sender);
         }
     }
 
     fn fail(&self, why: &str) {
-        PlayerEvent::Failed(why.to_owned().into()).say(&self.emitter);
+        VideoPlayerEvent::PlaybackFailed(why.to_owned().into()).send_to_app(&self.event_sender);
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
@@ -169,7 +184,7 @@ impl Player {
     fn wanted(&self) -> bool {
         let props = self.props.borrow();
         let hidden = dom::document().is_some_and(|document| document.hidden());
-        props.playing && (props.background || !hidden)
+        props.playing && (props.plays_in_background || !hidden)
     }
 
     /// Brings the element to [`wanted`](Self::wanted).
@@ -203,7 +218,7 @@ impl Player {
             return;
         }
         self.props.borrow_mut().playing = plays;
-        PlayerEvent::Playing(plays).say(&self.emitter);
+        VideoPlayerEvent::PlayingChangedBySystem(plays).send_to_app(&self.event_sender);
     }
 
     fn tell_time(&self) {
@@ -214,19 +229,19 @@ impl Player {
             .filter_map(|range| Some((ranges.start(range).ok()?, ranges.end(range).ok()?)))
             .find(|(start, end)| *start <= at && at <= *end)
             .map_or(0., |(_, end)| end);
-        let time = PlayerTime {
-            at,
+        let time = PlaybackTime {
+            position_seconds: at,
             // Infinite for a live stream, NaN before it is known.
-            duration: if duration.is_finite() { duration } else { 0. },
-            buffered,
+            duration_seconds: if duration.is_finite() { duration } else { 0. },
+            buffered_seconds: buffered,
         };
-        PlayerEvent::Time(time).say(&self.emitter);
+        VideoPlayerEvent::PlaybackTimeUpdated(time).send_to_app(&self.event_sender);
     }
 
     fn tick(&self) {
         let turn = self.ticks.get() + 1;
         self.ticks.set(turn);
-        let every = self.props.borrow().time_every * 1000.;
+        let every = self.props.borrow().seconds_between_time_updates * 1000.;
         if every <= 0. {
             return;
         }
@@ -245,21 +260,21 @@ impl Player {
         });
     }
 
-    fn load(&self, props: &PlayerProps) {
+    fn load(&self, props: &VideoPlayerProps) {
         self.status.set(None);
-        if props.source.is_empty() {
+        if props.media_address.is_empty() {
             self.video.remove_attribute("src").ok();
         } else {
-            self.video.set_src(&props.source);
+            self.video.set_src(&props.media_address);
         }
         self.video.load();
-        if !props.headers.is_empty() {
+        if !props.http_headers.is_empty() {
             log::warn!("inlay-video: a browser sends no headers of the app's with a video");
         }
     }
 
     /// What the browser's media controls show.
-    fn name(&self, props: &PlayerProps) {
+    fn name(&self, props: &VideoPlayerProps) {
         let Some(session) =
             web_sys::window().map(|page| dom::get(&page.navigator(), "mediaSession"))
         else {
@@ -270,21 +285,23 @@ impl Player {
             return;
         };
         let names = Object::new();
-        dom::set(&names, "title", &props.title.as_ref().into());
-        dom::set(&names, "artist", &props.artist.as_ref().into());
+        dom::set(&names, "title", &props.now_playing_title.as_ref().into());
+        dom::set(&names, "artist", &props.now_playing_artist.as_ref().into());
         if let Ok(named) = js_sys::Reflect::construct(&metadata, &js_sys::Array::of1(&names)) {
             dom::set(&session, "metadata", &named);
         }
     }
 }
 
-impl RustInlay for Player {
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
-        self.props.borrow_mut().take(mask, from)?;
+impl InlayImplementedInRust for Player {
+    fn apply_props(&self, mask: u64, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        self.props.borrow_mut().read_changed(mask, from)?;
         let props = self.props.borrow().clone();
-        if mask & PlayerProps::SOURCE != 0 {
+        if mask & VideoPlayerProps::MEDIA_ADDRESS != 0 {
             self.load(&props);
-        } else if mask & PlayerProps::PLAYING != 0 && props.playing && self.video.error().is_some()
+        } else if mask & VideoPlayerProps::PLAYING != 0
+            && props.playing
+            && self.video.error().is_some()
         {
             // Failed: again, from where it stood. One that ended starts over by itself.
             let at = self.video.current_time();
@@ -296,27 +313,27 @@ impl RustInlay for Player {
         let numbers = [
             ("volume", props.volume.clamp(0., 1.)),
             // A load goes back to the default one.
-            ("defaultPlaybackRate", props.rate),
-            ("playbackRate", props.rate),
+            ("defaultPlaybackRate", props.playback_rate),
+            ("playbackRate", props.playback_rate),
         ];
         for (name, number) in numbers {
             dom::set(&self.video, name, &number.into());
         }
-        self.video.set_loop(props.looped);
-        if mask & (PlayerProps::TITLE | PlayerProps::ARTIST) != 0
-            && !(props.title.is_empty() && props.artist.is_empty())
+        self.video.set_loop(props.looping);
+        if mask & (VideoPlayerProps::NOW_PLAYING_TITLE | VideoPlayerProps::NOW_PLAYING_ARTIST) != 0
+            && !(props.now_playing_title.is_empty() && props.now_playing_artist.is_empty())
         {
             self.name(&props);
         }
-        if mask & PlayerProps::TIME_EVERY != 0 {
+        if mask & VideoPlayerProps::SECONDS_BETWEEN_TIME_UPDATES != 0 {
             self.tick();
         }
         self.play();
         Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        let PlayerCommand::Seek(at) = PlayerCommand::take(index, from)?;
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let VideoPlayerCommand::SeekToSeconds(at) = VideoPlayerCommand::read_from(index, from)?;
         // As in `apply`: it throws.
         dom::set(&self.video, "currentTime", &at.into());
         Some(())
@@ -336,27 +353,27 @@ impl Drop for Player {
 /// A view's kind, with its props.
 enum Props {
     /// `video`: under the app's own controls.
-    Picture(VideoProps),
+    Picture(VideoViewProps),
     /// `video_controls`: with the browser's.
-    Controls(VideoControlsProps),
+    Controls(VideoViewWithControlsProps),
 }
 
 impl Props {
     /// Whether the change names a player. `None` when it does not decode.
-    fn take(&mut self, mask: u64, from: &mut Reader) -> Option<bool> {
+    fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<bool> {
         Some(match self {
             Self::Picture(props) => {
-                props.take(mask, from)?;
-                mask & VideoProps::PLAYER != 0
+                props.read_changed(mask, from)?;
+                mask & VideoViewProps::PLAYER != 0
             }
             Self::Controls(props) => {
-                props.take(mask, from)?;
-                mask & VideoControlsProps::PLAYER != 0
+                props.read_changed(mask, from)?;
+                mask & VideoViewWithControlsProps::PLAYER != 0
             }
         })
     }
 
-    fn player(&self) -> Id {
+    fn player(&self) -> InlayId {
         match self {
             Self::Picture(props) => props.player,
             Self::Controls(props) => props.player,
@@ -366,7 +383,7 @@ impl Props {
 
 struct View {
     this: Weak<View>,
-    emitter: Emitter,
+    event_sender: InlayEventSender,
     /// The box; the player's element is its one child while this view has it.
     place: HtmlElement,
     props: RefCell<Props>,
@@ -376,13 +393,13 @@ struct View {
 impl View {
     fn make(
         kind: &'static str,
-        emitter: Emitter,
+        event_sender: InlayEventSender,
         props: Props,
-    ) -> Result<Rc<dyn RustInlay>, Error> {
+    ) -> Result<Rc<dyn InlayImplementedInRust>, Error> {
         let place = dom::element(kind, "div", &[("style", dom::FILL)])?;
         Ok(Rc::new_cyclic(|this| Self {
             this: this.clone(),
-            emitter,
+            event_sender,
             place,
             props: RefCell::new(props),
             player: RefCell::default(),
@@ -451,32 +468,37 @@ impl View {
     }
 
     fn drawn(&self) {
-        self.emitter.drawn();
+        self.event_sender.first_frame_drawn();
     }
 
     fn picture_in_picture(&self, on: bool) {
         if let Props::Picture(_) = &*self.props.borrow() {
-            VideoEvent::PictureInPicture(on).say(&self.emitter);
+            VideoViewEvent::PictureInPictureChanged(on).send_to_app(&self.event_sender);
         }
     }
 
     fn full_screen(&self, on: bool) {
         if let Props::Controls(_) = &*self.props.borrow() {
-            VideoControlsEvent::FullScreen(on).say(&self.emitter);
+            VideoViewWithControlsEvent::FullScreenChanged(on).send_to_app(&self.event_sender);
         }
     }
 }
 
-impl RustInlay for View {
-    fn view(&self) -> Option<NonNull<c_void>> {
+impl InlayImplementedInRust for View {
+    fn native_view_pointer(&self) -> Option<NonNull<c_void>> {
         dom::pointer(&self.place)
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
-        let another = self.props.borrow_mut().take(mask, from)?;
+    fn apply_props(
+        &self,
+        mask: u64,
+        from: &mut WireReader,
+        live_inlays: &LiveInlays,
+    ) -> Option<()> {
+        let another = self.props.borrow_mut().read_changed(mask, from)?;
         if another {
             self.leave();
-            let player = peers.get(self.props.borrow().player());
+            let player = live_inlays.get(self.props.borrow().player());
             self.take(player);
         } else if let Some(player) = &*self.player.borrow() {
             self.dress(player);
@@ -486,27 +508,27 @@ impl RustInlay for View {
 
     /// Out of sight is back in the pool: the player goes to its other view, or with its last handle. The next inlay
     /// sends its own.
-    fn sight(&self, sight: Sight) {
-        if sight == Sight::Far {
+    fn screen_proximity_changed(&self, proximity: ScreenProximity) {
+        if proximity == ScreenProximity::Far {
             View::leave(self);
         }
     }
 
-    fn leave(&self) {
+    fn before_view_removed(&self) {
         View::leave(self);
     }
 
-    /// `video`'s: `video_controls` has none.
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
-        let command = VideoCommand::take(index, from)?;
+    /// `video_view`'s: `video_view_with_controls` has none.
+    fn run_command(&self, index: u16, from: &mut WireReader, _: &LiveInlays) -> Option<()> {
+        let command = VideoViewCommand::read_from(index, from)?;
         let Some(player) = self.player.borrow().clone() else {
             return Some(());
         };
         let asked = match command {
-            VideoCommand::EnterPictureInPicture => {
+            VideoViewCommand::EnterPictureInPicture => {
                 dom::call(&player.video, "requestPictureInPicture", &[])
             }
-            VideoCommand::ExitPictureInPicture => dom::document()
+            VideoViewCommand::ExitPictureInPicture => dom::document()
                 .map_or(Ok(JsValue::UNDEFINED), |document| {
                     dom::call(&document, "exitPictureInPicture", &[])
                 }),

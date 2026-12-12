@@ -11,13 +11,19 @@ use parallax::gpui::{
 };
 use parallax::icons::icon;
 use parallax::widgets::{Button, HStack, Space, Spacer, Text, VStack};
-use parallax_inlay::{Error, Icon, Inlay, InlayGroup, Object, asset};
-use parallax_inlay_camera::{Camera, CameraEvent, CameraPreview, CodeFormat, Facing};
-use parallax_inlay_chrome::{self as chrome, FloatingButtonInlayExt as _, ToolbarInlayExt as _};
+use parallax_inlay::{
+    Error, Inlay, InlayIcon, InlayScrollGroup, NativeObject, bundled_asset_address,
+};
+use parallax_inlay_camera::{
+    BarcodeFormat, CameraFacing, CameraPreview, CameraSession, CameraSessionEvent,
+};
+use parallax_inlay_chrome::{
+    self as chrome, FloatingActionButtonInlayExt as _, ToolbarInlayExt as _,
+};
 use parallax_inlay_controls::{self as controls, *};
-use parallax_inlay_map::{MapCamera, MapView, MapViewInlayExt as _, Marker, Place};
+use parallax_inlay_map::{MapCamera, MapCoordinate, MapMarker, MapView, MapViewInlayExt as _};
 use parallax_inlay_pdf::{PdfView, PdfViewInlayExt as _};
-use parallax_inlay_web::{WebSession, WebSessionCommand, WebSessionEvent, WebState, WebView};
+use parallax_inlay_web::{WebPageState, WebSession, WebSessionCommand, WebSessionEvent, WebView};
 
 use super::Labs;
 use crate::screens::control;
@@ -26,8 +32,8 @@ use crate::theme::Palette;
 const PAGE: &str = "https://xuckless.github.io/parallax/";
 /// The web card's buttons: (icon, label, what it asks of the page). To add one: a row.
 const PAGE_BUTTONS: [(&str, &str, WebSessionCommand); 3] = [
-    ("arrow-left", "Back", WebSessionCommand::Back),
-    ("arrow-right", "Forward", WebSessionCommand::Forward),
+    ("arrow-left", "Back", WebSessionCommand::GoBack),
+    ("arrow-right", "Forward", WebSessionCommand::GoForward),
     ("rotate-cw", "Reload", WebSessionCommand::Reload),
 ];
 /// The map card's places: (name, latitude, longitude). To add one: a row.
@@ -41,7 +47,7 @@ const NO_MAP: &str = cfg_select! {
     target_os = "android" => "Google Maps needs an API key, and this build has none.",
     _ => "Waiting for the map. Not every target has one yet.",
 };
-/// The glass bar's groups, the last one prominent: (id and label, Apple's symbol, Parallax's icon).
+/// The glass bar's groups, the last one filled with the accent: (id and label, Apple's symbol, Parallax's icon).
 const GLASS: [&[(&str, &str, &str)]; 2] = [
     &[
         ("Filter", "line.3.horizontal.decrease", "list-filter"),
@@ -54,8 +60,8 @@ const ROWS: usize = 1_000;
 /// What the cards hold between frames. A view comes and goes with its card; its value is the app's.
 pub struct State {
     /// Made on the card's first draw (it needs the window), and kept: the page outlives its view.
-    page: Option<Result<Object<WebSession>, Error>>,
-    page_state: WebState,
+    page: Option<Result<NativeObject<WebSession>, Error>>,
+    page_state: WebPageState,
     place: usize,
     /// Where the map looks: the chosen place, then wherever the person moves it.
     view: MapCamera,
@@ -65,7 +71,7 @@ pub struct State {
     glass: SharedString,
     rows: Vec<bool>,
     /// Made when the person opens it: the OS asks for the camera then.
-    camera: Option<Result<Object<Camera>, Error>>,
+    camera: Option<Result<NativeObject<CameraSession>, Error>>,
     /// What the camera last said: a code it read, or why it doesn't run.
     seen: SharedString,
     paper: SharedString,
@@ -73,9 +79,9 @@ pub struct State {
 }
 
 /// A place of `PLACES`.
-fn at(place: usize) -> Place {
+fn at(place: usize) -> MapCoordinate {
     let (_, latitude, longitude) = PLACES[place];
-    Place::new(latitude, longitude)
+    MapCoordinate::new(latitude, longitude)
 }
 
 /// The map's camera over a place.
@@ -87,7 +93,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             page: None,
-            page_state: WebState::default(),
+            page_state: WebPageState::default(),
             place: 0,
             view: over(0),
             presses: 0,
@@ -105,7 +111,7 @@ impl Default for State {
 }
 
 /// What stands in a view's place: a sentence.
-fn poster(palette: &Palette, why: impl Into<SharedString>) -> AnyElement {
+fn placeholder(palette: &Palette, why: impl Into<SharedString>) -> AnyElement {
     div()
         .size_full()
         .flex()
@@ -145,30 +151,30 @@ pub fn web(labs: &mut Labs, window: &mut Window, cx: &mut Context<Labs>) -> AnyE
     let palette = Palette::of(cx);
     let me = cx.weak_entity();
     let page = labs.inlays.page.get_or_insert_with(|| {
-        let page = Object::new(WebSession::new(PAGE), window, cx)?;
+        let page = NativeObject::new(WebSession::new(PAGE), window, cx)?;
         page.on_event(hear(me, |state, event| match event {
-            WebSessionEvent::State(now) => state.page_state = now.clone(),
-            WebSessionEvent::Failed(why) => state.page_state.title = why.clone(),
+            WebSessionEvent::PageStateChanged(now) => state.page_state = now.clone(),
+            WebSessionEvent::LoadingFailed(why) => state.page_state.title = why.clone(),
             _ => {}
         }));
         Ok(page)
     });
     let page = match page {
         Ok(page) => page.clone(),
-        Err(why) => return frame(poster(&palette, why.to_string())).into_any_element(),
+        Err(why) => return frame(placeholder(&palette, why.to_string())).into_any_element(),
     };
     let buttons = PAGE_BUTTONS.map(|(glyph, label, command)| {
         let page = page.clone();
         Button::new(label)
             .icon(icon(glyph).size(px(16.)))
             .accessibility_label(label)
-            .on_click(move |_, _, cx| page.send(command.clone(), cx))
+            .on_click(move |_, _, cx| page.send_command(command.clone(), cx))
     });
     VStack::new(Space::Related)
         .child(frame(
             Inlay::new("labs-page", WebView::new(page))
-                .label("Parallax's site")
-                .poster(poster(&palette, "Loading the page."))
+                .accessibility_label("Parallax's site")
+                .placeholder(placeholder(&palette, "Loading the page."))
                 .size_full(),
         ))
         .child(
@@ -181,16 +187,17 @@ pub fn web(labs: &mut Labs, window: &mut Window, cx: &mut Context<Labs>) -> AnyE
 
 pub fn map(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let palette = Palette::of(cx);
-    let markers = PLACES
-        .iter()
-        .enumerate()
-        .map(|(i, row)| Marker::new(row.0, at(i)).title(row.0).color(palette.accent));
+    let markers = PLACES.iter().enumerate().map(|(i, row)| {
+        MapMarker::new(row.0, at(i))
+            .title(row.0)
+            .color(palette.accent)
+    });
     VStack::new(Space::Related)
         .child(frame(
             Inlay::new("labs-map", MapView::new(labs.inlays.view).markers(markers))
-                .label("Map")
-                .poster(poster(&palette, NO_MAP))
-                .on_moved(cx.listener(|labs, view, _, cx| {
+                .accessibility_label("Map")
+                .placeholder(placeholder(&palette, NO_MAP))
+                .on_camera_moved_by_user(cx.listener(|labs, view, _, cx| {
                     labs.inlays.view = *view;
                     cx.notify();
                 }))
@@ -207,9 +214,9 @@ pub fn map(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 "labs-map-place",
                 "Place",
                 palette.ground,
-                Segmented::new(PLACES.map(|row| row.0), labs.inlays.place as i32),
+                SegmentedControl::new(PLACES.map(|row| row.0), labs.inlays.place as i32),
             )
-            .on_changed(cx.listener(|labs, place, _, cx| {
+            .on_selected_index_changed(cx.listener(|labs, place, _, cx| {
                 labs.inlays.place = *place as usize;
                 labs.inlays.view = over(labs.inlays.place);
                 cx.notify();
@@ -231,10 +238,12 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     // Their names for a screen reader say what they show.
     let pressed = format!("Pressed {}", state.presses);
     let sorted = format!("Sort: {}", state.sort);
-    let press = controls::Button::new(pressed.clone()).tint(tint);
+    let press = controls::Button::new(pressed.clone()).tint_color(tint);
     let menu = MenuButton::new(state.sort.clone(), sorts);
-    let sizes = Segmented::new(super::SEGMENTS, labs.segment as i32);
-    let level = Slider::new(f64::from(labs.level)).max(100.).tint(tint);
+    let sizes = SegmentedControl::new(super::SEGMENTS, labs.segment as i32);
+    let level = Slider::new(f64::from(labs.level))
+        .max_value(100.)
+        .tint_color(tint);
     let rows = [
         (
             "Button",
@@ -248,7 +257,7 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         (
             "Menu",
             control("labs-os-menu", sorted, ground, menu)
-                .on_chosen(cx.listener(|labs, id: &SharedString, _, cx| {
+                .on_item_chosen(cx.listener(|labs, id: &SharedString, _, cx| {
                     labs.inlays.sort = id.clone();
                     cx.notify();
                 }))
@@ -257,7 +266,7 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         (
             "Segments",
             control("labs-os-segments", "Span", ground, sizes)
-                .on_changed(cx.listener(|labs, at, _, cx| {
+                .on_selected_index_changed(cx.listener(|labs, at, _, cx| {
                     labs.segment = *at as usize;
                     cx.notify();
                 }))
@@ -269,9 +278,9 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 "labs-os-stepper",
                 "Guests",
                 ground,
-                Stepper::new(labs.count.into()).max(12.),
+                Stepper::new(labs.count.into()).max_value(12.),
             )
-            .on_changed(cx.listener(|labs, count, _, cx| {
+            .on_value_changed(cx.listener(|labs, count, _, cx| {
                 labs.count = *count as i32;
                 cx.notify();
             }))
@@ -280,7 +289,7 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         (
             "Slider",
             control("labs-os-slider", "Level", ground, level)
-                .on_changed(cx.listener(|labs, level, _, cx| {
+                .on_value_changed(cx.listener(|labs, level, _, cx| {
                     labs.level = *level as f32;
                     cx.notify();
                 }))
@@ -293,9 +302,9 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 "labs-os-switch",
                 "On",
                 ground,
-                Switch::new(labs.on).tint(tint),
+                Switch::new(labs.on).tint_color(tint),
             )
-            .on_changed(cx.listener(|labs, on, _, cx| {
+            .on_toggled(cx.listener(|labs, on, _, cx| {
                 labs.on = *on;
                 cx.notify();
             }))
@@ -303,12 +312,17 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         ),
         (
             "Colour",
-            control("labs-os-colour", "Tint", ground, ColorWell::new(tint))
-                .on_changed(cx.listener(|labs, tint, _, cx| {
-                    labs.inlays.tint = Some(*tint);
-                    cx.notify();
-                }))
-                .into_any_element(),
+            control(
+                "labs-os-colour",
+                "Tint",
+                ground,
+                ColorPickerButton::new(tint),
+            )
+            .on_color_changed(cx.listener(|labs, tint, _, cx| {
+                labs.inlays.tint = Some(*tint);
+                cx.notify();
+            }))
+            .into_any_element(),
         ),
     ];
     VStack::new(Space::Related)
@@ -325,11 +339,11 @@ pub fn stock(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
 pub fn glass(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let groups = GLASS.iter().enumerate().map(|(i, items)| {
         let items = items.iter().map(|(label, symbol, path)| {
-            chrome::BarItem::new(*label, *label).icon(Icon::new(*symbol, path))
+            chrome::BarItem::new(*label, *label).icon(InlayIcon::new(*symbol, path))
         });
-        chrome::BarGroup::new(items).prominent(i + 1 == GLASS.len())
+        chrome::BarItemGroup::new(items).accent_filled(i + 1 == GLASS.len())
     });
-    let plus = Icon::new("plus", "plus");
+    let plus = InlayIcon::new("plus", "plus");
     VStack::new(Space::Related)
         .child(frame(
             div()
@@ -345,7 +359,7 @@ pub fn glass(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                         .absolute()
                         .top(px(12.))
                         .right(px(12.))
-                        .on_pressed(cx.listener(|labs, label: &SharedString, _, cx| {
+                        .on_item_pressed(cx.listener(|labs, label: &SharedString, _, cx| {
                             labs.inlays.glass = format!("{label} pressed.").into();
                             cx.notify();
                         })),
@@ -353,7 +367,7 @@ pub fn glass(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 .child(
                     Inlay::new(
                         "labs-floating",
-                        chrome::FloatingButton::new(plus).label("New"),
+                        chrome::FloatingActionButton::new(plus).accessibility_label("New"),
                     )
                     .absolute()
                     .bottom(px(12.))
@@ -387,9 +401,9 @@ pub fn rows(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                                 ("labs-row", row),
                                 format!("Row {}", row + 1),
                                 palette.ground,
-                                Switch::new(labs.inlays.rows[row]).tint(palette.accent),
+                                Switch::new(labs.inlays.rows[row]).tint_color(palette.accent),
                             )
-                            .on_changed(cx.listener(
+                            .on_toggled(cx.listener(
                                 move |labs, on, _, cx| {
                                     labs.inlays.rows[row] = *on;
                                     cx.notify();
@@ -401,7 +415,10 @@ pub fn rows(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         }),
     );
     VStack::new(Space::Related)
-        .child(frame(InlayGroup::new("labs-switches", list.size_full())))
+        .child(frame(InlayScrollGroup::new(
+            "labs-switches",
+            list.size_full(),
+        )))
         .child(Text::caption(format!("{on} of {ROWS} are on.")))
         .into_any_element()
 }
@@ -412,8 +429,8 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let (view, button) = match &state.camera {
         Some(Ok(camera)) => (
             Inlay::new("labs-camera", CameraPreview::new(camera.clone()))
-                .label("Camera")
-                .poster(poster(&palette, "Waiting for the camera."))
+                .accessibility_label("Camera")
+                .placeholder(placeholder(&palette, "Waiting for the camera."))
                 .size_full()
                 .into_any_element(),
             Button::new("labs-camera-close")
@@ -424,7 +441,7 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
                 })),
         ),
         closed => (
-            poster(
+            placeholder(
                 &palette,
                 match closed {
                     Some(Err(why)) => why.to_string().into(),
@@ -434,12 +451,18 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
             Button::new("labs-camera-open")
                 .label("Open the camera")
                 .on_click(cx.listener(|labs, _, window, cx| {
-                    let camera =
-                        Object::new(Camera::new(Facing::Back).scan([CodeFormat::Qr]), window, cx);
+                    let camera = NativeObject::new(
+                        CameraSession::new(CameraFacing::Back)
+                            .scanned_barcode_formats([BarcodeFormat::Qr]),
+                        window,
+                        cx,
+                    );
                     if let Ok(camera) = &camera {
                         camera.on_event(hear(cx.weak_entity(), |state, event| match event {
-                            CameraEvent::Scanned(code) => state.seen = code.text.clone(),
-                            CameraEvent::Failed(why) => state.seen = why.clone(),
+                            CameraSessionEvent::BarcodeScanned(code) => {
+                                state.seen = code.text.clone()
+                            }
+                            CameraSessionEvent::CameraFailed(why) => state.seen = why.clone(),
                             _ => {}
                         }));
                     }
@@ -465,23 +488,23 @@ pub fn pdf(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
         .child(frame(
             Inlay::new(
                 "labs-pdf",
-                PdfView::new(asset("paper.pdf")).page(state.paper_page),
+                PdfView::new(bundled_asset_address("paper.pdf")).page_index(state.paper_page),
             )
-            .label("A two-page document")
-            .poster(poster(
+            .accessibility_label("A two-page document")
+            .placeholder(placeholder(
                 &palette,
                 "Waiting for the document. Not every target shows PDFs yet.",
             ))
-            .on_opened(cx.listener(|labs, pages, _, cx| {
+            .on_document_opened(cx.listener(|labs, pages, _, cx| {
                 labs.inlays.paper = format!("{pages} pages.").into();
                 cx.notify();
             }))
-            .on_page(cx.listener(|labs, page, _, cx| {
+            .on_page_index_changed(cx.listener(|labs, page, _, cx| {
                 labs.inlays.paper_page = *page;
                 labs.inlays.paper = format!("On page {}.", page + 1).into();
                 cx.notify();
             }))
-            .on_failed(cx.listener(|labs, why: &SharedString, _, cx| {
+            .on_loading_failed(cx.listener(|labs, why: &SharedString, _, cx| {
                 labs.inlays.paper = why.clone();
                 cx.notify();
             }))

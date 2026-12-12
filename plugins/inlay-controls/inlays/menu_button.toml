@@ -1,24 +1,24 @@
 kind = "menu_button"
 doc = "A button that opens the OS's menu."
-new = ["title", "items"]
+constructor_props = ["title", "items"]
 input = "os"
-intrinsic = true
-pool = 2
-fallback = true
+sized_by_native_view = true
+pooled_views_made_ahead = 2
+parallax_fallback = true
 apple = true
 android = true
 [props]
 title = { str = "" }
-icon = { option = "Icon" }
+icon = { option = "InlayIcon" }
 items = { array = "MenuItem" }
 enabled = { bool = true }
 [records.MenuItem]
-# What `chosen` carries.
+# What `item_chosen` carries.
 id = "str"
 title = "str"
-icon = { option = "Icon" }
+icon = { option = "InlayIcon" }
 checked = { bool = false }
 destructive = { bool = false }
 enabled = { bool = true }
 [events]
-chosen = { value = "str" }
+item_chosen = { value = "str" }

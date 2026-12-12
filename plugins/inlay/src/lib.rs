@@ -22,7 +22,7 @@ mod kind;
 pub mod linux;
 mod object;
 mod paint;
-pub mod value;
+mod value;
 #[cfg(target_family = "wasm")]
 #[doc(hidden)]
 pub mod web;
@@ -31,30 +31,35 @@ pub mod web;
 pub mod windows;
 mod wire;
 
-pub use asset::asset;
-pub use group::InlayGroup;
-pub use host::{Emitter, Peers, RustInlay};
-pub use icon::Icon;
-pub use inlay::{Inlay, InlayRef};
+pub use asset::bundled_asset_address;
+pub use group::InlayScrollGroup;
+pub use host::{InlayEventSender, InlayImplementedInRust, LiveInlays};
+pub use icon::InlayIcon;
+pub use inlay::{Inlay, InlayCommandSender};
 pub use kind::{
-    Axes, Emit, Input, Keep, Kind, KindSpec, Layer, ObjectKind, RustFactory, ViewKind, ViewSpec,
+    Axes, InlayKind, InlayKindSpec, InlayObjectKind, InlayViewKind, InlayViewSpec, Input, Layer,
+    OffScreenPolicy, RustConstructor, SendEventToApp,
 };
-pub use object::Object;
+pub use object::NativeObject;
 // The lifecycle table, the facade's: the native islands run on it too.
 use parallax::life;
-pub use parallax::life::Sight;
-pub use wire::Id;
+pub use parallax::life::ScreenProximity;
+// What a kind's generated codec is written with.
+pub use value::WireReader;
+#[doc(hidden)]
+pub use value::{WireValue, same_on_the_wire};
+pub use wire::InlayId;
 
 /// What can go wrong making or telling an inlay.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     #[error("this target has no OS view for `{0}`")]
-    Unsupported(&'static str),
+    NotSupportedOnThisTarget(&'static str),
     #[error("the OS could not make a `{0}`: {1}")]
-    Create(&'static str, String),
+    CreationFailed(&'static str, String),
     #[error("the window cannot show the view: {0}")]
-    Attach(String),
+    WindowRefusedView(String),
     #[error("the `{0}` inlay has no view now")]
-    NotLive(&'static str),
+    NoLiveView(&'static str),
 }

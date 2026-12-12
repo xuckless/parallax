@@ -66,7 +66,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     private var page = Page.Blank
     private var loading = false
-    private var said = WebState()
+    private var said = WebPageState()
     private var loads = false
     private var documentScripts = emptyList<ScriptHandler>()
     private var chrome: WebChrome? = null
@@ -78,7 +78,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
         val web = WebView(wrapper)
         web.layoutParams =
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        if (props.private) goPrivate(web)
+        if (props.privateBrowsing) goPrivate(web)
         web.settings.apply {
             domStorageEnabled = true
             setGeolocationEnabled(true)
@@ -90,12 +90,12 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
             displayZoomControls = false
             setSupportMultipleWindows(true)
         }
-        cookies(web).setAcceptThirdPartyCookies(web, !props.private)
+        cookies(web).setAcceptThirdPartyCookies(web, !props.privateBrowsing)
         // `window.parallax.postMessage(text)`: the listener object WebView injects has exactly that shape.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "parallax", setOf("*")) { _, message, _, main, _ ->
                 // A frame from another site is not the page.
-                if (main) message.data?.let(::emitMessage)
+                if (main) message.data?.let(::sendPageMessageReceivedEvent)
             }
         } else {
             web.addJavascriptInterface(Bridge(), "parallax")
@@ -108,7 +108,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     private inner class Bridge {
         @JavascriptInterface
-        fun postMessage(text: String) = emitMessage(text)
+        fun postMessage(text: String) = sendPageMessageReceivedEvent(text)
     }
 
     /** A profile of its own, gone with the session: no cookies, storage or cache shared or kept. */
@@ -151,22 +151,22 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    override fun setJavascript(javascript: Boolean) {
-        web.settings.javaScriptEnabled = javascript
+    override fun setJavascriptEnabled(javascriptEnabled: Boolean) {
+        web.settings.javaScriptEnabled = javascriptEnabled
     }
 
     /** One switch for the whole process, so a session that doesn't ask leaves another's on. */
-    override fun setInspectable(inspectable: Boolean) {
-        if (inspectable) WebView.setWebContentsDebuggingEnabled(true)
+    override fun setDeveloperToolsEnabled(developerToolsEnabled: Boolean) {
+        if (developerToolsEnabled) WebView.setWebContentsDebuggingEnabled(true)
     }
 
-    override fun setScripts(scripts: List<String>) {
+    override fun setScriptsRunBeforePage(scriptsRunBeforePage: List<String>) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         documentScripts.forEach(ScriptHandler::remove)
-        documentScripts = scripts.map { WebViewCompat.addDocumentStartJavaScript(web, it, setOf("*")) }
+        documentScripts = scriptsRunBeforePage.map { WebViewCompat.addDocumentStartJavaScript(web, it, setOf("*")) }
     }
 
-    override fun done() {
+    override fun propsChanged() {
         if (!loads) return
         loads = false
         val html = props.html
@@ -181,15 +181,15 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     // Commands.
 
-    override fun load(value: String) {
+    override fun loadUrl(value: String) {
         web.settings.allowFileAccess = value.startsWith("file:")
         // `parallax_inlay::asset`'s URL, which is Media3's name for the APK's own files, as WebView's.
         web.loadUrl(value.replaceFirst(Regex("^asset:///"), "file:///android_asset/"))
     }
 
-    override fun back() = web.goBack()
+    override fun goBack() = web.goBack()
 
-    override fun forward() = web.goForward()
+    override fun goForward() = web.goForward()
 
     /** A page whose process crashed left nothing to reload. */
     override fun reload() {
@@ -198,18 +198,18 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
         done()
     }
 
-    override fun stop() = web.stopLoading()
+    override fun stopLoading() = web.stopLoading()
 
-    override fun evaluate(value: WebScript) {
-        if (!props.javascript) {
-            emitEvaluated(WebResult(value.id, "JavaScript is off", ok = false))
+    override fun evaluateJavascript(value: JavascriptToEvaluate) {
+        if (!props.javascriptEnabled) {
+            sendJavascriptEvaluatedEvent(JavascriptResult(value.id, "JavaScript is off", succeeded = false))
             return
         }
         // WebView answers "null" for a script that throws: the exception has to come back as a value.
         val script = "try {\n${value.source}\n} catch (error) { ({ $THROWN: String(error) }) }"
         web.evaluateJavascript(script) { json ->
             val thrown = if (json.startsWith("{\"$THROWN\"")) JSONObject(json).optString(THROWN) else null
-            emitEvaluated(WebResult(value.id, thrown ?: json, ok = thrown == null))
+            sendJavascriptEvaluatedEvent(JavascriptResult(value.id, thrown ?: json, succeeded = thrown == null))
         }
     }
 
@@ -263,21 +263,21 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
 
     internal fun report() {
         val state =
-            WebState(web.url.orEmpty(), web.title.orEmpty(), web.canGoBack(), web.canGoForward(), loading)
+            WebPageState(web.url.orEmpty(), web.title.orEmpty(), web.canGoBack(), web.canGoForward(), loading)
         if (state == said) return
         said = state
-        emitState(state)
+        sendPageStateChangedEvent(state)
     }
 
     private fun failed(why: String) {
-        emitFailed(why)
+        sendLoadingFailedEvent(why)
         if (page == Page.Blank) page = Page.Failed
     }
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val external = request.url.scheme?.lowercase() in props.externalSchemes
-            if (external) emitOpened(request.url.toString())
+            val external = request.url.scheme?.lowercase() in props.urlSchemesSentToApp
+            if (external) sendLinkSentToAppEvent(request.url.toString())
             return external
         }
 
@@ -285,7 +285,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
             loading = true
             if (page == Page.Failed) page = Page.Blank
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                for (script in props.scripts) view.evaluateJavascript(script, null)
+                for (script in props.scriptsRunBeforePage) view.evaluateJavascript(script, null)
             }
             report()
         }
@@ -324,8 +324,8 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
             page = Page.Blank
             loading = false
             setUserAgent(props.userAgent)
-            setJavascript(props.javascript)
-            setScripts(props.scripts)
+            setJavascriptEnabled(props.javascriptEnabled)
+            setScriptsRunBeforePage(props.scriptsRunBeforePage)
             failed(if (detail.didCrash()) "the page's process crashed" else "the page's process was ended")
             show()
             // Android ends pages it needs the memory of; one that crashed would only crash again.
@@ -338,12 +338,12 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
     /** A link to another window: the page asks for a WebView, which lives only to learn the address. */
     internal fun open(message: Message) {
         val window = WebView(wrapper)
-        if (props.private && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        if (props.privateBrowsing && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             WebViewCompat.setProfile(window, WebViewCompat.getProfile(web).name)
         }
         window.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                emitOpened(request.url.toString())
+                sendLinkSentToAppEvent(request.url.toString())
                 // Not from inside its own callback.
                 view.post(view::destroy)
                 return true
@@ -389,7 +389,7 @@ class WebSessionInlay(context: Context) : WebSessionInlayBase(context) {
         web.destroy()
     }
 
-    override fun disconnect() = release()
+    override fun willBeDestroyed() = release()
 
     private companion object {
         /** Private profiles this process has opened. WebView lets nobody ask. */

@@ -1,0 +1,19 @@
+kind = "video_view"
+doc = "A `VideoPlayer`'s picture, under the app's own controls."
+constructor_props = ["player"]
+input = "app"
+pooled_views_made_ahead = 2
+reports_first_frame = true
+apple = true
+android = true
+rust_targets = ["windows", "linux", "web"]
+[props]
+player = { native_object = "video_player" }
+fit = { enum = "VideoFit", default = "contain" }
+# Picture in picture starts by itself when the app leaves the screen.
+auto_picture_in_picture = { bool = false }
+[events]
+picture_in_picture_changed = { value = "bool" }
+[commands]
+enter_picture_in_picture = {}
+exit_picture_in_picture = {}

@@ -454,7 +454,7 @@ third_party/expo/PORTED.md). Copyright (c) 2015-present 650 Industries, Inc. (ak
 licensed under the MIT License (LICENSE-EXACT in parallax-inlay, third_party/exact/LICENSE,
 third_party/exact/PORTED.md). Copyright (c) 2026 650 Industries, Inc. (Expo).
 
-parallax-inlay's Android runtime (plugins/inlay/android: ComposeInlay.kt, Runtime.kt) ports Expo UI's HostView.kt
+parallax-inlay's Android runtime (plugins/inlay/android: ComposeInlayView.kt, Runtime.kt) ports Expo UI's HostView.kt
 (https://github.com/expo/expo @ 0252412) and Expo Exact's NativeViewSizing.kt (https://github.com/expo/exact @ dab9715),
 under the same MIT licences and copyrights as its Apple runtime.
 

@@ -16,8 +16,8 @@ mod types;
 use std::path::{Path, PathBuf};
 
 pub use spec::{
-    Axis, Enum, Event, Field, Host, Input, Keep, Kind, Layer, Model, Record, RustTarget, Shape,
-    View,
+    Axis, Enum, Event, Field, Host, Input, Kind, Layer, Model, OffScreenPolicy, Record, RustTarget,
+    Shape, View,
 };
 pub use types::{Literal, Type};
 

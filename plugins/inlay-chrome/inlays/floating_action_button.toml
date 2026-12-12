@@ -1,0 +1,19 @@
+kind = "floating_action_button"
+doc = "The screen's main action, floating: a glass button on Apple, Material's FAB on Android."
+constructor_props = ["icon"]
+input = "os"
+layer = "over"
+sized_by_native_view = true
+pooled_views_made_ahead = 1
+parallax_fallback = true
+apple = true
+android = true
+[props]
+icon = { record = "InlayIcon" }
+# Empty: a round button, which then needs `accessibility_label`.
+title = { str = "" }
+accessibility_label = { str = "" }
+tint_color = { option = "color" }
+enabled = { bool = true }
+[events]
+pressed = {}

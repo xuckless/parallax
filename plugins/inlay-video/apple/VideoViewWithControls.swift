@@ -15,8 +15,8 @@ import parallax_inlay
   let controller = AVPlayerView()
   var view: NSView { controller }
   #endif
-  private(set) var player: PlayerInlay?
-  weak var viewer: VideoControlsInlay?
+  private(set) var player: VideoPlayerInlay?
+  weak var viewer: VideoViewWithControlsInlay?
   private var readyObserver: NSKeyValueObservation?
   private var isFullScreen = false
   private var isInPictureInPicture = false
@@ -41,7 +41,7 @@ import parallax_inlay
 
   var isOutside: Bool { isFullScreen || isInPictureInPicture }
 
-  func show(_ player: PlayerInlay?) {
+  func show(_ player: VideoPlayerInlay?) {
     guard player !== self.player else { return }
     self.player = player
     // Reassigning the same `AVPlayer` tears down and recreates the controller's KVO observers for no benefit.
@@ -50,13 +50,13 @@ import parallax_inlay
   }
 
   func refresh() {
-    if controller.isReadyForDisplay { viewer?.drawn() }
+    if controller.isReadyForDisplay { viewer?.firstFrameDrawn() }
   }
 
   private func setOutside(fullScreen: Bool? = nil, pictureInPicture: Bool? = nil) {
     if let fullScreen {
       isFullScreen = fullScreen
-      viewer?.emitFullScreen(fullScreen)
+      viewer?.sendFullScreenChangedEvent(fullScreen)
     }
     if let pictureInPicture { isInPictureInPicture = pictureInPicture }
     if isOutside { player?.outside = self } else if player?.outside === self { player?.outside = nil }
@@ -130,7 +130,7 @@ extension Controls: @preconcurrency AVPlayerViewDelegate, @preconcurrency AVPlay
 }
 #endif
 
-final class VideoControlsInlay: VideoControlsInlayBase {
+final class VideoViewWithControlsInlay: VideoViewWithControlsInlayBase {
   #if canImport(UIKit)
   /// The controller hears it appear and disappear without a parent: the app's own view controller is GPUI's.
   private final class Place: UIView {
@@ -146,7 +146,7 @@ final class VideoControlsInlay: VideoControlsInlayBase {
   private let place = NSView()
   #endif
   private var controls = Controls()
-  private var player: PlayerInlay?
+  private var player: VideoPlayerInlay?
 
   override var view: PlatformView { place }
 
@@ -167,7 +167,7 @@ final class VideoControlsInlay: VideoControlsInlayBase {
   }
   #endif
 
-  override func setPlayer(_ player: PlayerInlay?) {
+  override func setPlayer(_ player: VideoPlayerInlay?) {
     guard player !== self.player else { return }
     leave()
     self.player = player
@@ -175,10 +175,10 @@ final class VideoControlsInlay: VideoControlsInlayBase {
     player.controls.add(self)
     if let outside = player.outside as? Controls, outside.viewer == nil { take(outside) }
     controls.show(player)
-    if player.showsNoPicture { drawn() }
+    if player.showsNoPicture { firstFrameDrawn() }
   }
 
-  override func done() { controls.controller.videoGravity = props.fit.gravity }
+  override func propsChanged() { controls.controller.videoGravity = props.fit.gravity }
 
   private func take(_ next: Controls) {
     #if canImport(UIKit)
@@ -201,16 +201,16 @@ final class VideoControlsInlay: VideoControlsInlayBase {
     if controls.isOutside { take(Controls()) } else { controls.show(nil) }
   }
 
-  override func renew() {
-    super.renew()
+  override func resetForNextInlay() {
+    super.resetForNextInlay()
     leave()
     // The next inlay's changes say nothing of a player that stays the same.
     setPlayer(props.player)
-    done()
+    propsChanged()
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     leave()
   }
 }

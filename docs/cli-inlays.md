@@ -27,9 +27,9 @@ Commit the files: an app that depends on the plugin builds them as they are. Nev
 the command again. The crate brings the rest:
 
 ```rust
-mod fallback;                                   // fn switch(props, label, emit, window, cx), for a kind with fallback = true
+mod fallback;      // fn switch(props, accessibility_label, send_event_to_app, window, cx), for parallax_fallback = true
 mod generated;
-#[cfg(target_os = "windows")] mod windows;      // pub fn switch(emitter, window, cx), for a kind with rust = ["windows"]
+#[cfg(target_os = "windows")] mod windows;      // pub fn switch(event_sender, window, cx), for rust_targets = ["windows"]
 pub use generated::*;
 ```
 
@@ -41,12 +41,11 @@ pub use generated::*;
 
 | To add | Change |
 |---|---|
-| a value type | [types.rs](../crates/inlay-gen/src/types.rs): its variant, name and row; then [value.rs](../plugins/inlay/src/value.rs) and the `Reader` and `Writer` of both runtimes |
+| a value type | [types.rs](../crates/inlay-gen/src/types.rs): its variant, name and row; then [value.rs](../plugins/inlay/src/value.rs) and the `WireReader` and `WireWriter` of both runtimes |
 | a spec key | [spec.rs](../crates/inlay-gen/src/spec.rs): the file's struct and the model; then the emitters that use it |
-| a `rust = […]` target | `RustTarget` in spec.rs and its row in `TARGETS`, [rust.rs](../crates/inlay-gen/src/rust.rs) |
+| a `rust_targets = […]` target | `RustTarget` in spec.rs and its row in `TARGETS`, [rust.rs](../crates/inlay-gen/src/rust.rs) |
 | a method to a runtime base class | its name in `TAKEN_COMMANDS`, [names.rs](../crates/inlay-gen/src/names.rs), so no command overrides it |
 | generated code | the templates (`const … = r#"…"#`) in rust.rs, [swift.rs](../crates/inlay-gen/src/swift.rs) and [kotlin.rs](../crates/inlay-gen/src/kotlin.rs); run the command in every plugin again |
 
----
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
-*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
+--- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
+please [raise an issue](https://github.com/xuckless/parallax/issues).*

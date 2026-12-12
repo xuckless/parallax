@@ -1,46 +1,46 @@
 kind = "pay_button"
 doc = "The OS wallet's own button, opening its payment sheet. Apple Pay on Apple, Google Pay on Android."
-new = ["request"]
+constructor_props = ["request"]
 input = "os"
-intrinsic = true
-pool = 1
+sized_by_native_view = true
+pooled_views_made_ahead = 1
 apple = true
 android = true
 [props]
-request = { record = "PayRequest" }
-label = { enum = "PayLabel", default = "plain" }
-look = { enum = "PayLook", default = "automatic" }
+request = { record = "PaymentRequest" }
+button_text = { enum = "PayButtonText", default = "plain" }
+button_color = { enum = "PayButtonColor", default = "automatic" }
 corner_radius = { f64 = 8.0 }
 enabled = { bool = true }
 [enums]
-PayLabel = ["plain", "buy", "checkout", "donate", "subscribe", "book"]
-PayLook = ["automatic", "black", "white"]
-PayNetwork = ["visa", "mastercard", "amex", "discover"]
-[records.PayItem]
+PayButtonText = ["plain", "buy", "checkout", "donate", "subscribe", "book"]
+PayButtonColor = ["automatic", "black", "white"]
+PaymentCardNetwork = ["visa", "mastercard", "amex", "discover"]
+[records.PaymentLineItem]
 label = "str"
 # A decimal string ("12.50"), never a float.
 amount = "str"
-[records.PayRequest]
+[records.PaymentRequest]
 # Apple's merchant identifier; Google's merchant id.
-merchant = "str"
+merchant_id = "str"
 merchant_name = "str"
 # ISO 4217 and ISO 3166 codes.
-currency = "str"
-country = "str"
+currency_code = "str"
+country_code = "str"
 # The last one is the total.
-items = { array = "PayItem" }
-networks = { array = "PayNetwork" }
+line_items = { array = "PaymentLineItem" }
+card_networks = { array = "PaymentCardNetwork" }
 # The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
-google_gateway = { str = "" }
+google_pay_gateway_parameters_json = { str = "" }
 # Google's test environment.
-test = { bool = false }
+google_pay_test_environment = { bool = false }
 [events]
-# The wallet's payment token, JSON, for the app's server; answer with `complete`.
-authorized = { value = "str" }
-cancelled = {}
+# The wallet's payment token, JSON, for the app's server; answer with `finish_payment`.
+payment_authorized = { value = "str" }
+payment_cancelled = {}
 # The device has no wallet or no card: hide the button.
-unavailable = {}
-failed = { value = "str" }
+wallet_unavailable = {}
+payment_failed = { value = "str" }
 [commands]
 # Whether the server took the payment; closes the sheet.
-complete = { value = "bool" }
+finish_payment = { value = "bool" }

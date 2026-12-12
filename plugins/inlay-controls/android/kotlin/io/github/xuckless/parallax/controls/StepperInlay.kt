@@ -16,16 +16,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.xuckless.parallax.inlay.ComposeInlay
-import io.github.xuckless.parallax.inlay.InlayTheme
-import io.github.xuckless.parallax.inlay.inlayIcon
+import io.github.xuckless.parallax.inlay.ComposeInlayView
+import io.github.xuckless.parallax.inlay.InlayMaterialTheme
+import io.github.xuckless.parallax.inlay.strokedSvgPath
 
 /** Material has no stepper: two of its icon buttons in one pill, as UIStepper. The number is the app's to show. */
 class StepperInlay(context: Context) : StepperInlayBase(context) {
     private var shown by mutableDoubleStateOf(0.0)
 
-    override val view = ComposeInlay(this) {
-        InlayTheme {
+    override val view = ComposeInlayView(this) {
+        InlayMaterialTheme {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Screen readers know the signs' names in the person's language.
@@ -39,15 +39,15 @@ class StepperInlay(context: Context) : StepperInlayBase(context) {
 
     @Composable
     private fun StepButton(icon: String, name: String, by: Double) {
-        val next = (shown + by).coerceIn(props.min, maxOf(props.max, props.min))
+        val next = (shown + by).coerceIn(props.minValue, maxOf(props.maxValue, props.minValue))
         IconButton(
             onClick = {
                 shown = next
-                emitChanged(next)
+                sendValueChangedEvent(next)
             },
             enabled = props.enabled && next != shown,
         ) {
-            Icon(inlayIcon(icon), contentDescription = name)
+            Icon(strokedSvgPath(icon), contentDescription = name)
         }
     }
 

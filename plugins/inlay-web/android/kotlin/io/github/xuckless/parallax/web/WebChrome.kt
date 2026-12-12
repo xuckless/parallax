@@ -45,7 +45,8 @@ internal class WebChrome(private val session: WebSessionInlay) : WebChromeClient
         full?.dismiss()
     }
 
-    override fun onProgressChanged(view: WebView, progress: Int) = session.emitProgress(progress / 100.0)
+    override fun onProgressChanged(view: WebView, progress: Int) =
+        session.sendLoadingProgressChangedEvent(progress / 100.0)
 
     override fun onReceivedTitle(view: WebView, title: String) = session.report()
 

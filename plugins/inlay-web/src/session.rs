@@ -12,9 +12,9 @@ use crate::WebSessionProps;
 pub const PAGE: u64 = WebSessionProps::URL | WebSessionProps::HTML;
 /// The props that are the engine's settings.
 pub const SETTINGS: u64 = WebSessionProps::USER_AGENT
-    | WebSessionProps::JAVASCRIPT
-    | WebSessionProps::INSPECTABLE
-    | WebSessionProps::SWIPE_NAVIGATION;
+    | WebSessionProps::JAVASCRIPT_ENABLED
+    | WebSessionProps::DEVELOPER_TOOLS_ENABLED
+    | WebSessionProps::SWIPE_NAVIGATION_ENABLED;
 
 /// `url` as the engines take it: a file's path (`parallax_inlay::asset`) as a `file:` URL.
 pub fn address(url: &str) -> String {

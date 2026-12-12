@@ -7,7 +7,7 @@ import AppKit
 #endif
 
 /// `UISegmentedControl`, `NSSegmentedControl`.
-final class SegmentedInlay: SegmentedInlayBase {
+final class SegmentedControlInlay: SegmentedControlInlayBase {
   #if canImport(UIKit)
   private let control = UISegmentedControl()
   #else
@@ -21,7 +21,7 @@ final class SegmentedInlay: SegmentedInlayBase {
 
   override var view: PlatformView { control }
 
-  override func setItems(_ items: [Segment]) {
+  override func setSegments(_ items: [Segment]) {
     #if canImport(UIKit)
     control.removeAllSegments()
     for (index, item) in items.enumerated() {
@@ -44,7 +44,7 @@ final class SegmentedInlay: SegmentedInlayBase {
 
   override func setEnabled(_ enabled: Bool) { control.isEnabled = enabled }
 
-  override func setTint(_ tint: PlatformColor?) {
+  override func setTintColor(_ tint: PlatformColor?) {
     #if canImport(UIKit)
     control.selectedSegmentTintColor = tint
     #else
@@ -52,14 +52,16 @@ final class SegmentedInlay: SegmentedInlayBase {
     #endif
   }
 
-  override func done() {
+  override func propsChanged() {
     // Both throw on an index past the last segment; -1 is none.
-    let index = props.items.indices.contains(props.selected) ? props.selected : -1
+    let index = props.segments.indices.contains(props.selectedIndex) ? props.selectedIndex : -1
     if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
   }
 
   @objc private func changed() {
-    if control.selectedSegmentIndex != props.selected { emitChanged(control.selectedSegmentIndex) }
+    if control.selectedSegmentIndex != props.selectedIndex {
+      sendSelectedIndexChangedEvent(control.selectedSegmentIndex)
+    }
   }
 }
 

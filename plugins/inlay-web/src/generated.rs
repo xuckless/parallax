@@ -3,58 +3,58 @@
 
 use parallax::gpui;
 use parallax_inlay as inlay;
-use parallax_inlay::value::{Reader, Value, same};
+use parallax_inlay::{WireReader, WireValue, same_on_the_wire};
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct WebState {
+pub struct WebPageState {
     pub url: gpui::SharedString,
     pub title: gpui::SharedString,
     pub can_go_back: bool,
     pub can_go_forward: bool,
-    pub loading: bool,
+    pub is_loading: bool,
 }
 
-impl Default for WebState {
+impl Default for WebPageState {
     fn default() -> Self {
         Self {
             url: "".into(),
             title: "".into(),
             can_go_back: false,
             can_go_forward: false,
-            loading: false,
+            is_loading: false,
         }
     }
 }
 
-impl Value for WebState {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.url, out);
-        Value::put(&self.title, out);
-        Value::put(&self.can_go_back, out);
-        Value::put(&self.can_go_forward, out);
-        Value::put(&self.loading, out);
+impl WireValue for WebPageState {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.url, out);
+        WireValue::write_to(&self.title, out);
+        WireValue::write_to(&self.can_go_back, out);
+        WireValue::write_to(&self.can_go_forward, out);
+        WireValue::write_to(&self.is_loading, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            url: Value::take(from)?,
-            title: Value::take(from)?,
-            can_go_back: Value::take(from)?,
-            can_go_forward: Value::take(from)?,
-            loading: Value::take(from)?,
+            url: WireValue::read_from(from)?,
+            title: WireValue::read_from(from)?,
+            can_go_back: WireValue::read_from(from)?,
+            can_go_forward: WireValue::read_from(from)?,
+            is_loading: WireValue::read_from(from)?,
         })
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct WebScript {
-    /// Comes back in `evaluated`.
+pub struct JavascriptToEvaluate {
+    /// Comes back in `javascript_evaluated`.
     pub id: i32,
     pub source: gpui::SharedString,
 }
 
-impl Default for WebScript {
+impl Default for JavascriptToEvaluate {
     fn default() -> Self {
         Self {
             id: 0,
@@ -63,7 +63,7 @@ impl Default for WebScript {
     }
 }
 
-impl WebScript {
+impl JavascriptToEvaluate {
     pub fn new(id: i32, source: impl Into<gpui::SharedString>) -> Self {
         Self {
             id: id,
@@ -72,49 +72,49 @@ impl WebScript {
     }
 }
 
-impl Value for WebScript {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.id, out);
-        Value::put(&self.source, out);
+impl WireValue for JavascriptToEvaluate {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.id, out);
+        WireValue::write_to(&self.source, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            id: Value::take(from)?,
-            source: Value::take(from)?,
+            id: WireValue::read_from(from)?,
+            source: WireValue::read_from(from)?,
         })
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct WebResult {
+pub struct JavascriptResult {
     pub id: i32,
     /// The value as JSON, or the error's message.
-    pub value: gpui::SharedString,
-    pub ok: bool,
+    pub json_or_error_message: gpui::SharedString,
+    pub succeeded: bool,
 }
 
-impl Default for WebResult {
+impl Default for JavascriptResult {
     fn default() -> Self {
         Self {
             id: 0,
-            value: "".into(),
-            ok: false,
+            json_or_error_message: "".into(),
+            succeeded: false,
         }
     }
 }
 
-impl Value for WebResult {
-    fn put(&self, out: &mut Vec<u8>) {
-        Value::put(&self.id, out);
-        Value::put(&self.value, out);
-        Value::put(&self.ok, out);
+impl WireValue for JavascriptResult {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        WireValue::write_to(&self.id, out);
+        WireValue::write_to(&self.json_or_error_message, out);
+        WireValue::write_to(&self.succeeded, out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
-            id: Value::take(from)?,
-            value: Value::take(from)?,
-            ok: Value::take(from)?,
+            id: WireValue::read_from(from)?,
+            json_or_error_message: WireValue::read_from(from)?,
+            succeeded: WireValue::read_from(from)?,
         })
     }
 }
@@ -123,22 +123,22 @@ impl Value for WebResult {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct WebSession {
-    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
+    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one).
     pub url: gpui::SharedString,
     /// A page given as text. It wins: `url` is not loaded while this is set.
     pub html: Option<gpui::SharedString>,
     pub user_agent: Option<gpui::SharedString>,
-    pub javascript: bool,
+    pub javascript_enabled: bool,
     /// Lets Safari's, Chrome's or WebView2's developer tools attach.
-    pub inspectable: bool,
+    pub developer_tools_enabled: bool,
     /// No cookies or storage kept. Read once, when the session is made.
-    pub private: bool,
+    pub private_browsing: bool,
     /// The OS's swipe back and forward through the page's own history.
-    pub swipe_navigation: bool,
+    pub swipe_navigation_enabled: bool,
     /// JavaScript run in every page before its own.
-    pub scripts: Vec<gpui::SharedString>,
-    /// Links with these schemes reach `opened` instead of loading ("mailto", "tel").
-    pub external_schemes: Vec<gpui::SharedString>,
+    pub scripts_run_before_page: Vec<gpui::SharedString>,
+    /// Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel").
+    pub url_schemes_sent_to_app: Vec<gpui::SharedString>,
 }
 
 impl WebSession {
@@ -147,16 +147,16 @@ impl WebSession {
             url: url.into(),
             html: None,
             user_agent: None,
-            javascript: true,
-            inspectable: false,
-            private: false,
-            swipe_navigation: false,
-            scripts: Vec::new(),
-            external_schemes: Vec::new(),
+            javascript_enabled: true,
+            developer_tools_enabled: false,
+            private_browsing: false,
+            swipe_navigation_enabled: false,
+            scripts_run_before_page: Vec::new(),
+            url_schemes_sent_to_app: Vec::new(),
         }
     }
 
-    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
+    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one).
     pub fn url(mut self, url: impl Into<gpui::SharedString>) -> Self {
         self.url = url.into();
         self
@@ -170,39 +170,45 @@ impl WebSession {
         self.user_agent = user_agent.into();
         self
     }
-    pub fn javascript(mut self, javascript: bool) -> Self {
-        self.javascript = javascript;
+    pub fn javascript_enabled(mut self, javascript_enabled: bool) -> Self {
+        self.javascript_enabled = javascript_enabled;
         self
     }
     /// Lets Safari's, Chrome's or WebView2's developer tools attach.
-    pub fn inspectable(mut self, inspectable: bool) -> Self {
-        self.inspectable = inspectable;
+    pub fn developer_tools_enabled(mut self, developer_tools_enabled: bool) -> Self {
+        self.developer_tools_enabled = developer_tools_enabled;
         self
     }
     /// No cookies or storage kept. Read once, when the session is made.
-    pub fn private(mut self, private: bool) -> Self {
-        self.private = private;
+    pub fn private_browsing(mut self, private_browsing: bool) -> Self {
+        self.private_browsing = private_browsing;
         self
     }
     /// The OS's swipe back and forward through the page's own history.
-    pub fn swipe_navigation(mut self, swipe_navigation: bool) -> Self {
-        self.swipe_navigation = swipe_navigation;
+    pub fn swipe_navigation_enabled(mut self, swipe_navigation_enabled: bool) -> Self {
+        self.swipe_navigation_enabled = swipe_navigation_enabled;
         self
     }
     /// JavaScript run in every page before its own.
-    pub fn scripts(
+    pub fn scripts_run_before_page(
         mut self,
-        scripts: impl IntoIterator<Item = impl Into<gpui::SharedString>>,
+        scripts_run_before_page: impl IntoIterator<Item = impl Into<gpui::SharedString>>,
     ) -> Self {
-        self.scripts = scripts.into_iter().map(Into::into).collect();
+        self.scripts_run_before_page = scripts_run_before_page
+            .into_iter()
+            .map(Into::into)
+            .collect();
         self
     }
-    /// Links with these schemes reach `opened` instead of loading ("mailto", "tel").
-    pub fn external_schemes(
+    /// Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel").
+    pub fn url_schemes_sent_to_app(
         mut self,
-        external_schemes: impl IntoIterator<Item = impl Into<gpui::SharedString>>,
+        url_schemes_sent_to_app: impl IntoIterator<Item = impl Into<gpui::SharedString>>,
     ) -> Self {
-        self.external_schemes = external_schemes.into_iter().map(Into::into).collect();
+        self.url_schemes_sent_to_app = url_schemes_sent_to_app
+            .into_iter()
+            .map(Into::into)
+            .collect();
         self
     }
 }
@@ -210,195 +216,221 @@ impl WebSession {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for WebSession {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum WebSessionEvent {
-    State(WebState),
+    PageStateChanged(WebPageState),
     /// 0 to 1.
-    Progress(f64),
+    LoadingProgressChanged(f64),
     /// What the page sent with `window.parallax.postMessage(text)`.
-    Message(gpui::SharedString),
-    /// A link to another window, or with one of `external_schemes`: its URL.
-    Opened(gpui::SharedString),
-    Evaluated(WebResult),
-    Failed(gpui::SharedString),
+    PageMessageReceived(gpui::SharedString),
+    /// A link to another window, or with one of `url_schemes_sent_to_app`: its URL.
+    LinkSentToApp(gpui::SharedString),
+    JavascriptEvaluated(JavascriptResult),
+    LoadingFailed(gpui::SharedString),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum WebSessionCommand {
     /// As `url`.
-    Load(gpui::SharedString),
-    Back,
-    Forward,
+    LoadUrl(gpui::SharedString),
+    GoBack,
+    GoForward,
     Reload,
-    Stop,
-    Evaluate(WebScript),
+    StopLoading,
+    EvaluateJavascript(JavascriptToEvaluate),
 }
 
-impl inlay::Kind for WebSession {
+impl inlay::InlayKind for WebSession {
     type Event = WebSessionEvent;
     type Command = WebSessionCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("web_session")
-        .apple(c"PLXMake_web_session")
-        .android("io.github.xuckless.parallax.web.WebSessionInlay")
-        .rust(cfg_select! {
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("web_session")
+        .apple_factory_class(c"PLXMake_web_session")
+        .android_class("io.github.xuckless.parallax.web.WebSessionInlay")
+        .rust_constructor(cfg_select! {
             target_os = "windows" => { Some(crate::windows::web_session) }
             target_os = "linux" => { Some(crate::linux::web_session) }
             target_family = "wasm" => { Some(crate::web::web_session) }
             _ => { None }
         });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.url, &previous.url)) << 0
-            | u64::from(!same(&self.html, &previous.html)) << 1
-            | u64::from(!same(&self.user_agent, &previous.user_agent)) << 2
-            | u64::from(!same(&self.javascript, &previous.javascript)) << 3
-            | u64::from(!same(&self.inspectable, &previous.inspectable)) << 4
-            | u64::from(!same(&self.private, &previous.private)) << 5
-            | u64::from(!same(&self.swipe_navigation, &previous.swipe_navigation)) << 6
-            | u64::from(!same(&self.scripts, &previous.scripts)) << 7
-            | u64::from(!same(&self.external_schemes, &previous.external_schemes)) << 8
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.url, &previous.url)) << 0
+            | u64::from(!same_on_the_wire(&self.html, &previous.html)) << 1
+            | u64::from(!same_on_the_wire(&self.user_agent, &previous.user_agent)) << 2
+            | u64::from(!same_on_the_wire(
+                &self.javascript_enabled,
+                &previous.javascript_enabled,
+            )) << 3
+            | u64::from(!same_on_the_wire(
+                &self.developer_tools_enabled,
+                &previous.developer_tools_enabled,
+            )) << 4
+            | u64::from(!same_on_the_wire(
+                &self.private_browsing,
+                &previous.private_browsing,
+            )) << 5
+            | u64::from(!same_on_the_wire(
+                &self.swipe_navigation_enabled,
+                &previous.swipe_navigation_enabled,
+            )) << 6
+            | u64::from(!same_on_the_wire(
+                &self.scripts_run_before_page,
+                &previous.scripts_run_before_page,
+            )) << 7
+            | u64::from(!same_on_the_wire(
+                &self.url_schemes_sent_to_app,
+                &previous.url_schemes_sent_to_app,
+            )) << 8
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.url, out);
+            WireValue::write_to(&self.url, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.html, out);
+            WireValue::write_to(&self.html, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.user_agent, out);
+            WireValue::write_to(&self.user_agent, out);
         }
         if mask & 1 << 3 != 0 {
-            Value::put(&self.javascript, out);
+            WireValue::write_to(&self.javascript_enabled, out);
         }
         if mask & 1 << 4 != 0 {
-            Value::put(&self.inspectable, out);
+            WireValue::write_to(&self.developer_tools_enabled, out);
         }
         if mask & 1 << 5 != 0 {
-            Value::put(&self.private, out);
+            WireValue::write_to(&self.private_browsing, out);
         }
         if mask & 1 << 6 != 0 {
-            Value::put(&self.swipe_navigation, out);
+            WireValue::write_to(&self.swipe_navigation_enabled, out);
         }
         if mask & 1 << 7 != 0 {
-            Value::put(&self.scripts, out);
+            WireValue::write_to(&self.scripts_run_before_page, out);
         }
         if mask & 1 << 8 != 0 {
-            Value::put(&self.external_schemes, out);
+            WireValue::write_to(&self.url_schemes_sent_to_app, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
-            0 => Some(WebSessionEvent::State(Value::take(from)?)),
-            1 => Some(WebSessionEvent::Progress(Value::take(from)?)),
-            2 => Some(WebSessionEvent::Message(Value::take(from)?)),
-            3 => Some(WebSessionEvent::Opened(Value::take(from)?)),
-            4 => Some(WebSessionEvent::Evaluated(Value::take(from)?)),
-            5 => Some(WebSessionEvent::Failed(Value::take(from)?)),
+            0 => Some(WebSessionEvent::PageStateChanged(WireValue::read_from(
+                from,
+            )?)),
+            1 => Some(WebSessionEvent::LoadingProgressChanged(
+                WireValue::read_from(from)?,
+            )),
+            2 => Some(WebSessionEvent::PageMessageReceived(WireValue::read_from(
+                from,
+            )?)),
+            3 => Some(WebSessionEvent::LinkSentToApp(WireValue::read_from(from)?)),
+            4 => Some(WebSessionEvent::JavascriptEvaluated(WireValue::read_from(
+                from,
+            )?)),
+            5 => Some(WebSessionEvent::LoadingFailed(WireValue::read_from(from)?)),
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            WebSessionEvent::State(ref value) => false,
-            WebSessionEvent::Progress(ref value) => false,
-            WebSessionEvent::Message(ref value) => false,
-            WebSessionEvent::Opened(ref value) => false,
-            WebSessionEvent::Evaluated(ref value) => false,
-            WebSessionEvent::Failed(ref value) => false,
+            WebSessionEvent::PageStateChanged(ref value) => false,
+            WebSessionEvent::LoadingProgressChanged(ref value) => false,
+            WebSessionEvent::PageMessageReceived(ref value) => false,
+            WebSessionEvent::LinkSentToApp(ref value) => false,
+            WebSessionEvent::JavascriptEvaluated(ref value) => false,
+            WebSessionEvent::LoadingFailed(ref value) => false,
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {
-            WebSessionCommand::Load(ref value) => {
-                Value::put(value, out);
+            WebSessionCommand::LoadUrl(ref value) => {
+                WireValue::write_to(value, out);
                 0
             }
-            WebSessionCommand::Back => 1,
-            WebSessionCommand::Forward => 2,
+            WebSessionCommand::GoBack => 1,
+            WebSessionCommand::GoForward => 2,
             WebSessionCommand::Reload => 3,
-            WebSessionCommand::Stop => 4,
-            WebSessionCommand::Evaluate(ref value) => {
-                Value::put(value, out);
+            WebSessionCommand::StopLoading => 4,
+            WebSessionCommand::EvaluateJavascript(ref value) => {
+                WireValue::write_to(value, out);
                 5
             }
         }
     }
 }
 
-impl inlay::ObjectKind for WebSession {}
+impl inlay::InlayObjectKind for WebSession {}
 
 /// The props [`WebSession`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct WebSessionProps {
-    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
+    /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one).
     pub url: gpui::SharedString,
     /// A page given as text. It wins: `url` is not loaded while this is set.
     pub html: Option<gpui::SharedString>,
     pub user_agent: Option<gpui::SharedString>,
-    pub javascript: bool,
+    pub javascript_enabled: bool,
     /// Lets Safari's, Chrome's or WebView2's developer tools attach.
-    pub inspectable: bool,
+    pub developer_tools_enabled: bool,
     /// No cookies or storage kept. Read once, when the session is made.
-    pub private: bool,
+    pub private_browsing: bool,
     /// The OS's swipe back and forward through the page's own history.
-    pub swipe_navigation: bool,
+    pub swipe_navigation_enabled: bool,
     /// JavaScript run in every page before its own.
-    pub scripts: Vec<gpui::SharedString>,
-    /// Links with these schemes reach `opened` instead of loading ("mailto", "tel").
-    pub external_schemes: Vec<gpui::SharedString>,
+    pub scripts_run_before_page: Vec<gpui::SharedString>,
+    /// Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel").
+    pub url_schemes_sent_to_app: Vec<gpui::SharedString>,
 }
 
 impl WebSessionProps {
     pub const URL: u64 = 1 << 0;
     pub const HTML: u64 = 1 << 1;
     pub const USER_AGENT: u64 = 1 << 2;
-    pub const JAVASCRIPT: u64 = 1 << 3;
-    pub const INSPECTABLE: u64 = 1 << 4;
-    pub const PRIVATE: u64 = 1 << 5;
-    pub const SWIPE_NAVIGATION: u64 = 1 << 6;
-    pub const SCRIPTS: u64 = 1 << 7;
-    pub const EXTERNAL_SCHEMES: u64 = 1 << 8;
+    pub const JAVASCRIPT_ENABLED: u64 = 1 << 3;
+    pub const DEVELOPER_TOOLS_ENABLED: u64 = 1 << 4;
+    pub const PRIVATE_BROWSING: u64 = 1 << 5;
+    pub const SWIPE_NAVIGATION_ENABLED: u64 = 1 << 6;
+    pub const SCRIPTS_RUN_BEFORE_PAGE: u64 = 1 << 7;
+    pub const URL_SCHEMES_SENT_TO_APP: u64 = 1 << 8;
 
-    /// Takes a change's props. `None` when they do not decode.
-    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
         if mask & Self::URL != 0 {
-            self.url = Value::take(from)?;
+            self.url = WireValue::read_from(from)?;
         }
         if mask & Self::HTML != 0 {
-            self.html = Value::take(from)?;
+            self.html = WireValue::read_from(from)?;
         }
         if mask & Self::USER_AGENT != 0 {
-            self.user_agent = Value::take(from)?;
+            self.user_agent = WireValue::read_from(from)?;
         }
-        if mask & Self::JAVASCRIPT != 0 {
-            self.javascript = Value::take(from)?;
+        if mask & Self::JAVASCRIPT_ENABLED != 0 {
+            self.javascript_enabled = WireValue::read_from(from)?;
         }
-        if mask & Self::INSPECTABLE != 0 {
-            self.inspectable = Value::take(from)?;
+        if mask & Self::DEVELOPER_TOOLS_ENABLED != 0 {
+            self.developer_tools_enabled = WireValue::read_from(from)?;
         }
-        if mask & Self::PRIVATE != 0 {
-            self.private = Value::take(from)?;
+        if mask & Self::PRIVATE_BROWSING != 0 {
+            self.private_browsing = WireValue::read_from(from)?;
         }
-        if mask & Self::SWIPE_NAVIGATION != 0 {
-            self.swipe_navigation = Value::take(from)?;
+        if mask & Self::SWIPE_NAVIGATION_ENABLED != 0 {
+            self.swipe_navigation_enabled = WireValue::read_from(from)?;
         }
-        if mask & Self::SCRIPTS != 0 {
-            self.scripts = Value::take(from)?;
+        if mask & Self::SCRIPTS_RUN_BEFORE_PAGE != 0 {
+            self.scripts_run_before_page = WireValue::read_from(from)?;
         }
-        if mask & Self::EXTERNAL_SCHEMES != 0 {
-            self.external_schemes = Value::take(from)?;
+        if mask & Self::URL_SCHEMES_SENT_TO_APP != 0 {
+            self.url_schemes_sent_to_app = WireValue::read_from(from)?;
         }
         Some(())
     }
@@ -410,60 +442,60 @@ impl Default for WebSessionProps {
             url: "".into(),
             html: None,
             user_agent: None,
-            javascript: true,
-            inspectable: false,
-            private: false,
-            swipe_navigation: false,
-            scripts: Vec::new(),
-            external_schemes: Vec::new(),
+            javascript_enabled: true,
+            developer_tools_enabled: false,
+            private_browsing: false,
+            swipe_navigation_enabled: false,
+            scripts_run_before_page: Vec::new(),
+            url_schemes_sent_to_app: Vec::new(),
         }
     }
 }
 
 impl WebSessionEvent {
     /// Tells the app, from any thread.
-    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
         let mut out = Vec::new();
         let index = match *self {
-            WebSessionEvent::State(ref value) => {
-                Value::put(value, &mut out);
+            WebSessionEvent::PageStateChanged(ref value) => {
+                WireValue::write_to(value, &mut out);
                 0
             }
-            WebSessionEvent::Progress(ref value) => {
-                Value::put(value, &mut out);
+            WebSessionEvent::LoadingProgressChanged(ref value) => {
+                WireValue::write_to(value, &mut out);
                 1
             }
-            WebSessionEvent::Message(ref value) => {
-                Value::put(value, &mut out);
+            WebSessionEvent::PageMessageReceived(ref value) => {
+                WireValue::write_to(value, &mut out);
                 2
             }
-            WebSessionEvent::Opened(ref value) => {
-                Value::put(value, &mut out);
+            WebSessionEvent::LinkSentToApp(ref value) => {
+                WireValue::write_to(value, &mut out);
                 3
             }
-            WebSessionEvent::Evaluated(ref value) => {
-                Value::put(value, &mut out);
+            WebSessionEvent::JavascriptEvaluated(ref value) => {
+                WireValue::write_to(value, &mut out);
                 4
             }
-            WebSessionEvent::Failed(ref value) => {
-                Value::put(value, &mut out);
+            WebSessionEvent::LoadingFailed(ref value) => {
+                WireValue::write_to(value, &mut out);
                 5
             }
         };
-        emitter.emit(index, out);
+        sender.send_event(index, out);
     }
 }
 
 impl WebSessionCommand {
     /// `None` when it does not decode.
-    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+    pub(crate) fn read_from(index: u16, from: &mut WireReader) -> Option<Self> {
         match index {
-            0 => Some(Self::Load(Value::take(from)?)),
-            1 => Some(Self::Back),
-            2 => Some(Self::Forward),
+            0 => Some(Self::LoadUrl(WireValue::read_from(from)?)),
+            1 => Some(Self::GoBack),
+            2 => Some(Self::GoForward),
             3 => Some(Self::Reload),
-            4 => Some(Self::Stop),
-            5 => Some(Self::Evaluate(Value::take(from)?)),
+            4 => Some(Self::StopLoading),
+            5 => Some(Self::EvaluateJavascript(WireValue::read_from(from)?)),
             _ => None,
         }
     }
@@ -473,19 +505,19 @@ impl WebSessionCommand {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct WebView {
-    pub session: inlay::Object<WebSession>,
-    /// A clear page background shows `Inlay::background`.
-    pub transparent: bool,
+    pub session: inlay::NativeObject<WebSession>,
+    /// A clear page background shows `Inlay::background_color`.
+    pub transparent_background: bool,
     /// Room the app's bars cover, so the page's ends scroll clear of them.
-    pub insets: gpui::Edges<f64>,
+    pub content_insets: gpui::Edges<f64>,
 }
 
 impl WebView {
-    pub fn new(session: inlay::Object<WebSession>) -> Self {
+    pub fn new(session: inlay::NativeObject<WebSession>) -> Self {
         Self {
             session: session,
-            transparent: false,
-            insets: gpui::Edges {
+            transparent_background: false,
+            content_insets: gpui::Edges {
                 top: 0.0,
                 right: 0.0,
                 bottom: 0.0,
@@ -494,18 +526,18 @@ impl WebView {
         }
     }
 
-    pub fn session(mut self, session: inlay::Object<WebSession>) -> Self {
+    pub fn session(mut self, session: inlay::NativeObject<WebSession>) -> Self {
         self.session = session;
         self
     }
-    /// A clear page background shows `Inlay::background`.
-    pub fn transparent(mut self, transparent: bool) -> Self {
-        self.transparent = transparent;
+    /// A clear page background shows `Inlay::background_color`.
+    pub fn transparent_background(mut self, transparent_background: bool) -> Self {
+        self.transparent_background = transparent_background;
         self
     }
     /// Room the app's bars cover, so the page's ends scroll clear of them.
-    pub fn insets(mut self, insets: gpui::Edges<f64>) -> Self {
-        self.insets = insets;
+    pub fn content_insets(mut self, content_insets: gpui::Edges<f64>) -> Self {
+        self.content_insets = content_insets;
         self
     }
 }
@@ -513,7 +545,7 @@ impl WebView {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for WebView {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
@@ -525,93 +557,99 @@ pub enum WebViewEvent {}
 #[non_exhaustive]
 pub enum WebViewCommand {}
 
-impl inlay::Kind for WebView {
+impl inlay::InlayKind for WebView {
     type Event = WebViewEvent;
     type Command = WebViewCommand;
 
-    const SPEC: inlay::KindSpec = inlay::KindSpec::new("web_view")
-        .apple(c"PLXMake_web_view")
-        .android("io.github.xuckless.parallax.web.WebViewInlay")
-        .rust(cfg_select! {
+    const KIND_SPEC: inlay::InlayKindSpec = inlay::InlayKindSpec::new("web_view")
+        .apple_factory_class(c"PLXMake_web_view")
+        .android_class("io.github.xuckless.parallax.web.WebViewInlay")
+        .rust_constructor(cfg_select! {
             target_os = "windows" => { Some(crate::windows::web_view) }
             target_os = "linux" => { Some(crate::linux::web_view) }
             target_family = "wasm" => { Some(crate::web::web_view) }
             _ => { None }
         });
 
-    fn changed(&self, previous: &Self) -> u64 {
-        0 | u64::from(!same(&self.session, &previous.session)) << 0
-            | u64::from(!same(&self.transparent, &previous.transparent)) << 1
-            | u64::from(!same(&self.insets, &previous.insets)) << 2
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
+        0 | u64::from(!same_on_the_wire(&self.session, &previous.session)) << 0
+            | u64::from(!same_on_the_wire(
+                &self.transparent_background,
+                &previous.transparent_background,
+            )) << 1
+            | u64::from(!same_on_the_wire(
+                &self.content_insets,
+                &previous.content_insets,
+            )) << 2
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         if mask & 1 << 0 != 0 {
-            Value::put(&self.session, out);
+            WireValue::write_to(&self.session, out);
         }
         if mask & 1 << 1 != 0 {
-            Value::put(&self.transparent, out);
+            WireValue::write_to(&self.transparent_background, out);
         }
         if mask & 1 << 2 != 0 {
-            Value::put(&self.insets, out);
+            WireValue::write_to(&self.content_insets, out);
         }
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {}
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {}
     }
 }
 
-impl inlay::ViewKind for WebView {
-    const VIEW: inlay::ViewSpec = inlay::ViewSpec::new(
-        <Self as inlay::Kind>::SPEC,
+impl inlay::InlayViewKind for WebView {
+    const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
+        <Self as inlay::InlayKind>::KIND_SPEC,
         inlay::Input::Os {
             claims: inlay::Axes {
                 horizontal: true,
                 vertical: true,
             },
         },
-        inlay::Keep::Asleep { live: 4 },
+        inlay::OffScreenPolicy::KeepState { max_live_views: 4 },
     )
-    .first_frame()
-    .holds_objects();
+    .reports_first_frame()
+    .has_native_object_props();
 }
 
 /// The props [`WebView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
 #[derive(Clone)]
 pub(crate) struct WebViewProps {
-    pub session: inlay::Id,
-    /// A clear page background shows `Inlay::background`.
-    pub transparent: bool,
+    pub session: inlay::InlayId,
+    /// A clear page background shows `Inlay::background_color`.
+    pub transparent_background: bool,
     /// Room the app's bars cover, so the page's ends scroll clear of them.
-    pub insets: gpui::Edges<f64>,
+    pub content_insets: gpui::Edges<f64>,
 }
 
 impl WebViewProps {
     pub const SESSION: u64 = 1 << 0;
-    pub const TRANSPARENT: u64 = 1 << 1;
-    pub const INSETS: u64 = 1 << 2;
+    pub const TRANSPARENT_BACKGROUND: u64 = 1 << 1;
+    pub const CONTENT_INSETS: u64 = 1 << 2;
 
-    /// Takes a change's props. `None` when they do not decode.
-    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
         if mask & Self::SESSION != 0 {
-            self.session = Value::take(from)?;
+            self.session = WireValue::read_from(from)?;
         }
-        if mask & Self::TRANSPARENT != 0 {
-            self.transparent = Value::take(from)?;
+        if mask & Self::TRANSPARENT_BACKGROUND != 0 {
+            self.transparent_background = WireValue::read_from(from)?;
         }
-        if mask & Self::INSETS != 0 {
-            self.insets = Value::take(from)?;
+        if mask & Self::CONTENT_INSETS != 0 {
+            self.content_insets = WireValue::read_from(from)?;
         }
         Some(())
     }
@@ -621,8 +659,8 @@ impl Default for WebViewProps {
     fn default() -> Self {
         Self {
             session: 0,
-            transparent: false,
-            insets: gpui::Edges {
+            transparent_background: false,
+            content_insets: gpui::Edges {
                 top: 0.0,
                 right: 0.0,
                 bottom: 0.0,

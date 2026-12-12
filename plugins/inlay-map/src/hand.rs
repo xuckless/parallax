@@ -36,7 +36,9 @@ pub fn order(input: &PlatformInput, props: &MapViewProps) -> Option<Order> {
         }
         PlatformInput::MouseUp(event) => Order::Release(at(event.position)),
         PlatformInput::Scroll(event) => match (event.source, event.delta) {
-            (ScrollSource::Touch, ScrollDelta::Pixels(_)) if !props.scroll => return None,
+            (ScrollSource::Touch, ScrollDelta::Pixels(_)) if !props.scroll_gesture_enabled => {
+                return None;
+            }
             (ScrollSource::Touch, ScrollDelta::Pixels(by)) => Order::Pan(at(by)),
             (_, delta) => {
                 let (by, rate) = match delta {
@@ -44,13 +46,13 @@ pub fn order(input: &PlatformInput, props: &MapViewProps) -> Option<Order> {
                     ScrollDelta::Pixels(pixels) => (f32::from(pixels.y), TOUCHPAD_RATE),
                 };
                 // A wheel turned only sideways is no zoom.
-                if !props.zoom || by == 0. {
+                if !props.zoom_gesture_enabled || by == 0. {
                     return None;
                 }
                 Order::Closer(closer(f64::from(by) * rate), at(event.position), false)
             }
         },
-        PlatformInput::Pinch(_) if !props.zoom => return None,
+        PlatformInput::Pinch(_) if !props.zoom_gesture_enabled => return None,
         PlatformInput::Pinch(event) => {
             Order::Closer(1. + f64::from(event.delta), at(event.position), false)
         }

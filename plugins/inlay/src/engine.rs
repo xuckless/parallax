@@ -1,5 +1,5 @@
 //! The app's one engine: the pools, the frame's batch, the size cache, and the routes events take back. Apps never
-//! see it; `Inlay` and `Object` use it.
+//! see it; `Inlay` and `NativeObject` use it.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -14,10 +14,10 @@ use parallax::widgets::Appearance;
 
 use crate::Error;
 use crate::group::Group;
-use crate::host::{Constraint, Host, Message, RustInlay};
-use crate::kind::{Keep, ViewKind, ViewSpec};
-use crate::life::Sight;
-use crate::wire::{Batch, Id, Sent, event};
+use crate::host::{Host, InlayImplementedInRust, Message, SizeLimits};
+use crate::kind::{InlayViewKind, InlayViewSpec, OffScreenPolicy};
+use crate::life::ScreenProximity;
+use crate::wire::{Batch, InlayId, Sent, event};
 
 /// Between two views made ahead, so warming a pool never holds two frames in a row.
 const WARM_EVERY: Duration = Duration::from_millis(32);
@@ -36,11 +36,11 @@ pub(crate) struct Engine {
     flush: Cell<Flush>,
     /// Batches sent so far: orders what inlays saw, across them.
     clock: Cell<u64>,
-    next: Cell<Id>,
+    next: Cell<InlayId>,
     events: async_channel::Sender<Message>,
     /// A handler may hold the last handle of an object, whose drop comes back here: handlers are only ever dropped
     /// once they are out and the table is free.
-    routes: RefCell<HashMap<Id, Route>>,
+    routes: RefCell<HashMap<InlayId, Route>>,
     pools: RefCell<HashMap<(WindowId, &'static str), Vec<OsView>>>,
     /// Kept-alive views on loan, for the cap.
     kept: RefCell<Vec<Kept>>,
@@ -92,12 +92,12 @@ pub struct Measured {
 
 /// One OS view, in an inlay or in the pool.
 pub(crate) struct OsView {
-    pub id: Id,
+    pub id: InlayId,
     pub view: NativeView,
     /// The props it shows, a `K`: the next inlay to hold it sends only what differs.
     pub shows: Option<Box<dyn Any>>,
-    pub sight: Sight,
-    pub label: Option<SharedString>,
+    pub proximity: ScreenProximity,
+    pub accessibility_label: Option<SharedString>,
     /// What it paints behind itself; transparent in a new view.
     pub background: Hsla,
     /// The app theme's light or dark, last told; `None` follows the OS.
@@ -163,7 +163,7 @@ impl Engine {
                 index,
                 bytes,
             }) => {
-                if index == event::LOST {
+                if index == event::GRAPHICS_DEVICE_LOST {
                     self.forget_pooled(id);
                 }
                 // Cloned out, so a handler may mount, drop or re-render inlays.
@@ -207,14 +207,14 @@ impl Engine {
         self.clock.get()
     }
 
-    pub fn next_id(&self) -> Id {
+    pub fn next_id(&self) -> InlayId {
         self.next.replace(self.next.get() + 1)
     }
 
     /// A view for `spec` and the generation it now has: the pool's, or a new one.
     pub fn lend(
         self: &Rc<Self>,
-        spec: &'static ViewSpec,
+        spec: &'static InlayViewSpec,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<OsView, Error> {
@@ -228,7 +228,7 @@ impl Engine {
 
     fn make(
         &self,
-        spec: &'static ViewSpec,
+        spec: &'static InlayViewSpec,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<OsView, Error> {
@@ -236,31 +236,31 @@ impl Engine {
         let pointer = self
             .host
             .create(&spec.kind, id, 0, window, cx)?
-            .ok_or_else(|| Error::Create(spec.kind.name, "it has no view".into()))?;
+            .ok_or_else(|| Error::CreationFailed(spec.kind.name, "it has no view".into()))?;
         // SAFETY: the host just made the view, parentless and of the target's kind, and keeps it until this id's
         // destroy op, which is sent after the handle is dropped.
         let attached = unsafe { NativeView::new(pointer, window, cx) };
         let view = attached.map_err(|error| {
             self.batch.borrow_mut().destroy(id);
             self.flush_soon();
-            Error::Attach(format!("{error:#}"))
+            Error::WindowRefusedView(format!("{error:#}"))
         })?;
         if let Some(rust) = self.inlay(id) {
-            rust.attached(&view);
+            rust.native_view_attached(&view);
         }
         Ok(OsView {
             id,
             view,
             shows: None,
-            sight: Sight::Far,
-            label: None,
+            proximity: ScreenProximity::Far,
+            accessibility_label: None,
             background: transparent_black(),
             appearance: None,
         })
     }
 
     /// Routes `view`'s events to `hear` from here on; events of its earlier lives are dropped.
-    pub fn route(&self, id: Id, hear: Hear) {
+    pub fn route(&self, id: InlayId, hear: Hear) {
         let past = self.routes.borrow_mut().remove(&id);
         let generation = match &past {
             Some(past) => {
@@ -276,7 +276,7 @@ impl Engine {
     }
 
     /// The same inlay's handlers, as its element was rendered this frame.
-    pub fn rehear(&self, id: Id, hear: Hear) {
+    pub fn rehear(&self, id: InlayId, hear: Hear) {
         let past = self
             .routes
             .borrow_mut()
@@ -286,7 +286,7 @@ impl Engine {
     }
 
     /// The Rust implementation behind `id`, where kinds are Rust.
-    pub fn inlay(&self, id: Id) -> Option<Rc<dyn RustInlay>> {
+    pub fn inlay(&self, id: InlayId) -> Option<Rc<dyn InlayImplementedInRust>> {
         cfg_select! {
             any(target_os = "macos", target_os = "ios", target_os = "android") => {
                 let _ = id;
@@ -297,16 +297,18 @@ impl Engine {
     }
 
     /// An inlay gives its view back: to the pool, or (kept kinds, whose state is theirs alone) to be destroyed.
-    pub fn take_back(&self, spec: &ViewSpec, window: WindowId, mut view: OsView) {
-        match spec.keep {
-            Keep::Pool { .. } => {
+    pub fn take_back(&self, spec: &InlayViewSpec, window: WindowId, mut view: OsView) {
+        match spec.off_screen_policy {
+            OffScreenPolicy::ReturnToPool { .. } => {
                 // The route stays for its generation, its holder does not.
                 self.rehear(view.id, Rc::new(|_, _, _| {}));
-                view.sight = Sight::Far;
-                self.batch.borrow_mut().sight(view.id, Sight::Far);
+                view.proximity = ScreenProximity::Far;
+                self.batch
+                    .borrow_mut()
+                    .proximity(view.id, ScreenProximity::Far);
                 // What the next inlay is compared with, unless it may hold the last handle of an object (a player), which
                 // must not live on in a pool.
-                if spec.holds_objects {
+                if spec.has_native_object_props {
                     drop(view.shows.take());
                 }
                 self.pools
@@ -315,13 +317,13 @@ impl Engine {
                     .or_default()
                     .push(view);
             }
-            Keep::Asleep { .. } => self.destroy(view),
+            OffScreenPolicy::KeepState { .. } => self.destroy(view),
         }
         self.flush_soon();
     }
 
     /// A view waiting in its pool was lost: no inlay may get it.
-    fn forget_pooled(&self, id: Id) {
+    fn forget_pooled(&self, id: InlayId) {
         let lost: Vec<OsView> = self
             .pools
             .borrow_mut()
@@ -336,7 +338,7 @@ impl Engine {
     pub fn destroy(&self, view: OsView) {
         let id = view.id;
         if let Some(inlay) = self.inlay(id) {
-            inlay.leave();
+            inlay.before_view_removed();
         }
         let route = self.routes.borrow_mut().remove(&id);
         drop((view, route));
@@ -345,28 +347,31 @@ impl Engine {
     }
 
     /// An object (no view) goes.
-    pub fn destroy_object(&self, id: Id) {
+    pub fn destroy_object(&self, id: InlayId) {
         let route = self.routes.borrow_mut().remove(&id);
         drop(route);
         self.batch.borrow_mut().destroy(id);
         self.flush_soon();
     }
 
-    /// Makes `spec`'s pool up to its `warm` views, one per [`WARM_EVERY`], starting after this frame.
-    pub fn warm(self: &Rc<Self>, spec: &'static ViewSpec, window: &mut Window, cx: &mut App) {
-        let Keep::Pool { warm } = spec.keep else {
+    /// Makes `spec`'s pool up to its `views_made_ahead`, one per [`WARM_EVERY`], starting after this frame.
+    pub fn warm(self: &Rc<Self>, spec: &'static InlayViewSpec, window: &mut Window, cx: &mut App) {
+        let OffScreenPolicy::ReturnToPool { views_made_ahead } = spec.off_screen_policy else {
             return;
         };
         let key = (window.window_handle().window_id(), spec.kind.name);
         // Present from the first call on, so each kind warms once per window.
-        if warm == 0 || self.pools.borrow().contains_key(&key) || !self.host.supports(&spec.kind) {
+        if views_made_ahead == 0
+            || self.pools.borrow().contains_key(&key)
+            || !self.host.supports(&spec.kind)
+        {
             return;
         }
         self.pools.borrow_mut().insert(key, Vec::new());
         let this = self.clone();
         window
             .spawn(cx, async move |cx| {
-                for _ in 0..warm {
+                for _ in 0..views_made_ahead {
                     cx.background_executor().timer(WARM_EVERY).await;
                     let made = cx.update(|window, cx| this.make(spec, window, cx));
                     // The window closed, or the OS refused (the inlay that needs one says why).
@@ -383,8 +388,8 @@ impl Engine {
     }
 
     /// A kept-alive view was mounted: past the kind's cap, the one out of sight longest goes.
-    pub fn keep(&self, spec: &ViewSpec, window: WindowId, lease: Weak<dyn Evict>) {
-        let Keep::Asleep { live } = spec.keep else {
+    pub fn keep(&self, spec: &InlayViewSpec, window: WindowId, lease: Weak<dyn Evict>) {
+        let OffScreenPolicy::KeepState { max_live_views } = spec.off_screen_policy else {
             return;
         };
         let mut kept = self.kept.borrow_mut();
@@ -397,7 +402,7 @@ impl Engine {
         });
         drop(kept);
         let views = self.kept_views(spec, window);
-        let over = views.len().saturating_sub(live);
+        let over = views.len().saturating_sub(max_live_views);
         let mut asleep: Vec<(u64, Rc<dyn Evict>)> = views
             .into_iter()
             .filter_map(|lease| Some((lease.unseen_since()?, lease)))
@@ -409,15 +414,17 @@ impl Engine {
     }
 
     /// Whether one more view of `spec` takes none from another inlay.
-    pub fn has_room(&self, spec: &ViewSpec, window: WindowId) -> bool {
-        match spec.keep {
-            Keep::Pool { .. } => true,
-            Keep::Asleep { live } => self.kept_views(spec, window).len() < live,
+    pub fn has_room(&self, spec: &InlayViewSpec, window: WindowId) -> bool {
+        match spec.off_screen_policy {
+            OffScreenPolicy::ReturnToPool { .. } => true,
+            OffScreenPolicy::KeepState { max_live_views } => {
+                self.kept_views(spec, window).len() < max_live_views
+            }
         }
     }
 
     /// The window's inlays of `spec` that hold a view.
-    fn kept_views(&self, spec: &ViewSpec, window: WindowId) -> Vec<Rc<dyn Evict>> {
+    fn kept_views(&self, spec: &InlayViewSpec, window: WindowId) -> Vec<Rc<dyn Evict>> {
         self.kept
             .borrow()
             .iter()
@@ -428,18 +435,18 @@ impl Engine {
     }
 
     /// The size the OS gives a `K` with these props, measured once per constraint; the key is for [`Self::resized`].
-    pub fn measure<K: ViewKind>(
+    pub fn measure<K: InlayViewKind>(
         &self,
         props: &K,
-        constraint: Constraint,
+        constraint: SizeLimits,
         window: &mut Window,
         cx: &App,
     ) -> Option<(Size<Pixels>, Measured)> {
         let mut bytes = Vec::new();
-        props.put(u64::MAX, &mut bytes);
+        props.write_props(u64::MAX, &mut bytes);
         let bits = |length: Option<Pixels>| length.map(|length| length.as_f32().to_bits());
         let key = Measured {
-            kind: K::SPEC.name,
+            kind: K::KIND_SPEC.name,
             props: bytes,
             width: bits(constraint.width),
             height: bits(constraint.height),
@@ -450,7 +457,7 @@ impl Engine {
         }
         let size = self
             .host
-            .measure(&K::SPEC, &key.props, constraint, window)?;
+            .measure(&K::KIND_SPEC, &key.props, constraint, window)?;
         let mut sizes = self.sizes.borrow_mut();
         if sizes.len() >= SIZES {
             sizes.clear();

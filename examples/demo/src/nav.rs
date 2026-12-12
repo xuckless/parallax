@@ -29,7 +29,7 @@ use parallax::widgets::{
     Modals, NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart, Placement,
     ShellNavigation, SizeClass, TabBar, TabBarItem, TabBarPart, Text,
 };
-use parallax_inlay::{Icon, Inlay, Layer as InlayLayer};
+use parallax_inlay::{Inlay, InlayIcon, Layer as InlayLayer};
 use parallax_inlay_chrome as chrome;
 
 use crate::data::{ChatId, PostId, SpaceId, UserId};
@@ -559,23 +559,23 @@ fn os_tab_bar(
     let state = app.read(cx);
     let items = PLACES.iter().filter_map(|r| {
         let item = chrome::BarItem::new(r.name, r.label)
-            .icon(Icon::new(r.phone_tab?, r.icon))
-            .badge(badge(unread(r.place, state)));
+            .icon(InlayIcon::new(r.phone_tab?, r.icon))
+            .badge_text(badge(unread(r.place, state)));
         Some(item)
     });
     let props = chrome::TabBar::new(items, PLACES[state.place as usize].name)
-        .tint(Palette::of(cx).accent)
+        .tint_color(Palette::of(cx).accent)
         .minimized(minimized)
         .bottom_inset(f64::from(window.insets().safe_area.bottom));
     let app = app.clone();
     Inlay::new("tabs", props)
-        .label("Places")
+        .accessibility_label("Places")
         // The bar is over GPUI's content, which a page coming over the window has to cover.
         .when(covered, |bar| bar.layer(InlayLayer::Under))
         // The selected tab again goes to its place's root page, and makes a small bar whole.
         .on_event(move |event, window, cx| {
-            let (chrome::TabBarEvent::Selected(name) | chrome::TabBarEvent::Reselected(name)) =
-                event
+            let (chrome::TabBarEvent::ItemSelected(name)
+            | chrome::TabBarEvent::SelectedItemPressedAgain(name)) = event
             else {
                 return;
             };

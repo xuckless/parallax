@@ -10,7 +10,7 @@ use parallax::gpui::{
     uniform_list,
 };
 use parallax::widgets::ActiveTheme as _;
-use parallax_inlay::{Inlay, InlayGroup};
+use parallax_inlay::{Inlay, InlayScrollGroup};
 use parallax_inlay_controls::{self as c, SwitchInlayExt as _};
 use web_time::Instant;
 
@@ -86,8 +86,8 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
                         .child(format!("Row {}", row + 1))
                         .child(
                             Inlay::new(("row", row), c::Switch::new(demo.rows.on[row]))
-                                .background(stripes[row % 2])
-                                .on_changed(cx.listener(move |demo, on, _, cx| {
+                                .background_color(stripes[row % 2])
+                                .on_toggled(cx.listener(move |demo, on, _, cx| {
                                     demo.rows.on[row] = *on;
                                     cx.notify();
                                 })),
@@ -109,7 +109,7 @@ pub fn draw(demo: &mut Demo, window: &mut Window, cx: &mut Context<Demo>) -> Any
             div()
                 .flex_1()
                 .min_h_0()
-                .child(InlayGroup::new("switches", rows)),
+                .child(InlayScrollGroup::new("switches", rows)),
         )
         .into_any_element()
 }

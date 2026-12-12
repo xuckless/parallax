@@ -5,14 +5,14 @@ import AVFoundation
 import parallax_inlay
 
 /// A capture session, whoever shows its preview.
-final class CameraInlay: CameraInlayBase {
+final class CameraSessionInlay: CameraSessionInlayBase {
   private(set) lazy var rig = CameraRig(self)
   private let previews = NSHashTable<CameraPreviewInlay>.weakObjects()
   private var device: AVCaptureDevice?
 
-  override func done() { rig.apply(props) }
-  override func capture() { rig.capture() }
-  override func disconnect() { rig.stop() }
+  override func propsChanged() { rig.apply(props) }
+  override func capturePhoto() { rig.capture() }
+  override func willBeDestroyed() { rig.stop() }
 
   func join(_ preview: CameraPreviewInlay) {
     previews.add(preview)
@@ -30,9 +30,9 @@ final class CameraInlay: CameraInlayBase {
 
 /// A session's preview. Several may show one.
 final class CameraPreviewInlay: CameraPreviewInlayBase {
-  private let place = LayerView()
+  private let place = CoreAnimationLayerView()
   private let preview = AVCaptureVideoPreviewLayer()
-  private var camera: CameraInlay?
+  private var camera: CameraSessionInlay?
   private var previewObserver: NSKeyValueObservation?
   /// An `AVCaptureDevice.RotationCoordinator`, from macOS 14.
   private var rotation: NSObject?
@@ -43,10 +43,10 @@ final class CameraPreviewInlay: CameraPreviewInlayBase {
   override init() {
     super.init()
     preview.videoGravity = .resizeAspectFill
-    place.shown = preview
+    place.hostedLayer = preview
   }
 
-  override func setCamera(_ camera: CameraInlay?) {
+  override func setSession(_ camera: CameraSessionInlay?) {
     guard camera !== self.camera else { return }
     leave()
     self.camera = camera
@@ -54,12 +54,12 @@ final class CameraPreviewInlay: CameraPreviewInlayBase {
     camera?.join(self)
     #if canImport(UIKit)
     previewObserver = preview.observe(\.isPreviewing, options: .initial) { [weak self] preview, _ in
-      if preview.isPreviewing { self?.drawn() }
+      if preview.isPreviewing { self?.firstFrameDrawn() }
     }
     #else
     // macOS doesn't say when the preview begins: with the session, but for a frame or two.
     previewObserver = camera?.rig.session.observe(\.isRunning, options: .initial) { [weak self] session, _ in
-      if session.isRunning { self?.drawn() }
+      if session.isRunning { self?.firstFrameDrawn() }
     }
     #endif
   }
@@ -80,7 +80,9 @@ final class CameraPreviewInlay: CameraPreviewInlayBase {
   }
 
   /// Out of sight nothing is drawn; the session, with its photos and codes, runs on.
-  override func sight(_ sight: Sight) { preview.connection?.isEnabled = sight != .far }
+  override func screenProximityChanged(_ proximity: ScreenProximity) {
+    preview.connection?.isEnabled = proximity != .far
+  }
 
   private func leave() {
     camera?.leave(self)
@@ -91,8 +93,8 @@ final class CameraPreviewInlay: CameraPreviewInlayBase {
     preview.session = nil
   }
 
-  override func disconnect() {
-    super.disconnect()
+  override func willBeDestroyed() {
+    super.willBeDestroyed()
     leave()
   }
 }

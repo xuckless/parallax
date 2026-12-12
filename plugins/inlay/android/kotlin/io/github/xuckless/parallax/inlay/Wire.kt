@@ -10,15 +10,15 @@ import java.nio.ByteOrder
 /** The four sides of a box, in logical pixels. */
 data class Insets(val top: Double, val right: Double, val bottom: Double, val left: Double)
 
-/** An icon every target can draw (src/icon.rs): here, `path`, SVG path data in a 24 × 24 box ([inlayIcon]). */
-data class Icon(val symbol: String = "", val path: String = "") {
-    fun put(writer: Writer) {
-        writer.string(symbol)
-        writer.string(path)
+/** An icon every target can draw (src/icon.rs): here, `svgPath` ([strokedSvgPath]). */
+data class InlayIcon(val appleSymbol: String = "", val svgPath: String = "") {
+    fun writeTo(writer: WireWriter) {
+        writer.string(appleSymbol)
+        writer.string(svgPath)
     }
 
     companion object {
-        fun take(reader: Reader): Icon = Icon(reader.string(), reader.string())
+        fun readFrom(reader: WireReader): InlayIcon = InlayIcon(reader.string(), reader.string())
     }
 }
 
@@ -26,10 +26,10 @@ data class Icon(val symbol: String = "", val path: String = "") {
 internal class UndecodableException(why: String) : Exception(why)
 
 /**
- * Reads values off Rust's bytes, in the order they were put. The bytes are Rust's own memory, good only until the call
- * that gave this reader returns: read every value out, keep no reader. Throws only [UndecodableException].
+ * Reads values off Rust's bytes, in the order they were written. The bytes are Rust's own memory, good only until the
+ * call that gave this reader returns: read every value out, keep no reader. Throws only [UndecodableException].
  */
-class Reader(bytes: ByteBuffer) {
+class WireReader(bytes: ByteBuffer) {
     private val bytes: ByteBuffer = bytes.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
 
     internal val isEmpty: Boolean get() = !bytes.hasRemaining()
@@ -75,7 +75,7 @@ class Reader(bytes: ByteBuffer) {
 }
 
 /** Writes an event's values in the order Rust takes them. */
-class Writer {
+class WireWriter {
     private val out = ByteArrayOutputStream()
 
     internal fun bytes(): ByteArray = out.toByteArray()

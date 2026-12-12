@@ -5,88 +5,30 @@ package io.github.xuckless.parallax.camera
 import android.content.Context
 import io.github.xuckless.parallax.inlay.*
 
-enum class Facing { Back, Front }
+enum class CameraFacing { Back, Front }
 
-enum class CodeFormat { Qr, Ean13, Ean8, Code128, Code39, Pdf417, Aztec, DataMatrix }
+enum class BarcodeFormat { Qr, Ean13, Ean8, Code128, Code39, Pdf417, Aztec, DataMatrix }
 
-data class Code(
-    val format: CodeFormat = CodeFormat.Qr,
+data class ScannedBarcode(
+    val format: BarcodeFormat = BarcodeFormat.Qr,
     val text: String = "",
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         writer.u16(this.format.ordinal)
         writer.string(this.text)
     }
 
     companion object {
-        fun take(reader: Reader): Code = Code(
-            CodeFormat.entries.getOrElse(reader.u16()) { CodeFormat.Qr },
+        fun readFrom(reader: WireReader): ScannedBarcode = ScannedBarcode(
+            BarcodeFormat.entries.getOrElse(reader.u16()) { BarcodeFormat.Qr },
             reader.string(),
         )
     }
 }
 
-/** A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used. */
-data class CameraProps(
-    val facing: Facing = Facing.Back,
-    val active: Boolean = true,
-    val torch: Boolean = false,
-    /** 1 is the lens's own. */
-    val zoom: Double = 1.0,
-    /** Code formats to look for; empty scans nothing. */
-    val scan: List<CodeFormat> = emptyList(),
-)
-
-/** Your `CameraInlay(context: Context)` extends it and overrides what it needs. */
-abstract class CameraInlayBase(context: Context) : InlayObject(context) {
-    var props = CameraProps()
-        private set
-
-    // Props: called for each one that changed, once `props` holds them all.
-    open fun setFacing(facing: Facing) {}
-    open fun setActive(active: Boolean) {}
-    open fun setTorch(torch: Boolean) {}
-    /** 1 is the lens's own. */
-    open fun setZoom(zoom: Double) {}
-    /** Code formats to look for; empty scans nothing. */
-    open fun setScan(scan: List<CodeFormat>) {}
-    /** After the setters of one change. */
-    open fun done() {}
-
-    open fun capture() {}
-
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    fun emitScanned(value: Code) = emit(0) { writer -> value.put(writer) }
-    /** A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL. */
-    fun emitPhoto(value: String) = emit(1) { writer -> writer.string(value) }
-    fun emitFailed(value: String) = emit(2) { writer -> writer.string(value) }
-
-    final override fun apply(mask: Long, reader: Reader) {
-        props = CameraProps(
-            facing = if (mask and (1L shl 0) != 0L) Facing.entries.getOrElse(reader.u16()) { Facing.Back } else props.facing,
-            active = if (mask and (1L shl 1) != 0L) reader.bool() else props.active,
-            torch = if (mask and (1L shl 2) != 0L) reader.bool() else props.torch,
-            zoom = if (mask and (1L shl 3) != 0L) reader.f64() else props.zoom,
-            scan = if (mask and (1L shl 4) != 0L) reader.array { CodeFormat.entries.getOrElse(reader.u16()) { CodeFormat.Qr } } else props.scan,
-        )
-        if (mask and (1L shl 0) != 0L) setFacing(props.facing)
-        if (mask and (1L shl 1) != 0L) setActive(props.active)
-        if (mask and (1L shl 2) != 0L) setTorch(props.torch)
-        if (mask and (1L shl 3) != 0L) setZoom(props.zoom)
-        if (mask and (1L shl 4) != 0L) setScan(props.scan)
-        done()
-    }
-
-    final override fun command(index: Int, reader: Reader) {
-        when (index) {
-            0 -> capture()
-        }
-    }
-}
-
-/** What a `Camera` sees, filling its element. */
+/** What a `CameraSession` sees, filling its element. */
 data class CameraPreviewProps(
-    val camera: CameraInlay? = null,
+    val session: CameraSessionInlay? = null,
 )
 
 /** Your `CameraPreviewInlay(context: Context)` extends it and overrides what it needs. */
@@ -95,22 +37,80 @@ abstract class CameraPreviewInlayBase(context: Context) : InlayView(context) {
         private set
 
     // Props: called for each one that changed, once `props` holds them all.
-    open fun setCamera(camera: CameraInlay?) {}
+    open fun setSession(session: CameraSessionInlay?) {}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = CameraPreviewProps(
-            camera = if (mask and (1L shl 0) != 0L) peer(reader.u32()) as? CameraInlay else props.camera,
+            session = if (mask and (1L shl 0) != 0L) liveInlay(reader.u32()) as? CameraSessionInlay else props.session,
         )
-        if (mask and (1L shl 0) != 0L) setCamera(props.camera)
-        done()
+        if (mask and (1L shl 0) != 0L) setSession(props.session)
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
+        }
+    }
+}
+
+/** A camera session: photos and barcode scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used. */
+data class CameraSessionProps(
+    val facing: CameraFacing = CameraFacing.Back,
+    val running: Boolean = true,
+    val torchOn: Boolean = false,
+    /** 1 is the lens's own field of view. */
+    val zoomFactor: Double = 1.0,
+    /** Barcode formats (QR codes are one) to look for; empty scans nothing. */
+    val scannedBarcodeFormats: List<BarcodeFormat> = emptyList(),
+)
+
+/** Your `CameraSessionInlay(context: Context)` extends it and overrides what it needs. */
+abstract class CameraSessionInlayBase(context: Context) : InlayObject(context) {
+    var props = CameraSessionProps()
+        private set
+
+    // Props: called for each one that changed, once `props` holds them all.
+    open fun setFacing(facing: CameraFacing) {}
+    open fun setRunning(running: Boolean) {}
+    open fun setTorchOn(torchOn: Boolean) {}
+    /** 1 is the lens's own field of view. */
+    open fun setZoomFactor(zoomFactor: Double) {}
+    /** Barcode formats (QR codes are one) to look for; empty scans nothing. */
+    open fun setScannedBarcodeFormats(scannedBarcodeFormats: List<BarcodeFormat>) {}
+    /** After the setters of one change. */
+    open fun propsChanged() {}
+
+    open fun capturePhoto() {}
+
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    fun sendBarcodeScannedEvent(value: ScannedBarcode) = sendEvent(0) { writer -> value.writeTo(writer) }
+    /** A JPEG or HEIC file in the app's temporary directory: move it to keep it. On the web, a `blob:` URL. */
+    fun sendPhotoCapturedEvent(value: String) = sendEvent(1) { writer -> writer.string(value) }
+    fun sendCameraFailedEvent(value: String) = sendEvent(2) { writer -> writer.string(value) }
+
+    final override fun applyProps(mask: Long, reader: WireReader) {
+        props = CameraSessionProps(
+            facing = if (mask and (1L shl 0) != 0L) CameraFacing.entries.getOrElse(reader.u16()) { CameraFacing.Back } else props.facing,
+            running = if (mask and (1L shl 1) != 0L) reader.bool() else props.running,
+            torchOn = if (mask and (1L shl 2) != 0L) reader.bool() else props.torchOn,
+            zoomFactor = if (mask and (1L shl 3) != 0L) reader.f64() else props.zoomFactor,
+            scannedBarcodeFormats = if (mask and (1L shl 4) != 0L) reader.array { BarcodeFormat.entries.getOrElse(reader.u16()) { BarcodeFormat.Qr } } else props.scannedBarcodeFormats,
+        )
+        if (mask and (1L shl 0) != 0L) setFacing(props.facing)
+        if (mask and (1L shl 1) != 0L) setRunning(props.running)
+        if (mask and (1L shl 2) != 0L) setTorchOn(props.torchOn)
+        if (mask and (1L shl 3) != 0L) setZoomFactor(props.zoomFactor)
+        if (mask and (1L shl 4) != 0L) setScannedBarcodeFormats(props.scannedBarcodeFormats)
+        propsChanged()
+    }
+
+    final override fun runCommand(index: Int, reader: WireReader) {
+        when (index) {
+            0 -> capturePhoto()
         }
     }
 }

@@ -17,10 +17,11 @@ and redone every run, so a file removed from the directory leaves the build too.
 
 Linux and Windows share that directory between the apps of one target directory: the last run's assets are there.
 
-With inlays, `parallax_inlay::asset("video/x.mp4")` ([asset.rs](../plugins/inlay/src/asset.rs)) is that address on every
-target, as a player's, a PDF view's and a web session's props take it; a plain `cargo run`, which copies nothing, finds
-the crate's own `assets/`. On Android it is `asset:///video/x.mp4`, which those three read and `std::fs` and GPUI's
-`img` don't: open such files with the `AssetManager`, as [examples/demo](../examples/demo/src/art.rs)'s pictures are.
+With inlays, `parallax_inlay::bundled_asset_address("video/x.mp4")` ([asset.rs](../plugins/inlay/src/asset.rs)) is that
+address on every target, as a player's, a PDF view's and a web session's props take it; a plain `cargo run`, which
+copies nothing, finds the crate's own `assets/`. On Android it is `asset:///video/x.mp4`, which those three read and
+`std::fs` and GPUI's `img` don't: open such files with the `AssetManager`, as
+[examples/demo](../examples/demo/src/art.rs)'s pictures are.
 
 ## Serving media on the web
 
@@ -40,6 +41,5 @@ assets = "assets"
 
 [examples/demo](../examples/demo/parallax.toml) ships its video ladder and poster this way.
 
----
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
-*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
+--- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
+please [raise an issue](https://github.com/xuckless/parallax/issues).*

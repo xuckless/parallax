@@ -21,11 +21,11 @@ pub fn draw(demo: &mut Demo, _: &mut Window, cx: &mut Context<Demo>) -> AnyEleme
     let state = &demo.refused;
     // The value is always off: the handler only counts the ask.
     let refusing =
-        Inlay::new("refused", c::Switch::new(false)).on_changed(cx.listener(|demo, _, _, cx| {
+        Inlay::new("refused", c::Switch::new(false)).on_toggled(cx.listener(|demo, _, _, cx| {
             demo.refused.refused += 1;
             cx.notify();
         }));
-    let obeying = Inlay::new("obeyed", c::Switch::new(state.obeyed)).on_changed(cx.listener(
+    let obeying = Inlay::new("obeyed", c::Switch::new(state.obeyed)).on_toggled(cx.listener(
         |demo, on, _, cx| {
             demo.refused.obeyed = *on;
             cx.notify();

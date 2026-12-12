@@ -7,40 +7,40 @@ import UIKit
 import AppKit
 #endif
 
-public struct WebState: Equatable {
+public struct WebPageState: Equatable {
   public var url: String
   public var title: String
   public var canGoBack: Bool
   public var canGoForward: Bool
-  public var loading: Bool
+  public var isLoading: Bool
 
-  public init(url: String = "", title: String = "", canGoBack: Bool = false, canGoForward: Bool = false, loading: Bool = false) {
+  public init(url: String = "", title: String = "", canGoBack: Bool = false, canGoForward: Bool = false, isLoading: Bool = false) {
     self.url = url
     self.title = title
     self.canGoBack = canGoBack
     self.canGoForward = canGoForward
-    self.loading = loading
+    self.isLoading = isLoading
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.url = reader.string()
     self.title = reader.string()
     self.canGoBack = reader.bool()
     self.canGoForward = reader.bool()
-    self.loading = reader.bool()
+    self.isLoading = reader.bool()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.string(self.url)
     writer.string(self.title)
     writer.bool(self.canGoBack)
     writer.bool(self.canGoForward)
-    writer.bool(self.loading)
+    writer.bool(self.isLoading)
   }
 }
 
-public struct WebScript: Equatable {
-  /// Comes back in `evaluated`.
+public struct JavascriptToEvaluate: Equatable {
+  /// Comes back in `javascript_evaluated`.
   public var id: Int
   public var source: String
 
@@ -49,60 +49,60 @@ public struct WebScript: Equatable {
     self.source = source
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.id = Int(reader.i32())
     self.source = reader.string()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.i32(Int32(clamping: self.id))
     writer.string(self.source)
   }
 }
 
-public struct WebResult: Equatable {
+public struct JavascriptResult: Equatable {
   public var id: Int
   /// The value as JSON, or the error's message.
-  public var value: String
-  public var ok: Bool
+  public var jsonOrErrorMessage: String
+  public var succeeded: Bool
 
-  public init(id: Int = 0, value: String = "", ok: Bool = false) {
+  public init(id: Int = 0, jsonOrErrorMessage: String = "", succeeded: Bool = false) {
     self.id = id
-    self.value = value
-    self.ok = ok
+    self.jsonOrErrorMessage = jsonOrErrorMessage
+    self.succeeded = succeeded
   }
 
-  init(from reader: inout Reader) {
+  init(from reader: inout WireReader) {
     self.id = Int(reader.i32())
-    self.value = reader.string()
-    self.ok = reader.bool()
+    self.jsonOrErrorMessage = reader.string()
+    self.succeeded = reader.bool()
   }
 
-  func put(into writer: inout Writer) {
+  func write(to writer: inout WireWriter) {
     writer.i32(Int32(clamping: self.id))
-    writer.string(self.value)
-    writer.bool(self.ok)
+    writer.string(self.jsonOrErrorMessage)
+    writer.bool(self.succeeded)
   }
 }
 
 /// A web page and its history, cookies and scroll position, kept while any clone of it lives. Show it with `WebView`.
 public struct WebSessionProps {
-  /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
+  /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one).
   public var url: String = ""
   /// A page given as text. It wins: `url` is not loaded while this is set.
   public var html: String? = nil
   public var userAgent: String? = nil
-  public var javascript: Bool = true
+  public var javascriptEnabled: Bool = true
   /// Lets Safari's, Chrome's or WebView2's developer tools attach.
-  public var inspectable: Bool = false
+  public var developerToolsEnabled: Bool = false
   /// No cookies or storage kept. Read once, when the session is made.
-  public var `private`: Bool = false
+  public var privateBrowsing: Bool = false
   /// The OS's swipe back and forward through the page's own history.
-  public var swipeNavigation: Bool = false
+  public var swipeNavigationEnabled: Bool = false
   /// JavaScript run in every page before its own.
-  public var scripts: [String] = []
-  /// Links with these schemes reach `opened` instead of loading ("mailto", "tel").
-  public var externalSchemes: [String] = []
+  public var scriptsRunBeforePage: [String] = []
+  /// Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel").
+  public var urlSchemesSentToApp: [String] = []
 
   public init() {}
 }
@@ -114,74 +114,74 @@ open class WebSessionInlayBase: InlayObject {
   public private(set) var props = WebSessionProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
+  /// Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one).
   open func setUrl(_ url: String) {}
   /// A page given as text. It wins: `url` is not loaded while this is set.
   open func setHtml(_ html: String?) {}
   open func setUserAgent(_ userAgent: String?) {}
-  open func setJavascript(_ javascript: Bool) {}
+  open func setJavascriptEnabled(_ javascriptEnabled: Bool) {}
   /// Lets Safari's, Chrome's or WebView2's developer tools attach.
-  open func setInspectable(_ inspectable: Bool) {}
+  open func setDeveloperToolsEnabled(_ developerToolsEnabled: Bool) {}
   /// No cookies or storage kept. Read once, when the session is made.
-  open func setPrivate(_ `private`: Bool) {}
+  open func setPrivateBrowsing(_ privateBrowsing: Bool) {}
   /// The OS's swipe back and forward through the page's own history.
-  open func setSwipeNavigation(_ swipeNavigation: Bool) {}
+  open func setSwipeNavigationEnabled(_ swipeNavigationEnabled: Bool) {}
   /// JavaScript run in every page before its own.
-  open func setScripts(_ scripts: [String]) {}
-  /// Links with these schemes reach `opened` instead of loading ("mailto", "tel").
-  open func setExternalSchemes(_ externalSchemes: [String]) {}
+  open func setScriptsRunBeforePage(_ scriptsRunBeforePage: [String]) {}
+  /// Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel").
+  open func setUrlSchemesSentToApp(_ urlSchemesSentToApp: [String]) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
   /// As `url`.
-  open func load(_ value: String) {}
-  open func back() {}
-  open func forward() {}
+  open func loadUrl(_ value: String) {}
+  open func goBack() {}
+  open func goForward() {}
   open func reload() {}
-  open func stop() {}
-  open func evaluate(_ value: WebScript) {}
+  open func stopLoading() {}
+  open func evaluateJavascript(_ value: JavascriptToEvaluate) {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-  nonisolated public func emitState(_ value: WebState) { emit(0) { value.put(into: &$0) } }
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  nonisolated public func sendPageStateChangedEvent(_ value: WebPageState) { sendEvent(0) { value.write(to: &$0) } }
   /// 0 to 1.
-  nonisolated public func emitProgress(_ value: Double) { emit(1) { $0.f64(value) } }
+  nonisolated public func sendLoadingProgressChangedEvent(_ value: Double) { sendEvent(1) { $0.f64(value) } }
   /// What the page sent with `window.parallax.postMessage(text)`.
-  nonisolated public func emitMessage(_ value: String) { emit(2) { $0.string(value) } }
-  /// A link to another window, or with one of `external_schemes`: its URL.
-  nonisolated public func emitOpened(_ value: String) { emit(3) { $0.string(value) } }
-  nonisolated public func emitEvaluated(_ value: WebResult) { emit(4) { value.put(into: &$0) } }
-  nonisolated public func emitFailed(_ value: String) { emit(5) { $0.string(value) } }
+  nonisolated public func sendPageMessageReceivedEvent(_ value: String) { sendEvent(2) { $0.string(value) } }
+  /// A link to another window, or with one of `url_schemes_sent_to_app`: its URL.
+  nonisolated public func sendLinkSentToAppEvent(_ value: String) { sendEvent(3) { $0.string(value) } }
+  nonisolated public func sendJavascriptEvaluatedEvent(_ value: JavascriptResult) { sendEvent(4) { value.write(to: &$0) } }
+  nonisolated public func sendLoadingFailedEvent(_ value: String) { sendEvent(5) { $0.string(value) } }
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
     if mask & (1 << 0) != 0 { props.url = reader.string() }
     if mask & (1 << 1) != 0 { props.html = reader.option { $0.string() } }
     if mask & (1 << 2) != 0 { props.userAgent = reader.option { $0.string() } }
-    if mask & (1 << 3) != 0 { props.javascript = reader.bool() }
-    if mask & (1 << 4) != 0 { props.inspectable = reader.bool() }
-    if mask & (1 << 5) != 0 { props.`private` = reader.bool() }
-    if mask & (1 << 6) != 0 { props.swipeNavigation = reader.bool() }
-    if mask & (1 << 7) != 0 { props.scripts = reader.array { $0.string() } }
-    if mask & (1 << 8) != 0 { props.externalSchemes = reader.array { $0.string() } }
+    if mask & (1 << 3) != 0 { props.javascriptEnabled = reader.bool() }
+    if mask & (1 << 4) != 0 { props.developerToolsEnabled = reader.bool() }
+    if mask & (1 << 5) != 0 { props.privateBrowsing = reader.bool() }
+    if mask & (1 << 6) != 0 { props.swipeNavigationEnabled = reader.bool() }
+    if mask & (1 << 7) != 0 { props.scriptsRunBeforePage = reader.array { $0.string() } }
+    if mask & (1 << 8) != 0 { props.urlSchemesSentToApp = reader.array { $0.string() } }
     if mask & (1 << 0) != 0 { setUrl(props.url) }
     if mask & (1 << 1) != 0 { setHtml(props.html) }
     if mask & (1 << 2) != 0 { setUserAgent(props.userAgent) }
-    if mask & (1 << 3) != 0 { setJavascript(props.javascript) }
-    if mask & (1 << 4) != 0 { setInspectable(props.inspectable) }
-    if mask & (1 << 5) != 0 { setPrivate(props.`private`) }
-    if mask & (1 << 6) != 0 { setSwipeNavigation(props.swipeNavigation) }
-    if mask & (1 << 7) != 0 { setScripts(props.scripts) }
-    if mask & (1 << 8) != 0 { setExternalSchemes(props.externalSchemes) }
-    done()
+    if mask & (1 << 3) != 0 { setJavascriptEnabled(props.javascriptEnabled) }
+    if mask & (1 << 4) != 0 { setDeveloperToolsEnabled(props.developerToolsEnabled) }
+    if mask & (1 << 5) != 0 { setPrivateBrowsing(props.privateBrowsing) }
+    if mask & (1 << 6) != 0 { setSwipeNavigationEnabled(props.swipeNavigationEnabled) }
+    if mask & (1 << 7) != 0 { setScriptsRunBeforePage(props.scriptsRunBeforePage) }
+    if mask & (1 << 8) != 0 { setUrlSchemesSentToApp(props.urlSchemesSentToApp) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
-    case 0: load(reader.string())
-    case 1: back()
-    case 2: forward()
+    case 0: loadUrl(reader.string())
+    case 1: goBack()
+    case 2: goForward()
     case 3: reload()
-    case 4: stop()
-    case 5: evaluate(WebScript(from: &reader))
+    case 4: stopLoading()
+    case 5: evaluateJavascript(JavascriptToEvaluate(from: &reader))
     default: break
     }
   }
@@ -195,10 +195,10 @@ final class WebSessionInlayFactory: NSObject, InlayFactory {
 /// Shows a `WebSession`. One view at a time shows a session: the last one made.
 public struct WebViewProps {
   var session: WebSessionInlay? = nil
-  /// A clear page background shows `Inlay::background`.
-  public var transparent: Bool = false
+  /// A clear page background shows `Inlay::background_color`.
+  public var transparentBackground: Bool = false
   /// Room the app's bars cover, so the page's ends scroll clear of them.
-  public var insets: PlatformInsets = PlatformInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0)
+  public var contentInsets: PlatformInsets = PlatformInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0)
 
   public init() {}
 }
@@ -211,26 +211,26 @@ open class WebViewInlayBase: InlayView {
 
   // Props: called for each one that changed, once `props` holds them all.
   func setSession(_ session: WebSessionInlay?) {}
-  /// A clear page background shows `Inlay::background`.
-  open func setTransparent(_ transparent: Bool) {}
+  /// A clear page background shows `Inlay::background_color`.
+  open func setTransparentBackground(_ transparentBackground: Bool) {}
   /// Room the app's bars cover, so the page's ends scroll clear of them.
-  open func setInsets(_ insets: PlatformInsets) {}
+  open func setContentInsets(_ contentInsets: PlatformInsets) {}
   /// After the setters of one change.
-  open func done() {}
+  open func propsChanged() {}
 
-  // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+  // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
 
-  public final override func apply(mask: UInt64, from reader: inout Reader) {
-    if mask & (1 << 0) != 0 { props.session = peer(reader.u32()) as? WebSessionInlay }
-    if mask & (1 << 1) != 0 { props.transparent = reader.bool() }
-    if mask & (1 << 2) != 0 { props.insets = reader.insets() }
+  public final override func applyProps(mask: UInt64, from reader: inout WireReader) {
+    if mask & (1 << 0) != 0 { props.session = liveInlay(reader.u32()) as? WebSessionInlay }
+    if mask & (1 << 1) != 0 { props.transparentBackground = reader.bool() }
+    if mask & (1 << 2) != 0 { props.contentInsets = reader.insets() }
     if mask & (1 << 0) != 0 { setSession(props.session) }
-    if mask & (1 << 1) != 0 { setTransparent(props.transparent) }
-    if mask & (1 << 2) != 0 { setInsets(props.insets) }
-    done()
+    if mask & (1 << 1) != 0 { setTransparentBackground(props.transparentBackground) }
+    if mask & (1 << 2) != 0 { setContentInsets(props.contentInsets) }
+    propsChanged()
   }
 
-  public final override func command(_ index: UInt16, from reader: inout Reader) {
+  public final override func runCommand(_ index: UInt16, from reader: inout WireReader) {
     switch index {
     default: break
     }

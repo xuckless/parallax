@@ -1,11 +1,12 @@
 use parallax::gpui::SharedString;
 
-/// The address of a file the app ships (`app.assets` in parallax.toml): what a player's `source`, a `PdfView`'s and a
-/// `WebSession`'s `url` take on every target. `path` is inside that folder: `asset("video/intro.mp4")`.
+/// The address of a file the app ships (`app.assets` in parallax.toml): what a `VideoPlayer`'s `media_address`, a
+/// `PdfView`'s `document_address` and a `WebSession`'s `url` take on every target. `path` is inside that folder:
+/// `bundled_asset_address("video/intro.mp4")`.
 ///
 /// It is the file's path on the desktop and iOS, a URL on the web, and `asset:///…` in an APK, which only these three
 /// kinds and Media3 read.
-pub fn asset(path: &str) -> SharedString {
+pub fn bundled_asset_address(path: &str) -> SharedString {
     folder()
         .map_or_else(|| path.to_owned(), |folder| folder + path)
         .into()

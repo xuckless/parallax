@@ -7,13 +7,13 @@ import AppKit
 #endif
 
 /// A view that one Core Animation layer fills: a video's picture, a camera's preview. The layer may move to another.
-public final class LayerView: PlatformView {
-  public var shown: CALayer? {
+public final class CoreAnimationLayerView: PlatformView {
+  public var hostedLayer: CALayer? {
     didSet {
-      guard shown !== oldValue else { return }
+      guard hostedLayer !== oldValue else { return }
       // Not one another view has taken since.
       if let oldValue, oldValue.superlayer === backing { oldValue.removeFromSuperlayer() }
-      if let shown { backing?.addSublayer(shown) }
+      if let hostedLayer { backing?.addSublayer(hostedLayer) }
       fit()
     }
   }
@@ -41,7 +41,7 @@ public final class LayerView: PlatformView {
   private func fit() {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    shown?.frame = bounds
+    hostedLayer?.frame = bounds
     CATransaction.commit()
   }
 }

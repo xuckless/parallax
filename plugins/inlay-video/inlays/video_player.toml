@@ -1,0 +1,53 @@
+kind = "video_player"
+doc = "A video or audio player. It plays on while its view sleeps, moves or is recycled, and while picture in picture is up."
+native_object = true
+constructor_props = ["media_address"]
+apple = true
+android = true
+rust_targets = ["windows", "linux", "web"]
+[props]
+# A file's path (`parallax_inlay::bundled_asset_address` for a shipped one), or an http(s) URL: a file, or HLS and
+# DASH where the OS plays them.
+media_address = { str = "" }
+playing = { bool = false }
+muted = { bool = false }
+volume = { f64 = 1.0 }
+playback_rate = { f64 = 1.0 }
+looping = { bool = false }
+# Sound goes on with the app in the background (the app declares the OS's permission for it).
+plays_in_background = { bool = false }
+http_headers = { array = "HttpHeader" }
+drm = { option = "DrmConfiguration" }
+# What the lock screen and media controls show.
+now_playing_title = { str = "" }
+now_playing_artist = { str = "" }
+# Between `playback_time_updated` events while playing; 0 for none.
+seconds_between_time_updates = { f64 = 0.5 }
+[enums]
+PlaybackStatus = ["loading", "ready", "buffering", "ended"]
+DrmScheme = ["fair_play", "widevine", "play_ready"]
+[records.HttpHeader]
+name = "str"
+value = "str"
+[records.DrmConfiguration]
+scheme = "DrmScheme"
+license_url = "str"
+fairplay_certificate_url = { str = "" }
+license_request_headers = { array = "HttpHeader", default = [] }
+[records.PlaybackTime]
+# `duration_seconds` is 0 for a live stream.
+position_seconds = "f64"
+duration_seconds = "f64"
+buffered_seconds = "f64"
+[records.VideoSize]
+width = "f64"
+height = "f64"
+[events]
+playback_status_changed = { value = "PlaybackStatus" }
+playback_time_updated = { value = "PlaybackTime" }
+# The person paused or played it from the OS (headphones, the lock screen, picture in picture).
+playing_changed_by_system = { value = "bool", updates_prop = "playing" }
+video_size_changed = { value = "VideoSize" }
+playback_failed = { value = "str" }
+[commands]
+seek_to_seconds = { value = "f64" }

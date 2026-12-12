@@ -1,5 +1,5 @@
-//! `src/generated.rs`: the props structs, their wire codec (`impl Kind`) and the events' `on_…` methods. The result
-//! goes through rustfmt, so only the line breaks that matter are here.
+//! `src/generated.rs`: the props structs, their wire codec (`impl InlayKind`) and the events' `on_…` methods. The
+//! result goes through rustfmt, so only the line breaks that matter are here.
 
 use crate::names::{member, upper_camel};
 use crate::spec::{
@@ -11,7 +11,7 @@ use crate::{ENGINE, HEADER};
 
 const RUST: Language = Language::Rust;
 
-/// A `rust = […]` target → when it is compiled, and the plugin's module with its factories.
+/// A `rust_targets = […]` target → when it is compiled, and the plugin's module with its factories.
 const TARGETS: [(RustTarget, &str, &str); 3] = [
     (RustTarget::Windows, "target_os = \"windows\"", "windows"),
     (RustTarget::Linux, "target_os = \"linux\"", "linux"),
@@ -49,7 +49,7 @@ const FILE: &str = r#"{header}
 #![allow(unused, irrefutable_let_patterns, clippy::all)]
 
 use {inlay} as inlay;
-use {inlay}::value::{Reader, Value, same};
+use {inlay}::{WireReader, WireValue, same_on_the_wire};
 use parallax::gpui;
 
 {items}
@@ -85,12 +85,12 @@ pub enum {name} {
     {variants}
 }
 
-impl Value for {name} {
-    fn put(&self, out: &mut Vec<u8>) {
-        (*self as u16).put(out);
+impl WireValue for {name} {
+    fn write_to(&self, out: &mut Vec<u8>) {
+        (*self as u16).write_to(out);
     }
-    fn take(from: &mut Reader) -> Option<Self> {
-        match u16::take(from)? {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
+        match u16::read_from(from)? {
             {takes}
             _ => None,
         }
@@ -146,11 +146,11 @@ impl Default for {name} {
 
 {building}
 
-impl Value for {name} {
-    fn put(&self, out: &mut Vec<u8>) {
+impl WireValue for {name} {
+    fn write_to(&self, out: &mut Vec<u8>) {
         {puts}
     }
-    fn take(from: &mut Reader) -> Option<Self> {
+    fn read_from(from: &mut WireReader) -> Option<Self> {
         Some(Self {
             {takes}
         })
@@ -252,13 +252,13 @@ fn documented(text: &str, item: &str) -> String {
 fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
     let name = upper_camel(&kind.name);
     let needed: Vec<&Field> = kind
-        .new
+        .constructor_props
         .iter()
-        .filter_map(|new| kind.props.iter().find(|prop| prop.name == *new))
+        .filter_map(|name| kind.props.iter().find(|prop| prop.name == *name))
         .collect();
     let changed = kind.props.iter().enumerate().map(|(bit, prop)| {
         let name = member(RUST, &prop.name);
-        format!("| u64::from(!same(&self.{name}, &previous.{name})) << {bit}")
+        format!("| u64::from(!same_on_the_wire(&self.{name}, &previous.{name})) << {bit}")
     });
     let puts = kind
         .props
@@ -275,11 +275,11 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
             None => format!("{index} => Some({name}Event::{variant}),"),
         }
     });
-    let absorbs = kind.events.iter().map(|event| {
+    let applied_events = kind.events.iter().map(|event| {
         let pattern = pattern(&name, "Event", event);
-        match &event.echoes {
+        match &event.updates_prop {
             Some(prop) => fill(
-                ABSORB,
+                APPLY_EVENT,
                 &[("pattern", &pattern), ("prop", &member(RUST, prop))],
             ),
             None => format!("{pattern} => false,"),
@@ -296,8 +296,8 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
         )
     });
     let shape = match &kind.shape {
-        // An app listens to an object through `Object::on_event`.
-        Shape::Object => format!("impl inlay::ObjectKind for {name} {{}}"),
+        // An app listens to an object through `NativeObject::on_event`.
+        Shape::Object => format!("impl inlay::InlayObjectKind for {name} {{}}"),
         Shape::View(view) => self::view(kind, view, &name),
     };
     fill(
@@ -309,7 +309,9 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
             ("parameters", &parameters(&needed)),
             (
                 "inits",
-                &inits(&kind.props, |prop| kind.new.contains(&prop.name)),
+                &inits(&kind.props, |prop| {
+                    kind.constructor_props.contains(&prop.name)
+                }),
             ),
             ("builders", &builders(&kind.props)),
             ("events", &variants(&kind.events)),
@@ -318,7 +320,7 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
             ("changed", &lines(changed)),
             ("puts", &lines(puts)),
             ("event_takes", &lines(events)),
-            ("absorbs", &lines(absorbs)),
+            ("applied_events", &lines(applied_events)),
             ("command_puts", &lines(commands)),
             ("shape", &shape),
             ("rust", &rust_side(model, kind, &name)),
@@ -332,8 +334,8 @@ const BUILDER: &str = r#"pub fn {name}(mut self, {name}: {taken}) -> Self {
 }
 "#;
 
-const ABSORB: &str = r#"{pattern} => {
-    let changed = !same(&self.{prop}, value);
+const APPLY_EVENT: &str = r#"{pattern} => {
+    let changed = !same_on_the_wire(&self.{prop}, value);
     self.{prop} = value.clone();
     changed
 }"#;
@@ -359,7 +361,7 @@ impl {name} {
 /// Equal when the OS side would get the same bytes, so a NaN equals itself.
 impl PartialEq for {name} {
     fn eq(&self, other: &Self) -> bool {
-        inlay::Kind::changed(self, other) == 0
+        inlay::InlayKind::changed_props_mask(self, other) == 0
     }
 }
 
@@ -375,35 +377,35 @@ pub enum {name}Command {
     {commands}
 }
 
-impl inlay::Kind for {name} {
+impl inlay::InlayKind for {name} {
     type Event = {name}Event;
     type Command = {name}Command;
 
-    const SPEC: inlay::KindSpec = {spec};
+    const KIND_SPEC: inlay::InlayKindSpec = {spec};
 
-    fn changed(&self, previous: &Self) -> u64 {
+    fn changed_props_mask(&self, previous: &Self) -> u64 {
         0
         {changed}
     }
 
-    fn put(&self, mask: u64, out: &mut Vec<u8>) {
+    fn write_props(&self, mask: u64, out: &mut Vec<u8>) {
         {puts}
     }
 
-    fn event(index: u16, from: &mut Reader) -> Option<Self::Event> {
+    fn read_event(index: u16, from: &mut WireReader) -> Option<Self::Event> {
         match index {
             {event_takes}
             _ => None,
         }
     }
 
-    fn absorb(&mut self, event: &Self::Event) -> bool {
+    fn apply_event(&mut self, event: &Self::Event) -> bool {
         match *event {
-            {absorbs}
+            {applied_events}
         }
     }
 
-    fn command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
+    fn write_command(command: &Self::Command, out: &mut Vec<u8>) -> u16 {
         match *command {
             {command_puts}
         }
@@ -426,20 +428,20 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
         ),
     };
     let mut props = kind.props.iter();
-    // A fact is stated when it is so. To add one: its row, and its method on `ViewSpec`.
+    // A fact is stated when it is so. To add one: its row, and its method on `InlayViewSpec`.
     let facts: Vec<&str> = [
         (view.layer == Layer::Over, ".over()"),
-        (view.intrinsic, ".intrinsic()"),
-        (view.first_frame, ".first_frame()"),
+        (view.sized_by_native_view, ".sized_by_native_view()"),
+        (view.reports_first_frame, ".reports_first_frame()"),
         (
             props.any(|prop| matches!(prop.ty, Type::Object(_))),
-            ".holds_objects()",
+            ".has_native_object_props()",
         ),
     ]
     .into_iter()
     .filter_map(|(so, fact)| so.then_some(fact))
     .collect();
-    let fallback = match view.fallback {
+    let fallback = match view.parallax_fallback {
         true => fill(FALLBACK, &[("function", &member(RUST, &kind.name))]),
         false => String::new(),
     };
@@ -452,7 +454,7 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
         &[
             ("name", name),
             ("input", &input),
-            ("keep", &format!("{:?}", view.keep)),
+            ("off_screen", &format!("{:?}", view.off_screen_policy)),
             ("facts", &facts.concat()),
             ("fallback", &fallback),
             ("on", &on),
@@ -460,33 +462,33 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
     )
 }
 
-const VIEW: &str = r#"impl inlay::ViewKind for {name} {
-    const VIEW: inlay::ViewSpec =
-        inlay::ViewSpec::new(<Self as inlay::Kind>::SPEC, {input}, inlay::Keep::{keep}){facts};
+const VIEW: &str = r#"impl inlay::InlayViewKind for {name} {
+    const VIEW_SPEC: inlay::InlayViewSpec =
+        inlay::InlayViewSpec::new(<Self as inlay::InlayKind>::KIND_SPEC, {input}, inlay::OffScreenPolicy::{off_screen}){facts};
 
     {fallback}
 }
 
 {on}"#;
 
-const FALLBACK: &str = r#"fn fallback(
+const FALLBACK: &str = r#"fn parallax_fallback(
     &self,
-    label: Option<&gpui::SharedString>,
-    emit: inlay::Emit<Self::Event>,
+    accessibility_label: Option<&gpui::SharedString>,
+    send_event: inlay::SendEventToApp<Self::Event>,
     window: &mut gpui::Window,
     cx: &mut gpui::App,
 ) -> Option<gpui::AnyElement> {
-    crate::fallback::{function}(self, label, emit, window, cx)
+    crate::fallback::{function}(self, accessibility_label, send_event, window, cx)
 }"#;
 
 /// What a kind written in Rust reads and tells, as a generated base class does it in Swift and Kotlin.
 fn rust_side(model: &Model, kind: &Kind, name: &str) -> String {
-    if kind.rust.is_empty() {
+    if kind.rust_targets.is_empty() {
         return String::new();
     }
-    // A handle comes as its id, for `Peers`.
+    // A handle comes as its id, for `LiveInlays`.
     let received = |prop: &Field| match &prop.ty {
-        Type::Object(_) => ("inlay::Id".to_owned(), "0".to_owned()),
+        Type::Object(_) => ("inlay::InlayId".to_owned(), "0".to_owned()),
         ty => (ty.name(RUST), prop.initial(model, RUST)),
     };
     let fields = kind.props.iter().map(|prop| {
@@ -561,8 +563,8 @@ pub(crate) struct {name}Props {
 impl {name}Props {
     {bits}
 
-    /// Takes a change's props. `None` when they do not decode.
-    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+    /// Reads a change's props. `None` when they do not decode.
+    pub fn read_changed(&mut self, mask: u64, from: &mut WireReader) -> Option<()> {
         {takes}
         Some(())
     }
@@ -580,12 +582,12 @@ impl Default for {name}Props {
 const SAY: &str = r#"
 impl {name}Event {
     /// Tells the app, from any thread.
-    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+    pub(crate) fn send_to_app(&self, sender: &inlay::InlayEventSender) {
         let mut out = Vec::new();
         let index = match *self {
             {says}
         };
-        emitter.emit(index, out);
+        sender.send_event(index, out);
     }
 }
 "#;
@@ -593,7 +595,7 @@ impl {name}Event {
 const COMMANDS: &str = r#"
 impl {name}Command {
     /// `None` when it does not decode.
-    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+    pub(crate) fn read_from(index: u16, from: &mut WireReader) -> Option<Self> {
         match index {
             {commands}
             _ => None,
@@ -626,21 +628,22 @@ fn variants(events: &[Event]) -> String {
 fn spec(kind: &Kind, name: &str, android_package: Option<&str>) -> String {
     let apple = kind
         .apple
-        .map(|_: Host| format!(".apple(c\"PLXMake_{}\")", kind.name));
+        .map(|_: Host| format!(".apple_factory_class(c\"PLXMake_{}\")", kind.name));
     let android = kind
         .android
         .then_some(android_package)
         .flatten()
-        .map(|package| format!(".android(\"{package}.{name}Inlay\")"));
-    let rust = (!kind.rust.is_empty()).then(|| format!(".rust({})", factories(kind)));
+        .map(|package| format!(".android_class(\"{package}.{name}Inlay\")"));
+    let rust =
+        (!kind.rust_targets.is_empty()).then(|| format!(".rust_constructor({})", factories(kind)));
     let ends: String = [apple, android, rust].into_iter().flatten().collect();
-    format!("inlay::KindSpec::new(\"{}\"){ends}", kind.name)
+    format!("inlay::InlayKindSpec::new(\"{}\"){ends}", kind.name)
 }
 
 fn factories(kind: &Kind) -> String {
     let arms = TARGETS
         .iter()
-        .filter(|(target, ..)| kind.rust.contains(target))
+        .filter(|(target, ..)| kind.rust_targets.contains(target))
         .map(|(_, cfg, module)| {
             format!(
                 "{cfg} => {{ Some(crate::{module}::{}) }}",

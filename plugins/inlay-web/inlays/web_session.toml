@@ -1,57 +1,57 @@
 kind = "web_session"
 doc = "A web page and its history, cookies and scroll position, kept while any clone of it lives. Show it with `WebView`."
-object = true
-new = ["url"]
+native_object = true
+constructor_props = ["url"]
 apple = true
 android = true
-rust = ["windows", "linux", "web"]
+rust_targets = ["windows", "linux", "web"]
 [props]
-# Loaded when it changes: a URL, or a file's path (`parallax_inlay::asset`).
+# Loaded when it changes: a URL, or a file's path (`parallax_inlay::bundled_asset_address` for a shipped one).
 url = { str = "" }
 # A page given as text. It wins: `url` is not loaded while this is set.
 html = { option = "str" }
 user_agent = { option = "str" }
-javascript = { bool = true }
+javascript_enabled = { bool = true }
 # Lets Safari's, Chrome's or WebView2's developer tools attach.
-inspectable = { bool = false }
+developer_tools_enabled = { bool = false }
 # No cookies or storage kept. Read once, when the session is made.
-private = { bool = false }
+private_browsing = { bool = false }
 # The OS's swipe back and forward through the page's own history.
-swipe_navigation = { bool = false }
+swipe_navigation_enabled = { bool = false }
 # JavaScript run in every page before its own.
-scripts = { array = "str" }
-# Links with these schemes reach `opened` instead of loading ("mailto", "tel").
-external_schemes = { array = "str" }
-[records.WebState]
+scripts_run_before_page = { array = "str" }
+# Links with these schemes reach `link_sent_to_app` instead of loading ("mailto", "tel").
+url_schemes_sent_to_app = { array = "str" }
+[records.WebPageState]
 url = "str"
 title = "str"
 can_go_back = "bool"
 can_go_forward = "bool"
-loading = "bool"
-[records.WebScript]
-# Comes back in `evaluated`.
+is_loading = "bool"
+[records.JavascriptToEvaluate]
+# Comes back in `javascript_evaluated`.
 id = "i32"
 source = "str"
-[records.WebResult]
+[records.JavascriptResult]
 id = "i32"
 # The value as JSON, or the error's message.
-value = "str"
-ok = "bool"
+json_or_error_message = "str"
+succeeded = "bool"
 [events]
-state = { value = "WebState" }
+page_state_changed = { value = "WebPageState" }
 # 0 to 1.
-progress = { value = "f64" }
+loading_progress_changed = { value = "f64" }
 # What the page sent with `window.parallax.postMessage(text)`.
-message = { value = "str" }
-# A link to another window, or with one of `external_schemes`: its URL.
-opened = { value = "str" }
-evaluated = { value = "WebResult" }
-failed = { value = "str" }
+page_message_received = { value = "str" }
+# A link to another window, or with one of `url_schemes_sent_to_app`: its URL.
+link_sent_to_app = { value = "str" }
+javascript_evaluated = { value = "JavascriptResult" }
+loading_failed = { value = "str" }
 [commands]
 # As `url`.
-load = { value = "str" }
-back = {}
-forward = {}
+load_url = { value = "str" }
+go_back = {}
+go_forward = {}
 reload = {}
-stop = {}
-evaluate = { value = "WebScript" }
+stop_loading = {}
+evaluate_javascript = { value = "JavascriptToEvaluate" }

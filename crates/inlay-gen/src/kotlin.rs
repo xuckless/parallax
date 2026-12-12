@@ -85,12 +85,12 @@ const RECORD: &str = r#"
 data class {name}(
     {fields}
 ) {
-    fun put(writer: Writer) {
+    fun writeTo(writer: WireWriter) {
         {writes}
     }
 
     companion object {
-        fun take(reader: Reader): {name} = {name}(
+        fun readFrom(reader: WireReader): {name} = {name}(
             {reads}
         )
     }
@@ -165,24 +165,27 @@ fn kind(model: &Model, kind: &Kind) -> String {
             value.unwrap_or_default()
         )
     });
-    let emits = kind.events.iter().enumerate().map(|(index, event)| {
+    let senders = kind.events.iter().enumerate().map(|(index, event)| {
         let name = upper_camel(&event.name);
         let parameter = parameter(event);
-        let emit = match &event.value {
+        let send = match &event.value {
             Some(ty) => format!(
-                "emit({index}) {{ writer -> {} }}",
+                "sendEvent({index}) {{ writer -> {} }}",
                 ty.write(KOTLIN, "writer", "value")
             ),
-            None => format!("emit({index}) {{}}"),
+            None => format!("sendEvent({index}) {{}}"),
         };
-        let body = match &event.echoes {
+        let body = match &event.updates_prop {
             Some(prop) => {
                 let prop = member(KOTLIN, prop);
-                format!("{{\n    props = props.copy({prop} = value)\n    {emit}\n}}")
+                format!("{{\n    props = props.copy({prop} = value)\n    {send}\n}}")
             }
-            None => format!("= {emit}"),
+            None => format!("= {send}"),
         };
-        documented(&event.doc, &format!("fun emit{name}({parameter}) {body}"))
+        documented(
+            &event.doc,
+            &format!("fun send{name}Event({parameter}) {body}"),
+        )
     });
     let base = match kind.shape {
         Shape::Object => "InlayObject",
@@ -196,7 +199,7 @@ fn kind(model: &Model, kind: &Kind) -> String {
         ("fields", fields(model, &kind.props)),
         ("setters", lines(setters)),
         ("commands", lines(commands)),
-        ("emits", lines(emits)),
+        ("senders", lines(senders)),
         ("reads", lines(reads)),
         ("sets", lines(sets)),
         ("cases", lines(cases)),
@@ -240,22 +243,22 @@ abstract class {name}InlayBase(context: Context) : {base}(context) {
     // Props: called for each one that changed, once `props` holds them all.
     {setters}
     /** After the setters of one change. */
-    open fun done() {}
+    open fun propsChanged() {}
 
     {commands}
 
-    // Events. One that echoes a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
-    {emits}
+    // Events. One that updates a prop sets it, as the Rust side does: the prop comes back only if the app refuses it.
+    {senders}
 
-    final override fun apply(mask: Long, reader: Reader) {
+    final override fun applyProps(mask: Long, reader: WireReader) {
         props = {name}Props(
             {reads}
         )
         {sets}
-        done()
+        propsChanged()
     }
 
-    final override fun command(index: Int, reader: Reader) {
+    final override fun runCommand(index: Int, reader: WireReader) {
         when (index) {
             {cases}
         }

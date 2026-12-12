@@ -17,7 +17,7 @@ use crate::types::{Literal, SCALARS, Type};
 /// Types several kinds use; not a kind.
 const SHARED: &str = "_shared.toml";
 
-/// `changed` has one bit per prop.
+/// `changed_props_mask` has one bit per prop.
 const MAX_PROPS: usize = 64;
 
 /// A plugin's kinds and the types they use, which are one module in every language, so a kind may use the types of
@@ -62,7 +62,7 @@ pub struct Event {
     pub doc: String,
     pub value: Option<Type>,
     /// The prop an event's value updates.
-    pub echoes: Option<String>,
+    pub updates_prop: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,10 +71,10 @@ pub struct Kind {
     pub doc: String,
     pub shape: Shape,
     /// The props the constructor takes, in order.
-    pub new: Vec<String>,
+    pub constructor_props: Vec<String>,
     pub apple: Option<Host>,
     pub android: bool,
-    pub rust: Vec<RustTarget>,
+    pub rust_targets: Vec<RustTarget>,
     pub props: Vec<Field>,
     pub events: Vec<Event>,
     pub commands: Vec<Event>,
@@ -91,11 +91,11 @@ pub enum Shape {
 pub struct View {
     pub input: Input,
     pub layer: Layer,
-    pub intrinsic: bool,
-    pub keep: Keep,
-    pub first_frame: bool,
+    pub sized_by_native_view: bool,
+    pub off_screen_policy: OffScreenPolicy,
+    pub reports_first_frame: bool,
     /// The plugin draws the kind itself (`crate::fallback::<kind>`) where the target has no view.
-    pub fallback: bool,
+    pub parallax_fallback: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,9 +120,9 @@ pub enum Layer {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Keep {
-    Pool { warm: usize },
-    Asleep { live: usize },
+pub enum OffScreenPolicy {
+    ReturnToPool { views_made_ahead: usize },
+    KeepState { max_live_views: usize },
 }
 
 /// The runtime class a kind's generated Swift base extends.
@@ -130,7 +130,7 @@ pub enum Keep {
 pub enum Host {
     /// `InlayView`, or an object's `InlayObject`.
     Plain,
-    /// `SwiftUIInlay`. (Compose needs no such choice: `ComposeInlay` is a view a kind holds.)
+    /// `SwiftUIInlayView`. (Compose needs no such choice: `ComposeInlayView` is a view a kind holds.)
     SwiftUi,
 }
 
@@ -149,23 +149,23 @@ struct KindFile {
     kind: String,
     doc: String,
     #[serde(default)]
-    object: bool,
+    native_object: bool,
     #[serde(default)]
-    new: Vec<String>,
+    constructor_props: Vec<String>,
     input: Option<InputKey>,
     claims: Option<Vec<Axis>>,
     layer: Option<Layer>,
-    intrinsic: Option<bool>,
-    pool: Option<usize>,
-    asleep: Option<usize>,
-    first_frame: Option<bool>,
-    fallback: Option<bool>,
+    sized_by_native_view: Option<bool>,
+    pooled_views_made_ahead: Option<usize>,
+    max_live_views: Option<usize>,
+    reports_first_frame: Option<bool>,
+    parallax_fallback: Option<bool>,
     #[serde(default)]
     apple: AppleKey,
     #[serde(default)]
     android: bool,
     #[serde(default)]
-    rust: Vec<RustTarget>,
+    rust_targets: Vec<RustTarget>,
     #[serde(default)]
     props: IndexMap<String, PropKey>,
     #[serde(default)]
@@ -213,7 +213,7 @@ impl Default for AppleKey {
     }
 }
 
-/// `"str"`, `"Icon"`, `{ option = … }` or `{ array = … }`.
+/// `"str"`, `"InlayIcon"`, `{ option = … }` or `{ array = … }`.
 #[derive(Deserialize)]
 #[serde(
     untagged,
@@ -255,7 +255,7 @@ struct PropKey {
     r#enum: Option<String>,
     default: Option<DefaultKey>,
     record: Option<String>,
-    object: Option<String>,
+    native_object: Option<String>,
     option: Option<TypeKey>,
     array: Option<TypeKey>,
 }
@@ -263,11 +263,11 @@ struct PropKey {
 #[derive(Deserialize)]
 #[serde(
     deny_unknown_fields,
-    expecting = "an event, {} or { value = <type>, echoes = <prop> }"
+    expecting = "an event, {} or { value = <type>, updates_prop = <prop> }"
 )]
 struct EventKey {
     value: Option<TypeKey>,
-    echoes: Option<String>,
+    updates_prop: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -576,7 +576,7 @@ impl Model {
 
     fn kind(&self, source: &Source, file: &KindFile) -> Result<Kind, Error> {
         source.names("props", file.props.keys(), TAKEN_PROPS)?;
-        if !file.object {
+        if !file.native_object {
             source.names("props", file.props.keys(), TAKEN_VIEW_PROPS)?;
         }
         source.names("events", file.events.keys(), TAKEN_EVENTS)?;
@@ -600,20 +600,24 @@ impl Model {
                 })
             })
             .collect::<Result<Vec<Field>, Error>>()?;
-        let distinct: BTreeSet<&String> = file.new.iter().collect();
-        if distinct.len() != file.new.len() {
-            return Err(source.error("new", "names a prop twice"));
+        let distinct: BTreeSet<&String> = file.constructor_props.iter().collect();
+        if distinct.len() != file.constructor_props.len() {
+            return Err(source.error("constructor_props", "names a prop twice"));
         }
-        if let Some(name) = file.new.iter().find(|n| !file.props.contains_key(*n)) {
-            return Err(source.error("new", format!("no prop `{name}`")));
+        if let Some(name) = file
+            .constructor_props
+            .iter()
+            .find(|n| !file.props.contains_key(*n))
+        {
+            return Err(source.error("constructor_props", format!("no prop `{name}`")));
         }
         if let Some(prop) = props
             .iter()
-            .find(|prop| prop.default.is_none() && !file.new.contains(&prop.name))
+            .find(|prop| prop.default.is_none() && !file.constructor_props.contains(&prop.name))
         {
             return Err(source.error(
                 format!("props.{}", prop.name),
-                "has no default, so `new` must name it",
+                "has no default, so `constructor_props` must name it",
             ));
         }
         let value = |key: String, ty: &Option<TypeKey>| {
@@ -627,12 +631,12 @@ impl Model {
             .map(|(name, event)| {
                 let key = format!("events.{name}");
                 let value = value(key.clone(), &event.value)?;
-                if let Some(echoes) = &event.echoes {
-                    let prop = props.iter().find(|prop| prop.name == *echoes);
+                if let Some(updates_prop) = &event.updates_prop {
+                    let prop = props.iter().find(|prop| prop.name == *updates_prop);
                     if prop.map(|prop| &prop.ty) != value.as_ref() || prop.is_none() {
                         return Err(source.error(
-                            format!("{key}.echoes"),
-                            format!("`{echoes}` is not a prop of the event value's type"),
+                            format!("{key}.updates_prop"),
+                            format!("`{updates_prop}` is not a prop of the event value's type"),
                         ));
                     }
                 }
@@ -640,7 +644,7 @@ impl Model {
                     name: name.clone(),
                     doc: source.doc(&["events", name]),
                     value,
-                    echoes: event.echoes.clone(),
+                    updates_prop: event.updates_prop.clone(),
                 })
             })
             .collect::<Result<_, Error>>()?;
@@ -652,7 +656,7 @@ impl Model {
                     name: name.clone(),
                     doc: source.doc(&["commands", name]),
                     value: value(format!("commands.{name}"), &command.value)?,
-                    echoes: None,
+                    updates_prop: None,
                 })
             })
             .collect::<Result<_, Error>>()?;
@@ -660,13 +664,13 @@ impl Model {
             name: file.kind.clone(),
             doc: file.doc.clone(),
             shape: shape(source, file)?,
-            new: file.new.clone(),
+            constructor_props: file.constructor_props.clone(),
             apple: match file.apple {
                 AppleKey::Class(class) => class.then_some(Host::Plain),
                 AppleKey::Named(SwiftUi::SwiftUi) => Some(Host::SwiftUi),
             },
             android: file.android,
-            rust: file.rust.clone(),
+            rust_targets: file.rust_targets.clone(),
             props,
             events,
             commands,
@@ -722,7 +726,7 @@ impl Model {
                     ty @ (Type::Record(_) | Type::Icon) => Ok((ty, Some(Literal::Empty))),
                     _ => Err(source.error(key, format!("`{name}` is not a record"))),
                 }),
-            prop.object
+            prop.native_object
                 .as_ref()
                 .map(|name| Ok((Type::Object(name.clone()), None))),
             prop.option
@@ -766,7 +770,7 @@ impl Model {
                 return Err(source.error(
                     format!("props.{}", prop.name),
                     format!(
-                        "no kind `{name}` with `object = true` on every side this kind is on (apple, android)"
+                        "no kind `{name}` with `native_object = true` on every side this kind is on (apple, android)"
                     ),
                 ));
             }
@@ -780,13 +784,16 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
         ("input", file.input.is_some()),
         ("claims", file.claims.is_some()),
         ("layer", file.layer.is_some()),
-        ("intrinsic", file.intrinsic.is_some()),
-        ("pool", file.pool.is_some()),
-        ("asleep", file.asleep.is_some()),
-        ("first_frame", file.first_frame.is_some()),
-        ("fallback", file.fallback.is_some()),
+        ("sized_by_native_view", file.sized_by_native_view.is_some()),
+        (
+            "pooled_views_made_ahead",
+            file.pooled_views_made_ahead.is_some(),
+        ),
+        ("max_live_views", file.max_live_views.is_some()),
+        ("reports_first_frame", file.reports_first_frame.is_some()),
+        ("parallax_fallback", file.parallax_fallback.is_some()),
     ];
-    if file.object {
+    if file.native_object {
         return match view_keys.iter().find(|(_, given)| *given) {
             Some((key, _)) => Err(source.error(*key, "an object has no view to say this of")),
             None => Ok(Shape::Object),
@@ -802,20 +809,23 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
         }
         (None, _) => return Err(source.error("input", "a view needs \"os\" or \"app\"")),
     };
-    let keep = match (file.pool, file.asleep) {
-        (Some(warm), None) => Keep::Pool { warm },
-        (None, Some(live)) => Keep::Asleep { live },
+    let off_screen_policy = match (file.pooled_views_made_ahead, file.max_live_views) {
+        (Some(views_made_ahead), None) => OffScreenPolicy::ReturnToPool { views_made_ahead },
+        (None, Some(max_live_views)) => OffScreenPolicy::KeepState { max_live_views },
         (Some(_), Some(_)) | (None, None) => {
-            return Err(source.error("pool", "a view needs one of `pool` and `asleep`"));
+            return Err(source.error(
+                "pooled_views_made_ahead",
+                "a view needs one of `pooled_views_made_ahead` and `max_live_views`",
+            ));
         }
     };
     Ok(Shape::View(View {
         input,
         layer: file.layer.unwrap_or_default(),
-        intrinsic: file.intrinsic.unwrap_or(false),
-        keep,
-        first_frame: file.first_frame.unwrap_or(false),
-        fallback: file.fallback.unwrap_or(false),
+        sized_by_native_view: file.sized_by_native_view.unwrap_or(false),
+        off_screen_policy,
+        reports_first_frame: file.reports_first_frame.unwrap_or(false),
+        parallax_fallback: file.parallax_fallback.unwrap_or(false),
     }))
 }
 

@@ -19,28 +19,28 @@ final class ToolbarInlay: ToolbarInlayBase {
 
   override var view: PlatformView { bar }
 
-  override func setGroups(_ groups: [BarGroup]) {
+  override func setItemGroups(_ groups: [BarItemGroup]) {
     // The same items keep their buttons, so a new badge doesn't make the glass again.
     if capsules.map({ $0.buttons.map(\.id) }) != groups.map({ $0.items.map(\.id) }) { rebuild(groups) }
   }
 
-  override func done() {
-    for (group, capsule) in zip(props.groups, capsules) {
+  override func propsChanged() {
+    for (group, capsule) in zip(props.itemGroups, capsules) {
       #if canImport(UIKit)
       let (accent, label) = (UIColor.tintColor, UIColor.label)
       #else
       let (accent, label) = (NSColor.controlAccentColor, NSColor.labelColor)
       #endif
-      capsule.glass.glassTintColor = group.prominent ? props.tint ?? accent : nil
+      capsule.glass.glassTintColor = group.accentFilled ? props.tintColor ?? accent : nil
       for (item, button) in zip(group.items, capsule.buttons) {
-        button.show(item, ink: group.prominent ? .white : props.tint ?? label)
+        button.show(item, ink: group.accentFilled ? .white : props.tintColor ?? label)
       }
     }
   }
 
-  private func rebuild(_ groups: [BarGroup]) {
+  private func rebuild(_ groups: [BarItemGroup]) {
     for capsule in capsules {
-      for button in capsule.buttons { forget(button) }
+      for button in capsule.buttons { stopListening(to: button) }
       capsule.glass.removeFromSuperview()
     }
     capsules = groups.map { group in
@@ -69,9 +69,9 @@ final class ToolbarInlay: ToolbarInlayBase {
     }
   }
 
-  @objc private func pressed(_ button: BarButton) { emitPressed(button.id) }
+  @objc private func pressed(_ button: BarButton) { sendItemPressedEvent(button.id) }
 
-  override func measure(_ limit: Constraint) -> CGSize { limit.fit(bar.constrainedSize) }
+  override func measure(_ limits: SizeLimits) -> CGSize { limits.sizeWithinLimits(bar.constrainedSize) }
 }
 
 #if canImport(UIKit)
@@ -115,9 +115,9 @@ private final class BarButton: UIButton {
     if self.configuration != configuration { self.configuration = configuration }
     isEnabled = item.enabled
     accessibilityLabel = item.title
-    accessibilityValue = item.badge
-    badge.text = item.badge
-    badge.isHidden = item.badge == nil
+    accessibilityValue = item.badgeText
+    badge.text = item.badgeText
+    badge.isHidden = item.badgeText == nil
   }
 
   @available(*, unavailable)
@@ -166,9 +166,9 @@ private final class BarButton: NSButton {
     isEnabled = item.enabled
     toolTip = item.title
     setAccessibilityLabel(item.title)
-    setAccessibilityValue(item.badge)
-    badge.stringValue = item.badge ?? ""
-    badge.isHidden = item.badge == nil
+    setAccessibilityValue(item.badgeText)
+    badge.stringValue = item.badgeText ?? ""
+    badge.isHidden = item.badgeText == nil
   }
 
   @available(*, unavailable)

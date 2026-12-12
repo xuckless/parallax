@@ -13,9 +13,9 @@ Apps and plugins depend on `parallax` only. It re-exports everything they need, 
 | **A**, Parallax's own | Widgets and their builders, theme tokens and style builders, motion, the behaviour table, entry points (`run`, `android_main!`), gesture tuning, plugin extension points, `cargo parallax` commands and `parallax.toml` / `[package.metadata.parallax]` keys | Source-compatible: code that builds on 0.N.0 builds on every 0.N.x. Checked by `cargo-semver-checks` in CI |
 | **B**, GPUI | `parallax::gpui`: `App`, `Window`, `Context`, `Entity`, elements, the style DSL, events, geometry, backends | Re-exported, not wrapped. Unchanged within a line (one exact fork pin); a GPUI sync that breaks it waits for the next line |
 
-**Outside both**, however public: `#[doc(hidden)]` items. In `parallax-inlay` ([inlay.md](inlay.md)) those are the modules
-`windows`, `linux` and `web`, which Parallax's own media kinds share and which follow the engines they wrap, and
-`Emitter::emit`, for generated code. Any of them may change in a patch release.
+**Outside both**, however public: `#[doc(hidden)]` items. In `parallax-inlay` ([inlay.md](inlay.md)) those are the
+modules `windows`, `linux` and `web`, which Parallax's own media kinds share and which follow the engines they wrap, and
+`InlayEventSender::send_event`, for generated code. Any of them may change in a patch release.
 
 ## Semver rules
 
@@ -53,6 +53,5 @@ for one line. Every deprecation is a CHANGELOG line naming its replacement.
 `main` holds the next line. Fixes for the current line land on `release/0.N` (cut at `0.N.0`) and ship as
 `0.N.x`; a fix that applies to both is merged to `main` too. Only the newest line gets fixes.
 
----
-*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
-*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*
+--- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
+please [raise an issue](https://github.com/xuckless/parallax/issues).*
