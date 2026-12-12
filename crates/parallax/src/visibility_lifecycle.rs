@@ -100,3 +100,95 @@ pub fn view_lifecycle_transition(
             (*next, *action)
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui::{point, size};
+
+    use super::*;
+
+    /// Every state × event, so a pair that does nothing is written down too.
+    #[test]
+    fn every_phase_and_event_has_one_outcome() {
+        use {Action as A, Event as E, Phase as P};
+        // phase: what each event of the header does, as (next phase, action).
+        const EVENTS: [Event; 6] = [E::Near, E::Far, E::Evict, E::Drawn, E::Broke, E::Lost];
+        let rows: [(Phase, [(Phase, Action); 6]); 4] = [
+            (
+                P::Asleep,
+                [
+                    (P::Warming, A::Mount),
+                    (P::Asleep, A::None),
+                    (P::Asleep, A::None),
+                    (P::Asleep, A::None),
+                    (P::Asleep, A::None),
+                    (P::Asleep, A::None),
+                ],
+            ),
+            (
+                P::Warming,
+                [
+                    (P::Warming, A::None),
+                    (P::Asleep, A::Release),
+                    (P::Asleep, A::Release),
+                    (P::Live, A::Unveil),
+                    (P::Failed, A::Discard),
+                    (P::Asleep, A::Discard),
+                ],
+            ),
+            (
+                P::Live,
+                [
+                    (P::Live, A::None),
+                    (P::Asleep, A::Release),
+                    (P::Asleep, A::Release),
+                    (P::Live, A::None),
+                    (P::Failed, A::Discard),
+                    (P::Asleep, A::Discard),
+                ],
+            ),
+            (
+                P::Failed,
+                [
+                    (P::Failed, A::None),
+                    (P::Asleep, A::None),
+                    (P::Failed, A::None),
+                    (P::Failed, A::None),
+                    (P::Failed, A::None),
+                    (P::Failed, A::None),
+                ],
+            ),
+        ];
+        for (phase, outcomes) in rows {
+            for (event, outcome) in EVENTS.into_iter().zip(outcomes) {
+                assert_eq!(
+                    view_lifecycle_transition(phase, event),
+                    outcome,
+                    "{phase:?} × {event:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn proximity_counts_from_the_part_that_can_be_seen() {
+        use ScreenProximity::{Far, Near, Visible};
+        let rect = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
+        let seen = rect(0., 100., 400., 600.);
+        let rows = [
+            ("inside", rect(10., 200., 100., 50.), Visible),
+            ("cut by the edge", rect(10., 690., 100., 50.), Visible),
+            ("touching the edge", rect(10., 700., 100., 50.), Visible),
+            ("no size yet, inside", rect(10., 200., 0., 0.), Visible),
+            ("just past the edge", rect(10., 701., 100., 50.), Near),
+            ("the margin's last pixel", rect(10., 820., 100., 50.), Near),
+            ("past the margin", rect(10., 821., 100., 50.), Far),
+            ("above, in the margin", rect(10., -10., 100., 50.), Near),
+            ("above, past the margin", rect(10., -71., 100., 50.), Far),
+            ("beside, past the margin", rect(521., 200., 100., 50.), Far),
+        ];
+        for (name, bounds, proximity) in rows {
+            assert_eq!(ScreenProximity::of(bounds, seen), proximity, "{name}");
+        }
+    }
+}
