@@ -22,3 +22,23 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.video"
+
+# The Android side (docs/inlay-media-android.md).
+[package.metadata.parallax.android]
+kotlin = "android/kotlin"
+application = "android/application.xml"
+proguard = "android/proguard-rules.pro"
+permissions = ["INTERNET", "ACCESS_NETWORK_STATE"]
+# The newest that compile against API 35, as every plugin's here.
+dependencies = [
+    "androidx.media3:media3-exoplayer:1.9.4",
+    "androidx.media3:media3-exoplayer-hls:1.9.4",
+    "androidx.media3:media3-exoplayer-dash:1.9.4",
+    "androidx.media3:media3-session:1.9.4",
+    "androidx.media3:media3-ui:1.9.4",
+    "androidx.media3:media3-cast:1.9.4",
+    "androidx.mediarouter:mediarouter:1.8.1",
+    "androidx.appcompat:appcompat:1.7.1",
+    "androidx.lifecycle:lifecycle-process:2.9.4",
+    "com.google.android.gms:play-services-cast-framework:22.1.0",
+]
