@@ -284,7 +284,11 @@ impl Engine {
         self.emitter.say(say::STATUS, &status);
     }
 
-    fn set(&mut self, mask: u64, props: crate::Player) {
+    fn set(&mut self, mask: u64, mut props: crate::Player) {
+        // It may have stopped by itself since: only the app's word starts it again.
+        if mask & bit::PLAYING == 0 {
+            props.playing = self.props.playing;
+        }
         self.props = props;
         if mask & (bit::SOURCE | bit::HEADERS | bit::DRM) != 0 {
             (self.start, self.turn) = (None, Turn::None);
