@@ -110,7 +110,7 @@ final class CameraInlayFactory: NSObject, InlayFactory {
 
 /// What a `Camera` sees, filling its element.
 public struct CameraPreviewProps {
-  public var camera: CameraInlay? = nil
+  var camera: CameraInlay? = nil
 
   public init() {}
 }
@@ -122,7 +122,7 @@ open class CameraPreviewInlayBase: InlayView {
   public private(set) var props = CameraPreviewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setCamera(_ camera: CameraInlay?) {}
+  func setCamera(_ camera: CameraInlay?) {}
   /// After the setters of one change.
   open func done() {}
 

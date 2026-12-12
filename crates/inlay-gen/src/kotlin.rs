@@ -89,7 +89,7 @@ data class {name}(
     }
 
     companion object {
-        fun take(reader: Reader) = {name}(
+        fun take(reader: Reader): {name} = {name}(
             {reads}
         )
     }

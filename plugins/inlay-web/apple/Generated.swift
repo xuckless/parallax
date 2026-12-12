@@ -193,7 +193,7 @@ final class WebSessionInlayFactory: NSObject, InlayFactory {
 
 /// Shows a `WebSession`. One view at a time shows a session: the last one made.
 public struct WebViewProps {
-  public var session: WebSessionInlay? = nil
+  var session: WebSessionInlay? = nil
   /// A clear page background shows `Inlay::background`.
   public var transparent: Bool = false
   /// Room the app's bars cover, so the page's ends scroll clear of them.
@@ -209,7 +209,7 @@ open class WebViewInlayBase: InlayView {
   public private(set) var props = WebViewProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setSession(_ session: WebSessionInlay?) {}
+  func setSession(_ session: WebSessionInlay?) {}
   /// A clear page background shows `Inlay::background`.
   open func setTransparent(_ transparent: Bool) {}
   /// Room the app's bars cover, so the page's ends scroll clear of them.

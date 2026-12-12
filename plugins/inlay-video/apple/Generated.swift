@@ -223,7 +223,7 @@ final class PlayerInlayFactory: NSObject, InlayFactory {
 
 /// A `Player`'s picture, under the app's own controls.
 public struct VideoProps {
-  public var player: PlayerInlay? = nil
+  var player: PlayerInlay? = nil
   public var fit: VideoFit = VideoFit.contain
   /// Picture in picture starts by itself when the app leaves the screen.
   public var autoPictureInPicture: Bool = false
@@ -238,7 +238,7 @@ open class VideoInlayBase: InlayView {
   public private(set) var props = VideoProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setPlayer(_ player: PlayerInlay?) {}
+  func setPlayer(_ player: PlayerInlay?) {}
   open func setFit(_ fit: VideoFit) {}
   /// Picture in picture starts by itself when the app leaves the screen.
   open func setAutoPictureInPicture(_ autoPictureInPicture: Bool) {}
@@ -277,7 +277,7 @@ final class VideoInlayFactory: NSObject, InlayFactory {
 
 /// A `Player` with the OS's own controls: AirPlay or Cast, captions, full screen.
 public struct VideoControlsProps {
-  public var player: PlayerInlay? = nil
+  var player: PlayerInlay? = nil
   public var fit: VideoFit = VideoFit.contain
 
   public init() {}
@@ -290,7 +290,7 @@ open class VideoControlsInlayBase: InlayView {
   public private(set) var props = VideoControlsProps()
 
   // Props: called for each one that changed, once `props` holds them all.
-  open func setPlayer(_ player: PlayerInlay?) {}
+  func setPlayer(_ player: PlayerInlay?) {}
   open func setFit(_ fit: VideoFit) {}
   /// After the setters of one change.
   open func done() {}
