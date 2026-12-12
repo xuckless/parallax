@@ -49,3 +49,22 @@ windows = { version = "0.62", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# The web (src/web.rs): an `<iframe>` (docs/inlay-media-web.md).
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+log = "0.4"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlElement",
+    "HtmlIFrameElement",
+    "Location",
+    "MessageEvent",
+    "Node",
+    "Window",
+] }
