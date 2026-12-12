@@ -500,7 +500,7 @@ impl<K: Kind> Element for Inlay<K> {
                 layer: self.layer,
                 input: K::SPEC.input,
             };
-            paint::element(&view.view, shape, lease.engine.inlay(view.id))
+            paint::element(&view.view, shape, bounds.size, lease.engine.inlay(view.id))
         });
         let poster = match lease.phase.get() {
             Phase::Live => None,

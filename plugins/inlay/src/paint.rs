@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     AnyElement, CornerShape, Corners, IntoElement, NativeView, NativeViewLayer, NativeViewStyle,
-    NativeViewTouches, Pixels,
+    NativeViewTouches, ParentElement as _, Pixels, Size, Styled as _, div,
 };
 
 use crate::hear::Heard;
@@ -18,10 +18,12 @@ pub(crate) struct Shape {
     pub input: Input,
 }
 
-/// `rust`: the implementation to tell its size, place, focus and input, where kinds are Rust.
+/// `rust`: the implementation to ask for its place in `room`, the inlay's size, and to tell its size, place, focus and
+/// input, where kinds are Rust.
 pub(crate) fn element(
     view: &NativeView,
     shape: Shape,
+    room: Size<Pixels>,
     rust: Option<Rc<dyn RustInlay>>,
 ) -> AnyElement {
     let element = view.styled(NativeViewStyle {
@@ -40,13 +42,22 @@ pub(crate) fn element(
         },
     });
     match rust {
-        Some(rust) => Heard {
-            element,
-            view: view.clone(),
-            rust,
-            input: shape.input,
+        Some(rust) => {
+            let place = rust.place(room);
+            div()
+                .absolute()
+                .left(place.origin.x)
+                .top(place.origin.y)
+                .w(place.size.width)
+                .h(place.size.height)
+                .child(Heard {
+                    element,
+                    view: view.clone(),
+                    rust,
+                    input: shape.input,
+                })
+                .into_any_element()
         }
-        .into_any_element(),
         None => element.into_any_element(),
     }
 }

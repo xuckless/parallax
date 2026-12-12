@@ -11,7 +11,7 @@ use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use parallax::gpui::{App, NativeView, Size, Task, Window};
+use parallax::gpui::{App, Bounds, NativeView, Size, Task, Window};
 use parallax::linux::{Committed, NativeViewBuffers};
 use wayland_client::protocol::{wl_buffer, wl_callback, wl_shm, wl_surface};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, event_created_child};
@@ -201,6 +201,13 @@ impl View {
     pub fn attached(&self, view: &NativeView) {
         let buffers = NativeViewBuffers::of(view);
         self.frames.0.state().view = buffers;
+    }
+
+    /// Shows only `part` of each picture (fractions), stretched over the view.
+    pub fn part(&self, part: Bounds<f32>) {
+        if let Some(view) = &self.frames.0.state().view {
+            view.set_part(part);
+        }
     }
 
     /// `RustInlay::sight`. `Visible` also comes when GPUI paints again a view it had left out.

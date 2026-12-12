@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use parallax::gpui::{NativeView, Pixels, Point, Size};
+use parallax::gpui::{Bounds, NativeView, Pixels, Point, Size};
 
 use crate::life::Sight;
 use crate::value::Reader;
@@ -94,6 +94,11 @@ pub trait RustInlay: Any {
     fn sight(&self, _: Sight) {}
     /// Forget what the last inlay left: scroll, focus, highlights.
     fn renew(&self) {}
+    /// Where the view goes in an element of size `room`: a picture that keeps its shape leaves bars, where the app's own
+    /// background shows. Called inside layout; refresh the window when the answer changes.
+    fn place(&self, room: Size<Pixels>) -> Bounds<Pixels> {
+        Bounds::new(Point::default(), room)
+    }
     /// The view was laid out at this size, at the window's scale factor. Called inside layout when either changes, and
     /// before the first props: keep it, emit nothing.
     fn resize(&self, _: Size<Pixels>, _scale: f32) {}
