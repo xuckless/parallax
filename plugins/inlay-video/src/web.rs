@@ -319,10 +319,16 @@ impl RustInlay for Player {
             self.video.set_current_time(at);
         }
         self.video.set_muted(props.muted);
-        self.video.set_volume(props.volume.clamp(0., 1.));
-        // A load goes back to the default one.
-        self.video.set_default_playback_rate(props.rate);
-        self.video.set_playback_rate(props.rate);
+        // Each throws at a number it can't take (NaN, a rate past the browser's), which web-sys doesn't catch.
+        let numbers = [
+            ("volume", props.volume.clamp(0., 1.)),
+            // A load goes back to the default one.
+            ("defaultPlaybackRate", props.rate),
+            ("playbackRate", props.rate),
+        ];
+        for (name, number) in numbers {
+            dom::set(&self.video, name, &number.into());
+        }
         self.video.set_loop(props.looped);
         if mask & NAMES != 0 && !(props.title.is_empty() && props.artist.is_empty()) {
             self.name(&props);
@@ -336,7 +342,8 @@ impl RustInlay for Player {
     fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
         // `seek`, the only one.
         match (index, f64::take(from)) {
-            (0, Some(at)) => self.video.set_current_time(at),
+            // As in `apply`: it throws.
+            (0, Some(at)) => dom::set(&self.video, "currentTime", &at.into()),
             _ => log::error!("inlay-video: player's command {index} does not decode"),
         }
     }
