@@ -76,7 +76,7 @@ impl Value for Code {
     }
 }
 
-/// A camera session: photos and code scanning. Show it with `CameraPreview`. The app asks for the permission first.
+/// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
 #[derive(Clone)]
 pub struct Camera {
     pub facing: Facing,

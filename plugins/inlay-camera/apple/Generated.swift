@@ -43,7 +43,7 @@ public struct Code: Equatable {
   }
 }
 
-/// A camera session: photos and code scanning. Show it with `CameraPreview`. The app asks for the permission first.
+/// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
 public struct CameraProps {
   public var facing: Facing = Facing.back
   public var active: Bool = true
@@ -56,7 +56,7 @@ public struct CameraProps {
   public init() {}
 }
 
-/// A camera session: photos and code scanning. Show it with `CameraPreview`. The app asks for the permission first.
+/// A camera session: photos and code scanning. Show it with `CameraPreview`. The OS asks the person for the permission when it is first used.
 ///
 /// Your `CameraInlay` extends it and overrides what it needs.
 open class CameraInlayBase: InlayObject {
