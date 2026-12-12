@@ -28,6 +28,10 @@ For app developers, start here:
 | [widgets-choice.md](widgets-choice.md) | The generic checkbox, radio group, segmented control, button group, split button and spin button: shared kit, harness subjects |
 | [hackable-widgets.md](hackable-widgets.md) | The generic widgets as a brand baseline: every number a named field with a derived default (base, metrics, tuning), instance over theme over derived, the elastic slider and switch as examples |
 | [web-islands-guide.md](web-islands-guide.md) | Building a website with Parallax: an HTML shell with `<parallax-island>`s, why it beats a Parallax shell, the attributes, page settings, the live-window limit |
+| [native-islands.md](native-islands.md) | Parallax inside an existing app: `parallax::islands!`, `ParallaxIsland` in SwiftUI and Compose, messages, the library builds |
+| [native-islands-ios.md](native-islands-ios.md) | Islands on iOS: the Swift package, how a view hosts a GPUI window, patch 0189 |
+| [native-islands-android.md](native-islands-android.md) | Islands on Android: the AAR, `ParallaxView`, `ParallaxHost` for plugins |
+| [native-islands-macos.md](native-islands-macos.md) | Why macOS has no islands, and the route for later |
 | [motion.md](motion.md) | `parallax-motion` overview: its modules, what of GPUI it builds on, the rules every module keeps (no idle frames, reduce motion, ledgers) |
 | [native-views-guide.md](native-views-guide.md) | Native views for app code: what each target takes, using the handle, who gets the pointer, the example |
 | [looks.md](looks.md) | `parallax-looks`, the OS looks plugin: the `Look` enum, one theme module per look, how the demo's `--look` maps to it. |

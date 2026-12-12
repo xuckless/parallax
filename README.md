@@ -28,6 +28,8 @@ same app to more places and adds what a full app needs:
 - **Graphics extras.** Glass and blur materials, your own WGSL shaders, HDR and a 3D viewport.
 - **Native where it counts.** The OS's own alerts, menus, date pickers and share sheets. Native views (a web view, a
   video player) sit under your GPUI UI through cutouts.
+- **Fits an app you already have.** Put Parallax views in the pages of a SwiftUI, UIKit or Android app
+  ([native islands](docs/native-islands.md)).
 - **Accessible.** Screen readers work on every target.
 - **One CLI.** `cargo parallax run android`, `ios`, `web` or this desktop.
 - **Under the hood.** 150+ small patches to GPUI fix bugs and add hooks: touch on every desktop OS, mobile text input,
