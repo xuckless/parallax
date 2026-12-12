@@ -22,3 +22,11 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.pdf"
+
+# Windows (src/windows.rs): PDFium, which the app ships as pdfium.dll beside its executable, drawn into a swap chain in a
+# visual on GPUI's DirectComposition device (docs/inlay-windows.md), on the windows crate gpui_windows uses.
+[target.'cfg(target_os = "windows")'.dependencies]
+async-channel = "2"
+log = "0.4"
+pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi"] }
