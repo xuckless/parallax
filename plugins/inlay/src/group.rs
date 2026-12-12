@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Point, Window,
+    LayoutId, NativeViewGroup, Pixels, Point, Window,
 };
 
 use crate::engine::Engine;
@@ -58,17 +58,9 @@ pub(crate) struct Place {
     at: Point<Pixels>,
 }
 
-/// What a frame's painting needs of the group.
-#[derive(Clone, Copy)]
-pub(crate) struct Placed {
-    pub id: u32,
-    pub viewport: Bounds<Pixels>,
-    pub offset: Point<Pixels>,
-}
-
 impl Group {
     /// An inlay laid out at `origin` that was at `before` in the content: its place now, and the group's offset.
-    pub fn place(&self, before: Option<Place>, origin: Point<Pixels>) -> (Place, Placed) {
+    pub fn place(&self, before: Option<Place>, origin: Point<Pixels>) -> (Place, NativeViewGroup) {
         let viewport = self.viewport.get();
         let from_viewport = origin - viewport.origin;
         let offset = match (self.offset.get(), before) {
@@ -83,8 +75,8 @@ impl Group {
             group: self.id,
             at: from_viewport - offset,
         };
-        let placed = Placed {
-            id: self.id,
+        let placed = NativeViewGroup {
+            id: self.id.into(),
             viewport,
             offset,
         };
