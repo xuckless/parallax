@@ -78,7 +78,6 @@ crate::system_library! {
     gst_app_sink_pull_sample: unsafe extern "C" fn(Ptr) -> Ptr;
     gst_buffer_get_video_meta: unsafe extern "C" fn(Ptr) -> *const VideoMeta;
     gst_video_meta_api_get_type: unsafe extern "C" fn() -> usize;
-    gst_video_convert_sample: unsafe extern "C" fn(Ptr, Ptr, u64, *mut *mut GError) -> Ptr;
     gst_video_dma_drm_fourcc_from_string: unsafe extern "C" fn(Text, *mut u64) -> u32;
     gst_video_dma_drm_fourcc_to_string: unsafe extern "C" fn(u32, u64) -> *mut c_char;
     gst_is_dmabuf_memory: unsafe extern "C" fn(Ptr) -> c_int;
@@ -168,6 +167,19 @@ pub fn available() -> Result<(), String> {
 
 fn open() -> Result<&'static Gst, String> {
     GST.get_or_init(Gst::open).as_ref().map_err(String::clone)
+}
+
+/// Starts GStreamer. The first time reads its plugins, which can take a second.
+fn start() -> Result<&'static Gst, String> {
+    let gst = open()?;
+    let mut error = std::ptr::null_mut();
+    // SAFETY: no arguments; safe to call again.
+    let started =
+        unsafe { (gst.gst_init_check)(std::ptr::null_mut(), std::ptr::null_mut(), &mut error) };
+    match started {
+        0 => Err(why(error)),
+        _ => Ok(gst),
+    }
 }
 
 /// The library, for code that only runs on what it made.
@@ -280,17 +292,10 @@ impl Drop for Element {
 }
 
 impl Element {
-    /// Starts GStreamer (the first time reads its plugins, which can take a second: never on the main thread) and
-    /// makes the element or pipeline `description` names, as `gst-launch-1.0` reads it.
+    /// Makes the element or pipeline `description` names, as `gst-launch-1.0` reads it. Never on the main thread.
     pub fn launch(description: &str) -> Result<Self, String> {
-        let gst = open()?;
+        let gst = start()?;
         let mut error = std::ptr::null_mut();
-        // SAFETY: no arguments; safe to call again.
-        let started =
-            unsafe { (gst.gst_init_check)(std::ptr::null_mut(), std::ptr::null_mut(), &mut error) };
-        if started == 0 {
-            return Err(why(error));
-        }
         let text = c(description).ok_or("a NUL in the pipeline")?;
         // SAFETY: a valid string; the new element's floating reference becomes this value's.
         let made = unsafe {
@@ -776,23 +781,6 @@ impl Sample {
             Some(result)
         }
     }
-
-    /// The picture as a JPEG file's bytes. Slow: not on the main thread, nor a streaming one.
-    pub fn jpeg(&self) -> Result<Vec<u8>, String> {
-        let gst = gst();
-        let mut error = std::ptr::null_mut();
-        // SAFETY: a live sample and new caps, let go after; a new sample, or the error, is taken.
-        let made = unsafe {
-            let caps = (gst.gst_caps_from_string)(c"image/jpeg".as_ptr());
-            let wait = Duration::from_secs(5).as_nanos() as u64;
-            let made = (gst.gst_video_convert_sample)(self.0.as_ptr(), caps, wait, &mut error);
-            (gst.gst_mini_object_unref)(caps);
-            made
-        };
-        let made = NonNull::new(made).map(Self).ok_or_else(|| why(error))?;
-        made.bytes(|bytes, _| bytes.to_vec())
-            .ok_or_else(|| "the photo could not be read".into())
-    }
 }
 
 /// A camera PipeWire shows.
@@ -803,9 +791,9 @@ pub struct Camera {
     pub location: Option<String>,
 }
 
-/// The cameras on a PipeWire connection (the portal's), in PipeWire's order. GStreamer must have started.
-pub fn cameras(connection: BorrowedFd) -> Vec<Camera> {
-    let gst = gst();
+/// The cameras on a PipeWire connection (the portal's), in PipeWire's order. Never on the main thread.
+pub fn cameras(connection: BorrowedFd) -> Result<Vec<Camera>, String> {
+    let gst = start()?;
     let mut cameras = Vec::new();
     // SAFETY: the provider and its devices are new references, each let go once, as are the list and each device's
     // properties, whose strings are copied; the provider duplicates the descriptor.
@@ -813,7 +801,7 @@ pub fn cameras(connection: BorrowedFd) -> Vec<Camera> {
         let name = c"pipewiredeviceprovider".as_ptr();
         let provider = (gst.gst_device_provider_factory_get_by_name)(name);
         if provider.is_null() {
-            return cameras;
+            return Err("GStreamer has no PipeWire plugin".into());
         }
         let end = std::ptr::null::<c_char>();
         (gst.g_object_set)(provider, c"fd".as_ptr(), connection.as_raw_fd(), end);
@@ -842,7 +830,7 @@ pub fn cameras(connection: BorrowedFd) -> Vec<Camera> {
         (gst.g_list_free)(devices);
         (gst.gst_object_unref)(provider);
     }
-    cameras
+    Ok(cameras)
 }
 
 /// An `appsink`'s caps for a view that takes `formats`: the GPU's own pictures where the decoder makes them, else

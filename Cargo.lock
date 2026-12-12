@@ -5226,7 +5226,9 @@ dependencies = [
 name = "parallax-inlay-camera"
 version = "0.8.0"
 dependencies = [
+ "ashpd 0.13.13",
  "async-channel",
+ "image",
  "log",
  "parallax",
  "parallax-inlay",
