@@ -76,8 +76,7 @@ pub fn video(
                     return;
                 };
                 match wake {
-                    // It asks for its place again.
-                    Wake::Sized => drop(cx.update(|window, _| window.refresh())),
+                    Wake::Place => drop(cx.update(|window, _| window.refresh())),
                     Wake::Refused => {
                         if let Some(player) = view.player.borrow().upgrade() {
                             player.engine.send(Change::Refused);
@@ -176,6 +175,8 @@ impl RustInlay for View {
         {
             return log::error!("inlay-video: video's props do not decode");
         }
+        // Props come after the frame that asked for the place they change.
+        self.screen.wake.try_send(Wake::Place).ok();
         if mask & 1 == 0 {
             return;
         }

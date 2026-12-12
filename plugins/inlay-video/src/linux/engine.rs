@@ -49,8 +49,8 @@ pub enum Change {
 
 /// What wakes the view that shows a player.
 pub enum Wake {
-    /// The video's size is known, or another.
-    Sized,
+    /// The video's size, or how it fits, is another: the view wants its place again.
+    Place,
     Refused,
 }
 
@@ -91,9 +91,6 @@ impl Stage {
         if let Some(picture) = &scene.picture {
             picture.show(&screen.frames);
         }
-        if scene.size.is_some() {
-            screen.wake.try_send(Wake::Sized).ok();
-        }
         scene.screen = Some(screen);
     }
 
@@ -111,7 +108,7 @@ impl Stage {
         if let Some(screen) = &scene.screen {
             picture.show(&screen.frames);
             if sized {
-                screen.wake.try_send(Wake::Sized).ok();
+                screen.wake.try_send(Wake::Place).ok();
             }
         }
         scene.picture = Some(picture);
