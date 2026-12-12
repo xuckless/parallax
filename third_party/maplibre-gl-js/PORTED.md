@@ -5,5 +5,5 @@
 
 | Path | Commit | Parallax path | Kind | Dropped parts |
 |---|---|---|---|---|
-| `src/ui/handler/`: `scroll_zoom.ts` (the rates and the curve), `keyboard.ts` (the keys and their steps), `click_zoom.ts` | `7f8c548` | `plugins/inlay-map/src/windows.rs` | port (TypeScript to Rust) | telling a wheel from a touchpad by its numbers (GPUI knows), smoothing a wheel's steps over frames, zoom snapping, cooperative gestures |
+| `src/ui/handler/`: `scroll_zoom.ts` (the rates and the curve), `keyboard.ts` (the keys and their steps), `click_zoom.ts` | `7f8c548` | `plugins/inlay-map/src/hand.rs` | port (TypeScript to Rust) | telling a wheel from a touchpad by its numbers (GPUI knows), smoothing a wheel's steps over frames, zoom snapping, cooperative gestures |
 | `src/ui/handler/mouse.ts` (degrees a px) | `7f8c548` | `plugins/inlay-map/src/map.rs` | port (TypeScript to Rust) | turning about the map's centre near it (`minPixelCenterThreshold`) |

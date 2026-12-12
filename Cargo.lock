@@ -5264,7 +5264,9 @@ dependencies = [
 name = "parallax-inlay-map"
 version = "0.8.0"
 dependencies = [
+ "ashpd 0.13.13",
  "async-channel",
+ "futures",
  "log",
  "maplibre-native-ffi",
  "parallax",
