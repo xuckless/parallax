@@ -6,8 +6,9 @@
 use std::ops::Range;
 
 use parallax::gpui::{
-    AnyElement, App, Context, Hsla, ImageSource, IntoElement, ObjectFit, ParentElement as _,
-    SharedString, Styled as _, StyledImage as _, WeakEntity, Window, div, img, px, uniform_list,
+    AnyElement, App, Bounds, Context, Hsla, ImageSource, IntoElement, ObjectFit,
+    ParentElement as _, Pixels, SharedString, Styled as _, StyledImage as _, WeakEntity, Window,
+    canvas, div, img, px, uniform_list,
 };
 use parallax::icons::icon;
 use parallax::widgets::{Button, HStack, Space, Spacer, Text, VStack};
@@ -66,7 +67,7 @@ pub struct State {
     glass: SharedString,
     rows: Vec<bool>,
     /// Made when the person opens it: the OS asks for the camera then.
-    camera: Option<Result<Object<Camera>, Error>>,
+    pub(super) camera: Option<Result<Object<Camera>, Error>>,
     /// What the camera last said: a code it read, or why it doesn't run.
     seen: SharedString,
     paper: SharedString,
@@ -442,10 +443,30 @@ pub fn camera(labs: &mut Labs, cx: &mut Context<Labs>) -> AnyElement {
     let state = &labs.inlays;
     let (view, button) = match &state.camera {
         Some(Ok(camera)) => (
-            Inlay::new("labs-camera", CameraPreview::new(camera.clone()))
-                .label("Camera")
-                .poster(poster(&palette, "Waiting for the camera."))
+            div()
                 .size_full()
+                .child(
+                    Inlay::new("labs-camera", CameraPreview::new(camera.clone()))
+                        .label("Camera")
+                        .poster(poster(&palette, "Waiting for the camera."))
+                        .size_full(),
+                )
+                // The camera runs only while some of its card shows (its clip by every scroll container and the window).
+                .child({
+                    let camera = camera.clone();
+                    canvas(
+                        move |bounds: Bounds<Pixels>, window, cx| {
+                            let shown = bounds.intersect(&window.content_mask().bounds);
+                            let on = shown.size.width > px(0.) && shown.size.height > px(0.);
+                            if camera.props().active != on {
+                                camera.update(cx, |props| props.active = on);
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0()
+                })
                 .into_any_element(),
             Button::new("labs-camera-close")
                 .label("Close the camera")

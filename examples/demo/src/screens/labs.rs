@@ -2519,6 +2519,10 @@ impl Render for Labs {
                         ButtonVariant::Chip
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.only != section {
+                            // The camera's card may be gone with the old section: the camera goes too.
+                            this.inlays.camera = None;
+                        }
                         this.only = section;
                         cx.notify();
                     }))
