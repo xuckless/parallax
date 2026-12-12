@@ -1,3 +1,7 @@
 # parallax-inlay-video
 
 Video in a Parallax app: AVPlayer, Media3, Media Foundation, GStreamer. On [`parallax-inlay`](https://docs.rs/parallax-inlay).
+
+Sound that goes on in the background (`background`), and picture in picture, need `UIBackgroundModes` with `audio` in an
+iOS app's Info.plist: `[ios.info_plist]` in its `parallax.toml`. The app declares it, not this crate, because App Review
+asks the app why it plays there.
