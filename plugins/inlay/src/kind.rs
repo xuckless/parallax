@@ -4,7 +4,9 @@
 use std::ffi::CStr;
 use std::rc::Rc;
 
-use parallax::gpui::{AnyElement, App, SharedString, Window};
+use parallax::gpui::{
+    AnyElement, App, NativeViewPointerInput, NativeViewStacking, SharedString, Window,
+};
 
 use crate::Error;
 use crate::host::{InlayEventSender, InlayImplementedInRust};
@@ -103,8 +105,11 @@ impl InlayKindSpec {
 #[non_exhaustive]
 pub struct InlayViewSpec {
     pub kind: InlayKindSpec,
-    pub input: Input,
-    pub layer: Layer,
+    /// Who gets the pointer input that starts on the view, unless the inlay says otherwise
+    /// ([`Inlay::pointer_input`](crate::Inlay::pointer_input)).
+    pub pointer_input: NativeViewPointerInput,
+    /// Likewise the view's side of GPUI's content ([`Inlay::stacking`](crate::Inlay::stacking)).
+    pub stacking: NativeViewStacking,
     /// Its size comes from the OS view, measured once per props and constraint.
     pub sized_by_native_view: bool,
     pub off_screen_policy: OffScreenPolicy,
@@ -117,13 +122,13 @@ pub struct InlayViewSpec {
 impl InlayViewSpec {
     pub const fn new(
         kind: InlayKindSpec,
-        input: Input,
+        pointer_input: NativeViewPointerInput,
         off_screen_policy: OffScreenPolicy,
     ) -> Self {
         Self {
             kind,
-            input,
-            layer: Layer::Under,
+            pointer_input,
+            stacking: NativeViewStacking::BelowGpuiContent,
             sized_by_native_view: false,
             off_screen_policy,
             reports_first_frame: false,
@@ -131,8 +136,8 @@ impl InlayViewSpec {
         }
     }
 
-    pub const fn over(mut self) -> Self {
-        self.layer = Layer::Over;
+    pub const fn above_gpui_content(mut self) -> Self {
+        self.stacking = NativeViewStacking::AboveGpuiContent;
         self
     }
 
@@ -150,32 +155,6 @@ impl InlayViewSpec {
         self.has_native_object_props = true;
         self
     }
-}
-
-/// Who gets the touches inside an inlay's shape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Input {
-    /// The OS view, which keeps drags along `claims` from the scroll views around it.
-    Os { claims: Axes },
-    /// The app: the inlay is a picture (a video under GPUI's own controls).
-    App,
-}
-
-/// The drag axes a view keeps for itself: none (a button), one (a slider), both (a map).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Axes {
-    pub horizontal: bool,
-    pub vertical: bool,
-}
-
-/// Where an inlay sits against GPUI's content.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Layer {
-    /// Below GPUI, seen through a hole: whatever is painted later covers it.
-    Under,
-    /// Above GPUI, so OS glass samples the app beneath. Only for chrome; drawn as `Under` while a dialog or a menu
-    /// shows. On targets whose glass samples nothing (every one but Apple's) it is drawn as `Under`.
-    Over,
 }
 
 /// What happens to a view whose inlay leaves the screen.

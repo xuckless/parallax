@@ -755,7 +755,7 @@ impl inlay::InlayKind for VideoView {
 impl inlay::InlayViewKind for VideoView {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::App,
+        gpui::NativeViewPointerInput::PageOnly,
         inlay::OffScreenPolicy::ReturnToPool {
             views_made_ahead: 2,
         },
@@ -941,8 +941,8 @@ impl inlay::InlayKind for VideoViewWithControls {
 impl inlay::InlayViewKind for VideoViewWithControls {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: true,
                 vertical: false,
             },

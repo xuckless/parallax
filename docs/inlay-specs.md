@@ -8,9 +8,9 @@ writes the generated ends, which are checked in: [inlay-generated.md](inlay-gene
 kind = "switch"                  # unique in an app; names everything below
 doc = "An on/off switch."
 constructor_props = ["is_on"]    # props the Rust constructor takes, in order
-input = "os"                     # "os": touches inside the shape are the view's; "app": all pointer input is the app's, everywhere
-claims = ["horizontal"]          # drag axes the view keeps from scroll views around it
-layer = "under"                  # or "over"
+pointer_input = "shared_with_page"   # or "page_only" (the view takes none), "view_only" (the page hears none)
+drags_kept_by_view = ["horizontal"]  # only when shared: the drags the page around the view never gets
+stacking = "below_gpui_content"  # the default; or "above_gpui_content", for glass
 sized_by_native_view = true
 pooled_views_made_ahead = 12     # or `max_live_views = 8`: kept with their state, at most 8
 reports_first_frame = false      # the view calls `firstFrameDrawn` before its placeholder goes
@@ -40,10 +40,15 @@ flash = {}
 seek_to_seconds = { value = "f64" }
 ```
 
-`native_object = true` in place of the view keys (`input`, `layer`, `sized_by_native_view`, …) makes the kind an object:
-no view. A file `_shared.toml` holds `[enums]` and `[records]` several kinds use. Scalars: `bool`, `i32`, `f64`, `str`,
-`color` (`"#rrggbb"` or `"#rrggbbaa"`), `insets`, `InlayIcon` (parallax-inlay's own); an enum's or record's name;
-`option` and `array` of any of them (not an option of an option). At most 64 props.
+`native_object = true` in place of the view keys (`pointer_input`, `stacking`, …) makes the kind an object: no view. A
+file `_shared.toml` holds `[enums]` and `[records]` several kinds use. Scalars: `bool`, `i32`, `f64`, `str`, `color`
+(`"#rrggbb"` or `"#rrggbbaa"`), `insets`, `InlayIcon` (parallax-inlay's own); an enum's or record's name; `option` and
+`array` of any of them (not an option of an option). At most 64 props.
+
+`pointer_input` and `stacking` are GPUI's `NativeViewPointerInput` and `NativeViewStacking`
+([native-view-style.md](native-view-style.md#pointer-input)). An app overrides them per inlay, so a kind says what most
+apps want of it: a picture nothing happens on is `page_only`, a control is shared and keeps the drags it lives by, a
+page or a PDF is shared and keeps none, so the page around it scrolls.
 
 Give a record's field a default unless every app has to say it, and the one an app would expect: an item starts
 enabled. A field added later needs one, or `new` changes ([api-stability.md](api-stability.md)).
@@ -57,5 +62,6 @@ fields, variants, events and commands are `snake_case` words a letter starts (`e
 
 The Android package is `[package.metadata.parallax.inlays] android_package` in the plugin's Cargo.toml.
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

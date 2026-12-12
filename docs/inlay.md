@@ -18,7 +18,8 @@ Inlay::new("wifi", Switch::new(self.on))                       // a kind and its
 | `.on_<event>(…)` | One per event, in the kind's `…InlayExt` trait. A handler takes `(&value, window, cx)`, as `cx.listener` makes it: `&bool`, `&SharedString`, the event's record, or `&()` for an event without a value. `.on_event` hears all of them as one enum |
 | `.corner_radii(px(16.))`, `.corner_shape(…)` | The hole: the view shows, and is touched, inside it only |
 | `.placeholder(element)` | Stands in until the view draws, and for good where the kind has neither a view nor a widget (a map on X11) |
-| `.layer(Layer::Under)` | Puts glass under a page of the app's own that covers it. Dialogs, sheets, drawers, popovers and menus need nothing: an `Over` inlay steps under them by itself |
+| `.pointer_input(NativeViewPointerInput::ViewOnly)` | Who gets the pointer over it, in place of the kind's own ([below](#the-pieces)): the view alone, the page alone (`PageOnly`: a map as a picture in a feed), or both |
+| `.stacking(NativeViewStacking::BelowGpuiContent)` | Puts glass under a page of the app's own that covers it. Dialogs, sheets, drawers, popovers and menus need nothing: the inlay goes below them by itself |
 | `.command_sender(&sender)` | Connects an `InlayCommandSender` to the live view: `sender.send_command(MapViewCommand::AnimateCameraTo(to), cx)` |
 | `.on_native_view_attached(\|view, window, cx\| …)` | The real OS object, for what the spec doesn't cover |
 | `NativeObject::new(props, window, cx)` | A video player, a web session, a camera session: OS state the app holds, and gives to a view as a prop. `update_props`, `send_command`, `on_event` |
@@ -37,7 +38,7 @@ Enums, records and events may grow in a patch release: build records with `new` 
 | Create before you need: a pool per kind and window, warmed one view per 32 ms after the kind's first frame | `Engine::warm`, `lend`, `take_back` |
 | One crossing per frame: every inlay's changes are one byte batch | [wire.rs](../plugins/inlay/src/wire.rs) |
 | Measure synchronously inside layout, once per kind, props and size limits | `Engine::measure` |
-| GPUI's paint order is the z-order | `NativeView`'s hole; `Layer::Over` only for chrome, whose glass samples the app |
+| GPUI's paint order is the z-order | `NativeView`'s hole; `AboveGpuiContent` only for chrome, whose glass samples the app |
 
 ## The pieces
 
@@ -55,8 +56,12 @@ Enums, records and events may grow in a patch release: build records with `new` 
 - **Generations.** A view that changes hands gets a new generation; events from its past life are dropped.
 - **See-through views.** The app's pixels are cut away under a view, so a switch's corners or a slider's track would
   show the window: the view paints `.background_color` behind itself, inside `.corner_radii`.
-- **Over is over everything.** An `Over` inlay (a tab bar, a toolbar) is above all of the window's GPUI content, so it
-  goes `Under` while `Root` shows an overlay.
+- **Above is above everything.** An inlay `AboveGpuiContent` (a tab bar, a toolbar) covers all of the window's GPUI
+  content, so it goes below while `Root` shows an overlay.
+- **Pointer input** is one policy on every target ([native-view-style.md](native-view-style.md#pointer-input)). Videos
+  and the camera are the page's. The rest is shared: controls keep the drags they live by, a map both, a web page and a
+  PDF none. On Windows and Wayland the inlay's element passes on what the policy grants: an event a shared view
+  doesn't use goes on to the page.
 - **Light and dark.** OS views follow the app's theme, not the OS's setting.
 - **Refused changes.** A switch flips itself before the app hears of it. An event that `updates_prop` updates the
   engine's copy, so an app that keeps the old value has it sent back.
@@ -66,7 +71,8 @@ Enums, records and events may grow in a patch release: build records with `new` 
 - **Batches cross** when the frame's update ends, in the same turn of the OS run loop.
 
 Never: block or call into GPUI from an OS callback (send an event), send one during measure (Compose crashes), fade
-`Over` glass in from opacity 0 (iOS drops the effect for good).
+glass in from opacity 0 (iOS drops the effect for good).
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

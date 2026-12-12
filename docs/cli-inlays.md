@@ -47,5 +47,6 @@ pub use generated::*;
 | a method to a runtime base class | its name in `TAKEN_COMMANDS`, [names.rs](../crates/inlay-gen/src/names.rs), so no command overrides it |
 | generated code | the templates (`const … = r#"…"#`) in rust.rs, [swift.rs](../crates/inlay-gen/src/swift.rs) and [kotlin.rs](../crates/inlay-gen/src/kotlin.rs); run the command in every plugin again |
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

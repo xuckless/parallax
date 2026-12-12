@@ -68,5 +68,6 @@ video's full screen is a `Dialog`. Picture in picture hides the Activity's conte
 | `wallet_unavailable` | No Play services, or no card saved |
 | `merchant_id` | Google's merchant ID; may be empty with `google_pay_test_environment` |
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

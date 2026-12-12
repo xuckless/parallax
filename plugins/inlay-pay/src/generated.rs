@@ -361,8 +361,8 @@ impl inlay::InlayKind for PayButton {
 impl inlay::InlayViewKind for PayButton {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: false,
             },

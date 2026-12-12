@@ -1,8 +1,7 @@
 kind = "web_view"
 doc = "Shows a `WebSession`. One view at a time shows a session: the last one made."
 constructor_props = ["session"]
-input = "os"
-claims = ["horizontal", "vertical"]
+pointer_input = "shared_with_page"
 max_live_views = 4
 reports_first_frame = true
 apple = true

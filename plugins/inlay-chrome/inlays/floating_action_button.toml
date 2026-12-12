@@ -1,8 +1,8 @@
 kind = "floating_action_button"
 doc = "The screen's main action, floating: a glass button on Apple, Material's FAB on Android."
 constructor_props = ["icon"]
-input = "os"
-layer = "over"
+pointer_input = "shared_with_page"
+stacking = "above_gpui_content"
 sized_by_native_view = true
 pooled_views_made_ahead = 1
 parallax_fallback = true

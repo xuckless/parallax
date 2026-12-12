@@ -59,5 +59,6 @@ The browser's viewer in an `<iframe>`: [web.rs](../plugins/inlay-pdf/src/web.rs)
 `document_opened`, `page_index_changed` or `link_tapped`, and it asks for the password itself. A phone's browser without
 a viewer gives `loading_failed`; Safari on iOS shows the first page.
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -144,12 +144,13 @@ pub trait InlayImplementedInRust: Any {
     fn view_moved(&self, _: Point<Pixels>, _scale: f32) {}
     /// The view has the window's keyboard, or lost it.
     fn keyboard_focus_changed(&self, _: bool) {}
-    /// An `input = "os"` view's element is painted: the cursor over it and the input handler for its keyboard `focus`
-    /// go to GPUI here, each frame. Refresh the window when they change.
+    /// The element of a view whose policy is not `PageOnly` is painted: the cursor over it and the input handler for
+    /// its keyboard `focus` go to GPUI here, each frame. Refresh the window when they change.
     fn set_cursor_and_text_input(&self, _focus: &FocusHandle, _: &mut Window, _: &mut App) {}
     /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), scroll, pinch and
-    /// key events over or in an `input = "os"` view, positions relative to it. True when the view used it: what is
-    /// around the view, key bindings included, then doesn't hear it.
+    /// key events over or in such a view, positions relative to it. True when the view used it: what is around the
+    /// view, key bindings included, then doesn't hear it. Around a `ViewOnly` view nothing hears a press, scroll or
+    /// pinch either way.
     fn handle_input(&self, _: &parallax::gpui::PlatformInput) -> bool {
         false
     }

@@ -63,12 +63,13 @@ class SwitchInlay(context: Context) : SwitchInlayBase(context) {
   colour it sits on: it is the view's own background, so it moves with the view into a scroll group's surface, and a
   pooled view changes it, or drops it, with its next inlay. A kind whose `view` is itself a `TextureView` (which
   throws) or a `SurfaceView` (which would be covered) overrides `setBackgroundColor`.
-- A kind's `claims` in its spec keep a drag from the list around it. A kind that finds out only during the drag calls
-  `view.parent.requestDisallowInterceptTouchEvent(true)`, as Android's own scrollers do
+- The `drags_kept_by_view` of a kind's spec are kept from the list around it. A kind that finds out only during the drag
+  calls `view.parent.requestDisallowInterceptTouchEvent(true)`, as Android's own scrollers do
   ([who gets a touch](native-view-android.md#using-it)).
 - `button`'s `glass` is the tonal button. `stepper` and `toolbar` are built from Material parts: stable Material 3
   (1.4, from the BOM) has no stepper, and its floating toolbar is not in it yet.
 - `color_picker_button` opens an HSV picker, because Android has none.
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

@@ -1,9 +1,9 @@
 kind = "tab_bar"
 doc = "The app's tabs at the bottom: Liquid Glass on Apple's 26 and later, Material's navigation bar on Android."
 constructor_props = ["items", "selected_item_id"]
-input = "os"
-claims = ["horizontal"]
-layer = "over"
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["horizontal"]
+stacking = "above_gpui_content"
 sized_by_native_view = true
 pooled_views_made_ahead = 1
 parallax_fallback = true

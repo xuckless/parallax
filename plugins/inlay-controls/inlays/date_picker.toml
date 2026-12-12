@@ -1,8 +1,8 @@
 kind = "date_picker"
 doc = "The OS's date and time picker, in the person's calendar and time zone."
 constructor_props = ["unix_seconds"]
-input = "os"
-claims = ["vertical"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["vertical"]
 sized_by_native_view = true
 pooled_views_made_ahead = 1
 parallax_fallback = true

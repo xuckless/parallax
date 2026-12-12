@@ -1,8 +1,8 @@
 kind = "slider"
 doc = "A value picked by dragging along a track. Fills its element's width."
 constructor_props = ["value"]
-input = "os"
-claims = ["horizontal"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["horizontal"]
 sized_by_native_view = true
 pooled_views_made_ahead = 4
 parallax_fallback = true

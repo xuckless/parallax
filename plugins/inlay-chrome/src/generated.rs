@@ -242,8 +242,8 @@ impl inlay::InlayKind for FloatingActionButton {
 impl inlay::InlayViewKind for FloatingActionButton {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: false,
             },
@@ -252,7 +252,7 @@ impl inlay::InlayViewKind for FloatingActionButton {
             views_made_ahead: 1,
         },
     )
-    .over()
+    .above_gpui_content()
     .sized_by_native_view();
 
     fn parallax_fallback(
@@ -426,8 +426,8 @@ impl inlay::InlayKind for TabBar {
 impl inlay::InlayViewKind for TabBar {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: true,
                 vertical: false,
             },
@@ -436,7 +436,7 @@ impl inlay::InlayViewKind for TabBar {
             views_made_ahead: 1,
         },
     )
-    .over()
+    .above_gpui_content()
     .sized_by_native_view();
 
     fn parallax_fallback(
@@ -575,8 +575,8 @@ impl inlay::InlayKind for Toolbar {
 impl inlay::InlayViewKind for Toolbar {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: false,
             },
@@ -585,7 +585,7 @@ impl inlay::InlayViewKind for Toolbar {
             views_made_ahead: 1,
         },
     )
-    .over()
+    .above_gpui_content()
     .sized_by_native_view();
 
     fn parallax_fallback(

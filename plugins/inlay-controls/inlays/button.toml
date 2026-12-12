@@ -1,7 +1,7 @@
 kind = "button"
 doc = "The OS's push button."
 constructor_props = ["title"]
-input = "os"
+pointer_input = "shared_with_page"
 sized_by_native_view = true
 pooled_views_made_ahead = 6
 parallax_fallback = true

@@ -37,8 +37,8 @@ pub use host::{InlayEventSender, InlayImplementedInRust, LiveInlays};
 pub use icon::InlayIcon;
 pub use inlay::{Inlay, InlayCommandSender};
 pub use kind::{
-    Axes, InlayKind, InlayKindSpec, InlayObjectKind, InlayViewKind, InlayViewSpec, Input, Layer,
-    OffScreenPolicy, RustConstructor, SendEventToApp,
+    InlayKind, InlayKindSpec, InlayObjectKind, InlayViewKind, InlayViewSpec, OffScreenPolicy,
+    RustConstructor, SendEventToApp,
 };
 pub use object::NativeObject;
 // The lifecycle table, the facade's: the native islands run on it too.

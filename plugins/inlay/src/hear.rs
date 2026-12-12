@@ -1,6 +1,6 @@
 //! A Rust-hosted view's size, place, focus and input. The window hears the input over such a view (Windows, Wayland:
-//! `NativeViewInputSupport::ForwardedByApp`), so the view's element passes it on, as examples/native-view does for
-//! WebView2.
+//! `NativeViewInputSupport::ForwardedByApp`), so the view's element passes on what its `NativeViewPointerInput` grants
+//! it: nothing, what it can use, or all of it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -8,13 +8,12 @@ use std::rc::{Rc, Weak};
 use parallax::gpui::{
     App, Bounds, DispatchPhase, Div, Focusable as _, InteractiveElement as _, IntoElement,
     KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MouseUpEvent, NativeView, ParentElement as _, PinchEvent, Pixels,
-    PlatformInput, RenderOnce, ScrollEvent, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas,
+    MouseMoveEvent, MouseUpEvent, NativeView, NativeViewPointerInput, ParentElement as _,
+    PinchEvent, Pixels, PlatformInput, RenderOnce, ScrollEvent, StatefulInteractiveElement as _,
+    Styled as _, Window, canvas,
 };
 
 use crate::host::InlayImplementedInRust;
-use crate::kind::Input;
 
 /// `view`'s element, telling `rust` what happens to it.
 #[derive(IntoElement)]
@@ -22,7 +21,7 @@ pub(crate) struct Heard {
     pub element: Div,
     pub view: NativeView,
     pub rust: Rc<dyn InlayImplementedInRust>,
-    pub input: Input,
+    pub pointer_input: NativeViewPointerInput,
 }
 
 /// What the view was last told, kept while its element is.
@@ -134,7 +133,11 @@ impl RenderOnce for Heard {
         ear.focus(focus.is_focused(window), cx);
 
         let (placing, holding, painting) = (ear.clone(), ear.clone(), focus.clone());
-        let takes_input = matches!(self.input, Input::Os { .. });
+        let (takes_input, alone) = match self.pointer_input {
+            NativeViewPointerInput::PageOnly => (false, false),
+            NativeViewPointerInput::SharedWithPage { .. } => (true, false),
+            NativeViewPointerInput::ViewOnly => (true, true),
+        };
         let place = canvas(
             move |bounds, window, _| placing.place(bounds, window.scale_factor()),
             move |_, (), window, cx| {
@@ -169,12 +172,12 @@ impl RenderOnce for Heard {
             return element;
         }
 
-        // An event the view used goes no further.
+        // An event the view used goes no further, nor does any pointer event on a view that has them alone.
         macro_rules! pass {
-            ($variant:ident, $event:ty) => {{
+            ($variant:ident, $event:ty, $alone:expr) => {{
                 let ear = ear.clone();
                 move |event: &$event, _: &mut Window, cx: &mut App| {
-                    if ear.pass(PlatformInput::$variant(event.clone())) {
+                    if ear.pass(PlatformInput::$variant(event.clone())) || $alone {
                         cx.stop_propagation();
                     }
                 }
@@ -186,7 +189,7 @@ impl RenderOnce for Heard {
                 // Here, since a press the view uses stops before GPUI's own focus listener.
                 window.focus(&focus, cx);
                 down.told.held.borrow_mut().push(event.button);
-                if down.pass(PlatformInput::MouseDown(event.clone())) {
+                if down.pass(PlatformInput::MouseDown(event.clone())) || alone {
                     cx.stop_propagation();
                 }
             })
@@ -204,10 +207,10 @@ impl RenderOnce for Heard {
                     }));
                 }
             })
-            .on_scroll(pass!(Scroll, ScrollEvent))
-            .on_pinch(pass!(Pinch, PinchEvent))
-            .on_key_down(pass!(KeyDown, KeyDownEvent))
-            .on_key_up(pass!(KeyUp, KeyUpEvent))
-            .on_modifiers_changed(pass!(ModifiersChanged, ModifiersChangedEvent))
+            .on_scroll(pass!(Scroll, ScrollEvent, alone))
+            .on_pinch(pass!(Pinch, PinchEvent, alone))
+            .on_key_down(pass!(KeyDown, KeyDownEvent, false))
+            .on_key_up(pass!(KeyUp, KeyUpEvent, false))
+            .on_modifiers_changed(pass!(ModifiersChanged, ModifiersChangedEvent, false))
     }
 }

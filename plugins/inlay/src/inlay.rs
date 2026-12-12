@@ -8,16 +8,16 @@ use std::rc::Rc;
 
 use parallax::gpui::{
     AnyElement, App, AvailableSpace, Bounds, CornerShape, Corners, Element, ElementId,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels,
-    Refineable, SharedString, Size, Style, StyleRefinement, Styled, Window, WindowId, div, px,
-    size, transparent_black,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, NativeViewPointerInput,
+    NativeViewStacking, NativeViewStyle, ParentElement, Pixels, Refineable, SharedString, Size,
+    Style, StyleRefinement, Styled, Window, WindowId, div, px, size, transparent_black,
 };
 use parallax::widgets::{ActiveTheme as _, Root, Theme};
 
 use crate::Error;
 use crate::engine::{Engine, Evict, Measured, OsView};
 use crate::group::Stand;
-use crate::kind::{InlayViewKind, InlayViewSpec, Layer, OffScreenPolicy, SendEventToApp};
+use crate::kind::{InlayViewKind, InlayViewSpec, OffScreenPolicy, SendEventToApp};
 use crate::life::{Action, Event, Phase, ScreenProximity, step};
 use crate::paint;
 use crate::value::{WireReader, WireValue};
@@ -32,9 +32,7 @@ pub struct Inlay<K: InlayViewKind> {
     id: ElementId,
     props: K,
     style: StyleRefinement,
-    corner_radii: Corners<Pixels>,
-    corner_shape: CornerShape,
-    layer: Layer,
+    native_view_style: NativeViewStyle,
     background_color: Option<Hsla>,
     accessibility_label: Option<SharedString>,
     placeholder: Option<AnyElement>,
@@ -179,9 +177,11 @@ impl<K: InlayViewKind> Inlay<K> {
             id: id.into(),
             props,
             style: StyleRefinement::default(),
-            corner_radii: Corners::default(),
-            corner_shape: CornerShape::default(),
-            layer: K::VIEW_SPEC.layer,
+            native_view_style: NativeViewStyle {
+                stacking: K::VIEW_SPEC.stacking,
+                pointer_input: K::VIEW_SPEC.pointer_input,
+                ..Default::default()
+            },
             background_color: None,
             accessibility_label: None,
             placeholder: None,
@@ -193,20 +193,27 @@ impl<K: InlayViewKind> Inlay<K> {
 
     /// The view shows, and takes touches, only inside these corners.
     pub fn corner_radii(mut self, radii: impl Into<Corners<Pixels>>) -> Self {
-        self.corner_radii = radii.into();
+        self.native_view_style.corner_radii = radii.into();
         self
     }
 
     pub fn corner_shape(mut self, shape: CornerShape) -> Self {
-        self.corner_shape = shape;
+        self.native_view_style.corner_shape = shape;
         self
     }
 
-    /// Over the kind's own layer. An `Over` inlay is drawn `Under` by itself while a dialog, sheet, drawer, popover or
-    /// menu shows, which GPUI could not draw over it otherwise; say `Under` for anything of the app's own that covers
-    /// it (a page sliding over a tab bar).
-    pub fn layer(mut self, layer: Layer) -> Self {
-        self.layer = layer;
+    /// In place of the kind's own. An inlay `AboveGpuiContent` goes below by itself while a dialog, sheet, drawer,
+    /// popover or menu shows, which GPUI could not draw over it otherwise; say `BelowGpuiContent` for anything of the
+    /// app's own that covers it (a page sliding over a tab bar).
+    pub fn stacking(mut self, stacking: NativeViewStacking) -> Self {
+        self.native_view_style.stacking = stacking;
+        self
+    }
+
+    /// Who gets the pointer input that starts on the view, in place of what the kind's spec says: `PageOnly` for a map
+    /// that is only a picture in a feed, `ViewOnly` for a web page that fills the window.
+    pub fn pointer_input(mut self, pointer_input: NativeViewPointerInput) -> Self {
+        self.native_view_style.pointer_input = pointer_input;
         self
     }
 
@@ -570,16 +577,11 @@ impl<K: InlayViewKind> Element for Inlay<K> {
         }
         let held = lease.view.borrow();
         let view = held.as_ref().map(|view| {
-            let shape = paint::Shape {
-                corners: self.corner_radii,
-                corner_shape: self.corner_shape,
-                layer: match self.layer {
-                    Layer::Over if Root::overlay_shown(window, cx) => Layer::Under,
-                    layer => layer,
-                },
-                input: K::VIEW_SPEC.input,
-            };
-            paint::element(&view.view, shape, bounds.size, lease.engine.inlay(view.id))
+            let mut style = self.native_view_style;
+            if Root::overlay_shown(window, cx) {
+                style.stacking = NativeViewStacking::BelowGpuiContent;
+            }
+            paint::element(&view.view, style, bounds.size, lease.engine.inlay(view.id))
         });
         let placeholder = match lease.phase.get() {
             Phase::Live => None,

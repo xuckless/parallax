@@ -1,7 +1,7 @@
 kind = "video_view"
 doc = "A `VideoPlayer`'s picture, under the app's own controls."
 constructor_props = ["player"]
-input = "app"
+pointer_input = "page_only"
 pooled_views_made_ahead = 2
 reports_first_frame = true
 apple = true

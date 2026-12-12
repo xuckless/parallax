@@ -1,7 +1,7 @@
 kind = "menu_button"
 doc = "A button that opens the OS's menu."
 constructor_props = ["title", "items"]
-input = "os"
+pointer_input = "shared_with_page"
 sized_by_native_view = true
 pooled_views_made_ahead = 2
 parallax_fallback = true

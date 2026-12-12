@@ -89,8 +89,8 @@ pub enum Shape {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
-    pub input: Input,
-    pub layer: Layer,
+    pub pointer_input: PointerInput,
+    pub stacking: Stacking,
     pub sized_by_native_view: bool,
     pub off_screen_policy: OffScreenPolicy,
     pub reports_first_frame: bool,
@@ -99,9 +99,10 @@ pub struct View {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Input {
-    Os { claims: Vec<Axis> },
-    App,
+pub enum PointerInput {
+    PageOnly,
+    SharedWithPage { drags_kept_by_view: Vec<Axis> },
+    ViewOnly,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -112,11 +113,11 @@ pub enum Axis {
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum Layer {
+#[serde(rename_all = "snake_case")]
+pub enum Stacking {
     #[default]
-    Under,
-    Over,
+    BelowGpuiContent,
+    AboveGpuiContent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -152,9 +153,9 @@ struct KindFile {
     native_object: bool,
     #[serde(default)]
     constructor_props: Vec<String>,
-    input: Option<InputKey>,
-    claims: Option<Vec<Axis>>,
-    layer: Option<Layer>,
+    pointer_input: Option<PointerInputKey>,
+    drags_kept_by_view: Option<Vec<Axis>>,
+    stacking: Option<Stacking>,
     sized_by_native_view: Option<bool>,
     pooled_views_made_ahead: Option<usize>,
     max_live_views: Option<usize>,
@@ -188,10 +189,11 @@ struct SharedFile {
 }
 
 #[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum InputKey {
-    Os,
-    App,
+#[serde(rename_all = "snake_case")]
+enum PointerInputKey {
+    PageOnly,
+    SharedWithPage,
+    ViewOnly,
 }
 
 #[derive(Deserialize)]
@@ -781,9 +783,9 @@ impl Model {
 
 fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
     let view_keys = [
-        ("input", file.input.is_some()),
-        ("claims", file.claims.is_some()),
-        ("layer", file.layer.is_some()),
+        ("pointer_input", file.pointer_input.is_some()),
+        ("drags_kept_by_view", file.drags_kept_by_view.is_some()),
+        ("stacking", file.stacking.is_some()),
         ("sized_by_native_view", file.sized_by_native_view.is_some()),
         (
             "pooled_views_made_ahead",
@@ -799,15 +801,24 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
             None => Ok(Shape::Object),
         };
     }
-    let input = match (file.input, &file.claims) {
-        (Some(InputKey::Os), claims) => Input::Os {
-            claims: claims.clone().unwrap_or_default(),
+    let pointer_input = match (file.pointer_input, &file.drags_kept_by_view) {
+        (Some(PointerInputKey::PageOnly), None) => PointerInput::PageOnly,
+        (Some(PointerInputKey::SharedWithPage), drags) => PointerInput::SharedWithPage {
+            drags_kept_by_view: drags.clone().unwrap_or_default(),
         },
-        (Some(InputKey::App), None) => Input::App,
-        (Some(InputKey::App), Some(_)) => {
-            return Err(source.error("claims", "goes with input = \"os\""));
+        (Some(PointerInputKey::ViewOnly), None) => PointerInput::ViewOnly,
+        (Some(PointerInputKey::PageOnly | PointerInputKey::ViewOnly), Some(_)) => {
+            return Err(source.error(
+                "drags_kept_by_view",
+                "goes with pointer_input = \"shared_with_page\"",
+            ));
         }
-        (None, _) => return Err(source.error("input", "a view needs \"os\" or \"app\"")),
+        (None, _) => {
+            return Err(source.error(
+                "pointer_input",
+                "a view needs \"page_only\", \"shared_with_page\" or \"view_only\"",
+            ));
+        }
     };
     let off_screen_policy = match (file.pooled_views_made_ahead, file.max_live_views) {
         (Some(views_made_ahead), None) => OffScreenPolicy::ReturnToPool { views_made_ahead },
@@ -820,8 +831,8 @@ fn shape(source: &Source, file: &KindFile) -> Result<Shape, Error> {
         }
     };
     Ok(Shape::View(View {
-        input,
-        layer: file.layer.unwrap_or_default(),
+        pointer_input,
+        stacking: file.stacking.unwrap_or_default(),
         sized_by_native_view: file.sized_by_native_view.unwrap_or(false),
         off_screen_policy,
         reports_first_frame: file.reports_first_frame.unwrap_or(false),

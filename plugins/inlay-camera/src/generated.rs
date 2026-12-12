@@ -163,7 +163,7 @@ impl inlay::InlayKind for CameraPreview {
 impl inlay::InlayViewKind for CameraPreview {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::App,
+        gpui::NativeViewPointerInput::PageOnly,
         inlay::OffScreenPolicy::KeepState { max_live_views: 1 },
     )
     .reports_first_frame()

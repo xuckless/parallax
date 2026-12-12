@@ -1,8 +1,8 @@
 kind = "video_view_with_controls"
 doc = "A `VideoPlayer`'s picture with the OS's own controls: AirPlay or Cast, captions, full screen."
 constructor_props = ["player"]
-input = "os"
-claims = ["horizontal"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["horizontal"]
 pooled_views_made_ahead = 1
 reports_first_frame = true
 apple = true

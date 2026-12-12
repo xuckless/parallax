@@ -76,5 +76,6 @@ for good only when its view can't exist.
 | `payment_authorized` | Apple Pay's token as on the web: `paymentData`, `paymentMethod`, `transactionIdentifier` |
 | `finish_payment(false)` | The sheet stays for another card |
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

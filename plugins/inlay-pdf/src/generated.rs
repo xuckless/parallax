@@ -128,10 +128,10 @@ impl inlay::InlayKind for PdfView {
 impl inlay::InlayViewKind for PdfView {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
-                horizontal: true,
-                vertical: true,
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
+                horizontal: false,
+                vertical: false,
             },
         },
         inlay::OffScreenPolicy::KeepState { max_live_views: 2 },

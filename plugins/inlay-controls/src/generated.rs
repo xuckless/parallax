@@ -378,8 +378,8 @@ impl inlay::InlayKind for Button {
 impl inlay::InlayViewKind for Button {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: false,
             },
@@ -525,8 +525,8 @@ impl inlay::InlayKind for ColorPickerButton {
 impl inlay::InlayViewKind for ColorPickerButton {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: false,
             },
@@ -713,8 +713,8 @@ impl inlay::InlayKind for DatePicker {
 impl inlay::InlayViewKind for DatePicker {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: true,
             },
@@ -866,8 +866,8 @@ impl inlay::InlayKind for MenuButton {
 impl inlay::InlayViewKind for MenuButton {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: false,
             },
@@ -1028,8 +1028,8 @@ impl inlay::InlayKind for SegmentedControl {
 impl inlay::InlayViewKind for SegmentedControl {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: true,
                 vertical: false,
             },
@@ -1214,8 +1214,8 @@ impl inlay::InlayKind for Slider {
 impl inlay::InlayViewKind for Slider {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: true,
                 vertical: false,
             },
@@ -1393,8 +1393,8 @@ impl inlay::InlayKind for Stepper {
 impl inlay::InlayViewKind for Stepper {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: false,
                 vertical: false,
             },
@@ -1537,8 +1537,8 @@ impl inlay::InlayKind for Switch {
 impl inlay::InlayViewKind for Switch {
     const VIEW_SPEC: inlay::InlayViewSpec = inlay::InlayViewSpec::new(
         <Self as inlay::InlayKind>::KIND_SPEC,
-        inlay::Input::Os {
-            claims: inlay::Axes {
+        gpui::NativeViewPointerInput::SharedWithPage {
+            drags_kept_by_view: gpui::DragAxes {
                 horizontal: true,
                 vertical: false,
             },

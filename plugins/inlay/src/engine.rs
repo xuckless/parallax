@@ -306,8 +306,8 @@ impl Engine {
                 self.batch
                     .borrow_mut()
                     .proximity(view.id, ScreenProximity::Far);
-                // What the next inlay is compared with, unless it may hold the last handle of an object (a player), which
-                // must not live on in a pool.
+                // What the next inlay is compared with, unless it may hold the last handle of an object (a player),
+                // which must not live on in a pool.
                 if spec.has_native_object_props {
                     drop(view.shows.take());
                 }

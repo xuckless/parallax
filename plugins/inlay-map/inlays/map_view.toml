@@ -1,8 +1,8 @@
 kind = "map_view"
 doc = "The OS's map: MapKit on Apple, Google Maps on Android, MapLibre elsewhere."
 constructor_props = ["camera"]
-input = "os"
-claims = ["horizontal", "vertical"]
+pointer_input = "shared_with_page"
+drags_kept_by_view = ["horizontal", "vertical"]
 max_live_views = 2
 reports_first_frame = true
 apple = true

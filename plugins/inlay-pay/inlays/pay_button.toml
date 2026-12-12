@@ -1,7 +1,7 @@
 kind = "pay_button"
 doc = "The OS wallet's own button, opening its payment sheet. Apple Pay on Apple, Google Pay on Android."
 constructor_props = ["request"]
-input = "os"
+pointer_input = "shared_with_page"
 sized_by_native_view = true
 pooled_views_made_ahead = 1
 apple = true

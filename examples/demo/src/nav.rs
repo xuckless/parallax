@@ -17,9 +17,9 @@
 
 use parallax::gpui::{
     AnyElement, AnyView, App, AppContext as _, Entity, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
-    relative,
+    InteractiveElement as _, IntoElement as _, NativeViewStacking, ParentElement as _, Pixels,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 use parallax::icons::icon;
 use parallax::motion::navigator;
@@ -29,7 +29,7 @@ use parallax::widgets::{
     Modals, NavigationDrawer, NavigationDrawerItem, NavigationDrawerPart, Placement,
     ShellNavigation, SizeClass, TabBar, TabBarItem, TabBarPart, Text,
 };
-use parallax_inlay::{Inlay, InlayIcon, Layer as InlayLayer};
+use parallax_inlay::{Inlay, InlayIcon};
 use parallax_inlay_chrome as chrome;
 
 use crate::data::{ChatId, PostId, SpaceId, UserId};
@@ -571,7 +571,9 @@ fn os_tab_bar(
     Inlay::new("tabs", props)
         .accessibility_label("Places")
         // The bar is over GPUI's content, which a page coming over the window has to cover.
-        .when(covered, |bar| bar.layer(InlayLayer::Under))
+        .when(covered, |bar| {
+            bar.stacking(NativeViewStacking::BelowGpuiContent)
+        })
         // The selected tab again goes to its place's root page, and makes a small bar whole.
         .on_event(move |event, window, cx| {
             let (chrome::TabBarEvent::ItemSelected(name)

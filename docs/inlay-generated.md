@@ -48,5 +48,6 @@ The runtime base classes, one shape on both sides (`apple/Runtime.swift`, `andro
 
 The table itself, with each type's reader, writer and literal: [types.rs](../crates/inlay-gen/src/types.rs).
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

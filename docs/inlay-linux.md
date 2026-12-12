@@ -67,5 +67,6 @@ is in [inlay-media.md](inlay-media.md); this is what differs here. Controls and 
 - `maplibre_style_url`, markers, buttons, wheel and keys are as [on Windows](inlay-windows.md#map-maprs).
   `show_user_location` asks the desktop's location portal; refused or switched off, it is a warning in the log.
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

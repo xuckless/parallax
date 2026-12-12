@@ -3,7 +3,8 @@
 
 use crate::names::{member, upper_camel};
 use crate::spec::{
-    Axis, Enum, Event, Field, Host, Input, Kind, Layer, Model, Record, RustTarget, Shape, View,
+    Axis, Enum, Event, Field, Host, Kind, Model, PointerInput, Record, RustTarget, Shape, Stacking,
+    View,
 };
 use crate::template::{fill, lines};
 use crate::types::{Language, Type, doc, variant};
@@ -419,18 +420,24 @@ impl inlay::InlayKind for {name} {
 
 /// What only a kind with a view has: its facts, its fallback, and its events by name.
 fn view(kind: &Kind, view: &View, name: &str) -> String {
-    let input = match &view.input {
-        Input::App => "inlay::Input::App".to_owned(),
-        Input::Os { claims } => format!(
-            "inlay::Input::Os {{ claims: inlay::Axes {{ horizontal: {}, vertical: {} }} }}",
-            claims.contains(&Axis::Horizontal),
-            claims.contains(&Axis::Vertical)
+    let pointer_input = match &view.pointer_input {
+        PointerInput::PageOnly => "PageOnly".to_owned(),
+        PointerInput::SharedWithPage {
+            drags_kept_by_view: drags,
+        } => format!(
+            "SharedWithPage {{ drags_kept_by_view: gpui::DragAxes {{ horizontal: {}, vertical: {} }} }}",
+            drags.contains(&Axis::Horizontal),
+            drags.contains(&Axis::Vertical)
         ),
+        PointerInput::ViewOnly => "ViewOnly".to_owned(),
     };
     let mut props = kind.props.iter();
     // A fact is stated when it is so. To add one: its row, and its method on `InlayViewSpec`.
     let facts: Vec<&str> = [
-        (view.layer == Layer::Over, ".over()"),
+        (
+            view.stacking == Stacking::AboveGpuiContent,
+            ".above_gpui_content()",
+        ),
         (view.sized_by_native_view, ".sized_by_native_view()"),
         (view.reports_first_frame, ".reports_first_frame()"),
         (
@@ -453,7 +460,7 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
         VIEW,
         &[
             ("name", name),
-            ("input", &input),
+            ("pointer_input", &pointer_input),
             ("off_screen", &format!("{:?}", view.off_screen_policy)),
             ("facts", &facts.concat()),
             ("fallback", &fallback),
@@ -464,7 +471,11 @@ fn view(kind: &Kind, view: &View, name: &str) -> String {
 
 const VIEW: &str = r#"impl inlay::InlayViewKind for {name} {
     const VIEW_SPEC: inlay::InlayViewSpec =
-        inlay::InlayViewSpec::new(<Self as inlay::InlayKind>::KIND_SPEC, {input}, inlay::OffScreenPolicy::{off_screen}){facts};
+        inlay::InlayViewSpec::new(
+            <Self as inlay::InlayKind>::KIND_SPEC,
+            gpui::NativeViewPointerInput::{pointer_input},
+            inlay::OffScreenPolicy::{off_screen},
+        ){facts};
 
     {fallback}
 }

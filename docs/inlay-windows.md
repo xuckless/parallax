@@ -67,5 +67,6 @@ widgets: WinUI controls were considered and dropped (owner, 2026-12-11).
   memory only. With `scroll_gesture_enabled` or `zoom_gesture_enabled` off, the wheel and pinches it may not use go to
   the page around it.
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

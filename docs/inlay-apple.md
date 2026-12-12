@@ -74,5 +74,6 @@ an effect made near opacity 0. So never fade one in.
 Measured sizes are kept per props: text size changed in Settings while the app runs shows once the props change or the
 app restarts.
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

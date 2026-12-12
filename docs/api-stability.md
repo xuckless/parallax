@@ -53,5 +53,6 @@ for one line. Every deprecation is a CHANGELOG line naming its replacement.
 `main` holds the next line. Fixes for the current line land on `release/0.N` (cut at `0.N.0`) and ship as
 `0.N.x`; a fix that applies to both is merged to `main` too. Only the newest line gets fixes.
 
---- *Last updated: 2026-12-11 · Audited for Parallax 0.8.x* *If you notice any outdated details or inconsistencies,
-please [raise an issue](https://github.com/xuckless/parallax/issues).*
+---
+*Last updated: 2026-12-11 · Audited for Parallax 0.8.x*
+*If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

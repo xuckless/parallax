@@ -1,7 +1,7 @@
 kind = "camera_preview"
 doc = "What a `CameraSession` sees, filling its element."
 constructor_props = ["session"]
-input = "app"
+pointer_input = "page_only"
 max_live_views = 1
 reports_first_frame = true
 apple = true
