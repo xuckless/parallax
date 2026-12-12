@@ -13,9 +13,9 @@ use parallax::gpui::{
     App, ClipboardItem, Keystroke, MouseButton, Pixels, PlatformInput, Point, Size, Window, px,
 };
 use parallax_inlay::value::Reader;
-use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props, windows};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, windows};
 
+use crate::PdfViewProps;
 use crate::viewer::{self, Key, Order};
 
 /// What the viewer's thread leaves to the main one.
@@ -62,7 +62,7 @@ pub fn pdf_view(
         emitter,
         shown,
         orders,
-        props: RefCell::new(crate::PdfView::new("")),
+        props: RefCell::default(),
         origin: Cell::default(),
         scale: Cell::new(1.),
     });
@@ -90,7 +90,7 @@ struct View {
     emitter: Emitter,
     shown: windows::View,
     orders: mpsc::Sender<Order>,
-    props: RefCell<crate::PdfView>,
+    props: RefCell<PdfViewProps>,
     /// The view's top left in the window.
     origin: Cell<Point<Pixels>>,
     scale: Cell<f32>,
@@ -108,7 +108,7 @@ impl View {
             .and_then(|content| self.shown.show(Some(&content)))
             .and_then(|()| self.shown.commit());
         match shown {
-            Ok(()) => self.emitter.emit(event::DRAWN, Vec::new()),
+            Ok(()) => self.emitter.drawn(),
             Err(error) => log::error!("inlay-pdf: cannot show the document: {error}"),
         }
     }
@@ -135,15 +135,11 @@ impl RustInlay for View {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(from, mask, self.props.borrow_mut(), [path, password, page]).is_none() {
-            log::error!("inlay-pdf: pdf_view's props do not decode");
-            return;
-        }
+    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
+        self.props.borrow_mut().take(mask, from)?;
         self.tell(Order::Props(mask, Box::new(self.props.borrow().clone())));
+        Some(())
     }
-
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
 
     fn resize(&self, size: Size<Pixels>, scale: f32) {
         self.scale.set(scale);

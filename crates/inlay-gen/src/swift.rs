@@ -68,7 +68,7 @@ fn record(model: &Model, name: &str, def: &Record) -> String {
                 "{}: {} = {}",
                 member(SWIFT, &field.name),
                 field.ty.name(SWIFT),
-                zero(model, field)
+                field.initial(model, SWIFT)
             )
         })
         .collect();
@@ -134,14 +134,6 @@ fn access(prop: &Field, level: &'static str) -> &'static str {
     }
 }
 
-/// A field's value before anything is read.
-fn zero(model: &Model, field: &Field) -> String {
-    let zero = model.zero(&field.ty);
-    field
-        .ty
-        .literal(SWIFT, field.default.as_ref().unwrap_or(&zero))
-}
-
 fn documented(text: &str, item: &str) -> String {
     fill(
         "{doc}\n{item}",
@@ -158,7 +150,7 @@ fn kind(model: &Model, kind: &Kind, host: Host) -> String {
                 access(prop, "public "),
                 member(SWIFT, &prop.name),
                 prop.ty.name(SWIFT),
-                zero(model, prop)
+                prop.initial(model, SWIFT)
             ),
         )
     });

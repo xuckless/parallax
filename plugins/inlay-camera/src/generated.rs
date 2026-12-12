@@ -224,6 +224,90 @@ impl inlay::Kind for Camera {
     }
 }
 
+/// The props [`Camera`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct CameraProps {
+    pub facing: Facing,
+    pub active: bool,
+    pub torch: bool,
+    /// 1 is the lens's own.
+    pub zoom: f64,
+    /// Code formats to look for; empty scans nothing.
+    pub scan: Vec<CodeFormat>,
+}
+
+impl CameraProps {
+    pub const FACING: u64 = 1 << 0;
+    pub const ACTIVE: u64 = 1 << 1;
+    pub const TORCH: u64 = 1 << 2;
+    pub const ZOOM: u64 = 1 << 3;
+    pub const SCAN: u64 = 1 << 4;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::FACING != 0 {
+            self.facing = Value::take(from)?;
+        }
+        if mask & Self::ACTIVE != 0 {
+            self.active = Value::take(from)?;
+        }
+        if mask & Self::TORCH != 0 {
+            self.torch = Value::take(from)?;
+        }
+        if mask & Self::ZOOM != 0 {
+            self.zoom = Value::take(from)?;
+        }
+        if mask & Self::SCAN != 0 {
+            self.scan = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for CameraProps {
+    fn default() -> Self {
+        Self {
+            facing: Facing::Back,
+            active: true,
+            torch: false,
+            zoom: 1.0,
+            scan: Vec::new(),
+        }
+    }
+}
+
+impl CameraEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            CameraEvent::Scanned(ref value) => {
+                Value::put(value, &mut out);
+                0
+            }
+            CameraEvent::Photo(ref value) => {
+                Value::put(value, &mut out);
+                1
+            }
+            CameraEvent::Failed(ref value) => {
+                Value::put(value, &mut out);
+                2
+            }
+        };
+        emitter.emit(index, out);
+    }
+}
+
+impl CameraCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+        match index {
+            0 => Some(Self::Capture),
+            _ => None,
+        }
+    }
+}
+
 /// What a `Camera` sees, filling its element.
 #[derive(Clone)]
 pub struct CameraPreview {
@@ -307,5 +391,29 @@ impl inlay::Kind for CameraPreview {
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
         crate::fallback::camera_preview(self, label, emit, window, cx)
+    }
+}
+
+/// The props [`CameraPreview`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct CameraPreviewProps {
+    pub camera: inlay::Id,
+}
+
+impl CameraPreviewProps {
+    pub const CAMERA: u64 = 1 << 0;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::CAMERA != 0 {
+            self.camera = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for CameraPreviewProps {
+    fn default() -> Self {
+        Self { camera: 0 }
     }
 }

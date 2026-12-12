@@ -19,13 +19,12 @@ use parallax::gpui::{
     App, Keystroke, MouseButton, Pixels, PlatformInput, Point, ScrollDelta, ScrollSource, Size,
     Window,
 };
-use parallax_inlay::value::{Reader, Value as _};
-use parallax_inlay::wire::event;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props, windows};
+use parallax_inlay::value::Reader;
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, windows};
 
 use crate::map::{self, Hold, Key, Order};
 use crate::screen::Screen;
-use crate::{MapCamera, MapView, Place};
+use crate::{MapViewCommand, MapViewProps, Place};
 
 pub fn map_view(
     emitter: Emitter,
@@ -40,14 +39,14 @@ pub fn map_view(
         .name("parallax-map".into())
         .spawn(move || match Screen::new(shows) {
             Ok(screen) => map::run(says, screen, to, &ordered),
-            Err(why) => says.say(event::BROKE, &parallax::gpui::SharedString::from(why)),
+            Err(why) => says.broke(why),
         })
         .map_err(|error| Error::Create("map_view", error.to_string()))?;
     let view = Rc::new(View {
         emitter,
         shown,
         orders,
-        props: RefCell::new(MapView::new(MapCamera::default())),
+        props: RefCell::default(),
         origin: Cell::default(),
         place: RefCell::default(),
     });
@@ -68,7 +67,7 @@ struct View {
     emitter: Emitter,
     shown: windows::View,
     orders: mpsc::Sender<Order>,
-    props: RefCell<MapView>,
+    props: RefCell<MapViewProps>,
     /// The view's top left in the window.
     origin: Cell<Point<Pixels>>,
     /// Where the person is, while the app wants it shown.
@@ -87,7 +86,7 @@ impl View {
             .and_then(|content| self.shown.show(Some(&content)))
             .and_then(|()| self.shown.commit());
         match shown {
-            Ok(()) => self.emitter.emit(event::DRAWN, Vec::new()),
+            Ok(()) => self.emitter.drawn(),
             Err(error) => log::error!("inlay-map: cannot show the map: {error}"),
         }
     }
@@ -126,41 +125,17 @@ impl RustInlay for View {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                camera,
-                style,
-                markers,
-                lines,
-                areas,
-                user_location,
-                scroll,
-                zoom,
-                rotate,
-                pitch,
-                insets,
-                maplibre_style,
-            ]
-        )
-        .is_none()
-        {
-            log::error!("inlay-map: map_view's props do not decode");
-            return;
-        }
+    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
+        self.props.borrow_mut().take(mask, from)?;
         self.tell(Order::Props(mask, Box::new(self.props.borrow().clone())));
         self.locate();
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        // `fly_to`, the only one.
-        match (index, MapCamera::take(from)) {
-            (0, Some(camera)) => self.tell(Order::FlyTo(camera)),
-            _ => log::error!("inlay-map: map_view's command {index} does not decode"),
-        }
+    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
+        let MapViewCommand::FlyTo(camera) = MapViewCommand::take(index, from)?;
+        self.tell(Order::FlyTo(camera));
+        Some(())
     }
 
     fn sight(&self, sight: Sight) {

@@ -13,9 +13,9 @@ use std::rc::{Rc, Weak};
 use ::windows::core::Interface as _;
 use parallax::gpui::{App, Pixels, Size, Window};
 use parallax_inlay::value::Reader;
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props, windows};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, windows};
 
+use crate::{CameraCommand, CameraPreviewProps, CameraProps};
 use capture::{Capture, Order, Picture};
 
 pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
@@ -24,7 +24,7 @@ pub fn camera(emitter: Emitter, _: &mut Window, cx: &mut App) -> Result<Rc<dyn R
         .map_err(|error| Error::Create("camera", error.to_string()))?;
     let camera = Rc::new(Camera {
         capture,
-        props: RefCell::new(crate::Camera::new(crate::Facing::default())),
+        props: RefCell::default(),
         picture: RefCell::default(),
         shown: RefCell::default(),
     });
@@ -60,7 +60,7 @@ pub fn camera_preview(
 /// The main thread's end of a camera.
 struct Camera {
     capture: Capture,
-    props: RefCell<crate::Camera>,
+    props: RefCell<CameraProps>,
     /// What it draws into, once it has drawn.
     picture: RefCell<Option<Picture>>,
     /// The preview that shows it: the last one made.
@@ -77,31 +77,19 @@ impl Camera {
 }
 
 impl RustInlay for Camera {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [facing, active, torch, zoom, scan]
-        )
-        .is_none()
-        {
-            log::error!("inlay-camera: camera's props do not decode");
-            return;
-        }
+    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
+        self.props.borrow_mut().take(mask, from)?;
         self.capture
             .tell(Order::Props(Box::new(self.props.borrow().clone())));
         // The zoom is the preview's scale.
         self.with_view(View::replace);
+        Some(())
     }
 
-    /// `capture`, the only one.
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {
+    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
+        let CameraCommand::Capture = CameraCommand::take(index, from)?;
         self.capture.tell(Order::Photo);
+        Some(())
     }
 }
 
@@ -115,12 +103,6 @@ struct View {
     size: Cell<[f64; 2]>,
 }
 
-/// `camera_preview`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    camera: Id,
-}
-
 impl View {
     /// Shows `camera`'s swap chain, once it has one, which has a picture in it by then.
     fn show(&self, camera: &Camera) {
@@ -131,7 +113,7 @@ impl View {
         });
         match shown {
             None => {}
-            Some(Ok(())) => self.emitter.emit(event::DRAWN, Vec::new()),
+            Some(Ok(())) => self.emitter.drawn(),
             Some(Err(error)) => log::error!("inlay-camera: cannot show the camera: {error}"),
         }
     }
@@ -171,21 +153,18 @@ impl RustInlay for View {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        let mut props = Props::default();
-        if take_props!(from, mask, props, [camera]).is_none() {
-            log::error!("inlay-camera: camera_preview's props do not decode");
-            return;
-        }
+    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
+        // Its one prop: a change always has it.
+        let mut props = CameraPreviewProps::default();
+        props.take(mask, from)?;
         let camera = peers.get::<Camera>(props.camera);
         self.camera.replace(camera.clone());
         if let Some(camera) = camera {
             camera.shown.replace(self.this.clone());
             self.show(&camera);
         }
+        Some(())
     }
-
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
 
     fn resize(&self, size: Size<Pixels>, scale: f32) {
         self.size

@@ -13,10 +13,9 @@ use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
 use js_sys::{Array, Function, Object, Promise, Reflect};
-use parallax::gpui::{App, SharedString, Window};
+use parallax::gpui::{App, Window};
 use parallax_inlay::value::Reader;
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
@@ -24,7 +23,9 @@ use web_sys::{
     MediaStreamTrack, Url,
 };
 
-use crate::{Code, CodeFormat, Facing};
+use crate::{
+    CameraCommand, CameraEvent, CameraPreviewProps, CameraProps, Code, CodeFormat, Facing,
+};
 use parallax_inlay::web::{self as dom, Listener};
 
 /// The spec's formats → BarcodeDetector's.
@@ -58,17 +59,6 @@ const GONE: f64 = 1000.;
 /// `readyState` from which the frame at the current time is there.
 const HAVE_CURRENT_DATA: u16 = 2;
 
-/// Bits of `camera`'s props.
-const STREAM: u64 = 0b11;
-const SCAN: u64 = 1 << 4;
-
-/// `camera`'s events, as its spec numbers them.
-mod says {
-    pub const SCANNED: u16 = 0;
-    pub const PHOTO: u16 = 1;
-    pub const FAILED: u16 = 2;
-}
-
 pub fn camera(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn RustInlay>, Error> {
     let style = format!("{};object-fit:cover", dom::FILL);
     let attributes = [
@@ -92,7 +82,7 @@ pub fn camera(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn Ru
                 }
             }),
             video,
-            props: RefCell::new(crate::Camera::new(Facing::Back)),
+            props: RefCell::default(),
             life: RefCell::new(Life::Off),
             turn: Cell::new(0),
             looks: Cell::new(0),
@@ -119,7 +109,7 @@ struct Camera {
     this: Weak<Camera>,
     emitter: Emitter,
     video: HtmlVideoElement,
-    props: RefCell<crate::Camera>,
+    props: RefCell<CameraProps>,
     life: RefCell<Life>,
     /// Counts what was asked of the browser: a stream that comes for an older turn is ended.
     turn: Cell<u32>,
@@ -156,7 +146,7 @@ impl Camera {
             .iter()
             .find(|(row, _)| *row == name)
             .map_or_else(|| dom::message(error), |(_, why)| (*why).into());
-        self.emitter.say(says::FAILED, &SharedString::from(why));
+        CameraEvent::Failed(why.into()).say(&self.emitter);
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
@@ -287,7 +277,7 @@ impl Camera {
                             text: text.clone().into(),
                         };
                         if seen.insert((format, text), now).is_none() {
-                            camera.emitter.say(says::SCANNED, &code);
+                            CameraEvent::Scanned(code).say(&camera.emitter);
                         }
                     }
                 }
@@ -321,7 +311,7 @@ impl Camera {
                 .ok_or_else(|| JsValue::from("no photo"))
                 .and_then(|blob| Url::create_object_url_with_blob(&blob));
             match url {
-                Ok(url) => camera.emitter.say(says::PHOTO, &SharedString::from(url)),
+                Ok(url) => CameraEvent::Photo(url.into()).say(&camera.emitter),
                 Err(error) => camera.fail(&error),
             }
         });
@@ -392,36 +382,25 @@ async fn detect(
 }
 
 impl RustInlay for Camera {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [facing, active, torch, zoom, scan]
-        )
-        .is_none()
-        {
-            log::error!("inlay-camera: camera's props do not decode");
-            return;
-        }
-        if mask & STREAM != 0 {
-            return self.refresh();
+    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
+        self.props.borrow_mut().take(mask, from)?;
+        if mask & (CameraProps::FACING | CameraProps::ACTIVE) != 0 {
+            self.refresh();
+            return Some(());
         }
         self.tune();
-        if mask & SCAN != 0 {
+        if mask & CameraProps::SCAN != 0 {
             self.look();
         }
+        Some(())
     }
 
-    /// `capture`, the only one.
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {
+    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
+        let CameraCommand::Capture = CameraCommand::take(index, from)?;
         if let Err(error) = self.capture() {
             self.fail(&error);
         }
+        Some(())
     }
 }
 
@@ -454,7 +433,7 @@ impl View {
     }
 
     fn drawn(&self) {
-        self.emitter.emit(event::DRAWN, Vec::new());
+        self.emitter.drawn();
     }
 
     fn leave(&self) {
@@ -486,27 +465,18 @@ impl RustInlay for View {
         dom::pointer(&self.place)
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        #[derive(Default)]
-        struct Props {
-            camera: Id,
-        }
-        let mut props = Props::default();
-        // Its one prop; a change always has it.
-        if take_props!(from, mask, props, [camera]).is_none() {
-            log::error!("inlay-camera: camera_preview's props do not decode");
-            return;
-        }
+    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
+        // Its one prop: a change always has it.
+        let mut props = CameraPreviewProps::default();
+        props.take(mask, from)?;
         self.leave();
-        let Some(camera) = peers.get::<Camera>(props.camera) else {
-            return;
-        };
-        camera.views.borrow_mut().push(self.this.clone());
-        self.camera.replace(Some(camera.clone()));
-        self.show(&camera);
+        if let Some(camera) = peers.get::<Camera>(props.camera) {
+            camera.views.borrow_mut().push(self.this.clone());
+            self.camera.replace(Some(camera.clone()));
+            self.show(&camera);
+        }
+        Some(())
     }
-
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
 }
 
 impl Drop for View {

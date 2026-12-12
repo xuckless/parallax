@@ -307,6 +307,136 @@ impl inlay::Kind for WebSession {
     }
 }
 
+/// The props [`WebSession`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct WebSessionProps {
+    /// Loaded when it changes. Empty with `html` set.
+    pub url: gpui::SharedString,
+    /// A page given as text, loaded instead of `url`.
+    pub html: Option<gpui::SharedString>,
+    pub user_agent: Option<gpui::SharedString>,
+    pub javascript: bool,
+    /// Lets Safari's, Chrome's or WebView2's developer tools attach.
+    pub inspectable: bool,
+    /// No cookies or storage kept. Read once, when the session is made.
+    pub private: bool,
+    /// The OS's swipe back and forward through the page's own history.
+    pub swipe_navigation: bool,
+    /// JavaScript run in every page before its own.
+    pub scripts: Vec<gpui::SharedString>,
+    /// Links with these schemes reach `opened` instead of loading ("mailto", "tel").
+    pub external_schemes: Vec<gpui::SharedString>,
+}
+
+impl WebSessionProps {
+    pub const URL: u64 = 1 << 0;
+    pub const HTML: u64 = 1 << 1;
+    pub const USER_AGENT: u64 = 1 << 2;
+    pub const JAVASCRIPT: u64 = 1 << 3;
+    pub const INSPECTABLE: u64 = 1 << 4;
+    pub const PRIVATE: u64 = 1 << 5;
+    pub const SWIPE_NAVIGATION: u64 = 1 << 6;
+    pub const SCRIPTS: u64 = 1 << 7;
+    pub const EXTERNAL_SCHEMES: u64 = 1 << 8;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::URL != 0 {
+            self.url = Value::take(from)?;
+        }
+        if mask & Self::HTML != 0 {
+            self.html = Value::take(from)?;
+        }
+        if mask & Self::USER_AGENT != 0 {
+            self.user_agent = Value::take(from)?;
+        }
+        if mask & Self::JAVASCRIPT != 0 {
+            self.javascript = Value::take(from)?;
+        }
+        if mask & Self::INSPECTABLE != 0 {
+            self.inspectable = Value::take(from)?;
+        }
+        if mask & Self::PRIVATE != 0 {
+            self.private = Value::take(from)?;
+        }
+        if mask & Self::SWIPE_NAVIGATION != 0 {
+            self.swipe_navigation = Value::take(from)?;
+        }
+        if mask & Self::SCRIPTS != 0 {
+            self.scripts = Value::take(from)?;
+        }
+        if mask & Self::EXTERNAL_SCHEMES != 0 {
+            self.external_schemes = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for WebSessionProps {
+    fn default() -> Self {
+        Self {
+            url: "".into(),
+            html: None,
+            user_agent: None,
+            javascript: true,
+            inspectable: false,
+            private: false,
+            swipe_navigation: false,
+            scripts: Vec::new(),
+            external_schemes: Vec::new(),
+        }
+    }
+}
+
+impl WebSessionEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            WebSessionEvent::State(ref value) => {
+                Value::put(value, &mut out);
+                0
+            }
+            WebSessionEvent::Progress(ref value) => {
+                Value::put(value, &mut out);
+                1
+            }
+            WebSessionEvent::Message(ref value) => {
+                Value::put(value, &mut out);
+                2
+            }
+            WebSessionEvent::Opened(ref value) => {
+                Value::put(value, &mut out);
+                3
+            }
+            WebSessionEvent::Evaluated(ref value) => {
+                Value::put(value, &mut out);
+                4
+            }
+            WebSessionEvent::Failed(ref value) => {
+                Value::put(value, &mut out);
+                5
+            }
+        };
+        emitter.emit(index, out);
+    }
+}
+
+impl WebSessionCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+        match index {
+            0 => Some(Self::Load(Value::take(from)?)),
+            1 => Some(Self::Back),
+            2 => Some(Self::Forward),
+            3 => Some(Self::Reload),
+            4 => Some(Self::Stop),
+            5 => Some(Self::Evaluate(Value::take(from)?)),
+            _ => None,
+        }
+    }
+}
+
 /// Shows a `WebSession`. One view at a time shows a session: the last one made.
 #[derive(Clone)]
 pub struct WebView {
@@ -426,5 +556,50 @@ impl inlay::Kind for WebView {
         cx: &mut gpui::App,
     ) -> Option<gpui::AnyElement> {
         crate::fallback::web_view(self, label, emit, window, cx)
+    }
+}
+
+/// The props [`WebView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct WebViewProps {
+    pub session: inlay::Id,
+    /// A clear page background shows `Inlay::background`.
+    pub transparent: bool,
+    /// Room the app's bars cover, so the page's ends scroll clear of them.
+    pub insets: gpui::Edges<f64>,
+}
+
+impl WebViewProps {
+    pub const SESSION: u64 = 1 << 0;
+    pub const TRANSPARENT: u64 = 1 << 1;
+    pub const INSETS: u64 = 1 << 2;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::SESSION != 0 {
+            self.session = Value::take(from)?;
+        }
+        if mask & Self::TRANSPARENT != 0 {
+            self.transparent = Value::take(from)?;
+        }
+        if mask & Self::INSETS != 0 {
+            self.insets = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for WebViewProps {
+    fn default() -> Self {
+        Self {
+            session: 0,
+            transparent: false,
+            insets: gpui::Edges {
+                top: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+            },
+        }
     }
 }

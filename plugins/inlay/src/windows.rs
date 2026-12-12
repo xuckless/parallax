@@ -32,7 +32,6 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninit
 use windows::core::{Error as ComError, IUnknown, Interface as _, Result};
 use windows_numerics::Matrix3x2;
 
-use crate::wire::event;
 use crate::{Emitter, Error};
 
 /// GPUI's window behind `window`.
@@ -85,7 +84,7 @@ impl View {
         let emitter = emitter.clone();
         let watching = parallax::windows::on_composition_device_changed(window, move || {
             if alive.strong_count() > 0 {
-                emitter.emit(event::LOST, Vec::new());
+                emitter.lost();
             }
         });
         if !watching {

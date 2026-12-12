@@ -459,3 +459,139 @@ impl MapViewInlayExt for inlay::Inlay<MapView> {
         })
     }
 }
+
+/// The props [`MapView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct MapViewProps {
+    pub camera: MapCamera,
+    pub style: MapStyle,
+    pub markers: Vec<Marker>,
+    pub lines: Vec<MapLine>,
+    pub areas: Vec<MapArea>,
+    /// The person's place, once the app has the OS's location permission.
+    pub user_location: bool,
+    pub scroll: bool,
+    pub zoom: bool,
+    pub rotate: bool,
+    pub pitch: bool,
+    /// Room the app's own panels cover: the camera centres in what is left.
+    pub insets: gpui::Edges<f64>,
+    /// MapLibre's style document, where the map is MapLibre's.
+    pub maplibre_style: gpui::SharedString,
+}
+
+impl MapViewProps {
+    pub const CAMERA: u64 = 1 << 0;
+    pub const STYLE: u64 = 1 << 1;
+    pub const MARKERS: u64 = 1 << 2;
+    pub const LINES: u64 = 1 << 3;
+    pub const AREAS: u64 = 1 << 4;
+    pub const USER_LOCATION: u64 = 1 << 5;
+    pub const SCROLL: u64 = 1 << 6;
+    pub const ZOOM: u64 = 1 << 7;
+    pub const ROTATE: u64 = 1 << 8;
+    pub const PITCH: u64 = 1 << 9;
+    pub const INSETS: u64 = 1 << 10;
+    pub const MAPLIBRE_STYLE: u64 = 1 << 11;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::CAMERA != 0 {
+            self.camera = Value::take(from)?;
+        }
+        if mask & Self::STYLE != 0 {
+            self.style = Value::take(from)?;
+        }
+        if mask & Self::MARKERS != 0 {
+            self.markers = Value::take(from)?;
+        }
+        if mask & Self::LINES != 0 {
+            self.lines = Value::take(from)?;
+        }
+        if mask & Self::AREAS != 0 {
+            self.areas = Value::take(from)?;
+        }
+        if mask & Self::USER_LOCATION != 0 {
+            self.user_location = Value::take(from)?;
+        }
+        if mask & Self::SCROLL != 0 {
+            self.scroll = Value::take(from)?;
+        }
+        if mask & Self::ZOOM != 0 {
+            self.zoom = Value::take(from)?;
+        }
+        if mask & Self::ROTATE != 0 {
+            self.rotate = Value::take(from)?;
+        }
+        if mask & Self::PITCH != 0 {
+            self.pitch = Value::take(from)?;
+        }
+        if mask & Self::INSETS != 0 {
+            self.insets = Value::take(from)?;
+        }
+        if mask & Self::MAPLIBRE_STYLE != 0 {
+            self.maplibre_style = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for MapViewProps {
+    fn default() -> Self {
+        Self {
+            camera: MapCamera::default(),
+            style: MapStyle::Standard,
+            markers: Vec::new(),
+            lines: Vec::new(),
+            areas: Vec::new(),
+            user_location: false,
+            scroll: true,
+            zoom: true,
+            rotate: true,
+            pitch: true,
+            insets: gpui::Edges {
+                top: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+            },
+            maplibre_style: "https://demotiles.maplibre.org/style.json".into(),
+        }
+    }
+}
+
+impl MapViewEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            MapViewEvent::Moved(ref value) => {
+                Value::put(value, &mut out);
+                0
+            }
+            MapViewEvent::Tapped(ref value) => {
+                Value::put(value, &mut out);
+                1
+            }
+            MapViewEvent::Marker(ref value) => {
+                Value::put(value, &mut out);
+                2
+            }
+            MapViewEvent::Failed(ref value) => {
+                Value::put(value, &mut out);
+                3
+            }
+        };
+        emitter.emit(index, out);
+    }
+}
+
+impl MapViewCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+        match index {
+            0 => Some(Self::FlyTo(Value::take(from)?)),
+            _ => None,
+        }
+    }
+}

@@ -8,7 +8,6 @@
 
 use std::sync::mpsc::{self, TryRecvError, TrySendError};
 
-use parallax::gpui::SharedString;
 use parallax_inlay::Emitter;
 use parallax_inlay::windows::{Canvas, MediaFoundation, Pixels};
 use windows::Devices::Enumeration::{DeviceInformation, Panel};
@@ -20,20 +19,13 @@ use windows::core::{Error, HSTRING, Interface as _, PWSTR, Result};
 
 use super::photo;
 use crate::scan::{self, Frame};
-use crate::{CodeFormat, Facing};
-
-/// `camera`'s events, in the spec's order.
-mod say {
-    pub const SCANNED: u16 = 0;
-    pub const PHOTO: u16 = 1;
-    pub const FAILED: u16 = 2;
-}
+use crate::{CameraEvent, CameraProps, CodeFormat, Facing};
 
 const STREAM: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 
 /// What the camera's thread hears.
 pub enum Order {
-    Props(Box<crate::Camera>),
+    Props(Box<CameraProps>),
     Photo,
     End,
 }
@@ -76,19 +68,19 @@ impl Drop for Capture {
 }
 
 /// Windows has no zoom every camera follows, so it is of the picture: the middle of it, closer.
-pub fn zoom(props: &crate::Camera) -> f64 {
+pub fn zoom(props: &CameraProps) -> f64 {
     // NaN is 1 too.
     props.zoom.max(1.)
 }
 
 fn fail(emitter: &Emitter, why: String) {
-    emitter.say(say::FAILED, &SharedString::from(why));
+    CameraEvent::Failed(why.into()).say(emitter);
 }
 
 struct Thread {
     emitter: Emitter,
     pictures: async_channel::Sender<Picture>,
-    props: crate::Camera,
+    props: CameraProps,
     camera: Option<Open>,
     canvas: Canvas,
     photo: bool,
@@ -109,7 +101,7 @@ impl Thread {
         Self {
             emitter,
             pictures,
-            props: crate::Camera::new(Facing::default()),
+            props: CameraProps::default(),
             camera: None,
             canvas: Canvas::default(),
             photo: false,
@@ -141,7 +133,7 @@ impl Thread {
         }
     }
 
-    fn set(&mut self, props: crate::Camera) {
+    fn set(&mut self, props: CameraProps) {
         if props.torch && !self.props.torch {
             log::warn!("inlay-camera: Media Foundation has no torch on Windows");
         }
@@ -201,7 +193,7 @@ impl Thread {
         let zoomed = crop(pixels, zoom(&self.props));
         if std::mem::take(&mut self.photo) {
             match photo::write(zoomed) {
-                Ok(path) => self.emitter.say(say::PHOTO, &SharedString::from(path)),
+                Ok(path) => CameraEvent::Photo(path.into()).say(&self.emitter),
                 Err(error) => fail(&self.emitter, format!("cannot write the photo: {error}")),
             }
         }
@@ -219,7 +211,7 @@ impl Thread {
             // Not started: the next picture finds the inbox closed, and tries again.
             std::thread::Builder::new()
                 .name("parallax-scan".into())
-                .spawn(move || scan::run(&frames, |code| emitter.say(say::SCANNED, &code)))
+                .spawn(move || scan::run(&frames, |code| CameraEvent::Scanned(code).say(&emitter)))
                 .ok();
             to
         });

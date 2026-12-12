@@ -156,26 +156,3 @@ pub fn same<T: Value + PartialEq>(one: &T, other: &T) -> bool {
     };
     one == other || bytes(one) == bytes(other)
 }
-
-/// What a [`RustInlay::apply`](crate::RustInlay::apply) reads: the fields of `$props` whose bits are set, named in the
-/// spec's order. `None` when the bytes end early.
-///
-/// ```ignore
-/// take_props!(from, mask, *self.props.borrow_mut(), [url, html, user_agent])
-/// ```
-#[macro_export]
-macro_rules! take_props {
-    ($from:expr, $mask:expr, $props:expr, [$($field:ident),+ $(,)?]) => {
-        (|| -> Option<()> {
-            let mut bits: u64 = $mask;
-            $(
-                if bits & 1 != 0 {
-                    $props.$field = $crate::value::Value::take($from)?;
-                }
-                bits >>= 1;
-            )+
-            let _ = bits;
-            Some(())
-        })()
-    };
-}

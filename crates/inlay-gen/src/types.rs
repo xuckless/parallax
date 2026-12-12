@@ -3,7 +3,7 @@
 //! Runtime.swift and Runtime.kt.
 
 use crate::names::{member, upper_camel};
-use crate::spec::Model;
+use crate::spec::{Field, Model};
 use crate::template::fill;
 
 /// A value's type, as a spec states it.
@@ -304,6 +304,16 @@ impl Type {
                 ),
                 format!("{value}.into_iter().map(Into::into).collect()"),
             ),
+        }
+    }
+}
+
+impl Field {
+    /// Its value before anything is read: its default, or nothing of its type.
+    pub fn initial(&self, model: &Model, language: Language) -> String {
+        match &self.default {
+            Some(default) => self.ty.literal(language, default),
+            None => self.ty.literal(language, &model.zero(&self.ty)),
         }
     }
 }

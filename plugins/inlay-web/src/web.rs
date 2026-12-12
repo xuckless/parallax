@@ -8,13 +8,15 @@ use std::rc::{Rc, Weak};
 
 use js_sys::JSON;
 use parallax::gpui::{App, Edges, SharedString, Window};
-use parallax_inlay::value::{Reader, Value as _};
-use parallax_inlay::wire::{Id, event};
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, take_props};
+use parallax_inlay::value::Reader;
+use parallax_inlay::{Emitter, Error, Peers, RustInlay};
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Event, HtmlElement, HtmlIFrameElement, MessageEvent};
 
-use crate::{WebResult, WebScript, WebState};
+use crate::{
+    WebResult, WebScript, WebSessionCommand, WebSessionEvent, WebSessionProps, WebState,
+    WebViewProps,
+};
 use parallax_inlay::web::{self as dom, Listener};
 
 /// Runs in every page we may reach, before the app's scripts and, for a page given as text, before its own. A page of
@@ -28,19 +30,6 @@ const ALLOWED: &str = "allow-same-origin allow-forms allow-popups allow-popups-t
 /// What the app's own page may do and a page in it may too. The camera, the microphone and the place are left out: the
 /// browser would not ask the person again for a page inside an app that has them.
 const DELEGATED: &str = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-
-/// The bits of the props a page is loaded for.
-const PAGE: u64 = 0b11;
-
-/// `web_session`'s events, as its spec numbers them.
-mod says {
-    pub const STATE: u16 = 0;
-    pub const PROGRESS: u16 = 1;
-    pub const MESSAGE: u16 = 2;
-    pub const OPENED: u16 = 3;
-    pub const EVALUATED: u16 = 4;
-    pub const FAILED: u16 = 5;
-}
 
 pub fn web_session(
     emitter: Emitter,
@@ -61,7 +50,7 @@ pub fn web_session(
         };
         Session {
             emitter,
-            props: RefCell::new(crate::WebSession::new("")),
+            props: RefCell::default(),
             page: Cell::new(Page::None),
             url: RefCell::default(),
             past: Cell::default(),
@@ -89,7 +78,7 @@ pub fn web_view(emitter: Emitter, _: &mut Window, _: &mut App) -> Result<Rc<dyn 
 struct Session {
     emitter: Emitter,
     frame: HtmlIFrameElement,
-    props: RefCell<crate::WebSession>,
+    props: RefCell<WebSessionProps>,
     page: Cell<Page>,
     /// Last asked for by the app.
     url: RefCell<SharedString>,
@@ -229,12 +218,12 @@ impl Session {
 
     fn begin(&self, turn: Turn) {
         self.page.set(Page::Loading(turn));
-        self.emitter.say(says::PROGRESS, &0.);
+        WebSessionEvent::Progress(0.).say(&self.emitter);
         self.tell();
     }
 
     fn fail(&self, why: &str) {
-        self.emitter.say(says::FAILED, &SharedString::new(why));
+        WebSessionEvent::Failed(why.to_owned().into()).say(&self.emitter);
     }
 
     fn script(&self) -> String {
@@ -272,11 +261,11 @@ impl Session {
         {
             log::error!("inlay-web: the app's scripts: {}", dom::message(&error));
         }
-        self.emitter.say(says::PROGRESS, &1.);
+        WebSessionEvent::Progress(1.).say(&self.emitter);
         self.tell();
         self.with_view(|view| {
             view.dress(self);
-            view.emitter.emit(event::DRAWN, Vec::new());
+            view.emitter.drawn();
         });
     }
 
@@ -299,7 +288,7 @@ impl Session {
             can_go_forward,
             loading: matches!(self.page.get(), Page::Loading(_)),
         };
-        self.emitter.say(says::STATE, &state);
+        WebSessionEvent::State(state).say(&self.emitter);
     }
 
     /// web/bridge.js's messages.
@@ -312,9 +301,14 @@ impl Session {
             return;
         }
         let said = dom::get(&event.data(), "parallax");
-        for (what, index) in [("message", says::MESSAGE), ("opened", says::OPENED)] {
+        type Says = fn(SharedString) -> WebSessionEvent;
+        let tells: [(&str, Says); 2] = [
+            ("message", WebSessionEvent::Message),
+            ("opened", WebSessionEvent::Opened),
+        ];
+        for (what, event) in tells {
             if let Some(text) = dom::get(&said, what).as_string() {
-                self.emitter.say(index, &SharedString::from(text));
+                event(text.into()).say(&self.emitter);
             }
         }
     }
@@ -367,8 +361,7 @@ impl Session {
             Err(error) => (false, dom::message(error)),
         };
         let value = value.into();
-        self.emitter
-            .say(says::EVALUATED, &WebResult { id, value, ok });
+        WebSessionEvent::Evaluated(WebResult { id, value, ok }).say(&self.emitter);
     }
 
     fn with_view(&self, tell: impl FnOnce(&View)) {
@@ -388,61 +381,33 @@ impl Session {
 }
 
 impl RustInlay for Session {
-    fn view(&self) -> Option<NonNull<c_void>> {
-        None
-    }
-
-    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [
-                url,
-                html,
-                user_agent,
-                javascript,
-                inspectable,
-                private,
-                swipe_navigation,
-                scripts,
-                external_schemes,
-            ]
-        )
-        .is_none()
-        {
-            log::error!("inlay-web: web_session's props do not decode");
-            return;
-        }
-        if mask & PAGE != 0 {
+    fn apply(&self, mask: u64, from: &mut Reader, _: &Peers) -> Option<()> {
+        self.props.borrow_mut().take(mask, from)?;
+        if mask & (WebSessionProps::URL | WebSessionProps::HTML) != 0 {
             self.go();
         }
+        Some(())
     }
 
-    fn command(&self, index: u16, from: &mut Reader, _: &Peers) {
-        match index {
-            0 => {
-                let Some(url) = SharedString::take(from) else {
-                    return log::error!("inlay-web: `load` does not decode");
-                };
+    fn command(&self, index: u16, from: &mut Reader, _: &Peers) -> Option<()> {
+        match WebSessionCommand::take(index, from)? {
+            WebSessionCommand::Load(url) => {
                 self.url.replace(url);
                 self.open();
                 self.start();
             }
-            1 => self.step(Turn::Back),
-            2 => self.step(Turn::Forward),
-            3 => self.reload(),
-            4 => {
+            WebSessionCommand::Back => self.step(Turn::Back),
+            WebSessionCommand::Forward => self.step(Turn::Forward),
+            WebSessionCommand::Reload => self.reload(),
+            WebSessionCommand::Stop => {
                 // Another site's page cannot be stopped.
                 if let Some(window) = self.window() {
                     window.stop().ok();
                 }
             }
-            _ => match WebScript::take(from) {
-                Some(script) => self.evaluate(script),
-                None => log::error!("inlay-web: `evaluate` does not decode"),
-            },
+            WebSessionCommand::Evaluate(script) => self.evaluate(script),
         }
+        Some(())
     }
 }
 
@@ -458,16 +423,8 @@ struct View {
     emitter: Emitter,
     /// The box; the session's frame is its one child while this view has it.
     place: HtmlElement,
-    props: RefCell<Props>,
+    props: RefCell<WebViewProps>,
     session: RefCell<Option<Rc<Session>>>,
-}
-
-/// `web_view`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    session: Id,
-    transparent: bool,
-    insets: Edges<f64>,
 }
 
 impl View {
@@ -497,7 +454,7 @@ impl View {
         session.moved(dom::adopt(&self.place, &session.frame));
         self.dress(session);
         if session.page.get() == Page::Shown {
-            self.emitter.emit(event::DRAWN, Vec::new());
+            self.emitter.drawn();
         }
     }
 
@@ -530,34 +487,23 @@ impl RustInlay for View {
         dom::pointer(&self.place)
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [session, transparent, insets]
-        )
-        .is_none()
-        {
-            log::error!("inlay-web: web_view's props do not decode");
-            return;
-        }
-        if mask & 1 == 0 {
+    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
+        self.props.borrow_mut().take(mask, from)?;
+        if mask & WebViewProps::SESSION == 0 {
             if let Some(session) = &*self.session.borrow() {
                 self.dress(session);
             }
-            return;
+            return Some(());
         }
         self.leave();
-        let Some(session) = peers.get::<Session>(self.props.borrow().session) else {
-            return;
-        };
-        session.views.borrow_mut().push(self.this.clone());
-        self.session.replace(Some(session.clone()));
-        self.show(&session);
+        let session = peers.get::<Session>(self.props.borrow().session);
+        if let Some(session) = session {
+            session.views.borrow_mut().push(self.this.clone());
+            self.session.replace(Some(session.clone()));
+            self.show(&session);
+        }
+        Some(())
     }
-
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
 }
 
 impl Drop for View {

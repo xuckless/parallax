@@ -397,6 +397,142 @@ impl inlay::Kind for Player {
     }
 }
 
+/// The props [`Player`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct PlayerProps {
+    /// A file path, or an http(s) URL: a file, or HLS and DASH where the OS plays them.
+    pub source: gpui::SharedString,
+    pub playing: bool,
+    pub muted: bool,
+    pub volume: f64,
+    pub rate: f64,
+    pub looped: bool,
+    /// Sound goes on with the app in the background (the app declares the OS's permission for it).
+    pub background: bool,
+    pub headers: Vec<Header>,
+    pub drm: Option<Drm>,
+    /// What the lock screen and media controls show.
+    pub title: gpui::SharedString,
+    pub artist: gpui::SharedString,
+    /// Seconds between `time` events while playing; 0 for none.
+    pub time_every: f64,
+}
+
+impl PlayerProps {
+    pub const SOURCE: u64 = 1 << 0;
+    pub const PLAYING: u64 = 1 << 1;
+    pub const MUTED: u64 = 1 << 2;
+    pub const VOLUME: u64 = 1 << 3;
+    pub const RATE: u64 = 1 << 4;
+    pub const LOOPED: u64 = 1 << 5;
+    pub const BACKGROUND: u64 = 1 << 6;
+    pub const HEADERS: u64 = 1 << 7;
+    pub const DRM: u64 = 1 << 8;
+    pub const TITLE: u64 = 1 << 9;
+    pub const ARTIST: u64 = 1 << 10;
+    pub const TIME_EVERY: u64 = 1 << 11;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::SOURCE != 0 {
+            self.source = Value::take(from)?;
+        }
+        if mask & Self::PLAYING != 0 {
+            self.playing = Value::take(from)?;
+        }
+        if mask & Self::MUTED != 0 {
+            self.muted = Value::take(from)?;
+        }
+        if mask & Self::VOLUME != 0 {
+            self.volume = Value::take(from)?;
+        }
+        if mask & Self::RATE != 0 {
+            self.rate = Value::take(from)?;
+        }
+        if mask & Self::LOOPED != 0 {
+            self.looped = Value::take(from)?;
+        }
+        if mask & Self::BACKGROUND != 0 {
+            self.background = Value::take(from)?;
+        }
+        if mask & Self::HEADERS != 0 {
+            self.headers = Value::take(from)?;
+        }
+        if mask & Self::DRM != 0 {
+            self.drm = Value::take(from)?;
+        }
+        if mask & Self::TITLE != 0 {
+            self.title = Value::take(from)?;
+        }
+        if mask & Self::ARTIST != 0 {
+            self.artist = Value::take(from)?;
+        }
+        if mask & Self::TIME_EVERY != 0 {
+            self.time_every = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for PlayerProps {
+    fn default() -> Self {
+        Self {
+            source: "".into(),
+            playing: false,
+            muted: false,
+            volume: 1.0,
+            rate: 1.0,
+            looped: false,
+            background: false,
+            headers: Vec::new(),
+            drm: None,
+            title: "".into(),
+            artist: "".into(),
+            time_every: 0.5,
+        }
+    }
+}
+
+impl PlayerEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            PlayerEvent::Status(ref value) => {
+                Value::put(value, &mut out);
+                0
+            }
+            PlayerEvent::Time(ref value) => {
+                Value::put(value, &mut out);
+                1
+            }
+            PlayerEvent::Playing(ref value) => {
+                Value::put(value, &mut out);
+                2
+            }
+            PlayerEvent::Sized(ref value) => {
+                Value::put(value, &mut out);
+                3
+            }
+            PlayerEvent::Failed(ref value) => {
+                Value::put(value, &mut out);
+                4
+            }
+        };
+        emitter.emit(index, out);
+    }
+}
+
+impl PlayerCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+        match index {
+            0 => Some(Self::Seek(Value::take(from)?)),
+            _ => None,
+        }
+    }
+}
+
 /// A `Player`'s picture, under the app's own controls.
 #[derive(Clone)]
 pub struct Video {
@@ -542,6 +678,70 @@ impl VideoInlayExt for inlay::Inlay<Video> {
     }
 }
 
+/// The props [`Video`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct VideoProps {
+    pub player: inlay::Id,
+    pub fit: VideoFit,
+    /// Picture in picture starts by itself when the app leaves the screen.
+    pub auto_picture_in_picture: bool,
+}
+
+impl VideoProps {
+    pub const PLAYER: u64 = 1 << 0;
+    pub const FIT: u64 = 1 << 1;
+    pub const AUTO_PICTURE_IN_PICTURE: u64 = 1 << 2;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::PLAYER != 0 {
+            self.player = Value::take(from)?;
+        }
+        if mask & Self::FIT != 0 {
+            self.fit = Value::take(from)?;
+        }
+        if mask & Self::AUTO_PICTURE_IN_PICTURE != 0 {
+            self.auto_picture_in_picture = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for VideoProps {
+    fn default() -> Self {
+        Self {
+            player: 0,
+            fit: VideoFit::Contain,
+            auto_picture_in_picture: false,
+        }
+    }
+}
+
+impl VideoEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            VideoEvent::PictureInPicture(ref value) => {
+                Value::put(value, &mut out);
+                0
+            }
+        };
+        emitter.emit(index, out);
+    }
+}
+
+impl VideoCommand {
+    /// `None` when it does not decode.
+    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+        match index {
+            0 => Some(Self::EnterPictureInPicture),
+            1 => Some(Self::ExitPictureInPicture),
+            _ => None,
+        }
+    }
+}
+
 /// A `Player` with the OS's own controls: AirPlay or Cast, captions, full screen.
 #[derive(Clone)]
 pub struct VideoControls {
@@ -666,5 +866,51 @@ impl VideoControlsInlayExt for inlay::Inlay<VideoControls> {
                 handler(*value, window, cx);
             }
         })
+    }
+}
+
+/// The props [`VideoControls`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct VideoControlsProps {
+    pub player: inlay::Id,
+    pub fit: VideoFit,
+}
+
+impl VideoControlsProps {
+    pub const PLAYER: u64 = 1 << 0;
+    pub const FIT: u64 = 1 << 1;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::PLAYER != 0 {
+            self.player = Value::take(from)?;
+        }
+        if mask & Self::FIT != 0 {
+            self.fit = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for VideoControlsProps {
+    fn default() -> Self {
+        Self {
+            player: 0,
+            fit: VideoFit::Contain,
+        }
+    }
+}
+
+impl VideoControlsEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            VideoControlsEvent::FullScreen(ref value) => {
+                Value::put(value, &mut out);
+                0
+            }
+        };
+        emitter.emit(index, out);
     }
 }

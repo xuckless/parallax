@@ -21,7 +21,7 @@ pub mod value;
 pub mod web;
 #[cfg(target_os = "windows")]
 pub mod windows;
-pub mod wire;
+mod wire;
 
 pub use group::InlayGroup;
 pub use host::{Emitter, Peers, RustInlay};
@@ -30,6 +30,7 @@ pub use inlay::{Inlay, InlayRef};
 pub use kind::{Axes, Emit, Input, Keep, Kind, KindSpec, Layer, RustFactory};
 pub use life::Sight;
 pub use object::Object;
+pub use wire::Id;
 
 /// What can go wrong making or telling an inlay.
 #[derive(Debug, thiserror::Error)]

@@ -15,10 +15,10 @@ use parallax::gpui::{
     ScrollDelta, Size, Window,
 };
 use parallax_inlay::value::Reader;
-use parallax_inlay::wire::Id;
-use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, take_props, windows};
+use parallax_inlay::{Emitter, Error, Peers, RustInlay, Sight, windows};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 
+use crate::WebViewProps;
 use session::Session;
 
 pub fn web_session(
@@ -56,18 +56,10 @@ struct View {
     hwnd: HWND,
     /// WebView2 renders the page into its visual.
     shown: windows::View,
-    props: RefCell<Props>,
+    props: RefCell<WebViewProps>,
     session: RefCell<Option<Rc<Session>>>,
     place: Cell<Place>,
     visible: Cell<bool>,
-}
-
-/// `web_view`'s props, in the spec's order.
-#[derive(Default)]
-struct Props {
-    session: Id,
-    transparent: bool,
-    insets: Edges<f64>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -130,19 +122,9 @@ impl RustInlay for View {
         self.shown.pointer()
     }
 
-    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) {
-        if take_props!(
-            from,
-            mask,
-            self.props.borrow_mut(),
-            [session, transparent, insets]
-        )
-        .is_none()
-        {
-            log::error!("inlay-web: web_view's props do not decode");
-            return;
-        }
-        if mask & 1 != 0 {
+    fn apply(&self, mask: u64, from: &mut Reader, peers: &Peers) -> Option<()> {
+        self.props.borrow_mut().take(mask, from)?;
+        if mask & WebViewProps::SESSION != 0 {
             let next = peers.get::<Session>(self.props.borrow().session);
             let past = self.session.replace(next);
             if let Some(past) = past {
@@ -152,9 +134,8 @@ impl RustInlay for View {
         } else {
             self.with_session(|session| session.dress(self));
         }
+        Some(())
     }
-
-    fn command(&self, _: u16, _: &mut Reader, _: &Peers) {}
 
     fn sight(&self, sight: Sight) {
         // A hidden page stops painting and its timers slow down.

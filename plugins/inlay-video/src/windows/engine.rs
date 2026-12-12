@@ -10,7 +10,6 @@ use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use parallax::gpui::SharedString;
 use parallax_inlay::Emitter;
 use parallax_inlay::windows::{MediaFoundation, direct3d_device};
 use windows::Win32::Foundation::RECT;
@@ -19,30 +18,15 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::core::{BSTR, Error, Interface as _, Result, implement};
 
-use crate::{PlayerStatus, PlayerTime, VideoSize};
+use crate::{PlayerEvent, PlayerProps, PlayerStatus, PlayerTime, VideoSize};
 
-/// `player`'s events, in the spec's order.
-mod say {
-    pub const STATUS: u16 = 0;
-    pub const TIME: u16 = 1;
-    pub const PLAYING: u16 = 2;
-    pub const SIZED: u16 = 3;
-    pub const FAILED: u16 = 4;
-}
-
-/// `player`'s props, in the spec's order.
-mod bit {
-    pub const SOURCE: u64 = 1;
-    pub const PLAYING: u64 = 1 << 1;
-    pub const HEADERS: u64 = 1 << 7;
-    pub const DRM: u64 = 1 << 8;
-    /// Muted, volume, rate, looped.
-    pub const SOUND: u64 = 0b11_1100;
-}
+/// The props that are settings of the engine's, not of its source.
+const SOUND: u64 =
+    PlayerProps::MUTED | PlayerProps::VOLUME | PlayerProps::RATE | PlayerProps::LOOPED;
 
 /// What the engine's thread hears.
 pub enum Change {
-    Props(u64, Box<crate::Player>),
+    Props(u64, Box<PlayerProps>),
     /// Seconds.
     Seek(f64),
     /// The picture's size, in device px.
@@ -82,10 +66,8 @@ impl Engine {
             .spawn(move || {
                 let said = emitter.clone();
                 if let Err(error) = run(emitter, notices, callbacks, &changes) {
-                    said.say(
-                        say::FAILED,
-                        &SharedString::from(format!("Media Foundation cannot start: {error}")),
-                    );
+                    let why = format!("Media Foundation cannot start: {error}");
+                    PlayerEvent::Failed(why.into()).say(&said);
                 }
             })?;
         Ok(Self(to))
@@ -149,7 +131,7 @@ struct Thread {
     /// The engine's way to the GPU, and the token that lets this thread change it.
     devices: IMFDXGIDeviceManager,
     token: u32,
-    props: crate::Player,
+    props: PlayerProps,
     size: [u32; 2],
     /// Where to go on once the media has loaded again, after a lost GPU or a failure.
     resume: Option<f64>,
@@ -193,7 +175,7 @@ impl Thread {
                 engine,
                 devices,
                 token,
-                props: crate::Player::new(""),
+                props: PlayerProps::default(),
                 size: [640, 480],
                 resume: None,
             })
@@ -201,25 +183,25 @@ impl Thread {
     }
 
     fn fail(&self, why: String) {
-        self.emitter.say(say::FAILED, &SharedString::from(why));
+        PlayerEvent::Failed(why.into()).say(&self.emitter);
     }
 
-    fn set(&mut self, mask: u64, mut props: crate::Player) -> Result<()> {
+    fn set(&mut self, mask: u64, mut props: PlayerProps) -> Result<()> {
         // The person may have changed it since these were sent.
-        if mask & bit::PLAYING == 0 {
+        if mask & PlayerProps::PLAYING == 0 {
             props.playing = self.props.playing;
         }
         self.props = props;
         let props = &self.props;
-        if mask & bit::DRM != 0 && props.drm.is_some() {
+        if mask & PlayerProps::DRM != 0 && props.drm.is_some() {
             self.fail("protected video is not supported on Windows yet".into());
         }
-        if mask & bit::HEADERS != 0 && !props.headers.is_empty() {
+        if mask & PlayerProps::HEADERS != 0 && !props.headers.is_empty() {
             log::warn!("inlay-video: Media Foundation's engine sends no headers of the app's");
         }
         // SAFETY: plain calls on a live engine.
         unsafe {
-            if mask & bit::SOUND != 0 {
+            if mask & SOUND != 0 {
                 self.engine.SetMuted(props.muted)?;
                 self.engine.SetVolume(props.volume.clamp(0., 1.))?;
                 self.engine.SetLoop(props.looped)?;
@@ -227,7 +209,7 @@ impl Thread {
                 self.engine.SetDefaultPlaybackRate(props.rate)?;
                 self.engine.SetPlaybackRate(props.rate)?;
             }
-            if mask & bit::SOURCE != 0 {
+            if mask & PlayerProps::SOURCE != 0 {
                 if props.source.is_empty() {
                     return self.engine.Pause();
                 }
@@ -235,9 +217,9 @@ impl Thread {
                 self.engine.SetSource(&BSTR::from(props.source.as_ref()))?;
             }
         }
-        match mask & (bit::SOURCE | bit::PLAYING) {
+        match mask & (PlayerProps::SOURCE | PlayerProps::PLAYING) {
             0 => Ok(()),
-            bit::PLAYING if self.props.playing => self.restart(),
+            PlayerProps::PLAYING if self.props.playing => self.restart(),
             _ => self.play(self.props.playing),
         }
     }
@@ -290,7 +272,7 @@ impl Thread {
 
     fn turned(&mut self, playing: bool) {
         self.props.playing = playing;
-        self.emitter.say(say::PLAYING, &playing);
+        PlayerEvent::Playing(playing).say(&self.emitter);
         self.notices.try_send(Notice::Playing(playing)).ok();
     }
 
@@ -361,7 +343,7 @@ impl Thread {
                 buffered: buffered.unwrap_or(at),
             }
         };
-        self.emitter.say(say::TIME, &time);
+        PlayerEvent::Time(time).say(&self.emitter);
     }
 
     fn happened(&mut self, event: MF_MEDIA_ENGINE_EVENT, code: usize, result: u32) -> Result<()> {
@@ -378,7 +360,7 @@ impl Thread {
             (MF_MEDIA_ENGINE_EVENT_ENDED, PlayerStatus::Ended),
         ];
         if let Some((_, status)) = STATUSES.iter().find(|(on, _)| *on == event) {
-            self.emitter.say(say::STATUS, status);
+            PlayerEvent::Status(*status).say(&self.emitter);
         }
         match event {
             MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA => self.loaded()?,
@@ -438,13 +420,11 @@ impl Thread {
                 _ => f64::from(height) * f64::from(across) / f64::from(down),
             };
             let size = [width, f64::from(height)];
-            self.emitter.say(
-                say::SIZED,
-                &VideoSize {
-                    width: size[0],
-                    height: size[1],
-                },
-            );
+            PlayerEvent::Sized(VideoSize {
+                width: size[0],
+                height: size[1],
+            })
+            .say(&self.emitter);
             self.engine.EnableWindowlessSwapchainMode(true)?;
             self.update_stream()?;
             let swap_chain = self.engine.GetVideoSwapchainHandle()?;

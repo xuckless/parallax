@@ -19,11 +19,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use parallax::gpui::{Pixels, Point, Size};
+use parallax::gpui::{Pixels, Point, SharedString, Size};
 
 use crate::life::Sight;
 use crate::value::{Reader, Value};
-use crate::wire::{Id, Sent};
+use crate::wire::{Id, Sent, event};
 
 #[cfg_attr(any(target_os = "macos", target_os = "ios"), path = "host/apple.rs")]
 #[cfg_attr(target_os = "android", path = "host/android.rs")]
@@ -70,7 +70,24 @@ impl Emitter {
         self.generation.store(generation, Ordering::Relaxed);
     }
 
-    /// Event `index` of the kind (or one of `wire::event`), its values already put in `bytes`.
+    /// The view has drawn its first frame.
+    pub fn drawn(&self) {
+        self.emit(event::DRAWN, Vec::new());
+    }
+
+    /// What the view is composited with is gone (a lost GPU device): the inlay gets another view.
+    pub fn lost(&self) {
+        self.emit(event::LOST, Vec::new());
+    }
+
+    /// The view cannot go on: its inlay shows its poster again.
+    pub fn broke(&self, why: impl Into<SharedString>) {
+        let mut bytes = Vec::new();
+        why.into().put(&mut bytes);
+        self.emit(event::BROKE, bytes);
+    }
+
+    /// Event `index`, its values already put in `bytes`: what a kind's generated `…Event::say` calls.
     pub fn emit(&self, index: u16, bytes: Vec<u8>) {
         let sent = Sent {
             id: self.id,
@@ -81,23 +98,22 @@ impl Emitter {
         // Closed: the app is quitting, and nobody is left to hear it.
         self.events.try_send(Message::Event(sent)).ok();
     }
-
-    /// [`emit`](Self::emit)s event `index` with its one value.
-    pub fn say(&self, index: u16, value: &impl Value) {
-        let mut bytes = Vec::new();
-        value.put(&mut bytes);
-        self.emit(index, bytes);
-    }
 }
 
 /// A kind implemented in Rust, for targets whose native code is Rust (Windows, Linux, the web). Called on the main
-/// thread; interior mutability is the implementation's.
+/// thread; interior mutability is the implementation's. Its spec's generated `…Props::take`, `…Command::take` and
+/// `…Event::say` read and tell.
 pub trait RustInlay: Any {
-    /// What `NativeView::new` takes on this target; `None` for an object.
-    fn view(&self) -> Option<NonNull<c_void>>;
-    /// The set bits' values follow in `props`, in the spec's order; read exactly those.
-    fn apply(&self, mask: u64, props: &mut Reader, peers: &Peers);
-    fn command(&self, index: u16, arguments: &mut Reader, peers: &Peers);
+    /// What `NativeView::new` takes on this target. An object has none.
+    fn view(&self) -> Option<NonNull<c_void>> {
+        None
+    }
+    /// A change's props, for `…Props::take`. `None` when they do not decode, which the engine logs.
+    fn apply(&self, mask: u64, props: &mut Reader, peers: &Peers) -> Option<()>;
+    /// For `…Command::take`; `None` as in [`apply`](Self::apply). A kind without commands is never sent one.
+    fn command(&self, _index: u16, _arguments: &mut Reader, _: &Peers) -> Option<()> {
+        None
+    }
     fn sight(&self, _: Sight) {}
     /// Forget what the last inlay left: scroll, focus, highlights.
     fn renew(&self) {}

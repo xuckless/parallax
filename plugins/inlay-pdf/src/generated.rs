@@ -192,3 +192,69 @@ impl PdfViewInlayExt for inlay::Inlay<PdfView> {
         })
     }
 }
+
+/// The props [`PdfView`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct PdfViewProps {
+    /// A file path; a URL on the web; `asset:///…` for a file in an APK.
+    pub path: gpui::SharedString,
+    pub password: Option<gpui::SharedString>,
+    /// From 0.
+    pub page: i32,
+}
+
+impl PdfViewProps {
+    pub const PATH: u64 = 1 << 0;
+    pub const PASSWORD: u64 = 1 << 1;
+    pub const PAGE: u64 = 1 << 2;
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        if mask & Self::PATH != 0 {
+            self.path = Value::take(from)?;
+        }
+        if mask & Self::PASSWORD != 0 {
+            self.password = Value::take(from)?;
+        }
+        if mask & Self::PAGE != 0 {
+            self.page = Value::take(from)?;
+        }
+        Some(())
+    }
+}
+
+impl Default for PdfViewProps {
+    fn default() -> Self {
+        Self {
+            path: "".into(),
+            password: None,
+            page: 0,
+        }
+    }
+}
+
+impl PdfViewEvent {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            PdfViewEvent::Opened(ref value) => {
+                Value::put(value, &mut out);
+                0
+            }
+            PdfViewEvent::Page(ref value) => {
+                Value::put(value, &mut out);
+                1
+            }
+            PdfViewEvent::Link(ref value) => {
+                Value::put(value, &mut out);
+                2
+            }
+            PdfViewEvent::Failed(ref value) => {
+                Value::put(value, &mut out);
+                3
+            }
+        };
+        emitter.emit(index, out);
+    }
+}

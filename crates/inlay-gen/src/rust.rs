@@ -6,7 +6,7 @@ use crate::spec::{
     Axis, Enum, Event, Field, Host, Input, Keep, Kind, Layer, Model, Record, RustTarget, Shape,
 };
 use crate::template::{fill, lines};
-use crate::types::{Language, doc, variant};
+use crate::types::{Language, Type, doc, variant};
 use crate::{ENGINE, HEADER};
 
 const RUST: Language = Language::Rust;
@@ -258,6 +258,7 @@ fn kind(model: &Model, kind: &Kind, android_package: Option<&str>) -> String {
             ("command_puts", &lines(commands)),
             ("fallback", &fallback),
             ("on", &on),
+            ("rust", &rust_side(model, kind, &name)),
         ],
     )
 }
@@ -354,6 +355,131 @@ impl inlay::Kind for {name} {
 }
 
 {on}
+
+{rust}
+"#;
+
+/// What a kind written in Rust reads and tells, as a generated base class does it in Swift and Kotlin.
+fn rust_side(model: &Model, kind: &Kind, name: &str) -> String {
+    if kind.rust.is_empty() {
+        return String::new();
+    }
+    // A handle comes as its id, for `Peers`.
+    let received = |prop: &Field| match &prop.ty {
+        Type::Object(_) => ("inlay::Id".to_owned(), "0".to_owned()),
+        ty => (ty.name(RUST), prop.initial(model, RUST)),
+    };
+    let fields = kind.props.iter().map(|prop| {
+        let field = format!("pub {}: {},", member(RUST, &prop.name), received(prop).0);
+        documented(&prop.doc, &field)
+    });
+    let inits = kind
+        .props
+        .iter()
+        .map(|prop| format!("{}: {},", member(RUST, &prop.name), received(prop).1));
+    let bits = kind.props.iter().enumerate().map(|(bit, prop)| {
+        let name = prop.name.to_ascii_uppercase();
+        format!("pub const {name}: u64 = 1 << {bit};")
+    });
+    let takes = kind.props.iter().map(|prop| {
+        format!(
+            "if mask & Self::{} != 0 {{ self.{} = {}; }}",
+            prop.name.to_ascii_uppercase(),
+            member(RUST, &prop.name),
+            prop.ty.read(model, RUST, "from")
+        )
+    });
+    let says = kind.events.iter().enumerate().map(|(index, event)| {
+        let write = event.value.as_ref();
+        let write = write.map(|ty| ty.write(RUST, "&mut out", "value"));
+        format!(
+            "{} => {{ {} {index} }}",
+            pattern(name, "Event", event),
+            write.unwrap_or_default()
+        )
+    });
+    let commands = kind.commands.iter().enumerate().map(|(index, command)| {
+        let value = command.value.as_ref();
+        let value = value.map(|ty| format!("({})", ty.read(model, RUST, "from")));
+        format!(
+            "{index} => Some(Self::{}{}),",
+            variant(RUST, &command.name),
+            value.unwrap_or_default()
+        )
+    });
+    let parts = [
+        (true, PROPS),
+        (!kind.events.is_empty(), SAY),
+        (!kind.commands.is_empty(), COMMANDS),
+    ];
+    fill(
+        &lines(
+            parts
+                .iter()
+                .filter(|(has, _)| *has)
+                .map(|(_, part)| (*part).to_owned()),
+        ),
+        &[
+            ("name", name),
+            ("fields", &lines(fields)),
+            ("inits", &lines(inits)),
+            ("bits", &lines(bits)),
+            ("takes", &lines(takes)),
+            ("says", &lines(says)),
+            ("commands", &lines(commands)),
+        ],
+    )
+}
+
+const PROPS: &str = r#"
+/// The props [`{name}`]'s implementation in Rust has; each constant is a prop's bit in a change's mask.
+#[derive(Clone)]
+pub(crate) struct {name}Props {
+    {fields}
+}
+
+impl {name}Props {
+    {bits}
+
+    /// Takes a change's props. `None` when they do not decode.
+    pub fn take(&mut self, mask: u64, from: &mut Reader) -> Option<()> {
+        {takes}
+        Some(())
+    }
+}
+
+impl Default for {name}Props {
+    fn default() -> Self {
+        Self {
+            {inits}
+        }
+    }
+}
+"#;
+
+const SAY: &str = r#"
+impl {name}Event {
+    /// Tells the app, from any thread.
+    pub(crate) fn say(&self, emitter: &inlay::Emitter) {
+        let mut out = Vec::new();
+        let index = match *self {
+            {says}
+        };
+        emitter.emit(index, out);
+    }
+}
+"#;
+
+const COMMANDS: &str = r#"
+impl {name}Command {
+    /// `None` when it does not decode.
+    pub(crate) fn take(index: u16, from: &mut Reader) -> Option<Self> {
+        match index {
+            {commands}
+            _ => None,
+        }
+    }
+}
 "#;
 
 /// An event's or command's variant as a pattern, its value bound as `value`.

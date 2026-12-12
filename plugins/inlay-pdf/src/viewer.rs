@@ -7,31 +7,17 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::mpsc::Receiver;
 
-use parallax::gpui::SharedString;
 use parallax_inlay::Emitter;
 use pdfium_render::prelude::{
     PdfAction, PdfBitmap, PdfBitmapFormat, PdfDocument, PdfPage, PdfPageText, PdfPoints,
     PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
 };
 
-/// `pdf_view`'s events, in the spec's order.
-mod say {
-    pub const OPENED: u16 = 0;
-    pub const PAGE: u16 = 1;
-    pub const LINK: u16 = 2;
-    pub const FAILED: u16 = 3;
-}
-
-/// `pdf_view`'s props, in the spec's order.
-mod bit {
-    pub const PATH: u64 = 1;
-    pub const PASSWORD: u64 = 1 << 1;
-    pub const PAGE: u64 = 1 << 2;
-}
+use crate::{PdfViewEvent, PdfViewProps};
 
 /// What the viewer hears. Lengths and places are device px from the view's top left.
 pub enum Order {
-    Props(u64, Box<crate::PdfView>),
+    Props(u64, Box<PdfViewProps>),
     /// And the window's scale.
     Size([u32; 2], f64),
     /// By so much, towards the end of the document.
@@ -104,7 +90,7 @@ pub fn run(
     let mut viewer = Viewer {
         emitter,
         copy,
-        props: crate::PdfView::new(""),
+        props: PdfViewProps::default(),
         size: [0; 2],
         scale: 1.,
         open: None,
@@ -131,7 +117,7 @@ pub fn run(
 struct Viewer<C> {
     emitter: Emitter,
     copy: C,
-    props: crate::PdfView,
+    props: PdfViewProps,
     size: [u32; 2],
     scale: f64,
     open: Option<Open>,
@@ -142,9 +128,9 @@ impl<C: Fn(String)> Viewer<C> {
         match order {
             Order::Props(mask, props) => {
                 self.props = *props;
-                if mask & (bit::PATH | bit::PASSWORD) != 0 {
+                if mask & (PdfViewProps::PATH | PdfViewProps::PASSWORD) != 0 {
                     self.load();
-                } else if mask & bit::PAGE != 0
+                } else if mask & PdfViewProps::PAGE != 0
                     && let Some(open) = &mut self.open
                 {
                     open.go_to(self.props.page);
@@ -177,7 +163,7 @@ impl<C: Fn(String)> Viewer<C> {
             Order::Drag(at) => open.drag(at),
             Order::Release(at) => open.release(at).map(|link| {
                 if let Some(link) = link {
-                    self.emitter.say(say::LINK, &SharedString::from(link));
+                    PdfViewEvent::Link(link.into()).say(&self.emitter);
                 }
             }),
             Order::Key(Key::Copy) => open.selected().map(|text| {
@@ -192,7 +178,7 @@ impl<C: Fn(String)> Viewer<C> {
             log::warn!("inlay-pdf: {error:?}");
         }
         if open.page != page {
-            self.emitter.say(say::PAGE, &(open.page as i32));
+            PdfViewEvent::Page(open.page as i32).say(&self.emitter);
         }
     }
 
@@ -218,10 +204,10 @@ impl<C: Fn(String)> Viewer<C> {
             Ok(mut open) => {
                 open.fit(self.size, self.scale);
                 open.go_to(self.props.page);
-                self.emitter.say(say::OPENED, &(open.sizes.len() as i32));
+                PdfViewEvent::Opened(open.sizes.len() as i32).say(&self.emitter);
                 self.open = Some(open);
             }
-            Err(why) => self.emitter.say(say::FAILED, &SharedString::from(why)),
+            Err(why) => PdfViewEvent::Failed(why.into()).say(&self.emitter),
         }
     }
 }

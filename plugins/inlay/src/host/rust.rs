@@ -75,13 +75,13 @@ impl Host {
         let peers = self.peers.borrow();
         let inlay = peers.0.get(&id)?;
         match code {
-            1 => inlay.apply(u64::take(from)?, from, &peers),
+            1 => inlay.apply(u64::take(from)?, from, &peers)?,
             2 => inlay.sight(match u8::take(from)? {
                 0 => Sight::Far,
                 1 => Sight::Near,
                 _ => Sight::Visible,
             }),
-            3 => inlay.command(u16::take(from)?, from, &peers),
+            3 => inlay.command(u16::take(from)?, from, &peers)?,
             4 => {
                 let generation = u32::take(from)?;
                 if let Some(emitter) = self.emitters.borrow().get(&id) {

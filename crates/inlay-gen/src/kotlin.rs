@@ -99,10 +99,7 @@ data class {name}(
 /// Constructor properties, each with its value before anything is read.
 fn fields(model: &Model, fields: &[Field]) -> String {
     lines(fields.iter().map(|field| {
-        let zero = model.zero(&field.ty);
-        let value = field
-            .ty
-            .literal(KOTLIN, field.default.as_ref().unwrap_or(&zero));
+        let value = field.initial(model, KOTLIN);
         documented(
             &field.doc,
             &format!(

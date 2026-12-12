@@ -16,38 +16,19 @@ use maplibre_native_ffi::{
     RuntimeEventFlag, RuntimeEventHandler, RuntimeEventType, RuntimeHandle, ScreenBox, ScreenPoint,
     Wake,
 };
-use parallax::gpui::{Hsla, Rgba, SharedString};
+use parallax::gpui::{Hsla, Rgba};
 use parallax_inlay::Emitter;
-use parallax_inlay::wire::event;
 use serde_json::{Value as Json, json};
 
 use crate::screen::Screen;
-use crate::{MapCamera, MapView, Place};
-
-/// `map_view`'s events, in the spec's order.
-mod say {
-    pub const MOVED: u16 = 0;
-    pub const TAPPED: u16 = 1;
-    pub const MARKER: u16 = 2;
-    pub const FAILED: u16 = 3;
-}
+use crate::{MapCamera, MapViewEvent, MapViewProps, Place};
 
 /// The spec's zoom is the web's, of 256 px tiles; MapLibre's are 512 px wide.
 const ZOOM: f64 = 1.;
 
-/// `map_view`'s props, in the spec's order.
-mod bit {
-    pub const CAMERA: u64 = 1;
-    pub const MARKERS: u64 = 1 << 2;
-    pub const LINES: u64 = 1 << 3;
-    pub const AREAS: u64 = 1 << 4;
-    pub const INSETS: u64 = 1 << 10;
-    pub const MAPLIBRE_STYLE: u64 = 1 << 11;
-}
-
 /// What the map's thread hears. Places and lengths are logical px from the view's top left.
 pub enum Order {
-    Props(u64, Box<MapView>),
+    Props(u64, Box<MapViewProps>),
     FlyTo(MapCamera),
     /// And the window's scale.
     Size([u32; 2], f64),
@@ -148,7 +129,7 @@ struct Thread {
     emitter: Emitter,
     /// For MapLibre's callbacks.
     to: Sender<Order>,
-    props: Option<MapView>,
+    props: Option<MapViewProps>,
     size: [u32; 2],
     scale: f64,
     here: Option<Place>,
@@ -185,7 +166,11 @@ impl Thread {
             Order::Props(mask, props) => {
                 let mut props = *props;
                 // The person may have moved it since these were sent.
-                if let Some(now) = self.props.as_ref().filter(|_| mask & bit::CAMERA == 0) {
+                if let Some(now) = self
+                    .props
+                    .as_ref()
+                    .filter(|_| mask & MapViewProps::CAMERA == 0)
+                {
                     props.camera = now.camera;
                 }
                 self.props = Some(props);
@@ -229,7 +214,7 @@ impl Thread {
                 self.dress(|_| true)?;
                 self.redraw()?;
             }
-            Order::Happened(_, why) => self.emitter.say(say::FAILED, &SharedString::from(why)),
+            Order::Happened(_, why) => MapViewEvent::Failed(why.into()).say(&self.emitter),
             Order::FlyTo(camera) => {
                 if let Some(live) = &self.live {
                     live.map.discarding().update_camera(&CameraUpdate {
@@ -278,7 +263,7 @@ impl Thread {
         Ok(())
     }
 
-    fn may(&self, what: impl Fn(&MapView) -> bool) -> bool {
+    fn may(&self, what: impl Fn(&MapViewProps) -> bool) -> bool {
         self.props.as_ref().is_some_and(what)
     }
 
@@ -294,7 +279,7 @@ impl Thread {
                     log::error!("inlay-map: {error}");
                 }
             }
-            Err(why) => self.emitter.say(event::BROKE, &SharedString::from(why)),
+            Err(why) => self.emitter.broke(why),
         }
     }
 
@@ -349,8 +334,8 @@ impl Thread {
             return Ok(());
         };
         let map = live.map.discarding();
-        if mask & (bit::CAMERA | bit::INSETS) != 0 {
-            let camera = match mask & bit::CAMERA {
+        if mask & (MapViewProps::CAMERA | MapViewProps::INSETS) != 0 {
+            let camera = match mask & MapViewProps::CAMERA {
                 0 => CameraOptions::default(),
                 _ => options(&props.camera),
             };
@@ -368,7 +353,7 @@ impl Thread {
                 ..Default::default()
             })?;
         }
-        if mask & bit::MAPLIBRE_STYLE != 0 {
+        if mask & MapViewProps::MAPLIBRE_STYLE != 0 {
             live.styled = false;
             let style = props.maplibre_style.trim_start();
             match style.starts_with('{') {
@@ -377,9 +362,9 @@ impl Thread {
             }
         }
         const DATA: [(u64, &str); 3] = [
-            (bit::MARKERS, MARKERS),
-            (bit::LINES, LINES),
-            (bit::AREAS, AREAS),
+            (MapViewProps::MARKERS, MARKERS),
+            (MapViewProps::LINES, LINES),
+            (MapViewProps::AREAS, AREAS),
         ];
         self.dress(|source| {
             DATA.iter()
@@ -516,9 +501,9 @@ impl Thread {
             match lost {
                 true => {
                     log::warn!("inlay-map: the map is made again: {why}");
-                    self.emitter.emit(event::LOST, Vec::new());
+                    self.emitter.lost();
                 }
-                false => self.emitter.say(event::BROKE, &SharedString::from(why)),
+                false => self.emitter.broke(why),
             }
         }
     }
@@ -552,7 +537,7 @@ impl Thread {
                 self.rest = Some(Instant::now() + REST);
             }
             Ok(_) => match camera(live) {
-                Ok(camera) => self.emitter.say(say::MOVED, &camera),
+                Ok(camera) => MapViewEvent::Moved(camera).say(&self.emitter),
                 Err(error) => log::warn!("inlay-map: {error}"),
             },
             Err(error) => log::warn!("inlay-map: {error}"),
@@ -642,7 +627,7 @@ impl Thread {
                 Some(feature["properties"]["id"].as_str()?.to_owned())
             });
             if let Some(id) = id {
-                self.emitter.say(say::MARKER, &SharedString::from(id));
+                MapViewEvent::Marker(id.into()).say(&self.emitter);
                 return Ok(());
             }
         }
@@ -652,7 +637,7 @@ impl Thread {
             latitude: place.latitude,
             longitude: place.longitude,
         };
-        self.emitter.say(say::TAPPED, &place);
+        MapViewEvent::Tapped(place).say(&self.emitter);
         Ok(())
     }
 
