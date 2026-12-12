@@ -5,7 +5,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 # Apache-2.0 (LICENSE); ported code adds its licence here, its LICENSE-* file and a NOTICE credit (AGENTS.md).
-license = "Apache-2.0"
+license = "Apache-2.0 AND MIT AND BSD-2-Clause"
 repository.workspace = true
 readme = "README.md"
 keywords = ["parallax", "gpui", "native", "views"]
@@ -22,3 +22,8 @@ parallax-inlay = { path = "../inlay", version = "0.8.0" }
 # The kinds' generated Rust, Swift and Kotlin: `cargo parallax inlays` (docs/cli-inlays.md).
 [package.metadata.parallax.inlays]
 android_package = "io.github.xuckless.parallax.map"
+
+# Native code cargo-parallax compiles into every app that depends on this crate (docs/plugins.md).
+[package.metadata.parallax.apple]
+sources = "apple"
+frameworks = ["CoreLocation", "MapKit"]

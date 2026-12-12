@@ -1,0 +1,288 @@
+// Ported from tauri-apps/wry src/wkwebview/mod.rs, navigation.rs and class/wry_web_view_delegate.rs @
+// eb9c719f957bb43c5d5507647ee56ebde6d76801 (Rust to Swift).
+// Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy. Apache-2.0 OR MIT, see
+// third_party/wry/LICENSE.
+// And from react-native-webview/react-native-webview packages/react-native-webview/apple/RNCWebViewImpl.m @
+// 7b70587c0cacb285f840a2eda9d74f9621a7f142 (errors that are none, reload after a failed first load, files).
+// Copyright (c) 2015-present, Facebook, Inc. MIT, see third_party/react-native-webview/LICENSE.
+
+import WebKit
+import parallax_inlay
+
+/// `WKWebView`, whoever shows it.
+final class WebSessionInlay: WebSessionInlayBase, WKNavigationDelegate, WKScriptMessageHandler {
+  private enum Source {
+    case html(String)
+    case url(URL)
+  }
+
+  /// What the web view holds.
+  private enum Page {
+    case none
+    /// The first page is on its way: scripts wait for it.
+    case coming([WebScript])
+    case shown
+  }
+
+  private static let messageHandlerName = "parallax"
+
+  private var source: Source?
+  private var page = Page.none
+  /// `url` or `html` changed to something the web view doesn't have.
+  private var isStale = false
+  private var told: WebState?
+  private var observers: [NSKeyValueObservation] = []
+  /// The inlays showing it, oldest first. The web view is in the last one; the one before gets it back.
+  private var viewers: [WebViewInlay] = []
+
+  /// Made with the first props, which `private` is read from.
+  private(set) lazy var web: WKWebView = {
+    let config = WKWebViewConfiguration()
+    // Incognito mode
+    config.websiteDataStore = props.private ? .nonPersistent() : .default()
+    config.userContentController.add(self, name: Self.messageHandlerName)
+    #if canImport(UIKit)
+    config.allowsInlineMediaPlayback = true
+    #endif
+    // Only available on macOS 12.3+ and iOS 15.4+
+    if #available(macOS 12.3, *) { config.preferences.isElementFullscreenEnabled = true }
+    let web = WKWebView(frame: .zero, configuration: config)
+    web.navigationDelegate = self
+    web.uiDelegate = self
+    #if canImport(UIKit)
+    // `insets` says it all: the safe area is the app's to add.
+    web.scrollView.contentInsetAdjustmentBehavior = .never
+    #endif
+    observers = [
+      watch(web, \.url), watch(web, \.title), watch(web, \.canGoBack), watch(web, \.canGoForward),
+      watch(web, \.isLoading),
+      web.observe(\.estimatedProgress) { [weak self] web, _ in
+        MainActor.assumeIsolated { self?.emitProgress(web.estimatedProgress) }
+      },
+    ]
+    return web
+  }()
+
+  private func watch<T>(_ web: WKWebView, _ path: KeyPath<WKWebView, T>) -> NSKeyValueObservation {
+    web.observe(path) { [weak self] _, _ in MainActor.assumeIsolated { self?.tell() } }
+  }
+
+  /// WebKit changes several of these at a time: only what makes a new state goes out.
+  private func tell() {
+    let state = WebState(
+      url: web.url?.absoluteString ?? "", title: web.title ?? "", canGoBack: web.canGoBack,
+      canGoForward: web.canGoForward, loading: web.isLoading)
+    guard state != told else { return }
+    told = state
+    emitState(state)
+  }
+
+  // MARK: - Props
+
+  override func setUrl(_ url: String) {
+    // An app may put the URL `state` told it back into `url`: that page is here already.
+    isStale = url != web.url?.absoluteString
+  }
+
+  override func setHtml(_ html: String?) { isStale = true }
+  override func setUserAgent(_ userAgent: String?) { web.customUserAgent = userAgent }
+
+  override func setInspectable(_ inspectable: Bool) {
+    // Before macOS 13.3 there is only a private key for it.
+    if #available(iOS 16.4, macOS 13.3, *) { web.isInspectable = inspectable }
+  }
+
+  override func setSwipeNavigation(_ swipeNavigation: Bool) {
+    web.allowsBackForwardNavigationGestures = swipeNavigation
+  }
+
+  override func setScripts(_ scripts: [String]) {
+    let manager = web.configuration.userContentController
+    manager.removeAllUserScripts()
+    let bridge = """
+      Object.defineProperty(window, 'parallax', { value: Object.freeze({ postMessage: function(s) { \
+      window.webkit.messageHandlers.\(Self.messageHandlerName).postMessage(String(s)) } }) });
+      """
+    for script in [bridge] + scripts {
+      manager.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+  }
+
+  override func done() {
+    guard isStale else { return }
+    isStale = false
+    if let html = props.html {
+      visit(.html(html))
+    } else if !props.url.isEmpty {
+      load(props.url)
+    }
+  }
+
+  // MARK: - Commands
+
+  override func load(_ url: String) {
+    guard let url = URL(string: url) else { return fail("not a URL: \(url)") }
+    visit(.url(url))
+  }
+
+  private func visit(_ source: Source) {
+    self.source = source
+    if case .none = page { page = .coming([]) }
+    switch source {
+    case .html(let html): web.loadHTMLString(html, baseURL: nil)
+    // Its folder too, for the styles and pictures beside it.
+    case .url(let url) where url.isFileURL:
+      web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    case .url(let url): web.load(URLRequest(url: url))
+    }
+  }
+
+  override func back() { web.goBack() }
+  override func forward() { web.goForward() }
+
+  override func reload() {
+    // When the initial load fails due to network connectivity issues, `reload` doesn't reload the webpage. Therefore,
+    // we must manually load the request.
+    if web.url == nil, let source {
+      visit(source)
+    } else {
+      web.reload()
+    }
+  }
+
+  override func stop() {
+    web.stopLoading()
+    giveUp("stopped")
+  }
+
+  override func evaluate(_ script: WebScript) {
+    if case .coming(let waiting) = page {
+      page = .coming(waiting + [script])
+      return
+    }
+    web.evaluateJavaScript(script.source) { [weak self] value, error in
+      if let error {
+        let thrown = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+        self?.emitEvaluated(WebResult(id: script.id, value: thrown ?? error.localizedDescription, ok: false))
+      } else if let json = Self.json(value) {
+        self?.emitEvaluated(WebResult(id: script.id, value: json, ok: true))
+      } else {
+        self?.emitEvaluated(WebResult(id: script.id, value: "the value is not JSON", ok: false))
+      }
+    }
+  }
+
+  private static func json(_ value: Any?) -> String? {
+    guard let value else { return "null" }
+    // `data` raises an Objective-C exception, which Swift can't catch, for a value that isn't JSON (a date, a NaN).
+    guard JSONSerialization.isValidJSONObject([value]),
+      let data = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed)
+    else { return nil }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  // MARK: - Navigation
+
+  /// No first page after all: the scripts waiting for it get their answer.
+  private func giveUp(_ why: String) {
+    guard case .coming(let waiting) = page else { return }
+    page = .none
+    for script in waiting { emitEvaluated(WebResult(id: script.id, value: why, ok: false)) }
+  }
+
+  private func fail(_ why: String) {
+    giveUp(why)
+    emitFailed(why)
+  }
+
+  private func failed(_ error: Error) {
+    let error = error as NSError
+    // NSURLErrorCancelled is reported when a page has a redirect OR if you load a new URL in the WebView before the
+    // previous one came back. We can just ignore these since they aren't real errors.
+    if error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled { return }
+    // Error code 102 "Frame load interrupted" is raised by the WKWebView when the URL is from an http redirect. This is
+    // a common pattern when implementing OAuth with a WebView.
+    if error.domain == "WebKitErrorDomain" && (error.code == 102 || error.code == 101) {
+      return giveUp(error.localizedDescription)
+    }
+    fail(error.localizedDescription)
+  }
+
+  func webView(
+    _ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences,
+    decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
+  ) {
+    preferences.allowsContentJavaScript = props.javascript
+    // The request URL is nullable: a navigation with no URL cannot be evaluated against the navigation policy, so
+    // cancel it.
+    guard let url = action.request.url, !action.shouldPerformDownload else {
+      return decisionHandler(.cancel, preferences)
+    }
+    let scheme = url.scheme?.lowercased()
+    // No target frame: a new window, which is the app's to open.
+    guard action.targetFrame == nil || props.externalSchemes.contains(where: { $0.lowercased() == scheme }) else {
+      return decisionHandler(.allow, preferences)
+    }
+    decisionHandler(.cancel, preferences)
+    if action.targetFrame?.isMainFrame == true { giveUp("opened outside") }
+    emitOpened(url.absoluteString)
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+    guard case .coming(let waiting) = page else { return }
+    page = .shown
+    viewers.last?.drawn()
+    for script in waiting { evaluate(script) }
+  }
+
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error) {
+    failed(error)
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error) { failed(error) }
+
+  /// iOS ends the process of pages out of sight to get memory back, which leaves them blank.
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    guard case .shown = page else { return fail("the page's process ended") }
+    page = .coming([])
+    webView.reload()
+  }
+
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    // Frames of other sites can call the handler by its WebKit name: only the page itself is heard.
+    if message.frameInfo.isMainFrame, let text = message.body as? String { emitMessage(text) }
+  }
+
+  // MARK: - Views
+
+  func join(_ viewer: WebViewInlay) {
+    viewers.append(viewer)
+    show(in: viewer)
+  }
+
+  func leave(_ viewer: WebViewInlay) {
+    viewers.removeAll { $0 === viewer }
+    guard web.superview === viewer.view else { return }
+    web.removeFromSuperview()
+    if let last = viewers.last { show(in: last) }
+  }
+
+  private func show(in viewer: WebViewInlay) {
+    viewer.view.fill(with: web)
+    viewer.done()
+    if case .shown = page { viewer.drawn() }
+  }
+
+  override func disconnect() {
+    viewers = []
+    observers = []
+    web.stopLoading()
+    web.navigationDelegate = nil
+    web.uiDelegate = nil
+    web.pauseAllMediaPlayback()
+    // The controller retains its handler, this object.
+    web.configuration.userContentController.removeScriptMessageHandler(forName: Self.messageHandlerName)
+    web.configuration.userContentController.removeAllUserScripts()
+    web.removeFromSuperview()
+  }
+}

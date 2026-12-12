@@ -463,3 +463,7 @@ under the MIT License (third_party/compose-color-picker/LICENSE), Copyright (c) 
 
 parallax-android's NativeViewTouchDispatcher.java also ports Flutter's packages/flutter/lib/src/gestures/monodrag.dart
 and arena.dart (3.50.1), licensed under the BSD 3-Clause License (LICENSE-FLUTTER). Copyright 2014 The Flutter Authors.
+
+parallax-gpui-ios's native view touches (patch 0187) port Flutter's FlutterPlatformViews.mm (its touch interceptor and
+forwarding recognizer, 3.50.1), licensed under the BSD 3-Clause License (LICENSE-FLUTTER in parallax-gpui-ios).
+Copyright 2014 The Flutter Authors.

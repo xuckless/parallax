@@ -9,6 +9,14 @@ All notable changes to the published crates (`parallax`, `parallax-platform`, `p
 
 ### Added
 
+- Inlays: the OS's own views as elements, in new plugins. `parallax-inlay` is the engine (pools, one batch of changes
+  per frame, sizes measured inside layout, `InlayGroup` for scrolling lists); `parallax-inlay-controls`, `-chrome`,
+  `-web`, `-video`, `-map`, `-camera`, `-pdf` and `-pay` are the kinds, drawn by Parallax's widgets or a poster where an
+  OS has none; see [inlay.md](docs/inlay.md).
+- GPUI fork (patches 0180-0187): a native view takes a shape (antialiased rounded holes on Metal, Direct3D 11 and
+  wgpu), can sit above GPUI's content (macOS, iOS), and takes its own touches while GPUI still wins a drag that scrolls
+  (iOS); native views in one scroll container move as one; the iOS back swipe starts over native views too; see
+  [native-view-style.md](docs/native-view-style.md).
 - `cargo-parallax`: `cargo parallax inlays [--check]` writes an inlay plugin's Rust, Swift and Kotlin from its specs
   (new crate `parallax-inlay-gen`); see [cli-inlays.md](docs/cli-inlays.md).
 - `cargo-parallax`: plugins may carry Swift for macOS as well as iOS (`[package.metadata.parallax.apple]` for both,

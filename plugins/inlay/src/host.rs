@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use parallax::gpui::{Bounds, NativeView, Pixels, Point, Size};
 
 use crate::life::Sight;
-use crate::value::Reader;
+use crate::value::{Reader, Value};
 use crate::wire::{Id, Sent};
 
 #[cfg_attr(any(target_os = "macos", target_os = "ios"), path = "host/apple.rs")]
@@ -54,6 +54,8 @@ pub(crate) enum Message {
 }
 
 impl Emitter {
+    // Swift and Kotlin send their own events; only the Rust host makes these.
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     pub(crate) fn new(id: Id, events: async_channel::Sender<Message>) -> Self {
         Self {
             id,
@@ -63,6 +65,7 @@ impl Emitter {
     }
 
     /// The view goes from the pool to another inlay.
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     pub(crate) fn renew(&self, generation: u32) {
         self.generation.store(generation, Ordering::Relaxed);
     }
@@ -77,6 +80,13 @@ impl Emitter {
         };
         // Closed: the app is quitting, and nobody is left to hear it.
         self.events.try_send(Message::Event(sent)).ok();
+    }
+
+    /// [`emit`](Self::emit)s event `index` with its one value.
+    pub fn say(&self, index: u16, value: &impl Value) {
+        let mut bytes = Vec::new();
+        value.put(&mut bytes);
+        self.emit(index, bytes);
     }
 }
 
