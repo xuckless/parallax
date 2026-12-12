@@ -70,7 +70,7 @@ pub struct View {
     _again: Task<()>,
 }
 
-/// Commits pictures to a [`View`], from any thread. One that arrives while the view is hidden waits for it.
+/// Commits pictures to a [`View`], from any thread: dmabufs of what [`gpu`](super::gpu) says, or pixels. One that arrives while the view is hidden waits for it.
 #[derive(Clone)]
 pub struct Frames(Arc<Inner>);
 
@@ -269,18 +269,6 @@ impl PartialEq for Frames {
 }
 
 impl Frames {
-    /// What the compositor takes as [`Frames::show`]'s dmabufs, best first; empty when it takes none.
-    pub fn formats(&self) -> &[DmabufFormat] {
-        let direct = self.0.wire.dmabuf.as_ref();
-        direct.map_or(&[], |direct| &direct.formats)
-    }
-
-    /// The render node of the GPU the compositor draws with, where it takes dmabufs.
-    pub fn device(&self) -> Option<&std::path::Path> {
-        let direct = self.0.wire.dmabuf.as_ref();
-        direct.map(|direct| direct.device.as_path())
-    }
-
     /// Shows a picture the GPU drew, without a copy. `hold` is dropped once the compositor is done with it.
     pub fn show(&self, picture: Dmabuf, hold: Hold) {
         let inner = &self.0;

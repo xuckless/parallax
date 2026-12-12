@@ -7,6 +7,6 @@ pub mod library;
 mod view;
 mod worker;
 
-pub use hub::{DmabufFormat, formats};
+pub use hub::{DmabufFormat, Gpu, gpu};
 pub use view::{Alpha, Dmabuf, Frames, Hold, Plane, Told, View};
 pub use worker::Worker;

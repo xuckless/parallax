@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use parallax::gpui::{Bounds, NativeView, Pixels, Point, Size};
+use parallax::gpui::{App, Bounds, FocusHandle, NativeView, Pixels, Point, Size, Window};
 
 use crate::life::Sight;
 use crate::value::{Reader, Value};
@@ -116,6 +116,9 @@ pub trait RustInlay: Any {
     fn moved(&self, _: Point<Pixels>, _scale: f32) {}
     /// The view has the window's keyboard, or lost it.
     fn focus(&self, _: bool) {}
+    /// An `input = "os"` view's element is painted: the cursor over it and the input handler for its keyboard `focus`
+    /// go to GPUI here, each frame. Refresh the window when they change.
+    fn paint(&self, _focus: &FocusHandle, _: &mut Window, _: &mut App) {}
     /// Mouse (a button pressed on the view keeps it until the release, wherever the pointer goes), scroll, pinch and
     /// key events over or in an `input = "os"` view, positions relative to it. True when the view used it: what is
     /// around the view, key bindings included, then doesn't hear it.

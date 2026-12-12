@@ -47,10 +47,16 @@ pub struct Wire {
 /// What the compositor takes as dmabufs.
 pub struct Direct {
     pub global: dmabuf::ZwpLinuxDmabufV1,
-    /// In the compositor's order of preference.
-    pub formats: Vec<DmabufFormat>,
-    /// The device it draws with, as the node to open.
+    pub gpu: Gpu,
+}
+
+/// The GPU the compositor draws with, for a producer to draw with the same.
+#[derive(Clone)]
+pub struct Gpu {
+    /// Its render node.
     pub device: PathBuf,
+    /// What the compositor takes from it as dmabufs, best first; never empty.
+    pub formats: Vec<DmabufFormat>,
 }
 
 impl Wire {
@@ -217,8 +223,7 @@ impl Direct {
         let device = node(device?)?;
         (!formats.is_empty()).then_some(Self {
             global,
-            formats,
-            device,
+            gpu: Gpu { device, formats },
         })
     }
 }
@@ -278,9 +283,8 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for Answer {
     }
 }
 
-/// What the compositor takes as dmabufs, for a producer that starts before its view; empty off Wayland too.
-pub fn formats(window: &Window, cx: &mut App) -> Vec<DmabufFormat> {
-    let wire = Hub::of(window, cx).ok();
-    let direct = wire.as_ref().and_then(|wire| wire.dmabuf.as_ref());
-    direct.map_or_else(Vec::new, |direct| direct.formats.clone())
+/// The compositor's GPU, where it takes dmabufs; `None` off Wayland too.
+pub fn gpu(window: &Window, cx: &mut App) -> Option<Gpu> {
+    let wire = Hub::of(window, cx).ok()?;
+    wire.dmabuf.as_ref().map(|direct| direct.gpu.clone())
 }
