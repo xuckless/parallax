@@ -7,6 +7,7 @@
 //! parallax inlays` generates the Rust, Swift and Kotlin ends (docs/inlay-specs.md).
 
 mod engine;
+mod hear;
 mod host;
 mod inlay;
 mod kind;
