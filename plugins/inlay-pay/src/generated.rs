@@ -110,7 +110,7 @@ pub struct PayRequest {
     /// The last one is the total.
     pub items: Vec<PayItem>,
     pub networks: Vec<PayNetwork>,
-    /// Google Pay's gateway tokenization, as JSON; unused on Apple.
+    /// The `parameters` of Google Pay's gateway tokenization, as JSON; unused on Apple.
     pub google_gateway: gpui::SharedString,
     /// Google's test environment.
     pub test: bool,

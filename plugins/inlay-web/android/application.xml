@@ -1,0 +1,10 @@
+        <!-- parallax-inlay-web: a camera app writes what a page's file input asked for (FileChooser.kt). -->
+        <provider
+            android:name="io.github.xuckless.parallax.web.WebFileProvider"
+            android:authorities="${applicationId}.parallax.web.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/parallax_web_files" />
+        </provider>
