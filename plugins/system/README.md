@@ -27,6 +27,7 @@ What each OS shows: `parallax_system::route(item)` and docs/system-routes.md. Gu
 
 | parallax-system | parallax | Rust |
 |---|---|---|
+| 0.9.x | 0.9.x | 1.100.0 |
 | 0.8.x | 0.8.x | 1.100.0 |
 | 0.7.x | 0.7.x | 1.100.0 |
 | 0.6.x | 0.6.x | 1.100.0 |
