@@ -1,0 +1,10 @@
+# Icons
+
+Up: [SKILL.md](../SKILL.md) · See also: [guide page](../../../guide/icons.md), [widgets](widgets.md), [how the set is made](../../../docs/icons.md)
+
+`parallax-icons` is built in as `parallax::icons`: the whole Lucide set (about 2,200 outline icons by Lucide's names
+and aliases, SVG path data on a 24 grid) drawn by GPUI. `icon("search").size(px(20.)).color(c)`; with no colour it takes the text colour. Look numbers
+(size, stroke, caps, colour) are fields of `IconStyle`: instance over `theme.parts.icons` over the default. Override or
+add icons by data on the theme's set: `set.with("name", &["M11 4a7 7 0 1 0 0 14"])?` for path data, or
+`set.with_svg("logo", svg_text)?` for a 24 x 24 SVG. `Icon::morph("plus", "x", t)` interpolates paired icons. An unknown
+name draws nothing and logs a warning. Exact names: `api/parallax-icons.txt`.

@@ -28,7 +28,7 @@ Checks and verdicts: [api-checks.md](api-checks.md).
    migration guide `docs/migrations/0.N.md` from [migration-template.md](migration-template.md) and a row in
    [compatibility.md](compatibility.md); `NOTICE` and every `third_party/*/PORTED.md` current; the gate doc, if the
    release closes a gate.
-   Every doc's footer: audit `docs/` and `skills/parallax/SKILL.md` against the code, then
+   Every doc's footer: audit `docs/` and `skills/` against the code, then
    `scripts/docs-stamp.sh <version>` (it sets the audited version and stamps any doc without a footer).
 4. **Fork crates first**, when the fork version changed: `scripts/publish-fork.sh --dry-run`, then
    `scripts/publish-fork.sh` ([gpui-fork-crates.md](gpui-fork-crates.md)); `--published` exits 0 once all are up.

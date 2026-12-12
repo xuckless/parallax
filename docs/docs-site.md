@@ -23,7 +23,8 @@ It needs `cargo-parallax` and `wasm-bindgen-cli` on PATH ([cli-web.md](cli-web.m
 |---|---|
 | `docs/<page>.html` and `docs/<page>.md` | each guide page, in [llms.txt](../guide/llms.txt)'s order and sections ([nav.rs](../site/docs-gen/src/nav.rs)); a guide page missing from llms.txt fails the build |
 | `docs/index.html` | a redirect to the first page (`README.html`) |
-| `llms.txt`, `llms-full.txt`, `skill.md` | llms.txt as is; every page concatenated; [SKILL.md](../skills/parallax/SKILL.md) |
+| `llms.txt`, `llms-full.txt` | llms.txt as is; every page concatenated |
+| `skill.md`, `skill/` | [SKILL.md](../skills/parallax/SKILL.md) and the notes it links to, every link made a full URL ([skill.rs](../site/docs-gen/src/skill.rs)): skill and guide pages on the site, the rest on GitHub |
 | `docs/docs.css`, `docs.js`, `islands.js`, `fonts/` | [assets/](../site/docs-gen/assets/), Geist from [site/fonts](../site/fonts/OFL.txt) |
 | `index.html`, `home.css`, `home.js`, `px/`, icons | the homepage from [site/web](../site/web) ([site.md](site.md)) |
 
@@ -63,5 +64,5 @@ Headless Chromium whose WebGPU draws nothing falls back to WebGL2 and logs gpui_
 dropped probe device; with a working WebGPU or none at all, a page logs no errors.
 
 ---
-*Last updated: 2026-12-11 · Audited for Parallax 0.9.x*
+*Last updated: 2026-12-12 · Audited for Parallax 0.9.x*
 *If you notice any outdated details or inconsistencies, please [raise an issue](https://github.com/xuckless/parallax/issues).*

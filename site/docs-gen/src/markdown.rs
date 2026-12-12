@@ -57,7 +57,7 @@ const DEMOS_THAT_SCROLL: [&str; 5] = [
 const DEMOS_IN_OS_LOOKS: [&str; 1] = ["looks"];
 
 /// Where a link to a repo file (`../docs/x.md`, `demos/src/lib.rs`) goes: the file on GitHub.
-const REPO_BLOB: &str = "https://github.com/xuckless/parallax/blob/main/";
+pub const REPO_BLOB: &str = "https://github.com/xuckless/parallax/blob/main/";
 
 /// The longest meta description, cut at a word.
 const DESCRIPTION_LEN: usize = 160;

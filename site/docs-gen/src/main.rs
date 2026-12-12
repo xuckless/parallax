@@ -3,11 +3,12 @@
 //! `cargo run -p docs-gen -- --guide guide --skill skills/parallax/SKILL.md --out <site>
 //! --site-url https://xuckless.github.io/parallax/` writes `<site>/docs/` (one HTML page and its Markdown per guide
 //! page, in guide/llms.txt's order, plus CSS, JS, fonts) and, at `<site>/`, the static homepage (site/web),
-//! `llms.txt`, `llms-full.txt` and `skill.md`. The demos' wasm (`guide-demos`'s pkg/) is copied to `<site>/docs/pkg/` by the Pages workflow.
+//! `llms.txt`, `llms-full.txt`, `skill.md` and the notes it links to in `skill/`. The demos' wasm (`guide-demos`'s pkg/) is copied to `<site>/docs/pkg/` by the Pages workflow.
 
 mod markdown;
 mod nav;
 mod page;
+mod skill;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -189,7 +190,14 @@ fn main() -> Result<()> {
     )?;
     write(&args.out.join("llms-full.txt"), full.as_bytes())?;
     write(&args.out.join("llms.txt"), llms.as_bytes())?;
-    write(&args.out.join("skill.md"), read(&args.skill)?.as_bytes())?;
+    let skill_dir = args.skill.parent().context("--skill names a file")?;
+    let skill_files =
+        skill::files(skill_dir).with_context(|| format!("cannot list {}", skill_dir.display()))?;
+    for (inside, on_site) in &skill_files {
+        let markdown = read(&skill_dir.join(inside))?;
+        let linked = skill::absolute_links(&markdown, skill_dir, inside, &args.site_url);
+        write(&args.out.join(on_site), linked.as_bytes())?;
+    }
     for (path, bytes) in ASSETS {
         write(&args.out.join(path), bytes)?;
     }

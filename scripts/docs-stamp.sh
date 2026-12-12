@@ -2,7 +2,8 @@
 # Stamps every doc's footer (AGENTS.md, Docs). Usage: scripts/docs-stamp.sh <version> [YYYY-MM-DD]
 #   <version>  the release, "0.6.2" or "0.6": footers say "Parallax 0.6.x"
 # A doc that already has the footer gets the new version (its date stays: a change to the doc sets the date);
-# a doc without one gets the footer dated today (or the given date). Covers docs/**/*.md, guide/*.md (the website's pages) and skills/parallax/SKILL.md.
+# a doc without one gets the footer dated today (or the given date). Covers docs/**/*.md, guide/*.md (the website's pages) and skills/parallax/SKILL.md
+# (the notes SKILL.md links to carry no footer: agents load them, so every line counts).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
