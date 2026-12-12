@@ -38,7 +38,7 @@ fn placeholder(id: &'static str, cx: &mut VisualTestContext) -> bool {
 }
 
 #[parallax::gpui::test]
-fn a_pooled_view_hears_only_what_changed(cx: &mut TestAppContext) {
+fn a_shown_view_hears_what_changed_and_a_pooled_one_everything(cx: &mut TestAppContext) {
     let (page, world, cx) = open::<CONTROL>(&[("a", VISIBLE), ("b", FAR)], cx);
     assert_eq!(
         world.take_log(),
@@ -83,12 +83,13 @@ fn a_pooled_view_hears_only_what_changed(cx: &mut TestAppContext) {
                 &["control1 Far"],
             ),
             (
-                "another row gets it, and what differs from the last one's props",
+                "another row gets it, and all of its props: the view may have changed unheard",
                 |page, _| page.row("b").top = NEAR,
                 &[
                     "control1 reset",
                     "control1 label=b",
                     "control1 on=false",
+                    "control1 player=None",
                     "control1 Near",
                 ],
             ),
@@ -156,6 +157,7 @@ fn an_event_reaches_the_app_and_a_refused_value_goes_back(cx: &mut TestAppContex
                     "control1 reset",
                     "control1 label=b",
                     "control1 on=false",
+                    "control1 player=None",
                     "control1 Visible",
                 ],
             ),

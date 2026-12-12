@@ -178,7 +178,7 @@ const VIEWS: [InlayViewSpec; 5] = [
         OffScreenPolicy::KeepState { max_live_views: 2 }
     )
     .reports_first_frame(),
-    view_spec!("video", SHARED, POOLED).has_native_object_props(),
+    view_spec!("video", SHARED, POOLED),
     view_spec!("uses", SHARED, POOLED),
 ];
 
