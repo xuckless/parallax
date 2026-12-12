@@ -26,6 +26,7 @@ parallax-looks = { path = "../../plugins/looks" }
 parallax-style = { path = "../../plugins/style" }
 # Real OS views: video, switches and pickers, the phone's tab bar (docs/inlay.md).
 parallax-inlay = { path = "../../plugins/inlay" }
+parallax-inlay-controls = { path = "../../plugins/inlay-controls" }
 parallax-inlay-video = { path = "../../plugins/inlay-video" }
 # Clocks that work in the browser (std's Instant panics there).
 web-time = "1.1"
