@@ -11,7 +11,10 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use gpui::{NativeViewA11yNode, NativeViewId, Scene, Window, native_view_placement::background};
+use gpui::{
+    NativeViewA11yNode, NativeViewFocusAnswer, NativeViewFocusEntry, NativeViewId, Scene, Window,
+    native_view_placement::background,
+};
 use jni::{
     JNIEnv,
     objects::{GlobalRef, JObject, JValue},
@@ -299,17 +302,32 @@ impl NativeViews {
     /// `PlatformWindow::set_focused_native_view`: Android focus (keys, Back, the IME) goes into view `id`'s View, or
     /// back to GPUI's view for `None`. A View that takes it by itself is told to GPUI
     /// ([`ActivityWindow::focus_native_view`]).
-    pub(crate) fn focus(&self, id: Option<NativeViewId>) {
+    pub(crate) fn focus(
+        &self,
+        view: Option<(NativeViewId, NativeViewFocusEntry)>,
+    ) -> NativeViewFocusAnswer {
         let Some(host) = self.host.get() else {
-            return;
+            return NativeViewFocusAnswer::NothingToFocus;
         };
-        let handle = self.handle(id);
+        let handle = self.handle(view.map(|(id, _)| id));
+        // `View.FOCUS_*`, or 0 for the part that had focus before.
+        let direction = match view.map_or(NativeViewFocusEntry::default(), |(_, entry)| entry) {
+            NativeViewFocusEntry::AtPartFocusedBefore => 0,
+            NativeViewFocusEntry::AtFirstPart => 2,
+            NativeViewFocusEntry::AtLastPart => 1,
+        };
         let focused = with_env(|env| {
-            env.call_method(host.as_obj(), "focus", "(I)V", &[JValue::Int(handle)])?
-                .v()
+            let arguments = [JValue::Int(handle), JValue::Int(direction)];
+            env.call_method(host.as_obj(), "focus", "(II)Z", &arguments)?
+                .z()
         });
-        if let Err(error) = focused {
-            log::error!("parallax: cannot move focus to native view {handle}: {error}");
+        match focused {
+            Ok(true) => NativeViewFocusAnswer::TookFocus,
+            Ok(false) => NativeViewFocusAnswer::NothingToFocus,
+            Err(error) => {
+                log::error!("parallax: cannot move focus to native view {handle}: {error}");
+                NativeViewFocusAnswer::NothingToFocus
+            }
         }
     }
 }

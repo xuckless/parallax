@@ -399,6 +399,12 @@ final class NativeViews {
   /** Whether GPUI's surface is translucent and above the window: while any view is attached. */
   private boolean translucent;
 
+  /** The part of each view that had Android focus when it last left the view, by handle. */
+  private final SparseArray<View> focusedBefore = new SparseArray<>();
+
+  /** Gives the view GPUI focused its focus once a frame shows it, or null: a hidden View takes none. */
+  private Runnable focusWhenShown;
+
   /** A view keeps the drag it is in; the touch dispatcher's. */
   private Runnable viewTakesDrag = () -> {};
 
@@ -416,7 +422,7 @@ final class NativeViews {
     Context context = view.getContext();
     ready = declaresReady(context);
     underlay =
-        new NativeViewSlots(context, this::viewTookDrag) {
+        new NativeViewSlots(context, this::viewTookDrag, this::focusLeftView) {
           // Back is GPUI's back gesture, not a key for the focused view: it goes to GPUI's view
           // first even while a native view has focus. Unclaimed, KeyboardManager redispatches it on to the Activity.
           @Override
@@ -440,6 +446,10 @@ final class NativeViews {
     Runnable tellGpui = this::tellGpuiFocus;
     ViewTreeObserver.OnGlobalFocusChangeListener refocus =
         (oldFocus, newFocus) -> {
+          int left = containing(oldFocus);
+          if (left != -1 && left != containing(newFocus)) {
+            focusedBefore.put(left, oldFocus);
+          }
           followFocus();
           // Later, as Flutter's channel: GPUI moves focus too, in the middle of its own update.
           view.removeCallbacks(tellGpui);
@@ -451,6 +461,8 @@ final class NativeViews {
           public void onViewAttachedToWindow(View underlay) {
             accessibility.addAccessibilityStateChangeListener(rehost);
             underlay.getViewTreeObserver().addOnGlobalFocusChangeListener(refocus);
+            // A field of the page around an island may have focus already.
+            view.post(tellGpui);
           }
 
           @Override
@@ -534,6 +546,7 @@ final class NativeViews {
     Hosted hosted = views.get(handle);
     views.remove(handle);
     placements.delete(handle);
+    focusedBefore.delete(handle);
     if (hosted != null) {
       hosted.detach();
     }
@@ -578,6 +591,10 @@ final class NativeViews {
       }
     }
     place(moved);
+    if (focusWhenShown != null) {
+      // Later: GPUI is drawing.
+      view.post(focusWhenShown);
+    }
   }
 
   /** Places `moved` (by handle) and every group's container, in one frame. */
@@ -610,7 +627,7 @@ final class NativeViews {
   private NativeViewGroup.Container container(long id) {
     NativeViewGroup group = groups.get(id);
     if (group.container == null) {
-      NativeViewSlots slots = new NativeViewSlots(context(), this::viewTookDrag);
+      NativeViewSlots slots = new NativeViewSlots(context(), this::viewTookDrag, this::focusLeftView);
       boolean inSurface =
           hostsSurfaces() && !context().getSystemService(AccessibilityManager.class).isEnabled();
       group.container =
@@ -731,27 +748,61 @@ final class NativeViews {
 
   /**
    * GPUI focused view `handle`'s focus handle, or nothing of a view (-1): Android focus (keys,
-   * Back, the IME) follows. A view without a View of its own leaves it with GPUI's view.
+   * Back, the IME) follows. `direction` is View.FOCUS_FORWARD at the view's first part,
+   * FOCUS_BACKWARD at its last, or 0 at the one that had it before. Returns false if nothing in the
+   * view takes focus, as in one without a View of its own: it is GPUI's view's then.
    */
-  void focus(int handle) {
+  boolean focus(int handle, int direction) {
+    focusWhenShown = null;
     View target = target(handle);
-    if (target == null) {
-      view.requestFocus();
-    } else if (!target.hasFocus()) {
-      // One that has it keeps it where it is: asking again moves it to the first field.
-      target.requestFocus();
+    if (target != null && target.getVisibility() != View.VISIBLE) {
+      focusWhenShown =
+          () -> {
+            if (target.getVisibility() == View.VISIBLE) {
+              focus(handle, direction);
+            }
+          };
+      return true;
     }
+    if (target != null) {
+      View before = focusedBefore.get(handle);
+      boolean took =
+          direction != 0
+              ? target.requestFocus(direction)
+              // One that has it keeps it where it is: asking again moves it to the first field.
+              : target.hasFocus()
+                  || (containing(before) == handle && before.requestFocus())
+                  || target.requestFocus();
+      if (took) {
+        return true;
+      }
+    }
+    view.requestFocus();
+    return target == null && handle == -1;
   }
 
   /** The view that has Android focus, or a descendant of it has, or -1. */
   private int focused() {
-    for (int i = 0; i < views.size(); i++) {
-      View view = views.valueAt(i).view();
-      if (view != null && view.hasFocus()) {
-        return views.keyAt(i);
+    return containing(underlay.getRootView().findFocus());
+  }
+
+  /** The native view that `part` is, or is in, or -1. */
+  private int containing(View part) {
+    for (View at = part; at != null; ) {
+      for (int i = 0; i < views.size(); i++) {
+        if (views.valueAt(i).view() == at) {
+          return views.keyAt(i);
+        }
       }
+      at = at.getParent() instanceof View ? (View) at.getParent() : null;
     }
     return -1;
+  }
+
+  /** Later, as Flutter's channel: Android is moving focus, and GPUI answers by moving it too. */
+  private void focusLeftView(View left, boolean pastLastPart) {
+    int handle = containing(left);
+    view.post(() -> ParallaxSurfaceView.nativeLeaveNativeView(activity, handle, pastLastPart));
   }
 
   /**
@@ -772,9 +823,12 @@ final class NativeViews {
 
   private void tellGpuiFocus() {
     int focused = focused();
+    View holder = view.getRootView().findFocus();
+    ParallaxSurfaceView.nativeHostViewFocused(
+        activity, holder != null && holder != view && focused == -1);
     if (focused != -1) {
       ParallaxSurfaceView.nativeFocusNativeView(activity, focused);
-    } else if (surface != null && view.getRootView().findFocus() == null) {
+    } else if (surface != null && holder == null) {
       // The focused view was hidden or went. Without focus, keys and Back stop at the DecorView. An
       // island takes no focus its page did not give it.
       view.requestFocus();
