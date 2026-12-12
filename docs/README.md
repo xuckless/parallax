@@ -41,6 +41,7 @@ For app developers, start here:
 | [inlay-specs.md](inlay-specs.md) | A kind's spec file, what `cargo parallax inlays` generates from it, the Swift and Kotlin base classes |
 | [cli-inlays.md](cli-inlays.md) | `cargo parallax inlays`: the three generated files, `--check` |
 | [inlay-apple.md](inlay-apple.md) | Inlays on iOS and macOS: the Swift host and runtime, SwiftUI hosting, glass, the controls and chrome |
+| [inlay-media.md](inlay-media.md) | What each OS does behind the web, video, map, camera, PDF and pay inlays |
 | [inlay-android.md](inlay-android.md) | Inlays on Android: the Kotlin host and runtime, Compose hosting, the controls and chrome |
 | [native-view-android-groups.md](native-view-android-groups.md) | How Android moves a scroll group of native views with GPUI's own frame, and what older versions and TalkBack get |
 | [plugin-3d.md](plugin-3d.md) | `parallax-3d`, the 3D plugin: `Viewport3d` and the `Renderer` trait, a wgpu surface in a native view per target, the frame loop in GPUI's paint, the limits (nothing blends over the 3D) |
